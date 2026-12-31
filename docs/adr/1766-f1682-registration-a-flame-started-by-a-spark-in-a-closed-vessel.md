@@ -127,3 +127,11 @@ All rows met: `partial`, because the lead's task also asks for turbulence and fo
 - Early in a run a ball is only a few cells wide; there the pressure is still that of the start, and the time error is the one the warning on the radius speaks of.
 
 Existing tests, goldens and mutation patches edited: none.
+
+## Amendment 1, 2026-12-31, before any run
+
+- **Size of a cell.** `h` is the larger of the cube root of the volume (in 2D the root of the area) and the volume over the smallest face. The second is the longest side of a brick. A flat cell at a wall has a small volume, and a front that travels along the wall crosses its long side.
+- **Gas of the checks.** The invented burnt gas of ADR 1674 (`rcfd_reactor::toy::burnt_gas`): the ten species CO2, H2O, CO, H2, O2, N2, OH, H, O, NO with constant heat capacities near the real ones; the fresh gas is CO, H2 and air in the ratio of complete burning (`burnt_gas_mix`, air ratio 1). No data of a published mechanism is needed, and a thin flame in a closed vessel then has a pressure in closed form: the energy of the burnt gas is `cv_b p V_b/R_b`, however its temperature is spread. Methane is not in the list. A1 keeps the real polynomials of nitrogen, oxygen, water, carbon dioxide and hydrogen.
+- **Way in.** Every check runs from a case file, and its sums are formed in the test from the written fields with the functions of `rcfd-reactor`, not with those of the solver. So the comparison of case and library in C1 falls away. C1 now holds, to 1e-8: each species against `(1-c) Y_u + c Y_b`, the monitor of the pressure against the field, the monitor of the burnt share against the fields.
+- **Details that the table left open.** P1 has 2 cells across, P2 bricks of six tetrahedra with 50 and 100 bricks along the duct. The place of the front is the integral of `c` over the length. The time step is 0.025 s/m times the cell size, about 0.4 cells for each step at the start. The cone begins at 0.5 percent of the radius. The comparison of a ball begins when 1 percent of the mass is burnt.
+- **`f = 1` in place of the area** is the second fault, run once; the patch is `rho_u` replaced by the local density.

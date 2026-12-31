@@ -220,7 +220,9 @@ impl Flame {
                 let x = g.mesh.cell_centres();
                 (0..x.len())
                     .filter_map(|c| {
-                        let r = vec3::norm(vec3::sub(x[c], s.position));
+                        // in 2D the ball is a disc: the depth of the mesh does not count
+                        let d = vec3::sub(x[c], s.position);
+                        let r = vec3::norm([0, 1, 2].map(|k| if g.active[k] { d[k] } else { 0.0 }));
                         let c_of = mass_share(1.0 / (1.0 + ((r - s.radius) / length[c]).exp()), sigma);
                         (c_of > 1e-4).then_some((c, c_of))
                     })
