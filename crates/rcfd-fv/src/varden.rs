@@ -978,7 +978,7 @@ impl VarDensitySolver {
                         w * self.rho[o] + (1.0 - w) * self.rho[n]
                     }
                     // unlimited, the density at a face beside a cold wall or a jump of composition can become negative
-                    DensityScheme::LinearUpwind if self.several_species() => {
+                    DensityScheme::LinearUpwind if !self.geom.empty.is_empty() => {
                         let scheme = ConvScheme::Tvd(TvdLimiter::VanLeer);
                         face_value(g, f, up == o, scheme, &self.rho, grad.as_deref())
                     }
