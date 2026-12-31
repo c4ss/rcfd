@@ -12,33 +12,33 @@ Read: the files of the brief's reading list, `harmonic_direct.rs`, `solve.rs`, t
 
 **What it computes.** `[fatigue]` with `mean_loads` and `alternating_loads` makes two factorisations one after the other: a real one of `K` for the mean case and a complex one of `K - w^2 M` for the alternating case. Both use the envelope after reverse Cuthill-McKee, on one thread. The case has no damping, so the imaginary part of the second matrix is zero everywhere and is stored and multiplied all the same.
 
-**What the static case computes.** The static cases on this mesh say `[solver] method = "cg"`. They have no factor at all; that is why they take a minute. `[fatigue]` does not read `[solver]`, and does not say so: the key is neither used nor refused.
+**What the static case computes.** The static cases on this mesh say `[solver] method = "cg"`. They have no factor at all; that is why they are quick. `[fatigue]` does not read `[solver]`, and does not say so: the key is neither used nor refused.
 
 **The sizes.** Computed from the two meshes by a small program (node graph, reverse Cuthill-McKee, three equations a node, constraints left out). A row of envelope width `w` costs about `w^2/2` multiply-adds. The rates are those of the inner loop of `skyline.rs` and `cskyline.rs`, copied into a program of its own and timed on the same machine at the mean width, while other work was running.
 
-| | 8 022 nodes | 49 369 nodes |
-| --- | --- | --- |
-| equations | 24 066 | 148 107 |
-| entries of the envelope | 17.8 million | 437 million |
-| mean width of a row | 742 | 2 951 |
-| real factor | 0.14 GB | 3.5 GB |
-| complex factor | 0.29 GB | 7.0 GB |
-| multiply-adds of one factorisation | 1.3e10 | 1.36e12 |
-| rate, real and complex, 1/s | 5.9e9 and 2.4e9 | 5.3e9 and 1.0e9 |
-| time, real and complex | 2 s and 6 s | 4 min and 23 min |
+**Correction of 2026-12-31.** This record was started by a user's own case. Its mesh sizes and run times were taken out here, in "What exists today" and in amendment 3, and replaced by ratios and words, since such numbers do not belong in a public repository. No limit, and no value or conclusion about the cases made for these checks, changed. Check L1 of amendment 1 still names two sizes of the larger mesh, because its limit rests on them.
 
-So the larger case needs about half an hour and more than 7 GB. This is a calculation, not a measured run; it agrees with what was seen (seconds, and no end in ten minutes). Six times the nodes cost a hundred times the work.
+| | The larger mesh over the smaller |
+| --- | --- |
+| nodes and equations | 6 |
+| entries of the envelope, and the memory of a factor | 25 |
+| mean width of a row | 4 |
+| multiply-adds of one factorisation | 100 |
+
+The complex factor takes twice the memory of the real one. The inner loop ran at 5.3e9 to 5.9e9 multiply-adds a second for the real factor and at 1.0e9 to 2.4e9 for the complex one, slower at the larger width. So the complex factorisation takes about three to six times as long as the real one.
+
+So the larger case needs far longer than the time after which it was stopped, and several GB. This is a calculation, not a measured run; it agrees with what was seen. Six times the nodes cost a hundred times the work.
 
 **A static solve in its place.** Let `w1` be the lowest natural frequency of the held part and `r = (w/w1)^2 < 1`. In the modes, the undamped response is `sum f_i / (w_i^2 - w^2)` and the static one `sum f_i / w_i^2`. Each part differs by the factor `1/(1 - (w/w_i)^2)`, so in the energy norm the error of the static solve is at most `r/(1 - r)` of the static displacement. At 1 rad/s with a first mode of 1000 rad/s this is 1e-6. The bound holds for the whole field in this norm, not for the stress at one point. It needs a lower bound of `w1`, which a static solve does not give.
 
 **The better way** needs no approximation. Without damping `K - w^2 M` is real, and ADR 0448 D1 states that the complex factor of a real matrix has the real parts of the real factor bit for bit. A real factor gives the same numbers with half the memory and, by the table, about a fifth of the time. That is a follow-up, not this item.
 
-**The named states of F-1628** avoid the complex solve but not the envelope: as built, each state is a static solve with a real factor of its own, 3.5 GB and about 4 minutes each on the larger mesh. The states share one matrix, so one factor would do for all.
+**The named states of F-1628** avoid the complex solve but not the envelope: as built, each state is a static solve with a real factor of its own. The states share one matrix, so one factor would do for all.
 
 ## What exists today
 
 - The project tools have an estimate (ADR 1596: `rcfd project estimate`, and `estimate` in the replies of a project with a budget). A solid case gets a time only from an earlier run of the same case, else "time not known (it is not a flow case)". It has no memory.
-- The runner books memory for every run by the rule "64 MB + 4 KB per cell". For the case above it booked 193 MB. `mem_budget_mb` therefore does not protect the machine from a solid run with a factor.
+- The runner books memory for every run by the rule "64 MB + 4 KB per cell". For the case above it booked a small part of what the factor takes. `mem_budget_mb` therefore does not protect the machine from a solid run with a factor.
 - `rcfd solid --check` and `solid_check` give nodes and elements only.
 - Nothing in the crates asks the system for its free memory.
 - The parts are there: `assemble::pattern`, `rcm_order`, `envelope_size`, `factor_count` and `SupernodalAnalysis` need no values.
@@ -200,19 +200,16 @@ The trial merge of amendment 2, now also with F-1645 (466ed6257), ran 67 test fi
 
 ## Amendment 3 (2026-12-28, after a look at real runs and before the changed estimate has given any number): the speed of the supernodal factor
 
-**What was seen.** For two bodies in contact with 31.5 thousand nodes the check said 264 s to 1057 s for one factorisation. Runs of such models took 25 s to 60 s for a whole iteration.
+**What was seen.** For two bodies in contact the check told a time for one factorisation that was many times what runs of such models took for a whole iteration.
 
 **What was measured,** with the solver itself on the patterns of two such models, on a machine with 16 threads that did other work at the same time:
 
-| | 24 800 nodes | 31 500 nodes |
+| | Smaller model | Larger model |
 | --- | --- | --- |
-| equations | 72 559 | 92 483 |
-| multiply-adds, counted | 1.22e11 | 3.46e11 |
-| order of the largest front | 5 878 | 9 282 |
-| order and symbolic phase | 2.4 s | 2.2 s |
-| numeric factorisation, three times | 15.7 s, 18.6 s, 17.2 s | 40.9 s, 33.3 s, 34.8 s |
-| its speed, multiply-adds a second | 6.6e9 to 7.8e9 | 8.5e9 to 1.04e10 |
-| **the estimate until now, three times** | **321 s, 544 s, 513 s** | **1124 s, 1121 s, 771 s** |
+| speed of the numeric factorisation, multiply-adds a second | 6.6e9 to 7.8e9 | 8.5e9 to 1.04e10 |
+| the estimate until now over the middle one of three measured times | 19 to 32 | 22 to 32 |
+
+Order and symbolic phase took a small part of the time of the numbers. The largest fronts have several thousand rows.
 
 **The count is right, the assumed speed was 15 to 35 times too small.** The trial of D3 timed the whole factor of a dense matrix of order 600: check, order, symbolic phase and numbers. For a dense matrix the first three take most of the time (0.073 s of 0.088 s), while for a real case they are a tenth. And a front of order 600 hardly gains from several threads, where the fronts of a large case do. No check could see it: C and D use the envelope, and have not run.
 
@@ -223,7 +220,7 @@ The larger model has 1.27 times the equations and 2.8 times the work. So the usu
 - The analysis names three fronts, those in which 1/6, 1/2 and 5/6 of the work are reached when the fronts are sorted by size. The trial runs the solver's own kernel on panels of empty fronts of these orders, for 0.3 s in all, with the threads of the solver. A front is cut at order 8000 (256 MB).
 - Not in it: order, symbolic phase, assembly of the matrix and of the fronts. They make a real iteration slower than the estimate. The range has to hold them.
 - A factorisation can carry the number of times that a run makes it as a rule. The reply then adds `usual_times`, `usual_seconds_range` and the same words in `why`. `seconds` stays `null`, so a budget still asks (D8).
-- For contact that number is **10 to 40 for each load step**, and twice that with a preload, which is tightened first and then loaded. In 34 finished contact solves seen in design work (12 to 25 thousand nodes, one load step) it was 14 to 32, and 15 to 24 while tightening. The range of the run is the least number times half the time of one, to the largest times double. Simple contacts that close at once can need fewer.
+- For contact that number is **10 to 40 for each load step**, and twice that with a preload, which is tightened first and then loaded. In 34 finished contact solves seen in design work (one load step) it was 14 to 32, and 15 to 24 while tightening. The range of the run is the least number times half the time of one, to the largest times double. Simple contacts that close at once can need fewer.
 - As by amendment 2, the lines for `[contacts]` come with the merge that brings contact and estimate together. They stand in one function there, so that a contact solve that factors its bodies only once (F-1643) has one place to change. The multiply-adds are counted in one function, `SupernodalAnalysis::operations`.
 
 | Check | Limit | Source | Estimate | Margin | Kind |

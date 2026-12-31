@@ -12,7 +12,7 @@ The lead gave this work as a message; the agent filed it here. The reading list 
 
 ## Goal
 
-A `[fatigue]` case with `alternating_loads` on a quadratic tetrahedral mesh of 49 thousand nodes did not end in ten minutes and was stopped when memory ran short. The static case on the same mesh takes about a minute, and the fatigue case on 8 thousand nodes took seconds. Nothing said so before the start.
+A `[fatigue]` case with `alternating_loads` on a quadratic tetrahedral mesh did not end and was stopped when memory ran short. The static case on the same mesh is quick, and so is the fatigue case on a coarser mesh. (The mesh sizes and times of this case of a user were taken out on 2026-12-31.) Nothing said so before the start.
 
 1. Read why: whether the alternating case is a complex harmonic solve with a factorisation of its own, how its memory and time compare with the static solve, and whether a frequency far below the first mode can be solved statically within a stated error.
 2. From the mesh and the matrix (symbolic factorisation, or the count of unknowns where that is too dear) an estimate of the memory of the factor and of the time, for every solid study that factorises, shown where the flow cases show theirs. A warning when the free memory is less; no refusal. First check how much of this exists.
