@@ -332,19 +332,21 @@ Same machine and cases, the changed estimate, one ladder.
 
 ## Amendment 6 (2026-12-31, before the code): the peak of a whole run with `cg`, and with a heat conduction before it
 
-**The complaint.** A static case with a conduction solve and `cg`, 557 thousand nodes and 358 thousand Tet10, was told "about 4.2 GB". The process took 17.9 GB at its peak and 11.4 GB for most of its 1323 s. Two such runs side by side nearly used up the memory of the computer. The log said nothing between the start and the end.
+**Correction of 2026-12-31.** The size, memory and time of the large case that led to this work were taken out of this record and replaced by words, since numbers of a user's own case do not belong in a public repository. No limit, and no value or conclusion about the cases made for these checks, changed.
 
-**What the memory record of that run shows.** It has a sample about every 4 s. K, its free part and the fields come to 4.2 GB, which is all that D2 counted.
+**The complaint.** A large static case of Tet10 with a conduction solve and `cg` took more than four times the memory it had been told at its peak, and more than twice as much for most of its time. Two such runs side by side nearly used up the memory of the computer. The log said nothing between the start and the end.
+
+**What the memory record of that run shows.** K, its free part and the fields come to the memory that was told, which is all that D2 counted.
 
 | Part of the run | Working set | What is held |
 | --- | --- | --- |
-| each step of the conduction, two of them | up to 4.9 GB, 0.14 GB after it | the list of element entries, then the supernodal factor |
-| assembly and elimination | up to 4.2 GB | K and its free part |
-| pattern of the preconditioner | 4.2 GB to 17.9 GB | the two matrices, the column list, and a second list with a level per entry |
-| its numbers | 11.4 GB to 14.7 GB | the two matrices, columns, the values before and after |
-| iterations | 11.4 GB | the two matrices, columns, values |
+| each step of the conduction | a little above the memory told, almost nothing after it | the list of element entries, then the supernodal factor |
+| assembly and elimination | up to the memory told | K and its free part |
+| pattern of the preconditioner | from there up to the peak | the two matrices, the column list, and a second list with a level per entry |
+| its numbers | between the plateau and the peak | the two matrices, columns, the values before and after |
+| iterations | the plateau | the two matrices, columns, values |
 
-With `ic_fill` at level 1 the factor has several times the entries of the matrix. The plateau says 0.44e9 entries here, against 0.065e9 below the diagonal of the matrix.
+With `ic_fill` at level 1 the factor has several times the entries of the matrix. The plateau agrees with that.
 
 **D2 is extended.** The memory of a static solve is the largest of these, plus the 64 MB of the base, the mesh and twelve vectors of the unknowns. With nz the entries of the free matrix, both matrices together are 32 nz bytes, and L are the entries of the factor.
 
@@ -374,13 +376,13 @@ Checks, new file `crates/rcfd-api/tests/solid_cost_cg_f1632.rs`; the cases are b
 | Q7 the lines of D10 for a small case: every step of the conduction, the preconditioner once, the first and the last iteration; the iterations told at the end are those of the report | met | D10 | met | exact | code verification |
 | Q8 displacement and temperature with and without a listener | bit for bit equal | D10 only reads | equal | exact | unchanged default output |
 
-Q4 and Q5 are run with the built program on the development machine, Windows, one at a time. The case of the complaint is only checked, not run: its estimate over the recorded 17.9 GB is reported, without a limit.
+Q4 and Q5 are run with the built program on the development machine, Windows, one at a time. The case of the complaint is only checked, not run: its estimate over the recorded peak is reported, without a limit.
 
 **Planted faults**, each a patch: the factor is counted at level 0 whatever the case says (Q1 must fail); the conduction is left out of the memory (Q3 must fail).
 
 Q1 to Q8 are conditions of the merge. The branch stands on F-1656, whose contacts share the function that counts.
 
-**What could make the solver itself smaller,** seen while reading, not part of this: the indices of the matrices and the factor are 8 bytes wide, where 4 are enough below 4e9 unknowns; that is 4 of 16 bytes per entry, about 2.8 GB of the 11.4 GB above. The list with the levels, 16 bytes per entry plus the room it grows into, could hold 4 bytes at level 1, or none with the count of this amendment made twice; the peak would then be that of the numbers, 14.7 GB instead of 17.9 GB. The values before the factorisation are held beside those after it, 8 bytes per entry, 3.4 GB. K itself is needed again only for the reactions, 2.1 GB. For the lead: a follow-up without a number.
+**What could make the solver itself smaller,** seen while reading, not part of this: the indices of the matrices and the factor are 8 bytes wide, where 4 are enough below 4e9 unknowns; that is 4 of 16 bytes per entry. The list with the levels, 16 bytes per entry plus the room it grows into, could hold 4 bytes at level 1, or none with the count of this amendment made twice; the peak would then be that of the numbers. The values before the factorisation are held beside those after it, 8 bytes per entry. K itself is needed again only for the reactions. For the lead: a follow-up without a number.
 
 ## Results 7 (2026-12-31, development machine, Windows): the memory of whole runs with `cg`, Q4 and Q5
 
@@ -393,7 +395,7 @@ Built program, one run at a time, conduction with a table (14 steps) before the 
 | 37 845 nodes | `block_jacobi` | 0.362 | 0.399 | 1.103 | yes | 17 |
 | 123 525 nodes | `block_jacobi` | 1.065 | 1.123 | 1.055 | yes | 87 |
 
-- **The case of the complaint** is told 18.8 GB now, 4.2 GB before. Its recorded peak is 17.9 GB, a ratio of 0.95. It was checked and not run. The check of it takes about 16 s, 8 s before; a run makes the same count once more before it starts.
+- **The case of the complaint** is now told a little more than its recorded peak, before less than a quarter of it. It was checked and not run. The check of it takes about twice as long as before; a run makes the same count once more before it starts.
 - In three of the four the peak is above the number told, by 10 % at most. Whoever sets a limit from it should leave that room.
 - The memory that Windows has set aside for the process (commit) is higher than its working set, by 13 % to 49 % here, since lists reserve room before they fill it.
 - The ten-second lines of D10 came as designed in both long runs.
