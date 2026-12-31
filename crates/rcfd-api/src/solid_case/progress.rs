@@ -1,4 +1,4 @@
-//! What a solid case with contacts says while it is solved, and the last state of a contact solve that ended without a
+//! What a solid case with contacts or a layout says while it is solved, and the last state of a contact solve that ended without a
 //! solution (F-1639, ADR 1720 D4).
 
 use super::*;
@@ -7,7 +7,7 @@ use rcfd_fem::FemError;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// One iteration of a contact solve.
+/// One iteration of a contact solve, or one round of a layout.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolveLine {
     /// The line for a log.
@@ -38,6 +38,13 @@ pub fn watching<T>(sink: impl FnMut(&SolveLine) + 'static, work: impl FnOnce() -
     let sink: Sink = Rc::new(RefCell::new(sink));
     let _before = Before(SINK.with(|s| s.replace(Some(sink))));
     work()
+}
+
+/// Gives a line to the sink of this thread, if there is one.
+pub(super) fn say(text: String, value: Value) {
+    if let Some(sink) = SINK.with(|s| s.borrow().clone()) {
+        (sink.borrow_mut())(&SolveLine { text, value });
+    }
 }
 
 /// The last iteration of a solve: the displacement and what changed.

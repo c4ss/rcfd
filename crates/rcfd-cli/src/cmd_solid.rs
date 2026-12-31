@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 
 /// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
 pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
+    if setup.layout.is_some() {
+        return "layout";
+    }
     if setup.reduction.is_some() {
         return "reduction";
     }
@@ -117,6 +120,7 @@ fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
         CaseRun::NlTransient(r) => (&r.report, &r.written),
         CaseRun::Advanced(r) => (&r.report, &r.written),
         CaseRun::Part2(r) => (&r.report, &r.written),
+        CaseRun::Layout(r) => (&r.report, &r.written),
         _ => (&NO_REPORT, &[]),
     }
 }

@@ -206,7 +206,15 @@ pub fn main_args(args: &[String]) -> i32 {
         eprintln!("{}", l.text);
         stream.borrow_mut().put("solve", l.value.clone());
     };
-    let done = cancel::run(&token, || watching(say, || solve(&a)));
+    // F-1663 (ADR 1745 D13): a layout that was stopped has written its files, and `run` gives no answer then
+    let ended = RefCell::new(None);
+    let done = cancel::run(&token, || {
+        let d = watching(say, || solve(&a));
+        if let Ok(d) = &d {
+            *ended.borrow_mut() = d.stopped.then(|| d.reason.clone());
+        }
+        d
+    });
     let mut s = s.borrow_mut();
     // a cancel after the first write: every file is whole, and the run still ends as cancelled
     let stopped = a.stop_file.as_ref().is_some_and(|f| f.exists());
@@ -228,7 +236,11 @@ pub fn main_args(args: &[String]) -> i32 {
             INTERRUPTED.into(),
             "stop requested while the files were written; they are whole",
         ),
-        None => s.finish(INTERRUPTED.into(), "stop requested; nothing was written"),
+        None => {
+            let ended = ended.take();
+            let reason = ended.as_deref().unwrap_or("stop requested; nothing was written");
+            s.finish(INTERRUPTED.into(), reason)
+        }
     }
 }
 
@@ -250,6 +262,8 @@ fn watch(stop: Option<PathBuf>, token: Token) {
 struct Done {
     monitors: Map<String, Value>,
     reason: String,
+    /// Whether it ended early in order, with its files written.
+    stopped: bool,
 }
 
 /// Reads, builds, solves and writes the case of `a`; an error is the exit code and its reason.
@@ -275,7 +289,20 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     };
     let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
+    if cancel::asked() {
+        let l = &report["layout"];
+        let reason = format!(
+            "stop requested; the files of round {} of {} are written",
+            l["rounds"], l["rounds_asked"]
+        );
+        return Ok(Done {
+            monitors: monitors(report),
+            reason,
+            stopped: true,
+        });
+    }
     Ok(Done {
+        stopped: false,
         monitors: monitors(report),
         reason: format!("{what} analysis of the solid case done") + &floor_text(report),
     })
@@ -338,6 +365,7 @@ fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Res
     Ok(Done {
         monitors: monitors(&r.report),
         reason,
+        stopped: false,
     })
 }
 

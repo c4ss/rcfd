@@ -156,6 +156,8 @@ mod temperature;
 pub use temperature::{temperature_schema, TemperatureSetup};
 mod cut_out;
 pub use cut_out::{cut_out_schema, CutOutSetup};
+mod layout;
+pub use layout::{layout_schema, LayoutRun, LayoutSetup};
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
 mod progress;
@@ -648,6 +650,8 @@ pub struct SolidCase {
     bodies: Option<Value>,
     /// F-1659 (ADR 1741): `[cut_out]` with its defaults and units read; `None` without it.
     cut_out: Option<Value>,
+    /// F-1663 (ADR 1745): `[layout]` with its defaults and units read; `None` without it.
+    layout: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -708,6 +712,8 @@ pub struct SolidSetup {
     pub bodies: Option<BodiesSetup>,
     /// The displacements of a finished run on the cut faces (ADR 1741); `None` without `[cut_out]`.
     pub cut_out: Option<CutOutSetup>,
+    /// The part to be cut out of the block (ADR 1745); `None` without `[layout]`.
+    pub layout: Option<LayoutSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     text: String,
@@ -800,6 +806,8 @@ pub enum CaseRun {
     Advanced(Box<AdvancedRun>),
     /// A case with an analysis of ADR 0872.
     Part2(Box<Part2Run>),
+    /// A case with `[layout]` (ADR 1745).
+    Layout(Box<LayoutRun>),
 }
 
 impl CaseRun {
@@ -816,6 +824,7 @@ impl CaseRun {
             CaseRun::NlTransient(r) => ("nonlinear_transient", &r.report),
             CaseRun::Advanced(r) => ("direct_harmonic", &r.report),
             CaseRun::Part2(r) => ("time_or_random", &r.report),
+            CaseRun::Layout(r) => ("layout", &r.report),
         };
         let name = report["analysis"].as_str().unwrap_or(name).replace('_', " ");
         (name, report)
@@ -924,8 +933,10 @@ impl SolidCase {
         // F-1575 (ADR 1669): `[temperature]` before it.
         // F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]` before that.
         // F-1659 (ADR 1741): `[cut_out]` before that.
-        let (without_co, co) = cut_out::split(&raw);
-        let rest = without_co.as_ref().unwrap_or(&raw);
+        let (without_la, la) = layout::split(&raw);
+        let rest = without_la.as_ref().unwrap_or(&raw);
+        let (without_co, co) = cut_out::split(rest);
+        let rest = without_co.as_ref().unwrap_or(rest);
         let (without_bo, bo) = bodies::split(rest);
         let rest = without_bo.as_ref().unwrap_or(rest);
         let (without_te, te) = temperature::split(rest);
@@ -984,6 +995,9 @@ impl SolidCase {
         }
         if let Some(co) = &co {
             collect_errors(&cut_out_schema(), co, "", &mut errs);
+        }
+        if let Some(la) = &la {
+            collect_errors(&layout_schema(), la, "", &mut errs);
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
@@ -1048,6 +1062,14 @@ impl SolidCase {
             }
             None => None,
         };
+        let layout = match &la {
+            Some(v) => {
+                let v = SettingsTree::from_json(layout_schema(), v)
+                    .map_err(|e| vec![diag(text, layout::TABLE, e.to_string())])?;
+                Some(v.to_json()[layout::TABLE].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -1062,6 +1084,7 @@ impl SolidCase {
             temperature,
             bodies,
             cut_out,
+            layout,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1072,6 +1095,7 @@ impl SolidCase {
         errs.extend(case.temperature_errors());
         errs.extend(case.bodies_errors());
         errs.extend(case.cut_out_errors());
+        errs.extend(case.layout_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -1842,7 +1866,7 @@ impl SolidCase {
         errs.extend(self.advanced_sets(&model));
         // ADR 0797 D2: the model without its loads and the loads by name, for the load patterns of a reduction.
         let patterns = strings(&d["reduction"], "load_patterns");
-        let by_name = self.given("fatigue") || self.given("random_vibration.patterns");
+        let by_name = self.given("fatigue") || self.given("random_vibration.patterns") || self.layout.is_some();
         let unloaded = (!patterns.is_empty() || by_name).then(|| model.clone());
         let mut named_loads: Vec<(String, Load)> = Vec::new();
         let mut surface_forces = Map::new();
@@ -2070,6 +2094,7 @@ impl SolidCase {
         let temperature = self.temperature_setup(&mut model, heat.flatten())?;
         let held = cut_out.as_ref().map_or(&[][..], |c| &c.prescribed);
         let bodies = self.bodies_setup(&mut model, held)?;
+        let layout = self.layout_setup(unloaded.as_ref(), &named_loads)?;
         let o = &d["output"];
         Ok(SolidSetup {
             model,
@@ -2095,6 +2120,7 @@ impl SolidCase {
             temperature,
             bodies,
             cut_out,
+            layout,
             ply_request: self.ply_request(),
             text: self.text.clone(),
         })
@@ -2138,9 +2164,14 @@ fn origin_and_axis(v: &Value) -> (Vec3, Vec3) {
 impl SolidCase {
     /// The keys of a node set's selector (ADR 0949 D3): keys of another selector, missing and invalid parameters.
     fn selector_errors(&self, name: &str, v: &Value) -> Vec<Diagnostic> {
+        self.selector_errors_at(&format!("node_sets.{name}"), v)
+    }
+
+    /// [`SolidCase::selector_errors`] for the selector `v` at the key `at`.
+    fn selector_errors_at(&self, at: &str, v: &Value) -> Vec<Diagnostic> {
         let t = &self.text;
         let by = str_at(v, "by");
-        let p = |k: &str| format!("node_sets.{name}.{k}");
+        let p = |k: &str| format!("{at}.{k}");
         let mut out = Vec::new();
         for (k, owners) in SELECTOR_KEYS {
             if self.given(&p(k)) && !owners.split(" or ").any(|o| o == by) {
@@ -2315,6 +2346,9 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
     let message =
         "this case is run by run_solid_case_any (the result of this entry holds a static or a modal outcome of \
                    the model alone)";
+    if setup.layout.is_some() {
+        return Some(diag(&setup.text, layout::TABLE, message));
+    }
     if let Some(a) = &setup.time_random {
         return Some(diag(&setup.text, a.table(), message));
     }
@@ -2830,9 +2864,14 @@ impl Output<'_> {
 /// Writes `text` as `<path>.part` and gives it its name when it is complete (F-1472, ADR 1605 D5): under `path` there is a
 /// whole file or what was there before.
 pub fn write_whole(path: &Path, text: &str) -> std::io::Result<()> {
+    write_whole_bytes(path, text.as_bytes())
+}
+
+/// [`write_whole`] for bytes.
+fn write_whole_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut part = path.as_os_str().to_owned();
     part.push(".part");
-    let done = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, path));
+    let done = std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, path));
     if done.is_err() {
         // the error is the answer; a part that cannot be removed either stays under its own name
         let _ = std::fs::remove_file(&part);
@@ -3008,6 +3047,9 @@ fn run_any(path: &Path, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
 fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
     out.or_in(&case.base_dir);
     let t = case.text.as_str();
+    if setup.layout.is_some() {
+        return layout::run(setup, out).map(|r| CaseRun::Layout(Box::new(r)));
+    }
     mass_props::write(case, &setup, out)?;
     if let Some(reduction) = setup.reduction.clone() {
         let part =
