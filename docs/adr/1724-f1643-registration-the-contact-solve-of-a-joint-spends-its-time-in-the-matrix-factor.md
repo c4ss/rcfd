@@ -135,7 +135,7 @@ The committed fault solves with the first factor alone and no longer tests it ag
 
 - **S5, a fault of the test.** The last part expects one condensation for another material and found two, because the count also held that of the fresh solve before it. The count is now taken anew before that part. The limit stays.
 - **Where the ladder runs.** J60 and B60 may need more memory than this machine has free, and it is not quiet. They run on one ubuntu-24.04 runner (4 threads, 16 GB), all of them in one job, so that both ways see the same machine. The time of an iteration that a stopped run managed is taken from the times of its progress lines, so it holds the assembly too.
-- **S9 gets a limit.** ADR 1738 names memory as the second half of the complaint, at about 60 thousand nodes.
+- **S9 gets a limit.** ADR 1738 names memory as the second half of the complaint.
 
 | Id | Check | Limit | Source | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
