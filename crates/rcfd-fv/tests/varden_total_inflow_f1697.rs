@@ -51,7 +51,8 @@ fn duct(u_end: f64, total: bool, steps: usize) -> VarDensitySolver {
         sol.set_inflow_total_pressure("xmin").unwrap();
     }
     for _ in 0..steps {
-        sol.advance(1e-3).unwrap();
+        let step = sol.advance(1e-3).unwrap();
+        assert!(step.change.is_finite(), "the run diverged at time {}", step.time);
     }
     sol
 }
