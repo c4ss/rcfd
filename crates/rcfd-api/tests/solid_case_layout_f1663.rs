@@ -319,6 +319,19 @@ fn p1_a_closed_surface_as_a_place_and_r1_going_on() {
 }
 
 #[test]
+fn c1_the_example_of_the_documentation() {
+    let doc = include_str!("../../../docs/solid-case-file.md").replace('\r', "");
+    let part = doc.split("## A part cut out of a block by its loads\n").nth(1).unwrap();
+    let text = part.split("```toml\n").nth(1).unwrap().split("```").next().unwrap();
+    let setup = SolidCase::parse_toml_in(text, Path::new("."))
+        .and_then(|c| c.build())
+        .unwrap_or_else(|d| panic!("{d:?}"));
+    let own = setup.layout.unwrap();
+    assert_eq!(own.case_names, ["one", "two"]);
+    assert_eq!(own.layout.problem().keep.len(), 48 * 24 * 24);
+}
+
+#[test]
 fn x1_every_refusal_at_its_key() {
     let dir = scratch("x1");
     std::fs::write(dir.join("open.stl"), stl_box([0.0; 3], [9.0; 3], true)).unwrap();

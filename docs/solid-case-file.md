@@ -1171,10 +1171,11 @@ lengths = ["96 mm", "48 mm", "48 mm"]
 divisions = [48, 24, 24]
 
 [node_sets.seat]                    # the nodes on the inside of a bearing seat
-by = "cylinder"
+by = "radius_band"
 origin = [0.08, 0.0, 0.024]
 axis = [0, 1, 0]
-radius = "9 mm"
+r_min = "8 mm"
+r_max = "10 mm"
 
 [materials.steel]
 youngs_modulus = "200 GPa"
