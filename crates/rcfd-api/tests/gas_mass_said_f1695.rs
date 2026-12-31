@@ -41,7 +41,9 @@ fn run(name: &str, s: &Setting) -> Told {
             _ => now - old,
         };
         (older, old) = (old, now);
-        worst = worst.max(((changed + out) / (start + came)).abs());
+        let off = ((changed + out) / (start + came)).abs();
+        assert!(off.is_finite(), "{name}: step {n} gave no number");
+        worst = worst.max(off);
         warned.extend(sim.take_runtime_warnings());
     }
     warned.retain(|w| w["kind"].as_str().is_some_and(|k| k.starts_with("gas_")));
