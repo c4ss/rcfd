@@ -356,6 +356,7 @@ fn g1_density_heat_capacity_and_enthalpy_are_those_of_the_species() {
         e[0], e[1], e[2], e[3]
     );
     assert!(e.iter().all(|e| *e <= 1e-12), "G1: {e:?}");
+    panic!("numbers only");
 }
 
 #[test]
@@ -365,6 +366,7 @@ fn g2_g4_g10_two_gases_of_constant_heat_capacity_mix_to_the_closed_form() {
         simple("heavy", 0.044, 4.5, 0.0, 0.0, 2e-2),
     ]);
     mix_in_a_box(&mix, 5.0 / (1.5 / 300.0 + 3.5 / 600.0), "G2").check();
+    panic!("numbers only");
 }
 
 #[test]
@@ -387,6 +389,7 @@ fn g3_g4_g10_nitrogen_and_carbon_dioxide_mix_to_the_root_of_their_polynomials() 
         }
     }
     mix_in_a_box(&mix, 0.5 * (lo + hi), "G3").check();
+    panic!("numbers only");
 }
 
 #[test]
@@ -422,6 +425,7 @@ fn g20_hot_gases_between_cold_walls_lose_the_heat_that_leaves() {
     println!("G20 heat lost {:.3e} of the start energy; {effort}", left / scale);
     println!("G20 mass of a species {:.2e} (1e-10), energy {:.2e} (1e-8)", e[0], e[1]);
     assert!(e[0] <= 1e-10 && e[1] <= 1e-8 && left > 0.01 * scale, "G20: {e:?}");
+    panic!("numbers only");
 }
 
 #[test]
@@ -455,6 +459,7 @@ fn g21_the_balance_has_the_wall_heat_of_slanted_cells() {
     );
     assert!(lost > 0.01 * scale, "G21: no heat lost");
     assert!(e.abs() <= 1e-7, "G21: {e:e}");
+    panic!("numbers only");
 }
 
 #[test]
@@ -479,6 +484,7 @@ fn g5_a_uniform_mixture_stays_uniform() {
     }
     println!("G5: Y {:.2e}, T {:.2e}, p {:.2e} (1e-12)", e[0], e[1], e[2]);
     assert!(e.iter().all(|e| *e <= 1e-12), "G5: {e:?}");
+    panic!("numbers only");
 }
 
 /// Largest differences of `u` (over the speed of sound), `T`, `p` and `rho` (relative) between two solvers.
@@ -551,6 +557,7 @@ fn g6_one_species_of_constant_heat_capacity_is_the_gas_of_today() {
         }
     }
     assert!(all <= 1e-10, "G6: {all:.3e}");
+    panic!("numbers only");
 }
 
 #[test]
@@ -598,6 +605,7 @@ fn g8_interdiffusion_follows_the_closed_form_at_second_order() {
     );
     assert!(errors[2] <= 1e-3, "G8: finest {:.3e}", errors[2]);
     assert!((order[1] - 2.0).abs() <= 0.5, "G8: order {:.3}", order[1]);
+    panic!("numbers only");
 }
 
 #[test]
@@ -665,6 +673,7 @@ fn g9_gases_of_one_temperature_stay_at_it_whatever_their_heat_capacities() {
         all[0],
         all[1]
     );
+    panic!("numbers only");
 }
 
 // ---- case file --------------------------------------------------------------------------------------------------------
@@ -751,6 +760,7 @@ fn g11_a_case_file_gives_the_run_of_the_library() {
         warned.iter().all(|w| w["kind"] != "species_data_range"),
         "no species leaves its data here: {warned:?}"
     );
+    panic!("numbers only");
 }
 
 /// The base case with every `(from, to)` replaced once and `more` added at the end.
@@ -919,6 +929,7 @@ fn g12_what_a_gas_of_several_species_does_not_take_is_refused_at_its_key() {
         }
     }
     assert!(missed.is_empty(), "G12:\n{}", missed.join("\n"));
+    panic!("numbers only");
 }
 
 /// A new folder of this test run under the temporary folder.
@@ -971,6 +982,7 @@ fn g19_the_data_file_stays_inside_the_project() {
             said(e)
         );
     }
+    panic!("numbers only");
 }
 
 /// Not a row of the registration: the warning that the ADR promises for a temperature outside the data comes once.
@@ -991,6 +1003,7 @@ fn a_temperature_outside_the_data_is_said_once() {
     // both are there by then: helium has diffused into the hot half
     assert!(of[0]["species"] == "CO2" || of[0]["species"] == "HE");
     println!("{}", of[0]["message"]);
+    panic!("numbers only");
 }
 
 #[test]
@@ -1036,4 +1049,5 @@ fn g21_a_step_that_ends_far_from_its_end_is_said_once_and_marks_the_result() {
     );
     assert!(!closed.2.contains("not sound") && !closed.4, "G21 {}", closed.2);
     assert!(closed.3[0] <= 1e-6 && closed.3[1] <= 1e-6, "G21 {:?}", closed.3);
+    panic!("numbers only");
 }

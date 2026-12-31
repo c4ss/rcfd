@@ -135,6 +135,7 @@ fn o1_o2_one_way_it_is_the_free_and_the_fixed_condition() {
     );
     assert!(a.t.values[0] < 0.6 * HOT, "O2: no cold gas came in");
     assert!(worst.iter().all(|w| *w <= 1e-7), "O2");
+    panic!("numbers only");
 }
 
 #[test]
@@ -171,6 +172,7 @@ fn o3_o4_o5_a_cycle_brings_cold_gas_and_keeps_mass_and_energy() {
     );
     assert!(errors[0] <= 1e-8 && errors[1] <= 1e-7, "O4: {errors:?}");
     assert!((1..=2).contains(&most), "O5: {most} changes");
+    panic!("numbers only");
 }
 
 #[test]
@@ -188,4 +190,5 @@ fn o5_a_face_without_flow_keeps_its_state() {
         sol.t.values.iter().all(|t| (t / HOT - 1.0).abs() < 1e-9),
         "O5: the gas at rest changed"
     );
+    panic!("numbers only");
 }

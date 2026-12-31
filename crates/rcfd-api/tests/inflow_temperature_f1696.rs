@@ -10,6 +10,7 @@ use rcfd_api::sim::Simulation;
 fn o6_o9_the_duct_with_flow_both_ways_keeps_its_mass() {
     cycle("O6", 900.0);
     cycle("O9", 600.0);
+    panic!("numbers only");
 }
 
 /// One cycle of the duct with gas of `start` K that goes out, while gas of 300 K comes in.
@@ -61,4 +62,5 @@ fn o7_the_key_is_refused_where_it_means_nothing() {
     assert!(refused(gas, fixed), "O7: fixed velocity");
     let inlet = "inlet = \"stagnation\"\ntotal_pressure_value = 1.1e5\n";
     assert!(refused(gas, &format!("{free}{inlet}{fixed}")), "O7: an inlet");
+    panic!("numbers only");
 }
