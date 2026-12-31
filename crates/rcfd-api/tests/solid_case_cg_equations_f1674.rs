@@ -206,7 +206,8 @@ fn a_a_free_face_with_each_preconditioner() {
 fn b_an_oblique_face_with_a_force_and_two_faces_with_an_edge() {
     let oblique = face("cut", "xmax", [1.0, 2.0, 0.5], 1e5);
     let two = face("cut", "xmax", X, 0.0) + &face("top", "zmax", [0.0, 0.0, 1.0], -1e4);
-    for (tag, faces) in [("b_oblique", oblique), ("b_two", two)] {
+    let edge = face("cut", "xmax", [1.0, 0.0, 0.3], 1e5) + &face("top", "zmax", [0.0, 0.0, 1.0], -1e4);
+    for (tag, faces) in [("b_oblique", oblique), ("b_two", two), ("b_edge", edge)] {
         let text = layers() + &faces;
         let direct = done(&format!("{tag}_direct"), &text);
         for (name, solver) in every() {

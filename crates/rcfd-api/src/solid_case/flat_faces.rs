@@ -10,9 +10,11 @@ use super::*;
 use rcfd_fem::DofMap;
 use std::collections::{BTreeMap, BTreeSet};
 
-const TABLE: &str = "flat_faces";
+pub(super) const TABLE: &str = "flat_faces";
 /// The tables it does not go with, beside those that a temperature does not.
 const REFUSED: [&str; 1] = ["rigid_sets"];
+/// The longest row of nodes that follow one another that `add_oblique` puts in order.
+const LONGEST: usize = 20;
 /// Below this length what the other constraints leave of a direction is nothing.
 const HELD: f64 = 1.0e-9;
 
@@ -245,6 +247,8 @@ impl SolidCase {
             }
             f.motion = Some(motion);
         }
+        // the rows of the oblique ones wait for those of the ties: `add_oblique`
+        let (later, mut faces): (Vec<_>, Vec<_>) = faces.into_iter().partition(oblique);
         if !errs.is_empty() {
             return Err(errs);
         }
@@ -255,8 +259,60 @@ impl SolidCase {
                     .map_err(|e| vec![diag(t, &format!("{TABLE}.{}", f.name), e.to_string())])?;
             }
         }
+        faces.extend(later);
         Ok(faces)
     }
+}
+
+/// Whether the direction of a face has more than one component.
+fn oblique(f: &FlatFace) -> bool {
+    f.direction.iter().filter(|c| **c != 0.0).count() > 1
+}
+
+/// Adds the rows of the oblique faces behind those of the ties, which are the constraints from `own` on (ADR 1756
+/// amendment 2): first those of the nodes that follow no other, and each further node after the nodes of the face that it
+/// follows. The row of a node that follows nodes of the face says nothing new by then and is dropped. The other way round it
+/// could be solved for a component of a node that leads, whose own row would then close a chain.
+pub(super) fn add_oblique(faces: &mut [FlatFace], model: &mut SolidModel, own: usize) -> rcfd_fem::Result<()> {
+    let mut leads: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    for c in &model.constraints()[own..] {
+        let Constraint::Linear { terms, .. } = c else {
+            continue;
+        };
+        if let Some((node, others)) = terms.split_first() {
+            let real = others
+                .iter()
+                .filter(|t| t.node != node.node && t.coefficient.abs() > HELD);
+            leads.entry(node.node).or_default().extend(real.map(|t| t.node));
+        }
+    }
+    for f in faces.iter_mut().filter(|f| oblique(f)) {
+        // how many nodes stand one behind the other before a node, 0 for one that follows none
+        let follows = f.nodes.iter().filter(|n| leads.contains_key(n));
+        let mut depth: BTreeMap<usize, usize> = follows.map(|&n| (n, 1)).collect();
+        // every pass settles one more step; nodes that follow each other in a ring would never end
+        for _ in 0..LONGEST {
+            let next = depth.keys().map(|n| {
+                let before = leads[n].iter().filter_map(|m| depth.get(m)).max();
+                (*n, 1 + before.unwrap_or(&0))
+            });
+            let next = next.collect();
+            if depth == next {
+                break;
+            }
+            depth = next;
+        }
+        let at = |n: &usize| depth.get(n).copied().unwrap_or(0);
+        let mut order = f.nodes.clone();
+        order.sort_by_key(at);
+        if at(&f.first) > 0 {
+            f.first = order[0];
+        }
+        for &n in order.iter().filter(|&&n| n != f.first) {
+            model.add_constraint(row(f.direction, n, f.first))?;
+        }
+    }
+    Ok(())
 }
 
 /// Carries the motion of each face on across the ties of `model`, and drops one that a constraint does not allow (D10).

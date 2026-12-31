@@ -67,3 +67,16 @@ Small runs of the built program showed the following. No limit changes.
 
 - **`[preloads]` were wrongly named in "The problem".** A case file with `[preloads]` or `[contacts]` refuses `[solver]` when it is read, also in `--check`, since these solves have a factor of their own. That stays. In check F the pairs with `[preloads]` are refused by both, at `preloads`.
 - **D5, the room of the reduced matrix.** Its lists grew by doubling and were copied while the whole matrix was still there. They now start with the room of the whole matrix.
+
+## Amendment 2 (2026-12-31, after the first hosted runs)
+
+Runs 52908447138 (Linux) and 52908426828 (Windows). Check B failed on both: its **direct** solve was refused before `cg` was reached, with "constraint 467 closes a chain on itself". The other checks passed and the three planted faults were caught at their own assertions. No limit changes and no case is taken away; one is added.
+
+- **The cause is older than this item (ADR 1748 D3).** The rows of a flat face came before those of the ties. At a node that a tie makes follow another, both on an oblique face, the row of the face had made one component depend on the node's other two. The tie's row for one of those two then found its own unknown in that expression. A face with a direction along one axis can not do this, since its rows hold one component only.
+- **D3, changed for oblique directions:** the rows of a face whose direction has more than one component now come after those of the ties. First come the nodes that follow no other, and each further node comes after the nodes of the face that it follows, by a tie or by another flat face; a row that says nothing new by then is dropped as before. The node that takes the force is one that follows nothing, if there is one. For a direction along an axis the order is as it was.
+- **What it can change:** a case with an oblique face that ran before gives the same solution up to rounding, not the same bits.
+- **Seen while at it, not changed:** with a tie between meshes that do not match, an oblique face and edges held across it, the entry `force` is `null`, as D10 says. The displacement is given.
+
+- **B, one case more:** two faces that share an edge where one is oblique, on the same tied bodies. With the first form of this change, which only put all nodes that follow others last, this case was still refused.
+
+A small program ran these before the next hosted run: the three cases of B, two oblique faces with an edge, another oblique direction, and two of them with meshes that do not match. In each, the displacement and stress with every preconditioner of B lie within 1.1e-8 of the direct solve (limit 1e-6), and in the direct solves the force, where it is not `null`, is the given one to 1e-6 N.
