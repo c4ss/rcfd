@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test kept_in_time_f1623 h6_the_inner_loop_does_not_stop_on_a_small_change
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1193,7 +1193,7 @@ impl VarDensitySolver {
+         let vol = self.geom.mesh.cell_volumes();
+         held.iter()
+             .enumerate()
+-            .map(|(c, d)| (c, d.max(0.0) * step(c) / (self.rho[c] * vol[c] * c0)))
++            .map(|(c, d)| (c, if *d > 0.0 { step(c) } else { 0.0 * c0 * vol[c] }))
+             .fold((0, 0.0), |a, b| if b.1 > a.1 { b } else { a })
+     }
+ 

@@ -1,0 +1,20 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test closing_gap_f1509 g2_each_side_keeps_its_own_when_the_gap_shuts_and_opens
+--- a/crates/rcfd-mesh/src/overlap/gap.rs
++++ b/crates/rcfd-mesh/src/overlap/gap.rs
+@@ -333,7 +333,15 @@ impl Gap {
+                         (c, norm(sub(shut.cell_centres()[c], shut.face_centres()[f])))
+                     });
+                     let start: Vec<(usize, f64)> = start.collect();
+-                    nearest_cells(shut, &start, |_| true, |c| take(c, shut.cell_volumes()[c]));
++                    let x = shut.cell_centres()[start[0].0];
++                    let far = |c: usize| norm(sub(shut.cell_centres()[c], x));
++                    let mut all: Vec<usize> = (0..shut.n_cells()).collect();
++                    all.sort_by(|&i, &j| far(i).total_cmp(&far(j)));
++                    for c in all {
++                        if !take(c, shut.cell_volumes()[c]) {
++                            break;
++                        }
++                    }
+                 }
+             }
+             sides.push(GapSide {

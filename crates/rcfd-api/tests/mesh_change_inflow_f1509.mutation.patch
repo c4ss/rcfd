@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_change_inflow_f1509 u1_the_mass_that_enters_follows_time_through_a_change_of_mesh
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -4644,7 +4644,7 @@
+                 if let Some(dm) = &self.dynmesh {
+                     wanted = dm.step_to_change(v.solver.time, wanted, self.end_time);
+                 }
+-                let dt = fixed_step(v.solver.time, wanted, self.end_time).0;
++                let dt = fixed_step(v.solver.time, self.dt, self.end_time).0;
+                 v.set_values(dt).err().filter(|_| changed.is_ok())
+             }
+             _ => None,

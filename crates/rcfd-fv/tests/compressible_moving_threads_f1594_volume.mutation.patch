@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test compressible_moving_threads_f1594 b4_a_moved_mesh_is_refused_with_the_message_of_a_new_one
+diff --git a/crates/rcfd-mesh/src/mesh.rs b/crates/rcfd-mesh/src/mesh.rs
+index f0c0b4794..97cbedcf2 100644
+--- a/crates/rcfd-mesh/src/mesh.rs
++++ b/crates/rcfd-mesh/src/mesh.rs
+@@ -407,7 +407,7 @@ impl Mesh {
+         m.compute_geometry();
+         for c in 0..m.n_cells {
+             cancel::step(c);
+-            if let Some(what) = m.shape_fault(c) {
++            if let Some(what @ What::AreaSum) = m.shape_fault(c) {
+                 return err(CellFault { cell: c, what }.to_string());
+             }
+         }

@@ -8,8 +8,9 @@ use std::path::Path;
 
 /// The settings of a flow case that name a file or folder; `*` stands for any name. `crates/rcfd-api/tests/set_files_f1603.rs`
 /// holds them against the schema.
-pub const FILE_KEYS: [&str; 11] = [
+pub const FILE_KEYS: [&str; 12] = [
     "mesh.file",
+    "dynamic_mesh.meshes.*.file",
     "restart.from",
     "restart.source_case",
     "chemistry.mechanism",
@@ -62,10 +63,17 @@ fn named(case: &Value) -> Vec<(String, &str)> {
     out
 }
 
-/// Whether the case reads the file at `key`: a mesh file only with `mesh.source = "file"`, a source case only in a restart.
+/// Whether `key` names a mesh that the run changes to on the way (F-1509, ADR 1673).
+fn later_mesh(key: &str) -> bool {
+    key.starts_with("dynamic_mesh.meshes.")
+}
+
+/// Whether the case reads the file at `key`: a mesh file only with `mesh.source = "file"`, a later one only on a moving mesh, a
+/// source case only in a restart.
 fn in_use(case: &Value, key: &str) -> bool {
     match key {
         "mesh.file" => text(case, "mesh.source") == "file",
+        _ if later_mesh(key) => at(case, "dynamic_mesh.enabled") == Some(&Value::Bool(true)),
         "restart.source_case" => !text(case, "restart.from").is_empty(),
         _ => true,
     }
@@ -92,7 +100,11 @@ fn new_files(root: &Path, dir: &Path, before: &Value, after: &Value) -> Vec<Refu
     named(after)
         .into_iter()
         .filter(|f| !old.contains(f) || (in_use(after, &f.0) && !in_use(before, &f.0)))
-        .filter_map(|(key, file)| refusal(root, dir, &key, file).map(|message| Refused { key, message }))
+        .filter_map(|(key, file)| {
+            // a later mesh is read as the first one is, a recipe with its source
+            let read_as = if later_mesh(&key) { "mesh.file" } else { &key };
+            refusal(root, dir, read_as, file).map(|message| Refused { key, message })
+        })
         .collect()
 }
 

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test curved_wall_slide_f1593 s1_the_shapes_are_recognised_in_any_direction
+diff --git a/crates/rcfd-mesh/src/wall_shape.rs b/crates/rcfd-mesh/src/wall_shape.rs
+index 0b960db4b..cc4044680 100644
+--- a/crates/rcfd-mesh/src/wall_shape.rs
++++ b/crates/rcfd-mesh/src/wall_shape.rs
+@@ -440,7 +440,7 @@ impl WallShapes {
+                 ids.dedup();
+                 let points: Vec<Vec3> = ids.iter().map(|&q| mesh.points()[q]).collect();
+                 let areas: Vec<Vec3> = of.iter().map(|&f| mesh.face_area_vectors()[f]).collect();
+-                let shape = match named(&points, &corners(mesh, &of, &ids), &areas, *kind, *geometry)
++                let shape = match named(&points, &points.clone(), &areas, *kind, *geometry)
+                     .map_err(|e| (name.clone(), e))?
+                 {
+                     Some(s) => s,

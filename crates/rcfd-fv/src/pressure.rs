@@ -28,7 +28,37 @@ use std::time::Instant;
 
 use rcfd_linalg::vecops::{each_entry, map_indexed};
 
+/// How a pressure solve ended (F-1646, ADR 1727 D1).
+#[derive(Debug, Clone, Copy)]
+pub struct PressureEnd {
+    /// L2 residual before its first pass.
+    pub initial: f64,
+    /// L2 residual after its last pass.
+    pub left: f64,
+    /// Whether the absolute tolerance ended it: `left` is at most that and above the relative one.
+    pub at_floor: bool,
+}
+
+impl PressureEnd {
+    /// The end of a solve whose first pass is `first` and whose last one is `last`.
+    pub fn new(first: &SolveStats, last: &SolveStats, ctl: &SolveControl) -> Self {
+        let (initial, left) = (first.initial_residual, last.final_residual);
+        PressureEnd {
+            initial,
+            left,
+            at_floor: left <= ctl.tol_abs && left > ctl.tol_rel * initial,
+        }
+    }
+}
+
+/// The end of this thread's last solve by a function of this module, once; `None` for a solve that keeps none (the implicit
+/// non-orthogonal part).
+pub(crate) fn last_end() -> Option<PressureEnd> {
+    LAST_END.take()
+}
+
 thread_local! {
+    static LAST_END: std::cell::Cell<Option<PressureEnd>> = const { std::cell::Cell::new(None) };
     // F-1131 (ADR 1098): the AMG hierarchy of this thread's last pressure solve, used again only for a matrix and settings
     // equal to its own bit for bit (the PISO correctors of one outer iteration). shortcut: the last hierarchy stays in
     // memory until the next AMG pressure solve on the thread or its end; hold it in the solver if that matters.
@@ -172,6 +202,39 @@ impl PressureBc {
             .zip(&self.coupled)
             .any(|(c, cp)| c.c != 0.0 && cp.is_none())
     }
+}
+
+/// Of every separate space of `geom` ([`FvGeometry::spaces`], else the whole mesh), whether no condition of `bc` gives its
+/// pressure level (F-1509, ADR 1673 amendment 5).
+pub fn closed_spaces(geom: &FvGeometry, bc: &PressureBc) -> Vec<bool> {
+    let Some(spaces) = &geom.spaces else {
+        return vec![!bc.has_dirichlet()];
+    };
+    let mut closed = vec![true; spaces.count()];
+    for (i, (c, cp)) in bc.coeffs.iter().zip(&bc.coupled).enumerate() {
+        if c.c != 0.0 && cp.is_none() {
+            closed[spaces.of[geom.mesh.owner()[geom.n_internal + i]]] = false;
+        }
+    }
+    closed
+}
+
+/// The cells at which the pressure is held where no condition gives its level: `cell` in its space and the first cell of every
+/// other such space.
+pub fn level_cells(geom: &FvGeometry, bc: &PressureBc, cell: usize) -> Vec<usize> {
+    let closed = closed_spaces(geom, bc);
+    let Some(spaces) = &geom.spaces else {
+        return if closed[0] { vec![cell] } else { Vec::new() };
+    };
+    let first = |s: usize| {
+        let own = spaces.of.get(cell) == Some(&s);
+        if own {
+            cell
+        } else {
+            spaces.of.iter().position(|&x| x == s).unwrap_or(0)
+        }
+    };
+    (0..closed.len()).filter(|&s| closed[s]).map(first).collect()
 }
 
 /// Build the effective pressure conditions from the velocity and pressure fields.
@@ -653,6 +716,7 @@ fn solve_pressure_inner(
     let gamma_eff = coupled_gamma(geom, bc, gamma_p);
     let (own, sf) = (geom.mesh.owner(), geom.mesh.face_area_vectors());
     let (mut res0, mut iters) = (0.0, 0);
+    let mut first: Option<SolveStats> = None;
     // assembled pressure equation for an optional explicit non-orthogonal correction gradient; `vals` (the cell and boundary
     // pressures) are given only with the gradient options (ADR 0204 K3)
     let assemble = |grad: Option<&[Vec3]>, vals: Option<(&[f64], &[f64])>| -> (FvMatrix, Vec<(usize, usize, f64)>) {
@@ -681,11 +745,10 @@ fn solve_pressure_inner(
         if let (Some(cn), Some(gr)) = (coupled_no, grad) {
             cn.add_scalar_rhs(&mut pm.b, &gamma_eff, gr);
         }
-        if !bc.has_dirichlet() {
-            let (cell, value) = ctl.p_ref;
+        for cell in level_cells(geom, bc, ctl.p_ref.0) {
             let d = pm.a.diag[cell];
             pm.a.diag[cell] += d;
-            pm.b[cell] += d * value;
+            pm.b[cell] += d * ctl.p_ref.1;
         }
         (pm, extras)
     };
@@ -740,13 +803,13 @@ fn solve_pressure_inner(
             AMG_READY.set(Some(AmgReady::default()));
         }
         let before = iters;
-        if extras.is_empty() {
+        let stats = if extras.is_empty() {
             let dev = if ctl.linear.device == LinearDevice::Cpu {
                 None
             } else {
                 device_solve(&pm.a.to_csr(), &pm.b, p, &ctl.solver, &ctl.linear, pm.a.is_symmetric())
             };
-            iters += match dev {
+            match dev {
                 Some(s) => s,
                 // the operations of `FvMatrix::solve_amg_with`, the hierarchy from the cache (ADR 1098)
                 None if ctl.amg => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
@@ -754,7 +817,6 @@ fn solve_pressure_inner(
                 }),
                 None => pm.solve(p, &ctl.solver),
             }
-            .iterations;
         } else {
             let csr = coupled_csr(&pm.a, &extras);
             let dev = if ctl.linear.device == LinearDevice::Cpu {
@@ -762,14 +824,15 @@ fn solve_pressure_inner(
             } else {
                 device_solve(&csr, &pm.b, p, &ctl.solver, &ctl.linear, true)
             };
-            iters += match dev {
+            match dev {
                 Some(s) => s,
                 None => with_amg(&csr, ctl.linear.amg_settings(), |amg| {
                     cg(&*csr, &pm.b, p, amg, &ctl.solver)
                 }),
             }
-            .iterations;
-        }
+        };
+        iters += stats.iterations;
+        LAST_END.set(Some(PressureEnd::new(first.get_or_insert(stats), &stats, &ctl.solver)));
         if let Some(c) = cost.as_deref_mut() {
             let begun = clock;
             let all = lap(&mut clock);
@@ -811,11 +874,10 @@ pub fn pressure_system_src(
     for (b, d) in pm.b.iter_mut().zip(&div) {
         *b -= d;
     }
-    if !bc.has_dirichlet() {
-        let (cell, value) = ctl.p_ref;
+    for cell in level_cells(geom, bc, ctl.p_ref.0) {
         let d = pm.a.diag[cell];
         pm.a.diag[cell] += d;
-        pm.b[cell] += d * value;
+        pm.b[cell] += d * ctl.p_ref.1;
     }
     Some(pm)
 }
@@ -851,11 +913,10 @@ pub fn solve_pressure_implicit_non_orth(
     let assemble = |gr: Option<&[Vec3]>| -> FvMatrix {
         let mut pm: FvMatrix = laplacian(geom, &gamma_eff, &bc.coeffs, gr);
         each_entry(&mut pm.b, |c, b| *b -= div[c]);
-        if !bc.has_dirichlet() {
-            let (cell, value) = ctl.p_ref;
+        for cell in level_cells(geom, bc, ctl.p_ref.0) {
             let d = pm.a.diag[cell];
             pm.a.diag[cell] += d;
-            pm.b[cell] += d * value;
+            pm.b[cell] += d * ctl.p_ref.1;
         }
         pm
     };

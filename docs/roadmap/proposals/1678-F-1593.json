@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1678",
+  "item": "F-1593",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "partial",
+  "note": "ADR 1678, 2026-12-31, partial: with [dynamic_mesh.slide] on = \"shape\" the points of a plane, cylinder or cone stay on it to 2e-16 m over a stroke of 0.3 of the height, where they were 1.5e-2 m off; a mesh that takes over during the run gets the shapes of its own walls. Every run says when wall points leave their wall. Off by default. A round wall is recognised although the volume mesher has split its edges. Runs 52973576151 and 52973579928.",
+  "gap": "Making it the default is a question to the maintainer, since it changes stored results of curved walls. A wall whose points lie on the flat triangles of a coarser surface is not recognised. The set-ups of four checks were changed after the first runs (amendments 3 to 5).",
+  "follow_ups": [
+    {
+      "key": "flat-cell-ends-the-run",
+      "title": "A run on a stretched mesh ends with a message when a cell is pressed flat",
+      "deps": [
+        "F-1593"
+      ],
+      "acceptance": "A run with deformation = \"smoothing\" whose cell falls below a registered share of its first volume ends with a message that names the cell, its place, the travel and the settings that help, for one motion as for [dynamic_mesh.wall_motions]. The compressible solver no longer goes on for ever with steps that shrink to zero. Runs whose cells stay above the share keep their bits. A planted fault is caught."
+    }
+  ]
+}

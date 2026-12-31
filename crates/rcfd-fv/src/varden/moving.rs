@@ -132,14 +132,19 @@ impl VarDensitySolver {
         for (r, v) in self.levels[0].rho.iter_mut().zip(&ratio) {
             *r *= v;
         }
-        if self.is_closed() {
+        for s in self.without_level(&self.effective_pbc()) {
             // first guess: the same mass in the new volume at the old temperature
-            let total = |v: &[f64]| v.iter().sum::<f64>();
+            let mine: Vec<bool> = (0..old.n_cells()).map(|c| self.space_of(c) == s).collect();
+            let total = |v: &[f64]| v.iter().zip(&mine).filter(|(_, m)| **m).map(|(v, _)| v).sum::<f64>();
             let r = total(&vol_old) / total(new.mesh.cell_volumes());
-            self.p_th *= r;
-            self.rho.iter_mut().for_each(|x| *x *= r);
+            self.set_level(s, self.level(s) * r);
+            let scale = |q: &mut [f64]| {
+                let q = q.iter_mut().zip(&mine).filter(|(_, m)| **m);
+                q.for_each(|(x, _)| *x *= r);
+            };
+            scale(&mut self.rho);
             if self.settings.mode == DensityMode::Compressible {
-                self.p.values.iter_mut().for_each(|x| *x *= r);
+                scale(&mut self.p.values);
             }
         }
         self.geom = new;
@@ -286,7 +291,10 @@ impl VarDensitySolver {
         let g = &self.geom;
         let pb: Vec<f64> = match self.settings.mode {
             DensityMode::Compressible => self.wall_pressure(),
-            DensityMode::LowMach => vec![self.p_th; g.mesh.n_boundary_faces()],
+            DensityMode::LowMach => {
+                let own = &g.mesh.owner()[g.n_internal..];
+                own.iter().map(|&c| self.level_at(c)).collect()
+            }
         };
         pb.iter().zip(&mv.mesh_flux[g.n_internal..]).map(|(p, m)| p * m).sum()
     }

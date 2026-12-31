@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test one_solve_new_mesh_f1600 c15_a_new_mesh_and_held_points_are_solved_anew
+diff --git a/crates/rcfd-fv/src/motion_mesh/unit_solves.rs b/crates/rcfd-fv/src/motion_mesh/unit_solves.rs
+index e8bec8204..f6e4d530b 100644
+--- a/crates/rcfd-fv/src/motion_mesh/unit_solves.rs
++++ b/crates/rcfd-fv/src/motion_mesh/unit_solves.rs
+@@ -84,7 +84,7 @@ impl SolvedFor {
+     }
+ 
+     fn is(&self, other: &SolvedFor) -> bool {
+-        Arc::ptr_eq(&self.mesh, &other.mesh)
++        self.mesh.n_points() == other.mesh.n_points()
+             && self.classes == other.classes
+             && self.method == other.method
+             && self.tolerances == other.tolerances

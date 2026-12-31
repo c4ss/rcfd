@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sudden_widening_f1623 w13_simplec_settles_where_simple_does
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1712,7 +1712,7 @@ impl VarDensitySolver {
+             }
+         }
+         // ADR 1704 D4: the same on the boundary faces whose flux the pressure sets, zero elsewhere
+-        let open_part: Option<Vec<f64>> = (s.boundary_compensation && s.coupling == Coupling::Simplec).then(|| {
++        let open_part: Option<Vec<f64>> = (false && s.boundary_compensation && s.coupling == Coupling::Simplec).then(|| {
+             (n_int..mesh.n_faces())
+                 .map(|f| {
+                     if g.empty[f] || pbc.fixed_u[f - n_int] {

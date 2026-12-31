@@ -774,25 +774,25 @@ fn flow(input: &Input) -> Report {
     // the mesh, its quality and the simulation set-up (ADR 1007 D2), a panic reported as VC120 at `mesh`
     let get = |p: &str| walk(&settings, p).map(text_of).unwrap_or_default();
     let mut mesh: Option<Mesh> = None;
-    let refused = if get("mesh.source") == "file" {
-        (input.confine)("mesh.file", &get("mesh.file")).err()
-    } else {
-        None
-    };
-    if let Some(m) = refused {
-        out.push(coded(
-            "VC110",
-            "mesh",
-            Diagnostic {
-                path: "mesh.file".into(),
+    let mut files = Vec::new();
+    if get("mesh.source") == "file" {
+        files.push(("mesh.file".to_string(), get("mesh.file")));
+    }
+    // F-1509 (ADR 1673 amendment 4): the simulation reads the meshes that the run changes to
+    files.extend(crate::dynmesh::later_mesh_files(&case));
+    let mut refused = false;
+    for (path, file) in files {
+        if let Err(message) = (input.confine)(&path, &file) {
+            refused = true;
+            let d = Diagnostic {
+                path,
                 line: None,
-                message: m,
-            },
-            input,
-            &atts,
-            &settings,
-        ));
-    } else {
+                message,
+            };
+            out.push(coded("VC110", "mesh", d, input, &atts, &settings));
+        }
+    }
+    if !refused {
         match catch_unwind(AssertUnwindSafe(|| crate::sim::checked_mesh(&case))) {
             Ok(Ok(m)) => mesh = Some(m),
             Ok(Err(ds)) => {
@@ -928,6 +928,20 @@ fn flow(input: &Input) -> Report {
             .map(|p| p.name.clone())
             .collect();
         unassigned(&regions, &named, &skip, &mut out);
+        // F-1509, ADR 1673 amendment 5: what is not known before the run
+        out.extend(crate::dynmesh::low_mach_openings(&case).into_iter().map(|key| {
+            diag(
+                "VC270",
+                "info",
+                "solver",
+                &key,
+                None,
+                "when this gap opens, the low-Mach mode has one uniform pressure for the two spaces that join: the run stops there if \
+                 they differ by more than 1 percent"
+                    .to_string(),
+                "use fluid.mode = \"compressible\" if the two sides may have different pressures by then".into(),
+            )
+        }));
         pairs(m, &mut out);
         cancel::point();
         topology_flow(m, &settings, crate::sim::join_patches(&case), &mut out);

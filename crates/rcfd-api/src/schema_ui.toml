@@ -374,6 +374,12 @@ label = "Fluid model"
 help = "Constant density, or a gas whose density changes with pressure and temperature."
 see = "case-schema.md#fluid-variable-density-solver-ideal-gas-and-real-gas-f-050-f-061-adr-0005-adr-0007"
 
+[keys."fluid.convective_diagonal"]
+advanced = "For ideal-gas runs that diverge behind a widening; the default is every earlier result."
+
+[keys."fluid.pressure_upwind"]
+advanced = "Closes the mass of every cell of an ideal-gas run; the default is every earlier result."
+
 [keys."initial"]
 label = "Start values"
 help = "The flow the solver starts from. A good start can save iterations."
@@ -1016,6 +1022,10 @@ advanced = "Fine control of adaptive time stepping; the Courant target alone is 
 
 [keys."solver.extrapolate_initial"]
 advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits most runs."
+
+[keys."solver.flow_abs_tol"]
+see = "case-schema.md#the-floor-of-the-linear-solves-as-a-part-of-the-flow-solverflow_abs_tol-f-1647-adr-1728"
+advanced = "Inner linear-solver limits; needed for small or slow flows, such as channels below 1 mm."
 
 [keys."solver.fractional_boundary"]
 advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits most runs."

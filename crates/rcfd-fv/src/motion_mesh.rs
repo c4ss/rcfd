@@ -22,20 +22,23 @@ use crate::sliding_defect::{annulus_defect, sector_defect, InterfaceDefect};
 use crate::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep,
 };
-use crate::smoothing::{smooth_displacement, smooth_displacement_rounded, PatchClass, SmoothingMethod};
+use crate::smoothing::{smooth_displacement_kept, PatchClass, SmoothingMethod, SmoothingPlan};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::motion::{face_pyramids, mat_vec, patch_points, rotation_matrix, worst_cell, EdgeCut};
 use rcfd_mesh::non_conformal::{interface_non_orthogonality, CYLINDRICAL_INTERFACE_MAX_NON_ORTHOGONALITY_DEG};
 use rcfd_mesh::sliding::{SlidingInterface, SlidingMesh};
 use rcfd_mesh::sliding_periodic::{PeriodicSlidingInterface, PeriodicSlidingMesh, Periodicity};
-use rcfd_mesh::Mesh;
-use std::sync::Arc;
+use rcfd_mesh::wall_shape::{ShapeGeometry, ShapeKind, WallDistance, WallShapes};
+use rcfd_mesh::{Mesh, PatchKind};
+use std::sync::{Arc, Mutex};
 
 mod deforming;
 pub mod restart;
 pub(crate) use deforming::RotorState;
 pub use deforming::{DeformingRotorJoin, WallDisplacement};
+mod unit_solves;
+use unit_solves::UnitSolves;
 
 /// The force of the fluid on a motion's wall patches and its moment about the source's [`MotionSource::moment_point`].
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -144,6 +147,8 @@ pub struct Prescribed {
     axis: Vec3,
     angle: TimeFn<f64>,
     translation: TimeFn<Vec3>,
+    /// The angle and the translation at the time of the mesh that is mapped, when that is not the time 0 of the motion.
+    start: Option<(f64, Vec3)>,
     constant_speed: Option<f64>,
     trial_speed: f64,
     accepted_speed: Option<f64>,
@@ -157,6 +162,7 @@ impl Prescribed {
             axis,
             angle,
             translation,
+            start: None,
             constant_speed: None,
             trial_speed: 0.0,
             accepted_speed: None,
@@ -171,13 +177,24 @@ impl Prescribed {
         }
     }
 
+    /// From now on the maps are of the points as they stand at the time `t` (F-1509, ADR 1673); `None`: as the motion gives them.
+    pub fn start_at(&mut self, t: Option<f64>) {
+        self.start = t.map(|t| ((self.angle)(t), (self.translation)(t)));
+    }
+
     /// The rigid map at the time `t`.
     pub fn map_at(&self, t: f64) -> RigidMap {
+        let (mut angle, mut translation) = ((self.angle)(t), (self.translation)(t));
+        if let Some((a, d)) = self.start {
+            // M(t) M(t_k)^-1 with M x = o + R (x - o) + d (ADR 1673, amendment 3)
+            angle -= a;
+            translation = vec3::sub(translation, mat_vec(&rotation_matrix(self.axis, angle), d));
+        }
         RigidMap::AxisAngle {
             origin: self.origin,
             axis: self.axis,
-            angle: (self.angle)(t),
-            translation: (self.translation)(t),
+            angle,
+            translation,
         }
     }
 
@@ -202,6 +219,8 @@ impl MotionSource for Prescribed {
         let RigidMap::AxisAngle { angle, .. } = map else {
             unreachable!("a prescribed map is AxisAngle")
         };
+        // the turn of the motion, also where the map starts from a later mesh (F-1509, ADR 1673)
+        let angle = self.start.map_or(angle, |_| (self.angle)(t1));
         let (speed, acceleration) = match self.constant_speed {
             Some(omega) => (omega, 0.0),
             None => {
@@ -1205,12 +1224,26 @@ pub struct MovingMesh {
     pending_dpdn: Option<Vec<f64>>,
     /// The smoothing does not depend on the numbering (ADR 1353 D5).
     independent: bool,
+    /// What the smoothing keeps between calls (F-1594, ADR 1679 D2).
+    plan: Mutex<Option<SmoothingPlan>>,
     /// Moving patches that another map than the pose moves, with that map (F-1554, ADR 1662).
     pub own: Vec<(Vec<String>, RigidMap)>,
     /// The worst cell of the last points, once [`MovingMesh::watch_cells`] is called.
     pub worst: Option<WorstCell>,
     /// The pyramids of the initial mesh when its cells are watched.
     first: Option<Vec<[f64; 2]>>,
+    /// The displacements of unit motions, with one solve for each in a run (F-1600, ADR 1685); `None` = a solve each step.
+    units: Option<Mutex<UnitSolves>>,
+    /// The shapes of the walls that points slide along (F-1593, ADR 1678); the distance of the points from them is measured.
+    shapes: Option<WallShapes>,
+    /// The shapes that the case names.
+    named: Vec<(String, ShapeKind, Option<ShapeGeometry>)>,
+    /// The sliding points are put back on those shapes.
+    pub hold: bool,
+    /// The sliding point that is farthest off its wall in the last points.
+    pub wall_distance: Option<WallDistance>,
+    /// The point of the rim of a moving patch that is farthest off the wall beside it.
+    pub rim_distance: Option<WallDistance>,
 }
 
 impl MovingMesh {
@@ -1247,9 +1280,16 @@ impl MovingMesh {
             wall_dpdn: Vec::new(),
             pending_dpdn: None,
             independent: false,
+            plan: Mutex::new(None),
             own: Vec::new(),
             worst: None,
             first: None,
+            units: None,
+            shapes: None,
+            named: Vec::new(),
+            hold: false,
+            wall_distance: None,
+            rim_distance: None,
         }
     }
 
@@ -1258,9 +1298,62 @@ impl MovingMesh {
         self.first = Some(face_pyramids(&self.mesh0, self.mesh0.points()));
     }
 
-    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`].
+    /// Find the shapes of the walls that points of the first mesh slide along (F-1593, ADR 1678), with those that the case names,
+    /// and measure from now on how far the points are off; with [`MovingMesh::hold`] they are put back. A mesh that takes the
+    /// place of the first one needs the call again. An error names the patch and what is wrong with its named shape.
+    pub fn watch_walls(
+        &mut self,
+        named: Vec<(String, ShapeKind, Option<ShapeGeometry>)>,
+    ) -> Result<(), (String, String)> {
+        let mesh = &self.mesh0;
+        let mut held = vec![false; mesh.n_points()];
+        let mut walls = Vec::new();
+        for (p, c) in mesh.patches().iter().zip(&self.classes) {
+            if matches!(p.kind, PatchKind::Empty | PatchKind::Cyclic) {
+                continue;
+            }
+            if *c == PatchClass::Slip {
+                let wall = named.iter().find(|(n, ..)| *n == p.name).cloned();
+                walls.push(wall.unwrap_or((p.name.clone(), ShapeKind::Auto, None)));
+            } else {
+                p.faces()
+                    .flat_map(|f| mesh.face_points(f))
+                    .for_each(|&q| held[q] = true);
+            }
+        }
+        self.shapes = Some(WallShapes::new(mesh, &walls, &held, &self.moving)?);
+        self.named = named;
+        Ok(())
+    }
+
+    /// Go on from another mesh with the same patches (F-1509, ADR 1673): the wall gradients, the worst cell and the
+    /// shapes of the walls start anew (F-1593, ADR 1678 amendment 2). An error names the patch whose named shape does not fit it.
+    pub fn start_from(&mut self, geom: FvGeometry) -> Result<(), (String, String)> {
+        self.mesh0 = (*geom.mesh).clone();
+        self.geom0 = geom;
+        self.wall_dpdn = Vec::new();
+        self.pending_dpdn = None;
+        self.worst = None;
+        self.wall_distance = None;
+        self.rim_distance = None;
+        if self.first.is_some() {
+            self.watch_cells();
+        }
+        if self.shapes.is_some() {
+            self.watch_walls(self.named.clone())?;
+        }
+        Ok(())
+    }
+
+    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`] and
+    /// [`MovingMesh::watch_walls`].
     pub fn watched_points(&mut self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
+        if self.shapes.as_ref().is_some_and(|s| !s.belongs_to(&self.mesh0)) {
+            return Err("the shapes of the walls belong to another mesh: call watch_walls again".into());
+        }
         let points = self.points(map)?;
+        self.wall_distance = self.shapes.as_ref().and_then(|s| s.measure(&points));
+        self.rim_distance = self.shapes.as_ref().and_then(|s| s.measure_rims(&points));
         let Some(first) = &self.first else {
             return Ok(points);
         };
@@ -1310,6 +1403,33 @@ impl MovingMesh {
         self.independent = on;
     }
 
+    /// Solve the smoothing once for each direction of the motion and add the solutions up at every pose, instead of a solve at
+    /// every pose (F-1600, ADR 1685); off for a new technique. The points agree to the tolerance of the solve, those on the moving
+    /// walls to the bit. A body's map is refused.
+    pub fn set_one_solve_per_motion(&mut self, on: bool) {
+        self.units = on.then(Mutex::default);
+    }
+
+    /// How many unit motions have been solved since [`MovingMesh::set_one_solve_per_motion`].
+    pub fn unit_solves(&self) -> usize {
+        let units = self.units.as_ref();
+        units.map_or(0, |u| u.lock().unwrap_or_else(|e| e.into_inner()).solved())
+    }
+
+    /// Whether the points of sliding walls are put on the shapes of the walls.
+    fn holds(&self) -> bool {
+        self.hold && self.shapes.is_some()
+    }
+
+    /// The walls that move by one law, with its map: those of `map`, then those with a motion of their own (F-1554, ADR 1662).
+    fn laws(&self, map: &RigidMap) -> Vec<(Vec<String>, RigidMap)> {
+        let of_map = |n: &&String| !self.own.iter().any(|(p, _)| p.contains(n));
+        let mut laws = vec![(self.moving.iter().filter(of_map).cloned().collect(), *map)];
+        laws.extend(self.own.iter().cloned());
+        laws.retain(|(walls, _): &(Vec<String>, _)| !walls.is_empty());
+        laws
+    }
+
     /// The points of the mesh at `map`: the initial points mapped (rigid), or the initial points plus the smoothed
     /// displacement with the moving patches' points mapped.
     pub fn points(&self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
@@ -1325,16 +1445,31 @@ impl MovingMesh {
                     presc[q] = vec3::sub(map.map_point(p0[q]), p0[q]);
                 }
             }
-            let smooth = if self.independent {
-                smooth_displacement_rounded
+            // F-1594 (ADR 1679 D2): what does not depend on the displacements is kept from the last call
+            let mut plan = self.plan.lock().unwrap_or_else(|e| e.into_inner());
+            // F-1593, ADR 1678: the wall points slide on the shape of their wall
+            let shapes = self.shapes.as_ref().filter(|_| self.holds());
+            let displacement = if let Some(units) = &self.units {
+                let mut units = units.lock().unwrap_or_else(|e| e.into_inner());
+                units.displacement(self, &self.laws(map), &presc, &mut plan)?
             } else {
-                smooth_displacement
+                smooth_displacement_kept(
+                    &self.geom0,
+                    &self.classes,
+                    &presc,
+                    self.method,
+                    &self.control,
+                    self.independent,
+                    shapes.is_some(),
+                    &mut plan,
+                )?
+                .displacement
             };
-            let sm = smooth(&self.geom0, &self.classes, &presc, self.method, &self.control)?;
-            p0.iter()
-                .zip(&sm.displacement)
-                .map(|(p, dd)| vec3::add(*p, *dd))
-                .collect()
+            let mut points: Vec<Vec3> = p0.iter().zip(&displacement).map(|(p, dd)| vec3::add(*p, *dd)).collect();
+            if let Some(shapes) = shapes {
+                shapes.hold(p0, &mut points, self.geom0.active);
+            }
+            points
         })
     }
 

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1704",
+  "item": "F-1623",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "partial",
+  "note": "ADR 1704, 2026-12-28, partial: the variable-density solver gets through a sudden widening at the viscosity of air with fluid.convective_diagonal = \"kept\", and with solver.simplec_boundary_compensation simplec settles where simple does; a run in time whose steps the key holds back says so. Off by default.",
+  "gap": "With simplec and without solver.simplec_boundary_compensation a converged result moves by 9.6 percent of the pressure range between \"net\" and \"kept\" on 1 cm cells, against 5 percent registered (W6). The committed mutations have not run yet.",
+  "follow_ups": []
+}

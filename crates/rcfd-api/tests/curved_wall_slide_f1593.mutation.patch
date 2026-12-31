@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test curved_wall_slide_f1593 s2_a_named_shape_holds_where_the_wall_is_coarse
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+index d80e34fc1..3634b289e 100644
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1467,7 +1467,7 @@ impl MovingMesh {
+             };
+             let mut points: Vec<Vec3> = p0.iter().zip(&displacement).map(|(p, dd)| vec3::add(*p, *dd)).collect();
+             if let Some(shapes) = shapes {
+-                shapes.hold(p0, &mut points, self.geom0.active);
++                shapes.hold(p0, &mut points.clone(), self.geom0.active);
+             }
+             points
+         })

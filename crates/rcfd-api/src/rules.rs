@@ -619,6 +619,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     );
     mt.extend(crate::bc_cat::strong_vents(case).into_iter().map(strong_vent_rule));
     mt.extend(unrelaxed_simple_rule(case));
+    mt.extend(crate::loose_tolerance::loose_for_any(case).map(loose_tolerance_rule));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
@@ -709,6 +710,25 @@ fn turning_sponge_rule(patch: String) -> RuleDiagnostic {
              whether it stays stable, was not measured (ADR 0344); set {path} = \"plain\", which has no direction"
         ),
         fix: Some(json!({"path": path, "value": "plain"})),
+    }
+}
+
+/// SV322 (F-1644, ADR 1725 D5), emitted by code from the case alone: an inner tolerance that is too loose for this number of steps
+/// whatever the gas does.
+fn loose_tolerance_rule((tolerance, steps): (f64, f64)) -> RuleDiagnostic {
+    let enough = 10f64.powf((0.01 / steps).log10().floor());
+    RuleDiagnostic {
+        id: "SV322".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: "fluid.inner_tolerance".into(),
+        message: format!(
+            "fluid.inner_tolerance = {tolerance:e} can leave this part of the temperature and of the speed of sound undone in each of \
+             the {steps:.0} steps to solver.end_time, together more than 1 % of either, so the values in time can be wrong however \
+             much the gas changes; set {enough:e} or less, and less still where it changes by a small part of its temperature or the \
+             speeds are far below that of sound (default 1e-8, ADR 1725)"
+        ),
+        fix: Some(json!({"path": "fluid.inner_tolerance", "value": enough})),
     }
 }
 

@@ -81,6 +81,14 @@ fn eval_coeffs(
     out
 }
 
+/// The conditions for the patches of another mesh: face `i` of patch `p` takes the data of face `from[p][i]`.
+fn on_faces(bcs: &[Box<dyn Bc>], from: &[Vec<usize>]) -> Vec<Box<dyn Bc>> {
+    bcs.iter()
+        .zip(from)
+        .map(|(b, f)| b.on_faces(f).unwrap_or_else(|| b.clone()))
+        .collect()
+}
+
 /// Cell-centred scalar field.
 #[derive(Debug, Clone)]
 pub struct ScalarField {
@@ -118,6 +126,16 @@ impl ScalarField {
     /// Condition on patch index `i`.
     pub fn bc(&self, i: usize) -> &dyn Bc {
         self.bcs[i].as_ref()
+    }
+
+    /// This field on another mesh with the same patches (F-1509, ADR 1673): the given cell values and the same conditions, of which
+    /// those with data per face take for face `i` of patch `p` the data of face `from[p][i]`.
+    pub fn on_mesh(&self, values: Vec<f64>, from: &[Vec<usize>]) -> ScalarField {
+        ScalarField {
+            name: self.name.clone(),
+            values,
+            bcs: on_faces(&self.bcs, from),
+        }
     }
 
     /// Implicit coefficients for every boundary face.
@@ -174,6 +192,16 @@ impl VectorField {
     /// Condition on patch index `i`.
     pub fn bc(&self, i: usize) -> &dyn Bc {
         self.bcs[i].as_ref()
+    }
+
+    /// This field on another mesh with the same patches, as [`ScalarField::on_mesh`].
+    pub fn on_mesh(&self, values: Vec<Vec3>, from: &[Vec<usize>]) -> VectorField {
+        VectorField {
+            name: self.name.clone(),
+            values,
+            oblique_closed: self.oblique_closed,
+            bcs: on_faces(&self.bcs, from),
+        }
     }
 
     /// Implicit coefficients of component `comp` for every boundary face.

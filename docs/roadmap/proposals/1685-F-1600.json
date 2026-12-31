@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1685",
+  "item": "F-1600",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "partial",
+  "note": "ADR 1685, 2026-12-31, partial: [dynamic_mesh.smoothing] solves = \"once\" solves the stretching once for each direction of a prescribed motion, at most five times in a run; the points agree with a solve at every step to 4e-15 of the motion, those of the moving walls to the bit, and volumes and a uniform gas are kept. Off by default. Runs 52973576151 and 52973579928.",
+  "gap": "What it saves (T4) is not measured. With inverse_distance the solve at every step is not exact enough to agree, so the key is refused there until that solve is repaired (F-1688).",
+  "follow_ups": []
+}

@@ -15,14 +15,16 @@
 //! (Rhie-Chow `HbyA` interpolation, density-weighted), velocity and flux correction, energy.
 
 use crate::bc::{FaceCoeffs, FixedGradient, FixedValue, Profile};
-use crate::convection::{convection, face_flux, ConvScheme};
+use crate::convection::{convection, face_flux, lag_boundary_inflow, ConvScheme};
 use crate::ddt::TimeScheme;
 use crate::diffusion::laplacian;
 use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::{green_gauss, least_squares, limiter, Limiter};
-use crate::pressure::{boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, pressure_bc, PressureBc};
+use crate::pressure::{
+    boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, level_cells, pressure_bc, PressureBc,
+};
 use crate::realgas::RealGas;
 use crate::simple::{normalised_residual, BodyForce, Coupling};
 use rcfd_core::vec3::{self, Vec3};
@@ -30,7 +32,9 @@ use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
 use std::sync::{Arc, Mutex, PoisonError};
 
+mod mesh_change;
 mod moving;
+mod spaces;
 
 /// Role of the pressure in the equation of state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,7 +167,75 @@ pub struct StepInfo {
     pub converged: bool,
     /// Diagnostics of the last inner iteration.
     pub last: VdInfo,
+    /// What the step left to do in a cell that [`VdSettings::keep_diagonal`] holds back; `None` when it caught up.
+    pub held_back: Option<HeldBack>,
+    /// What the inner iterations left of the velocity and of the temperature when the tolerance ended them; `None` for a step
+    /// that ended at the cap and with [`VdSettings::keep_diagonal`], which has its own measure.
+    pub rest: Option<[InnerRest; 2]>,
 }
+
+/// What a time step left of one quantity because its inner iterations stopped by the tolerance (F-1644, ADR 1725 D1).
+#[derive(Debug, Clone, Copy)]
+pub struct InnerRest {
+    /// `velocity` or `temperature`.
+    pub quantity: &'static str,
+    /// Largest change of a cell over the step, m/s or K.
+    pub step: f64,
+    /// Estimate of the change still to come. The iterations shrink the change by a factor `q` each, so `q / (1 - q)` times the
+    /// last change follows; after a single iteration nothing is known of `q` and the change itself counts. At most `step`: a
+    /// quantity that comes back to where it was is not behind.
+    pub left: f64,
+    /// What `TransientSettings::tol` is relative to: the largest speed of sound or temperature.
+    pub reference: f64,
+}
+
+/// The part of the change of a time step that [`VdSettings::keep_diagonal`] still holds back at its end (F-1623, ADR 1704
+/// amendment 3). The setting adds `d` to the diagonal of a cell and `d` times the value before to the right side, so after an inner
+/// iteration the equation without it has the residual `d (x_new - x_before)`. Over the time term `rho V c0` that bounds the change
+/// still to come from above, as the rows of the rest sum to `rho V c0` at least (with off-diagonals of one sign).
+#[derive(Debug, Clone, Copy)]
+pub struct HeldBack {
+    /// `temperature` or `velocity`.
+    pub quantity: &'static str,
+    /// The cell with the largest part left.
+    pub cell: usize,
+    /// That part, K or m/s.
+    pub left: f64,
+    /// The same over the reference of the inner change: the largest temperature or speed of sound.
+    pub relative: f64,
+}
+
+impl HeldBack {
+    /// The unit of [`HeldBack::left`].
+    pub fn unit(&self) -> &'static str {
+        if self.quantity == "velocity" {
+            "m/s"
+        } else {
+            "K"
+        }
+    }
+}
+
+/// The change still to come after inner iterations with these `changes` ([`InnerRest::left`]).
+fn rest_after(changes: impl Iterator<Item = f64>) -> f64 {
+    let c: Vec<f64> = changes.collect();
+    match c[..] {
+        [] => 0.0,
+        [d] => d,
+        [first, .., last] => {
+            let q = (last / first).powf(1.0 / (c.len() - 1) as f64);
+            if last == 0.0 || first == 0.0 {
+                0.0
+            } else {
+                last * q.min(0.99) / (1.0 - q.min(0.99))
+            }
+        }
+    }
+}
+
+/// A step lags when the part left is above this share of the change of the quantity over the step, or of the tolerance if that is
+/// larger (ADR 1704 D5a).
+const LAG_SHARE: f64 = 0.01;
 
 /// A converged time level.
 #[derive(Debug, Clone)]
@@ -176,8 +248,11 @@ struct Level {
     p: Vec<f64>,
     /// Thermodynamic pressure (low-Mach mode).
     p_th: f64,
+    /// The same of every space.
+    p_levels: Vec<f64>,
     phi: Vec<f64>,
-    mass: f64,
+    /// Mass of every space.
+    mass: Vec<f64>,
 }
 
 /// Solver settings.
@@ -230,6 +305,19 @@ pub struct VdSettings {
     /// planes, such as a wedge, runs away without it. [`Self::component_diag_correction`] has no effect with it. Not available
     /// with gravity. Off by default (earlier results stay bit-identical).
     pub per_component_rau: bool,
+    /// Keep the convective part of the momentum and energy diagonals (F-1623, ADR 1704): the inflow through zero-gradient
+    /// boundary faces and `div(m)` of a cell with net outflow go to the right-hand side with the previous value. On the diagonal
+    /// they cancel the outflow of the cell, and at the viscosity of a gas nothing is left to divide the pressure force by. Off by
+    /// default (earlier results stay bit-identical).
+    pub keep_diagonal: bool,
+    /// Compressible mode: take the old upwind pressure of the linearised mass flux from the cell the matrix takes it from, by the
+    /// sign of the previous flux (F-1624, ADR 1705). By the sign of the predicted flux, the default, the corrected flux of two
+    /// cells does not close where the signs differ. Off by default (earlier results stay bit-identical).
+    pub pressure_upwind_of_flux: bool,
+    /// SIMPLEC: compensate the old-pressure part of `rAtU - rAU` also on the boundary faces whose flux the pressure sets
+    /// (ADR 0102; here F-1623, ADR 1704 D4), so that the fixed point is that of SIMPLE with the same `alpha_u`. Off by default
+    /// (earlier results stay bit-identical).
+    pub boundary_compensation: bool,
     /// Stagnation inlets.
     pub inlets: Vec<StagnationInlet>,
     /// Linear solver controls for momentum.
@@ -275,6 +363,9 @@ impl VdSettings {
             h_from_solution: true,
             component_diag_correction: false,
             per_component_rau: false,
+            keep_diagonal: false,
+            pressure_upwind_of_flux: false,
+            boundary_compensation: false,
             inlets: Vec::new(),
             momentum_solver: SolveControl {
                 tol_abs: 1e-12,
@@ -380,7 +471,7 @@ pub struct VarDensitySolver {
     pub rho: Vec<f64>,
     /// Mass flux (kg/s, positive out of the owner).
     pub phi: Vec<f64>,
-    /// Thermodynamic pressure of the low-Mach mode.
+    /// Thermodynamic pressure of the low-Mach mode; the mean by volume where the mesh has several spaces.
     pub p_th: f64,
     /// Mass of the closed domain (kg per unit depth of the mesh).
     pub mass: f64,
@@ -402,6 +493,12 @@ pub struct VarDensitySolver {
     rec_inv: Vec<[[f64; 3]; 3]>,
     /// Inlet values by patch ([`Self::set_inlet_values`]).
     inlet_values: Vec<(String, InletValues)>,
+    /// Gas came in below the speed of sound through a boundary face with a zero-gradient velocity ([`Self::diagonal_hint`]).
+    inflow_seen: bool,
+    /// How the pressure solves of the present step or steady iteration ended, in their order (F-1646, ADR 1727 D1).
+    pub pressure_ends: Vec<crate::pressure::PressureEnd>,
+    /// What `keep_diagonal` added to the diagonal in the last inner iteration of a time step: velocity, then temperature.
+    held: [Vec<f64>; 2],
     /// Simulation time of the transient run (s).
     pub time: f64,
     /// Converged time levels, newest first (at most two).
@@ -416,6 +513,8 @@ pub struct VarDensitySolver {
     mesh_flux: Vec<f64>,
     /// Work that the gas gave to the moving boundary in the last moving step (J per unit depth of the mesh, ADR 1663).
     pub wall_work: f64,
+    /// Thermodynamic pressure of every space of a mesh with several ([`FvGeometry::spaces`]); empty with one.
+    p_spaces: Vec<f64>,
     /// The last moving steps, for a step of another length (F-1655, ADR 1736).
     uneven: crate::uneven::StepWatch,
 }
@@ -451,6 +550,20 @@ impl VarDensitySolver {
         p: ScalarField,
         t: ScalarField,
         settings: VdSettings,
+    ) -> Result<Self> {
+        let n_spaces = geom.spaces.as_ref().map_or(1, |s| s.count());
+        let p_th = vec![settings.reference_pressure; n_spaces];
+        Self::with_levels(geom, u, p, t, settings, p_th)
+    }
+
+    /// [`Self::new`] with the thermodynamic pressure `p_th` of every space of the mesh.
+    fn with_levels(
+        geom: Arc<FvGeometry>,
+        u: VectorField,
+        p: ScalarField,
+        t: ScalarField,
+        settings: VdSettings,
+        p_th: Vec<f64>,
     ) -> Result<Self> {
         let s = &settings;
         if !(s.gas.r > 0.0 && s.gas.cp > s.gas.r) {
@@ -489,7 +602,7 @@ impl VarDensitySolver {
         }
         let p_eos = |c: usize| match s.mode {
             DensityMode::Compressible => p.values[c],
-            DensityMode::LowMach => s.reference_pressure,
+            DensityMode::LowMach => p_th[geom.spaces.as_ref().map_or(0, |s| s.of[c])],
         };
         if (0..geom.n_cells()).any(|c| p_eos(c) <= 0.0 || !p_eos(c).is_finite()) {
             return Err(mismatch("pressure", "the absolute pressure must be positive"));
@@ -506,7 +619,7 @@ impl VarDensitySolver {
         let h = ScalarField::uniform("h0", &geom, 0.0);
         let mut sol = VarDensitySolver {
             geom,
-            p_th: settings.reference_pressure,
+            p_th: p_th[0],
             settings,
             u,
             p,
@@ -525,6 +638,9 @@ impl VarDensitySolver {
             vflux: Vec::new(),
             rec_inv: Vec::new(),
             inlet_values: Vec::new(),
+            inflow_seen: false,
+            pressure_ends: Vec::new(),
+            held: Default::default(),
             time: 0.0,
             levels: Vec::new(),
             dt_old: None,
@@ -532,8 +648,10 @@ impl VarDensitySolver {
             moving: None,
             mesh_flux: Vec::new(),
             wall_work: 0.0,
+            p_spaces: Vec::new(),
             uneven: Default::default(),
         };
+        sol.set_levels(&p_th);
         sol.rec_inv = sol.build_reconstruction();
         sol.h.values = (0..sol.geom.n_cells())
             .map(|c| sol.h_static(sol.p.values[c], sol.t.values[c]) + 0.5 * vec3::dot(sol.u.values[c], sol.u.values[c]))
@@ -818,7 +936,10 @@ impl VarDensitySolver {
     pub fn absolute_pressure(&self) -> Vec<f64> {
         match self.settings.mode {
             DensityMode::Compressible => self.p.values.clone(),
-            DensityMode::LowMach => self.p.values.iter().map(|d| self.p_th + d).collect(),
+            DensityMode::LowMach => {
+                let of = |(c, d): (usize, &f64)| self.level_at(c) + d;
+                self.p.values.iter().enumerate().map(of).collect()
+            }
         }
     }
 
@@ -958,7 +1079,11 @@ impl VarDensitySolver {
                 let pb = boundary_values_pbc(g, pbc, p_cells);
                 (0..tb.len()).map(|i| self.rho_eos(pb[i], tb[i])).collect()
             }
-            DensityMode::LowMach => tb.iter().map(|&t| self.settings.gas.rho(self.p_th, t)).collect(),
+            DensityMode::LowMach => {
+                let own = &g.mesh.owner()[g.n_internal..];
+                let of = |(&t, &c): (&f64, &usize)| self.settings.gas.rho(self.level_at(c), t);
+                tb.iter().zip(own).map(of).collect()
+            }
         }
     }
 
@@ -1038,17 +1163,21 @@ impl VarDensitySolver {
     /// Thermodynamic-pressure and density update after pressure and energy changed.
     fn update_density(&mut self, first_relaxation: bool) {
         let n = self.geom.n_cells();
-        let vol = self.geom.mesh.cell_volumes();
+        let g = self.geom.clone();
+        let vol = g.mesh.cell_volumes();
         let gas = self.settings.gas;
         let a = if first_relaxation { 1.0 } else { self.settings.alpha_rho };
-        if self.settings.mode == DensityMode::LowMach && self.is_closed() {
-            let inv_t: f64 = (0..n).map(|c| vol[c] / self.t.values[c]).sum();
-            self.p_th = self.mass_target() * gas.r / inv_t;
+        if self.settings.mode == DensityMode::LowMach {
+            for s in self.without_level(&self.effective_pbc()) {
+                let cells = (0..n).filter(|&c| self.space_of(c) == s);
+                let inv_t: f64 = cells.map(|c| vol[c] / self.t.values[c]).sum();
+                self.set_level(s, self.mass_target(s) * gas.r / inv_t);
+            }
         }
         for c in 0..n {
             let pe = match self.settings.mode {
                 DensityMode::Compressible => self.p.values[c],
-                DensityMode::LowMach => self.p_th,
+                DensityMode::LowMach => self.level_at(c),
             };
             let target = self.rho_eos(pe, self.t.values[c]);
             self.rho[c] += a * (target - self.rho[c]);
@@ -1195,6 +1324,15 @@ impl VarDensitySolver {
         if let Some((c0, c1, c2)) = self.coef {
             let l1 = &self.levels[0];
             let l2 = (c2 != 0.0).then(|| &self.levels[1]);
+            // with several spaces the rise of the level of each, 0 where a pressure is given
+            let rises = (self.geom.spaces.is_some() && !compressible).then(|| {
+                let mut rises = vec![0.0; l1.p_levels.len()];
+                for s in self.without_level(&self.effective_pbc()) {
+                    let older = l2.map_or(0.0, |l| c2 * l.p_levels[s]);
+                    rises[s] = c0 * self.level(s) + c1 * l1.p_levels[s] + older;
+                }
+                rises
+            });
             let d_pth = c0 * self.p_th + c1 * l1.p_th + l2.map_or(0.0, |l| c2 * l.p_th);
             let closed_lowmach = !compressible && self.is_closed();
             // ADR 1663: the pressure term of a moving cell takes its old volume
@@ -1205,6 +1343,8 @@ impl VarDensitySolver {
                 m.b[c] -= vol[c] * (c1 * l1.rho[c] * l1.e[c] + c2 * r2 * e2);
                 if compressible {
                     m.b[c] += vol_p[c] * (c0 * self.p.values[c] + c1 * l1.p[c] + c2 * p2);
+                } else if let Some(rises) = &rises {
+                    m.b[c] += vol_p[c] * rises[self.space_of(c)] * scale;
                 } else if closed_lowmach {
                     m.b[c] += vol_p[c] * d_pth * scale;
                 }
@@ -1226,19 +1366,101 @@ impl VarDensitySolver {
         }
     }
 
-    /// Mass the closed domain must hold after the iteration in progress: the initial mass for the steady kernel, the
+    /// Take the convective terms that weaken the diagonal of `m` as [`VdSettings::keep_diagonal`] says, for the variable with
+    /// the values `cells` and the conditions `bc`; `div` is the net outflow `div(m)` of each cell. Returns what a time step holds
+    /// back with it, per cell; empty otherwise.
+    fn balance_diagonal(&self, m: &mut FvMatrix, cells: &[f64], bc: &[FaceCoeffs], div: &[f64]) -> Vec<f64> {
+        let keep = self.settings.keep_diagonal;
+        let mut held = if keep && self.coef.is_some() {
+            m.a.diag.clone()
+        } else {
+            Vec::new()
+        };
+        if keep {
+            lag_boundary_inflow(&self.geom, &self.phi, cells, bc, m);
+        }
+        for c in 0..div.len() {
+            if keep && div[c] > 0.0 {
+                m.b[c] += div[c] * cells[c];
+            } else {
+                m.a.diag[c] -= div[c];
+            }
+        }
+        for (c, h) in held.iter_mut().enumerate() {
+            *h = m.a.diag[c] - (*h - div[c]);
+        }
+        held
+    }
+
+    /// The largest part of a change `step[c]` that the diagonal `held` still holds back, as (cell, part).
+    fn left_of(&self, held: &[f64], step: impl Fn(usize) -> f64) -> (usize, f64) {
+        let c0 = self.coef.map_or(1.0, |c| c.0);
+        let vol = self.geom.mesh.cell_volumes();
+        held.iter()
+            .enumerate()
+            .map(|(c, d)| (c, d.max(0.0) * step(c) / (self.rho[c] * vol[c] * c0)))
+            .fold((0, 0.0), |a, b| if b.1 > a.1 { b } else { a })
+    }
+
+    /// Note an inflow through a boundary face whose velocity follows the cell (`bc`), while the state is still a sane one.
+    fn note_inflow(&mut self, bc: &[FaceCoeffs], rho_b: &[f64]) {
+        if self.inflow_seen || self.settings.keep_diagonal {
+            return;
+        }
+        let g = &self.geom;
+        self.inflow_seen = bc.iter().enumerate().any(|(i, co)| {
+            let f = g.n_internal + i;
+            if g.empty[f] || co.a == 0.0 || self.phi[f] >= 0.0 {
+                return false;
+            }
+            let c = g.mesh.owner()[f];
+            let speed = -self.phi[f] / (rho_b[i] * vec3::norm(g.mesh.face_area_vectors()[f]));
+            speed < self.sound_speed_eos(self.p.values[c], self.t.values[c])
+        });
+    }
+
+    /// A steady SIMPLEC solver without [`VdSettings::boundary_compensation`] whose boundary sets the pressure somewhere.
+    pub fn uncompensated_outlet(&self) -> bool {
+        let s = &self.settings;
+        if s.coupling != Coupling::Simplec || s.boundary_compensation || s.transient.is_some() {
+            return false;
+        }
+        let pbc = pressure_bc(&self.geom, &self.u, &self.p);
+        (0..pbc.coeffs.len())
+            .any(|i| !self.geom.empty[self.geom.n_internal + i] && !pbc.fixed_u[i] && pbc.coeffs[i].c != 0.0)
+    }
+
+    /// Why [`VdSettings::keep_diagonal`] may help a run that diverged without it: gas came in through a boundary with a
+    /// zero-gradient velocity, or the convection scheme is above first order. `None` otherwise, and with the setting on.
+    pub fn diagonal_hint(&self) -> Option<&'static str> {
+        if self.settings.keep_diagonal {
+            None
+        } else if self.inflow_seen {
+            Some("gas came in through a boundary with zero-gradient velocity")
+        } else if self.settings.convection != ConvScheme::Upwind {
+            Some("the convection scheme is above first order and the start may not balance the mass of each cell")
+        } else {
+            None
+        }
+    }
+
+    /// Mass the closed space `s` must hold after the iteration in progress: the initial mass for the steady kernel, the
     /// discrete balance `(-sum_boundary m_f - c1 M^n - c2 M^(n-1))/c0` of the cell equations in a transient step.
-    fn mass_target(&self) -> f64 {
+    fn mass_target(&self, s: usize) -> f64 {
         let Some((c0, c1, c2)) = self.coef else {
-            return self.mass;
+            return if self.geom.spaces.is_some() {
+                self.masses()[s]
+            } else {
+                self.mass
+            };
         };
         let g = &self.geom;
         let mb: f64 = (g.n_internal..g.mesh.n_faces())
-            .filter(|&f| !g.empty[f])
+            .filter(|&f| !g.empty[f] && self.space_of(g.mesh.owner()[f]) == s)
             .map(|f| self.phi[f])
             .sum();
-        let m2 = if c2 != 0.0 { self.levels[1].mass } else { 0.0 };
-        (-mb - c1 * self.levels[0].mass - c2 * m2) / c0
+        let m2 = if c2 != 0.0 { self.levels[1].mass[s] } else { 0.0 };
+        (-mb - c1 * self.levels[0].mass[s] - c2 * m2) / c0
     }
 
     fn snapshot(&self) -> Level {
@@ -1252,8 +1474,9 @@ impl VarDensitySolver {
             },
             p: self.absolute_pressure(),
             p_th: self.p_th,
+            p_levels: self.p_levels(),
             phi: self.phi.clone(),
-            mass: self.total_mass(),
+            mass: self.masses(),
         }
     }
 
@@ -1293,9 +1516,15 @@ impl VarDensitySolver {
             _ => (1.0 / dt, -1.0 / dt, 0.0),
         });
         let max_of = |v: &[f64]| v.iter().cloned().fold(0.0, f64::max);
+        self.pressure_ends.clear();
         let mut inner = 0;
         let mut change = f64::INFINITY;
         let mut last = None;
+        let keep = self.settings.keep_diagonal;
+        let start = (self.u.values.clone(), self.t.values.clone());
+        let mut changes: Vec<[f64; 2]> = Vec::new();
+        let mut reference = [0.0; 2];
+        let mut held_back = None;
         while inner < tr.max_inner {
             let (pa0, t0, u0) = (self.absolute_pressure(), self.t.values.clone(), self.u.values.clone());
             let info = self.iterate();
@@ -1322,14 +1551,55 @@ impl VarDensitySolver {
                 .fold(0.0, f64::max)
                 / a_max;
             change = dp.max(dtemp).max(du);
+            changes.push([du * a_max, dtemp * max_of(&self.t.values)]);
+            reference = [a_max, max_of(&self.t.values)];
+            if keep {
+                let (us, ts) = &start;
+                // ADR 1704 D5a, D6a: the change of one iteration does not show what is held back
+                let (u, t) = (&self.u.values, &self.t.values);
+                let apart = |a: &[Vec3], b: &[Vec3], c: usize| vec3::norm(vec3::sub(a[c], b[c]));
+                let ref_t = max_of(t);
+                let (cu, lu) = self.left_of(&self.held[0], |c| apart(u, &u0, c));
+                let (ct, lt) = self.left_of(&self.held[1], |c| (t[c] - t0[c]).abs());
+                let step_u = (0..u.len()).map(|c| apart(u, us, c)).fold(0.0, f64::max);
+                let step_t = t.iter().zip(ts).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+                held_back = [
+                    ("velocity", cu, lu, a_max, step_u),
+                    ("temperature", ct, lt, ref_t, step_t),
+                ]
+                .into_iter()
+                .filter(|&(_, _, left, by, step)| left > LAG_SHARE * step.max(tr.tol * by))
+                .map(|(quantity, cell, left, by, _)| HeldBack {
+                    quantity,
+                    cell,
+                    left,
+                    relative: left / by,
+                })
+                .max_by(|a, b| a.relative.total_cmp(&b.relative));
+                change = change.max(lu / a_max).max(lt / ref_t);
+            }
             if self.closure.is_some() {
+                // the sweeps of the closure hold nothing back in the sense of D5a: they take the whole mass balance out
                 change = change.max(self.closure_change());
             }
             last = Some(info);
-            if !change.is_finite() || change < tr.tol {
+            if !change.is_finite() || (change < tr.tol && held_back.is_none()) {
                 break;
             }
         }
+        let rest = (!keep && change < tr.tol).then(|| {
+            let (us, ts) = &start;
+            let (u, t) = (&self.u.values, &self.t.values);
+            let step_u = u.iter().zip(us).map(|(a, b)| vec3::norm(vec3::sub(*a, *b)));
+            let step_t = t.iter().zip(ts).map(|(a, b)| (a - b).abs());
+            let step = [step_u.fold(0.0, f64::max), step_t.fold(0.0, f64::max)];
+            [0, 1].map(|i| InnerRest {
+                quantity: ["velocity", "temperature"][i],
+                step: step[i],
+                left: rest_after(changes.iter().map(|c| c[i])).min(step[i]),
+                reference: reference[i],
+            })
+        });
         let snap = self.snapshot();
         self.levels.insert(0, snap);
         self.levels.truncate(2);
@@ -1340,8 +1610,10 @@ impl VarDensitySolver {
             time: self.time,
             inner,
             change,
-            converged: change < tr.tol,
+            converged: change < tr.tol && held_back.is_none(),
             last: last.expect("max_inner >= 1"),
+            held_back,
+            rest,
         })
     }
 
@@ -1394,9 +1666,7 @@ impl VarDensitySolver {
         );
         m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
         let div = divergence(&g, &self.phi);
-        for c in 0..n {
-            m.a.diag[c] -= div[c];
-        }
+        self.held[1] = self.balance_diagonal(&mut m, &cells, &field_bc, &div);
         if compressible {
             // diffusion of the kinetic energy: -div(Gamma grad K) on the right-hand side
             let kin: Vec<f64> = self.u.values.iter().map(|v| 0.5 * vec3::dot(*v, *v)).collect();
@@ -1556,6 +1826,7 @@ impl VarDensitySolver {
                 bc[i] = FaceCoeffs::from_value(0.0, v[k], g.dn[i]);
                 bvals[i] = v[k];
             }
+            self.note_inflow(&bc, &rho_b);
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
             let limited = self.limited(
                 s.convection == ConvScheme::LinearUpwind,
@@ -1572,8 +1843,11 @@ impl VarDensitySolver {
                 limited.as_deref().or(grad.as_deref()),
             );
             m.add(&laplacian(&g, &mu_f, &bc, grad.as_deref()));
-            for c in 0..n {
-                m.a.diag[c] -= div_phi[c];
+            let held = self.balance_diagonal(&mut m, &cells, &bc, &div_phi);
+            if n_active == 1.0 {
+                self.held[0] = held;
+            } else {
+                self.held[0].iter_mut().zip(&held).for_each(|(a, b)| *a = a.max(*b));
             }
             if let Some(src) = &self.sources {
                 for (b, (q, v)) in m.b.iter_mut().zip(src.momentum.iter().zip(vol)) {
@@ -1725,6 +1999,27 @@ impl VarDensitySolver {
                 q[f] += dr * g.lap_coeff[f] * (p_old[nb] - p_old[o]);
             }
         }
+        // ADR 1704 D4: the same on the boundary faces whose flux the pressure sets, zero elsewhere
+        let open_part: Option<Vec<f64>> = (s.boundary_compensation && s.coupling == Coupling::Simplec).then(|| {
+            (n_int..mesh.n_faces())
+                .map(|f| {
+                    if g.empty[f] || pbc.fixed_u[f - n_int] {
+                        return 0.0;
+                    }
+                    let o = mesh.owner()[f];
+                    let dr = match &own_faces {
+                        Some([au, atu]) => atu[f] - au[f],
+                        None => r_atu[o] - r_au[o],
+                    };
+                    dr * vec3::norm(sf[f]) * pbc.coeffs[f - n_int].gradient(p_old[o])
+                })
+                .collect()
+        });
+        if let Some(part) = &open_part {
+            for (q, d) in q[n_int..].iter_mut().zip(part) {
+                *q += d;
+            }
+        }
         if let Some((_c0, c1, c2)) = coef {
             // transient Rhie-Chow: the old-level mass flux replaces the interpolated old momentum (rAU_f times the defects)
             let r_au_f = match &own_faces {
@@ -1790,7 +2085,8 @@ impl VarDensitySolver {
             if compressible {
                 if f < n_int {
                     let (o, nb) = (mesh.owner()[f], mesh.neighbour()[f]);
-                    let up = if q[f] >= 0.0 { o } else { nb };
+                    let sign = if s.pressure_upwind_of_flux { v_prev[f] } else { q[f] };
+                    let up = if sign >= 0.0 { o } else { nb };
                     phid[f] = self.psi_eos(p_old[up], self.t.values[up]) * v_prev[f];
                     p_up_old[f] = p_old[up];
                 } else {
@@ -1840,13 +2136,13 @@ impl VarDensitySolver {
             }
         }
         let res_p = normalised_residual(&pm, &p_old);
-        let closed = !pbc.has_dirichlet();
-        if closed && !(coef.is_some() && compressible) {
+        if !(coef.is_some() && compressible) {
             // the level is pinned at the current value (a zero change); the level itself is restored below
-            let cell = s.p_ref.0;
-            let d = pm.a.diag[cell];
-            pm.a.diag[cell] += d;
-            pm.b[cell] += d * p_old[cell];
+            for cell in level_cells(&g, &pbc, s.p_ref.0) {
+                let d = pm.a.diag[cell];
+                pm.a.diag[cell] += d;
+                pm.b[cell] += d * p_old[cell];
+            }
         }
         // Solve for the pressure change: the flux is then the (exactly differenced) old-pressure part plus a small
         // correction, which keeps round-off in the large absolute pressure out of the mass flux.
@@ -1860,6 +2156,11 @@ impl VarDensitySolver {
         };
         let p_new: Vec<f64> = (0..n).map(|c| p_old[c] + dp[c]).collect();
         let p_iters = stats.iterations;
+        let end = crate::pressure::PressureEnd::new(&stats, &stats, &s.pressure_solver);
+        if coef.is_none() {
+            self.pressure_ends.clear();
+        }
+        self.pressure_ends.push(end);
         // corrected mass flux
         let bv_new = boundary_values_pbc(&g, &pbc, &p_new);
         let own = mesh.owner();
@@ -1906,10 +2207,10 @@ impl VarDensitySolver {
         for c in 0..n {
             self.p.values[c] = p_old[c] + s.alpha_p * (p_new[c] - p_old[c]);
         }
-        if closed && !compressible {
-            let shift = s.p_ref.1 - self.p.values[s.p_ref.0];
-            for pv in self.p.values.iter_mut() {
-                *pv += shift;
+        if !compressible {
+            for cell in level_cells(&g, &pbc, s.p_ref.0) {
+                let shift = s.p_ref.1 - self.p.values[cell];
+                self.shift_pressure(self.space_of(cell), shift);
             }
         }
         let grad_corr = green_gauss(&g, &p_new, &bv_new, 0);
@@ -1931,7 +2232,9 @@ impl VarDensitySolver {
                     0.0
                 } else {
                     let o = mesh.owner()[f];
-                    r_au_f[f] * bf.face[f] - r_atu_f[f] * vec3::norm(sf[f]) * pbc.coeffs[f - n_int].gradient(p_new[o])
+                    let flux = r_au_f[f] * bf.face[f]
+                        - r_atu_f[f] * vec3::norm(sf[f]) * pbc.coeffs[f - n_int].gradient(p_new[o]);
+                    open_part.as_ref().map_or(flux, |part| flux + part[f - n_int])
                 };
             }
             self.reconstruct(&ssf)
@@ -1955,9 +2258,14 @@ impl VarDensitySolver {
         // ---- energy and density ------------------------------------------------------------
         let res_h = self.solve_energy();
         // closed compressible domain: the level comes from the mass, not from the pinned cell
-        if compressible && closed {
+        let spaces = if compressible {
+            self.without_level(&pbc)
+        } else {
+            Vec::new()
+        };
+        for space in spaces {
             let (mut num, mut den) = (0.0, 0.0);
-            for c in 0..n {
+            for c in (0..n).filter(|&c| self.space_of(c) == space) {
                 let psi = self.psi_eos(self.p.values[c], self.t.values[c]);
                 // transient: Newton step on the mass with the actual equation of state (exact for the ideal gas, and
                 // right for a real gas whose density is not proportional to the pressure)
@@ -1969,10 +2277,8 @@ impl VarDensitySolver {
                     };
                 den += vol[c] * psi;
             }
-            let shift = (self.mass_target() - num) / den;
-            for pv in self.p.values.iter_mut() {
-                *pv += shift;
-            }
+            let shift = (self.mass_target(space) - num) / den;
+            self.shift_pressure(space, shift);
         }
         self.update_density(false);
 

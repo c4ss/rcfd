@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1728",
+  "item": "F-1647",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "partial",
+  "note": "ADR 1728, 2026-12-28, partial: solver.flow_abs_tol sets the floors of the pressure and the momentum solves as a part of the flow; with 1e-10 boxes of 1, 0.1 and 0.01 mm at 1 mm/s equal their likeness of 1 m to 3e-11 in time and converge in the same 89 iterations. A steady run that the floor keeps from converging says so. Off by default.",
+  "gap": "Every check holds, but amendment 1 changed what the notice names after the first run, so the lead decides on done. The committed mutation has not run yet. Variable density and VOF with the key are built and not measured. The floors of the energy and turbulence solves are F-1648.",
+  "follow_ups": []
+}
