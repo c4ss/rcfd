@@ -398,6 +398,19 @@ impl VarDensitySolver {
         t_face.iter().map(|&t| k.at(t)).collect()
     }
 
+    /// Conducted heat out through the faces of `patch`: the flux that the energy equation has there, with its part along the face.
+    pub(super) fn mixture_heat_out(&self, patch: &rcfd_mesh::Patch) -> f64 {
+        let g = &self.geom;
+        let t = Carried::new(g, &self.t);
+        let faces = patch.faces().filter(|&f| !g.empty[f]);
+        faces
+            .map(|f| {
+                let t_b = t.bc[f - g.n_internal].value(t.cells[g.mesh.owner()[f]]);
+                diffusive_flux(g, f, self.settings.k.at(t_b), &t.cells, &t.bc, &t.grad)
+            })
+            .sum()
+    }
+
     /// One sweep of the equations of the mass fractions with the mass flux of the iteration in progress.
     pub(super) fn solve_species(&mut self) {
         let Some(mix) = self.settings.mixture.clone() else {
