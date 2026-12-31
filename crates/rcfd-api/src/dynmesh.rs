@@ -1931,6 +1931,10 @@ pub struct DynMesh {
     cap_warning: Option<serde_json::Value>,
     /// F-440, ADR 0342 D2: the force reports take the corrected wall pressure with `wall_dpdn`.
     report_wall_gradient: bool,
+    /// The run records its worst cell: a case with `[dynamic_mesh.wall_motions]` or `[dynamic_mesh.meshes]`.
+    report_cells: bool,
+    /// A displacement that was not solved to its aim has been said (F-1688, ADR 1772).
+    unsettled_said: bool,
 }
 
 /// The time `left` in the fewest equal steps that are not longer than `dt`: the step and their number. `dt` itself where it goes
@@ -2450,12 +2454,17 @@ impl DynMesh {
             layers,
             remeshing,
             mesh_speed_step: compressible && get_s(case, TIME_STEP) == "mesh_speed",
+            report_cells: !own.is_empty(),
+            unsettled_said: false,
         };
         dm.changes = !dm.later.is_empty();
-        if !own.is_empty() || dm.changes {
+        dm.report_cells |= dm.changes;
+        let smooths = get_s(case, "dynamic_mesh.deformation") == "smoothing";
+        // F-1688, ADR 1772: the explicit step of the gas shrinks with the smallest cell, so a run towards a flat one has no end
+        if dm.report_cells || (compressible && smooths) {
             dm.tech.watch_cells();
         }
-        if get_s(case, "dynamic_mesh.deformation") == "smoothing" {
+        if smooths {
             // F-1593, ADR 1678: measured in every case, held with the table
             let named = slide_walls(case);
             check_slide_walls(mesh, &dm.tech.classes, &named)?;
@@ -2560,9 +2569,10 @@ impl DynMesh {
         self.tech.own = self.walls.iter().map(|(p, m)| (p.clone(), m.map_at(t))).collect();
     }
 
-    /// The worst cell of the mesh of the last step (F-1554, ADR 1662); `None` without `[dynamic_mesh.wall_motions]`.
+    /// The worst cell of the mesh of the last step (F-1554, ADR 1662); `None` without `[dynamic_mesh.wall_motions]` and
+    /// `[dynamic_mesh.meshes]`.
     pub fn worst_cell(&self) -> Option<&WorstCell> {
-        self.tech.worst.as_ref()
+        self.tech.worst.as_ref().filter(|_| self.report_cells)
     }
 
     /// The wall point that is farthest off its wall in the mesh of the last step (F-1593, ADR 1678).
@@ -2582,10 +2592,25 @@ impl DynMesh {
         far.filter(|_| self.report_walls)
     }
 
-    /// The warnings of points that have left their wall, those that slide and those of a moving rim: above the limit, and again
-    /// each time the distance has doubled.
+    /// The warnings of the last mesh: a displacement that was not solved to its aim, once; and points that have left their wall,
+    /// those that slide and those of a moving rim: above the limit, and again each time the distance has doubled.
     pub(crate) fn take_wall_warnings(&mut self) -> Vec<Value> {
         let mut out: Vec<Value> = self.gaps.as_mut().and_then(Gaps::take_note).into_iter().collect();
+        let left = self.tech.unsettled();
+        if left != 0.0 && !self.unsettled_said {
+            // F-1688, ADR 1772
+            self.unsettled_said = true;
+            out.push(serde_json::json!({
+                "message": format!(
+                    "dynamic_mesh: t = {:.6e}: the solve of the mesh displacement ended after {} iterations before the cells stand \
+                     still: the next one would still move a cell by {left:.1e} of the wall's displacement, so cells can be squeezed \
+                     more than they need to be. Raise dynamic_mesh.smoothing.tolerance, or lower dynamic_mesh.smoothing.exponent \
+                     (said once)",
+                    self.placed, self.tech.control.max_iter
+                ),
+                "kind": "displacement_unsettled", "time": self.placed, "left": left,
+            }));
+        }
         for (w, warned) in [&self.tech.wall_distance, &self.tech.rim_distance]
             .into_iter()
             .zip(&mut self.warned)
@@ -3064,6 +3089,32 @@ mod tests {
         }
         println!("T1: angle and rate off by {worst:e} (at most 1e-12)");
         assert!(worst <= 1e-12);
+    }
+
+    /// E3 of ADR 1772: a displacement that was not solved to its aim is said once.
+    #[test]
+    fn e3_a_displacement_that_is_not_solved_is_said_once() {
+        let mesh = rcfd_mesh::gen::box_2d(8, 8, 1.0, 1.0, false, false).unwrap();
+        let geom = FvGeometry::new(Arc::new(mesh)).unwrap();
+        for method in ["laplacian", "inverse_volume", "inverse_distance"] {
+            let text = format!(
+                "[dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\nmoving_patches = [\"xmax\"]\n\
+                 displacement_expression_x = \"0.1 [m/s] * t\"\nfixed_patches = [\"xmin\"]\n\
+                 rotation_angle_expression = \"0.2 [1/s] * t\"\n[dynamic_mesh.smoothing]\nmethod = \"{method}\"\n"
+            );
+            let case = Case::parse_toml(&text).unwrap();
+            let mut dm = DynMesh::from_case(&case, &geom).unwrap().unwrap();
+            dm.new_points(0.5).unwrap();
+            assert!(dm.take_wall_warnings().is_empty(), "{method}");
+            dm.tech.control.max_iter = 2;
+            dm.new_points(1.0).unwrap();
+            let said = dm.take_wall_warnings();
+            assert_eq!(said.len(), 1, "{method}: {said:?}");
+            assert_eq!(said[0]["kind"], "displacement_unsettled");
+            assert!(said[0]["left"].as_f64().unwrap() > 0.0);
+            dm.new_points(1.5).unwrap();
+            assert!(dm.take_wall_warnings().is_empty(), "{method}: said once");
+        }
     }
 
     /// A1 of ADR 1396: the velocity of a hinge that starts with a rate.

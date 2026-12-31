@@ -22,7 +22,7 @@ use crate::sliding_defect::{annulus_defect, sector_defect, InterfaceDefect};
 use crate::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep,
 };
-use crate::smoothing::{smooth_displacement_kept, PatchClass, SmoothingMethod, SmoothingPlan};
+use crate::smoothing::{smooth_displacement_kept, PatchClass, SmoothingMethod, SmoothingPlan, SmoothingResult};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::motion::{face_pyramids, mat_vec, patch_points, rotation_matrix, worst_cell, EdgeCut};
@@ -1234,6 +1234,8 @@ pub struct MovingMesh {
     first: Option<Vec<[f64; 2]>>,
     /// The displacements of unit motions, with one solve for each in a run (F-1600, ADR 1685); `None` = a solve each step.
     units: Option<Mutex<UnitSolves>>,
+    /// What the last smoothing solve left ([`crate::smoothing::SmoothingResult::unsettled`]).
+    unsettled: Mutex<f64>,
     /// The shapes of the walls that points slide along (F-1593, ADR 1678); the distance of the points from them is measured.
     shapes: Option<WallShapes>,
     /// The shapes that the case names.
@@ -1285,6 +1287,7 @@ impl MovingMesh {
             worst: None,
             first: None,
             units: None,
+            unsettled: Mutex::new(0.0),
             shapes: None,
             named: Vec::new(),
             hold: false,
@@ -1416,6 +1419,21 @@ impl MovingMesh {
         units.map_or(0, |u| u.lock().unwrap_or_else(|e| e.into_inner()).solved())
     }
 
+    /// 0 when the displacement of the last points was solved to its aim. Else the solve ended before the cells stand still, and one
+    /// more sweep would still move a cell by this share of the largest displacement of a wall (F-1688, ADR 1772).
+    pub fn unsettled(&self) -> f64 {
+        *self.unsettled.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn note_unsettled(&self, left: f64) {
+        *self.unsettled.lock().unwrap_or_else(|e| e.into_inner()) = left;
+    }
+
+    fn noted(&self, solved: SmoothingResult) -> SmoothingResult {
+        self.note_unsettled(solved.unsettled);
+        solved
+    }
+
     /// Whether the points of sliding walls are put on the shapes of the walls.
     fn holds(&self) -> bool {
         self.hold && self.shapes.is_some()
@@ -1462,7 +1480,8 @@ impl MovingMesh {
                     self.independent,
                     shapes.is_some(),
                     &mut plan,
-                )?
+                )
+                .map(|solved| self.noted(solved))?
                 .displacement
             };
             let mut points: Vec<Vec3> = p0.iter().zip(&displacement).map(|(p, dd)| vec3::add(*p, *dd)).collect();

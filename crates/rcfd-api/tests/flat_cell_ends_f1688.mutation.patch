@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test flat_cell_ends_f1688 e1_a_cell_pressed_flat_ends_the_run_with_a_message
+diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
+index 2629a4c5a..1f5f2df00 100644
+--- a/crates/rcfd-api/src/dynmesh.rs
++++ b/crates/rcfd-api/src/dynmesh.rs
+@@ -2461,7 +2461,7 @@ impl DynMesh {
+         dm.report_cells |= dm.changes;
+         let smooths = get_s(case, "dynamic_mesh.deformation") == "smoothing";
+         // F-1688, ADR 1772: the explicit step of the gas shrinks with the smallest cell, so a run towards a flat one has no end
+-        if dm.report_cells || (compressible && smooths) {
++        if dm.report_cells {
+             dm.tech.watch_cells();
+         }
+         if smooths {

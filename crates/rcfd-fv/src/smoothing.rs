@@ -17,6 +17,7 @@
 use crate::bc::{round_fixed_values, FixedValue, Profile, Symmetry};
 use crate::diffusion::laplacian;
 use crate::field::VectorField;
+use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use rcfd_core::vec3::{self, Vec3};
@@ -55,6 +56,24 @@ pub struct SmoothingResult {
     pub displacement: Vec<Vec3>,
     /// Linear-solver iterations spent in total.
     pub iterations: usize,
+    /// 0 when the solve reached its aim. Else it ended before the cells stand still: one more sweep would still move a cell by
+    /// this share of the largest displacement of a wall (F-1688, ADR 1772).
+    pub unsettled: f64,
+}
+
+impl SmoothingResult {
+    /// The result, or for the methods other than `Laplacian` an error when the solve did not reach its aim: for callers that have
+    /// no other way to say so.
+    pub fn settled(self, method: SmoothingMethod) -> Result<SmoothingResult, String> {
+        if method == SmoothingMethod::Laplacian || self.unsettled == 0.0 {
+            return Ok(self);
+        }
+        Err(format!(
+            "the solve of the mesh displacement ended after {} iterations before the cells stand still: the next one would still move \
+             a cell by {:.1e} of the wall's displacement; take a smaller exponent, or the laplacian",
+            self.iterations, self.unsettled
+        ))
+    }
 }
 
 /// Solve the displacement of all points. `classes` has one entry per patch (empty patches ignore theirs);
@@ -276,6 +295,49 @@ fn diffusivity(geom: &FvGeometry, classes: &[PatchClass], method: SmoothingMetho
     }
 }
 
+/// The finest share of the wall's displacement by which cells can be told to stand still; the rounding of a residual is below it.
+const FINEST: f64 = 1e-13;
+/// By how much each further solve reduces the residual when the cells do not stand still yet.
+const FURTHER: f64 = 1e-6;
+
+/// The largest move of a cell if each one were put where its neighbours want it, the neighbours held: `|r_i| / a_ii`. Unlike the
+/// norm of the residual it does not depend on how stiff the cell is, so the stiff cells beside a moving wall cannot hide the
+/// others (F-1688, ADR 1772).
+fn largest_move(m: &FvMatrix, x: &[f64]) -> f64 {
+    let moves = m.residual(x).into_iter().zip(&m.a.diag).map(|(r, a)| (r / a).abs());
+    // a value that is not a number is not lost, as it would be in `f64::max`
+    moves.fold(0.0, |most, v| if v > most || v.is_nan() { v } else { most })
+}
+
+/// Solve one component of the displacement. The diffusivity of the methods other than `Laplacian` differs by many orders between
+/// the cells, and the residual is mostly that of the stiffest, so `control` can be met while the other cells still move; those
+/// methods solve on until [`largest_move`] is within `tol_rel` of `scale`. Returns the iterations and the share that is missing.
+fn settle(m: &FvMatrix, x: &mut [f64], method: SmoothingMethod, control: &SolveControl, scale: f64) -> (usize, f64) {
+    let stats = m.solve(x, control);
+    let mut iterations = stats.iterations;
+    let aim = control.tol_rel.max(FINEST) * scale;
+    if method == SmoothingMethod::Laplacian {
+        // the default keeps its solve, and says when that has ended at its limit of iterations
+        let missing = if stats.converged { 0.0 } else { largest_move(m, x) };
+        return (iterations, if missing <= aim { 0.0 } else { missing / scale });
+    }
+    let mut missing = largest_move(m, x);
+    while missing > aim && iterations < control.max_iter {
+        let further = SolveControl {
+            tol_abs: 0.0,
+            tol_rel: FURTHER,
+            max_iter: control.max_iter - iterations,
+        };
+        let stats = m.solve(x, &further);
+        iterations += stats.iterations;
+        missing = largest_move(m, x);
+        if stats.iterations == 0 {
+            break;
+        }
+    }
+    (iterations, if missing <= aim { 0.0 } else { missing / scale })
+}
+
 fn smooth(
     geom: &FvGeometry,
     classes: &[PatchClass],
@@ -330,6 +392,11 @@ fn smooth(
     let plan = SmoothingPlan::of(kept, geom, classes, method);
     // solve each active component (non-orthogonal passes re-using the least-squares gradient)
     let mut iterations = 0;
+    let mut unsettled = 0.0f64;
+    let scale = (0..prescribed.len())
+        .filter(|&q| plan.is_prescribed(q))
+        .map(|q| vec3::norm(prescribed[q]))
+        .fold(1e-300, f64::max);
     for k in 0..3 {
         if !geom.active[k] {
             continue;
@@ -340,11 +407,13 @@ fn smooth(
         }
         let mut x: Vec<f64> = vec![0.0; n];
         let mut grad: Option<Vec<Vec3>> = None;
+        let mut missing = 0.0;
         for _pass in 0..6 {
             let m = laplacian(geom, &plan.gamma, &bc, grad.as_deref());
             let before = x.clone();
-            let stats = m.solve(&mut x, control);
-            iterations += stats.iterations;
+            let spent;
+            (spent, missing) = settle(&m, &mut x, method, control, scale);
+            iterations += spent;
             let bv: Vec<f64> = bc
                 .iter()
                 .enumerate()
@@ -357,6 +426,9 @@ fn smooth(
                 break;
             }
         }
+        if missing > unsettled || missing.is_nan() {
+            unsettled = missing;
+        }
         for c in 0..n {
             d.values[c][k] = x[c];
         }
@@ -365,6 +437,7 @@ fn smooth(
     Ok(SmoothingResult {
         displacement,
         iterations,
+        unsettled,
     })
 }
 

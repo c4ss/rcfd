@@ -112,7 +112,7 @@ impl RotorDeformation {
         } else {
             smooth_displacement
         };
-        let all = smooth(&self.geom, &self.classes, &wall, self.method, &self.control)?;
+        let all = smooth(&self.geom, &self.classes, &wall, self.method, &self.control)?.settled(self.method)?;
         let points = x0.iter().zip(&all.displacement).map(|(x, d)| vec3::add(*x, *d));
         self.reference
             .with_rotor_points(points.collect())

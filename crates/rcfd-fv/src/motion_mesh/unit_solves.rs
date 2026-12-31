@@ -100,6 +100,8 @@ struct Field {
     walls: Vec<String>,
     unit: Unit,
     displacement: Vec<Vec3>,
+    /// What its solve left ([`crate::smoothing::SmoothingResult::unsettled`]).
+    unsettled: f64,
 }
 
 /// The fields solved so far.
@@ -137,6 +139,8 @@ impl UnitSolves {
                 sum.push((self.field(tech, before, walls, unit, plan)?, factor));
             }
         }
+        let left = self.fields.iter().map(|f| f.unsettled);
+        tech.note_unsettled(left.fold(0.0, |most, v| if v > most || v.is_nan() { v } else { most }));
         let plan = SmoothingPlan::of(plan, &tech.geom0, &tech.classes, tech.method);
         let fields = &self.fields;
         Ok(map_indexed(prescribed.len(), |q| {
@@ -186,6 +190,7 @@ impl UnitSolves {
             walls: walls.to_vec(),
             unit,
             displacement: solved.displacement,
+            unsettled: solved.unsettled,
         });
         Ok(self.fields.len() - 1)
     }
