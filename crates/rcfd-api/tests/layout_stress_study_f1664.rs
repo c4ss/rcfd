@@ -1,0 +1,231 @@
+//! F-1664 (ADR 1746, amendment 7): the study of a stress limit, steps P1 and P2. A layout, the static run on a mesh of its
+//! smooth surface, and `[growth]` on that surface. It prints numbers for the rules of the study and holds nothing.
+
+use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidOutcome};
+use rcfd_fem::builders::upgrade_to_tet10;
+use rcfd_fem::convert::from_tet_mesh;
+use rcfd_io::named_surface;
+use rcfd_io::native_mesh::{write_file, NativeMesh};
+use rcfd_mesh::surface_remesh::{remesh, RemeshOptions, SizeField};
+use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
+use rcfd_post::solid_output::solid_fields;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+const MM: f64 = 1.0e-3;
+const STEEL: &str = "[materials.steel]\nyoungs_modulus = \"200 GPa\"\npoisson_ratio = 0.3\n";
+const LAYOUT: &str = "[layout]\nvolume_share = 0.4\nsmallest_wall = \"4 mm\"\nrounds = 60\n";
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f1664-study").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn run(dir: &Path, name: &str, text: &str) -> CaseRun {
+    let file = dir.join(format!("{name}.toml"));
+    std::fs::write(&file, text).unwrap();
+    run_solid_case_any(&file, None).unwrap_or_else(|d| panic!("{name}: {d:?}\n{text}"))
+}
+
+/// The static case on a mesh of the part; the layout and this one name the sets alike.
+fn on_mesh(mesh: &str, held: &str, force: &str, vtu: &str) -> String {
+    format!(
+        "[mesh]\nsource = \"file\"\nfile = \"{mesh}\"\n\n{STEEL}\n[constraints.hold]\nset = \"{held}\"\ncomponents = [\"x\", \"y\", \
+         \"z\"]\n\n[loads.end]\nkind = \"surface_force\"\nset = \"load\"\nforce = {force}\n\n[output]\nvtu = \"{vtu}.vtu\"\nreport = \
+         \"{vtu}.json\"\n"
+    )
+}
+
+/// `J`, the largest von Mises stress away from the hold and the load, and the stress that 0.1 % of the nodes exceed.
+fn judge(dir: &Path, name: &str, text: &str, held: &str) -> (f64, f64, f64) {
+    let clock = Instant::now();
+    let CaseRun::Solid(r) = run(dir, name, text) else {
+        panic!("{name}: not a static run");
+    };
+    let SolidOutcome::Static { result, .. } = &r.outcome else {
+        panic!("{name}: not a static run");
+    };
+    let model = &r.setup.model;
+    let mesh = model.mesh();
+    let f = rcfd_fem::loads::nodal_load_vector(model, &[]).unwrap();
+    let j: f64 = f.iter().zip(result.displacement_values()).map(|(f, u)| f * u).sum();
+    let fields = solid_fields(model, result).unwrap();
+    let ends: Vec<[f64; 3]> = [held, "load"]
+        .iter()
+        .flat_map(|s| mesh.node_set(s).unwrap())
+        .map(|&n| mesh.nodes()[n])
+        .collect();
+    let near = |p: &[f64; 3]| {
+        let far = |q: &[f64; 3]| (0..3).map(|a| (p[a] - q[a]).powi(2)).sum::<f64>() > (3.0 * MM).powi(2);
+        !ends.iter().all(far)
+    };
+    let mut stress: Vec<(f64, usize)> = (0..mesh.nodes().len())
+        .filter(|&n| fields.von_mises[n].is_finite() && !near(&mesh.nodes()[n]))
+        .map(|n| (fields.von_mises[n], n))
+        .collect();
+    stress.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let (peak, at) = stress[0];
+    let most = stress[stress.len() / 1000].0;
+    println!(
+        "P {name}: J {j:.4e} J, peak {:.2} MPa at {:.2?} mm, 0.1 % above {:.2} MPa, {} nodes, {:.0} s",
+        peak / 1e6,
+        mesh.nodes()[at].map(|x| x / MM),
+        most / 1e6,
+        mesh.nodes().len(),
+        clock.elapsed().as_secs_f64()
+    );
+    (j, peak, most)
+}
+
+/// A mesh of Tet10 of the surface file, with edges of `edge` cells.
+fn mesh_of(dir: &Path, edge: f64, name: &str) {
+    let read = named_surface::read_file(dir.join("part.stl")).unwrap().unwrap();
+    let (surface, _) = remesh(&read.surface, &SizeField::Uniform(edge * MM), &RemeshOptions::default()).unwrap();
+    let tets = tetrahedralize(&surface, &TetOptions::default()).unwrap();
+    let solid = upgrade_to_tet10(&from_tet_mesh(&tets, &read.patch_names()).unwrap())
+        .unwrap()
+        .0;
+    let file = NativeMesh {
+        solid: Some(solid),
+        ..NativeMesh::default()
+    };
+    write_file(dir.join(name), &file).unwrap();
+}
+
+/// P1 and P2 of one case.
+fn study(name: &str, block: &str, held: &str, force: &str) {
+    let dir = scratch(name);
+    let text = format!("{block}\n{STEEL}\n{LAYOUT}\n[output]\nsurface = \"part.stl\"\n");
+    let clock = Instant::now();
+    let CaseRun::Layout(r) = run(&dir, "layout", &text) else {
+        panic!("not a layout");
+    };
+    let l = &r.report["layout"];
+    println!(
+        "P {name}: layout J {:.4e} J, volume {:.4e} m^3, surface {} triangles, {:.0} s",
+        l["weighted_compliance"].as_f64().unwrap(),
+        l["volume"].as_f64().unwrap(),
+        l["surface"]["triangles"],
+        clock.elapsed().as_secs_f64()
+    );
+    println!("P {name}: {}", r.report["warnings"]);
+
+    mesh_of(&dir, 1.0, "coarse.rcfdmesh");
+    mesh_of(&dir, 0.7, "fine.rcfdmesh");
+    let coarse = judge(
+        &dir,
+        "p1-coarse",
+        &on_mesh("coarse.rcfdmesh", held, force, "p1-coarse"),
+        held,
+    );
+    let fine = judge(&dir, "p1-fine", &on_mesh("fine.rcfdmesh", held, force, "p1-fine"), held);
+    println!(
+        "P {name}: P1 noise {:.3} of the peak, {:.3} of the 0.1 % stress",
+        (coarse.1 / fine.1 - 1.0).abs(),
+        (coarse.2 / fine.2 - 1.0).abs()
+    );
+
+    let clock = Instant::now();
+    let growth = format!(
+        "{}\n[growth]\nsurface = \"free\"\nkeep_volume = true\nrounds = 15\nstay = [\"{held}\", \"load\"]\n",
+        on_mesh("coarse.rcfdmesh", held, force, "growth")
+    );
+    let file = dir.join("p2.toml");
+    std::fs::write(&file, &growth).unwrap();
+    match run_solid_case_any(&file, None) {
+        Ok(CaseRun::Growth(g)) => {
+            let g = &g.report["growth"];
+            println!(
+                "P {name}: P2 ended {} after {:.0} s, volume {}, move {}",
+                g["ended"],
+                clock.elapsed().as_secs_f64(),
+                g["volume"],
+                g["largest_move"]
+            );
+            let after = judge(
+                &dir,
+                "p2-grown",
+                &on_mesh("growth.rcfdmesh", held, force, "p2-grown"),
+                held,
+            );
+            println!(
+                "P {name}: P2 peak over that of P1 {:.3}, 0.1 % stress {:.3}, J {:.3}",
+                after.1 / coarse.1,
+                after.2 / coarse.2,
+                after.0 / coarse.0
+            );
+        }
+        Ok(_) => panic!("not a growing surface"),
+        Err(d) => println!("P {name}: P2 refused: {d:?}"),
+    }
+}
+
+#[test]
+#[ignore = "a study of ADR 1746 amendment 7, run by hand"]
+fn p1_p2_an_l_shaped_bracket() {
+    let block = r#"
+[mesh]
+lengths = ["48 mm", "48 mm", "8 mm"]
+divisions = [48, 48, 8]
+
+[node_sets.hold]
+box_min = [-0.0001, 0.0479, -0.0001]
+box_max = [0.0201, 0.0481, 0.0081]
+
+[node_sets.load]
+box_min = [0.0479, 0.0119, -0.0001]
+box_max = [0.0481, 0.0161, 0.0081]
+
+[constraints.hold]
+set = "hold"
+components = ["x", "y", "z"]
+
+[layout.forces.end]
+set = "load"
+force = [0.0, "-1 kN", 0.0]
+
+[layout.empty.corner]
+by = "box"
+box_min = [0.020, 0.020, -1.0]
+box_max = [1.0, 1.0, 1.0]
+"#;
+    study("bracket", block, "hold", "[0.0, \"-1 kN\", 0.0]");
+}
+
+#[test]
+#[ignore = "a study of ADR 1746 amendment 7, run by hand"]
+fn p1_p2_a_bracket_on_a_bolt() {
+    let block = r#"
+[mesh]
+lengths = ["48 mm", "24 mm", "8 mm"]
+divisions = [48, 24, 8]
+
+[node_sets.hold]
+by = "radius_band"
+origin = [0.010, 0.012, 0.0]
+axis = [0, 0, 1]
+r_min = "4 mm"
+r_max = "5.2 mm"
+
+[node_sets.load]
+box_min = [0.0479, 0.0099, -0.0001]
+box_max = [0.0481, 0.0141, 0.0081]
+
+[constraints.hold]
+set = "hold"
+components = ["x", "y", "z"]
+
+[layout.forces.end]
+set = "load"
+force = [0.0, "-1 kN", 0.0]
+
+[layout.empty.bolt]
+by = "cylinder"
+origin = [0.010, 0.012, 0.0]
+axis = [0, 0, 1]
+radius = "4.5 mm"
+"#;
+    study("bolt", block, "hold", "[0.0, \"-1 kN\", 0.0]");
+}
