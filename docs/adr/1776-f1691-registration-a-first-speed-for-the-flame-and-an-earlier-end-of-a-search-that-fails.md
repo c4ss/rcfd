@@ -46,3 +46,47 @@ States, all from the default first speed: the closed-form flame of ADR 1668 from
 L1, L2, L3 and K16 need no data and run in every pull request. The others need GRI-Mech 3.0 and run where it is present.
 Planted fault: the rough speed takes the heat release without the diffusivity. L3 must fail.
 A missed limit is reported and not moved.
+
+## Addendum 1 (2026-12-31): first run, and what follows from it
+
+Hosted run 52987007336, commit 0d17ba07b for the code, three jobs: the code of 7d439b921, the new code, and the new code with every step printed.
+
+| Row | Result | |
+|---|---|---|
+| L1, L2 | equal bits, wrong values refused | met |
+| L3 | 1.732008 against 1.732051 | met |
+| L4 | rough over computed speed 0.24 to 1.12; hydrogen at ratio 0.6 (0.239) and 1.4 (0.143) lie outside | **missed** at two of thirteen |
+| L5 | equal bits for the twelve states that the first search solves | met |
+| L6 | 625 s; speed 0.002 percent from the one from 2.5 m/s | **missed** (time), met (speed) |
+| K16 of L7 | met | met |
+
+**My expectation about the cause was wrong.** The search does not stand still. Newton's method converges only for steps in time up to about 1e-6 s, because on a grid that is much too coarse for the flame the mass fractions swing below zero (to -0.008).
+600 such steps are only about 0.3 ms, and the profile still moves when they are used up. The flame is slower to find, not absent.
+
+**So no rule can end only the searches that fail.** Hydrogen at 1.4 needs 429 steps on one grid, with the same short steps and the same swings, and then finds its flame; hydrogen at 1.0 has none after 600. Nothing that was printed tells them apart in time. Point 3 of the ADR is therefore **not built**.
+
+| State | Steps on one grid, at most | Time of the search from 0.4 m/s |
+|---|---|---|
+| ten states: methane, propane, hydrogen at 0.6 | 79 | 3 to 25 s |
+| hydrogen 1.0, 5 atm | 207 | 196 s |
+| hydrogen 1.4, 1 atm | 429 | 395 s |
+| hydrogen 1.0, 1 atm | 600, fails | 390 s with the start that follows |
+
+**A first grid that is too narrow costs little, one that is too wide costs minutes.** From 2.5 m/s every hydrogen flame of the list took 2 to 6 s.
+
+### Decision
+
+1. The rough speed tried first after a failure made hydrogen at 1.0 slower (625 s instead of 390) and changed its last digits. It now comes **last**, after 4, 16, 1/4 and 1/16. Then every state that solves today keeps its bits, also those found by the second search.
+2. `reactor.first_speed` also takes the word `"estimate"`: the search begins from `flame::estimated_speed`, six times the rough speed. Six puts the start between 0.86 and 6.7 times the computed speed on the thirteen states, so on the narrow side. The factor is fitted to these states; five others are added to check it.
+3. Without the key nothing changes, so hydrogen near ratio 1 still takes minutes. L6 stays missed. To make `"estimate"` the default would end that, and would change the last digits of every flame; this ADR does not decide it.
+
+### Second run, registered before it
+
+| Row | Check | Limit |
+|---|---|---|
+| L5 | as above, now for all thirteen states against 7d439b921 | equal bits |
+| L8 | case file with `"first_speed": "estimate"`: the bits of the library with `estimated_speed` as guess | equal bits |
+| L9 | the thirteen states from `estimated_speed` | found, within 0.1 percent of the speed of L5, each within 60 s |
+| L10 | five states not used for the factor: hydrogen 1.0 at 500 K, hydrogen 2.0, hydrogen 1.0 at 10 atm, methane 0.7 at 5 atm, propane 1.4 (else 300 K, 1 atm) | found, within 0.1 percent of the speed when started again from the result, each within 60 s |
+
+The planted fault stays the one of L3.

@@ -853,6 +853,19 @@ pub fn rough_speed(mech: &Mechanism, model: &Model, fresh: &Fresh) -> Result<f64
     Ok((2.0 * alpha * sum).sqrt() / rho_u)
 }
 
+/// A first speed for the search, from the mixture alone, m/s: six times [`rough_speed`]. A first grid that is too narrow for the flame
+/// costs little and one that is too wide costs minutes, so it is on the high side (ADR 1776, addendum 1).
+pub fn estimated_speed(mech: &Mechanism, model: &Model, fresh: &Fresh) -> Result<f64, FlameError> {
+    let v = 6.0 * rough_speed(mech, model, fresh)?;
+    if v.is_finite() && v > 0.0 {
+        Ok(v)
+    } else {
+        Err(FlameError(format!(
+            "flame: the estimate of the first speed gives {v} m/s"
+        )))
+    }
+}
+
 /// First profile: from the fresh gas to its equilibrium over the thickness that belongs to `opts.speed_guess`.
 pub fn first_guess(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions) -> Result<Flame, FlameError> {
     if !(opts.speed_guess > 0.0) {
@@ -892,18 +905,29 @@ pub fn first_guess(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameO
 }
 
 /// The flame of the fresh gas, on a grid refined until it meets the options. If no flame is found from `opts.speed_guess`,
-/// [`rough_speed`] (ADR 1776) and then 4, 16, 1/4 and 1/16 times the guess are tried (ADR 1689, addendum 4); if all fail, the error is
-/// that of the first.
+/// 4, 16, 1/4 and 1/16 times the guess are tried (ADR 1689, addendum 4) and then [`estimated_speed`] (ADR 1776); if all fail, the
+/// error is that of the first.
 pub fn solve(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions) -> Result<Flame, FlameError> {
-    let start = first_guess(mech, model, fresh, opts)?;
-    refined(mech, model, &start, opts).or_else(|e| {
-        let again = |speed_guess: f64| {
+    from_multiples(mech, model, fresh, opts).or_else(|e| {
+        let estimate = || {
+            let speed_guess = estimated_speed(mech, model, fresh).ok()?;
             let o = FlameOptions { speed_guess, ..*opts };
             refined(mech, model, &first_guess(mech, model, fresh, &o).ok()?, opts).ok()
         };
-        let others = [4.0, 16.0, 0.25, 0.0625].map(|k| k * opts.speed_guess);
-        let rough = rough_speed(mech, model, fresh).ok().filter(|v| v.is_finite());
-        rough.into_iter().chain(others).find_map(again).ok_or(e)
+        estimate().ok_or(e)
+    })
+}
+
+/// The search from `opts.speed_guess`, then from its multiples.
+fn from_multiples(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions) -> Result<Flame, FlameError> {
+    let start = first_guess(mech, model, fresh, opts)?;
+    refined(mech, model, &start, opts).or_else(|e| {
+        let again = |k: f64| {
+            let mut o = *opts;
+            o.speed_guess *= k;
+            refined(mech, model, &first_guess(mech, model, fresh, &o).ok()?, opts).ok()
+        };
+        [4.0, 16.0, 0.25, 0.0625].into_iter().find_map(again).ok_or(e)
     })
 }
 

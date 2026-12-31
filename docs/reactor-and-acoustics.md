@@ -76,9 +76,10 @@ largest temperature gradient), `burnt_temperature`, the main burnt species, the 
 writes the profiles over `x`. The mixture must reach at least 200 K more at equilibrium, else it is refused as not burning.
 
 `first_speed` (m/s, optional, 0.4 without it) is the speed with which the search begins. It sets the width of the first grid and changes
-the result only within the error of the grid. Give it for a fast flame such as hydrogen (about 2.5 m/s at 1 atm). If the first search finds
-no flame, others follow, the first of them from a rough speed that is estimated from the heat release and the conductivity of the mixture
-([ADR 1776](adr/1776-f1691-registration-a-first-speed-for-the-flame-and-an-earlier-end-of-a-search-that-fails.md)).
+the result only within the error of the grid. A value below the speed of the flame makes a first grid that is too wide, and the search may
+then take minutes; a value up to several times above it costs little. So give it for a fast flame such as hydrogen (2.5 m/s at 1 atm), or
+write `"first_speed": "estimate"`: the search then begins from a speed that is estimated from the heat release and the conductivity of the
+mixture ([ADR 1776](adr/1776-f1691-registration-a-first-speed-for-the-flame-and-an-earlier-end-of-a-search-that-fails.md)).
 
 The library also builds a table of speed, thickness and burnt state over pressure, unburnt temperature, equivalence ratio and share of
 burnt gas in the fresh mixture, with a lookup and a text file (`rcfd_reactor::flame_table`). There is no command for the table yet.
