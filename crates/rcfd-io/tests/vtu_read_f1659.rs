@@ -67,6 +67,8 @@ fn x1_other_files_are_refused() {
     let (_, _, text) = written();
     let wanted = ["displacement"];
     let first = text.find("<Piece").unwrap();
+    let points = text.find("<Points>").unwrap();
+    let number = points + text[points..].find("format=\"ascii\">").unwrap() + "format=\"ascii\">".len();
     let cases = [
         ("not a vtu", "solid ascii".to_string(), "not a .vtu"),
         (
@@ -76,7 +78,11 @@ fn x1_other_files_are_refused() {
         ),
         ("binary", text.replace("\"ascii\"", "\"binary\""), "not ASCII"),
         ("cut off", text[..text.len() / 2].to_string(), ""),
-        ("a word", text.replacen("0\n", "zero\n", 1), "not a number"),
+        (
+            "a word",
+            format!("{}\nzero {}", &text[..number], &text[number..]),
+            "not a number",
+        ),
     ];
     for (name, text, want) in cases {
         let said = parse_fe_vtu(&text, &wanted).expect_err(name);

@@ -103,3 +103,11 @@ No limit is changed.
 - **C3:** the mean is that of `contact_pressure` over the nodes of the first surface below the cut. The nodes in the cut plane have faces on one side only in the cut-out, and on both in the finished run.
 - **H1 to H3, N2:** hole radius 10 mm, thickness 5 mm, one cell through it. Coarse: 6 cells around the quarter, rings at 1, 2 and 4 radii and 3 more to the edge. Fine: 32 around, 16 equal rings to 4 radii, and 54 beyond, so that none is longer along the radius than those inside. The ring cells of the cut-out are those of the fine plate; for N2 it has 2 rings to 1.1 radii. The peak is the largest von Mises stress at a node on the edge of the hole. The solve is the envelope factor, whose cost grows with the number of rings alone, so H3 is expected near 16/70 = 0.23 and not at 0.1. Each time is the smaller of two runs.
 - **F1:** the forces are summed over the nodes once each. The force of a cut face in the report also holds that of a constraint at the nodes they share.
+
+## Amendment 3, 2026-12-31: three corrections of the tests after the first hosted runs
+
+Runs 52862956133 (Windows) and 52862959639 (Linux). All checks with a limit were met. No limit and no code of the library is changed.
+
+- **X1, the reader:** the test put its bad word into the stress array, which was not asked for and is therefore not read. The test failed for that reason. The word now stands among the points.
+- **X2, a nonlinear finished run** was refused because its case file lacked `steps`, not because it was nonlinear. The file is now complete, and the test asks for the right reason.
+- **X1** also has `[fatigue.states]`, `[reduction]`, and a node outside that a wider `distance` allows, whose displacement goes on linearly. These were written after the first results were known.

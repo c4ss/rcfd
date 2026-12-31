@@ -748,6 +748,16 @@ fn x1_refusals_and_a_detail_that_the_finished_mesh_does_not_have() {
             &["contacts.a.friction: does not apply"],
         ),
         (
+            "fatigue states",
+            with(&format!("{load}\n[fatigue.states]\nlow = []\nhigh = [\"pull\"]\n")),
+            &["cut_out: does not apply with [fatigue]"],
+        ),
+        (
+            "a table that heat refuses",
+            with("[reduction]\ninterface = \"xmax\"\nmodes = 1\n"),
+            &["cut_out: does not apply with [reduction]"],
+        ),
+        (
             "preload",
             with("[preloads.p]\n"),
             &["cut_out: does not apply with [preloads]"],
@@ -761,6 +771,25 @@ fn x1_refusals_and_a_detail_that_the_finished_mesh_does_not_have() {
             said.trim_end(),
         );
     }
+
+    // the same case as "a node of the cut outside", with a distance that allows it: the field is linear and goes on
+    let r = run(&dir, "allowed", &format!("{}distance = 0.06\n", wide("cold.vtu")));
+    let said = &r.report["cut_out"];
+    let (count, away) = (
+        said["nodes_outside"].as_u64(),
+        said["largest_distance"].as_f64().unwrap(),
+    );
+    c.holds(
+        "X1 allowed outside",
+        count == Some(8) && (away - 0.05).abs() < 1e-9,
+        &said.to_string(),
+    );
+    let mesh = r.setup.model.mesh();
+    let off = mesh.surface_set_nodes("ymin").unwrap().into_iter().map(|n| {
+        let u = result(&r).displacement(n);
+        distance([u[0], u[1], u[2]], stretch(mesh.nodes()[n]))
+    });
+    c.at_most("X1 its displacement goes on", off.fold(0.0, f64::max) / 1.5e-4, 1e-10);
 
     // the cut-out is longer than the finished block: the added nodes take the temperature of its end
     let own = block("hex8", [0.05, 0.0, 0.0], [0.1, 0.1, 0.1], [4, 3, 3]);
@@ -826,9 +855,16 @@ fn x2_what_the_cut_out_leaves_out() {
     let both = said.contains("materials.steel") && said.contains("temperature.reference");
     c.holds("X2 other values", both, &said);
 
-    let nonlinear = whole.replace("[temperature]\nreference = 293.15\nuniform = 350.0\n", "[nonlinear]\n");
+    let nonlinear = whole.replace(
+        "[temperature]\nreference = 293.15\nuniform = 350.0\n",
+        "[nonlinear]\nsteps = 1\n",
+    );
     std::fs::write(dir.join("nonlinear.toml"), nonlinear).unwrap();
     let said = refused(&dir, &cut("case = \"nonlinear.toml\"\n", 293.15, "2.0e11"));
-    c.holds("X2 a nonlinear run", said.contains("cut_out.case: "), said.trim_end());
+    c.holds(
+        "X2 a nonlinear run",
+        said.contains("cut_out.case: ") && said.contains("a run with [nonlinear]"),
+        said.trim_end(),
+    );
     c.finish();
 }
