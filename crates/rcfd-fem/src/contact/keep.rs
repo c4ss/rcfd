@@ -429,7 +429,7 @@ impl PartialEq for Keep {
 }
 
 /// The first bytes of a state, with the number of its form.
-const FIRST: &[u8] = b"rcfd solid checkpoint 1\n";
+const FIRST: &[u8] = b"rcfd solid checkpoint 3\n";
 
 fn bytes_of<'a>(solves: impl Iterator<Item = &'a KeptSolve>) -> Vec<u8> {
     let mut body = Vec::new();

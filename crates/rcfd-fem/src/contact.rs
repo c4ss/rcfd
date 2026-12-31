@@ -2326,6 +2326,7 @@ impl Contribution for ContactSet {
         let (all, choice) = self.evaluate_faces(u)?;
         self.record(&all)?;
         self.changed(&all, &choice);
+        self.follow(&all);
         self.hold(choice);
         self.force_and_tangent(&all, force, Some(tangent), true, false);
         Ok(())

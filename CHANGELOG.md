@@ -61,6 +61,8 @@ the Python functions, output formats or default numerical results; a patch versi
   [docs/solid-case-file.md](docs/solid-case-file.md).
 * Friction in these contacts: `friction` is one coefficient of Coulomb friction, and `[contact_solver] stages` gives the order of the
   loads. The report names the friction force, the share that slides and the largest slip.
+* A load step with friction needs hardly more iterations on a fine mesh than on a coarse one. The answers and the tolerances stay.
+  A state saved by `--checkpoint` before this change is refused by `--continue-from`.
 * `rcfd solid` writes every iteration of a contact solve to its error stream. A solve that finds no solution says which test failed
   and where, and writes its last state.
 * `[cut_out]` in the solid case file: a small piece of a part on a fine mesh takes the displacements of a finished run on its cut faces,
