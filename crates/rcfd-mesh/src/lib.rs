@@ -24,6 +24,7 @@ pub mod layering;
 pub mod layers;
 pub mod measures;
 pub mod mesh;
+pub mod morph;
 pub mod motion;
 pub mod non_conformal;
 pub mod octree;

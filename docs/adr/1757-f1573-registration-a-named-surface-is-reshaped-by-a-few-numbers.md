@@ -81,3 +81,13 @@ E, W, P, Z, D1, S, X or B missed: not merged as it is. T2, T3 or D2 missed: part
 - A study over a Gmsh script (F-1572, not begun); so D1 has its ellipse from a mesh made in the test.
 - New cells where a move is too large; gradients (F-137); surfaces that slide on curved faces.
 - A move that turns a wall by much: the layers move with it and lean by the angle.
+
+## Amendment 1 (2026-12-31, before any code was run)
+
+Reading the code the design is laid on changed five details; no limit changes.
+
+- D12: the mesh may come from any source, since the table acts on the finished mesh as `[mesh.exclude]` does. Refused besides the three named: `dynamic_mesh.enabled` and `[cosim]`, which go on moving the mesh and were not looked at here.
+- D7: which cells are made stiffer must not depend on the size of the move; otherwise a case run with the named share could take another way and fail. So they are the cells that are spoiled at 1.25 times the largest share found with the present weights, and shares are looked for on steps of the mesh's size halved again and again. An edge gets at most 4^8 times its weight. The search ends too when three turns in a row bring nothing.
+- D7 and D8: the largest share is found by halving, so it is the first border met from below on those steps, not a proof that every smaller share works.
+- D4: for a solid mesh "between two materials" is between elements that the element sets of `[materials]` and `[orthotropic_materials]` tell apart.
+- D4: a point of a moving surface and of a `slide` one takes the part of the displacement in the plane.

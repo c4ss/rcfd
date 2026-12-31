@@ -16,7 +16,7 @@ const LEAST_WEIGHT: f64 = 0.1;
 /// How often a step is halved as a whole, when that did not help.
 const HALVINGS: usize = 12;
 /// A cell is bad below this share of its first `det J` (D8).
-const LEFT_OF_CELL: f64 = 0.1;
+pub(in crate::solid_case) const LEFT_OF_CELL: f64 = 0.1;
 /// The volume is kept within this share.
 const VOLUME: f64 = 1e-13;
 
@@ -102,6 +102,30 @@ fn triangles(nodes: &[usize], corners: usize) -> Vec<[usize; 3]> {
     }
 }
 
+/// The edges between corners, and the mid-edge nodes each with the ends of its edge; both ascending.
+pub(in crate::solid_case) fn edges_and_middles(mesh: &SolidMesh) -> (Vec<[usize; 2]>, Vec<[usize; 3]>) {
+    let (mut edges, mut middles) = (BTreeSet::new(), BTreeSet::new());
+    for e in 0..mesh.n_elements() {
+        let (kind, n) = (mesh.element_kind(e), mesh.element_nodes(e));
+        let quadratic = n.len() > kind.corners();
+        for &[a, b] in kind.edges() {
+            let (a, b) = (n[a].min(n[b]), n[a].max(n[b]));
+            edges.insert([a, b]);
+        }
+        if quadratic {
+            // the middle of an edge is the node whose shape reference lies between the ends
+            let x = kind.reference_nodes();
+            for &[a, b] in kind.edges() {
+                let middle = scale(add(x[a], x[b]), 0.5);
+                if let Some(m) = (kind.corners()..n.len()).find(|&m| norm(sub(x[m], middle)) < 1e-9) {
+                    middles.insert([n[m], n[a].min(n[b]), n[a].max(n[b])]);
+                }
+            }
+        }
+    }
+    (edges.into_iter().collect(), middles.into_iter().collect())
+}
+
 impl Shape {
     /// The part `first` with the surface `faces`; `stay` are nodes that do not move, `material` that of each element. The
     /// error says why the surface cannot move.
@@ -145,25 +169,7 @@ impl Shape {
         }
         let mut holds: Vec<Hold> = normals.iter().map(|n| Hold::of(n)).collect();
         stay.iter().for_each(|&n| holds[n] = Hold::Fixed);
-        let (mut edges, mut middles) = (BTreeSet::new(), BTreeSet::new());
-        for e in 0..first.n_elements() {
-            let (kind, n) = (first.element_kind(e), first.element_nodes(e));
-            let quadratic = n.len() > kind.corners();
-            for &[a, b] in kind.edges() {
-                let (a, b) = (n[a].min(n[b]), n[a].max(n[b]));
-                edges.insert([a, b]);
-            }
-            if quadratic {
-                // the middle of an edge is the node whose shape reference lies between the ends
-                let x = kind.reference_nodes();
-                for &[a, b] in kind.edges() {
-                    let middle = scale(add(x[a], x[b]), 0.5);
-                    if let Some(m) = (kind.corners()..n.len()).find(|&m| norm(sub(x[m], middle)) < 1e-9) {
-                        middles.insert([n[m], n[a].min(n[b]), n[a].max(n[b])]);
-                    }
-                }
-            }
-        }
+        let (edges, middles) = edges_and_middles(&first);
         let patch = Patch::new(own);
         let smoothing = smoothing.unwrap_or_else(|| 3.0 * patch.mean_edge(first.nodes()));
         let mut out = Shape {
@@ -172,8 +178,8 @@ impl Shape {
             patch,
             skin,
             holds,
-            edges: edges.into_iter().collect(),
-            middles: middles.into_iter().collect(),
+            edges,
+            middles,
             limits,
             smoothing,
         };
@@ -446,7 +452,7 @@ impl Shape {
 }
 
 /// The least `det J` of a cell over its largest, at its nodes and at the points where it is summed.
-fn cell(mesh: &SolidMesh, element: usize) -> f64 {
+pub(in crate::solid_case) fn cell(mesh: &SolidMesh, element: usize) -> f64 {
     let kind = mesh.element_kind(element);
     let of = element_for(kind);
     let mut at = mesh.jacobians_at_nodes(element);
