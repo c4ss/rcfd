@@ -2,7 +2,7 @@
 //! named regions become the patches of a mesh of tetrahedra. The chain is `rcfd_mesh::surface_volume::volume_mesh`; here
 //! are its parameters, the files read with their hashes, the refusals with their places and the answer.
 
-use super::{Built, Refusal, RCFD_VERSION};
+use super::{cad, Built, Refusal, RCFD_VERSION};
 use crate::{RpcError, Workspace};
 use rcfd_io::common::SurfaceImport;
 use rcfd_io::native_mesh::{self, NativeMesh};
@@ -24,7 +24,7 @@ pub(super) const NAME: &str = "surface";
 const PARAMS: [&str; 6] = ["file", "unit", "size", "size_min", "curvature_angle", "feature_angle"];
 
 /// The file types of `file`.
-pub(crate) const EXTENSIONS: [&str; 4] = ["stl", "obj", "gltf", "glb"];
+pub(crate) const EXTENSIONS: [&str; 8] = ["stl", "obj", "gltf", "glb", "step", "stp", "igs", "iges"];
 
 /// Faults named in one refusal.
 const MAX_FAULTS: usize = 20;
@@ -48,6 +48,11 @@ pub(crate) fn file_type(path: &str) -> Option<&'static str> {
     EXTENSIONS.into_iter().find(|e| *e == ext)
 }
 
+/// Whether `path` has the ending of a CAD file.
+pub(crate) fn is_cad_file(path: &str) -> bool {
+    file_type(path).is_some_and(cad::is_cad)
+}
+
 fn at(p: &str) -> String {
     format!("/params/{p}")
 }
@@ -63,11 +68,20 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
             (at(k), m)
         })
         .collect();
+    // a CAD file states its unit (ADR 1639 D3)
+    let is_cad = params.get("file").and_then(Value::as_str).is_some_and(is_cad_file);
     for (k, what) in [
-        ("file", "a surface file of the project (.stl, .obj, .gltf, .glb)"),
+        (
+            "file",
+            "a surface file (.stl, .obj, .gltf, .glb) or CAD file (.step, .stp, .igs, .iges) of the project",
+        ),
         ("unit", "the length unit of the file (m, mm, cm, in, ft)"),
     ] {
         match params.get(k) {
+            Some(_) if is_cad && k == "unit" => {
+                bad.push((at(k), "a STEP or IGES file states its unit: leave unit out".into()));
+            }
+            None if is_cad && k == "unit" => {}
             Some(Value::String(s)) if !s.trim().is_empty() => {}
             Some(v) => bad.push((at(k), format!("{k}: {what}, not {v}"))),
             None => bad.push((at(k), format!("{k} is required: {what}"))),
@@ -76,7 +90,7 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
     if let Some(u) = params
         .get("unit")
         .and_then(Value::as_str)
-        .filter(|u| !u.trim().is_empty())
+        .filter(|u| !is_cad && !u.trim().is_empty())
     {
         if let Err(e) = rcfd_io::common::length_factor(u) {
             bad.push((at("unit"), e.to_string()));
@@ -134,7 +148,7 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
     opt.remesh.feature_angle_deg = feature;
     let values = [
         params["file"].clone(),
-        params["unit"].clone(),
+        params.get("unit").cloned().unwrap_or(Value::Null),
         json!(size),
         json!(size_min),
         json!(theta),
@@ -143,6 +157,7 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
     let recorded = PARAMS
         .iter()
         .zip(values)
+        .filter(|(_, v)| !v.is_null())
         .map(|(k, v)| (k.to_string(), json!({"value": v, "default": !params.contains_key(*k)})))
         .collect();
     Ok((opt, recorded))
@@ -196,8 +211,21 @@ fn faults(list: &[SurfaceFault], names: &[String]) -> Vec<Refusal> {
     out
 }
 
-/// Read `file` and the files it names: the surface and `[{path, hash}]`.
-fn read(ws: &Workspace, file: &str, unit: &str) -> Result<(SurfaceImport, Vec<Value>), Vec<Refusal>> {
+/// What the answer and the recipe say of a CAD file.
+struct FromCad {
+    /// The unit that the file states.
+    unit: String,
+    /// `{program, version}` of the program that made the triangles.
+    converter: Value,
+    iges: bool,
+}
+
+/// The surface, its sources and what a CAD file adds.
+type Read = (SurfaceImport, Vec<Value>, Option<FromCad>);
+
+/// Read `file` and the files it names: the surface, `[{path, hash}]` and, for a CAD file, its unit and the converter. The
+/// triangles of a CAD file follow `size` and `angle`.
+fn read(ws: &Workspace, file: &str, unit: &str, (size, angle): (f64, f64)) -> Result<Read, Vec<Refusal>> {
     let no = |m: String| vec![(at("file"), m)];
     let Some(kind) = file_type(file) else {
         return Err(no(format!(
@@ -206,6 +234,21 @@ fn read(ws: &Workspace, file: &str, unit: &str) -> Result<(SurfaceImport, Vec<Va
         )));
     };
     let path = ws.project.resolve(file).map_err(|e| no(e.to_string()))?;
+    if cad::is_cad(kind) {
+        let no = |e| no(format!("{file}: {e}"));
+        let bytes = cad::bytes(&path).map_err(no)?;
+        let c = cad::read(ws.project.root(), kind, &bytes, size, angle).map_err(no)?;
+        let from = FromCad {
+            unit: c.unit,
+            converter: json!({"program": "gmsh", "version": c.version}),
+            iges: cad::is_iges(kind),
+        };
+        return Ok((
+            c.surface,
+            vec![json!({"path": file, "hash": hash_bytes(&bytes)})],
+            Some(from),
+        ));
+    }
     let bytes = std::fs::read(&path).map_err(|e| no(format!("{file}: {e}")))?;
     let mut sources = vec![json!({"path": file, "hash": hash_bytes(&bytes)})];
     let read = match kind {
@@ -226,7 +269,7 @@ fn read(ws: &Workspace, file: &str, unit: &str) -> Result<(SurfaceImport, Vec<Va
         }),
     };
     let s = read.map_err(|e| no(format!("{file}: {e}")))?;
-    Ok((s, sources))
+    Ok((s, sources, None))
 }
 
 /// The native file of a mesh with its recipe.
@@ -265,12 +308,20 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     let (opt, recorded) = options(params).map_err(refused)?;
     let text = |k: &str| recorded[k]["value"].as_str().unwrap_or_default().to_string();
     let (file, unit) = (text("file"), text("unit"));
-    let (read, sources) = read(ws, &file, &unit).map_err(refused)?;
+    let number = |k: &str| recorded[k]["value"].as_f64().unwrap_or(f64::NAN);
+    let fine = (number("size"), number("curvature_angle"));
+    let (read, sources, from_cad) = read(ws, &file, &unit, fine).map_err(refused)?;
+    let unit = from_cad.as_ref().map_or(unit, |c| c.unit.clone());
     let names = &read.patches;
     let mut s = read.surface.clone();
     let found = surface_faults(&s);
     if !found.is_empty() {
-        return Err(refused(faults(&found, names)));
+        let mut list = faults(&found, names);
+        if from_cad.as_ref().is_some_and(|c| c.iges) {
+            let m = "; the faces of an IGES file often do not join: export the shape as STEP or STL";
+            list[0].1.push_str(m);
+        }
+        return Err(refused(list));
     }
     let shells = orient_shells(&mut s);
     let size = recorded["size"]["value"].as_f64().unwrap_or(f64::NAN);
@@ -285,7 +336,7 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         .map_err(|e| refused(vec![("/params".into(), format!("the mesher: {e}"))]))?;
     ws.within_limit(what, Some(made.mesh.n_cells() as u64))?;
     let quality = quality(&made.mesh).map_err(refused)?;
-    let recipe = json!({
+    let mut recipe = json!({
         "form": 1,
         "steps": [{
             "kind": "build",
@@ -295,6 +346,11 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
             "rcfd_version": RCFD_VERSION,
         }],
     });
+    let mut converter = Value::Null;
+    if let Some(c) = from_cad {
+        converter = c.converter;
+        recipe["steps"][0]["converter"] = converter.clone();
+    }
     let bytes = native_bytes(&made.mesh, &recipe).map_err(refused)?;
     let (lo, hi) = extent(&s.points);
     let turned: Vec<Value> = shells
@@ -302,12 +358,16 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         .iter()
         .map(|t| json!(t.iter().map(|&k| names[k as usize].clone()).collect::<Vec<_>>()))
         .collect();
-    Ok(SurfaceBuild {
-        surface: json!({
+    let mut surface = json!({
             "sources": sources, "unit": unit, "triangles": s.n_tris(), "triangles_meshed": made.surface.n_tris(),
             "area": s.area(), "volume": s.enclosed_volume(), "bounds": {"min": lo, "max": hi},
             "shells": shells.count, "volumes": shells.volumes, "turned": turned, "notes": read.notes,
-        }),
+    });
+    if !converter.is_null() {
+        surface["converter"] = converter;
+    }
+    Ok(SurfaceBuild {
+        surface,
         quality,
         built: Built {
             mesh: made.mesh,
@@ -318,13 +378,17 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     })
 }
 
-/// The bytes of a recorded build, made again from the surface in the project (D8); None for another family.
+/// The bytes of a build and what is to say of its converter.
+type Rebuilt = (Vec<u8>, Option<Value>);
+
+/// The bytes of a recorded build, made again from the surface in the project (D8), and for a CAD file the converter's
+/// version then and now (ADR 1639 D8); None for another family.
 pub(super) fn rebuilt(
     ws: &Workspace,
     fam: &str,
     params: &Map<String, Value>,
     recipe: &Value,
-) -> Result<Option<Vec<u8>>, RpcError> {
+) -> Result<Option<Rebuilt>, RpcError> {
     if fam != NAME {
         return Ok(None);
     }
@@ -354,8 +418,23 @@ pub(super) fn rebuilt(
         return Err(super::refused("verify", changed));
     }
     let b = build(ws, "build_mesh: verify", params)?;
+    let converter = |r: &Value| r["steps"][0]["converter"]["version"].clone();
+    let (then, now) = (converter(recipe), converter(&b.built.recipe));
+    let told = (!now.is_null()).then(|| {
+        let mut v = json!({
+            "program": "gmsh", "version_recorded": then, "version_now": now, "same_version": then == now,
+        });
+        if then != now {
+            v["note"] = json!(format!(
+                "the mesh was made with Gmsh {}, this check with Gmsh {}: a difference may come from Gmsh alone",
+                then.as_str().unwrap_or("of an unknown version"),
+                now.as_str().unwrap_or_default()
+            ));
+        }
+        v
+    });
     // the recorded recipe, as the file holds it
     native_bytes(&b.built.mesh, recipe)
-        .map(Some)
+        .map(|b| Some((b, told)))
         .map_err(|l| super::refused("verify", l))
 }
