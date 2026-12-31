@@ -1338,7 +1338,12 @@ impl VarDensitySolver {
         let g = &self.geom;
         let edge = (g.n_internal..g.mesh.n_faces()).filter(|&f| !g.empty[f]);
         let mass = c0 * dt * (self.total_mass() - self.mass_target());
-        let mass_in = -dt * edge.clone().map(|f| self.phi[f].min(0.0)).sum::<f64>();
+        // what comes in through a patch is its net flow: gas that goes out and in again at once adds nothing (ADR 1780, amendment 4)
+        let net = |flow: &dyn Fn(usize) -> f64| -> f64 {
+            let of = |p: &rcfd_mesh::Patch| p.faces().filter(|&f| !g.empty[f]).map(flow).sum::<f64>();
+            g.mesh.patches().iter().map(|p| of(p).min(0.0)).sum()
+        };
+        let mass_in = -dt * net(&|f| self.phi[f]);
         let s = &self.settings;
         let plain = s.mode == DensityMode::Compressible
             && s.real.is_none()
@@ -1350,8 +1355,8 @@ impl VarDensitySolver {
             let own = g.mesh.owner();
             let coeffs = self.h.boundary_coeffs(g);
             let h0 = |f: usize| coeffs[f - g.n_internal].value(self.h.values[own[f]]);
-            let flow: f64 = edge.clone().map(|f| self.phi[f] * h0(f)).sum();
-            let came: f64 = edge.map(|f| (self.phi[f] * h0(f)).min(0.0)).sum();
+            let flow: f64 = edge.map(|f| self.phi[f] * h0(f)).sum();
+            let came = net(&|f| self.phi[f] * h0(f));
             let heat = |p: &rcfd_mesh::Patch| self.heat_flow_out(&p.name).unwrap_or(0.0);
             let heat: f64 = g.mesh.patches().iter().map(heat).sum();
             // the old density of a moving cell holds its old volume already (`advance_moving`), the pressure does not
