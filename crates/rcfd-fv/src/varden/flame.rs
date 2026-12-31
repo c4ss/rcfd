@@ -379,9 +379,7 @@ impl VarDensitySolver {
 
     /// What is wrong with the settings of the flame, if anything.
     pub(super) fn check_flame(&self) -> Option<String> {
-        let Some(s) = self.settings.flame.as_ref() else {
-            return None;
-        };
+        let s = self.settings.flame.as_ref()?;
         let positive = |v: f64| v > 0.0 && v.is_finite();
         if self.y.len() != 2 || self.settings.mixture.as_ref().map(|m| m.balance) != Some(FRESH) {
             return Some("a flame needs a gas of two parts, burnt and fresh, with the fresh gas as the balance".into());
