@@ -277,3 +277,7 @@ The beam with a mould of 3 degrees along z, 40 rounds; runs 52950943965 (Windows
 - **Two sides miss both.** Each column of cells has its own height where the halves part. Between two columns that part at different heights the wall is nearly vertical and waves a little to both sides, so some triangles lean the wrong way for either half. In the trial 1.6 % of the area had less than 1 degree. A single parting height, or a parting line that the user gives, would avoid it; that is a change of the sweep (M2) and not of the surface, and it is not registered here.
 
 S1 is **missed**. The tests hold the half that is met; the others are the known misses `m1_two_sides_leave_no_undercut_known_miss` and `m1_the_least_draft_of_the_surface_known_miss`.
+
+## Addendum 3, 2026-12-31: the first of the two runs of the study gave no number for P1 and P2
+
+Run 52937267032 (Windows, on 42aa8f1da). The part on a bolt was cut out in 17 s, and then the mesher gave up on its surface. The L-shaped part reached the limit of one hour of the test. The cause of the first is a fault of the mesher and not of the study; ADR 1745, amendment 8, has it and the repair. The mesher also gives up on the L-shaped surface, but that this took the hour is a guess. The study now makes its meshes with the options of `build_mesh`. Its rules and limits stay as amendment 7 has them, and one run for P1 and P2 is left.

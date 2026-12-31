@@ -443,3 +443,25 @@ Size (actual): partial; 2 further registrations (amendments 6 and 7); 0 heavy ru
 **For the lead: roadmap entries**
 
 > F-1663: partial, ADR 1745. `[layout]` cuts a part out of a block by its loads, and `output.surface` writes it as a closed smooth STL with a region for each hold and load, which `build_mesh` and `rcfd shape` read. Missed: B3 0.111 (0.10), W1 0.080 (0.03), W1b 0.033 (0.03), N2 1.07 (2), S3 0.82 (1 +- 0.1: the part is stiffer than the layout says). The proposal is `docs/roadmap/proposals/1745-F-1663.json`.
+
+## Amendment 8, 2026-12-31: a surface with a bore does not mesh; before any hosted run of the repair
+
+**Found by the study of ADR 1746, amendment 7** (run 52937267032, Windows, on 42aa8f1da): a block with a round bore gave a closed surface, and the mesher of tetrahedra gave up on it as it had on the first form. So S3, on a beam without places, says too little about "it can be meshed as it is". The two parts of that study, a bracket on a bolt and an L-shaped one, both fail.
+
+**The cause, by the trial program outside the repository.** The surface has no fault: no triangle cuts another one, and it is a closed manifold. The recovery of the boundary in `rcfd_mesh::tetmesh` halves every edge of the surface that the tetrahedra lack. If the edge is a diagonal that is not the Delaunay one, the halves make thinner triangles whose edges are missing in turn, without end. ADR 1468 found this for flat faces and turns their diagonals. The triangles of a lattice, and the remesher, which turns edges to even out the number of neighbours, leave many such diagonals on faces that are nearly flat, and there ADR 1468 does nothing.
+
+Three other causes were looked at first and are not the cause: folds of 180 degrees that a collapse of the remesher makes in one of the two parts (without them the mesher gave up as before), the short edges that D29 leaves, and halving at powers of two of the length instead of in the middle.
+
+- **D32, `TetOptions::nearly_flat`**, in degrees, 0 and off by default. With it, the ways of today stop when the recovery has added 2 points for each point of the surface and 10 000. Then the surface is tried with the Delaunay diagonals of all pairs of triangles of one tag, if both new triangles stay within that angle of the larger of the two old ones, and only if that fails too do the ways of today go on to their end. So the mesh changes only where the recovery alone needed more points than that; the parts here need 2 to 944 for some thousands. (Without the early stop a try goes on to 100 points for each, and the first of the two parts had no mesh after six and a half minutes.) The points stay; between them the surface can move, and an edge of the shape between two badly shaped triangles can be cut off a little. `TetReport::edges_turned` counts it.
+- `volume_mesh`, and with it `build_mesh` of the family `surface`, uses 40 degrees and says in the notes of the mesh that edges were turned. Keeping the edges of the shape that turn by more than 40, 78 or 100 degrees was tried: then up to five of the six trials failed.
+
+In the trial, without the refinement, both parts mesh with edges of 1.4, 1 and 0.7 cells, with 2 to 204 points added on the surface; before, the mesher stopped at 10 000 and more. The limits below were written after these six trials. Then `volume_mesh` itself, with its refinement, meshed both parts with edges of 1 and 0.7 cells in 21 to 107 seconds, with 142 to 284 edges turned, the volume 0.2 to 0.7 % too small and no face above the limit of 85 degrees. So S9 confirms on both systems what the trial has shown.
+
+| Check | Limit | Source | Estimate | Kind |
+| --- | --- | --- | --- | --- |
+| S9 the two parts, cut out by their loads: `volume_mesh` with edges of one cell and of 0.7 cells | all four give a mesh; its volume within 1 % of the surface; a patch for each region | "it can be meshed as it is" | all; 0.7 % | behaviour |
+| S10 a beam of S1: `volume_mesh` and the same call with `nearly_flat` 0 | equal cells and points, no edge turned | D32 | exact | behaviour |
+
+Planted fault MS2: the try with turned edges gets the surface as it is given. S9 must fail.
+
+If S9 is missed, the case is named and the documentation says so.

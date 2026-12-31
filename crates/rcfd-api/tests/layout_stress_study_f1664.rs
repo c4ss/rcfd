@@ -6,8 +6,9 @@ use rcfd_fem::builders::upgrade_to_tet10;
 use rcfd_fem::convert::from_tet_mesh;
 use rcfd_io::named_surface;
 use rcfd_io::native_mesh::{write_file, NativeMesh};
-use rcfd_mesh::surface_remesh::{remesh, RemeshOptions, SizeField};
-use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
+use rcfd_mesh::surface_remesh::{remesh, SizeField};
+use rcfd_mesh::surface_volume::VolumeOptions;
+use rcfd_mesh::tetmesh::tetrahedralize;
 use rcfd_post::solid_output::solid_fields;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -82,8 +83,10 @@ fn judge(dir: &Path, name: &str, text: &str, held: &str) -> (f64, f64, f64) {
 /// A mesh of Tet10 of the surface file, with edges of `edge` cells.
 fn mesh_of(dir: &Path, edge: f64, name: &str) {
     let read = named_surface::read_file(dir.join("part.stl")).unwrap().unwrap();
-    let (surface, _) = remesh(&read.surface, &SizeField::Uniform(edge * MM), &RemeshOptions::default()).unwrap();
-    let tets = tetrahedralize(&surface, &TetOptions::default()).unwrap();
+    // as `build_mesh` does it
+    let opt = VolumeOptions::new(SizeField::Uniform(edge * MM));
+    let (surface, _) = remesh(&read.surface, &opt.size, &opt.remesh).unwrap();
+    let tets = tetrahedralize(&surface, &opt.tet).unwrap();
     let solid = upgrade_to_tet10(&from_tet_mesh(&tets, &read.patch_names()).unwrap())
         .unwrap()
         .0;

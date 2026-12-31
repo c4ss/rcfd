@@ -285,6 +285,14 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         .map_err(|e| refused(vec![("/params".into(), format!("the mesher: {e}"))]))?;
     ws.within_limit(what, Some(made.mesh.n_cells() as u64))?;
     let quality = quality(&made.mesh).map_err(refused)?;
+    let mut notes = read.notes.clone();
+    if made.tet.edges_turned > 0 {
+        notes.push(format!(
+            "the surface could not be meshed as it is: {} edges between neighbouring triangles were turned, so between its points \
+             the shape can differ a little",
+            made.tet.edges_turned
+        ));
+    }
     let recipe = json!({
         "form": 1,
         "steps": [{
@@ -306,7 +314,7 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         surface: json!({
             "sources": sources, "unit": unit, "triangles": s.n_tris(), "triangles_meshed": made.surface.n_tris(),
             "area": s.area(), "volume": s.enclosed_volume(), "bounds": {"min": lo, "max": hi},
-            "shells": shells.count, "volumes": shells.volumes, "turned": turned, "notes": read.notes,
+            "shells": shells.count, "volumes": shells.volumes, "turned": turned, "notes": notes,
         }),
         quality,
         built: Built {

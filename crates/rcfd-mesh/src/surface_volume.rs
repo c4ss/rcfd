@@ -23,7 +23,7 @@ pub struct VolumeOptions {
 }
 
 impl VolumeOptions {
-    /// The defaults with the edge lengths `size`; `refuse_collinear` is on (ADR 1477).
+    /// The defaults with the edge lengths `size`; `refuse_collinear` (ADR 1477) and `nearly_flat` (ADR 1745) are on.
     pub fn new(size: SizeField) -> Self {
         VolumeOptions {
             size,
@@ -31,7 +31,10 @@ impl VolumeOptions {
                 refuse_collinear: true,
                 ..RemeshOptions::default()
             },
-            tet: TetOptions::default(),
+            tet: TetOptions {
+                nearly_flat: 40.0,
+                ..TetOptions::default()
+            },
         }
     }
 }
