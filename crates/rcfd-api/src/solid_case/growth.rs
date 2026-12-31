@@ -38,6 +38,8 @@ const TAKEN: [&str; 14] = [
     "fatigue",
     TABLE,
 ];
+/// A run whose free places come no nearer to the target in this many rounds is at rest.
+const PATIENCE: usize = 10;
 /// The keys that a run which goes on may change, and `[growth]` without them is part of the mark.
 const MAY_CHANGE: [&str; 3] = ["rounds", "even_within", "continue_from"];
 
@@ -580,7 +582,7 @@ fn time_text(seconds: f64) -> String {
 }
 
 /// The numbers of a shape for the history, and how far the places that no limit holds are from the target.
-fn row(own: &GrowthSetup, nodes: &[Vec3], values: &[f64], step: Option<&Step>) -> Result<(Value, [f64; 2]), String> {
+fn row(own: &GrowthSetup, nodes: &[Vec3], values: &[f64], step: &Step) -> Result<(Value, [f64; 2]), String> {
     let shape = &own.shape;
     let free = shape.free(nodes);
     let most = values
@@ -589,9 +591,9 @@ fn row(own: &GrowthSetup, nodes: &[Vec3], values: &[f64], step: Option<&Step>) -
         .filter(|v| *v.1)
         .fold(0.0f64, |m, v| m.max(*v.0));
     let mean = shape.mean(nodes, values);
-    let target = step.map_or(mean, |s| s.target);
+    let target = step.target;
     let off = |with_held: bool| {
-        let held = |i: usize| step.is_some_and(|s| s.limited[i]);
+        let held = |i: usize| step.limited[i];
         let of = (0..values.len()).filter(|&i| free[i] && (with_held || !held(i)));
         of.fold(0.0f64, |m, i| m.max((values[i] / target - 1.0).abs()))
     };
@@ -599,9 +601,10 @@ fn row(own: &GrowthSetup, nodes: &[Vec3], values: &[f64], step: Option<&Step>) -
     let moved = shape.patch.nodes().iter().map(|&n| norm(sub(nodes[n], first[n])));
     let mut v = json!({
         "uneven": off(true),
+        "uneven_where_free": off(false),
         "largest_move": moved.fold(0.0, f64::max),
         "volume": shape.volume(nodes)?,
-        "held_places": step.map_or(0, |s| s.limited.iter().filter(|l| **l).count()),
+        "held_places": step.limited.iter().zip(&free).filter(|(l, f)| **l && **f).count(),
     });
     let of = |x: f64| json!(if own.by_safety { 1.0 / x } else { x });
     let names = if own.by_safety {
@@ -615,11 +618,24 @@ fn row(own: &GrowthSetup, nodes: &[Vec3], values: &[f64], step: Option<&Step>) -
     Ok((v, [off(true), off(false)]))
 }
 
+/// Whether the free places came no nearer to the target in the last [`PATIENCE`] shapes, of which `now` is the newest.
+fn no_better(history: &[Value], now: f64) -> bool {
+    let of = |rows: &[Value]| {
+        let all = rows.iter().map(|h| f64_at(h, "uneven_where_free"));
+        all.fold(f64::INFINITY, f64::min)
+    };
+    let Some(before) = (history.len() + 1).checked_sub(PATIENCE).filter(|n| *n > 0) else {
+        return false;
+    };
+    of(&history[before..]).min(now) > 0.99 * of(&history[..before])
+}
+
 /// How a run ended.
 enum Ended {
     Even,
     Rounds,
     Limits,
+    NoBetter,
     Cell(usize, Vec3),
     Stopped,
 }
@@ -630,6 +646,7 @@ impl Ended {
             Ended::Even => "even",
             Ended::Rounds => "rounds",
             Ended::Limits => "limits",
+            Ended::NoBetter => "no_better",
             Ended::Cell(..) => "cell",
             Ended::Stopped => "stopped",
         }
@@ -678,27 +695,26 @@ pub(super) fn run(case: &SolidCase, mut setup: SolidSetup, out: &mut Output) -> 
         let solved = solve(case, &own, &state.nodes)?;
         let values: Vec<f64> = shape.patch.nodes().iter().map(|&n| solved.values[n]).collect();
         let step = shape.step(&state.nodes, &values, own.aim).map_err(failed)?;
-        let (numbers, [uneven, uneven_free]) = row(&own, &state.nodes, &values, step.as_ref()).map_err(failed)?;
-        let settled = |s: &Step| uneven_free <= own.even_within && s.largest <= own.even_within * shape.smoothing;
-        let next = step.as_ref().map(|s| shape.first().with_nodes(s.nodes.clone()));
-        let next = next.transpose().map_err(|e| failed(e.to_string()))?;
+        let (numbers, [uneven, uneven_free]) = row(&own, &state.nodes, &values, &step).map_err(failed)?;
+        // the free places are even, and those at a limit have come to rest there
+        let settled = uneven_free <= own.even_within && step.largest <= own.even_within * shape.smoothing;
+        let next = (shape.first().with_nodes(step.nodes.clone())).map_err(|e| failed(e.to_string()))?;
         let ended = if uneven <= own.even_within {
             Some(Ended::Even)
         } else if state.round >= own.rounds {
             Some(Ended::Rounds)
         } else if cancel::asked() {
             Some(Ended::Stopped)
-        } else if step.as_ref().is_none_or(settled) {
+        } else if settled || step.largest == 0.0 {
             Some(Ended::Limits)
+        } else if no_better(&state.history, uneven_free) {
+            Some(Ended::NoBetter)
         } else {
-            next.as_ref()
-                .and_then(|m| shape.bad_cell(m))
-                .map(|(e, at)| Ended::Cell(e, at))
+            shape.bad_cell(&next).map(|(e, at)| Ended::Cell(e, at))
         };
         if let Some(ended) = ended {
             break (solved, step, numbers, ended);
         }
-        let step = step.expect("without a step the run has ended");
         state.nodes = step.nodes;
         state.history.push(numbers.clone());
         state.round += 1;
@@ -735,8 +751,7 @@ pub(super) fn run(case: &SolidCase, mut setup: SolidSetup, out: &mut Output) -> 
     outputs.insert("state".into(), json!(keep.to_string_lossy()));
     if !solved.setup.vtu.is_empty() {
         let path = out.path(&solved.setup.vtu);
-        let ratio = step.as_ref().map(|s| &s.ratio);
-        let text = vtu(&own, &state, &solved, ratio).map_err(|e| vec![diag(t, "output.vtu", e.to_string())])?;
+        let text = vtu(&own, &state, &solved, &step.ratio).map_err(|e| vec![diag(t, "output.vtu", e.to_string())])?;
         out.write(&path, &text, t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(path.to_string_lossy()));
         written.push(path);
@@ -767,7 +782,7 @@ pub(super) fn run(case: &SolidCase, mut setup: SolidSetup, out: &mut Output) -> 
 }
 
 /// The moved mesh with the move, the stress or the safety, the displacements and, on the surface, the ratio to the target.
-fn vtu(own: &GrowthSetup, state: &State, solved: &Solved, ratio: Option<&Vec<f64>>) -> rcfd_core::Result<String> {
+fn vtu(own: &GrowthSetup, state: &State, solved: &Solved, ratio: &[f64]) -> rcfd_core::Result<String> {
     let first = own.shape.first().nodes();
     let moved = state.nodes.iter().zip(first).flat_map(|(p, q)| sub(*p, *q)).collect();
     let mut names = vec!["move".to_string()];
@@ -786,18 +801,15 @@ fn vtu(own: &GrowthSetup, state: &State, solved: &Solved, ratio: Option<&Vec<f64
     } else {
         ("von_mises", solved.values.clone())
     };
-    let mut scalars = vec![(name, field)];
-    if let Some(ratio) = ratio {
-        // only the surface has a target
-        let mut all = vec![f64::NAN; first.len()];
-        own.shape
-            .patch
-            .nodes()
-            .iter()
-            .zip(ratio)
-            .for_each(|(&n, r)| all[n] = *r);
-        scalars.push(("over_target", all));
-    }
+    // only the surface has a target
+    let mut all = vec![f64::NAN; first.len()];
+    own.shape
+        .patch
+        .nodes()
+        .iter()
+        .zip(ratio)
+        .for_each(|(&n, r)| all[n] = *r);
+    let scalars = [(name, field), ("over_target", all)];
     point_arrays_scalars_vtu(&solved.setup.model, &names, &values, &scalars)
 }
 
@@ -847,6 +859,10 @@ fn report(
         Ended::Limits => warnings.push(format!(
             "The limits hold the surface back: a place is {uneven:.1} % from the target."
         )),
+        Ended::NoBetter => warnings.push(format!(
+            "The surface came no nearer to the target in the last {PATIENCE} rounds: a place is {uneven:.1} % from it. A \
+             larger growth.smoothing, about the thickness of a thin part, or a finer mesh on the surface may help."
+        )),
         Ended::Cell(element, at) => {
             growth["cell"] = json!({"element": element, "position": at, "round": state.round + 1});
             warnings.push(format!(
@@ -860,6 +876,23 @@ fn report(
             "The run was stopped after round {} of {}. Go on with growth.continue_from.",
             state.round, own.rounds
         )),
+    }
+    // under limits the places that are held can end higher than on the way
+    let worst = |h: &Value| match own.by_safety {
+        true => 1.0 / f64_at(h, "smallest_safety"),
+        false => f64_at(h, "largest_stress"),
+    };
+    let least = state
+        .history
+        .iter()
+        .enumerate()
+        .min_by(|a, b| worst(a.1).total_cmp(&worst(b.1)));
+    if let Some((k, h)) = least.filter(|(_, h)| worst(last) > 1.02 * worst(h)) {
+        let more = 100.0 * (worst(last) / worst(h) - 1.0);
+        warnings.push(format!(
+            "The highest place is {more:.0} % higher than it was after round {k}: with growth.rounds = {k} the run gives \
+             that shape."
+        ));
     }
     let mut r = solved.entries.clone();
     r.insert("format".into(), json!(REPORT_FORMAT));

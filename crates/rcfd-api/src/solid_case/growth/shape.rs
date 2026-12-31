@@ -2,14 +2,18 @@
 //! nodes inside (D7) and the cells (D8).
 
 use rcfd_core::cancel::point;
-use rcfd_core::vec3::{add, axpy, norm, scale, sub, unit, Vec3};
+use rcfd_core::vec3::{add, axpy, dot, norm, scale, sub, unit, Vec3};
 use rcfd_fem::element::element_for;
 use rcfd_fem::mesh::FaceRef;
 use rcfd_fem::SolidMesh;
 use rcfd_mesh::reshape::{follow, Hold, Least, Patch};
 use std::collections::BTreeSet;
 
-/// How often a step is halved near a broken limit, and then as a whole (D6).
+/// How often a step is halved near a broken limit (D6).
+const TRIES: usize = 24;
+/// Below this share of the step a place stays.
+const LEAST_WEIGHT: f64 = 0.1;
+/// How often a step is halved as a whole, when that did not help.
 const HALVINGS: usize = 12;
 /// A cell is bad below this share of its first `det J` (D8).
 const LEFT_OF_CELL: f64 = 0.1;
@@ -268,30 +272,38 @@ impl Shape {
         out
     }
 
-    /// The places of the patch after the growth `d` along `ways`, none further than `largest_move` from its first one, and
-    /// which of them that limit holds.
-    fn grown(&self, nodes: &[Vec3], ways: &[Option<Vec3>], d: &[f64]) -> (Vec<Vec3>, Vec<bool>) {
+    /// How far each node of the patch may go along its way: not further than `largest_move` from its first place, and not
+    /// nearer to the wall behind it than `smallest_wall`.
+    fn bounds(&self, nodes: &[Vec3], ways: &[Option<Vec3>]) -> Vec<[f64; 2]> {
         let first = self.first.nodes();
         let most = self.limits.r#move;
-        let one = |((&n, way), d): ((&usize, &Option<Vec3>), &f64)| {
-            let Some(way) = way else { return (nodes[n], false) };
-            let mut p = nodes[n];
-            axpy(&mut p, *d, *way);
-            let u = sub(p, first[n]);
-            let far = norm(u);
-            if most > 0.0 && far > most {
-                return (add(first[n], scale(u, most / far)), true);
-            }
-            (p, false)
+        let walls = match self.limits.wall > 0.0 {
+            true => self.patch.walls(nodes, &self.skin),
+            false => vec![None; ways.len()],
         };
-        self.patch.nodes().iter().zip(ways).zip(d).map(one).unzip()
+        let one = |((&n, way), wall): ((&usize, &Option<Vec3>), Option<f64>)| {
+            let Some(way) = way else { return [0.0; 2] };
+            let mut b = [f64::NEG_INFINITY, f64::INFINITY];
+            if most > 0.0 {
+                // the ends of the ball on the line of the way
+                let u = sub(nodes[n], first[n]);
+                let along = dot(u, *way);
+                let root = (along * along + (most * most - dot(u, u)).max(0.0)).sqrt();
+                b = [(-along - root).min(0.0), (root - along).max(0.0)];
+            }
+            if let Some(w) = wall {
+                b[0] = b[0].max((self.limits.wall - w).min(0.0));
+            }
+            b
+        };
+        self.patch.nodes().iter().zip(ways).zip(walls).map(one).collect()
     }
 
-    /// One step from the places `nodes` with the value at every node of the patch (D3, D5, D6). `None`: no step keeps the
-    /// limits.
-    pub fn step(&self, nodes: &[Vec3], values: &[f64], aim: Aim) -> Result<Option<Step>, String> {
+    /// One step from the places `nodes` with the value at every node of the patch (D3, D5, D6). A step that no share of
+    /// keeps the limits moves nothing, and `limited` says where they broke.
+    pub fn step(&self, nodes: &[Vec3], values: &[f64], aim: Aim) -> Result<Step, String> {
         let ways = self.ways(nodes);
-        let still: Vec<bool> = ways.iter().map(Option::is_none).collect();
+        let free = self.bounds(nodes, &ways);
         let r = self.smoothing;
         let mean = self.mean(nodes, values);
         if !(mean > 0.0 && mean.is_finite()) {
@@ -299,9 +311,17 @@ impl Shape {
         }
         let mut weights = vec![1.0; values.len()];
         let mut whole = 1.0;
-        for k in 0..=2 * HALVINGS {
+        let mut target = mean;
+        let mut bad = Vec::new();
+        for k in 0..TRIES + HALVINGS {
             point();
-            let surface = |target: f64| -> Result<(Vec<Vec3>, Vec<bool>), String> {
+            // where nothing helped the surface stays
+            let bounds: Vec<[f64; 2]> = free
+                .iter()
+                .zip(&weights)
+                .map(|(b, w)| if *w < LEAST_WEIGHT { [0.0; 2] } else { *b })
+                .collect();
+            let surface = |target: f64| -> Result<(Vec<Vec3>, Vec<f64>), String> {
                 let source = values
                     .iter()
                     .zip(&weights)
@@ -309,21 +329,28 @@ impl Shape {
                 let source: Vec<f64> = source.collect();
                 let d = self
                     .patch
-                    .smooth(nodes, r, &source, &still)
+                    .smooth(nodes, r, &source, &bounds)
                     .map_err(|e| e.to_string())?;
-                let d: Vec<f64> = d.iter().map(|d| whole * d).collect();
-                Ok(self.grown(nodes, &ways, &d))
+                let place = |((&n, way), d): ((&usize, &Option<Vec3>), &f64)| {
+                    let mut p = nodes[n];
+                    if let Some(way) = way {
+                        axpy(&mut p, whole * d, *way);
+                    }
+                    p
+                };
+                let moved = self.patch.nodes().iter().zip(&ways).zip(&d).map(place).collect();
+                Ok((moved, d))
             };
-            let target = match aim {
+            target = match aim {
                 Aim::Value(t) => t,
                 Aim::Even => mean,
                 Aim::Volume(v) => self.target_for_volume(nodes, mean, v, &surface)?,
             };
-            let (moved, held) = surface(target)?;
+            let (moved, d) = surface(target)?;
             let all = self.with_surface(&moved)?;
-            let bad = self.broken(&all);
+            bad = self.broken(&all);
             if bad.contains(&true) {
-                if k < HALVINGS {
+                if k < TRIES {
                     self.halve_near(nodes, &bad, &mut weights);
                 } else {
                     whole *= 0.5;
@@ -331,15 +358,22 @@ impl Shape {
                 continue;
             }
             let far = self.patch.nodes().iter().map(|&n| norm(sub(all[n], nodes[n])));
-            return Ok(Some(Step {
+            let at_bound = d.iter().zip(&free).map(|(d, b)| *d <= b[0] || *d >= b[1]);
+            return Ok(Step {
                 largest: far.fold(0.0, f64::max),
                 ratio: values.iter().map(|v| v / target).collect(),
                 target,
-                limited: held.iter().zip(&weights).map(|(h, w)| *h || *w < 1.0).collect(),
+                limited: at_bound.zip(&weights).map(|(b, w)| b || *w < 1.0).collect(),
                 nodes: all,
-            }));
+            });
         }
-        Ok(None)
+        Ok(Step {
+            largest: 0.0,
+            ratio: values.iter().map(|v| v / target).collect(),
+            target,
+            limited: bad,
+            nodes: nodes.to_vec(),
+        })
     }
 
     /// Halves the weights within `r` of the broken places.
@@ -365,7 +399,7 @@ impl Shape {
         nodes: &[Vec3],
         mean: f64,
         volume: f64,
-        surface: &dyn Fn(f64) -> Result<(Vec<Vec3>, Vec<bool>), String>,
+        surface: &dyn Fn(f64) -> Result<(Vec<Vec3>, Vec<f64>), String>,
     ) -> Result<f64, String> {
         let excess = |x: f64| -> Result<f64, String> {
             let mut all = nodes.to_vec();

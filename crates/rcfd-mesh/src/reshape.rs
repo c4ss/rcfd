@@ -16,6 +16,8 @@ use std::collections::BTreeSet;
 
 /// Two directions are the same within this sine.
 const SAME: f64 = 1e-6;
+/// The most turns of the search for the points at a bound.
+const SEARCHES: usize = 50;
 /// The relative residual of the solves.
 const TOLERANCE: f64 = 1e-12;
 
@@ -245,8 +247,9 @@ impl Patch {
         sum / edges.len() as f64
     }
 
-    /// The step `d` with `(1 - r^2 L) d = source` on the surface, `L` its Laplacian; zero where `still`.
-    pub fn smooth(&self, points: &[Vec3], r: f64, source: &[f64], still: &[bool]) -> Result<Vec<f64>> {
+    /// The step `d` with `(1 - r^2 L) d = source` on the surface, `L` its Laplacian, each `d` within its `bounds`: at a bound
+    /// the surface lies against it as a membrane lies on an obstacle, without a kink. Bounds `[0, 0]` hold a point.
+    pub fn smooth(&self, points: &[Vec3], r: f64, source: &[f64], bounds: &[[f64; 2]]) -> Result<Vec<f64>> {
         let areas = self.areas(points);
         let mut diagonal = areas.clone();
         let mut links = Vec::new();
@@ -269,14 +272,7 @@ impl Patch {
             }
         }
         let n = self.nodes.len();
-        let b = (0..n).map(|i| {
-            if still[i] {
-                [0.0; 3]
-            } else {
-                [areas[i] * source[i], 0.0, 0.0]
-            }
-        });
-        let x = solve(&diagonal, b.collect(), |p, q| {
+        let apply = |p: &[Vec3], q: &mut [Vec3]| {
             for i in 0..n {
                 q[i] = scale(p[i], diagonal[i]);
             }
@@ -284,11 +280,50 @@ impl Patch {
                 axpy(&mut q[a], -w, p[b]);
                 axpy(&mut q[b], -w, p[a]);
             }
-            for i in (0..n).filter(|&i| still[i]) {
-                q[i] = [0.0; 3];
+        };
+        // the points at a bound, and which: found by turns, each solve with them held there
+        let mut at: Vec<Option<usize>> = bounds.iter().map(|b| (b[0] == b[1]).then_some(0)).collect();
+        let mut d = vec![0.0; n];
+        for _ in 0..SEARCHES {
+            let on: Vec<Vec3> = (0..n)
+                .map(|i| [at[i].map_or(0.0, |k| bounds[i][k]), 0.0, 0.0])
+                .collect();
+            let mut b = vec![[0.0; 3]; n];
+            apply(&on, &mut b);
+            for i in 0..n {
+                b[i] = match at[i] {
+                    Some(_) => [0.0; 3],
+                    None => [areas[i] * source[i] - b[i][0], 0.0, 0.0],
+                };
             }
-        })?;
-        Ok(x.into_iter().map(|x| x[0]).collect())
+            let x = solve(&diagonal, b, |p, q| {
+                apply(p, q);
+                (0..n).filter(|&i| at[i].is_some()).for_each(|i| q[i] = [0.0; 3]);
+            })?;
+            let all: Vec<Vec3> = x.iter().zip(&on).map(|(x, o)| add(*x, *o)).collect();
+            d = all.iter().map(|x| x[0]).collect();
+            let mut q = vec![[0.0; 3]; n];
+            apply(&all, &mut q);
+            let next: Vec<Option<usize>> = (0..n)
+                .map(|i| match at[i] {
+                    _ if bounds[i][0] == bounds[i][1] => Some(0),
+                    // it stays where it is pushed against the bound
+                    Some(k) => {
+                        let push = areas[i] * source[i] - q[i][0];
+                        (if k == 1 { push >= 0.0 } else { push <= 0.0 }).then_some(k)
+                    }
+                    None if d[i] < bounds[i][0] => Some(0),
+                    None if d[i] > bounds[i][1] => Some(1),
+                    None => None,
+                })
+                .collect();
+            if next == at {
+                break;
+            }
+            at = next;
+        }
+        // should the search go round in circles, the bounds hold all the same
+        Ok(d.iter().zip(bounds).map(|(d, b)| d.clamp(b[0], b[1])).collect())
     }
 
     /// The smallest radius of curvature at each point, hollow or bulging, of a quadric through it that fits its two rings;
