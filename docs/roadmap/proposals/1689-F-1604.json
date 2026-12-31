@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1689",
   "item": "F-1604",
-  "base": "b54d0fcf54fbf594de081c9d51be2ecab1c673f2",
+  "base": "a9b17776204728b07909ad8484a257855c63b528",
   "status": "done",
   "note": "ADR 1689, 2026-12-31, done: the flame speeds of methane with GRI-Mech 3.0 are compared with those of Cantera in Langer and others (2018); ratios 0.8, 1.2 and 1.4 miss the limit of 0.45 cm/s. The version of Cantera explains most of it: against one with the same transport model all four ratios agree within 0.16 cm/s, and six propane flames within 0.35 cm/s. Two causes of a flame that is not found are repaired: the search is repeated from other first speeds. Hydrogen at ratio 0.6 stays a miss. Hosted run 52983314586.",
   "follow_ups": []
