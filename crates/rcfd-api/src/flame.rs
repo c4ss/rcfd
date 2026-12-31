@@ -370,3 +370,83 @@ pub(crate) fn step_warning(courant: f64, time: f64) -> serde_json::Value {
         "cells": courant, "time": time,
     })
 }
+
+#[cfg(test)]
+#[path = "../tests/five_species/mod.rs"]
+mod five_species;
+
+#[cfg(test)]
+mod tests {
+    use super::five_species::{five, species_of};
+    use super::*;
+    use rcfd_fv::varden::{FreshGas, BURNT, FRESH};
+    use rcfd_reactor::mech::R_GAS;
+    use rcfd_reactor::progress::front_speed;
+
+    fn far(a: f64, b: f64) -> f64 {
+        (a / b - 1.0).abs()
+    }
+
+    #[test]
+    fn a1_the_two_gases_have_the_properties_of_their_species() {
+        let m = five();
+        let gases: Vec<GasSpecies> = m.species.iter().map(|s| species_of(&m, &s.name, 1e-5)).collect();
+        // hydrogen in air, and what it burns to, both as moles
+        let of = |x: [(&str, f64); 4]| {
+            let mut v = vec![0.0; m.species.len()];
+            x.iter().for_each(|(n, x)| v[m.species_index(n).unwrap()] = *x);
+            m.x_to_y(&v)
+        };
+        let fresh = of([("H2", 2.0), ("O2", 1.0), ("N2", 3.76), ("CO2", 0.1)]);
+        let burnt = of([("H2O", 2.0), ("O2", 0.0), ("N2", 3.76), ("CO2", 0.1)]);
+        let mix = GasMixture::new(vec![lump("burnt", &gases, &burnt), lump("fresh", &gases, &fresh)]);
+        let mut e = [0.0_f64; 3];
+        for (k, y) in [(BURNT, &burnt), (FRESH, &fresh)] {
+            let only = |i: usize| if i == k { 1.0 } else { 0.0 };
+            e[0] = e[0].max(far(mix.r(only), R_GAS / m.mean_w(y)));
+            for i in 0..200 {
+                let t = 210.0 + 25.0 * f64::from(i);
+                let (cp, h) = mix.cp_h(t, only);
+                e[1] = e[1].max(far(cp, m.cp_mass(t, y)));
+                e[2] = e[2].max((h - m.h_mass(t, y)).abs() / (m.cp_mass(t, y) * t));
+            }
+        }
+        println!("A1 R {:.2e}, cp {:.2e}, h {:.2e} (1e-12)", e[0], e[1], e[2]);
+        // the entropy of the fresh gas stays, in units of the gas constant
+        let table = FreshGas::new(&mix, [1e5, 300.0]);
+        let x = m.y_to_x(&fresh);
+        let s = |t: f64, p: f64| -> f64 {
+            let parts = m.species.iter().zip(&x);
+            parts.map(|(s, x)| x * s.s_r(t)).sum::<f64>() - (p / 1e5).ln()
+        };
+        let mut off = 0.0_f64;
+        for i in 0..50 {
+            let p = 1e5 * 1.08_f64.powi(i);
+            off = off.max((s(table.at(p).0, p) - s(300.0, 1e5)).abs());
+        }
+        println!("A1 entropy of the fresh gas over R {off:.2e} (1e-6)");
+        assert!(e.iter().all(|e| *e <= 1e-12), "A1: {e:?}");
+        assert!(off <= 1e-6, "A1: entropy {off:.3e}");
+        // the elements of the equilibrium
+        let toy = rcfd_reactor::toy::burnt_gas();
+        let x0 = rcfd_reactor::toy::burnt_gas_mix(&toy, 1.0);
+        let eq = equilibrium(&toy, &x0, 300.0, 1e5, Constraint::UV).unwrap();
+        let (a, b) = (
+            toy.element_mass_fractions(&toy.x_to_y(&x0)),
+            toy.element_mass_fractions(&eq.y),
+        );
+        let el = a.iter().zip(&b).map(|(a, b)| far(*b, *a)).fold(0.0, f64::max);
+        println!("A1 elements of the burnt gas {el:.2e} (1e-10)");
+        assert!(el <= 1e-10, "A1: elements {el:.3e}");
+    }
+
+    #[test]
+    fn a2_the_source_gives_the_front_its_speed() {
+        let (rho, speed, length) = (1.1, 0.7, 2e-3);
+        let k = 2.0 * rho * speed / length;
+        let front = front_speed(rho * speed * length, &|c| k * c * c * (1.0 - c), -k).unwrap();
+        let e = far(front.m, rho * speed);
+        println!("A2 {e:.2e} (1e-4)");
+        assert!(e <= 1e-4, "A2: {e:.3e}");
+    }
+}

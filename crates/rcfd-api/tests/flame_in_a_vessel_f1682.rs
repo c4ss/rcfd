@@ -669,3 +669,75 @@ fn b3_a_burning_ball_in_a_sphere_of_tetrahedra() {
     assert!(e[0].abs() <= 0.05, "B3: time {:.3e}", e[0]);
     assert!(e[2].abs() <= 0.01, "B3: end pressure {:.3e}", e[2]);
 }
+
+// ---- refusals and warnings --------------------------------------------------------------------------------------------
+
+#[test]
+fn c2_what_a_flame_does_not_take_is_refused_at_its_key() {
+    let gas = Gas::new();
+    let (v, _) = closed_box(&gas, STICK, 1e-7);
+    let text = v.text(&gas);
+    let with = |from: &str, to: &str| {
+        assert!(text.contains(from), "{from}");
+        text.replacen(from, to, 1)
+    };
+    let spark = "[flame.sparks.one]";
+    let no_spark = text[..text.find(spark).unwrap()].to_string() + &text[text.find("[species.").unwrap()..];
+    let rows: Vec<(&str, String)> = vec![
+        ("flame.speed", with("speed = 2.0", "speed = 0.0")),
+        ("flame.sparks", no_spark),
+        ("flame.sparks.one.radius", with("radius = 0.008", "radius = 0.0")),
+        ("flame.sparks.one", with("position = [0.03,", "position = [3.0,")),
+        (
+            "initial.temperature_expression",
+            with("temperature = 300.0", "temperature_expression = \"300 [K]\""),
+        ),
+        (
+            "species.N2.initial_expression",
+            with("[species.N2]", "[species.N2]\ninitial_expression = \"0.5\""),
+        ),
+        (
+            "species.N2.diffusivity",
+            with("[species.N2]", "[species.N2]\ndiffusivity = 1e-5"),
+        ),
+        ("species.N2.burnt", with("[species.N2]", "[species.N2]\nburnt = 0.5")),
+        (
+            "flame.burnt",
+            with("speed = 2.0", "speed = 2.0\nburnt = \"given\"").replacen(
+                "[species.N2]",
+                "[species.N2]\nburnt = 1.0",
+                1,
+            ),
+        ),
+    ];
+    for (key, text) in rows {
+        let faults = match Case::parse_toml(&text) {
+            Err(e) => e,
+            Ok(case) => Simulation::new(&case).err().unwrap_or_default(),
+        };
+        assert!(faults.iter().any(|d| d.path == key), "C2 {key}:{}", said(&faults));
+    }
+    // a gas without species has no flame
+    let plain = "[mesh]\ngenerator = \"box_2d\"\nnx = 4\nny = 4\n[fluid]\ndensity = \"ideal_gas\"\n[flame]\n\
+                 model = \"progress_variable\"\nspeed = 1.0\n";
+    let faults = Case::parse_toml(plain).expect_err("a flame without species");
+    assert!(faults.iter().any(|d| d.path == "flame.model"), "C2:{}", said(&faults));
+}
+
+#[test]
+fn c2_a_small_spark_and_a_long_step_are_said() {
+    let gas = Gas::new();
+    let (mut v, _) = closed_box(&gas, STICK, 1e-7);
+    v.spark.1 = 0.004;
+    v.dt = 1e-3;
+    let mut sim = v.start(&gas);
+    let mut kinds = Vec::new();
+    for _ in 0..3 {
+        sim.run(1);
+        kinds.extend(sim.take_runtime_warnings().iter().map(|w| w["kind"].to_string()));
+    }
+    for want in ["spark_too_small", "flame_step"] {
+        let n = kinds.iter().filter(|k| k.contains(want)).count();
+        assert_eq!(n, 1, "C2 {want}: {kinds:?}");
+    }
+}
