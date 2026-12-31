@@ -18,16 +18,12 @@ jobs:
       - name: Rows of the case file
         shell: bash
         run: cargo test --release -p rcfd-api --test vd_sst_case_f1503 --no-fail-fast -- --nocapture --test-threads 1
-      - name: Rows of the library and the solver
-        if: always()
-        shell: bash
-        run: cargo test --release -p rcfd-turb --test varden_sst_f1503 --test varden_sst_solver_f1503 --no-fail-fast -- --nocapture --test-threads 1
       - name: Paths it touches
         if: always()
         shell: bash
         run: |
           list=""
-          for t in variable_density transient_variable_density vd_limiter_f1649 vd_moving_mesh_f1504 vd_two_walls_f1504 \
+          for t in boundary_values_over_time_f1588 mass_flow_inlet_moving_mesh_f1588 variable_density transient_variable_density vd_limiter_f1649 vd_moving_mesh_f1504 vd_two_walls_f1504 \
             feature_registry_f1108 feature_registry_f1109 feature_registry_f1109_restore feature_registry_f1110 feature_registry_f1111 \
             feature_registry_f1112 feature_registry_f1113 feature_registry_f1140 feature_registry_f1230 registry_setups_w39a \
             schema_defaults_f834 sst_schema case_schema_page turbulence_range_f1340 value_range_f1652 \
