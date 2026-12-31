@@ -1,0 +1,35 @@
+{
+  "form": 1,
+  "adr": "1771",
+  "item": "F-1687",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "partial",
+  "note": "ADR 1771, 2026-12-31, partial: the .vtu of a solid case with two or more materials or with [bodies] has the material, body and element set of each cell as whole numbers, with their names in the file and in the report. The report gives the largest von Mises stress and the smallest safety against yield and fatigue of each material and body with place and load state, and the smallest of the part names its material. rcfd solid prints a line for each, and the stored fields of a project run have the numbers.",
+  "gap": "Open: cases with [shell_sections] have none of it, since two existing tests hold their bytes (open question 1). The legend and the probe of Studio show numbers, not names. The tables of a random vibration run do not name the material. The whole gate has not run with it, and the planted fault not in a hosted run.",
+  "follow_ups": [
+    {
+      "key": "material-with-shell-sections",
+      "title": "A shell or layup case says which section, material and set each cell belongs to",
+      "deps": [
+        "F-1687"
+      ],
+      "acceptance": "A case with [shell_sections] has the cell arrays and the report entries of ADR 1771, with a stated rule for a layup, whose cell has several materials. The maintainer has approved the new digests of solid_case_ply_results_default_bits_f1041.rs and the comparison in solid_case_shell_sections_f1040.rs. Every other array and number of these cases keeps its bits. A planted fault is caught."
+    },
+    {
+      "key": "names-in-the-legend",
+      "title": "Studio shows the names of materials, bodies and sets, not their numbers",
+      "deps": [
+        "F-1687"
+      ],
+      "acceptance": "A surface, a cut and a probe coloured by material, body or element_set show the name of each number in the legend and in the value of a point, with one colour for each number and none between two. A result without names is shown as today. Checked with a case of two bodies; a planted fault is caught."
+    },
+    {
+      "key": "material-in-tables",
+      "title": "The tables of a random vibration run name the material of each point",
+      "deps": [
+        "F-1687"
+      ],
+      "acceptance": "stress_table and fatigue.table of [random_vibration] have a column with the material of the point in a case with several materials, equal to that of the cell it lies in. The tables of a case with one material keep every byte."
+    }
+  ]
+}
