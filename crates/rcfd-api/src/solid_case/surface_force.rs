@@ -21,7 +21,10 @@ impl SolidCase {
                 );
             }
             let cases = ["mean_loads", "alternating_loads"];
-            let left_out = self.given("fatigue") && !cases.iter().any(|k| strings(fatigue, k).contains(name));
+            // with states every load has to be in one, whatever its kind (F-1628)
+            let left_out = self.given("fatigue")
+                && !self.fatigue_states()
+                && !cases.iter().any(|k| strings(fatigue, k).contains(name));
             left_out.then_some("in neither case of [fatigue]: name it in mean_loads or alternating_loads")
         };
         sorted_names(&raw["loads"])

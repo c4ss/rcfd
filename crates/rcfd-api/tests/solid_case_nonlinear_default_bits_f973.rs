@@ -140,7 +140,7 @@ const B0: [(&str, &str, [u64; 2]); 15] = [
 ];
 
 /// The digests of `schema()` and `intermediate_schema()` of the unchanged library (R0).
-const S0: [u64; 2] = [0xbfcd9be18dfa0856, 0xaeaf4948b34f74fa]; // with `surface_force` (ADR 1700)
+const S0: [u64; 2] = [0xbfcd9be18dfa0856, 0xd92cff4d23a33f34]; // with `surface_force` (ADR 1700)
 
 #[test]
 fn b0_case_files_without_the_table() {

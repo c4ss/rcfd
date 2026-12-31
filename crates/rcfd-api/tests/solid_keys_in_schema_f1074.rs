@@ -77,7 +77,7 @@ fn k1_every_key_is_in_the_schema() {
 }
 
 /// The digests of `schema()`, `intermediate_schema()` and `nonlinear_schema()` on a9c7aedb8.
-const G1: [u64; 3] = [0xbfcd9be18dfa0856, 0xa2522fa6b9efe42a, 0x36e93dbbbab4ed76]; // with `surface_force` (ADR 1700)
+const G1: [u64; 3] = [0xbfcd9be18dfa0856, 0xd4988e9c2840ab9e, 0x36e93dbbbab4ed76]; // with `surface_force` (ADR 1700)
 
 #[test]
 fn g1_the_schemas_gain_only_the_keys() {
