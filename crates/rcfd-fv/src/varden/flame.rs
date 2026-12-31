@@ -446,7 +446,7 @@ impl VarDensitySolver {
             speed += state[i].2 * a;
         }
         let factor = if shape > 0.0 {
-            (wanted / shape).clamp(0.8, 100.0)
+            if g.empty.is_empty() { wanted / shape } else { 1.0 }
         } else {
             1.0
         };

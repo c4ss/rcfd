@@ -1308,7 +1308,7 @@ impl VarDensitySolver {
                 break;
             }
         }
-        self.keep_energy_rest(dt, change < tr.tol);
+        self.keep_energy_rest(dt, false);
         let snap = self.snapshot();
         self.levels.insert(0, snap);
         self.levels.truncate(2);
