@@ -62,7 +62,7 @@ fn highest(child: &Child) -> u64 {
     let id = child.id();
     if cfg!(windows) {
         let ask = format!(
-            "$p=[Diagnostics.Process]::GetProcessById({id}); $m=0; while(!$p.HasExited){{$p.Refresh(); \
+            "$p=[Diagnostics.Process]::GetProcessById({id}); $m=[long]0; while(!$p.HasExited){{$p.Refresh(); \
              $m=[Math]::Max($m,$p.PeakWorkingSet64); [Threading.Thread]::Sleep(5)}}; $m"
         );
         let args = ["-NoProfile", "-NonInteractive", "-Command", &ask];
