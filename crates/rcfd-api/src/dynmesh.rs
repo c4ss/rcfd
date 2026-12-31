@@ -1937,7 +1937,7 @@ impl DynMesh {
         }
         let w = self.squeezed.as_ref().filter(|w| w.ratio < SQUEEZE_LEVEL)?;
         Some(format!(
-            "the moving mesh is squeezed, which can be the cause: {}. {}",
+            "the moving mesh is squeezed, and a run can break down on such cells: {}. {}",
             squeeze_text(w),
             self.way_out()
         ))

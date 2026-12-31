@@ -1051,7 +1051,13 @@ impl ProjectTools {
             return Some(self.ws.build_mesh(args).map(ok_result));
         }
         Some(self.ws.call(name, args)?.map(|a| match a {
-            Answer::Value(v) => ok_result(v),
+            Answer::Value(mut v) => {
+                // F-1685 (ADR 1769 D4): the unit is asked for here, not first at the start
+                if name == "import_mesh" && v["length_unit"] == "unknown" {
+                    v["hint"] = json!(rcfd_workspace::import_report::UNIT_HINT);
+                }
+                ok_result(v)
+            }
             Answer::Image { png_base64, meta } => json!({
                 "content": [
                     {"type": "image", "data": png_base64, "mimeType": "image/png"},

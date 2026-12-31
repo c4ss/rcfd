@@ -117,7 +117,7 @@ fn a1_a2_a5_the_scale_in_set_counts() {
 
     let started = ok(&m.call("start_run", json!({"case": "cases/box.toml", "set": ["mesh.scale=1"]})));
     assert_eq!(p.record("box")["set"], json!(["mesh.scale=1"]));
-    assert_eq!(p.record("box")["errors"], 0);
+    assert_eq!(p.record("box")["counts"]["error"], 0);
     ends(&mut m, &started);
     // the file has not changed
     assert_eq!(std::fs::read_to_string(p.0.join("cases/box.toml")).unwrap(), text);

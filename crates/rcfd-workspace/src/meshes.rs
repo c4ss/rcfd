@@ -728,9 +728,6 @@ impl Workspace {
             "bounds": bounds(&mesh).map(|(lo, hi)| json!({"min": lo, "max": hi})),
             "notes": notes, "mesh_file": format!("../{target_rel}"),
         });
-        if length_unit == DEFAULT_LENGTH_UNIT {
-            v["hint"] = json!(import_report::UNIT_HINT);
-        }
         cut_to(&mut v, "zones", TEXT_BUDGET);
         cut_to(&mut v, "patches", TEXT_BUDGET);
         let sidecar = sidecar_path.is_file().then_some(sidecar_rel.as_str());
