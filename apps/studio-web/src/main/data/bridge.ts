@@ -9,6 +9,7 @@
 import {
   DATA_ROUTES,
   DERIVE_KINDS,
+  WINDOW_DERIVE_KINDS,
   type DeriveArgs,
   type DeriveKind,
   DEFAULT_DATA_TIMEOUT_MS,
@@ -75,13 +76,18 @@ const isPoint = (v: unknown): v is [number, number, number] => Array.isArray(v) 
 export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   if (!isPlainObject(v)) return 'args must be a plain object';
   const kind = v['kind'];
-  if (!(DERIVE_KINDS as readonly unknown[]).includes(kind)) return `args.kind must be one of ${DERIVE_KINDS.join(', ')}`;
+  // the refusal names the field view's kinds; the two of a scene's window (F-1596) come from ../../renderer/scene/load.ts alone
+  if (!([...DERIVE_KINDS, ...WINDOW_DERIVE_KINDS] as readonly unknown[]).includes(kind)) return `args.kind must be one of ${DERIVE_KINDS.join(', ')}`;
   const allowed: Record<DeriveKind, readonly string[]> = {
     cut_surface: ['axis', 'at', 'keep', 'vectors'],
     iso: ['field', 'level', 'colourBy'],
     streamlines: ['rake', 'direction', 'maxSteps'],
     // ADR 0854 D2 (F-984): a slice names its field and its plane, all three required
-    slice: ['field', 'axis', 'at'],
+    slice: ['field', 'axis', 'at', 'whole', 'edges'],
+    edges: ['patch'],
+    surface: [],
+    // F-1616 (ADR 1699 D5): a surface of a solid run that is no patch of its store
+    patch: ['patch', 'field', 'edges'],
   };
   const k = exactKeys(v, ['kind'], allowed[kind as DeriveKind]);
   if (k) return `args: ${k}`;
@@ -97,6 +103,10 @@ export function parseDeriveArgs(v: unknown): DeriveArgs | string {
   if ((axis === undefined) !== (v['at'] === undefined)) return 'args: a cut needs both axis and at';
   if (v['keep'] !== undefined && v['keep'] !== 'below' && v['keep'] !== 'above') return 'args.keep must be below or above';
   if (v['vectors'] !== undefined && typeof v['vectors'] !== 'boolean') return 'args.vectors must be a boolean';
+  for (const k of ['whole', 'edges']) if (v[k] !== undefined && typeof v[k] !== 'boolean') return `args.${k} must be a boolean`;
+  const patch = v['patch'];
+  if (patch !== undefined && (typeof patch !== 'string' || patch.length === 0 || patch.length > MAX_FIELD_NAME || patch.startsWith('-'))) return `args.patch must be a patch name of 1 to ${MAX_FIELD_NAME} characters`;
+  if (kind === 'patch' && patch === undefined) return 'args: a surface needs patch';
   const rake = v['rake'];
   if (kind === 'streamlines') {
     if (!isPlainObject(rake)) return 'args.rake must be {p0, p1, n}';
@@ -128,7 +138,7 @@ export function parseDataRequest(raw: unknown): ParsedData {
     if (!isTag(raw['tag'])) return bad('cancel: tag must be a string of at most 64 characters or a non-negative integer');
     return { ok: true, request: { op: 'cancel', id, tag: raw['tag'] } };
   }
-  if (op !== 'open' && op !== 'field' && op !== 'surface' && op !== 'surfaceField' && op !== 'patchSurface' && op !== 'difference' && op !== 'derive') return bad(`unknown op '${String(op).slice(0, 40)}'`);
+  if (op !== 'open' && op !== 'field' && op !== 'surface' && op !== 'surfaceField' && op !== 'patchSurface' && op !== 'patchSurfaceAt' && op !== 'difference' && op !== 'derive') return bad(`unknown op '${String(op).slice(0, 40)}'`);
   const required =
     op === 'field' || op === 'surfaceField'
       ? ['op', 'id', 'store', 'snapshot', 'field']
@@ -136,7 +146,9 @@ export function parseDataRequest(raw: unknown): ParsedData {
         ? ['op', 'id', 'store', 'snapshot', 'other', 'otherSnapshot', 'field']
         : op === 'derive'
           ? ['op', 'id', 'store', 'snapshot', 'args']
-          : ['op', 'id', 'store'];
+          : op === 'patchSurfaceAt'
+            ? ['op', 'id', 'store', 'snapshot']
+            : ['op', 'id', 'store'];
   const k = exactKeys(raw, required, ['tag', 'timeoutMs']);
   if (k) return bad(`${op}: ${k}`);
   const sp = storeProblem(raw['store']);
@@ -170,6 +182,12 @@ export function parseDataRequest(raw: unknown): ParsedData {
     const a = parseDeriveArgs(raw['args']);
     if (typeof a === 'string') return bad(`derive: ${a}`);
     return { ok: true, request: { op, store, snapshot, args: a, ...common } };
+  }
+  if (op === 'patchSurfaceAt') {
+    // F-1581: the surface of one snapshot of a run whose mesh moves
+    const snapshot = raw['snapshot'];
+    if (!isId(snapshot)) return bad('patchSurfaceAt: snapshot must be a non-negative integer');
+    return { ok: true, request: { op, store, snapshot, ...common } };
   }
   if (op === 'field' || op === 'surfaceField') {
     // F-819b: surfaceField has the arguments of field (the values come gathered on the store's surface)

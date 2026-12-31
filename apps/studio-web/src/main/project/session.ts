@@ -42,12 +42,13 @@ import { join } from 'node:path';
 import { RpcError } from '../service/rpc.js';
 import { RunControl, settle, type ControlDeps } from './control.js';
 import { entriesOf, type Names } from './listing.js';
+import { RunEnds } from './runEnd.js';
 import { isActive, readRunDetail, readRuns, stale } from './runs.js';
 import type { ProjectServerLike } from './server.js';
 import type { Grip } from '../../shared/grip.js';
 import type { RunSite } from '../../shared/sites.js';
 import type { StageState } from '../../shared/stage.js';
-import { shownRuns, WINDOW_ENTRY, type SceneWindow, type SceneWindows, type WindowOutcome } from '../../shared/windows.js';
+import { shownRuns, watchesMesh, WINDOW_ENTRY, type Chart, type SceneWindow, type SceneWindows, type WindowOutcome } from '../../shared/windows.js';
 import { Together } from './together.js';
 
 /** Pages the Studio reads of a paged list (100 entries each): the home shows at most 2000 runs and 2000 meshes. */
@@ -247,6 +248,9 @@ export async function readLists(server: ProjectServerLike, root: string, listFil
   return { info, infoError, cases, meshes, runs, notes, designs, trash, skippedRuns };
 }
 
+/** F-1532: the most points read of one series of a chart, about the pixels it is drawn on. */
+export const CHART_POINTS = 1000;
+
 /** Trash items the home reads (`list_trash` limit). */
 export const TRASH_SHOWN = 50;
 
@@ -313,10 +317,16 @@ export class ProjectSession {
   private windowsRead: Promise<number | null> = Promise.resolve(null);
   /** F-1423 (ADR 1566): the person's hand on the frame of each window. */
   readonly frames = new Map<string, Grip>();
+  /** When the windows were last read (ms, Date.now()). */
+  private windowsReadAt = 0;
   /** A run has grown while the windows waited for one another. */
   private windowsAgain = false;
+  /** F-1597: the engine has told of a reading, so it also gives them with the windows. */
+  private readings = false;
   /** The next snapshot of a replay. */
   private tick: NodeJS.Timeout | null = null;
+  /** F-1599: where the runs shown will end. */
+  private readonly ends = new RunEnds();
   private due = 0;
 
   private constructor(
@@ -409,12 +419,15 @@ export class ProjectSession {
       const fresh: ChangeEntry[] = [];
       // F-1422: the runs that have stored more fields
       const grown = new Set<string>();
+      // F-1597 (ADR 1682 D4): something was read at a place
+      let read = false;
       let dropped = 0;
       for (let i = 0; i < 10; i++) {
         const r = (await server.call('read_feed', { since: this.cursor, limit: 200 })) as Record<string, unknown>;
         const seen = this.deps.now();
         for (const e of (r['entries'] as unknown[] | undefined) ?? []) fresh.push(changeEntry(e, seen));
         for (const run of (r['grown'] as string[] | undefined) ?? []) grown.add(run);
+        if (typeof r['readings'] === 'number') read = this.readings = true;
         dropped += num(r['dropped']);
         // `next` is the number of the last entry returned (null when none); `cursor` the feed's latest
         const next = r['next'];
@@ -427,8 +440,16 @@ export class ProjectSession {
         }
         break;
       }
+      // F-1596 (ADR 1681 D5): a window of a mesh is read each time, since no entry says that a stage has ended
+      const listed = this.view.sceneWindows?.windows ?? [];
+      if ((watchesMesh(listed) || (read && listed.some((w) => w.open))) && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) {
+        await this.readWindows();
+        grown.clear();
+      }
       if (server !== this.server || this.closed) return;
       if (!this.view.liveness.live) this.set({ liveness: { live: true, since: this.deps.now() } });
+      // F-1532 (ADR 1637 D6): the feed does not name a run for a further step, so its progress is looked at again
+      for (const run of this.progressDue()) grown.add(run);
       // F-1422 (ADR 1543 D5): an open window shows a run that has stored more, or whose state has changed
       for (const e of fresh) if (e.kind === 'run_state' && e.run) grown.add(e.run);
       const shown = shownRuns(this.view.sceneWindows?.windows ?? []);
@@ -542,6 +563,12 @@ export class ProjectSession {
     await this.readNext(opened, why === 'tick');
   }
 
+  /** The runs that have not ended whose progress an open window shows, when the windows were last read a period ago. */
+  private progressDue(): string[] {
+    if (Date.now() - this.windowsReadAt < this.runPollMs) return [];
+    return (this.view.sceneWindows?.windows ?? []).flatMap((w) => (w.open && w.chart?.state !== undefined && isActive(w.chart.state) ? [w.chart.run] : []));
+  }
+
   /** The number of the state read, or null when none was. */
   private readNext(opened?: ChangeEntry, tick = false): Promise<number | null> {
     this.windowsRead = this.windowsRead.then(() => this.readWindowsNow(opened, tick));
@@ -550,19 +577,22 @@ export class ProjectSession {
 
   private async readWindowsNow(opened: ChangeEntry | undefined, tick: boolean): Promise<number | null> {
     if (this.closed) return null;
+    this.windowsReadAt = Date.now();
     const server = this.server;
     const before = this.view.sceneWindows;
     const name = opened?.path?.split('/').pop()?.replace(/\.json$/, '');
     const raised: SceneWindows['raised'] = opened && name ? { n: opened.n, name } : (before?.raised ?? null);
     try {
-      const r = (await server.call('list_windows')) as Record<string, unknown>;
+      const r = (await server.call('list_windows', this.readings ? { readings: true } : undefined)) as Record<string, unknown>;
       const at = performance.now();
       if (this.closed || server !== this.server) return null;
       const state = r['stage'] as StageState | undefined;
-      const windows = await this.readCurves(server, Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [], state, tick);
+      const listed = Array.isArray(r['windows']) ? (r['windows'] as SceneWindow[]) : [];
+      const windows = await this.readCharts(server, await this.readCurves(server, listed, state, tick), tick);
+      const ends = await this.ends.of((tool, args) => server.call(tool, args), shownRuns(windows));
       if (this.closed || server !== this.server) return null;
       const states = r['value_states'] as SceneWindows['states'];
-      const sceneWindows = { windows, raised, error: null, ...(states ? { states } : {}) };
+      const sceneWindows = { windows, raised, error: null, ...(states ? { states } : {}), ...(ends ? { ends } : {}) };
       if (!state) {
         this.set({ sceneWindows });
         return null;
@@ -637,6 +667,25 @@ export class ProjectSession {
       probes.set(of, live ? read : Object.fromEntries(Object.entries(now).map(([n, p]) => [n, { ...p, history: read[n]?.history }])));
     }
     return probes.size === 0 ? windows : windows.map((w) => ({ ...w, ...(probes.has(w.name) ? { probes: probes.get(w.name) } : {}), ...(w.open && w.curve ? { curves: probes.get(w.curve.of) } : {}) }));
+  }
+
+  /** F-1532 (ADR 1637 D2): the windows with the points of the open charts; a replay, which no chart follows, reads none again. */
+  private async readCharts(server: ProjectServerLike, windows: readonly SceneWindow[], tick: boolean): Promise<SceneWindow[]> {
+    const out: SceneWindow[] = [];
+    for (const w of windows) {
+      if (!w.open || !w.chart) {
+        out.push(w);
+        continue;
+      }
+      const last = this.view.sceneWindows?.windows.find((o) => o.name === w.name)?.chart;
+      if (tick && last && last.run === w.chart.run) {
+        out.push({ ...w, chart: last });
+        continue;
+      }
+      const r = (await server.call('sample_field', { window: w.name, history: true, max_points: CHART_POINTS })) as { chart?: Chart };
+      out.push({ ...w, chart: r.chart ?? w.chart });
+    }
+    return out;
   }
 
   /** Reads the lists again (coalesced: a request during a read makes one more read after it). */

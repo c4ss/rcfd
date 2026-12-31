@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1681",
+  "item": "F-1596",
+  "base": "56ed41d3992d545fd09bef8dedba8dd0f1f09f14",
+  "status": "done",
+  "note": "ADR 1681, 2026-12-27, done if the hosted checks of its pull request pass, with amendments 1 to 3: a scene of a window can name a mesh file or a case in place of a run, also before the mesh is there. The window says each stage of the making with what is known of it, shows the surface, then the mesh by patches, and goes on with a later run on that mesh; the camera stays. Cuts of a mesh show whole cells, and the sides of the cells can be drawn on results too. A script outside rcfd reports its stages and hands over its surface with rcfd project mesh-making; all it gives is checked. No new MCP tool. A server that may write makes the pictures of a mesh in .rcfd/scenes; a read-only one shows what is there and says what is missing. The words of open_window and two lines of windows_f1421.rs were changed as the maintainer approved on 2026-12-27.",
+  "follow_ups": []
+}

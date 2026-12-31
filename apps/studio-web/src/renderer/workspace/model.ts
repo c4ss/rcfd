@@ -210,8 +210,16 @@ export function defaultField(store: StoreInfo | null): string | null {
 }
 
 /** The absolute folder of a run's field store inside the project folder, with the folder's own separator. */
-export function storePath(folder: string, run: string): string {
+export const storePath = (folder: string, run: string): string => under(folder, 'runs', run, 'fields');
+
+/** F-1596: the folder of a mesh's picture. The name is the engine's hash; anything else is refused, so that no path is made of it. */
+export function scenePath(folder: string, hash: string): string {
+  if (!/^[0-9a-f]{16}$/.test(hash)) throw new Error('the engine named no mesh');
+  return under(folder, '.rcfd', 'scenes', hash);
+}
+
+function under(folder: string, ...parts: readonly string[]): string {
   const sep = folder.includes('\\') && !folder.includes('/') ? '\\' : '/';
   const base = folder.endsWith(sep) ? folder.slice(0, -1) : folder;
-  return [base, 'runs', run, 'fields'].join(sep);
+  return [base, ...parts].join(sep);
 }

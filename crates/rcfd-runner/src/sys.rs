@@ -128,6 +128,24 @@ fn probe_cmd(pid: u32) -> (Command, u32) {
     (c, flags)
 }
 
+/// The name of the running process `pid` as [`pid_alive`] takes it; `None` when there is none, or it has no name that can be
+/// asked for again (F-1596, ADR 1681 amendment 1).
+pub fn process_name(pid: u32) -> Option<String> {
+    let o = probe_cmd(pid).0.output().ok()?;
+    let text = String::from_utf8_lossy(&o.stdout);
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let name = if cfg!(windows) {
+        // "python.exe","1234",...
+        let (name, rest) = line.strip_prefix('"')?.split_once("\",\"")?;
+        rest.starts_with(&format!("{pid}\"")).then_some(())?;
+        name.to_ascii_lowercase().strip_suffix(".exe")?.to_string()
+    } else {
+        let (_, comm) = line.split_once(char::is_whitespace)?;
+        comm.trim().to_string()
+    };
+    (!name.is_empty() && pid_alive(pid, &name)).then_some(name)
+}
+
 /// Is process `pid` alive and its executable named `name` (without `.exe`)? The name check guards against a
 /// recycled pid of an unrelated program. The processes this process started and that have exited are reaped first
 /// ([`reap_started`]). Unix: a zombie or a dead process is not alive ([`ps_alive`], ADR 0143). A query that failed says

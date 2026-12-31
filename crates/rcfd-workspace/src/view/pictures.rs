@@ -213,7 +213,7 @@ impl Workspace {
             .as_u64()
             .map(|x| x as usize)
             .unwrap_or(n.saturating_sub(1));
-        let mesh = r.mesh().map_err(|x| tserr(&x))?;
+        let mesh = r.mesh_at(snap).map_err(|x| tserr(&x))?;
         let surf = store_surface(&mesh).map_err(|x| err(INTERNAL, x.to_string()))?;
         let layers = mesh_layers(&surf, mesh.n_cells());
         let values: Vec<f32> = r

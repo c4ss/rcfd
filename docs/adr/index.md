@@ -194,7 +194,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1538](1538-f1414-registration-symmetry-patches-in-a-vof-case.md) | F-1414 registration: symmetry patches in a VOF case | REGISTERED | 2026-12-25 | 4 | F-1414 | partial |
 | [1542](1542-f1425-registration-momentum-of-a-cavitating-cell-without-the-mass-imbalance.md) | F-1425 registration: the momentum of a cavitating cell without the mass imbalance of the advective transport | REGISTERED | 2026-12-25 | 1 | F-1425 | done |
 
-## Moving meshes, rotors and coupling (194)
+## Moving meshes, rotors and coupling (196)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -392,6 +392,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1591](1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md) | F-1452 registration: a sliding run goes on from its restart file | REGISTERED | 2026-12-26 | 3 | F-1452 | done |
 | [1662](1662-f1554-registration-several-walls-each-with-its-own-motion.md) | F-1554 registration: several walls, each with its own motion, on one stretched mesh | REGISTERED | 2026-12-27 | 0 | F-1554 | todo |
 | [1663](1663-f1504-registration-the-variable-density-solver-on-a-mesh-that-stretches.md) | F-1504 registration: the variable-density solver on a mesh that stretches | REGISTERED | 2026-12-27 | 0 | F-1504 | todo |
+| [1666](1666-f1580-registration-the-field-store-keeps-the-points-of-a-moving-mesh.md) | F-1580 registration: the field store keeps the points of a moving mesh | REGISTERED | 2026-12-27 | 0 | F-1580 | todo |
+| [1667](1667-f1581-registration-a-window-shows-a-run-whose-mesh-moves.md) | F-1581 registration: a window shows a run whose mesh moves | REGISTERED | 2026-12-27 | 0 | F-1581 | todo |
 
 ## Structural solver (429)
 
@@ -1088,7 +1090,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1607](1607-f1481-registration-a-sound-beam-at-the-rounding-floor-of-the-eigensolver.md) | F-1481 registration: a sound beam at the rounding floor of the eigensolver | REGISTERED | 2026-12-27 | 3 | F-1481 | todo |
 | [1610](1610-f1479-registration-evaluations-and-pages-say-what-became-of-their-runs.md) | F-1479 registration: evaluations of a study and exported pages say what became of the runs behind their values | REGISTERED | 2026-12-27 | 2 | F-1479 | todo |
 
-## Studio desktop app (96)
+## Studio desktop app (97)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1188,6 +1190,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1556](1556-f1423-registration-the-trial-of-the-windows-and-the-words-that-take-a-control-back.md) | F-1423 registration: the trial of the windows, and the words that take a control back | REGISTERED | 2026-12-25 | 1 | F-1423 | partial |
 | [1561](1561-f1435-registration-the-unit-of-a-stored-field.md) | F-1435 registration: the unit of a stored field | REGISTERED | 2026-12-25 | 1 | F-1435 | done |
 | [1566](1566-f1423-registration-a-short-hold.md) | F-1423 registration: a short hold on the camera | REGISTERED | 2026-12-26 | 1 | F-1423 | partial |
+| [1699](1699-f1616-registration-the-surfaces-of-a-solid-run-have-their-names.md) | F-1616 registration: the surfaces of a solid run have their names | REGISTERED | 2026-12-27 | 0 | F-1616 | todo |
 
 ## Retired: the hand-navigated Studio (1)
 
@@ -1346,7 +1349,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1603](1603-f1239-registration-a-press-on-save-is-not-lost-when-the-list-above-it-grows.md) | F-1239 registration: a press on Save is not lost when the list above it grows | REGISTERED | 2026-12-26 | 2 | F-1239 | partial |
 | [1604](1604-f1239-registration-a-late-frame-does-not-take-the-focus-out-of-the-strip.md) | F-1239 registration: a late frame does not take the focus out of the strip that asks | REGISTERED | 2026-12-27 | 1 | F-1239 | partial |
 
-## Records with no item in the file name (303)
+## Records with no item in the file name (309)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1643,7 +1646,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1617](1617-f1485-registration-the-hold-of-the-mass-balance-judged-on-new-shapes.md) | F-1485 registration: the hold of the mass balance, judged on new shapes | REGISTERED | 2026-12-27 | 1 |  |
 | [1618](1618-f1489-registration-a-linear-solve-with-an-infinite-residual-is-not-converged.md) | F-1489 registration: a linear solve with an infinite or undefined residual is not converged | REGISTERED | 2026-12-27 | 1 |  |
 | [1623](1623-f1497-registration-a-closed-surface-becomes-a-volume-mesh-from-the-project-tools.md) | F-1497 registration: a closed surface with named regions becomes a volume mesh from the project tools and the command line | REGISTERED | 2026-12-27 | 0 |  |
+| [1625](1625-f1521-registration-the-studio-as-screens-only.md) | F-1521 registration: the Studio as screens only, which Claude opens | REGISTERED | 2026-12-27 | 3 |  |
 | [1626](1626-f1522-plan-for-the-complete-removal-of-the-mesh-builders.md) | F-1522 plan for the complete removal of the mesh builders | PROPOSED | 2026-12-27 | 0 | F-1584, F-1572, F-1573 |
+| [1637](1637-f1532-registration-the-screen-that-shows-a-run-while-it-computes.md) | F-1532 registration: the screen that shows a run while it computes | REGISTERED | 2026-12-27 | 1 |  |
 | [1638](1638-f1533-registration-the-use-of-shape-builders-cannot-rise.md) | F-1533 registration: the use of shape builders cannot rise | REGISTERED | 2026-12-27 | 2 |  |
 | [1640](1640-f1535-record-three-unused-mesh-builders-deleted.md) | F-1535 record: three mesh builders that no program used are deleted | ACCEPTED | 2026-12-27 | 0 |  |
 | [1645](1645-f1540-registration-a-record-s-number-is-not-a-year.md) | F-1540 registration: the number of a record is not a year | REGISTERED | 2026-12-27 | 1 |  |
@@ -1653,3 +1658,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1665](1665-f1524-plan-shapes-flow-through-still-parts-and-solid-parts.md) | F-1524 plan: shapes, flow through still parts, and solid parts | PROPOSED | 2026-12-27 | 0 | F-137, F-623, F-1331, F-1570, F-1571, F-1572, F-1573, F-1574, F-1575, F-1576, F-1577, F-1578 and 1 more |
 | [1672](1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md) | F-1590 registration: `simple` at the default pressure relaxation warns | REGISTERED | 2026-12-27 | 2 |  |
 | [1674](1674-f1591-registration-equilibrium-of-a-cold-slightly-rich-gas.md) | F-1591 registration: the equilibrium of a cold, slightly rich gas is found | REGISTERED | 2026-12-27 | 1 |  |
+| [1680](1680-f1595-registration-a-running-session-attaches-to-a-project.md) | F-1595 registration: a session that is running attaches to a project, and two projects have windows at once | REGISTERED | 2026-12-27 | 0 |  |
+| [1681](1681-f1596-registration-a-window-shows-a-mesh-and-its-making.md) | F-1596 registration: a window shows a mesh, its making, and then the run | REGISTERED | 2026-12-27 | 0 |  |
+| [1682](1682-f1597-registration-the-person-sees-and-follows-what-claude-reads.md) | F-1597 registration: the person sees and follows what Claude reads | REGISTERED | 2026-12-27 | 0 |  |
+| [1684](1684-f1599-registration-the-simulated-time-in-the-windows.md) | F-1599 registration: the simulated time in the windows | REGISTERED | 2026-12-27 | 1 |  |

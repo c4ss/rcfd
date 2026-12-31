@@ -496,7 +496,7 @@ pub fn schema() -> Schema {
         .field(
             "solves",
             Schema::enumeration("every_step", &["every_step", "once"])
-                .doc("How often the displacement is solved (F-1600, ADR 1685): every_step (default, every earlier result), or once for each direction of a prescribed motion, at most five in a run (three shifts, two for a turn about a fixed axis), which are added up at every step. The points agree to the tolerance of the solve. Refused for bodies and solved motions and for every deformation but smoothing")
+                .doc("How often the displacement is solved (F-1600, ADR 1685): every_step (default, every earlier result), or once for each direction of a prescribed motion, at most five in a run (three shifts, two for a turn about a fixed axis), which are added up at every step. The points agree to the tolerance of the solve. Refused for bodies and solved motions, for method inverse_distance and for every deformation but smoothing")
                 .hash_omit_default()
                 .write_omit_default(),
         );
@@ -1306,6 +1306,13 @@ fn no_single_solve(case: &Case) -> Option<&'static str> {
         Some(
             "one solve per direction of motion needs a prescribed motion (shifts and a turn about a fixed axis), not a body or a \
              solved motion: leave the key at \"every_step\"",
+        )
+    } else if get_s(case, "dynamic_mesh.smoothing.method") == "inverse_distance" {
+        // ADR 1685 amendment 3: beside the moving faces the diffusivity is 1e12 to the exponent, and the tolerance of the solve
+        // is a share of that
+        Some(
+            "with smoothing.method = \"inverse_distance\" the tolerance of the displacement solve is too coarse for one solve to \
+             give the points of a solve at every step: take \"laplacian\" or \"inverse_volume\", or leave the key at \"every_step\"",
         )
     } else {
         None
