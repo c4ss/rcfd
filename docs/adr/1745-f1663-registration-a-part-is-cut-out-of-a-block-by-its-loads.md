@@ -240,7 +240,7 @@ Library of amendment 3. Runs 52890814171 (Linux, with T0 and T1) and 52890817209
 | R3 stopped project run | files whole, reason names the round, a second run goes on | as said | yes |
 | C1 case file against library | equal bits; lines, report, sentence there | equal; all | yes |
 | X1 refusals | 29 cases at their keys, 3 for the state file, 6 in the library | all | yes |
-| K9 existing tests | 8 test files of the solid case, its projects and its sandbox: 0 failed. All others run in the pull request | 0 failed | so far |
+| K9 existing tests | 9 test files of the solid case, its projects and its sandbox: 0 failed on Windows; on Linux one that fails without this change too, below. All others run in the pull request | 0 failed | so far |
 
 What the numbers say beyond the limits:
 
@@ -250,6 +250,8 @@ What the numbers say beyond the limits:
 - **B1** is 1.65 degrees off, more than the estimate. Before amendments 2 and 3 it was 0.23 degrees. The cause was not looked into.
 - The part of T1 has 5.7 to 6.6 times the compliance of the full block with 20 percent of its volume.
 - The time said beforehand is rough for small cases: C1 was told 2 to 26 s and took 1 to 9 s.
+
+**K9 on Linux.** `solid_nl_transient_f1144`, D1, compares the output bytes of 34 case files with recorded digests. On Windows all 68 are equal (run 52899953766), so those cases keep every byte (D16). On Linux 2 of 68 are, with this change (run 52898945669) and on `solid-cut-out` without it (run 52899956813), and the digests of those two runs are the same line by line. So the digests hold on Windows only. The test is not edited.
 
 Planted faults, each alone in a hosted build (Linux): MU1 failed G1 with 3.4e-1 (run 52879022942). MU2 failed W2, where a plate one cell below the wall at the edge kept its middle (run 52880450581). Both ran once more against the library of amendment 3: MU1 gave 4.2e-1 (run 52897036108), MU2 failed W2 the same way, and F1 with it (run 52897061923).
 
