@@ -69,3 +69,7 @@ This takes the place of "until the next reading" in D7 of ADR 1682 where the tim
 | H4 | in the last window of H1, after its body is faint: a seek to another time, then back | nothing is faint at the other time, nor after the way back; the camera is the scene's | D3 | as stated | exact | code verification |
 
 **Planted fault** M3: the body stays faint at another time (H4 must fail). **Done** now needs H1 to H4 and the three faults.
+
+## Addendum 2 (2026-12-31): the results with amendment 1
+
+Run 53026549953 (Windows, the pull request's commit 860b26773): **H2 met,** W7 0 of 40 red, and the wall is found where it was before F-1734 (226, 229 and 234 px). **H1 and H4 met,** 10 of 10.
