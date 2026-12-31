@@ -391,3 +391,26 @@ Runs 52931279697 (Windows) and 52932368858 (Linux), commit 3a2efcc99, with the s
 Planted fault MS1 stays, at its new line.
 
 Decision as before; a missed S4 makes the second part partial with that miss named.
+
+## Amendment 7, 2026-12-31: after the second hosted run of the second part
+
+Run 52945518988 (Linux, 42aa8f1da and the printed values): S1, S2, S4, S5, S7, S8 are met, and with a mould of one side there is no undercut. Two checks failed.
+
+**S6, area of the held side 1.125, limit 1 +- 0.1.** By D25 a triangle belongs to the set of its nearest node. Nodes on an edge of the block lie on two sides, so the held end went on for half a cell round the edge onto the four sides beside it: 288 cells in place of 256. That holds the part where the case does not. The first run had 1.086 only because the rims were cut slantwise.
+
+- **D31.** A node on an edge of the block counts for the side into which its set goes on from there. A set that goes on into neither side, such as a line or a single node on the edge, counts for both, as before.
+
+**S3, `J` of the static run over that of the layout 0.8247, limit 1 +- 0.1.** This is a miss and stays one. The mesher works now (9887 nodes), and a finer mesh does not bring the two together. By the trial program outside the repository, on the same beam:
+
+| | `J`, J |
+| --- | --- |
+| the layout, with grey cells at its surface | 9.82e-2 |
+| the same volume of only full and empty cells | 8.95e-2 |
+| Tet10 on the surface, edges of 1, 0.7 and 0.5 cells | 8.09e-2, 7.71e-2, 7.70e-2 |
+
+So the static run has converged and the layout is too soft: a grey cell counts with its density for the volume and with the third power of it for the stiffness (9 %), and steps of cells carry less than a smooth surface of the same volume (the rest). **The part is stiffer than the layout says, by a fifth here.** For a choice between layouts on one grid that does not matter; as a number for the part it does, and the documentation now says to take the static run.
+
+- **S3b, new and set after these numbers:** the static run goes through, and its `J` is between 0.7 and 1.1 of that of the layout. It guards the way from the surface to the run and proves no accuracy.
+- **S4** is met as registered (6e-15 cells): D29 draws the held points of the plane into their neighbours. So the known miss that amendment 6 announced for it is not needed, and its second form is taken out.
+
+Decision: with S3 missed, the second part is partial, and that miss is named beside the four of the first part.

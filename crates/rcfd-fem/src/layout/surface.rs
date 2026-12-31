@@ -6,7 +6,7 @@
 //! the lattice and is made once, so the surface is closed by construction. The walls of the places of the case are cut where
 //! they are.
 
-use super::{failed, Densities, Keep, Layout};
+use super::{failed, Densities, Grid, Keep, Layout};
 use crate::error::Result;
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_mesh::surface::TriSurface;
@@ -366,6 +366,23 @@ impl<'a> Lattice<'a> {
     }
 }
 
+/// Whether a triangle on the side of the block across `axis` belongs to the set `mask`, of which `node` is the nearest node.
+/// A node on an edge of the block is on two sides: the set lies on the side into which it goes on.
+fn goes_on(g: &Grid, mask: &[bool], node: usize, axis: usize) -> bool {
+    let at = [0, 1, 2].map(|a| {
+        let nodes = |a: usize| g.n[a] + 1;
+        let before: usize = (0..a).map(nodes).product();
+        node / before % nodes(a)
+    });
+    let inward = |a: usize| {
+        let mut next = at;
+        next[a] = if at[a] == 0 { 1 } else { at[a] - 1 };
+        mask[g.node_index(next)]
+    };
+    let on_edge = |a: usize| at[a] == 0 || at[a] == g.n[a];
+    !(0..3).any(|b| b != axis && on_edge(b) && !inward(b) && on_edge(axis) && inward(axis))
+}
+
 /// The triangles of a surface while its short edges are drawn together (amendment 6). A sheet is one side of the block or
 /// one region; where sheets meet, the surface has a rim, and a point of a rim stays on it.
 struct Tidy {
@@ -586,13 +603,23 @@ impl Layout {
                     .iter()
                     .any(|&p| lattice.keep(p) == Keep::Empty)
             };
+            // the side of the block, if the triangle lies on one: its axis, and whether it is the far one
+            let beside = (0..3).find_map(|a| {
+                let mut ends = t.iter().map(|e| {
+                    let ends = [e.0, e.0 + lattice.step(e.1)].map(|p| lattice.on_side(p, a));
+                    ends[0].filter(|_| ends[0] == ends[1])
+                });
+                let one = ends.next()??;
+                ends.all(|e| e == Some(one)).then_some((a, one))
+            });
+            let beside = beside.filter(|_| side);
             let mut name = FREE.to_string();
             if side || t.iter().all(|&e| on_wall(e)) {
                 let [a, b, c] = tri.map(|i| surface.points[i]);
                 let node = lattice.node_at(scale(add(a, add(b, c)), 1.0 / 3.0));
                 let mut all = Vec::new();
                 for (set, mask, found) in &mut masks {
-                    if node.is_some_and(|n| mask[n]) {
+                    if node.is_some_and(|n| mask[n] && beside.map_or(true, |(a, _)| goes_on(g, mask, n, a))) {
                         *found = true;
                         all.push(set.as_str());
                     }
@@ -609,16 +636,7 @@ impl Layout {
             });
             surface.tris.push(tri);
             surface.tags.push(tag as u32);
-            // the side of the block, or none
-            let beside = (0..3).find_map(|a| {
-                let mut ends = t.iter().map(|e| {
-                    let ends = [e.0, e.0 + lattice.step(e.1)].map(|p| lattice.on_side(p, a));
-                    ends[0].filter(|_| ends[0] == ends[1])
-                });
-                let one = ends.next()??;
-                ends.all(|e| e == Some(one)).then_some(1 + 2 * a + usize::from(one))
-            });
-            sheets.push(7 * tag + beside.filter(|_| side).unwrap_or(0));
+            sheets.push(7 * tag + beside.map_or(0, |(a, far)| 1 + 2 * a + usize::from(far)));
         });
         if surface.tris.is_empty() {
             return Err(failed(

@@ -1446,7 +1446,7 @@ radius = "8 mm"
   `fixed` for the rest. `build_mesh` with the family `surface` and `unit = "m"` makes a mesh of tetrahedra from it, whose patches
   have these names. With a mould of one side the surface has no undercut and its least draft is somewhat below that asked; with two
   sides it can have shallow undercuts where the halves meet, so look at `rcfd shape --pull` before a tool is made. Then compute that mesh with the same holds, and with `kind = "surface_force"` for the loads: the layout does not
-  look at stress. `layout.surface` in the report has the volume, the areas of the regions, and the wall thickness and draft as
+  look at stress, and its `weighted_compliance` is on the soft side (the part of a test beam is a fifth stiffer). `layout.surface` in the report has the volume, the areas of the regions, and the wall thickness and draft as
   [`rcfd shape`](shape-report.md) gives them. Pieces that carry nothing are left out and closed hollows are counted, each with a
   warning.
 - **A part that is cast** needs a mould that can leave it (F-1664,

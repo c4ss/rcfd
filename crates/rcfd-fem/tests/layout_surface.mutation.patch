@@ -2,7 +2,7 @@
 diff --git a/crates/rcfd-fem/src/layout/surface.rs b/crates/rcfd-fem/src/layout/surface.rs
 --- a/crates/rcfd-fem/src/layout/surface.rs
 +++ b/crates/rcfd-fem/src/layout/surface.rs
-@@ -576,7 +576,7 @@ impl Layout {
+@@ -593,7 +593,7 @@ impl Layout {
          let mut sheets = Vec::new();
          lattice.triangles(level, |t, side| {
              let tri = t.map(|e| {
