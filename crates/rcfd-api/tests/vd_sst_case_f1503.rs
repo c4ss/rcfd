@@ -1,6 +1,6 @@
 //! F-1503 (ADR 1646, amendment 4): k-omega SST in the variable-density solver from a case file. Rows K1 (the case against the
-//! same case at constant density), K2 (heat through the walls and `fluid.prandtl_turbulent`), K3 (the inlets whose speed is a
-//! result, in time) and R (what is refused, at its key and with its words). Limits as registered; every test prints its numbers
+//! same case at constant density), K2 (heat through the walls and `fluid.prandtl_turbulent`), K3 and K4 (the inlets whose speed is a
+//! result) and R (what is refused, at its key and with its words). Limits as registered; every test prints its numbers
 //! before its assertion.
 
 use rcfd_api::case::{Case, Diagnostic};
@@ -52,8 +52,8 @@ algorithm = "simplec"
 convection = "linear_upwind"
 alpha_u = 0.8
 max_iterations = {iterations}
-tolerance_u = 1e-15
-tolerance_p = 1e-15
+tolerance_u = 1e-14
+tolerance_p = 1e-14
 "#
     )
 }
@@ -182,7 +182,7 @@ patch = "xmin"
 #[test]
 fn k3_inlets_whose_speed_is_a_result() {
     let stagnation = "inlet = \"stagnation\"\ntotal_pressure_value = 101825.0\ntemperature_value = 300.0";
-    let flow = "inlet = \"mass_flow\"\nmass_flow_value = 2.0\ntemperature = \"fixed\"\ntemperature_value = 300.0";
+    let flow = "inlet = \"mass_flow\"\nmass_flow_value = 0.05\ntemperature = \"fixed\"\ntemperature_value = 300.0";
     let steady = "algorithm = \"simplec\"\nmax_iterations = 60";
     let time = "algorithm = \"pimple\"\ntime_scheme = \"bdf2\"\ndt = 1e-4\nend_time = 2e-3";
     for (name, text) in [
@@ -235,6 +235,59 @@ fn k3_inlets_whose_speed_is_a_result() {
     }
 }
 
+/// K4: a steady run with the mass flow given equals the one with its speed given, laminar and turbulent.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: four ducts, run in release")]
+fn k4_a_mass_flow_inlet_in_a_steady_run_equals_its_speed() {
+    // the box is one cell deep; its depth is that of the inlet area over the height
+    let speed = |sim: &Simulation| {
+        let g = &sim.geom;
+        let faces = g.mesh.patch("xmin").unwrap().faces();
+        let area: f64 = faces.map(|f| g.mesh.face_area_vectors()[f][0].abs()).sum();
+        0.05 / (area * 101_325.0 / (287.058 * 300.0))
+    };
+    let steady = "algorithm = \"simplec\"\nmax_iterations = 1000\ntolerance_u = 1e-14\ntolerance_p = 1e-14";
+    let fixed = "temperature = \"fixed\"\ntemperature_value = 300.0";
+    let given = format!("inlet = \"mass_flow\"\nmass_flow_value = 0.05\n{fixed}");
+    let mut worst = 0.0_f64;
+    for turbulent in [false, true] {
+        let text = |inlet: &str| {
+            let t = duct("low_mach", inlet, 0.0, steady);
+            if turbulent {
+                t
+            } else {
+                laminar(&t)
+            }
+        };
+        let flow = run(&text(&given));
+        let u = speed(&flow);
+        let same = run(&text(&format!(
+            "velocity = \"fixed\"\nvelocity_value = [{u:?}, 0.0, 0.0]\n{fixed}"
+        )));
+        let off = apart(&flow.field("ux").unwrap(), &same.field("ux").unwrap());
+        println!(
+            "K4 turbulent {turbulent}: speed {u:.4}, ux off by {off:.2e}, limit 1e-8; {:?}",
+            flow.last()
+        );
+        worst = worst.max(off);
+    }
+    assert!(worst <= 1e-8, "{worst}");
+}
+
+/// A case of [`duct`] without its turbulence.
+fn laminar(text: &str) -> String {
+    let mut text = text.replace("[reports.y]\ntype = \"y_plus\"\npatch = \"ymin\"\n", "");
+    let (a, b) = (
+        text.find("[turbulence]").unwrap(),
+        text.find("[boundaries.xmin]").unwrap(),
+    );
+    text.replace_range(a..b, "");
+    text.replace(
+        "turbulence_spec = \"values\"\nk_value = 1.5\nomega_value = 2000.0\n",
+        "",
+    )
+}
+
 fn said(text: &str) -> Vec<Diagnostic> {
     match Case::parse_toml(text) {
         Err(e) => e,
@@ -245,7 +298,7 @@ fn said(text: &str) -> Vec<Diagnostic> {
 /// R.
 #[test]
 fn r_what_is_refused_says_so() {
-    let flow = "inlet = \"mass_flow\"\nmass_flow_value = 2.0\ntemperature = \"fixed\"\ntemperature_value = 300.0";
+    let flow = "inlet = \"mass_flow\"\nmass_flow_value = 0.05\ntemperature = \"fixed\"\ntemperature_value = 300.0";
     let base = duct(
         "compressible",
         flow,
@@ -380,17 +433,12 @@ fn r_what_is_refused_says_so() {
 fn a_laminar_gas_has_no_turbulence_fields() {
     let inlet =
         "velocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\ntemperature = \"fixed\"\ntemperature_value = 300.0";
-    let mut text = duct("low_mach", inlet, 0.0, "algorithm = \"simplec\"\nmax_iterations = 3")
-        .replace("[reports.y]\ntype = \"y_plus\"\npatch = \"ymin\"\n", "");
-    let (a, b) = (
-        text.find("[turbulence]").unwrap(),
-        text.find("[boundaries.xmin]").unwrap(),
-    );
-    text.replace_range(a..b, "");
-    let text = text.replace(
-        "turbulence_spec = \"values\"\nk_value = 1.5\nomega_value = 2000.0\n",
-        "",
-    );
+    let text = laminar(&duct(
+        "low_mach",
+        inlet,
+        0.0,
+        "algorithm = \"simplec\"\nmax_iterations = 3",
+    ));
     let sim = run(&text);
     for n in ["k", "omega", "nut", "y_plus"] {
         assert!(sim.field(n).is_err(), "{n}");

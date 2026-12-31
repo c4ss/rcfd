@@ -298,3 +298,33 @@ The two parts above are now one pull request on main 7ac6dd579, together with th
 **R** covers every refusal above and of the table that is new with this item. Rows of the table that say "as today" are covered by the tests that exist, except the inlet role and `energy.enabled` at constant density, which R repeats.
 
 **The registry** gets the condition "density is constant" on `tu_energy` as planned; `vd_turb` no longer speaks for SST in the ideal gas, and `tu_nu` (a positive `physics.nu`) no longer asks when the density varies. No count of conditions changes.
+
+## Amendment 5 (2026-12-31, after the first run with the case file, before the second)
+
+Run 52972489309, `ubuntu-24.04` and Windows. **It met every row of the library and the solver again, on main as it is now, and the hashes.** B4 is 0.60 (`k/k0` 4.70, linear theory 7.89), reported. The rows of the case file did not all run:
+
+| Row | What happened | Cause | What changes |
+|---|---|---|---|
+| K1, K2 | did not start | my test wrote a tolerance of 1e-15, and the schema allows 1e-14 and more | the tolerance |
+| R | every refusal as written, but the case at constant density with energy stopped at the same tolerance | as above | the tolerance |
+| K3 | both stagnation inlets as written; the steady mass flow inlet diverged | two causes, below | the case and the solver |
+| registry | `feature_registry_f1109_restore` failed: it needs the name `tu_nu` once in the file | my list named it a second time | the condition itself is widened, the list is gone |
+
+**The mass flow inlet.** First, my value was wrong: 2 kg/s through a box 0.025 deep is 680 m/s, not 17. It is 0.05 kg/s now. Second, with the right value it still diverged in a steady run, laminar as well, while the same speed given as a velocity settled. ADR 1671 names this case as tested by no row. The flux at this inlet was zero in the first iteration. The cells beside it then had an outflow and no inflow, which leaves almost nothing on the diagonal of a steady momentum equation: 1.5e6 m/s after one iteration. A time step hides this, because it adds to the diagonal. The solver now starts a steady run with the given flux. Runs in time and all runs without such an inlet keep their operations.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K4 | short duct, low_mach, steady, 1000 iterations, laminar and with SST: `ux` with the mass flow given against `ux` with its speed given | `<= 1e-8` | tolerances.md, same discrete problem by two routes | 1e-10 | 100 | code verification |
+
+Not blind: local trial runs of this duct settled with the repair, with equal residuals for both inlets; the difference of the fields was not looked at. No limit of a registered row changes.
+
+**The open point on the pressure in M2 is decided for the side `x = 0`.** Orders of the pressure error in the four parts, from mesh to mesh:
+
+| Part | 20 to 40 | 40 to 80 | 80 to 160 |
+|---|---|---|---|
+| first cells at `x = 0` | 1.33 | 1.23 | 1.14 |
+| cells 2 to 4 at `x = 0` | 1.46 | 1.74 | 1.74 |
+| four cells at the other sides | 1.50 | 1.42 | 1.32 |
+| the rest | 1.37 | 1.68 | 1.82 |
+
+The first part goes to 1 and the rest rises towards 2, so the cause holds as it was written beforehand: the two-point viscous flux at a side of given, curved velocity. The order over all cells therefore goes on falling towards 1.5 on finer meshes. **One thing was not foreseen:** the cells at the other sides fall too, to 1.32. The table before the run explained only the side `x = 0`, and this group leaves the four columns beside it out. Its cause is not known. The error there is a tenth of that in the first cells.
