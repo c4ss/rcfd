@@ -326,6 +326,11 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     if let Some(m) = limit.and_then(|n| cost.as_ref().ok()?.refusal(n)) {
         return over_limit(path, as_json, m);
     }
+    // ADR 1764 D6
+    let close = limit.and_then(|n| cost.as_ref().ok()?.close(n));
+    if let Some(m) = &close {
+        eprintln!("warning: --max-memory: {m}");
+    }
     if check {
         let mut v = json!({"ok": true, "exit_code": OK, "analysis": analysis,
                            "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []});
@@ -334,8 +339,9 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             if let Some(e) = estimate {
                 v["estimate"] = e;
             }
-            if !left_out.is_empty() {
-                v["warnings"] = json!(left_out);
+            let warnings: Vec<_> = left_out.iter().chain(&close).collect();
+            if !warnings.is_empty() {
+                v["warnings"] = json!(warnings);
             }
             println!("{v}");
         } else {

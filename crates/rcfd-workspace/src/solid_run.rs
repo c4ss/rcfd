@@ -229,11 +229,13 @@ pub fn main_args(args: &[String]) -> i32 {
             (Some(r), _) => refused(&format!("{r}: a solid case file takes no {r}")),
             (None, Ok((_, s))) => {
                 let mut v = json!({"ok": true, "cells": s.model.mesh().n_elements()});
-                if !s.mesh_warnings.is_empty() {
-                    v["warnings"] = json!(s.mesh_warning_texts());
-                }
                 // ADR 1713 D7: the runner books it
                 let cost = Cost::of(&s);
+                let mut warnings = s.mesh_warning_texts();
+                warnings.extend(close(&a, cost.as_ref()));
+                if !warnings.is_empty() {
+                    v["warnings"] = json!(warnings);
+                }
                 if let Some(m) = cost.as_ref().map(|c| c.memory_bytes).filter(|&m| m >= TELL_BYTES) {
                     v["mem_mb"] = json!(m.div_ceil(1 << 20));
                 }
@@ -402,6 +404,9 @@ fn ask_memory(a: &Args, setup: &SolidSetup) -> Result<(), (i32, String)> {
     if let Some(m) = over(a, cost.as_ref()) {
         return Err((MEMORY_LIMIT.into(), m));
     }
+    if let Some(w) = close(a, cost.as_ref()) {
+        eprintln!("warning: {w}");
+    }
     if let Some(w) = cost.and_then(|c| c.warning(c.free_memory())) {
         eprintln!("warning: {w}");
     }
@@ -411,6 +416,11 @@ fn ask_memory(a: &Args, setup: &SolidSetup) -> Result<(), (i32, String)> {
 /// Why the run of `a` may not start under its memory limit (ADR 1750 D2).
 fn over(a: &Args, cost: Option<&Cost>) -> Option<String> {
     cost?.refusal(a.max_memory?)
+}
+
+/// What it says when it starts though its estimate is above that limit (ADR 1764 D6).
+fn close(a: &Args, cost: Option<&Cost>) -> Option<String> {
+    cost?.close(a.max_memory?)
 }
 
 /// The warning of modes taken at the rounding floor, for the finish event (ADR 1607, amendment 2); empty without it.

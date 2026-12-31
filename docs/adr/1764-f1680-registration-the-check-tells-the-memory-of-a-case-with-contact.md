@@ -55,3 +55,25 @@ A and A2 are measured with the built program on the machine of the project, whic
 For the lead: roadmap entries
 
 - F-1680: the proposal is `docs/roadmap/proposals/1764-F-1680.json`, written with the code.
+
+## Addendum 1, 2026-12-31: the check says the measured range, not one figure
+
+Written after the measurements of A and A2 on Windows and before a run of check G. D1 to D4 and all limits stay.
+
+One figure hides which way it is wrong. On Windows the peak over the estimate was:
+
+| Cases | Without `condense` | With `condense` |
+| --- | --- | --- |
+| A, cells of four nodes, six kinds | 1.17 to 1.26 | 0.76 to 0.83 |
+| A, cells of ten nodes, four kinds | 1.11 to 1.16 | 0.71 to 0.72 |
+| A2, cells of four nodes, six kinds | 1.19 to 1.38 | 0.74 to 0.79 |
+| A2, cells of ten nodes, five kinds without and four with | 1.16 to 1.20 | 0.73 to 0.76 |
+
+So a run with `condense` needs less than it is told and one without needs more. The kinds not yet measured are those with heat, preload and a table together, and with two states, at ten nodes (without `condense` the first is measured in A2).
+
+**Measured only up to 78,285 unknowns** (A2, ten nodes). At a larger size the fill of the factor grows and the ratio with `condense` can sink below these values; the case that would show it, a box of about 600,000 unknowns, was not run.
+
+- **D5, the range.** For a solve with contacts the estimate also holds `memory_range_bytes`, and its line says it with the size of the largest measured run: 1.0 to 1.5 times the figure without `condense`, 0.6 to 1.0 times it with. These are the measured values rounded outwards, the low end with `condense` with more room for the size; they are no bound. Preloads alone, `open_start`, a layout, and a case whose heat solution needs the most were not measured and get no range.
+- **D6, the limit.** `--max-memory` refuses a start only when the low end of the range is above the limit too. Where the estimate is above it and the low end is not, the run starts with a warning that has all numbers, and ends itself before it passes the limit (ADR 1750 D3). `--check` gives the same warning and exit code 0. Without a range the refusal is as before, and nothing changes without `--max-memory`.
+- **Check E is changed by D6:** just below the low end exit 9 before the start; just below the estimate the warning and no refusal; just above the estimate neither. Written before a run of it.
+- **Check G, the range holds.** The peak of each run of the test of A lies in the range that its check told. Kind: validation. The values above were known when it was written; the Linux ones were 1.91 and 1.94 without `condense`, 0.89 and 0.94 with, and the first two miss A as well. Their cause is being looked for.
