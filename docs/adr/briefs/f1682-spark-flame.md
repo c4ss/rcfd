@@ -6,13 +6,20 @@ ADR: 1766
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-31
-Size (lead): not given; -; -; -; -
+Size (lead): not given; -; -; -; 89115
 
 The lead gave this work as messages; the agent filed them here, shortened.
 
 ## Goal
 
 /goal F-1682 is built on F-1555: a premixed flame in a gas of changing density, started by a spark, on a fixed mesh. A case without the new table keeps every bit, and a planted fault is caught.
+
+## Reading list
+
+- docs/process/agent-rules.md 16513
+- docs/adr/1693-f1555-registration-a-gas-of-several-species-in-the-variable-density-solver.md 34713
+- docs/adr/1664-f1524-plan-fuel-flame-and-emissions.md 12209
+- crates/rcfd-fv/src/varden/species.rs 25680
 
 ## Later additions
 
