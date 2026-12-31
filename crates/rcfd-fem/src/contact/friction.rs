@@ -412,7 +412,7 @@ impl ContactSet {
         if own.iter().all(Option::is_none) {
             return [false; 3];
         }
-        let Some(kin) = self.kin(p, u, At::Node(v), grid, None) else {
+        let Some(kin) = self.kin(p, u, At::Node(v), grid, None, false) else {
             return [false; 3];
         };
         let opposite: Vec<usize> = weights(&kin)
@@ -438,13 +438,13 @@ impl ContactSet {
                 Some(points) => points
                     .iter()
                     .enumerate()
-                    .map(|(i, g)| self.kin(p, u, At::Point(g), grid.as_ref(), hold(k, i)))
+                    .map(|(i, g)| self.kin(p, u, At::Point(g), grid.as_ref(), hold(k, i), false))
                     .collect(),
                 None => p
                     .nodes
                     .iter()
                     .enumerate()
-                    .map(|(i, &v)| self.kin(p, u, At::Node(v), grid.as_ref(), hold(k, i)))
+                    .map(|(i, &v)| self.kin(p, u, At::Node(v), grid.as_ref(), hold(k, i), false))
                     .collect(),
             };
             for i in 0..p.nodes.len() {

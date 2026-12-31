@@ -70,6 +70,8 @@ the Python functions, output formats or default numerical results; a patch versi
 * `rcfd solid --check` and `solid_check` say for each contact and each tie how the two surfaces lie to each other in the mesh: the
   smallest and the largest gap or overlap with the place, how far from parallel they are, and how far one goes beyond the outline
   of the other. Points of the first surface with nothing opposite are a warning, also in the report of the run.
+* `rcfd solid --check` and the start of a run are faster for bodies with large contacts, and for ties by nodes and heat contacts with a
+  wide `tolerance`. No answer changes.
 * `rcfd solid --check` and `solid_check` say the memory of every case with contacts or preloads, also of a small one, and how often
   `condense` condenses the bodies. Where the memory cannot be known they say why. A start that `--max-memory` refuses
   for a case with contacts names the smallest limit that lets it start.

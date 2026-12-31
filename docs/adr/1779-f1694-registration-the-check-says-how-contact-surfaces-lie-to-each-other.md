@@ -93,3 +93,14 @@ By hand, with the built program on Windows. The numbers of the checks come from 
 `e_the_limit_beside_the_estimate` stays as it is and must pass.
 
 **Planted fault,** a second patch: the answer while the program counts is the old one. F11 must fail, under 8 MB on every system.
+
+## Results (2026-12-31, Linux, hosted runs 53014341492, 53025899973 and 53025903475)
+
+- **F1 to F9** hold (53014341492, be4aa868a, 37 names; amendment 1 has its three failures).
+- **After amendment 1** (53025899973, 9ede2877f, 14 names): 34 of 35 tests pass, F8, F9 and F11 among them, and `c_small_cases` and `e_the_limit_beside_the_estimate` of F-1680. `a_the_peak_of_a_joint_against_the_estimate` fails on Linux as before; its repair, 47a6ab0f9 of F-1680, is not in this branch.
+- **Both planted faults were caught** (53025903475). With the whole way as the overhang F5 fails, and F4 and F6 with it. With the old words while the program counts F11 fails in the first turn, under 8 MB.
+- **F10:** no existing test that was run fails by this item. The tests of all other names run with the joint branch.
+
+No limit was changed. **Decision:** done on Linux.
+
+**What the check cannot see:** it looks at the undeformed mesh. It says nothing of points that slide beyond an edge under load, of rigid targets and heat contacts, or of how wrong the pressure is.
