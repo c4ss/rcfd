@@ -2156,7 +2156,7 @@ time = 0.0
   save another fifth. The step may let the front pass 0.3 of a cell.
 * A wall of given temperature takes heat from the gas. The flame does not go out near it: there is no quenching. The hot
   gas is cooled in a layer much thinner than a cell of a usual mesh, and there is no wall function: **the wall heat depends on the mesh.** On the
-  eighth of a sphere above with walls of 300 K it rose by 31 percent from cells of 5 mm to 3.3 mm. Layers of flat cells at the wall are
+  eighth of a sphere above with walls of 300 K it was 2.8 J with cells of 5 mm, 3.7 J with 3.3 mm and 4.4 J with 2.5 mm. Layers of flat cells at the wall are
   needed for it. `energy_error` does not show this: it says that the heat is counted, not that it is right.
 * The time step should let the front pass less than one cell; it travels at about `speed` times the ratio of the densities. The warning
   `flame_step` says when it does not.

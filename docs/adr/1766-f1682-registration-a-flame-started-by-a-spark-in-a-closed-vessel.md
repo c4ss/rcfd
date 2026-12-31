@@ -317,3 +317,5 @@ At 1e-5 the smaller step has the larger error. E1 asks for 2e-5 with two step si
 **E4 is met** (3.8e-6). It says that the wall heat is counted. How large it is depends on the mesh: 2.84 J on 5 mm and 3.72 J on 3.3 mm in the same 30 ms.
 
 The brief, filed on 2026-12-31: `docs/adr/briefs/f1682-spark-flame.md`.
+
+**Wall heat on a third mesh** (added the same day): 4.43 J with cells of 2.5 mm. The steps between the meshes do not get small, so none of these numbers is the answer.
