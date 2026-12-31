@@ -242,7 +242,7 @@
     {"id":"cli:rcfd-runner cancel","kind":"cli_command","source":"help","usage":"pause <id> | resume <id> | cancel <id>"},
     {"id":"cli:rcfd-runner config","kind":"cli_command","source":"help","usage":"config"},
     {"id":"cli:rcfd-runner config set","kind":"cli_command","source":"help","usage":"config set <key>=<number>... [--unset <key>]... [--base <hash>] [--replace]"},
-    {"id":"cli:rcfd-runner ensure","kind":"cli_command","source":"help","usage":"ensure [output]"},
+    {"id":"cli:rcfd-runner ensure","kind":"cli_command","source":"help","usage":"ensure [--take-over] [output]"},
     {"id":"cli:rcfd-runner list","kind":"cli_command","source":"help","usage":"list"},
     {"id":"cli:rcfd-runner pause","kind":"cli_command","source":"help","usage":"pause <id> | resume <id> | cancel <id>"},
     {"id":"cli:rcfd-runner rerun","kind":"cli_command","source":"help","usage":"rerun <run-id> [--priority n] [--threads n] [--mem-mb n] [--site <name>] [--no-runner] [output]"},
