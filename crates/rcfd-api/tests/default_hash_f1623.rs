@@ -1,4 +1,4 @@
-//! The settings hash of a case that says nothing, against the recorded one (found with F-1623 and F-1624). A key that is added to
+//! The settings hash of a case that says nothing, against the recorded one (ADR 1704; found with F-1623 and F-1624). A key that is added to
 //! the case schema moves the hash of every case there is, unless `Schema::hash_omit_default` keeps its default out of it. Two such
 //! keys were caught only by the hash table of another key.
 //!
