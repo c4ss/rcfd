@@ -165,7 +165,7 @@ mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
 mod progress;
 pub use progress::{watching, write_last_state, SolveLine};
-mod places;
+mod place_gaps;
 mod preloads;
 pub use preloads::PreloadSetup;
 mod stress_error;
@@ -945,7 +945,7 @@ impl SolidCase {
         let (without_co, co) = cut_out::split(rest);
         let rest = without_co.as_ref().unwrap_or(rest);
         let (without_bo, mut bo) = bodies::split(rest);
-        let gap_texts = bo.as_mut().map(places::take_texts).unwrap_or_default();
+        let gap_texts = bo.as_mut().map(place_gaps::take_texts).unwrap_or_default();
         let rest = without_bo.as_ref().unwrap_or(rest);
         let (without_te, te) = temperature::split(rest);
         let rest = without_te.as_ref().unwrap_or(rest);

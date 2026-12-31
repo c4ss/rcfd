@@ -9,7 +9,7 @@
 //! solves the contact and keeps its result here for the report and the `.vtu`. A case without the tables takes every path it
 //! took before.
 
-use super::places::{self, GivenGap};
+use super::place_gaps::{self, GivenGap};
 use super::preloads::{preload_schema, PreloadSetup};
 use super::stages::{self, FrictionFields, Stages};
 use super::*;
@@ -988,5 +988,5 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
             r.insert("open_start".into(), json!(s.open_start));
         }
     }
-    places::warnings(r, b);
+    place_gaps::warnings(r, b);
 }
