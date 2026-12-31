@@ -33,7 +33,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | Table | Keys |
 | --- | --- |
 | top level | `title` |
-| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
+| `[mesh]` | `source` = `generator` (default) or `file`. Generator: `generator` = `box`, `element` = `hex8` / `tet4` / `tet10`, `origin` (3 lengths, default 0), `lengths` (3 lengths), `divisions` (3 integers). File: `file` (a Gmsh `.msh`, relative to the case file), `quadratic` (upgrade Tet4 to Tet10), `prisms` (default `false`; `true` reads a `.msh` of 6- or 15-node prisms as Wedge6 or Wedge15 through `gmsh_solid::read_file_with_prisms`, ADR 1153; read outside the schema), `element_order` = `linear` (default) or `file`, the cells of a `.msh` as the file has them ([below](#a-mesh-file-with-second-order-cells)). Every source: `excluded_sets` (a list of element sets left out of the model, default none; [below](#element-sets-excluded-from-the-model)). Fan blade: `generator` = `fan_blade`, `fan`, `blade`, `divisions` ([below](#the-fan-blade-and-the-centrifugal-load)). Sets of the mesh: `all`; per box face or Gmsh patch a node set and a surface set (`xmin` .. `zmax`, or the physical names); per Gmsh volume group an element set |
 | `[node_sets.<name>]` | `by` = `box` (default; `box_min`, `box_max`: the nodes inside the box, bounds inclusive), `cylinder`, `radius_band` or `surface` ([below](#node-sets-by-cylinder-radius-band-or-surface)) |
 | `[materials.<name>]` | `element_set` (default `all`), `youngs_modulus`, `poisson_ratio`, `density` (default 0), `expansion` (default 0), `formulation` = `full` (default) / `bbar` ([below](#the-b-bar-elastic-material)); `kind` = `elastic` (default) or `hyperelastic` with `energy`, `mu`, `kappa`, `c10`, `c01` and `formulation` ([below](#the-hyperelastic-material)) |
 | `[constraints.<name>]` | `set` (a node set), `components` (`["x", "y", "z"]` or a part), `value` (length, default 0) |
@@ -70,7 +70,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out) ([below](#a-cut-out-of-a-finished-run)) |
-| `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
+| `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
 | `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)) |
@@ -80,6 +80,32 @@ Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fil
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
 
 `validate_case` warns (SD103, ADR 1597) of a material whose `sqrt(youngs_modulus / density)` is above 3e4 m/s, faster than sound in any solid: a density of 7.85 for steel is g/cm^3, not kg/m^3.
+
+## A mesh file with second-order cells
+
+A Gmsh file may have cells with nodes on their edges: 10-node tetrahedra, 20-node hexahedra. By default a case uses the nodes
+at the corners alone and calculates with linear cells, which are stiffer and have flat faces. The case then says so
+(F-1651, [ADR 1732](adr/1732-f1651-registration-a-solid-case-says-when-it-leaves-out-nodes-of-its-mesh-file.md)), with the
+number of nodes in the file and the number used: `rcfd solid` and `rcfd solid --check` on the error stream and in `warnings`
+of `--json`, every report in `warnings`, `solid_check` in `warnings`, `validate_case` as the warning `MG008`, a project run
+in the reason of its end.
+
+| Key in `[mesh]` | Cells calculated with |
+| --- | --- |
+| none | linear, from the corners |
+| `quadratic = true` | 10-node tetrahedra with nodes in the middle of straight edges; a warning if those of the file lie elsewhere |
+| `element_order = "file"` | the cells of the file as they are, with its own nodes, curved edges included; linear ones stay linear |
+
+`element_order = "file"` reads tetrahedra, hexahedra and prisms and takes neither `quadratic` nor `prisms` beside it. The older
+`prisms = true` reads the same cells. Files with 27-node hexahedra, or with linear and second-order cells together, are read
+by their corners by default, and the warning says which file would work; `"file"` refuses them. `[bodies.<name>]` has the same
+key for its file, and the surfaces inside a body that `[preloads.<name>] surface` names are read with it too.
+
+Cells with curved edges are checked at the points where the calculation evaluates them (amendment 1 of the same record). A cell
+folded there or at a node is refused at `mesh.file` with its number, its sets and the position. So is one that keeps less than
+10 percent of its shape compared with the same cell with straight edges (with `prisms = true` a warning); below 50 percent the
+case warns. A tetrahedron with an edge on a quarter of a circle keeps more than 56 percent, so a mesh with four cells or more
+round a circle seldom gets there.
 
 ## Example
 
@@ -1190,12 +1216,17 @@ interference = 2.0e-5          # m
 - **Bodies.** The meshes stand side by side in the order of their names, and each keeps its nodes. The element set `all` holds
   every body. One file with several bodies is given as `[mesh]`; ties and contacts work with it too, with the names of its sets.
 - **Ties.** `mortar` carries a uniform stress across flat meshes that do not match; `node_to_surface` does not. Name the finer
-  surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one: their facets are flat, so two meshes of
+  surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one unless
+  `element_order = "file"` gives them curved edges: their facets are flat, so two meshes of
   one cylinder of radius `r` lie up to `h^2/(8 r)` apart, `h` the larger facet around the axis (radius 5 mm, facets of 2 mm: 0.1 mm).
   Give a little more than that.
 - **Contacts** carry pressure, and along the surface what [`friction`](#friction-and-the-stages-of-a-loading) allows: nothing
   without the key. The gap is that of the meshes, with `gap` added or `interference` taken off. The displacements are small ones. Name the finer surface first; results
   stand on it. `penalty` changes the number of solves, not the answer: the solve goes on until the overlap is below `tolerance`.
+- **Round surfaces with a small gap or interference** need `element_order = "file"` with second-order cells in the mesh file. The
+  contact then follows the curved faces. With flat facets, `h` long on a radius `r`, the surface is up to `h^2/(8 r)` off the arc,
+  and two meshes that do not match overlap or gape by that much: 0.19 mm for 8 cells on a quarter of radius 40 mm. The faces
+  must be those of tetrahedra or hexahedra; those of prisms are refused.
 - **A fit by heat** needs no interference: give `[temperature]` and the `expansion` of the materials.
 - **A body that nothing holds** is refused by its name. Ties and contacts that are closed at the start hold it; a contact that is
   open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. With
@@ -1211,7 +1242,9 @@ interference = 2.0e-5          # m
   so the pressure is too high at their edges and too low in their middle. In a ring on a shaft with 32 facets on the quarter, the mean
   pressure (`normal_force` over the area) was 0.03 % off the closed form and the worst node 7.4 %. Take `normal_force` and the mean
   for a design value, and `contact_pressure` for where the load sits. Read a single node or `largest_pressure` as good to about
-  10 % on such a mesh, and compare two meshes before you rely on a peak.
+  10 % on such a mesh, and compare two meshes before you rely on a peak. Curved edges (`element_order = "file"`) alone do not
+  cure it: on that fit the worst node was still 7.9 % off, or 1.6 %, by nothing but the order in which the file lists the nodes
+  of a cell. It was 0.6 % once the two surfaces had the same number of cells along the axis as well as round it. With 8 and 10 coarse cells round the quarter the largest pressure was 17 % high, the mean 0.2 % off.
 - **While it runs** (F-1639, [ADR 1720](adr/1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) the solve says a
   line for each iteration, in the log of a run and on standard error of `rcfd solid`: load step, augmentation, iteration, relative
   residual, and per contact how many points got another face opposite, closed or opened. A run also has it as the event `solve` in

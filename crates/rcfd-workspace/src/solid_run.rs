@@ -185,7 +185,13 @@ pub fn main_args(args: &[String]) -> i32 {
         let line = match (a.refused.first(), load(&a).and_then(|c| c.build().map(|s| (c, s)))) {
             (Some(r), _) => json!({"ok": false, "diagnostics": [{"path": "", "line": null,
                 "message": format!("{r}: a solid case file takes no {r}")}]}),
-            (None, Ok((_, s))) => json!({"ok": true, "cells": s.model.mesh().n_elements()}),
+            (None, Ok((_, s))) => {
+                let mut line = json!({"ok": true, "cells": s.model.mesh().n_elements()});
+                if !s.mesh_warnings.is_empty() {
+                    line["warnings"] = json!(s.mesh_warning_texts());
+                }
+                line
+            }
             (None, Err(d)) => json!({"ok": false, "diagnostics": diag_json(&d)}),
         };
         println!("{line}");
@@ -273,12 +279,27 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
             }]
         })
     };
+    let left_out = mesh_warnings(&setup);
     let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
+    let mut reason = format!("{what} analysis of the solid case done");
+    for w in &left_out {
+        reason += &format!("; warning: {w}");
+    }
+    reason += &floor_text(report);
     Ok(Done {
         monitors: monitors(report),
-        reason: format!("{what} analysis of the solid case done") + &floor_text(report),
+        reason,
     })
+}
+
+/// What the mesh of the case leaves out of its file (F-1651, ADR 1732 D4), said before the solve; the report has it too.
+fn mesh_warnings(setup: &SolidSetup) -> Vec<String> {
+    let left_out = setup.mesh_warning_texts();
+    for w in &left_out {
+        eprintln!("warning: {w}");
+    }
+    left_out
 }
 
 /// The warning of modes taken at the rounding floor, for the finish event (ADR 1607, amendment 2); empty without it.
@@ -305,6 +326,7 @@ fn monitors(report: &Value) -> Map<String, Value> {
 
 /// A static or a modal case, as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
 fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
+    let of_mesh = mesh_warnings(&setup);
     let vtu = setup.vtu.clone();
     let mut r = run(setup).map_err(|mut d| {
         // ADR 1720 D4: the last state of a contact solve without a solution, under a name that says so
@@ -331,7 +353,7 @@ fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Res
         SolidOutcome::Modal(_) => "modal analysis",
     };
     let mut reason = format!("{what} of the solid case done");
-    for w in &left_out {
+    for w in of_mesh.iter().chain(&left_out) {
         reason += &format!("; warning: {w}");
     }
     reason += &floor_text(&r.report);

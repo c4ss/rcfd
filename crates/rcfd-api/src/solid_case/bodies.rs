@@ -27,7 +27,7 @@ const TABLES: [&str; 5] = ["bodies", "contact_solver", "contacts", "preloads", "
 
 /// The keys of a box; the others of `[bodies.<name>]` are those of a file.
 const BOX_KEYS: [&str; 4] = ["element", "origin", "lengths", "divisions"];
-const FILE_KEYS: [&str; 2] = ["file", "quadratic"];
+const FILE_KEYS: [&str; 3] = ["file", "quadratic", mesh_order::KEY];
 
 /// The tables a contact and a preload do not go with, beside those no table of this module goes with.
 const NOT_WITH_CONTACTS: [&str; 7] = [
@@ -87,6 +87,11 @@ pub fn bodies_schema() -> Schema {
         .field(
             "quadratic",
             Schema::boolean(false).doc("Upgrade a file of Tet4 to Tet10 by mid-edge nodes"),
+        )
+        .field(
+            mesh_order::KEY,
+            Schema::enumeration("linear", &["linear", "file"])
+                .doc("file takes the cells of a .msh as they are, with the nodes in the middle of curved edges"),
         )
         .field(
             "element",
@@ -243,15 +248,15 @@ impl SolidCase {
     }
 
     /// The meshes of `[bodies]` side by side, with the element set `all`; `None` without the table.
-    pub(super) fn body_mesh(&self, d: &Value) -> Option<Result<SolidMesh, Diagnostic>> {
+    pub(super) fn body_mesh(&self, d: &Value, said: &mut Vec<Diagnostic>) -> Option<Result<SolidMesh, Diagnostic>> {
         let names = self.body_names();
         if names.is_empty() {
             return None;
         }
-        Some(self.assembled(d, &names))
+        Some(self.assembled(d, &names, said))
     }
 
-    fn assembled(&self, d: &Value, names: &[String]) -> Result<SolidMesh, Diagnostic> {
+    fn assembled(&self, d: &Value, names: &[String], said: &mut Vec<Diagnostic>) -> Result<SolidMesh, Diagnostic> {
         let bodies = self.bodies.as_ref().map_or(&Value::Null, |b| &b["bodies"]);
         let mut meshes = Vec::with_capacity(names.len());
         for name in names {
@@ -266,10 +271,21 @@ impl SolidCase {
             for k in BOX_KEYS.iter().chain(&FILE_KEYS) {
                 one["mesh"][k] = body[k].clone();
             }
-            let mesh = self.one_mesh(&one).map_err(|e| {
-                let path = e.path.replacen("mesh", &format!("bodies.{name}"), 1);
-                diag(&self.text, &path, e.message)
-            })?;
+            // the table of this body in the place of `[mesh]`, in the key and in the text
+            let of_body = |e: Diagnostic| {
+                let table = format!("bodies.{name}");
+                let path = e.path.replacen("mesh", &table, 1);
+                diag(
+                    &self.text,
+                    &path,
+                    e.message
+                        .replace("mesh.element_order", &format!("{table}.element_order"))
+                        .replace("mesh.quadratic", &format!("{table}.quadratic")),
+                )
+            };
+            let mut own = Vec::new();
+            let mesh = self.one_mesh(&one, &mut own).map_err(of_body)?;
+            said.extend(own.into_iter().map(of_body));
             meshes.push(mesh);
         }
         let parts: Vec<(&str, &SolidMesh)> = names.iter().map(String::as_str).zip(&meshes).collect();
@@ -324,6 +340,8 @@ impl SolidCase {
             let at = |k: &str| format!("bodies.{name}.{k}");
             let from_file = self.given(&at("file"));
             let of_box: Vec<&str> = BOX_KEYS.into_iter().filter(|k| self.given(&at(k))).collect();
+            let order = &self.raw["bodies"][&name];
+            out.extend(self.element_order_error(&format!("bodies.{name}"), order, from_file));
             if from_file {
                 if str_at(&v["bodies"][&name], "file").is_empty() {
                     out.push(diag(t, &at("file"), "required: a file name"));
