@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1790",
+  "item": "F-1734",
+  "base": "b4656dda6495cf175bb69a25140db741b4f6de90",
+  "status": "todo",
+  "note": "ADR 1790, 2026-12-31, registered and built, hosted runs open: a window judges a reading when all it wants to show is in its picture, not when the first object is there, and a hidden place in the middle of the view makes faint what hides it without moving the view. Check W7 of F-1581 was red in 4 of 40 repeats by the order in which the objects were read.",
+  "follow_ups": []
+}
