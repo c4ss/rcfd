@@ -157,3 +157,12 @@ Size, actual: partial; 0; 0; 1; about 300000.
 The list has 98,908 bytes of 99,200 now. These 171 bytes fit; they need the golden record of the list:
 
 ` line {points, n, mean: \"flow\", against: run} with field p_total: where along a duct total pressure is lost, on cuts square to a smooth line, with the flow through each.`
+
+## Addendum 2: is this free of the fault of `cell_gradients`? (2026-12-31)
+
+The lead asked. `duct_line.rs` does not call `cell_gradients`; it has a fit of its own.
+
+- The fault itself, a division by a determinant that is zero but for rounding, cannot occur. The spread of the cells is measured along its own main directions, not along the axes, and a direction with less than 1e-6 of the largest spread gets no slope.
+- The cells across the faces are used only when their least spread is a tenth of the largest or more. Otherwise all cells that share a point are taken.
+- On the tetrahedra and polyhedra of A, B, E and F, corners and edges of the duct included, the errors are those of addendum 1.
+- One gap stays. If the cells that share a point are themselves nearly in one plane, with a spread between 1e-6 and a tenth, the slope in that direction is still taken, and an error in the values can grow by up to the inverse root of the spread, 1000 at the worst. No mesh of the checks has such a cell. F-1740 (ADR 1796) takes this up with the shared function.
