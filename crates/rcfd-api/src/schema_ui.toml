@@ -1173,6 +1173,9 @@ advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by 
 [keys."solver.pseudo_scale_max"]
 advanced = "Pseudo-transient steady solving, a way to rescue hard cases; off by default."
 
+[keys."solver.coupled_schur"]
+advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
+
 [keys."solver.residual_norm"]
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
