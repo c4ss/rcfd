@@ -7,6 +7,9 @@ use rcfd_core::{vec3, Result};
 /// Share of `rho c |S|` that the flux against the state of a face must pass before the state changes.
 const HOLD: f64 = 1e-9;
 
+/// Changes of a face within one time step after which it keeps the zero gradient until the next.
+const MOST: u8 = 2;
+
 /// The patches with such a temperature and the state of the boundary faces.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Inflow {
@@ -15,11 +18,18 @@ pub(super) struct Inflow {
     /// Boundary faces through which gas comes in, and how often each has changed; index `f - n_internal`.
     comes_in: Vec<bool>,
     changes: Vec<usize>,
+    /// The changes within the time step in progress.
+    in_step: Vec<u8>,
 }
 
 impl Inflow {
     pub(super) fn has(&self, patch: &str) -> bool {
         self.patches.iter().any(|(p, _)| p == patch)
+    }
+
+    /// A time step begins.
+    pub(super) fn new_step(&mut self) {
+        self.in_step.fill(0);
     }
 }
 
@@ -34,6 +44,7 @@ impl VarDensitySolver {
         let n = mesh.n_boundary_faces();
         self.inflow.comes_in.resize(n, false);
         self.inflow.changes.resize(n, 0);
+        self.inflow.in_step.resize(n, 0);
         self.inflow.patches.push((patch.into(), self.t.bc(i).clone_box()));
         self.switch_inflow();
         Ok(())
@@ -74,9 +85,16 @@ impl VarDensitySolver {
                 let hold = HOLD * self.rho[c] * sound * vec3::norm(sf[f]);
                 let out = self.phi.get(f).copied().unwrap_or(0.0);
                 let against = if q.comes_in[i] { out } else { -out };
-                if against > hold {
+                if against > hold && q.in_step[i] < MOST {
                     q.comes_in[i] = !q.comes_in[i];
                     q.changes[i] += 1;
+                    if self.settings.transient.is_some() {
+                        q.in_step[i] += 1;
+                        // each state calls for the other
+                        if q.in_step[i] == MOST {
+                            q.comes_in[i] = false;
+                        }
+                    }
                 }
             }
             let mask = patches[at].faces().map(|f| q.comes_in[f - g.n_internal]).collect();

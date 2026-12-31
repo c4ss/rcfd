@@ -1439,6 +1439,12 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   stands on a face that gas of another temperature goes through. The inner iterations then do not end: a duct with gas of 900 K, a moving
   end and 300 K fixed at the opening lost 1.4 percent of its mass in one cycle, with `zero_gradient` 1e-9. With `zero_gradient`, gas that
   comes back in has the temperature of the cell at the opening.
+* **An opening through which gas flows both ways** takes `temperature = "fixed"` with the temperature of the gas outside and
+  `temperature_inflow_only = true` (false). The temperature then holds only on the faces through which gas comes in; where gas leaves, the
+  gradient is zero. Each face decides for itself, at every inner iteration, and one without flow keeps its state. Values over place and time
+  work as usual. The patch needs `velocity = "zero_gradient"` and no `inlet`. The duct above then has a mass error of 2e-8 after a cycle in
+  which hot gas went out and cold gas came in. `k` and `omega` have no such switch: with a turbulence model, gas that comes in through such
+  an opening carries the values of the cell behind it or the fixed ones, as the patch says, whichever way it flows.
 * `energy.viscous_heating` (false): viscous heating in the energy equation, the viscous work `div(tau . u)` of the
   total enthalpy in the compressible mode, the dissipation `tau : grad u` in the low_mach mode; `energy.heat_source`
   (W/m3, 0): a uniform volumetric heat source. Both need `fluid.density = "ideal_gas"` (errors otherwise) and work

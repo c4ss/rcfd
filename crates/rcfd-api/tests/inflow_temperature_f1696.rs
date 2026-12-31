@@ -7,9 +7,15 @@ use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
 
 #[test]
-fn o6_the_duct_with_flow_both_ways_keeps_its_mass() {
-    let duct = Duct::new("o6");
-    let mut sim = Setting::trial(900.0, &format!("{FIXED}\ntemperature_inflow_only = true")).start(&duct);
+fn o6_o9_the_duct_with_flow_both_ways_keeps_its_mass() {
+    cycle("O6", 900.0);
+    cycle("O9", 600.0);
+}
+
+/// One cycle of the duct with gas of `start` K that goes out, while gas of 300 K comes in.
+fn cycle(name: &str, start: f64) {
+    let duct = Duct::new(name);
+    let mut sim = Setting::trial(start, &format!("{FIXED}\ntemperature_inflow_only = true")).start(&duct);
     let mut said = Vec::new();
     for _ in 0..400 {
         sim.run(1);
@@ -18,15 +24,20 @@ fn o6_the_duct_with_flow_both_ways_keeps_its_mass() {
     }
     said.retain(|w| w["kind"].as_str().is_some_and(|k| k.starts_with("gas_")));
     let last = |name: &str| sim.monitors.last(name).unwrap_or_else(|| panic!("no monitor {name}"));
+    let open = sim.status_json()["gas_balance"]["open_steps"].clone();
     let (mass, energy) = (last("mass_error"), last("energy_error"));
     let field = sim.field("T").unwrap();
     let mesh = &sim.geom.mesh;
     let at_open = mesh.patch("open").unwrap().faces().map(|f| field[mesh.owner()[f]]);
     let t = at_open.fold(0.0, f64::max);
-    println!("O6: mass {mass:.2e}, energy {energy:.2e}, {t:.1} K at the opening, {said:?}");
-    assert!(mass <= 1e-6 && energy <= 1e-5, "O6: mass {mass:e}, energy {energy:e}");
-    assert!(said.is_empty(), "O6: {said:?}");
-    assert!(t < 330.0, "O6: {t} K at the opening");
+    println!("{name}: mass {mass:.2e}, energy {energy:.2e}, {t:.1} K at the opening, {said:?}");
+    assert!(
+        mass <= 1e-6 && energy <= 1e-5,
+        "{name}: mass {mass:e}, energy {energy:e}"
+    );
+    assert_eq!(open, 0, "{name}: steps that used up their inner iterations");
+    assert!(said.is_empty(), "{name}: {said:?}");
+    assert!(t < 330.0, "{name}: {t} K at the opening");
 }
 
 #[test]

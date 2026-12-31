@@ -1266,6 +1266,7 @@ impl VarDensitySolver {
             }
             _ => (1.0 / dt, -1.0 / dt, 0.0),
         });
+        self.inflow.new_step();
         let max_of = |v: &[f64]| v.iter().cloned().fold(0.0, f64::max);
         let mut inner = 0;
         let mut change = f64::INFINITY;
