@@ -4,5 +4,5 @@
   "item": "F-1685",
   "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
   "status": "done",
-  "note": "ADR 1769, 2026-12-31: the check that start_run makes before it queues a run looks at the case with the entries of run_time and set, so a mesh without a unit starts with mesh.scale in set, and an entry that breaks the case is refused at once. The stored check names the entries. import_mesh and new_case hint at mesh.scale when the unit is not known."
+  "note": "ADR 1769, 2026-12-31, done: the check that start_run makes before it queues a run looks at the case with the entries of run_time and set, so a mesh without a unit starts with mesh.scale in set, and an entry that breaks the case is refused at once. The stored check names the entries. import_mesh and new_case hint at mesh.scale when the unit is not known."
 }

@@ -4,5 +4,5 @@
   "item": "F-1686",
   "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
   "status": "done",
-  "note": "ADR 1770, 2026-12-31: a run that ends on a squeezed moving mesh says so. The message of the guard at 0.01 was lost with the gas solvers and is now given; a breakdown of the flow on a mesh whose worst cell is below 0.2 of its first size names cell, place, wall, share and way out; one warning comes at the first step below 0.2."
+  "note": "ADR 1770, 2026-12-31, done: a run that ends on a squeezed moving mesh says so. The message of the guard at 0.01 was lost with the gas solvers and is now given; a breakdown of the flow on a mesh whose worst cell is below 0.2 of its first size names cell, place, wall, share and way out; one warning comes at the first step below 0.2."
 }
