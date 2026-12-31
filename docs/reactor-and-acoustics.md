@@ -62,9 +62,12 @@ surface chemistry, no sensitivity analysis.
   `"blowout": {"tau_start": 0.01, "bracket": 0.05}` instead continues downwards in residence time (factor 0.9) and
   bisects until the burning/extinct residence times are within the bracket; burning means
   `T > T_in + 0.4 (T_eq - T_in)`.
-* The integrator is the in-repo extrapolated linearly implicit Euler method (order 6 columns, forward-difference
-  Jacobian, dense LU); this costs about 80 right-hand-side evaluations per step, adequate for mechanisms of tens of
-  species. Large mechanisms (hundreds of species) would need sparse algebra.
+* The integrator is the three-stage Radau IIA method (order 5, implicit, with step-size control), written for rcfd.
+* `reactor.matrix` (`"auto"` by default, `"dense"`, `"sparse"`; only for `constant_pressure` and `constant_volume`) chooses how the linear
+  systems of a step are solved. `"sparse"` takes the derivatives from the rate laws and skips the entries that are always zero; it gives
+  the same ignition delay and is faster, about 5 times with the 53 species of GRI-Mech 3.0 and 10 times with 118 species. `"auto"` uses it above
+  200 species, so that the digits of smaller cases do not change. One ignition delay with 878 species took about 10 seconds; with full matrices it had not ended after 90 minutes
+  ([ADR 1785](adr/1785-f1730-registration-chemistry-with-hundreds-of-species-is-integrated-in-minutes.md)). `psr`, `plug_flow` and `flame` always use full matrices.
 
 ### Flat premixed flame (`"type": "flame"`, F-1556)
 

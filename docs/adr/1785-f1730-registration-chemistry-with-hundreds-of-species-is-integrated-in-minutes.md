@@ -108,3 +108,52 @@ So the split itself is exact enough, and the elimination without pivots loses di
 | S1 | also for the mechanism with species listed twice; the derivatives before the correction must fail there | 1e-5 |
 | S2 | as registered | 1e-10 |
 | S3 to S7, S10, planted fault | again, since the solver changed | as registered |
+
+## Addendum 2 (2026-12-31): second run and decision
+
+Hosted run 53016744290 (Ubuntu 24.04, every step green) for S1 to S7 and S10. S8 and S9 ran on the maintainer's computer with the same code: one thread, low priority, other programs running.
+
+| # | Result | |
+|---|---|---|
+| S1 | 3.6e-10; species listed twice 7.5e-11 (limit 1e-5) | met |
+| S2 | 2.0e-15 (limit 1e-10) | met, after the miss of addendum 1 |
+| S3 | mole fractions 1.6e-12 of the largest, temperature 6e-14; 3.0 s for 3635 steps with 602 species | met |
+| S4 | delay new against dense: methane 6e-13, hydrogen 1.2e-7, propane 2.5e-9 (limit 1e-4) | met |
+| S5 | energy at most 3.0e-11, elements at most 1.7e-15; at most 2.6 times those of the dense way | met |
+| S7 | six runs of today, among them a stirred reactor and a flame: equal bits | met |
+| S8 | 9.5 s (limit 120 s), 815 steps, 0.03 GB (limit 0.2 GB); the delay is 4.651 ms | met |
+| S9 | delay with ten times smaller tolerances: 2e-9 away; energy of S8 3.2e-6, elements 2e-15 | met |
+| Planted fault | S1 fails, 2.3e-3 | caught |
+| The derivatives before the correction | S1 with species listed twice fails, 0.97 | caught |
+
+S8 took 3.6 s before solutions were corrected with their residual. How much of the difference is the correction and how much the busy computer was not separated.
+The energy of S8 is the same with smaller tolerances, so it does not come from the integration. Its cause was not looked for; it is within the limit.
+The delay itself is not compared with a measurement here. That is a part of F-1684.
+
+**S6, time for one ignition delay, seconds:**
+
+| Mechanism | Species | Dense | Sparse | Dense over sparse |
+|---|---|---|---|---|
+| GRI-Mech 3.0 cut down to hydrogen | 10 | 0.009 | 0.007 | 1.3 |
+| GRI-Mech 3.0 without nitrogen chemistry, methane | 36 | 0.275 | 0.086 | 3.2 |
+| GRI-Mech 3.0, hydrogen | 53 | 0.320 | 0.061 | 5.2 |
+| GRI-Mech 3.0, methane | 53 | 0.547 | 0.121 | 4.5 |
+| C3MechCore 4.2.0, propane | 118 | 4.338 | 0.438 | 9.9 |
+
+**The crossover** lies at or below about 10 species: there both ways take nearly the same time, and no smaller mechanism was measured. `"auto"` stays at more than 200 species all the same, because that is what keeps the digits of today's runs.
+
+**S10, the flat flame, GRI-Mech 3.0, 150 nodes, microseconds for one node:**
+
+| Part | Time |
+|---|---|
+| All derivatives of a node, as today | 736 |
+| of it the chemistry, by `n + 1` evaluations of the rates | 536 |
+| Elimination of its block | 79 |
+| Derivatives of the chemistry from the rate laws (new, not used by the flame) | 67 |
+
+A factorisation of the flame would go from 815 to about 346 microseconds for each node, 2.4 times faster, if the flame took its derivatives from the rate laws. This is derived from the parts and not measured as a whole. For 878 species the count above says that the elimination of full blocks is then the obstacle, 4.8e11 operations for one factorisation; the sparse factors do not help there.
+
+**Decision:** `done`. Every registered limit is met, S2 after a repair, and today's runs keep their bits.
+Not covered: the stirred reactor, the plug flow, the reduction during a run and the flame still use full matrices.
+
+Size, actual: done; 1 registration; 0 heavy runs beyond S8 and S9; 0 questions; bytes read not counted.
