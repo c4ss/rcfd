@@ -22,6 +22,8 @@ pub struct Section {
     pub surface: Surface,
     /// How many separate parts the whole cut has.
     pub parts: usize,
+    /// How far the place is from it; 0 or rounding when it lies on it.
+    pub away: f64,
     /// For each vertex the corner it is.
     corner: Vec<usize>,
 }
@@ -188,6 +190,7 @@ pub fn section(mesh: &Mesh, place: Vec3, normal: Vec3) -> Result<Option<Section>
     Ok(Some(Section {
         surface,
         parts: all.len(),
+        away: nearest.0.sqrt(),
         corner: own,
     }))
 }

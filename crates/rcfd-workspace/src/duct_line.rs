@@ -1,0 +1,404 @@
+//! Where along a duct the total pressure is lost (F-1733, ADR 1789), from the `solution.vtu` of a finished run. One answer
+//! for `sample_field` and `rcfd project sample` with `line: {points, mean: "flow"}` and for `rcfd post <folder> --along`,
+//! which needs no project. The numbers are [`rcfd_post::duct_line`]'s.
+
+use crate::{err, RpcError, Workspace, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
+use rcfd_api::case::Case;
+use rcfd_io::vtu_volume::{read_volume, Volume};
+use rcfd_post::duct_line::{cuts, spread, Curve, Cut, Fields, Relation, Values, MAX_CUTS};
+use rcfd_project::Project;
+use serde_json::{json, Map, Value};
+use std::path::{Path, PathBuf};
+
+/// The field of the answer.
+pub const FIELD: &str = "p_total";
+/// How many cuts a line has when nobody says.
+pub const CUTS: usize = 20;
+/// Most points of a line.
+pub const MAX_POINTS: usize = 200;
+/// A share of flow back above which the answer has a note.
+const BACK: f64 = 0.01;
+/// The result file of a run.
+const FILE: &str = "solution.vtu";
+
+/// A run: its name in the answer, its result file and its case.
+pub struct Source {
+    /// Name.
+    pub name: String,
+    /// The `solution.vtu`.
+    pub file: PathBuf,
+    /// The case it was made with.
+    pub case: Case,
+}
+
+/// The relation of a case with its description, the pressure field it takes, and what is to be said beside.
+struct Setting {
+    relation: Relation,
+    said: Value,
+    pressure: &'static str,
+    notes: Vec<&'static str>,
+}
+
+fn setting(case: &Case) -> Result<Setting, String> {
+    let get = |k: &str| case.get(k).unwrap_or(Value::Null);
+    let positive = |k: &str| {
+        let v = get(k).as_f64().filter(|x| x.is_finite() && *x > 0.0);
+        v.ok_or_else(|| format!("{k} of the case is no positive number"))
+    };
+    let refuse = |why: &str| Err(format!("no total pressure is given for this run: {why}"));
+    if get("multiphase.enabled") == true {
+        return refuse("it has two fluids (multiphase.enabled), and rcfd has no total pressure for a mixture");
+    }
+    if rcfd_api::sim::has_mesh_overset(case) {
+        return refuse("the meshes of [mesh.overset] lie over each other, so a cut would count some flow twice");
+    }
+    let frame = |n: &String| get(&format!("sources.{n}.type")) == "rotating_frame";
+    if case.tree.names("sources").unwrap_or_default().iter().any(frame) {
+        return refuse("its velocity is relative to a rotating frame (a source of the type rotating_frame)");
+    }
+    let gas = |table: &str, pressure| -> Result<(Relation, Value, &'static str), String> {
+        let gamma = positive(&format!("{table}.gamma"))?;
+        let gas_constant = positive(&format!("{table}.gas_constant"))?;
+        let said = json!({"density": "ideal_gas", "gamma": gamma, "gas_constant": gas_constant});
+        Ok((Relation::IdealGas { gamma, gas_constant }, said, pressure))
+    };
+    let algorithm = get("solver.algorithm");
+    let density = get("fluid.density");
+    let (relation, said, pressure) = if algorithm == "compressible" {
+        gas("compressible", "p")?
+    } else if density == "ideal_gas" {
+        gas("fluid", "p_abs")?
+    } else if density == "constant" {
+        let rho = positive("physics.rho")?;
+        (
+            Relation::Constant { rho },
+            json!({"density": "constant", "rho": rho}),
+            "p",
+        )
+    } else {
+        let why = format!("fluid.density is {density}, and the relation used here holds for constant and ideal_gas");
+        return refuse(&why);
+    };
+    let mut notes = Vec::new();
+    let pull = |k: &str| {
+        get(k)
+            .as_array()
+            .is_some_and(|g| g.iter().any(|x| x.as_f64() != Some(0.0)))
+    };
+    if pull("physics.gravity") || pull("physics.body_force") {
+        notes.push("the case has gravity or a body force: p_total changes along it without a loss");
+    }
+    let steady = match algorithm.as_str() {
+        Some("compressible") => get("compressible.mode") == "steady",
+        Some("piso" | "pimple") => false,
+        _ => true,
+    };
+    if !steady {
+        notes.push("a run in time, at its last state: the flow may differ from cut to cut without an error");
+    }
+    if rcfd_api::sim::has_mesh_sliding(case) {
+        notes.push("the mesh has a sliding interface: a cut across it may be seen as two parts, of which one is taken");
+    }
+    Ok(Setting {
+        relation,
+        said,
+        pressure,
+        notes,
+    })
+}
+
+fn fields(v: &mut Volume, s: &Setting) -> Result<Fields, String> {
+    let missing = |name: &str| {
+        format!("the file has no '{name}', which the total pressure needs: did output.fields of the case leave it out?")
+    };
+    let scalar = |name: &str| v.scalar(name).map(<[f64]>::to_vec).ok_or_else(|| missing(name));
+    let gas = matches!(s.relation, Relation::IdealGas { .. });
+    Ok(Fields {
+        u: v.vector("U").ok_or_else(|| missing("U"))?,
+        p: scalar(s.pressure)?,
+        t: if gas { Some(scalar("T")?) } else { None },
+    })
+}
+
+/// The points of a line from JSON.
+pub fn points_of(v: &Value) -> Result<Vec<[f64; 3]>, String> {
+    let point = |p: &Value| {
+        let p: Vec<f64> = p.as_array()?.iter().map(Value::as_f64).collect::<Option<_>>()?;
+        <[f64; 3]>::try_from(p).ok().filter(|p| p.iter().all(|x| x.is_finite()))
+    };
+    let list = v.as_array().filter(|a| (2..=MAX_POINTS).contains(&a.len()));
+    let list = list.and_then(|a| a.iter().map(point).collect::<Option<Vec<_>>>());
+    list.ok_or_else(|| format!("is a list of 2 to {MAX_POINTS} places [x, y, z] of finite numbers (m)"))
+}
+
+/// One run cut along the line: the answer about it and the cuts.
+fn one(run: &Source, line: &Curve, n: usize) -> Result<(Value, Vec<Cut>, Relation), RpcError> {
+    let no = |code: i64, why: String| err(code, format!("{}: {why}", run.name));
+    let s = setting(&run.case).map_err(|e| no(VALIDATION, e))?;
+    let text = std::fs::read_to_string(&run.file);
+    let text = text.map_err(|e| no(NOT_FOUND, format!("{}: {e}", run.file.display())))?;
+    let mut volume = read_volume(&text).map_err(|e| no(VALIDATION, e.to_string()))?;
+    drop(text);
+    let f = fields(&mut volume, &s).map_err(|e| no(VALIDATION, e))?;
+    let all = cuts(&volume.mesh, &f, s.relation, line, n, Values::Linear);
+    let all = all.map_err(|e| no(VALIDATION, e.to_string()))?;
+    let through = || all.iter().flat_map(|c| c.through.as_ref());
+    let first = through().find_map(|t| t.p_total);
+    let mut rows = Vec::with_capacity(all.len());
+    for c in &all {
+        let mut row = json!({"s": c.s, "point": c.point, "normal": c.normal});
+        match &c.through {
+            Err(why) => row["why"] = json!(why),
+            Ok(t) => {
+                row["area"] = json!(t.area);
+                row["parts"] = json!(t.parts);
+                row["p_total"] = json!(t.p_total);
+                row["lost"] = json!(t.p_total.zip(first).map(|(p, first)| first - p));
+                row["mass_flow"] = json!(t.net());
+                row["out"] = json!(t.out);
+                row["back"] = json!(t.back);
+                row["back_share"] = json!(t.back_share());
+            }
+        }
+        rows.push(row);
+    }
+    let mut notes: Vec<String> = s.notes.iter().map(|n| n.to_string()).collect();
+    let both = through().filter(|t| t.back_share() > BACK).count();
+    if both > 0 {
+        notes.push(format!(
+            "through {both} of {n} cuts more than 1 % of the flow goes back (back_share): their mean stands for the net \
+             flow only and can lie outside the values in the cut"
+        ));
+    }
+    if through().any(|t| t.net() < 0.0) {
+        notes.push("the flow runs against the line in some cuts: lost is then a gain along the flow".into());
+    }
+    let off = all.iter().filter(|c| c.through.is_err()).count();
+    if off > 0 {
+        notes.push(format!("{off} of {n} cuts have no value; each says why"));
+    }
+    let flow = spread(&all).map(|f| json!({"mean": f.mean, "min": f.min, "max": f.max, "spread": f.spread}));
+    let said = json!({"run": run.name, "relation": s.said, "cuts": rows, "flow": flow, "notes": notes});
+    Ok((said, all, s.relation))
+}
+
+/// The answer for `run`, and against `other` when given, on the smooth line through `points` with `n` cuts.
+pub fn along(run: &Source, other: Option<&Source>, points: &[[f64; 3]], n: usize) -> Result<Value, RpcError> {
+    if !(2..=MAX_CUTS).contains(&n) {
+        return Err(err(PARAMS, format!("a line has 2 to {MAX_CUTS} cuts, not {n}")));
+    }
+    let line = Curve::new(points).map_err(|e| err(PARAMS, e.to_string()))?;
+    let (mut v, _, relation) = one(run, &line, n)?;
+    v["length"] = json!(line.length());
+    v["units"] = json!({"length": "m", "p_total": "Pa", "mass_flow": "kg/s"});
+    if let Some(other) = other {
+        let (o, _, theirs) = one(other, &line, n)?;
+        let less = |a: &Value, b: &Value| a.as_f64().zip(b.as_f64()).map(|(a, b)| a - b);
+        let rows = v["cuts"].as_array().into_iter().flatten();
+        let rows = rows.zip(o["cuts"].as_array().into_iter().flatten());
+        let rows: Vec<Value> = rows
+            .map(|(a, b)| {
+                json!({"s": a["s"], "p_total": less(&a["p_total"], &b["p_total"]), "lost": less(&a["lost"], &b["lost"])})
+            })
+            .collect();
+        if relation != theirs {
+            if let Some(notes) = v["notes"].as_array_mut() {
+                notes.push(json!("the two runs have different density settings"));
+            }
+        }
+        v["against"] = o;
+        v["difference"] = json!(rows);
+    }
+    Ok(v)
+}
+
+/// The run in a results folder, a run's folder or a `solution.vtu`; `case` names its case file where the folder does not
+/// belong to a run of a project.
+pub fn source_at(path: &Path, case: Option<&Path>) -> Result<Source, RpcError> {
+    let files = [path.to_path_buf(), path.join(FILE), path.join("output").join(FILE)];
+    let Some(file) = files.into_iter().find(|f| f.is_file()) else {
+        return Err(err(NOT_FOUND, format!("{}: no {FILE} there", path.display())));
+    };
+    let name = path.display().to_string();
+    if let Some(at) = case {
+        let said = |e: String| err(VALIDATION, format!("{}: {e}", at.display()));
+        let case = Case::load(at).map_err(|d| said(d.iter().map(|d| d.to_string()).collect::<Vec<_>>().join("; ")))?;
+        return Ok(Source { name, file, case });
+    }
+    // <project>/runs/<id>/output/solution.vtu
+    let full = file
+        .canonicalize()
+        .map_err(|e| err(NOT_FOUND, format!("{name}: {e}")))?;
+    let run = full.ancestors().nth(2).filter(|d| d.join("case.snapshot").is_file());
+    let known = run.and_then(|dir| {
+        let project = Project::open(dir.ancestors().nth(2)?).ok()?;
+        crate::value_state::case_as_run(&project, dir.file_name()?.to_str()?, dir)
+    });
+    let case = known.ok_or_else(|| {
+        let why = "its case is not known, and the total pressure follows from the case's density setting: name it with --case";
+        err(VALIDATION, format!("{name}: {why}"))
+    })?;
+    Ok(Source { name, file, case })
+}
+
+impl Workspace {
+    fn source_of(&self, id: &str) -> Result<Source, RpcError> {
+        let dir = self.project().run_dir(id).ok().filter(|d| d.join("run.json").is_file());
+        let dir = dir.ok_or_else(|| err(NOT_FOUND, format!("{id}: no such run")))?;
+        let file = dir.join("output").join(FILE);
+        if !file.is_file() {
+            let why = format!("{id} has no output/{FILE}: a run writes it at its end");
+            return Err(err(REFUSED, why));
+        }
+        let case = self.settings_of(id, &dir);
+        let case = case.ok_or_else(|| err(VALIDATION, format!("the case of {id} cannot be read")))?;
+        Ok(Source {
+            name: id.into(),
+            file,
+            case,
+        })
+    }
+
+    /// The answer of `sample_field` for `line: {points, n, mean: "flow", against}`.
+    pub(crate) fn along_line(&self, args: &Value) -> Result<Value, RpcError> {
+        let empty = Map::new();
+        let line = args["line"].as_object().unwrap_or(&empty);
+        for (known, given, of) in [
+            (&["points", "n", "mean", "against"][..], line, "line."),
+            (
+                &["run", "field", "line", "reason"][..],
+                args.as_object().unwrap_or(&empty),
+                "",
+            ),
+        ] {
+            let other = given.iter().find(|(k, v)| !v.is_null() && !known.contains(&k.as_str()));
+            if let Some((k, _)) = other {
+                let why = format!(
+                    "'{of}{k}' does not go with mean: \"flow\", which takes {}",
+                    known.join(", ")
+                );
+                return Err(err(PARAMS, why));
+            }
+        }
+        if args["field"] != FIELD {
+            return Err(err(
+                PARAMS,
+                format!("mean: \"flow\" is given for the field {FIELD} only"),
+            ));
+        }
+        let run = args["run"].as_str().ok_or_else(|| err(PARAMS, "'run' is a run id"))?;
+        let points = points_of(&args["line"]["points"]).map_err(|e| err(PARAMS, format!("line.points {e}")))?;
+        let n = match line.get("n").filter(|n| !n.is_null()) {
+            None => CUTS,
+            Some(n) => {
+                let whole = n.as_u64().and_then(|n| usize::try_from(n).ok());
+                whole.ok_or_else(|| err(PARAMS, "line.n is a whole number"))?
+            }
+        };
+        let other = match line.get("against").filter(|a| !a.is_null()) {
+            None => None,
+            Some(a) => {
+                let id = a.as_str().ok_or_else(|| err(PARAMS, "line.against is a run id"))?;
+                Some(self.source_of(id)?)
+            }
+        };
+        along(&self.source_of(run)?, other.as_ref(), &points, n)
+    }
+}
+
+/// The answer as CSV, one line for each cut.
+pub fn csv(v: &Value) -> String {
+    const OF: [&str; 8] = [
+        "area",
+        "parts",
+        "p_total",
+        "lost",
+        "mass_flow",
+        "out",
+        "back",
+        "back_share",
+    ];
+    let text = |v: &Value| if v.is_number() { v.to_string() } else { String::new() };
+    let two = v.get("against").is_some();
+    let mut out = format!("s,x,y,z,nx,ny,nz,{}", OF.join(","));
+    if two {
+        out += ",against_p_total,against_lost,against_mass_flow,p_total_difference,lost_difference";
+    }
+    out += ",why\n";
+    for (i, c) in v["cuts"].as_array().into_iter().flatten().enumerate() {
+        let mut row = vec![text(&c["s"])];
+        row.extend(
+            ["point", "normal"]
+                .iter()
+                .flat_map(|k| (0..3).map(move |j| text(&c[k][j]))),
+        );
+        row.extend(OF.iter().map(|k| text(&c[k])));
+        let mut why = c["why"].as_str().unwrap_or_default();
+        if two {
+            let o = &v["against"]["cuts"][i];
+            row.extend(["p_total", "lost", "mass_flow"].iter().map(|k| text(&o[k])));
+            row.extend(["p_total", "lost"].iter().map(|k| text(&v["difference"][i][k])));
+            if why.is_empty() {
+                why = o["why"].as_str().unwrap_or_default();
+            }
+        }
+        row.push(format!("\"{}\"", why.replace('"', "\"\"")));
+        out += &(row.join(",") + "\n");
+    }
+    out
+}
+
+fn table(v: &Value, difference: Option<&Value>) -> String {
+    let num = |v: &Value| v.as_f64().map_or("-".into(), |x| format!("{x:.5e}"));
+    let mut out = format!(
+        "{}\n{:>12} {:>13} {:>13} {:>13} {:>13} {:>8}",
+        v["run"].as_str().unwrap_or_default(),
+        "s [m]",
+        "area [m2]",
+        "p_total [Pa]",
+        "lost [Pa]",
+        "flow [kg/s]",
+        "back"
+    );
+    if difference.is_some() {
+        out += &format!(" {:>13} {:>13}", "d p_total", "d lost");
+    }
+    out += "\n";
+    for (i, c) in v["cuts"].as_array().into_iter().flatten().enumerate() {
+        out += &format!("{:>12}", num(&c["s"]));
+        if let Some(why) = c["why"].as_str() {
+            out += &format!(" {why}\n");
+            continue;
+        }
+        for k in ["area", "p_total", "lost", "mass_flow"] {
+            out += &format!(" {:>13}", num(&c[k]));
+        }
+        out += &format!(" {:>6.2} %", 100.0 * c["back_share"].as_f64().unwrap_or(0.0));
+        if let Some(d) = difference {
+            out += &format!(" {:>13} {:>13}", num(&d[i]["p_total"]), num(&d[i]["lost"]));
+        }
+        out += "\n";
+    }
+    let f = &v["flow"];
+    if let Some(s) = f["spread"].as_f64() {
+        let (mean, least, most) = (num(&f["mean"]), num(&f["min"]), num(&f["max"]));
+        out += &format!(
+            "flow {mean} kg/s, from {least} to {most}: spread {:.3} %, the measure of error in a steady run\n",
+            100.0 * s
+        );
+    }
+    for n in v["notes"].as_array().into_iter().flatten() {
+        out += &format!("note: {}\n", n.as_str().unwrap_or_default());
+    }
+    out
+}
+
+/// The answer as a table to read.
+pub fn text(v: &Value) -> String {
+    let mut out = table(v, v.get("difference"));
+    if let Some(o) = v.get("against") {
+        out += "\nagainst (d is the first run less this one)\n";
+        out += &table(o, None);
+    }
+    out
+}
