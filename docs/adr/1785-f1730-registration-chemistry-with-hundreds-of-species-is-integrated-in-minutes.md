@@ -80,3 +80,31 @@ For each node the solver takes `n + 1` evaluations of the rates for the derivati
 | 150 nodes, one factorisation | 1.2e8 | 4.8e11 |
 
 So the derivatives from the rate laws can save the first part, and the sparse factors save nothing by themselves. S10 measures on GRI-Mech 3.0 the time of both parts for one node and the time of the new derivatives. The flame solver itself is not changed here.
+
+## Addendum 1 (2026-12-31): first runs, two faults of mine, and what the second run adds
+
+This record was first written under the number F-1700, which another item already had. Only the number was changed.
+
+Hosted runs 53010270550 and 53013538342 (Ubuntu 24.04), and runs of the Livermore mechanism on the maintainer's computer (one thread, low priority). No limit is changed.
+
+**A wrong derivative that S1 did not find.** Livermore's file writes `A + A`, and the reader keeps that as two entries of `A`. My derivative then took out both factors `[A]` of the rate at once, so it lost a factor of the concentration. GRI-Mech 3.0 writes `2A`, and S1 had no such reaction, so every check on it passed.
+With the fault the ignition delay did not end: after 100 s and 6239 steps the calculation was at 0.27 ms of 4.65 ms, and 8406 steps had failed. Every entry now has its own derivative. The delay then took 815 steps.
+A first repair, rates that take concentrations below zero as they are, did not help and was taken out again.
+S1 gets a second mechanism in which every reaction lists a species twice. Adding one such reaction to the first mechanism was tried and is not enough: beside faster reactions the fault stays below the limit.
+
+**S2 missed at first: 1.1e-8, limit 1e-10.** (In the first run it showed 1. That was the test: one of its right-hand sides was zero for an inert species, so rounding was divided by itself. They are now never zero.)
+The cause was narrowed down with a script outside rcfd, on 200 made-up systems of six unknowns with rates up to 1e11 and a step of 1e-4 s:
+
+| Way | Largest residual |
+|---|---|
+| Split into modes, no pivots, without the unknown `s` | 1.7e-12 |
+| The same with the unknown `s` | 4.4e-11 |
+| The same, corrected once with its residual | 7.1e-14 |
+
+So the split itself is exact enough, and the elimination without pivots loses digits once `s` is an unknown. Correcting a solution with its residual is the usual repair where pivots are given up. It is built in and costs one more solve and one product with the matrix each time.
+
+| # | Second run | Limit |
+|---|---|---|
+| S1 | also for the mechanism with species listed twice; the derivatives before the correction must fail there | 1e-5 |
+| S2 | as registered | 1e-10 |
+| S3 to S7, S10, planted fault | again, since the solver changed | as registered |

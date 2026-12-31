@@ -268,6 +268,7 @@ pub struct SparseBatch<'a> {
     real: Vec<f64>,
     complex: Vec<Cplx>,
     step: f64,
+    error_step: f64,
     /// Real factors of a step that differs from `step`.
     other: Option<Vec<f64>>,
 }
@@ -370,6 +371,7 @@ impl<'a> SparseBatch<'a> {
             real: Vec::new(),
             complex: Vec::new(),
             step: 0.0,
+            error_step: 0.0,
             other: None,
         }
     }
@@ -519,13 +521,27 @@ impl<'a> SparseBatch<'a> {
         self.pattern.factor(&mut a).then_some(a)
     }
 
-    fn solve_with<N: Number>(&self, a: &[N], b: impl Fn(usize) -> N) -> Vec<N> {
-        let mut x = vec![N::default(); self.pattern.place.len()];
-        for v in 0..x.len() - 1 {
-            x[self.pattern.place[v]] = b(v);
+    /// Solve `(shift - J) x = b` with the factors `a`, corrected once with the residual: without pivoting, and with the total
+    /// concentration as an unknown of its own, the first solution can lose several digits (ADR 1785, addendum 1).
+    fn solve_with<N: Number>(&self, a: &[N], shift: N, b: impl Fn(usize) -> N) -> Vec<N> {
+        let pat = &self.pattern;
+        let mut rest = vec![N::default(); pat.place.len()];
+        for v in 0..rest.len() - 1 {
+            rest[pat.place[v]] = b(v);
         }
-        self.pattern.solve(a, &mut x);
-        x
+        let mut x = rest.clone();
+        pat.solve(a, &mut x);
+        let total = pat.place[rest.len() - 1];
+        for (i, r) in rest.iter_mut().enumerate() {
+            for p in pat.start[i]..pat.start[i + 1] {
+                *r = *r - N::real(self.base[p]) * x[pat.cols[p]];
+            }
+            if i != total {
+                *r = *r - shift * x[i];
+            }
+        }
+        pat.solve(a, &mut rest);
+        x.iter().zip(&rest).map(|(x, d)| *x + *d).collect()
     }
 }
 
@@ -561,8 +577,9 @@ impl Linear for SparseBatch<'_> {
             let v = (0..3).fold(Cplx::default(), |s, k| s + m.left[k] * cplx(g[k * n + i], 0.0));
             v * m.value * cplx(1.0 / self.step, 0.0)
         };
-        let x = self.solve_with(&self.real, |i| project(&r, i).re);
-        let z = self.solve_with(&self.complex, |i| project(&c, i));
+        let shift = |m: &Mode| m.value * cplx(1.0 / self.step, 0.0);
+        let x = self.solve_with(&self.real, shift(&r).re, |i| project(&r, i).re);
+        let z = self.solve_with(&self.complex, shift(&c), |i| project(&c, i));
         for i in 0..n {
             let p = self.pattern.place[i];
             for k in 0..3 {
@@ -573,6 +590,7 @@ impl Linear for SparseBatch<'_> {
 
     fn factor_error(&mut self, h: f64) -> bool {
         self.other = None;
+        self.error_step = h;
         if h != self.step {
             self.other = self.shifted(self.modes[0].value.re / h);
             return self.other.is_some();
@@ -581,7 +599,8 @@ impl Linear for SparseBatch<'_> {
     }
 
     fn solve_error(&self, b: &mut [f64]) {
-        let x = self.solve_with(self.other.as_ref().unwrap_or(&self.real), |i| b[i]);
+        let shift = self.modes[0].value.re / self.error_step;
+        let x = self.solve_with(self.other.as_ref().unwrap_or(&self.real), shift, |i| b[i]);
         for (i, b) in b.iter_mut().enumerate() {
             *b = x[self.pattern.place[i]];
         }

@@ -23,7 +23,24 @@ fn every_form() -> Mechanism {
         C (+B) <=> A (+B)  2.0E12 0.0 6000.0\nLOW / 3.0E17 0.0 4000.0 /\n\
         A + B <=> 2C  1.0E1 0.0 0.0\nPLOG / 0.1 1.0E12 0.5 5000.0 /\nPLOG / 10.0 5.0E13 0.1 9000.0 /\n\
         D => 2B  1.0E8 0.0 2000.0\nFORD / D 0.7 /\n\
-        C + C <=> D  4.0E12 0.0 1000.0\n\
+        END\n";
+    let e = [
+        ("A", 1.0, 0.0),
+        ("B", 1.0, -1500.0),
+        ("C", 1.0, -800.0),
+        ("D", 2.0, -2500.0),
+        ("N", 1.0, 0.0),
+    ];
+    let e = e.map(|(n, x, h)| (n, vec![("X", x)], 2.5 + x, h, 4.0));
+    Mechanism::from_chemkin(text, Some(&toy::thermo_text(&e))).unwrap()
+}
+
+/// Every reaction lists a species twice on one of its sides, as `A + A` and not as `2A`.
+fn listed_twice() -> Mechanism {
+    let text = "ELEMENTS X/20.0/ END\nSPECIES A B C D N END\nREACTIONS\n\
+        A + A <=> B + C  3.0E12 0.3 2000.0\n\
+        B + N <=> C + C  2.0E12 0.0 1000.0\n\
+        D + M <=> A + A + M  1.0E12 0.0 3000.0\n\
         END\n";
     let e = [
         ("A", 1.0, 0.0),
@@ -48,22 +65,31 @@ const STATES: [[f64; 6]; 2] = [[1300.0, 0.3, 0.2, 0.15, 0.1, 0.25], [900.0, 0.05
 
 #[test]
 fn s1_the_derivatives_follow_the_right_hand_side() {
-    let m = every_form();
+    follow(&every_form());
+}
+
+/// Added by addendum 1 of ADR 1785, after a fault that S1 did not find.
+#[test]
+fn s1_the_derivatives_of_a_species_listed_twice() {
+    follow(&listed_twice());
+}
+
+fn follow(m: &Mechanism) {
     let mut worst = 0.0_f64;
     for (kind, energy) in KINDS
         .into_iter()
         .flat_map(|k| [(k, Energy::Adiabatic), (k, Energy::Isothermal)])
     {
         for y in STATES {
-            let (n, p) = (y.len(), param(&m, kind, &y));
-            let j = SparseBatch::new(&m, kind, energy, p).derivatives_full(&y);
+            let (n, p) = (y.len(), param(m, kind, &y));
+            let j = SparseBatch::new(m, kind, energy, p).derivatives_full(&y);
             let mut d = vec![0.0; n * n];
             for k in 0..n {
                 let h = 1e-5 * y[k];
                 let side = |s: f64| {
                     let (mut v, mut f) = (y, vec![0.0; n]);
                     v[k] += s * h;
-                    batch_rhs(&m, kind, energy, p, &v, &mut f);
+                    batch_rhs(m, kind, energy, p, &v, &mut f);
                     f
                 };
                 let (a, b) = (side(1.0), side(-1.0));
