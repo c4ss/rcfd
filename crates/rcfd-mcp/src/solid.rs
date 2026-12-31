@@ -188,6 +188,7 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
 
 fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
     match run {
+        CaseRun::Growth(r) => (&r.report, &r.written),
         CaseRun::Solid(r) => (&r.report, &r.written),
         CaseRun::Superelements(r) => (&r.report, &r.written),
         CaseRun::Reduction(r) => (&r.report, &r.written),
@@ -197,7 +198,6 @@ fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
         CaseRun::NlTransient(r) => (&r.report, &r.written),
         CaseRun::Advanced(r) => (&r.report, &r.written),
         CaseRun::Part2(r) => (&r.report, &r.written),
-        CaseRun::Growth(r) => (&r.report, &r.written),
         _ => (&NO_REPORT, &[]),
     }
 }
