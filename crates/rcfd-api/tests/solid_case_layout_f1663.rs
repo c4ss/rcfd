@@ -205,6 +205,7 @@ fn c1_a_case_file_against_the_library() {
     let l = &report["layout"];
     println!("C1 {l:#}");
     assert_eq!(l["rounds"], 12);
+    assert_eq!(l["ended"], "rounds");
     assert_eq!(l["cases"]["pull"]["weight"], 2.0);
     assert_eq!(l["cases"]["pull"]["carried"], r.outcome.connected[1]);
     let share = l["volume_share"].as_f64().unwrap();

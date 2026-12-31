@@ -857,6 +857,7 @@ fn report(setup: &SolidSetup, own: &LayoutSetup, state: &State, end: &Outcome, s
         "half_density": end.half_density,
         "rounds": state.round,
         "rounds_asked": own.layout.options().rounds,
+        "ended": if stopped { "stopped" } else { "rounds" },
         "history": state.history.iter().map(round_value).collect::<Vec<_>>(),
     });
     if own.density > 0.0 {

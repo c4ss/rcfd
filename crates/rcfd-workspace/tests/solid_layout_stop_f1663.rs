@@ -75,6 +75,7 @@ fn whole(dir: &Path, code: i32, events: &[Value]) -> u64 {
     let report: Value = serde_json::from_slice(&read("report.json")).unwrap();
     let round = report["layout"]["rounds"].as_u64().unwrap();
     println!("R3 {} {}", end["state"], end["reason"]);
+    assert_eq!(report["layout"]["ended"], "stopped");
     assert_eq!(end["state"], "interrupted");
     let reason = format!("stop requested; the files of round {round} of 1000 are written");
     assert_eq!(end["reason"], reason.as_str());

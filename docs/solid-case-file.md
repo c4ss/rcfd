@@ -1238,7 +1238,7 @@ radius = "8 mm"
 - **Files.** The `.vtu` has the `density` of each cell, 1 for material and 0 for none, and `density_without_skin`, the same with
   every surface moved inwards. Show the cells above `half_density` of the report to see the part.
 - **The report** has `layout`: for each case the compliance of the part and that of the full block, the volume and its share, the
-  mass if the material has a `density`, and the history of the rounds.
+  mass if the material has a `density`, the history of the rounds, and `ended`: `rounds` if all were done, or `stopped`.
 - **`carried`** in the report says for each case whether the part reaches from its loads to its supports. If it does not, there is a
   warning, and the compliance means nothing. A small `volume_share` with a large `smallest_wall` can cause it.
 - **Near a load, a bolt hole or a support that covers a part of a side**, a wall along the edge of the block can be thinner than
