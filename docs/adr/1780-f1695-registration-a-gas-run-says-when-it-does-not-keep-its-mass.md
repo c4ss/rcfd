@@ -87,3 +87,7 @@ The duct of tetrahedra with gas of 900 K, `linear_upwind` and a fixed temperatur
 | Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
 | M9 | M4 (closed box of tetrahedra, warm walls, one moving) with `linear_upwind`: `energy_error` | 1e-5, as M4 | M4 | 1e-7 | 100 | code verification |
+
+## Addendum, 2026-12-31: the planted fault
+
+Hosted run 53028404119: M3 fails, as it must (`mass_error` 0.15 where the sum by hand gives 3.9e-9).
