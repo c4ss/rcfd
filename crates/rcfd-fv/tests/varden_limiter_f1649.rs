@@ -1,4 +1,4 @@
-//! F-1649, ADR 1730, checks L3, L3x, L3u, L3v and L10, and the record of L3t: the limited `linear_upwind` of the variable-density solver keeps its order on a
+//! F-1649, ADR 1730, checks L3, L3x, L3u, L3v, L10 and L11, and the record of L3t: the limited `linear_upwind` of the variable-density solver keeps its order on a
 //! smooth flow. Inviscid gas at constant pressure moves in one direction; speed and temperature depend on the distance across it
 //! only, an exact steady solution for any two profiles. Limits as registered before any code; the flow along x on a bent mesh is
 //! that of amendment 1, the oblique one is kept as a record.
@@ -8,7 +8,7 @@ use rcfd_fv::bc::{FixedGradient, FixedValue, Profile, ZeroGradient};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::gradient::{least_squares, limiter, Limiter};
 use rcfd_fv::simple::Coupling;
-use rcfd_fv::varden::{DensityScheme, IdealGas, Property, VarDensitySolver, VdSettings};
+use rcfd_fv::varden::{DensityScheme, IdealGas, Property, VarDensitySolver, VdInfo, VdSettings};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::{box_2d, warp};
 use rcfd_mesh::mesh::{BoundarySpec, Mesh, PatchKind};
@@ -22,6 +22,8 @@ struct Flow {
     angle: f64,
     mid: f64,
     wave: f64,
+    /// One speed and a step of the temperature from 300 to 600 K at `mid` instead of the waves.
+    step: bool,
 }
 
 /// Along x on the bent mesh: half a wave without an extremum, and a full one.
@@ -29,9 +31,16 @@ const HALF: Flow = Flow {
     angle: 0.0,
     mid: 0.5,
     wave: 2.0,
+    step: false,
 };
 const FULL: Flow = Flow {
     wave: 2.0 * std::f64::consts::PI,
+    ..HALF
+};
+/// L11.
+const STEP: Flow = Flow {
+    mid: 0.503,
+    step: true,
     ..HALF
 };
 /// The first set-up of L3 on straight squares: its outlet is of first order with every scheme.
@@ -39,6 +48,7 @@ const OBLIQUE: Flow = Flow {
     angle: 30.0,
     mid: 0.183,
     wave: 2.0,
+    step: false,
 };
 
 impl Flow {
@@ -50,7 +60,11 @@ impl Flow {
 
     /// Speed and temperature at `x`, and their derivatives across the flow.
     fn exact(self, x: Vec3) -> ([f64; 2], [f64; 2]) {
-        let (s, c) = (self.wave * (vec3::dot(x, self.axes().1) - self.mid)).sin_cos();
+        let y = vec3::dot(x, self.axes().1) - self.mid;
+        if self.step {
+            return ([20.0, if y < 0.0 { 300.0 } else { 600.0 }], [0.0; 2]);
+        }
+        let (s, c) = (self.wave * y).sin_cos();
         let (u, t) = (20.0 * 0.3, 300.0 * 0.2);
         ([20.0 + u * s, 300.0 + t * s], [u * self.wave * c, t * self.wave * c])
     }
@@ -109,8 +123,8 @@ fn triangles(n: usize) -> Mesh {
     Mesh::from_cell_faces(points.collect(), &cells, &boundary).unwrap()
 }
 
-/// Relative L2 errors of speed and temperature of the steady solution.
-fn errors(mesh: Mesh, flow: Flow, scheme: ConvScheme, limiter: Option<Limiter>) -> [f64; 2] {
+/// The solver after its steady run, and the residuals there.
+fn steady(mesh: Mesh, flow: Flow, scheme: ConvScheme, limiter: Option<Limiter>) -> (VarDensitySolver, VdInfo) {
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let (along, across) = flow.axes();
     let mut u = VectorField::uniform("U", &geom, vec3::scale(along, 20.0));
@@ -153,6 +167,13 @@ fn errors(mesh: Mesh, flow: Flow, scheme: ConvScheme, limiter: Option<Limiter>) 
     s.viscous_heating = true;
     let mut solver = VarDensitySolver::new(geom.clone(), u, p, t, s).unwrap();
     let end = solver.run_until(1500, 1e-9);
+    (solver, end)
+}
+
+/// Relative L2 errors of speed and temperature of the steady solution.
+fn errors(mesh: Mesh, flow: Flow, scheme: ConvScheme, limiter: Option<Limiter>) -> [f64; 2] {
+    let (solver, end) = steady(mesh, flow, scheme, limiter);
+    let (geom, along) = (&solver.geom, flow.axes().0);
     let (mut sum, mut all) = ([0.0; 2], 0.0);
     for (c, v) in geom.mesh.cell_volumes().iter().enumerate() {
         let want = flow.exact(geom.mesh.cell_centres()[c]).0;
@@ -279,7 +300,10 @@ fn tetrahedra(n: usize) -> Mesh {
 /// L10 and its control: a linear field is not cut inside the domain by the range over the points; that across faces cuts it.
 #[test]
 fn l10_a_linear_field_is_not_cut_inside_the_domain() {
-    for (name, mesh) in [("triangles", bent(&triangles(20))), ("tetrahedra", tetrahedra(8))] {
+    for (name, mesh, rise) in [
+        ("triangles", bent(&triangles(20)), [0.2, 1.0, 0.0]),
+        ("tetrahedra", tetrahedra(8), [1.0, -1.0, 0.3]),
+    ] {
         let geom = FvGeometry::new(Arc::new(mesh)).unwrap();
         let mesh = &geom.mesh;
         let mut edge = vec![false; mesh.n_points()];
@@ -293,7 +317,7 @@ fn l10_a_linear_field_is_not_cut_inside_the_domain() {
                     .all(|&f| mesh.face_points(f).iter().all(|&p| !edge[p]))
             })
             .collect();
-        let field = |x: Vec3| vec3::dot(x, [0.2, 1.0, 0.0]);
+        let field = |x: Vec3| vec3::dot(x, rise);
         let cells: Vec<f64> = mesh.cell_centres().iter().map(|&x| field(x)).collect();
         let bvals: Vec<f64> = mesh.face_centres()[geom.n_internal..]
             .iter()
@@ -314,4 +338,22 @@ fn l10_a_linear_field_is_not_cut_inside_the_domain() {
             "{name}: the range across faces cuts nothing, so the check shows nothing"
         );
     }
+}
+
+/// L11 and L11c: beside a step of the temperature the limited solution stays within its two values, the unlimited one does not.
+#[test]
+fn l11_a_step_of_the_temperature_stays_bounded() {
+    let beyond = |limiter| {
+        let (solver, _) = steady(bent(&squares(40)), STEP, ConvScheme::LinearUpwind, limiter);
+        let t = &solver.t.values;
+        let hi = t.iter().fold(f64::MIN, |a, &b| a.max(b));
+        let lo = t.iter().fold(f64::MAX, |a, &b| a.min(b));
+        let out = ((hi - 600.0) / 300.0).max((300.0 - lo) / 300.0);
+        println!("L11 {limiter:?}: {lo:.3} to {hi:.3} K, {out:.4} of the jump beyond it");
+        assert!(out.is_finite());
+        out
+    };
+    let [limited, full] = [LIMITED, None].map(beyond);
+    assert!(full >= 0.05, "the control shows nothing: {full}");
+    assert!(limited <= 0.01, "{limited}");
 }

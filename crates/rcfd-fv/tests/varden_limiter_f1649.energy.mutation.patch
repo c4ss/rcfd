@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test vd_limiter_f1649 l1_flat_drums_run_with_the_limiter
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_limiter_f1649 l11_a_step_of_the_temperature_stays_bounded
 diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
 index 57949af69..f11d7610b 100644
 --- a/crates/rcfd-fv/src/varden.rs
