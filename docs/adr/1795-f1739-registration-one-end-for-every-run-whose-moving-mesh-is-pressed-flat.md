@@ -146,3 +146,26 @@ Planted fault: `mesh_squeezed_end_f1739.mutation.patch`: `drive` does not ask fo
 **Seen on the way, not part of this**: the density-based solver with `deformation = "layering"` and a piston that reaches the last layer that cannot be taken away does not end. A box of 10 layers stood at t = 0.9 after 2 million ever shorter steps. F-1688 ended the same for smoothing.
 
 **Not covered**: layering and remeshing, whose own checks end the run with other messages; `[mesh.overset]` and `[mesh.sliding]`; the coupled solid.
+
+## Addendum 1: results, 2026-12-31
+
+Two hosted runs, both with a run-only commit that holds the edits listed under "Existing expectations":
+
+| Run | System | State of the branch |
+| --- | --- | --- |
+| 53041809020 | Windows | before the last merge of the joint branch and of the main branch |
+| 53050601377 | Ubuntu 24.04 | with that merge |
+
+| Check | Windows | Linux |
+| --- | --- | --- |
+| E1, E2 | 10 of 10 | 10 of 10 |
+| E3 | 2 of 2 | 2 of 2 |
+| E4, E5, E6, E7 | met | met |
+| Planted faults caught | 2 of 2 | 2 of 2 |
+
+Both runs also had the tests of `rcfd-mesh`, `rcfd-project`, `rcfd-runner`, `rcfd-mcp` and `rcfd-cli`, and 11 more test files of `rcfd-api`. What failed:
+
+- Windows: nine tests of `rcfd-mcp` that start a solid run. The workflow of this run had not built `rcfd-solid-run`. The Linux run builds it, and there they pass.
+- Linux: `nc1_camber_seam_h_refuses_the_reference` and `d1_other_cases_keep_their_output_bytes`, both on the skip list of the main branch for Linux ([ADR 1380](1380-f1311-registration-the-integration-tests-on-linux.md)).
+
+**Standing: built and green, not done.** Open are the answers of the maintainer and C1 in the pull request.
