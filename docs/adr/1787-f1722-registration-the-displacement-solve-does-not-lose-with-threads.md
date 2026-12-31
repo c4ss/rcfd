@@ -1,10 +1,10 @@
 # ADR 1787: F-1722 registration: the solve of the mesh displacement does not lose with threads
 
-Status: **REGISTERED 2026-12-31: the measurement of step 1 only, before any run of it.** The limits of steps 2 and 3 are not known yet. They are registered here by amendment after step 1 has been read, and before any run that judges them. Results go in addenda at the end; nothing above them is changed after a run.
+Status: **ACCEPTED 2026-12-31** (results of step 3 at the end). **REGISTERED 2026-12-31: the measurement of step 1 only, before any run of it.** The limits of steps 2 and 3 are not known yet. They are registered here by amendment after step 1 has been read, and before any run that judges them. Results go in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1722-displacement-threads.md` ([the brief](briefs/f1722-displacement-threads.md)). Rules: `docs/process/agent-rules.md`, version 10. Branch `f1722-displacement-threads` on top of [ADR 1772](1772-f1688-registration-the-displacement-of-a-stretched-mesh-is-solved-until-its-cells-stand-still.md).
 
-Size (agent): partial; 0; 0; 1; 60000
+Size (agent): done; 0; 0; 1; 60000
 
 ## The fault
 
@@ -138,3 +138,31 @@ T1 to T3: two jobs on each system, three rounds of `whole` with the order of the
 Planted faults: tiles from 1 level on (caught by K1); an inner `alone` ends the outer one (caught by K3).
 
 **Not covered**: tetrahedra with more than 4 threads. By the calculation they have bands of 1 or 2 levels at 8 threads and get 4 at 16 or 32, where they would take tiles again; whether those pay is not known.
+
+## Results of step 3 (2026-12-31): **done**
+
+Runs 53026950739 (Ubuntu 24.04; processors EPYC 9V74 and 9V45) and 53026980106 (Windows; EPYC 9V74 and Xeon 6973P-C). A figure is the time over that on one thread in the same process, the median of the four jobs, with their range.
+
+| Cells | 2 threads | 4 threads |
+| --- | --- | --- |
+| 48,000 | 0.96 (0.93 to 0.97) | 0.96 (0.95 to 0.96) |
+| 105,456 | 0.83 (0.75 to 0.98) | 0.72 (0.68 to 0.90) |
+| 235,824 | 0.80 (0.74 to 0.85) | 0.66 (0.64 to 0.74) |
+
+| Check | Result |
+| --- | --- |
+| K1, K2, K3 | met on both systems; 0 values differ |
+| K4 | met: the six digests are those of step 1, and every line of `sweeps` has the bits of one thread |
+| T1 `<= 1.05` | met: at most 0.96 |
+| T2 `<= 0.90` | met: 0.72 and 0.66. One of the four jobs, on Windows, had 0.901 at 105,456 cells |
+| T3 `<= 1.05` | met: the largest of the 30 medians is 1.013. The boxes of 60 cells a side as made, at 2 threads, had 1.15 in one job and 0.91 in the median; they keep their tiles |
+| R1 | the named tests pass unedited on Windows. On Ubuntu one test outside them failed in the run of the whole of `rcfd-linalg`: `sa_supernodal_f624_bits`, whose bits were recorded on Windows and which is on the list of tests that hold there only (ADR 1143, ADR 1618). `baseline_hashes` is left to the pull request's check |
+| Q | clippy is clean; the planted faults are caught, those of ADR 1473 and ADR 0943 too |
+
+At 48,000 cells threads gain little: the products and the vector loops stay on one thread there. Step 2 was dropped after step 1, where the set-up cost at most 4.8 percent.
+
+## For the lead: roadmap entries
+
+> F-1722: The solve of the mesh displacement is not slower with more threads
+
+> Acceptance: With 2 and 4 threads the solve of the displacement takes at most 1.05 times the time of one thread at 48,000, 105,456 and 235,824 tetrahedra, and at most 0.90 with 4 threads at the two larger ones, with the points of one thread to the bit; ADR 1787, rows K1 to K4 and T1 to T3.
