@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test volume_tries_f1676 s1_every_pipe_has_a_mesh
+diff --git a/crates/rcfd-mesh/src/surface_volume.rs b/crates/rcfd-mesh/src/surface_volume.rs
+index 60751ead2..82d803e8a 100644
+--- a/crates/rcfd-mesh/src/surface_volume.rs
++++ b/crates/rcfd-mesh/src/surface_volume.rs
+@@ -35,7 +35,7 @@ impl VolumeOptions {
+                 ..RemeshOptions::default()
+             },
+             tet: TetOptions::default(),
+-            more_tries: 8,
++            more_tries: 0,
+         }
+     }
+ }
