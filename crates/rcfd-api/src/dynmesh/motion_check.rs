@@ -101,6 +101,11 @@ fn refusal(case: &Case) -> Option<Diagnostic> {
         })
 }
 
+/// Whether [`check_motion`] can move the mesh of `case`: a stretched mesh with a prescribed motion.
+pub fn can_check_motion(case: &Case) -> bool {
+    refusal(case).is_none()
+}
+
 /// Moves the mesh of `case` to `poses` evenly spaced times up to `solver.end_time` and to its changes of mesh, with the smoothing
 /// of the case and with `inverse_volume` 1, `inverse_distance` 1 and `laplacian`, and measures the worst cell of each mesh.
 pub fn check_motion(case: &Case, poses: usize) -> Result<MotionCheck, Vec<Diagnostic>> {

@@ -55,7 +55,7 @@ use std::sync::Arc;
 mod gaps;
 mod motion_check;
 use gaps::Gaps;
-pub use motion_check::{check_motion, Left, MotionCheck, Tried};
+pub use motion_check::{can_check_motion, check_motion, Left, MotionCheck, Tried};
 
 /// Removal threshold of the layer stack, ADR 0090 D3's registered value (ADR 0191 W2, Q1: no key).
 pub const LAYER_REMOVAL_RATIO: f64 = 0.4;

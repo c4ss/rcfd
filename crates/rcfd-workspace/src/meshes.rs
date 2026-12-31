@@ -274,6 +274,34 @@ fn refused_at(rel: &str, key: &str, message: String) -> RpcError {
     }
 }
 
+/// The largest mesh that `check_case_mesh` also moves through its motion: at most about half a minute.
+const MOVED_CELLS: usize = 300_000;
+
+/// What the worst cell of a stretched mesh with a prescribed motion has left on its way, by the smoothing of the case and by the
+/// others (`rcfd check --motion`; F-1690, ADR 1775); `None` for a case without such a motion.
+fn motion(case: &Case, cells: usize) -> Option<Value> {
+    if !rcfd_api::dynmesh::can_check_motion(case) {
+        return None;
+    }
+    if cells > MOVED_CELLS {
+        return Some(json!({"skipped": format!(
+            "{cells} cells: more than {MOVED_CELLS} are not moved here; `rcfd check <case> --motion` does it"
+        )}));
+    }
+    Some(match rcfd_api::dynmesh::check_motion(case, 20) {
+        Ok(m) => {
+            let mut v = m.to_json();
+            v["meaning"] = json!(
+                "The mesh moved through its whole motion without the flow. ratio: the share of its first size that the worst cell has \
+                 left at each of times; a run ends or breaks down at limit, below 0 a cell is turned over. best: the \
+                 dynamic_mesh.smoothing that leaves the most."
+            );
+            v
+        }
+        Err(d) => json!({"ok": false, "errors": d.iter().map(ToString::to_string).collect::<Vec<_>>()}),
+    })
+}
+
 impl Workspace {
     /// Read the case file `given` as `rcfd check-mesh` reads it (by extension; its folder as the base, the project as the
     /// data-file sandbox). Returns its normalised path and the case.
@@ -374,6 +402,9 @@ impl Workspace {
         let (mesh, source) = self.build_limited_mesh(&rel, &case)?;
         let q = check_mesh(&mesh);
         let mut v = json!({"case": rel, "mesh": source});
+        if let Some(m) = motion(&case, mesh.n_cells()) {
+            v["motion"] = m;
+        }
         let budget = TEXT_BUDGET.saturating_sub(text_len(&v) + 16);
         if let (Some(o), Value::Object(c)) = (v.as_object_mut(), check_object(&mesh, &q, budget)) {
             o.extend(c);
