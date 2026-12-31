@@ -162,6 +162,8 @@ impl Anchor {
 
 /// The tangential state of a contact set.
 pub(super) struct Track {
+    /// Per pair and point, within a Newton solve with the bound held: the friction force of the tangent.
+    dual: Vec<Vec<Option<Dual>>>,
     coupled: bool,
     start: Vec<f64>,
     anchors: Vec<Vec<Option<Anchor>>>,
@@ -172,8 +174,6 @@ pub(super) struct Track {
     unknown: Vec<bool>,
     /// Per pair: at some evaluation of the Newton solve every closed point slid.
     adrift: Vec<bool>,
-    /// Per pair and point, within a Newton solve with the bound held: the friction force of the tangent.
-    dual: Vec<Vec<Option<Dual>>>,
     /// The values that the stages prescribe, by equation.
     prescribed: BTreeMap<usize, Vec<f64>>,
 }
@@ -325,6 +325,7 @@ impl Track {
     /// The state without any slip; `None` when no pair has friction.
     pub(super) fn new(pairs: &[PairData], unknowns: usize, coupled: bool) -> Option<Track> {
         pairs.iter().any(|p| p.friction > 0.0).then(|| Track {
+            dual: pairs.iter().map(|p| vec![None; p.nodes.len()]).collect(),
             coupled,
             start: vec![0.0; unknowns],
             anchors: pairs.iter().map(|p| p.nodes.iter().map(|_| None).collect()).collect(),
@@ -333,7 +334,6 @@ impl Track {
             work: pairs.iter().map(|p| vec![0.0; p.nodes.len()]).collect(),
             unknown: vec![false; pairs.len()],
             adrift: vec![false; pairs.len()],
-            dual: pairs.iter().map(|p| vec![None; p.nodes.len()]).collect(),
             prescribed: BTreeMap::new(),
         })
     }

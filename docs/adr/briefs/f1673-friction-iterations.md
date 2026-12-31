@@ -6,7 +6,7 @@ ADR: 1755
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-31
-Size (lead): not given; not given; not given; not given; 241052
+Size (lead): not given; not given; not given; not given; 103553
 
 The lead gave this work as a message; the agent filed it here.
 
@@ -21,7 +21,6 @@ A load step with friction takes more Newton iterations on a finer mesh. Wanted:
 
 ## Reading list
 
-- crates/rcfd-fem/src/contact.rs 137499
 - crates/rcfd-fem/src/contact/friction.rs 40291
 - crates/rcfd-fem/src/contact/keep.rs 16980
 - docs/adr/1698-f1615-registration-coulomb-friction-for-the-contacts-of-the-solid-case-file.md 30391

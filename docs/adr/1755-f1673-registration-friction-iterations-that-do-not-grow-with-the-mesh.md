@@ -58,3 +58,7 @@ Decision: all met: done. A miss of A3 alone: partial, with the miss as an ignore
 
 - The coupled tangent, which has no energy and is not the default.
 - The number of updates, and the solves without friction.
+
+## Addendum 1, 2026-12-31: the end of the trial (before any hosted run)
+
+The larger mesh of the trial has ended: mean 28.0 iterations of a step, at most 35 in a step and 11 in one solve. The old tangent was stopped in the second step, where one solve had taken 27. No check uses this mesh.
