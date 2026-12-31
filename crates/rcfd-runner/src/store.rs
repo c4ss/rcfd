@@ -228,6 +228,14 @@ impl FsStore {
         std::fs::create_dir(&tmp)?;
         let mut run_settings = launch.merged(settings).map_err(bad)?;
         rcfd_project::records::stamp_numeric_defaults(&mut run_settings, rcfd_project::records::NUMERIC_DEFAULTS);
+        let later = crate::mesh::later_meshes(text, from.name, from.mesh_dir, &settings.set);
+        if !later.is_empty() {
+            let of = |(n, p): (String, PathBuf)| {
+                let mesh = json!({"path": case_in_project(&self.root, &p), "hash": crate::mesh::mesh_hash(&p)});
+                (n, mesh)
+            };
+            run_settings[crate::mesh::LATER_MESHES] = later.into_iter().map(of).collect();
+        }
         let rec = RunRecord {
             id: id.clone(),
             case: from.case.clone(),

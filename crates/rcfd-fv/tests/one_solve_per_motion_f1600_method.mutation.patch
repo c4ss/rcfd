@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test one_solve_per_motion_f1600 c6_what_the_fields_were_made_for_is_compared
+diff --git a/crates/rcfd-fv/src/motion_mesh/unit_solves.rs b/crates/rcfd-fv/src/motion_mesh/unit_solves.rs
+index b55b2a23b..224900433 100644
+--- a/crates/rcfd-fv/src/motion_mesh/unit_solves.rs
++++ b/crates/rcfd-fv/src/motion_mesh/unit_solves.rs
+@@ -83,7 +83,6 @@ impl SolvedFor {
+     fn is(&self, other: &SolvedFor) -> bool {
+         Arc::ptr_eq(&self.mesh, &other.mesh)
+             && self.classes == other.classes
+-            && self.method == other.method
+             && self.tolerances == other.tolerances
+             && self.max_iter == other.max_iter
+             && self.independent == other.independent

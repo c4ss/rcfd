@@ -370,6 +370,52 @@ impl Mesh {
         Ok(m)
     }
 
+    /// This mesh with other point positions: the topology, the faces of the cells and the zones are taken over, the geometry
+    /// is derived from `points`, and of the checks of [`Mesh::validate`] those that depend on the points are made, in its
+    /// order and with its messages; the others passed when this mesh was built (F-1594, ADR 1679 D1). Like a mesh of
+    /// [`Mesh::from_topology`] it has no node sets.
+    pub fn with_points(&self, points: Vec<Vec3>) -> Result<Mesh> {
+        if points.len() != self.n_points() {
+            return err(format!(
+                "moved_mesh: {} points given for a mesh of {}",
+                points.len(),
+                self.n_points()
+            ));
+        }
+        let t = &self.topo;
+        let mut m = Mesh {
+            topo: MeshTopology {
+                points,
+                face_offsets: t.face_offsets.clone(),
+                face_points: t.face_points.clone(),
+                owner: t.owner.clone(),
+                neighbour: t.neighbour.clone(),
+                patches: t.patches.clone(),
+                cell_zones: t.cell_zones.clone(),
+                face_zones: t.face_zones.clone(),
+            },
+            n_cells: self.n_cells,
+            face_centres: vec![],
+            face_area_vectors: vec![],
+            cell_centres: vec![],
+            cell_volumes: vec![],
+            cell_face_offsets: self.cell_face_offsets.clone(),
+            cell_faces: self.cell_faces.clone(),
+            node_sets: vec![],
+        };
+        cancel::point();
+        m.compute_geometry();
+        for c in 0..m.n_cells {
+            cancel::step(c);
+            if let Some(what) = m.shape_fault(c) {
+                return err(CellFault { cell: c, what }.to_string());
+            }
+        }
+        cancel::point();
+        m.check_face_directions()?;
+        Ok(m)
+    }
+
     /// Build from cells described by their faces (point loops of any
     /// orientation). Shared faces are detected by their sorted point set;
     /// owner/neighbour, orientation and canonical ordering are derived.
@@ -642,17 +688,7 @@ impl Mesh {
             }
         }
         cancel::point();
-        for f in 0..ni {
-            let d = vec3::sub(
-                self.cell_centres[self.topo.neighbour[f]],
-                self.cell_centres[self.topo.owner[f]],
-            );
-            if vec3::dot(d, self.face_area_vectors[f]) <= 0.0 {
-                return err(format!(
-                    "internal face {f}: normal does not point from owner to neighbour"
-                ));
-            }
-        }
+        self.check_face_directions()?;
         for z in self.topo.cell_zones.iter() {
             if z.ids.iter().any(|&c| c >= self.n_cells) {
                 return err(format!("cell zone '{}' has out-of-range cell", z.name));
@@ -661,6 +697,22 @@ impl Mesh {
         for z in self.topo.face_zones.iter() {
             if z.ids.iter().any(|&f| f >= nf) {
                 return err(format!("face zone '{}' has out-of-range face", z.name));
+            }
+        }
+        Ok(())
+    }
+
+    /// The check of [`Mesh::validate`] that every internal face points from its owner to its neighbour.
+    fn check_face_directions(&self) -> Result<()> {
+        for f in 0..self.n_internal_faces() {
+            let d = vec3::sub(
+                self.cell_centres[self.topo.neighbour[f]],
+                self.cell_centres[self.topo.owner[f]],
+            );
+            if vec3::dot(d, self.face_area_vectors[f]) <= 0.0 {
+                return err(format!(
+                    "internal face {f}: normal does not point from owner to neighbour"
+                ));
             }
         }
         Ok(())
@@ -675,8 +727,6 @@ impl Mesh {
             return fault(What::FewFaces);
         }
         let mut edges: Vec<(usize, usize)> = Vec::new();
-        let mut sum = vec3::ZERO;
-        let mut mag = 0.0;
         for &f in &self.cell_faces[range] {
             let ids = self.face_points(f);
             let is_owner = self.topo.owner[f] == c;
@@ -685,13 +735,6 @@ impl Mesh {
                 let (a, b) = (ids[i], ids[(i + 1) % n]);
                 edges.push(if is_owner { (a, b) } else { (b, a) });
             }
-            let sf = if is_owner {
-                self.face_area_vectors[f]
-            } else {
-                vec3::scale(self.face_area_vectors[f], -1.0)
-            };
-            sum = vec3::add(sum, sf);
-            mag += vec3::norm(sf);
         }
         edges.sort_unstable();
         if edges.windows(2).any(|w| w[0] == w[1]) {
@@ -702,11 +745,27 @@ impl Mesh {
                 return fault(What::Open(a, b));
             }
         }
+        self.shape_fault(c).and_then(fault)
+    }
+
+    /// The last checks of [`Mesh::cell_fault`], those that depend on the points.
+    fn shape_fault(&self, c: usize) -> Option<What> {
+        let mut sum = vec3::ZERO;
+        let mut mag = 0.0;
+        for &f in self.cell_faces(c) {
+            let sf = if self.topo.owner[f] == c {
+                self.face_area_vectors[f]
+            } else {
+                vec3::scale(self.face_area_vectors[f], -1.0)
+            };
+            sum = vec3::add(sum, sf);
+            mag += vec3::norm(sf);
+        }
         if vec3::norm(sum) > 1e-9 * mag.max(1e-300) {
-            return fault(What::AreaSum);
+            return Some(What::AreaSum);
         }
         if self.cell_volumes[c] <= 0.0 {
-            return fault(What::Volume(self.cell_volumes[c]));
+            return Some(What::Volume(self.cell_volumes[c]));
         }
         None
     }

@@ -1489,6 +1489,46 @@ fn short_last_step(step: usize, time: f64, d: f64, dt: f64, end: f64) -> Option<
     }
 }
 
+/// The run-time warning `short_step_before_change` (F-1509, ADR 1673, amendment 3) of the step `d` that ends on a change of
+/// mesh at `time`, instead of the step `dt`; `None` unless `d` is shorter than [`SHORT_LAST_STEP`] of `dt`.
+fn short_step_before_change(step: usize, time: f64, d: f64, dt: f64) -> Option<serde_json::Value> {
+    (d < SHORT_LAST_STEP * dt).then(|| {
+        serde_json::json!({
+            "message": format!(
+                "the step before the change of mesh at {time} s is {d:.3e} s, {:.2e} of solver.dt = {dt} s: the pressure of a much \
+                 shorter step can be inaccurate (ADR 0145); choose the times of the changes further apart",
+                d / dt
+            ),
+            "kind": "short_step_before_change", "step": step, "time": time, "dt": d, "dt_proposed": dt, "fraction": d / dt,
+        })
+    })
+}
+
+/// F-1509, ADR 1673 amendment 5: how well every separate space kept its mass in the last step, and their number, in a run that
+/// closes or opens a gap.
+fn push_spaces(monitors: &mut MonitorStore, dynmesh: Option<&crate::dynmesh::DynMesh>, time: f64) {
+    if let Some((error, spaces)) = dynmesh.and_then(|d| d.space_monitors()) {
+        monitors.push("space_mass_error", "", time, error);
+        monitors.push("mesh_spaces", "", time, spaces as f64);
+    }
+}
+
+/// F-1509, ADR 1673: changes the mesh of the solver `s` when its time has come. The new mesh becomes `geom`; the steps of
+/// volume and pressure go into the monitors.
+fn change_mesh_when_due(
+    dynmesh: &mut Option<crate::dynmesh::DynMesh>,
+    s: &mut impl crate::dynmesh::ChangesMesh,
+    geom: &mut Arc<FvGeometry>,
+    monitors: &mut MonitorStore,
+) -> std::result::Result<(), String> {
+    if let Some(done) = dynmesh.as_mut().map_or(Ok(None), |dm| dm.change_mesh(s))? {
+        *geom = s.mesh();
+        monitors.push("mesh_volume_step", "", done.time, done.volume_step);
+        monitors.push("mesh_pressure_step", "", done.time, done.pressure_step);
+    }
+    Ok(())
+}
+
 /// A configured, runnable simulation.
 pub struct Simulation {
     /// Settings used to build it.
@@ -1602,6 +1642,15 @@ pub struct Simulation {
     broken: Option<breakdown::Breakdown>,
     /// The warning of `turbulence.time_fallback`, once given (F-1490, ADR 1619).
     fallback_said: Option<serde_json::Value>,
+    /// The steps that `fluid.convective_diagonal = "kept"` held back (F-1623, ADR 1704 D7).
+    lagging: Option<crate::held_back::Lagging>,
+    /// What the steps left because `fluid.inner_tolerance` ended their inner iterations (F-1644, ADR 1725 D2).
+    loose: crate::loose_tolerance::LooseTolerance,
+    /// How the pressure solves of a run in time ended (F-1646, ADR 1727 D2).
+    pressure_floor: crate::pressure_floor::PressureFloor,
+    /// The same of a steady run, and `solver.flow_abs_tol` (F-1647, ADR 1728).
+    steady_floor: crate::pressure_floor::SteadyFloor,
+    flow_tol: Option<(f64, f64)>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
     /// Largest speed of the cells and of the boundary values of the flow as it was built (SV306, ADR 1393).
@@ -1672,7 +1721,12 @@ impl Simulation {
             return Err(open);
         }
         cancel::point();
-        let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).map_err(|e| diag("mesh", e.to_string()))?);
+        let mut geom = FvGeometry::new(Arc::new(mesh)).map_err(|e| diag("mesh", e.to_string()))?;
+        if !crate::dynmesh::later_mesh_files(case).is_empty() {
+            // F-1509, ADR 1673 amendment 5: a run may start with a gap shut
+            geom = geom.with_spaces();
+        }
+        let geom = Arc::new(geom);
         cancel::point();
         Self::from_geometry(case, geom)
     }
@@ -2512,10 +2566,15 @@ impl Simulation {
                 format!("acts on the steady incompressible solver only (solver.algorithm = \"simplec\" with constant density), not on \"{alg}\" as set up here (ADR 1539)"),
             ));
         }
-        if get_b(case, "solver.simplec_boundary_compensation") && !matches!(engine, Engine::Steady(_)) {
+        let compensates = match &engine {
+            Engine::Steady(_) => true,
+            Engine::VarDensity(v) => v.solver.settings.transient.is_none(),
+            _ => false,
+        };
+        if get_b(case, "solver.simplec_boundary_compensation") && !compensates {
             return Err(diag(
                 "solver.simplec_boundary_compensation",
-                "the boundary compensation applies only to the steady incompressible solver (solver.algorithm = \"simplec\", constant density)",
+                "the boundary compensation applies only to the steady solvers of constant and of variable density (solver.algorithm = \"simplec\")",
             ));
         }
         let steady = steady_alg || coupled_alg || matches!(&engine, Engine::Compressible(c) if c.steady);
@@ -2799,6 +2858,22 @@ impl Simulation {
                 ));
             }
         }
+        if dynmesh.as_ref().is_some_and(|d| d.changes_mesh()) {
+            // F-1509, ADR 1673, amendment 3: as for a layer event, what is sized to the mesh
+            let sized = [
+                (!expr_bcs.is_empty(), "a velocity expression on a patch"),
+                (catalogue.is_some(), "a boundary-condition catalogue entry"),
+                (components.is_some(), "lumped components"),
+                (!marangoni.is_empty(), "a Marangoni stress"),
+                (!udfs.is_empty(), "user functions"),
+            ];
+            if let Some((_, what)) = sized.iter().find(|(on, _)| *on) {
+                return Err(diag(
+                    crate::dynmesh::MESHES,
+                    format!("a change of mesh is not available with {what}, which is sized to the mesh (ADR 1673)"),
+                ));
+            }
+        }
         if get_s(case, "solver.time_advance") == "fractional_step" {
             let why = if !matches!(&engine, Engine::Transient(_)) || alg != "piso" {
                 Some("needs solver.algorithm = \"piso\" (a non-iterative step has no outer iterations)")
@@ -3030,6 +3105,11 @@ impl Simulation {
             values: Default::default(),
             broken: None,
             fallback_said: None,
+            lagging: None,
+            loose: Default::default(),
+            pressure_floor: crate::pressure_floor::PressureFloor::new(get_f(case, "solver.pressure_abs_tol") > 0.0),
+            steady_floor: Default::default(),
+            flow_tol: crate::flow_tol_opt::settings(case),
             mode: Default::default(),
             start_speed: 0.0,
             lag_reported: 0,
@@ -3824,6 +3904,17 @@ impl Simulation {
         self.dynmesh.as_ref().and_then(|d| d.worst_cell())
     }
 
+    /// The wall point that is farthest off the wall it slides along, in the mesh of the last step of a `dynamic_mesh` run with
+    /// `deformation = "smoothing"` (F-1593, ADR 1678).
+    pub fn wall_distance(&self) -> Option<&rcfd_mesh::wall_shape::WallDistance> {
+        self.dynmesh.as_ref().and_then(|d| d.wall_distance())
+    }
+
+    /// The warnings `wall_off_shape` when points have gone farther off a wall (F-1593, ADR 1678), once.
+    pub(crate) fn take_wall_warnings(&mut self) -> Vec<serde_json::Value> {
+        self.dynmesh.as_mut().map_or_else(Vec::new, |d| d.take_wall_warnings())
+    }
+
     /// The fixed-flux pressure gradient of the moving walls of the last step of a `dynamic_mesh` run (ADR 0269 D2): one
     /// entry per boundary face, `NaN` off the following and resting walls; empty without a moving mesh or before a step.
     pub fn dynamic_wall_gradients(&self) -> &[f64] {
@@ -3963,6 +4054,7 @@ impl Simulation {
         if let Some(w) = self.dynmesh.as_mut().and_then(|d| d.take_cap_warning()) {
             out.push(w);
         }
+        out.extend(self.take_wall_warnings());
         // F-1655, ADR 1736: the first uneven step beside an accelerating wall
         let uneven = match (&mut self.overset, &mut self.engine) {
             (Some(o), _) => o.take_false_part(),
@@ -4664,6 +4756,7 @@ impl Simulation {
             self.failure = None;
         }
         self.start_values();
+        self.scale_floors();
         if let Some(t) = &self.turb {
             self.range.start(&self.geom, &t.wall_faces, &t.model.scalars());
         }
@@ -4690,10 +4783,17 @@ impl Simulation {
         }
         let frozen = self.cht.as_ref().is_some_and(|c| c.frozen_flux.is_some());
         // F-1588 (ADR 1671 D2, D5): the boundary values of the step; without them the step is not taken
+        // F-1509, ADR 1673 amendment 7: before them another mesh when its time has come, and a step that ends on the next change
+        let mut changed = Ok(());
+        let mut wanted = self.dt;
         let no_values = match &mut self.engine {
             Engine::VarDensity(v) => {
-                let dt = fixed_step(v.solver.time, self.dt, self.end_time).0;
-                v.set_values(dt).err()
+                changed = change_mesh_when_due(&mut self.dynmesh, &mut v.solver, &mut self.geom, &mut self.monitors);
+                if let Some(dm) = &self.dynmesh {
+                    wanted = dm.step_to_change(v.solver.time, wanted, self.end_time);
+                }
+                let dt = fixed_step(v.solver.time, wanted, self.end_time).0;
+                v.set_values(dt).err().filter(|_| changed.is_ok())
             }
             _ => None,
         };
@@ -5158,12 +5258,12 @@ impl Simulation {
             Engine::VarDensity(v) if v.solver.settings.transient.is_some() => {
                 // transient variable density (ADR 0009): one time step of SIMPLE-inner iterations; a rounding remainder is
                 // absorbed into the last whole step (ADR 0145 D1)
-                let (dt, last) = fixed_step(v.solver.time, self.dt, self.end_time);
+                let (dt, last) = fixed_step(v.solver.time, wanted, self.end_time);
                 fixed_end = true;
                 let step = match &mut self.dynmesh {
                     None => v.solver.advance(dt).map_err(|e| e.to_string()),
                     // F-1504, ADR 1663: a failure stops the run as on the incompressible path
-                    Some(dm) => dm.step_gas(&mut v.solver, dt).map_err(|e| {
+                    Some(dm) => changed.and_then(|()| dm.step_gas(&mut v.solver, dt)).map_err(|e| {
                         let e = crate::dynmesh::failure_message(v.steps + 1, v.solver.time + dt, &e);
                         udf_error = Some(e.clone());
                         e
@@ -5185,11 +5285,30 @@ impl Simulation {
                             reason_override = Some(format!(
                                 "variable-density solver diverged at time {} (non-finite inner iteration); {}",
                                 si.time,
-                                flat.map_or_else(|| "lower solver.dt or the relaxation factors".into(), |s| s.advice())
+                                crate::vd::divergence_advice(
+                                    &v.solver,
+                                    &flat.map_or_else(
+                                        || "lower solver.dt or the relaxation factors".into(),
+                                        |s| s.advice()
+                                    )
+                                )
                             ));
                         }
-                        if let Some(w) = short_last_step(v.steps, si.time, dt, self.dt, self.end_time) {
+                        if let Some(w) = short_last_step(v.steps, si.time, dt, wanted, self.end_time) {
                             self.landing_warnings.push(w);
+                        }
+                        self.landing_warnings
+                            .extend(short_step_before_change(v.steps, si.time, wanted, self.dt));
+                        if let (true, Some(left)) = (finite, si.held_back) {
+                            if crate::held_back::Lagging::count(&mut self.lagging, v.steps, left) {
+                                self.landing_warnings
+                                    .extend(self.lagging.as_ref().map(|l| l.notice().warning()));
+                            }
+                        }
+                        if let (true, Some(rest), Some(tr)) = (finite, &si.rest, &v.solver.settings.transient) {
+                            if self.loose.add(v.steps, tr.tol, rest) {
+                                self.landing_warnings.extend(self.loose.notice().map(|n| n.warning()));
+                            }
                         }
                         self.monitors.push("res_T", "", si.time, l.res_h);
                         self.monitors.push("inner_iterations", "", si.time, si.inner as f64);
@@ -5199,6 +5318,7 @@ impl Simulation {
                             self.monitors.push("worst_cell_ratio", "", si.time, w.ratio);
                             self.monitors.push("worst_cell", "", si.time, w.cell as f64);
                         }
+                        push_spaces(&mut self.monitors, self.dynmesh.as_ref(), si.time);
                         StepSummary {
                             index: v.steps,
                             time: si.time,
@@ -5233,9 +5353,12 @@ impl Simulation {
                     reason_override = Some(format!(
                         "variable-density solver diverged at iteration {} (non-finite residuals); {}",
                         i.iteration,
-                        flat.map_or_else(
-                            || "lower solver.alpha_u / alpha_p / energy.relax".into(),
-                            |s| s.advice()
+                        crate::vd::divergence_advice(
+                            &v.solver,
+                            &flat.map_or_else(
+                                || "lower solver.alpha_u / alpha_p / energy.relax".into(),
+                                |s| s.advice()
+                            )
                         )
                     ));
                 }
@@ -5301,6 +5424,8 @@ impl Simulation {
                 }
             }
             Engine::Transient(s) => {
+                // F-1509, ADR 1673: another mesh when its time has come
+                let changed = change_mesh_when_due(&mut self.dynmesh, s.as_mut(), &mut self.geom, &mut self.monitors);
                 if let Some(mx) = &mut self.mixing {
                     // F-126 (ADR 1109): the exchange before the step, every `every` completed steps
                     if mx.due(s.history.len()) {
@@ -5323,6 +5448,12 @@ impl Simulation {
                 // ADR 0145 D1: the solver's own fixed or legacy-Courant step absorbs a rounding remainder into the last
                 // whole step; the step-doubling error control lands by itself (ADR 0050), its local clamp is unchanged
                 let fixed = planned.is_none() && !self.timectl.as_ref().is_some_and(|c| c.ctl.settings.error_tol > 0.0);
+                // F-1509, ADR 1673: equal steps up to the time of the next mesh
+                let wanted = dt;
+                if let Some(dm) = &self.dynmesh {
+                    dt = dm.step_to_change(s.time, dt, self.end_time);
+                }
+                let before_change = dt;
                 let proposed = dt;
                 let mut last = false;
                 if fixed {
@@ -5483,36 +5614,39 @@ impl Simulation {
                         }
                     }
                     // F-1048, ADR 1295 D6: with the turbulence state of an SST run in the outer iterations
-                    Some(dm) => match sliding_turb::lend(s, &mut self.turb, |s| dm.step(s, dt)) {
-                        Ok(i) => {
-                            self.geom = s.geom.clone();
-                            // F-350, ADR 0266 D2: a strongly coupled step at its cap with at_cap = "stop" ends the run
-                            if let Some(e) = dm.take_stop() {
-                                udf_error = Some(crate::dynmesh::failure_message(s.history.len(), s.time, &e));
+                    Some(dm) => {
+                        match changed.and_then(|()| sliding_turb::lend(s, &mut self.turb, |s| dm.step(s, dt))) {
+                            Ok(i) => {
+                                self.geom = s.geom.clone();
+                                // F-350, ADR 0266 D2: a strongly coupled step at its cap with at_cap = "stop" ends the run
+                                if let Some(e) = dm.take_stop() {
+                                    udf_error = Some(crate::dynmesh::failure_message(s.history.len(), s.time, &e));
+                                }
+                                // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
+                                if let Some(w) = dm.worst_cell() {
+                                    self.monitors.push("worst_cell_ratio", "", i.time, w.ratio);
+                                    self.monitors.push("worst_cell", "", i.time, w.cell as f64);
+                                }
+                                push_spaces(&mut self.monitors, Some(dm), i.time);
+                                i
                             }
-                            // F-1554, ADR 1662: the worst cell of a mesh whose walls have motions of their own
-                            if let Some(w) = dm.worst_cell() {
-                                self.monitors.push("worst_cell_ratio", "", i.time, w.ratio);
-                                self.monitors.push("worst_cell", "", i.time, w.cell as f64);
+                            // F-1336, ADR 1410 D6: the guard's message below, on the mesh of the failed step
+                            Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
+                            Err(e) => {
+                                udf_error = Some(crate::dynmesh::failure_message(s.history.len() + 1, s.time + dt, &e));
+                                rcfd_fv::pimple::StepInfo {
+                                    step: s.history.len() + 1,
+                                    time: s.time,
+                                    dt,
+                                    courant: 0.0,
+                                    continuity: 0.0,
+                                    res_u: 0.0,
+                                    res_p: 0.0,
+                                    p_iters: 0,
+                                }
                             }
-                            i
                         }
-                        // F-1336, ADR 1410 D6: the guard's message below, on the mesh of the failed step
-                        Err(_) if s.diverged.is_some() => sliding::diverged_step(s, &mut self.geom),
-                        Err(e) => {
-                            udf_error = Some(crate::dynmesh::failure_message(s.history.len() + 1, s.time + dt, &e));
-                            rcfd_fv::pimple::StepInfo {
-                                step: s.history.len() + 1,
-                                time: s.time,
-                                dt,
-                                courant: 0.0,
-                                continuity: 0.0,
-                                res_u: 0.0,
-                                res_p: 0.0,
-                                p_iters: 0,
-                            }
-                        }
-                    },
+                    }
                     // F-312, ADR 1163 D4: the overset component (no dynamic mesh with it, D5)
                     None if self.overset.is_some() => {
                         let ov = self.overset.as_mut().expect("checked");
@@ -5710,6 +5844,8 @@ impl Simulation {
                     if let Some(w) = short_last_step(i.step, i.time, dt, proposed, self.end_time) {
                         self.landing_warnings.push(w);
                     }
+                    self.landing_warnings
+                        .extend(short_step_before_change(i.step, i.time, before_change, wanted));
                 }
                 self.monitors.push("courant", "", i.time, i.courant);
                 self.monitors.push("dt", "s", i.time, i.dt);
@@ -5724,6 +5860,7 @@ impl Simulation {
                 }
             }
         };
+        self.note_pressure_ends(summary.index);
         let x = if self.is_steady() {
             summary.index as f64
         } else {
@@ -5846,6 +5983,15 @@ impl Simulation {
         }
         self.done = summary.done;
         self.converged = summary.converged;
+        // F-1593, ADR 1678: how far the points are off the walls they slide along, with [dynamic_mesh.slide]
+        let off = self.dynmesh.as_ref().and_then(|d| d.wall_monitor());
+        if let Some(off) = off.filter(|_| self.failure.is_none()) {
+            let x = match &self.engine {
+                Engine::Compressible(_) => summary.index as f64,
+                _ => summary.time,
+            };
+            self.monitors.push("wall_distance", "m", x, off);
+        }
         self.watch_growth(&summary);
         self.watch_range(&mut summary);
         self.watch_finite(&mut summary);
@@ -5955,6 +6101,113 @@ impl Simulation {
         });
         self.landing_warnings.push(w.clone());
         self.fallback_said = Some(w);
+    }
+
+    /// What makes the values of this run in time not right in time: steps that `fluid.convective_diagonal = "kept"` held back
+    /// (F-1623, ADR 1704 D7) or that `fluid.inner_tolerance` ended too early (F-1644, ADR 1725 D4), or pressure solves that
+    /// `solver.pressure_abs_tol` did (F-1646, ADR 1727 D4). And that this floor kept a steady run from converging, once it has
+    /// ended (F-1647, ADR 1728 D5).
+    pub fn time_notices(&self) -> Vec<crate::held_back::TimeNotice> {
+        let held = self.lagging.as_ref().map(|l| l.notice());
+        let unsolved = self.is_steady() && self.is_done() && !self.is_converged();
+        let steady = unsolved.then(|| self.steady_floor.notice(self.iteration())).flatten();
+        let others = [held, self.loose.notice(), self.pressure_floor.notice(), steady];
+        others.into_iter().flatten().collect()
+    }
+
+    /// ADR 1728 D1: `solver.flow_abs_tol` of the flow before this step or iteration as the floors of its linear solves.
+    fn scale_floors(&mut self) {
+        let Some((part, own)) = self.flow_tol else {
+            return;
+        };
+        let (geom, phi, u, pressure, momentum) = match &mut self.engine {
+            Engine::Steady(s) => {
+                let c = &mut s.settings;
+                (&s.geom, &s.phi, &s.u, &mut c.pressure_solver, &mut c.momentum_solver)
+            }
+            Engine::Transient(s) => {
+                let c = &mut s.settings;
+                (&s.geom, &s.phi, &s.u, &mut c.pressure_solver, &mut c.momentum_solver)
+            }
+            Engine::VarDensity(v) => {
+                let s = &mut v.solver;
+                let c = &mut s.settings;
+                (&s.geom, &s.phi, &s.u, &mut c.pressure_solver, &mut c.momentum_solver)
+            }
+            Engine::Vof(v) => {
+                let s = &mut v.solver;
+                let c = &mut s.settings;
+                (&s.geom, &s.phi, &s.u, &mut c.pressure_solver, &mut c.momentum_solver)
+            }
+            Engine::Coupled(_) | Engine::Compressible(_) => return,
+        };
+        let floors = crate::flow_tol_opt::floors(geom, phi, &u.values, part);
+        (pressure.tol_abs, momentum.tol_abs) = (floors.0.min(own), floors.1);
+    }
+
+    /// ADR 1727 D2 and ADR 1728 D5: judge how the pressure solves of time step or iteration `step` ended.
+    fn note_pressure_ends(&mut self, step: usize) {
+        let steady = match &self.engine {
+            Engine::Steady(s) => s.pressure_end.map(|e| (s.settings.pressure_solver.tol_abs, e)),
+            Engine::VarDensity(v) if v.solver.settings.transient.is_none() => {
+                let s = &v.solver;
+                s.pressure_ends.last().map(|e| (s.settings.pressure_solver.tol_abs, *e))
+            }
+            _ => None,
+        };
+        if let Some((tolerance, end)) = steady {
+            self.steady_floor.add(tolerance, &end);
+            return;
+        }
+        let (ends, pressure, momentum, geom, phi, u) = match &self.engine {
+            Engine::Transient(s) => {
+                let c = &s.settings;
+                (
+                    &s.pressure_ends,
+                    &c.pressure_solver,
+                    &c.momentum_solver,
+                    &s.geom,
+                    &s.phi,
+                    &s.u,
+                )
+            }
+            Engine::VarDensity(v) => {
+                let s = &v.solver;
+                let c = &s.settings;
+                (
+                    &s.pressure_ends,
+                    &c.pressure_solver,
+                    &c.momentum_solver,
+                    &s.geom,
+                    &s.phi,
+                    &s.u,
+                )
+            }
+            Engine::Vof(v) => {
+                let s = &v.solver;
+                let c = &s.settings;
+                (
+                    &s.pressure_ends,
+                    &c.pressure_solver,
+                    &c.momentum_solver,
+                    &s.geom,
+                    &s.phi,
+                    &s.u,
+                )
+            }
+            _ => return,
+        };
+        if ends.is_empty() {
+            return;
+        }
+        let flow = crate::pressure_floor::flow_norms(geom, phi, &u.values);
+        if self
+            .pressure_floor
+            .add(step, (pressure.tol_abs, momentum.tol_abs), ends, flow)
+        {
+            self.landing_warnings
+                .extend(self.pressure_floor.notice().map(|n| n.warning()));
+        }
     }
 
     /// The first turbulence quantity that left its range in this run (F-1340, ADR 1415).
@@ -6806,6 +7059,14 @@ impl Simulation {
         if let Some(r) = self.turbulence_runaway() {
             summary.push(("Turbulence ran away".to_string(), r.message()));
         }
+        for l in self.time_notices() {
+            let what = if l.key == "steady_floor" {
+                "Not converged"
+            } else {
+                "Wrong in time"
+            };
+            summary.push((what.to_string(), l.message));
+        }
         if let Some(f) = self.rotor_outlet() {
             summary.push(("Not settled".to_string(), f.message()));
         }
@@ -6855,6 +7116,9 @@ impl Simulation {
         }
         if let Some(r) = self.turbulence_runaway() {
             v["turbulence_runaway"] = r.to_json();
+        }
+        for l in self.time_notices() {
+            v[l.key] = l.fields;
         }
         if let Some(f) = self.done.then(|| self.rotor_outlet()).flatten() {
             v["rotor_outlet"] = f.to_json();
