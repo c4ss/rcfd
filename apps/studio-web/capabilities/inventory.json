@@ -266,6 +266,8 @@
     {"id":"cli:rcfd check --facts","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
     {"id":"cli:rcfd check --inputs","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
     {"id":"cli:rcfd check --json","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
+    {"id":"cli:rcfd check --motion","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
+    {"id":"cli:rcfd check --poses","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
     {"id":"cli:rcfd check --refine","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
     {"id":"cli:rcfd check --set","kind":"cli_option","source":"help","parent":"cli:rcfd check"},
     {"id":"cli:rcfd check-mesh --json","kind":"cli_option","source":"help","parent":"cli:rcfd check-mesh"},
