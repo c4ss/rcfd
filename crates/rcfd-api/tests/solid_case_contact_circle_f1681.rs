@@ -45,7 +45,7 @@ const FAILED: [Joint; 15] = [
 ];
 
 /// The limits of W1: iterations of the whole solve in one load step, and the difference from ten load steps.
-const MOST: f64 = 100.0;
+const MOST: f64 = 80.0;
 const SAME: f64 = 1e-2;
 
 const fn joint_of(ridge: f64, thick: f64, cells: [[usize; 3]; 3]) -> Joint {

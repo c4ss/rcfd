@@ -649,6 +649,9 @@ type Choice = Vec<Vec<Option<usize>>>;
 const SEARCHED: f64 = 1e-2;
 const HELD: f64 = 2.0 * SEARCHED;
 
+/// So many iterations in a row that change faces alone show that points go to and fro over the borders of faces.
+const FACES_ALONE: usize = 3;
+
 /// The share of its stiffness that an open point keeps where the matrix is singular without it (F-1681, ADR 1765). It
 /// changes the length of a step and not the state in which the solve ends.
 const LOOSE: f64 = 1e-6;
@@ -2110,17 +2113,25 @@ impl ContactSet {
     }
 
     /// ADR 1720: holds the faces of `choice` from here on when this solve had them before and left them, and goes on with the
-    /// faces of the points that left the one held.
+    /// faces of the points that left the one held. A solve that ends its steps at the lowest energy holds them too once
+    /// [`FACES_ALONE`] iterations in a row changed faces and closed and opened nothing (F-1681, ADR 1765).
     fn hold(&self, choice: Choice) {
+        let damped = self.damped();
         let mut held = self.held.borrow_mut();
         if held.is_empty() {
             let mut hash = std::collections::hash_map::DefaultHasher::new();
             choice.hash(&mut hash);
             let now = hash.finish();
-            let faces = &mut self.history.borrow_mut().faces;
+            let h = &mut *self.history.borrow_mut();
+            let faces = &mut h.faces;
             let back = faces.last().is_some_and(|&last| last != now) && faces.contains(&now);
             faces.push(now);
-            if !back {
+            let last = |n: usize| n.saturating_sub(FACES_ALONE + 1);
+            let alone = damped
+                && faces.len() > FACES_ALONE
+                && faces[last(faces.len())..].windows(2).all(|w| w[0] != w[1])
+                && h.sets[last(h.sets.len())..].windows(2).all(|w| w[0] == w[1]);
+            if !back && !alone {
                 return;
             }
         }

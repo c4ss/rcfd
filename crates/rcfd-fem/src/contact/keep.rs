@@ -457,6 +457,10 @@ fn solves_in(bytes: &[u8]) -> std::result::Result<VecDeque<KeptSolve>, String> {
     let Some(mut rest) = bytes.strip_prefix(FIRST) else {
         return Err(if FIRST.starts_with(bytes) {
             "it is not whole".to_string()
+        } else if bytes.starts_with(b"rcfd solid checkpoint ") {
+            "it is no checkpoint of a solid run of this version, but of an older or a newer one, which keeps other numbers: go on \
+             with the program that wrote it, or start the case anew without it"
+                .to_string()
         } else {
             "it is no checkpoint of a solid run of this version".to_string()
         });

@@ -1546,10 +1546,13 @@ interference = 2.0e-5          # m
   its status file. In a solve that goes well the residual falls to 1e-10 or less within some iterations, again after each augmentation.
 - **A contact without friction that does not settle** (F-1681, [ADR 1765](adr/1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md)).
   The usual cause is a first step that opens or closes too much at once. The solve then begins again from its start with steps that
-  end at the lowest energy. It says so in the log, and the report has `solves_begun_again` in the entry of `contact_steps`, the
-  number of such solves. Points at the border of two faces of the other surface keep the face that they have. If some would now
-  choose another one, `points_between_two_faces` gives their `number` and the largest change of their `gap` (m). The answer is then
-  one of several near each other; on small joints they differed by up to 0.5 % of the largest contact pressure.
+  end at the lowest energy. It says so in the log, and the report has `contact_out_of_circles`, one entry per load step of the
+  tightening or `under load`, with the number of `solves_begun_again`.
+  - **Several answers near each other:** a point at the border of two faces of the other surface can rest on either, and each gives a
+    state in balance. Which one a solve finds depends on its way, also on the number of load steps and also without this
+    second try. On small joints they differed by up to 0.5 % of the largest contact pressure. Where the solve held such points to
+    their face, `points_between_two_faces` gives the `number` that would now take another one and the largest change of their `gap`
+    in metres; it does not see every such case.
 - **If that fails too,** the message names for each contact the place with the largest pressure and the overlap there, and for a
   circle how many points open and close in turn. The pressure is that of a state that is no solution. More load steps
   (`steps = 10`) make the first step smaller, also in the tightening of a preload. Look too at the two surfaces at that place.

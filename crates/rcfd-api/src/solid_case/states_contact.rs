@@ -322,11 +322,8 @@ impl Shared<'_> {
         let contact = match solution.contact() {
             Some(c) => {
                 let mut fields = contact_fields(&model, bodies, of_state.as_ref(), pairs, c, earlier)?;
-                if let Some(t) = self.tightened.as_ref().and_then(|t| t.solve.contact()) {
-                    let mut before = circles("tightening", t, bodies.stages.is_some());
-                    before.append(&mut fields.circles);
-                    fields.circles = before;
-                }
+                let tightened = self.tightened.as_ref().and_then(|t| t.solve.contact());
+                fields.circles = circles(tightened, c, bodies.stages.is_some());
                 Some(fields)
             }
             None => None,

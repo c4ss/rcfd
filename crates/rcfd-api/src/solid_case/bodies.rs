@@ -831,6 +831,7 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
     let model = last.as_ref().unwrap_or(&setup.model);
     let mut fields = contact_fields(model, bodies, bodies.stages.as_ref(), &pairs, &solved, None).map_err(failed)?;
     fields.open_start = opened;
+    fields.circles = circles(None, &solved, bodies.stages.is_some());
     let report = contact_report(&solved.result, bodies);
     if let Some(b) = &mut setup.bodies {
         b.solved = Some(fields);
@@ -938,9 +939,7 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let fields = contact_fields(&model, bodies, bodies.stages.as_ref(), &pairs, &r.service, earlier);
         let mut fields = fields.map_err(failed)?;
         fields.open_start = opened;
-        let mut before = circles("tightening", &r.tightened, bodies.stages.is_some());
-        before.append(&mut fields.circles);
-        fields.circles = before;
+        fields.circles = circles(Some(&r.tightened), &r.service, bodies.stages.is_some());
         let report = contact_report(&r.service.result, bodies);
         (model, r.sections, r.service.result, report, Some(fields))
     };
@@ -1027,7 +1026,7 @@ pub(super) fn contact_fields(
         contacts: Value::Object(contacts),
         friction,
         open_start: Vec::new(),
-        circles: circles("under load", solved, stages.is_some()),
+        circles: Vec::new(),
         condensed: solved.condensation.as_ref().map(|c| {
             json!({
                 "condensed": c.refused.is_none(),
@@ -1043,23 +1042,41 @@ pub(super) fn contact_fields(
     })
 }
 
-/// What the report says of the load steps of `solved` that got out of a circle or off a border of two faces (F-1681, ADR
-/// 1765; F-1678, ADR 1762): the solves begun again, and the points that would now have another face. With `friction` no
-/// solve begins again. A face once held stays held, so the later steps say it too.
-pub(super) fn circles(during: &str, solved: &contact::ContactResult, friction: bool) -> Vec<Value> {
+/// What the report says of the load steps that got out of a circle or off a border of two faces (F-1681, ADR 1765;
+/// F-1678, ADR 1762), of the tightening and of the solve after it: the solves begun again, and the points that would now
+/// have another face. With `friction` no solve begins again. What follows a solve begun again rests on its state, so its
+/// held faces are told as well.
+pub(super) fn circles(
+    tightened: Option<&contact::ContactResult>,
+    solved: &contact::ContactResult,
+    friction: bool,
+) -> Vec<Value> {
     let mut found = friction;
     let mut said = Vec::new();
-    for (k, s) in solved.steps.iter().enumerate() {
-        let again = s.solves.iter().filter(|x| !x.step_lengths.is_empty()).count();
-        found |= again > 0;
-        let held = s.solves.last().and_then(|x| x.other_faces).filter(|_| found);
-        if again > 0 || held.is_some() {
-            said.push(json!({
-                "while": during,
-                "load_step": k + 1,
-                "solves_begun_again": again,
-                "points_between_two_faces": held.map(|(number, gap)| json!({"number": number, "gap": gap})),
-            }));
+    let tightened = tightened.map(|t| ("tightening", t));
+    for (during, r) in tightened.into_iter().chain([("under load", solved)]) {
+        for (k, s) in r.steps.iter().enumerate() {
+            let again = s.solves.iter().filter(|x| !x.step_lengths.is_empty()).count();
+            found |= again > 0;
+            let held = s.solves.last().and_then(|x| x.other_faces);
+            let held = held.filter(|_| found);
+            if again > 0 || held.is_some() {
+                said.push(json!({
+                    "while": during,
+                    "load_step": k + 1,
+                    "solves_begun_again": again,
+                    "points_between_two_faces": held.map(|(number, gap)| json!({
+                        "number": number,
+                        "gap": gap,
+                        "note": if number > 0 {
+                            "the answer is one of several near each other: so many points would now take another face of the \
+                             other surface, which changes their gap by up to so many metres"
+                        } else {
+                            "faces were held on the way; every point would take the same one now"
+                        },
+                    })),
+                }));
+            }
         }
     }
     said

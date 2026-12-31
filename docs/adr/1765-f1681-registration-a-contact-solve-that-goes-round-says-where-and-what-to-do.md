@@ -45,3 +45,43 @@ Planted fault: the point with the smallest pressure instead of the largest. M1 o
 ## Trial of part 1 (by hand, before any hosted run)
 
 M1: 26, 8 and 8 points open and close in turn, largest pressure 1.06e12 Pa with an overlap of 4.4e-4 m under the edge of the head, 1086 characters. M2: 2.7e9 Pa, 1518 characters. M3: solved.
+
+## Amendment 1, 2026-12-31: part 2, the way out
+
+Written after the trial below and after a first version of the code, not before it as the head of this record promised. No check of this part had run. The limits are so set with knowledge of the trial, and its numbers are given beside them.
+
+### The method
+
+- D5. A solve of the linear body without friction that ends in an error is made once more, from the state at which it began, with the same forces and tolerances. A contribution from outside the contact, which need have no energy, keeps the plain error.
+- D6. In the second try each step ends near the lowest point of the energy along it, by the search of ADR 1698. The energy is that of the whole model: elastic bodies, contact, loads, preload and prescribed values, also when the bodies are condensed.
+- D7. Where the matrix is singular, since a body touches nothing, each open point with a face opposite gets 1e-6 of its stiffness in the matrix and none in the forces. The step is then much too long. The shares 1e-6, 4e-6, 16e-6, ... are tried until the energy rises, so that the body does not pass through the other one, and the search goes on below that share.
+- D8. Points at the border of two target faces: as D1 of [ADR 1762](1762-f1678-registration-friction-with-symmetric-points-converges.md), with or without `symmetric_points`. A point beside the target that is about to come over it gets that face. The faces are held too after three iterations in a row in which only faces changed.
+- D9. The log says why the first try ended and that the second begins. The report gets `contact_out_of_circles`: per load step the solves begun again, and the points that would now take another face with the largest change of their gap. If the second try fails, the message is that of part 1 for its last state and says that whole steps did not end either.
+- D10. A solve that ends today computes nothing new and keeps its bytes, and its report has no new entry. The saved state of a solve gets a new form, since a second try is resumed as such; checkpoints of the old form are refused.
+
+M1 changes with this: its case is now solved, so the message is read in the log. That test was on no other branch.
+
+### Is the answer the same?
+
+Without friction and with the faces given there is one lowest energy, so one answer. The faces are not given: each point takes one of the other surface.
+
+- **On eleven joints that solve today** one load step and ten end with the same closed points. The pressures differ by at most 3e-5 of the largest, and with a tighter `tolerance` by 3e-8, except one joint that keeps 1e-5. With friction 0.15, where the way matters, three joints differ by up to 2e-4.
+- **The second try forced on the same joints** ends within 2e-6 of the plain solve.
+- **On the fifteen that fail today** the closed points of one step and of ten are the same too. In nine of them the pressures differ by at most 1e-4. In the others by up to 5e-3, and in all of these but one, one of the two solves had held two or three points to a face where another was as near. It can be either of the two, also the plain one. In the last, no face was held in the end, and still there are two answers 3e-4 apart.
+
+So near a border of two faces there are several states in balance. That holds for the plain solve as well (ADR 1720). The report names the points held after a second try; it cannot see a second answer that no hold led to.
+
+### Checks of part 2
+
+In the same test file; the fifteen joints are a cover of 4, 8 or 12 mm on a flange, plain or with a ridge of 0.03, 0.1 or 0.3 mm, on three meshes.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| M1 | as in part 1, read in the log; then solved | all | D9 | all | none | code verification |
+| M2 | as in part 1, and that both ways failed | all | D9 | all | none | code verification |
+| W1 | the fifteen joints in one load step: solved, and told in log and report; iterations of all solves with the failed tries; closed points against ten load steps; largest difference of pressure and of displacement over the largest value | yes; 80; equal; 1 % | the trial | yes; 63; equal; 0.5 % | none; 17; none; 0.5 % | solution verification |
+| B | the contact tests that are there, unedited; three joints that solve today by hand against the program before | pass; equal bytes | D10 | pass | none | unchanged default output |
+
+Second planted fault: the whole step in the second try as well. W1 must fail.
+
+Decision: all met: done. A joint of W1 that does not solve is named with its reason; no limit changes.
