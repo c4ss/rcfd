@@ -1863,7 +1863,7 @@ reference = 293.15
 uniform = 523.15
 
 [temperature.materials.housing]
-temperatures = [293.15, 423.15, 573.15]        # to a little above the hottest temperature
+temperatures = [293.15, 423.15, 573.15]        # up to the hottest temperature at least
 youngs_modulus = ["72 GPa", "67 GPa", "57 GPa"]
 yield_strength = ["200 MPa", "170 MPa", "90 MPa"]
 

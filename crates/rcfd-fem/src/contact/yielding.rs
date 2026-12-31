@@ -396,16 +396,12 @@ impl Metal {
         };
         for c in &self.cells {
             let material = &model.materials()[c.material].1;
-            let own: Vec<f64> = (model.mesh().element_nodes(c.element).iter())
-                .map(|&k| nodal[k])
+            let changes: Vec<f64> = (model.mesh().element_nodes(c.element).iter())
+                .map(|&k| nodal[k] - reference)
                 .collect();
-            let changes: Vec<f64> = own.iter().map(|t| t - reference).collect();
             for q in 0..c.points {
                 let at = c.gradients + q * changes.len();
                 let t = reference + point_temperature_change(&self.shapes[at..at + changes.len()], &changes);
-                // rounding does not lead beyond a table that ends at the temperature of the nodes
-                let near = own.iter().find(|n| (*n - t).abs() <= 1e-12 * n.abs());
-                let t = near.copied().unwrap_or(t);
                 let heat = || -> Result<[f64; 6]> {
                     let (e, nu) = elastic(material, t)?;
                     let h = self.heat_strain(material, t)?;

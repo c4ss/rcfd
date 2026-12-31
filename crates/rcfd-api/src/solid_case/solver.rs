@@ -60,7 +60,7 @@ fn outside_tables(setup: &SolidSetup) -> Vec<Diagnostic> {
         let (Some(first), Some(last)) = (temperatures.first(), temperatures.last()) else {
             continue;
         };
-        if let Some(k) = same.filter(|k| !(k >= first && k <= last)) {
+        if let Some(k) = same.filter(|k| rcfd_fem::mat_table::within(*first, *last, *k).is_none()) {
             let m = format!(
                 "every node has {k:.6} K, outside the table [{first:.6}, {last:.6}] K of the material on '{set}': nothing \
                  is extrapolated"

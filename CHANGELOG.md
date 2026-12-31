@@ -161,6 +161,8 @@ cases and its roadmap note states the gap.
 
 ### Fixed
 
+* A solid part that is exactly as hot as the last entry of a table over temperature is no longer refused as outside the table, which
+  rounding could cause (F-1742, ADR 1798).
 * A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
   temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
   `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,

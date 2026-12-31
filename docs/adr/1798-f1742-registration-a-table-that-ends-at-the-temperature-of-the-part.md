@@ -48,3 +48,9 @@ New files `crates/rcfd-fem/tests/table_end_f1742.rs` and `crates/rcfd-api/tests/
 For the lead: roadmap entries
 
 - F-1742: the proposal is `docs/roadmap/proposals/1798-F-1742.json`, written with the code.
+
+## Amendment 1 (2026-12-31, after local runs of the program, before any hosted run)
+
+- **U1 and U2 have another mesh.** They were first written with a box of 10-node cells. There the program before this change refused none of the 40 cases, so they showed nothing: the negative control U4 did its work. The bar is now a quarter of a ring of 20-node cells, as in A2 of ADR 1794, free across, with the same tables, temperatures and limits.
+- **The program on these cases.** Before the change it refused 6 of 20 at the last entry and 15 of 20 at the first (U4). After it, none; the stress differs from the closed form by at most 8.3e-15 at the last entry and 4.8e-15 at the first (limit 1e-10). 0.001 K beyond either end is refused as before.
+- T1 to T5 have not run yet.
