@@ -253,3 +253,17 @@ Own program on Windows with the set-up of the test, built once as it is and once
 | 2 (R14b) | 0.6675 | 1.0002 | **0.9094** |
 
 R14b is met, and with N6 it misses its limit of 0.05, so the test fails as it should. No hosted run has done this yet: the one run per system for this item was used before. The check of planted faults in the pull request does it.
+
+## Amendment 6 (2026-12-31): the variable-density half of R9, before its code and before its run
+
+Batch 43 gives the variable-density solver a change of mesh (F-1509). Its change keeps the length of the last step and tells the solver that the faces are new. A mesh may have several separate spaces there, so the one number `s` of amendment 4 is found for each closed space from its own walls and its own volume; with one space nothing changes.
+
+R9 is run for this solver as registered: limit 1 within 0.05, `plain` above 1.25, low Mach and compressible. The set-up is the gas channel of R4 with uniform density, 20 x 4 cells, changed to 4 x 20 cells after ten steps of 0.01 s, then one step of 0.006 s. Both meshes have the same number of boundary faces. New planted fault **N8**: the change of mesh does not say that the faces are new. R9 must fail.
+
+## Amendment 7 (2026-12-31): the set-up of the variable-density half of R9
+
+In runs 52917205757 and 52917208443 this check failed before its first number: the two meshes did not fill the same space. `box_2d` makes a layer as deep as a cell is long, so the depth was 0.05 m with 20 cells and 0.25 m with 4. Both meshes now have the depth 0.05 m. Nothing else changes.
+
+## Addendum 7: the variable-density half of R9 (2026-12-31)
+
+Runs 52973576151 (Windows) and 52973579928 (Ubuntu 24.04), the same on both: low Mach `plain` 1.3354 and `corrected` 1.0016, compressible 1.3115 and 1.0254. Limits: above 1.25, and 1 within 0.05. R9 is met. N8 is caught (Linux).

@@ -2,7 +2,7 @@
 //! `rcfd check <case> --inputs` lists.
 //!
 //! The rule follows the readers of the engine: `mesh.file` when `mesh.source = "file"` (a mesh file or an OpenFOAM
-//! folder), `chemistry.mechanism` and `chemistry.thermo`, the `file` of every `tables.<name>`, the `file` of every
+//! folder), the `file` of every `dynamic_mesh.meshes.<name>` of a moving mesh, `chemistry.mechanism` and `chemistry.thermo`, the `file` of every `tables.<name>`, the `file` of every
 //! `udf.<name>` (WebAssembly modules), and `restart.from` with `restart.source_case` when the case asks for a restart.
 //! Each is resolved as its reader resolves it: an absolute path as it is, a relative one against the case's
 //! `base_dir`. A key that is empty is not an input. Nothing is read here.
@@ -35,6 +35,8 @@ pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
     if s(case, "mesh.source") == "file" {
         keys.push("mesh.file".into());
     }
+    // F-1509, ADR 1673: the meshes that the run changes to
+    keys.extend(crate::dynmesh::later_mesh_files(case).into_iter().map(|(key, _)| key));
     keys.push("chemistry.mechanism".into());
     keys.push("chemistry.thermo".into());
     for n in case.tree.names("tables").unwrap_or_default() {
