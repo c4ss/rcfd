@@ -384,9 +384,6 @@
     {"id": "tu_energy", "and": {"path": "fluid.density", "op": "eq", "value": "constant"}},
     {"id": "vd_turb", "and": {"not": {"all": [{"path": "fluid.density", "op": "eq", "value": "ideal_gas"}, {"path": "turbulence.model", "op": "eq", "value": "k_omega_sst"}]}}}
   ],
-  "widened_f1503": [
-    {"id": "tu_nu", "or": {"path": "fluid.density", "op": "ne", "value": "constant"}}
-  ],
   "conditions_f1504": [
     {"id": "dm_gas_deformation", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "fluid.density", "op": "ne", "value": "constant"}, {"path": "dynamic_mesh.deformation", "op": "ne", "value": "smoothing"}]}, "enforced_by": "dynmesh.rs::check_gas"},
     {"id": "dm_gas_body", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "fluid.density", "op": "ne", "value": "constant"}, {"path": "dynamic_mesh.motion", "op": "eq", "value": "six_dof"}]}, "enforced_by": "dynmesh.rs::check_gas"},
@@ -394,7 +391,7 @@
   ],
   "conditions": [
     {"id": "tu_energy", "feature": "turbulence", "kind": "conflicts", "when": {"path": "energy.enabled", "op": "eq", "value": true}, "enforced_by": "turb.rs::check"},
-    {"id": "tu_nu", "feature": "turbulence", "kind": "requires", "when": {"path": "physics.nu", "op": "gt", "value": 0}, "enforced_by": "turb.rs::check"},
+    {"id": "tu_nu", "feature": "turbulence", "kind": "requires", "when": {"any": [{"path": "physics.nu", "op": "gt", "value": 0}, {"path": "fluid.density", "op": "ne", "value": "constant"}]}, "enforced_by": "turb.rs::check"},
     {"id": "tu_rsm", "feature": "turbulence", "kind": "requires", "when": {"any": [{"not": {"path": "turbulence.model", "op": "eq", "value": "rsm"}}, {"path": "solver.algorithm", "op": "in", "value": ["piso", "pimple"]}]}, "enforced_by": "turb.rs::check"},
     {"id": "tu_les", "feature": "turbulence", "kind": "requires", "when": {"any": [{"not": {"path": "turbulence.model", "op": "in", "value": ["smagorinsky", "wale"]}}, {"path": "solver.algorithm", "op": "in", "value": ["piso", "pimple"]}]}, "enforced_by": "turb.rs::check"},
     {"id": "tu_ml", "feature": "turbulence", "kind": "requires", "when": {"any": [{"not": {"path": "turbulence.model", "op": "eq", "value": "mixing_length"}}, {"path": "solver.algorithm", "op": "in", "value": ["simple", "simplec", "piso", "pimple"]}]}, "enforced_by": "turb.rs::check"},

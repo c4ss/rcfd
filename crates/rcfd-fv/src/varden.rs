@@ -873,6 +873,12 @@ impl VarDensitySolver {
         if old.is_none() && matches!(values, InletValues::MassFlow(_)) {
             self.u.set_bc(&g, patch, Box::new(FixedValue::vector([0.0; 3])))?;
             self.p.set_bc(&g, patch, Box::new(crate::bc::ZeroGradient))?;
+            if let (InletValues::MassFlow(m), None) = (&values, &self.settings.transient) {
+                // the first iteration of a steady run has nothing but this inflow to hold the cells beside the inlet
+                for f in faces {
+                    self.phi[f] = -m * vec3::norm(g.mesh.face_area_vectors()[f]);
+                }
+            }
         }
         match old {
             Some(i) => self.inlet_values[i].1 = values,
