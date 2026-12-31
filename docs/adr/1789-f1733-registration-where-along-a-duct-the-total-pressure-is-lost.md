@@ -166,3 +166,36 @@ The lead asked. `duct_line.rs` does not call `cell_gradients`; it has a fit of i
 - The cells across the faces are used only when their least spread is a tenth of the largest or more. Otherwise all cells that share a point are taken.
 - On the tetrahedra and polyhedra of A, B, E and F, corners and edges of the duct included, the errors are those of addendum 1.
 - One gap stays. If the cells that share a point are themselves nearly in one plane, with a spread between 1e-6 and a tenth, the slope in that direction is still taken, and an error in the values can grow by up to the inverse root of the spread, 1000 at the worst. No mesh of the checks has such a cell. F-1740 (ADR 1796) takes this up with the shared function.
+
+## Addendum 3: amendment, a solid part inside the duct, and where a duct parts (registered 2026-12-31, before its code and its runs)
+
+A user's line ran along the axis of a duct with a stem in it. Those cuts got no value, and the line had to be set aside by hand. The lead asked for the gas round the solid part. With the line set aside the spread of the flow was several times that on the axis, most where the duct parts into two. The lead asked why.
+
+**D11, the point in a solid part.** It replaces the last two sentences of D3 where gas lies round the point.
+
+1. *Which pieces are one duct.* Take a ball about the point, with twice the distance to the farthest corner of the nearest piece as its radius. A piece of the cut belongs to the nearest one when the cells of the ball join the two both before and after the plane: the gas parts at the solid and meets again. All such pieces are taken together. This holds for a point in the gas as well, so a line beside a bar right across the duct gives the same cut as a line through the bar.
+2. *When a point in no cell has a value.* When it lies within the smallest convex outline round the pieces taken: seen from the point, no gap between directions to the gas is wider than 180 degrees. One degree more is allowed, for a line on the mirror plane of half a duct.
+3. *Otherwise* there is no value, as before: a point beside the duct, and a point in a wall between two ducts that do not meet on both sides near by.
+
+The lead proposed the nearest piece within half the width of the duct. The rule here gives values in the same cases inside a duct, whatever the thickness of the solid part. It keeps a line that leaves the duct, or lies between two ducts, from getting the flow of one of them. A point inside the outline is at most 0.58 of its width from the gas.
+
+**D12, what is said.** Each cut has `away`, the distance from the point to the gas (0 in the gas), and `taken`, how many of the `parts` are in it. A note says in how many cuts the line runs through a solid part and names the largest distance. Another says in how many cuts several pieces were taken together.
+
+**D13, where a duct parts.** A piece of a plane cut ends at walls all round. In a flow without sources the flow through it is therefore that of one branch or of all together, never a part of a branch, however the plane is tilted or the line set aside. A difference well below one branch can have two causes only: a small piece that a solid part cuts off and that is left out, which D11 repairs; or the values in the cells, which are least sure where the flow changes most, as at the nose between two branches. U shows which size the second has. Two notes:
+
+- when the flow of two neighbouring cuts differs by 10 percent or more: between which places, that a branch joins or leaves there, and that the spread counts this step;
+- when there is no such step, the spread is above 0.2 percent, and the cut farthest from the mean flow has an area 10 percent off that of a neighbour: at which place, that the duct widens, narrows or parts there, and that the values are least sure there.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| O1 ring between radius 0.4 and 1, laminar profile, line on the axis: flow, hexahedra with 32 cells across | 1e-3 relative | tolerance table, closed form of the continuum | 7e-4 | 1.4 | code verification |
+| O2 the same: total pressure | 1e-3 of the fall, `20 rho U^2 / 2` | the same row | 1e-4 | 10 | code verification |
+| O3 the three kinds of cells: line on the axis against a line in the gas: area, flow, total pressure; `away` 0.4 | 1e-9 relative; 0.4 to 1e-3 | tolerance table, closed form exact for the discrete problem | 1e-13 | 1e4 | code verification |
+| P half of that ring, line on the mirror plane against a line in the gas | as O3 | the same | 1e-13 | 1e4 | code verification |
+| Q channel with a bar right across, speed 1 before and after and 4/3 beside it: flow of each cut, `taken` 2 at the bar; line through the bar and line beside it | 1e-9 relative | the same | 1e-13 | 1e4 | code verification |
+| R no value: 0.02 of the width beside the duct; in a plate much longer than the duct is wide; the wall of D and the line of G | each | D11 | each | exact | code verification |
+| S `rcfd post --along` says `away`, `taken` and both notes, in text, JSON and CSV | each | D12 | each | exact | code verification |
+| T every test of F-1733 so far, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+| U channel that parts into two at a blunt wall, potential flow without sources, 32 and 64 cells across; lines straight, set aside and oblique, 25 cuts each: flow of each cut against that of one branch or of both, whichever is nearer | 1 percent | acceptance: D13, one branch is 50 percent | 0.3 percent | 3 | code verification |
+| U2 the largest error of U from 32 to 64 cells | falls | D13: an error of the values | half | - | solution verification |
+| V the two notes of D13, and neither in a channel without branches | each | D13 | each | exact | code verification |
