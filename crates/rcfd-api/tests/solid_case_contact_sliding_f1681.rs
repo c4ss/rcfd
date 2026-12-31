@@ -1,9 +1,10 @@
 //! F-1681 (ADR 1765 amendment 2): with `sliding = "small"` a contact without friction has one answer, whatever the way to it.
 //! Two blocks on each other, slid along the joint, with straight outlines or with outlines moved outwards by up to a part of
 //! a cell, differently in each block. U1: an even pressure stays even; U2: one load step, ten, and a pin at the other end;
-//! U3: a slightly larger load; U4: with `"finite"` the report names the points that slid off; U5: a long way is told.
+//! U3: a slightly larger load; U4: with `"finite"` the report names the points that slid off; U5: a long way is told;
+//! U6: with `"small"` too the points beside the other surface are told.
 
-use rcfd_api::solid_case::{run_solid_case, SolidRun};
+use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidRun};
 use rcfd_fem::builders::tet_box;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -169,7 +170,11 @@ fn run(name: &str, pair: &Pair, solver: &str) -> SolidRun {
     }
     let file = dir.join("case.toml");
     std::fs::write(&file, case(pair, solver)).unwrap();
-    run_solid_case(&file, None).unwrap_or_else(|d| panic!("{name}: {d:?}"))
+    match run_solid_case_any(&file, None) {
+        Ok(CaseRun::Solid(r)) => *r,
+        Ok(_) => panic!("{name}: not a plain run"),
+        Err(d) => panic!("{name}: {d:?}"),
+    }
 }
 
 /// The numbers of a field of the file that a run wrote.
@@ -310,6 +315,29 @@ fn u5_a_long_way_is_told() {
             "U5 the warning",
             warned(&r).contains("too far for") == long,
             &warned(&r),
+        );
+    }
+    c.finish();
+}
+
+#[test]
+fn u6_points_beside_the_other_surface_are_told() {
+    let mut c = Checks(Vec::new());
+    for (jag, beside) in [(0.0, false), (0.03, true)] {
+        let r = run(
+            &format!("u6-{jag}"),
+            &Pair {
+                jag,
+                pattern: 1,
+                ..UNEVEN
+            },
+            SMALL,
+        );
+        let said = warned(&r);
+        c.holds(
+            &format!("U6 mismatch {jag}"),
+            said.contains("beside the other surface") == beside,
+            &said,
         );
     }
     c.finish();

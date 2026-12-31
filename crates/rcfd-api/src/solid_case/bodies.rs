@@ -207,11 +207,14 @@ pub fn bodies_schema() -> Schema {
         )
         .field(
             "sliding",
-            Schema::enumeration("finite", &["finite", "small"]).doc(
-                "small keeps for every contact point the place opposite and the normal of the undeformed model, for bodies that \
-                 slide little against the size of a face: without friction there is then a single answer, whatever the load \
-                 steps; finite looks for the place in the deformed state",
-            ),
+            Schema::enumeration("finite", &["finite", "small"])
+                .doc(
+                    "small keeps for every contact point the place opposite and the normal of the undeformed model, for bodies \
+                     that slide by at most a fifth of a face: without friction there is then a single answer, whatever the \
+                     load steps; finite looks for the place in the deformed state",
+                )
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "condense",
@@ -982,11 +985,9 @@ pub(super) fn contact_fields(
     let (mut pressure, mut gap, mut status) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
     let mut contacts = Map::new();
     let small = bodies.options.small_sliding;
-    let slid = match small {
-        true => set.slid(solved.result.displacement_values(), &solved.nodes)?,
-        false => ContactSet::new(model, pairs, &bodies.options.clone().small_sliding(true))?
-            .slid(solved.result.displacement_values(), &solved.nodes)?,
-    };
+    let slid = ContactSet::new(model, pairs, &bodies.options.clone().small_sliding(true))?
+        .beside()
+        .slid(solved.result.displacement_values(), &solved.nodes)?;
     for (k, (name, pair)) in bodies.contacts.iter().enumerate() {
         let of_pair = || solved.nodes.iter().zip(&pressures).filter(|(s, _)| s.pair == k);
         for (s, p) in of_pair() {
@@ -1019,7 +1020,8 @@ pub(super) fn contact_fields(
         if let (Some(way), Some(entry)) = (slid.get(k), contacts.get_mut(name)) {
             if small {
                 entry["slid"] = json!({"length": way.length, "mean_edge_opposite": way.edge});
-            } else if way.lost > 0 {
+            }
+            if way.lost > 0 {
                 entry["points_beside_the_other_surface"] = json!({"number": way.lost, "slid": way.lost_by});
             }
         }
@@ -1073,7 +1075,7 @@ pub(super) fn contact_fields(
 const NOT_SETTLED: f64 = 0.01;
 
 /// Warns where the places opposite make the answer of a contact uncertain (F-1681, ADR 1765 amendment 2): bodies that slid
-/// too far for `sliding = "small"`; and with `"finite"` points that slid a little off the other surface or that rest on a
+/// too far for `sliding = "small"`; points a little beside the other surface; and with `"finite"` points that rest on a
 /// face where another is as near.
 fn uncertain_places(r: &mut Map<String, Value>, b: &BodiesSetup, s: &ContactFields) {
     let small =
@@ -1095,9 +1097,13 @@ fn uncertain_places(r: &mut Map<String, Value>, b: &BodiesSetup, s: &ContactFiel
         }
         let beside = &entry["points_beside_the_other_surface"];
         if let (Some(number), Some(by)) = (beside["number"].as_u64(), beside["slid"].as_f64()) {
+            let then = match b.options.small_sliding {
+                true => "outlines that match, or that differ by half a face or more, avoid it".to_string(),
+                false => format!("which points do so can depend on the load steps; {small}"),
+            };
             said.push(format!(
-                "contacts.{name}: {number} points at the edge slid by up to {by:.3e} m off the other surface and bear nothing \
-                 now, though most of their area may still lie on it; which points do so depends on the load steps; {small}"
+                "contacts.{name}: {number} points at the edge lie a little beside the other surface, slid by up to {by:.3e} m, and \
+                 bear nothing, though most of their area may lie on it; {then}"
             ));
         }
     }

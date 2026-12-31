@@ -75,6 +75,10 @@ the Python functions, output formats or default numerical results; a patch versi
   where its stress is high" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[contact_solver] symmetric_points = true` in the solid case file steadies the contact pressure at single nodes where the faces of two
   bodies of 10-node tetrahedra do not match: on a press fit the worst node was 0.65 % off in place of 8 %. The default stays as it is.
+* `[contact_solver] sliding = "small"` in the solid case file keeps for every contact point the place opposite of the undeformed model.
+  Without friction a joint then has one answer, whatever the number of load steps. The default can lose points at an edge where the
+  outlines nearly match; the report now warns of them. A contact solve without friction that goes round in a circle begins again by
+  itself with shorter steps. See [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[stress_error]` in the solid case file says how far the stress can be trusted: the likely error at every node, and a warning when the
   largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.
   With `[fatigue]` also for the smallest safety factor. See "How far the stress can be trusted" in

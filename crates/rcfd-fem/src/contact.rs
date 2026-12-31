@@ -522,7 +522,7 @@ pub struct Slid {
     pub length: f64,
     /// The mean edge of the opposite faces, m; 0 for a rigid target.
     pub edge: f64,
-    /// The points that lie in the other body by their places in the undeformed model, found no face in the deformed one, so
+    /// The points that lie in the other body by their places in the undeformed model, had no face opposite in the solve, so
     /// that they bear nothing, and slid by at most [`SMALL_SLIDE`] of `edge`.
     pub lost: usize,
     /// The longest way of these, m.
@@ -677,6 +677,8 @@ type Choice = Vec<Vec<Option<usize>>>;
 /// is held (ADR 1720 D2).
 const SEARCHED: f64 = 1e-2;
 const HELD: f64 = 2.0 * SEARCHED;
+/// The part of a face beyond its edge up to which [`ContactSet::beside`] looks for the points that lie beside the target.
+const BESIDE: f64 = 5e-2;
 
 /// So many iterations in a row that change faces alone show that points go to and fro over the borders of faces.
 const FACES_ALONE: usize = 3;
@@ -702,6 +704,8 @@ pub struct ContactSet {
     symmetric_points: bool,
     /// Zeros, one per unknown, with [`ContactOptions::small_sliding`]: the state in which the places are looked for.
     unmoved: Option<Vec<f64>>,
+    /// [`SEARCHED`], but for a set of [`ContactSet::beside`].
+    searched: f64,
     /// The tangential state of the pairs with friction (F-1615); `None` without one.
     friction: Option<RefCell<Track>>,
 }
@@ -1680,6 +1684,7 @@ impl ContactSet {
             fallback: options.curvature_fallback,
             symmetric_points: options.symmetric_points,
             unmoved: options.small_sliding.then(|| vec![0.0; model.dof_map().n_equations()]),
+            searched: SEARCHED,
         })
     }
 
@@ -1942,6 +1947,13 @@ impl ContactSet {
         Some(kin)
     }
 
+    /// The same set, which also finds a face for a point that lies beside the target by up to 5 % of a face: with it
+    /// [`ContactSet::slid`] counts the points that bear nothing though most of their area lies on the target.
+    pub fn beside(mut self) -> ContactSet {
+        self.searched = BESIDE;
+        self
+    }
+
     /// How far the points of each pair slid along the opposite surface at `u`, against their places in the undeformed model.
     /// `nodes` are those of a solve with these pairs, and the set is one with [`ContactOptions::small_sliding`].
     pub fn slid(&self, u: &[f64], nodes: &[ContactNode]) -> Result<Vec<Slid>> {
@@ -2059,7 +2071,7 @@ impl ContactSet {
                             if Self::excluded(at, &tf.nodes) {
                                 continue;
                             }
-                            self.try_face(u, at, xs, (f, tf), &gr.geo[f], SEARCHED, &mut best);
+                            self.try_face(u, at, xs, (f, tf), &gr.geo[f], self.searched, &mut best);
                         }
                     }
                     None => {
@@ -2068,7 +2080,7 @@ impl ContactSet {
                                 continue;
                             }
                             let geo = self.face_geo(u, tf);
-                            self.try_face(u, at, xs, (f, tf), &geo, SEARCHED, &mut best);
+                            self.try_face(u, at, xs, (f, tf), &geo, self.searched, &mut best);
                         }
                     }
                 }
@@ -2212,26 +2224,35 @@ impl ContactSet {
     /// faces of the points that left the one held. A solve that ends its steps at the lowest energy holds them too once
     /// [`FACES_ALONE`] iterations in a row changed faces and closed and opened nothing (F-1681, ADR 1765).
     fn hold(&self, choice: Choice) {
-        let damped = self.damped();
+        let alone = self.faces_alone(&choice);
         let mut held = self.held.borrow_mut();
-        if held.is_empty() {
+        if held.is_empty() && !alone {
             let mut hash = std::collections::hash_map::DefaultHasher::new();
             choice.hash(&mut hash);
             let now = hash.finish();
-            let h = &mut *self.history.borrow_mut();
-            let faces = &mut h.faces;
+            let faces = &mut self.history.borrow_mut().faces;
             let back = faces.last().is_some_and(|&last| last != now) && faces.contains(&now);
             faces.push(now);
-            let last = |n: usize| n.saturating_sub(FACES_ALONE + 1);
-            let alone = damped
-                && faces.len() > FACES_ALONE
-                && faces[last(faces.len())..].windows(2).all(|w| w[0] != w[1])
-                && h.sets[last(h.sets.len())..].windows(2).all(|w| w[0] == w[1]);
-            if !back && !alone {
+            if !back {
                 return;
             }
         }
         *held = choice;
+    }
+
+    /// Whether a solve that ends each step at the lowest energy changed nothing but faces in the last [`FACES_ALONE`]
+    /// iterations, the one that ends with `choice` too (F-1681, ADR 1765).
+    fn faces_alone(&self, choice: &Choice) -> bool {
+        let h = self.history.borrow();
+        if !self.damped() || h.faces.len() < FACES_ALONE {
+            return false;
+        }
+        let mut hash = std::collections::hash_map::DefaultHasher::new();
+        choice.hash(&mut hash);
+        let faces = h.faces[h.faces.len() - FACES_ALONE..].iter();
+        let faces: Vec<u64> = faces.copied().chain([hash.finish()]).collect();
+        let sets = &h.sets[h.sets.len().saturating_sub(FACES_ALONE + 1)..];
+        faces.windows(2).all(|w| w[0] != w[1]) && sets.windows(2).all(|w| w[0] == w[1])
     }
 
     /// F-1678 (ADR 1762): with friction no step goes beyond the lowest point of the energy, so a solve does not go round over
@@ -2473,12 +2494,15 @@ impl ContactSet {
     fn record(&self, all: &[Vec<Eval>]) -> Result<()> {
         self.note_sliding(all);
         let flags: Vec<bool> = all.iter().flat_map(|v| v.iter().map(|e| e.active)).collect();
+        if self.damped() {
+            self.history.borrow_mut().sets.push(flags);
+            return Ok(());
+        }
         let mut h = self.history.borrow_mut();
-        let damped = h.events > self.max_cycles;
         let k = h.sets.len();
         if k >= 1 && h.sets[k - 1] != flags && h.sets[..k - 1].contains(&flags) {
             h.events += 1;
-            if h.events > self.max_cycles && !damped {
+            if h.events > self.max_cycles {
                 let prev = h.sets[k - 1].clone();
                 let switched: Vec<bool> = flags.iter().zip(&prev).map(|(a, b)| a != b).collect();
                 let nodes = self.flag_nodes(&switched);

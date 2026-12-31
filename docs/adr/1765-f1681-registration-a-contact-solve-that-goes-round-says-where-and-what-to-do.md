@@ -89,3 +89,65 @@ In the same test file; the fifteen joints are a cover of 4, 8 or 12 mm on a flan
 Second planted fault: the whole step in the second try as well. W1 must fail.
 
 Decision: all met: done. A joint of W1 that does not solve is named with its reason; no limit changes.
+
+## Amendment 2, 2026-12-31: one answer, whatever the way
+
+Written after the measurements by hand below and before any run of its tests. The lead asked for it: a wrong answer without a word is worse than none.
+
+### The cause
+
+The contact looks up in every iteration which face lies opposite a point, in the deformed state. The search takes a point up to 1 % of a face beyond an edge, and a held face up to 2 % (ADR 1720). A point at the outline of its body that slides a little further has no face any more and loses its whole force, though nearly all of its area still lies on the other body. So the state at the end depends on the way: on the load steps, and on when faces were held.
+
+- **Two equal blocks, straight edges, even pressure of 50 MPa**, the upper one slid by 0.05 mm on cells of 3 mm. In one load step a whole row at the edge bears nothing and the next bears 75 to 79 MPa. In ten steps the pressure is even. At 0.07 and 0.1 mm both lose the row.
+- **Two blocks with an eccentric load whose outlines miss each other by up to a part of a cell**, one load step against ten:
+
+| Largest mismatch, cells | Cases | Pressure more than 1 % of the largest apart | Largest difference |
+| --- | --- | --- | --- |
+| 0 | 3 | 0 | 0.4 % |
+| 0.01 | 12 | 1 | 94 % |
+| 0.03 | 12 | 6 | 100 % |
+| 0.3 | 12 | 1 | 39 % |
+| 1 | 12 | 1 | 6 % |
+
+So a small mismatch, of the size of the limit of the search, is worse than a large one: with a large one a point has a face or has none, and no small slide changes that. Meshes that nearly match are not safe.
+
+### What does not serve
+
+- **The state of lower energy.** A point without a face is one constraint less, so the state that lost points always has the lower energy.
+- **The same limit for the search and for a held face.** The control blocks still gave different pressures for one step and ten.
+- **Counting a point at the outline while half of its area lies opposite.** This cured the control blocks for every slide up to 0.8 mm, but other joints still had two answers, now by points that change between two faces.
+
+### The option
+
+- D11. `sliding = "small"` in `[contact_solver]`: every contact point keeps the place opposite and the normal of the undeformed model. The gap is then linear in the displacement, and without friction a solve has a single lowest energy, so a single answer. `"finite"`, the default, searches as before and gives the same numbers. The case file writes and hashes the key only when it is not the default. With the total Lagrangian body it is refused.
+- D12. With `"small"` the report says for each contact how far a closed point slid along the other surface and the mean edge of the faces there, and warns above a fifth of that edge.
+- D13. The report warns of points that bear nothing though they would lie in the other body by their undeformed places, there at most 5 % of a face beyond its edge, and slid by at most a fifth of a face. With `"finite"` it warns also of points held to a face where another is as near, if their gap would change the pressure by more than 1 % of the largest. This holds for a solve with whole steps too.
+
+The bodies are linear: strains and turns are small, and the forces act on the undeformed shape. Places taken from the undeformed shape belong to the same approximation.
+
+**Limits.** A point that lies more than 1 % of a face beyond the outline in the undeformed model bears nothing, with either value, though most of its area may lie on the other body. With `"small"` that no longer depends on the way, and D13 tells it; the pressure at the nodes beside it is still too high. A point that slides across faces keeps its first place. A surface that is sloped or stepped against its partner and slides along it changes the gap by slide times slope only as far as the normal there says it; an edge of a step is not followed. In such a joint the place along the joint matters too: where the model is held along the joint then changes the pressures, while with flat surfaces it does not. With friction the way matters by nature, and D11 promises no single answer.
+
+A circle in which points change faces ends with the option as well. A circle of points that only open and close is left to part 2.
+
+### Checks of amendment 2
+
+New test file `crates/rcfd-api/tests/solid_case_contact_sliding_f1681.rs`, two blocks of linear tetrahedra. Fifteen cases for U2 to U4: mismatch 0, 0.03 (two patterns), 0.3 and 1 cell, slid by 0, 0.035 and 0.1 mm.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| U1 | the even blocks slid by 0, 0.05, 0.1 and 0.7 mm, one step and ten: all points closed; largest distance from 50 MPa | all; 1e-3 | exact: p = 50 MPa | all; 1e-5 | none; 1e-3 | code verification |
+| U2 | one step against ten: points closed in one only; largest pressure difference over the largest pressure | 0; 1e-3 | D11 | 0; 4e-4 | none; 6e-4 | solution verification |
+| U2 | the pin at the other end, the same difference | 3 % | flat surfaces | 1 % | 2 % | solution verification |
+| U3 | a load larger by 1 %, the same difference | 3 % | the pressure follows the load | 1.5 % | 1.5 % | solution verification |
+| U4 | `"finite"`, one step against ten: every case more than 3 % apart is told in one of the two reports; there is such a case | all; 1 | D13 | all; 5 | none | code verification |
+| U5 | the way in the report for a slide of 0.1 and 1.5 mm; the warning at the second only | 2 %; yes | D12 | 0.1 %; yes | 1.9 %; none | code verification |
+| U6 | `"small"` and no slide: with a mismatch of up to 0.03 of a cell the points beside are told, with straight outlines not | yes; no | D13 | yes; no | none | code verification |
+| B2 | the contact tests that are there, unedited; by hand, cases of the default against the program before, byte for byte | pass; equal | D11 | pass | none | unchanged default output |
+
+Planted fault: with `"small"` the places are looked for in the deformed state. U2 must fail.
+
+### Trial of amendment 2 (by hand on Windows, before any hosted run)
+
+- U1: 5e-13. U2: 2.5e-5 against ten steps, no point closed in one only; 0.3 % with the other pin. U3: 1.0 %. U5 and U6 as registered.
+- **U4: one case of the fifteen has two answers** with `"finite"`, 81 % apart, not five as estimated: the patterns of the outlines are others than in the table above. A first form of D13 counted only points with a face within 1 % in the undeformed model and missed this case, whose point lies a little further beyond. D13 and U6 above are the form after that.
+- `sa_contact.mutation.patch` and `solid_case_joint_f1639.held.mutation.patch` did not apply to the code of part 2 any more. The code was put in another order, so that both apply unedited.

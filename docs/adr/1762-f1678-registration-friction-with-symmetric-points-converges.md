@@ -59,3 +59,7 @@ By hand, without D1 unless it says so:
 - **`coupled_friction`** gets through on both: its search follows the residual and not the energy, so it can go over a border and the circle is seen. It is a choice of the library alone and for small meshes.
 - **Several states?** With the nearest faces instead of the held ones the residual of the block's answer is 4.5e-4 to 7.5e-4 instead of 1e-13, for 2 to 8 points. So with the faces that the search would pick this is no solution, as ADR 1720 says of its case; with the held ones it is.
 - **A curved block** on the plate was to be the third pair. It had no result: with one mesh the case was refused, since the block was not held at the start, with another the first load step had a singular matrix with and without the key.
+
+## Note, 2026-12-31: used by F-1681
+
+[ADR 1765](1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md) takes D1 for its second try of a solve without friction, with or without `symmetric_points`. A point beside the target that is about to come over it now gets the face beyond when faces are held. The report entry `points_between_two_faces` stands in `contact_out_of_circles`, for each load step.
