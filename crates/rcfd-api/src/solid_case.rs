@@ -122,6 +122,7 @@ use rcfd_mesh::fan_design::ComputerFan;
 use rcfd_post::solid_acoustic::{equivalent_radiated_power, ErpReport, VibratingSurface};
 use rcfd_post::solid_output::{solid_fields, vtk_from_fem};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 mod nl_transient;
@@ -161,6 +162,7 @@ mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
 mod progress;
 pub use progress::{watching, write_last_state, SolveLine};
+mod places;
 mod preloads;
 pub use preloads::PreloadSetup;
 mod stress_error;
@@ -649,6 +651,8 @@ pub struct SolidCase {
     temperature: Option<Value>,
     /// F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]`; `None` without one of them.
     bodies: Option<Value>,
+    /// F-1660 (ADR 1742): the expressions of `contacts.<name>.gap` and `.interference`, by the path of the key.
+    gap_texts: BTreeMap<String, String>,
     /// F-1657 (ADR 1739): `[stress_error]` with its default; `None` without it.
     stress_error: Option<Value>,
 }
@@ -929,7 +933,8 @@ impl SolidCase {
         // F-1657 (ADR 1739): `[stress_error]` before all.
         let (without_se, se) = stress_error::split(&raw);
         let rest = without_se.as_ref().unwrap_or(&raw);
-        let (without_bo, bo) = bodies::split(rest);
+        let (without_bo, mut bo) = bodies::split(rest);
+        let gap_texts = bo.as_mut().map(places::take_texts).unwrap_or_default();
         let rest = without_bo.as_ref().unwrap_or(rest);
         let (without_te, te) = temperature::split(rest);
         let rest = without_te.as_ref().unwrap_or(rest);
@@ -1064,6 +1069,7 @@ impl SolidCase {
             mode_stress,
             temperature,
             bodies,
+            gap_texts,
             stress_error,
         };
         let mut errs = case.semantic_errors();

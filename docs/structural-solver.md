@@ -265,6 +265,8 @@ above (the fan-blade demonstration is F-387) are not repeated.
 * Coulomb friction in these contacts, and loads in stages, because the end depends on the path. A point rests or slides, and the
   tightening of a preload is the first stage. Against closed forms: force of a sliding block 5e-15, a bar pulled along a floor and
   released 3.7e-4, a belt on a drum 2.4e-4, a cylinder pressed and pushed within half an element (F-1615).
+* A gap or interference that depends on the place, by an expression or a table, also about an axis; and a body that touches
+  nothing at the start and is brought to touch by its load, on one mesh for every direction (F-1660).
 * The likely error of the stress at every node, also with heat and across contacts and joints, and a judgement of the place of
   the largest stress: an inner edge without a radius, the edge of a joint, or cells too coarse (F-1657).
 * Nodal forces, prescribed displacements, reactions; free rigid-body motions and mechanisms are refused. Assembly

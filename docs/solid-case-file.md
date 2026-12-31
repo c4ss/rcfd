@@ -71,8 +71,8 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
-| `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
-| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200) |
+| `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
@@ -1153,7 +1153,8 @@ interference = 2.0e-5          # m
   stand on it. `penalty` changes the number of solves, not the answer: the solve goes on until the overlap is below `tolerance`.
 - **A fit by heat** needs no interference: give `[temperature]` and the `expansion` of the materials.
 - **A body that nothing holds** is refused by its name. Ties and contacts that are closed at the start hold it; a contact that is
-  open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. Without
+  open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. With
+  `open_start` its load brings it to touch ([below](#a-body-that-starts-without-touching)). Without
   friction a ring on a shaft still turns and slides, so it needs constraints for both.
 - **The report** has `ties` (rows, largest distance) and `contacts`: per contact the `force` on its first surface (N, a vector), the
   `normal_force`, the largest pressure with its node, the smallest and the largest gap, the number of `closed_nodes` and the penalty;
@@ -1184,6 +1185,50 @@ interference = 2.0e-5          # m
 
 Not covered: large rotations in contact, rigid targets, ties in modes. On curved faces with 6 or 8 nodes the edge of a
 small contact spot is less exact than the pressure (ADR 0551). The tables have a schema of their own (`bodies_schema`).
+
+## A gap that depends on the place
+
+A crowned pin, a tapered fit or a bore out of round by micrometres needs no mesh of its own (F-1660,
+[ADR 1742](adr/1742-f1660-registration-a-gap-that-depends-on-the-place-and-a-body-that-starts-open.md)):
+
+```text
+[contacts.fit]
+surfaces = ["shaft.outside", "ring.bore"]
+interference = "20 [um] * (1 - (s / 10 [mm])^2)"   # or gap
+axis = [0.0, 0.0, 1.0]                             # only for r, theta and s
+axis_point = [0.0, 0.0, 0.005]                     # default: the origin
+```
+
+- **The expression** knows `x`, `y`, `z`, and with `axis` also `r` (distance from the axis), `theta` (angle about it in radians, from -pi
+  to pi, 0 towards `x`, or towards `y` for an axis along `x`) and `s` (length along it from `axis_point`). Numbers carry units in square
+  brackets, and the result must be a length. A plain length works as before.
+- **A table** takes its place: `table = "crown.csv"` with one or two of these coordinates as columns and a column `gap` or
+  `interference`, units in the header (`s [mm], gap [um]`). It is linear between the rows and has no value outside them.
+- The value is taken at the points of the **first** surface, in the undeformed place, and added to what the meshes have.
+- **The report** has `given_gap` or `given_interference` with the smallest and the largest value. More than 5 % of the face size is a
+  warning: the contact still searches along the surface of the mesh, so such a shape belongs into the mesh.
+- A point without a finite value is refused with its place.
+
+## A body that starts without touching
+
+A pin with clearance touches nothing until its load presses it to one side. With
+
+```text
+[contact_solver]
+open_start = true
+```
+
+its load brings it there, and one mesh serves loads in opposite directions. Weak springs hold the body where it is, the case is
+solved, the springs are fixed anew to the place reached, and so on. When they carry less than 1e-6 of the load they are taken away and
+the case is solved once more. That last solve is the result, so nothing but contacts, ties and constraints holds the body in it.
+
+- **The report** has `open_start`, one entry per solve that needed it: how far each body `moved` (m), the number of `solves`,
+  `share_held` (what the springs last carried of the load) and `share_held_in_result`, which is 0. With a preload the first entry is that
+  of the tightening, in which the load does not act yet: there the springs stay.
+- **Constraints are still needed** for the motions that no contact stops. A pin without friction still turns and slides along its axis.
+  It is refused by name, as are a body whose load moves it away from every contact and one that no load moves.
+- **Refused:** `friction` and `stages`, since the result would depend on a path that is not known, and a body on no contact surface.
+- **It takes time:** the approach is a row of contact solves. When only one direction matters, moving the mesh into touch is quicker.
 
 ## Friction and the stages of a loading
 

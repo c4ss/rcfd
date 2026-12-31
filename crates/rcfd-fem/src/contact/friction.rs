@@ -46,6 +46,8 @@ pub struct Stage<'a> {
     pub forces: Vec<NodalForceAt>,
     /// The load steps of the stage, at least 1.
     pub steps: usize,
+    /// The springs that hold a body that does not touch yet (F-1660, ADR 1742); those of the first stage are in the stiffness.
+    pub(super) hold: Option<super::approach::Hold>,
 }
 
 impl<'a> Stage<'a> {
@@ -56,6 +58,7 @@ impl<'a> Stage<'a> {
             prescribed: Vec::new(),
             forces: Vec::new(),
             steps,
+            hold: None,
         }
     }
     /// The same stage with prescribed values besides those of the model.
@@ -67,6 +70,13 @@ impl<'a> Stage<'a> {
     pub fn forces(mut self, forces: Vec<NodalForceAt>) -> Stage<'a> {
         self.forces = forces;
         self
+    }
+    /// The loads `f` with those of the springs.
+    pub(super) fn held_loads(&self, mut f: Vec<f64>) -> Vec<f64> {
+        if let Some(h) = &self.hold {
+            h.add_loads(&mut f);
+        }
+        f
     }
 }
 

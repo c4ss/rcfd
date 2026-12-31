@@ -56,8 +56,10 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
+pub mod approach;
 pub mod fields;
 pub mod friction;
+pub mod place;
 pub mod watch;
 
 use friction::{ContactState, FrictionNode, Slide, Stage, Track, Updates};
@@ -133,6 +135,8 @@ pub struct ContactPair {
     pub initial_gaps: Vec<(usize, f64)>,
     /// Added to every gap of the pair, on every kind of face (F-1576, ADR 1677; default 0): below 0 an interference.
     pub offset: f64,
+    /// Added to the gap by the place of the point in the undeformed body (F-1660, ADR 1742); none by default.
+    pub place_gap: Option<place::PlaceGap>,
     /// The coefficient of Coulomb friction (F-1615, ADR 1698; default 0: none). Needs a deformable target and the linear body.
     pub friction: f64,
     /// The tangential penalty per unit area, N/m^3 (`None`: [`ContactPair::penalty`]); read with friction only.
@@ -148,6 +152,7 @@ impl ContactPair {
             penalty,
             initial_gaps: Vec::new(),
             offset: 0.0,
+            place_gap: None,
             friction: 0.0,
             tangential_penalty: None,
         }
@@ -165,6 +170,11 @@ impl ContactPair {
     /// The same pair with `offset` added to all its gaps: an interference `d` is the offset `-d` (ADR 1677).
     pub fn offset(mut self, offset: f64) -> ContactPair {
         self.offset = offset;
+        self
+    }
+    /// The same pair with a gap that depends on the place (F-1660, ADR 1742).
+    pub fn place_gap(mut self, gap: place::PlaceGap) -> ContactPair {
+        self.place_gap = Some(gap);
         self
     }
     /// The same pair with the initial-gap offset `g0` at the contactor node `node`.
@@ -1488,6 +1498,10 @@ impl ContactSet {
                 }
                 offsets[i] = p.offset + g0;
             }
+            if let Some(gap) = &p.place_gap {
+                let of = gap.at_entries(k, &reference, &nodes, points.as_deref(), mortar.as_deref())?;
+                offsets.iter_mut().zip(of).for_each(|(a, b)| *a += b);
+            }
             let target = match &p.target {
                 Target::RigidPlane { point, normal } => {
                     let l = norm(*normal);
@@ -2774,7 +2788,7 @@ fn drive(
     let mut ends = Vec::with_capacity(stages.len());
     for s in stages {
         ends.push(StageEnd {
-            f: nodal_load_vector(s.model, &s.forces)?,
+            f: s.held_loads(nodal_load_vector(s.model, &s.forces)?),
             fixed: prescribed_equations(s.model, &s.prescribed)?,
             // ADR 1677: the linear body takes ties; the other constraints of the transformation path were passed over before.
             ties: if tl { None } else { ties_of(s.model, &s.prescribed)? },
@@ -2796,7 +2810,7 @@ fn drive(
         }
     }
     set.prescribe(ends.iter().map(|e| &e.fixed));
-    let k_lin = if tl {
+    let mut k_lin = if tl {
         None
     } else if model
         .materials()
@@ -2807,6 +2821,9 @@ fn drive(
     } else {
         Some(stiffness(model)?)
     };
+    if let (Some(k), Some(hold)) = (&mut k_lin, &stages[0].hold) {
+        add_triplets(k, &hold.stiffness());
+    }
     let mut states = if tl {
         initial_states(model)?
     } else {

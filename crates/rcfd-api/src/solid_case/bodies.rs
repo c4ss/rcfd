@@ -9,10 +9,12 @@
 //! solves the contact and keeps its result here for the report and the `.vtu`. A case without the tables takes every path it
 //! took before.
 
+use super::places::{self, GivenGap};
 use super::preloads::{preload_schema, PreloadSetup};
 use super::stages::{self, FrictionFields, Stages};
 use super::*;
 use rcfd_fem::constraint::parts;
+use rcfd_fem::contact::approach::{self, Approach, Until};
 use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
@@ -49,6 +51,10 @@ pub struct BodiesSetup {
     ties: Map<String, Value>,
     /// The preloads by name, in ascending order of the names (ADR 1697).
     pub preloads: Vec<PreloadSetup>,
+    /// What each contact has of a gap by the place, in the order of `contacts` (ADR 1742); `None` for a length.
+    pub(super) given_gaps: Vec<Option<GivenGap>>,
+    /// `contact_solver.open_start` (ADR 1742).
+    pub open_start: bool,
     /// The stages of the loading, for a case that needs its path (ADR 1698); `None` for any other.
     pub(super) stages: Option<Stages>,
     /// The result of the contact solve; `None` before it and without a contact.
@@ -64,6 +70,8 @@ struct ContactFields {
     contacts: Value,
     steps: Value,
     friction: Option<FrictionFields>,
+    /// How the bodies came to touch, one entry per solve with a body that did not (ADR 1742).
+    open_start: Vec<Value>,
 }
 
 /// The schema of the tables.
@@ -109,8 +117,27 @@ pub fn bodies_schema() -> Schema {
     let contact = Schema::object()
         .doc("Two surfaces that may touch")
         .field("surfaces", surfaces())
-        .field("interference", metres().doc("Overlap added to that of the meshes"))
-        .field("gap", metres().doc("Gap added to that of the meshes"))
+        .field(
+            "interference",
+            metres().doc("Overlap added to that of the meshes: a length, or an expression of the place"),
+        )
+        .field(
+            "gap",
+            metres().doc("Gap added to that of the meshes: a length, or an expression of the place"),
+        )
+        .field(
+            "table",
+            Schema::string("").doc(
+                "A CSV file with one or two of the columns x, y, z, r, theta, s and the column gap or interference, in the \
+                 place of those keys",
+            ),
+        )
+        .field(
+            "axis",
+            Schema::list(Schema::float(0.0))
+                .doc("The axis that r, theta and s of the expression or the table are about (3 numbers)"),
+        )
+        .field("axis_point", len3().doc("A point of the axis (3 lengths); empty = the origin"))
         .field(
             "penalty",
             Schema::float(0.0)
@@ -149,6 +176,10 @@ pub fn bodies_schema() -> Schema {
             Schema::int(30)
                 .at_least(1.0)
                 .doc("Newton iterations of one solve; absent with friction = 200"),
+        )
+        .field(
+            "open_start",
+            Schema::boolean(false).doc("A body that touches nothing at the start is brought to touch by its load"),
         );
     Schema::object()
         .doc("The bodies, ties, contacts and preloads of a solid case file (F-1576, ADR 1677; F-1614, ADR 1697)")
@@ -197,7 +228,7 @@ impl SolidCase {
             .map_or_else(Vec::new, |b| sorted_names(&b["bodies"]))
     }
 
-    /// The files `[bodies]` reads, `(key, file)`, for a caller that confines them before the mesh is read.
+    /// The files `[bodies]` and `[contacts]` read, `(key, file)`, for a caller that confines them before the mesh is read.
     pub fn body_files(&self) -> Vec<(String, String)> {
         let Some(b) = &self.bodies else {
             return Vec::new();
@@ -206,7 +237,9 @@ impl SolidCase {
             let file = str_at(&b["bodies"][&name], "file").to_string();
             (!file.is_empty()).then(|| (format!("bodies.{name}.file"), file))
         };
-        self.body_names().into_iter().filter_map(file).collect()
+        let mut files: Vec<(String, String)> = self.body_names().into_iter().filter_map(file).collect();
+        files.extend(self.gap_tables());
+        files
     }
 
     /// The meshes of `[bodies]` side by side, with the element set `all`; `None` without the table.
@@ -356,6 +389,7 @@ impl SolidCase {
                 out.push(diag(t, &at("gap"), "one of: interference, gap"));
             }
         }
+        out.extend(self.place_errors(v));
         if self.given("contacts") {
             out.extend(self.not_with("contacts"));
             out.extend(self.stage_errors(&v["contact_solver"]));
@@ -430,9 +464,12 @@ impl SolidCase {
             options,
             ties,
             preloads: Vec::new(),
+            given_gaps: Vec::new(),
+            open_start: v["contact_solver"]["open_start"] == true,
             stages: None,
             solved: None,
         };
+        self.place_gaps(&v["contacts"], model, &mut setup)?;
         setup.stages = self.stages(&v["contact_solver"], &setup.contacts);
         self.refuse_loose(model, &setup, "nothing holds it")?;
         setup.preloads = self.preload_sections(&v["preloads"], model.mesh())?;
@@ -460,7 +497,13 @@ impl SolidCase {
     fn refuse_loose(&self, model: &SolidModel, setup: &BodiesSetup, what: &str) -> Result<(), Vec<Diagnostic>> {
         let t = &self.text;
         let refused = |e: FemError| vec![at_table(t, setup.table(), setup.told(&e))];
-        let loose = loose_bodies(model, &setup.pairs(), &setup.options).map_err(refused)?;
+        let judge = if setup.open_start {
+            // ADR 1742 D6: a body on a surface may start open
+            approach::out_of_contact
+        } else {
+            loose_bodies
+        };
+        let loose = judge(model, &setup.pairs(), &setup.options).map_err(refused)?;
         if !loose.is_empty() {
             let part_of = parts(model);
             let named = |&root: &usize| {
@@ -469,7 +512,8 @@ impl SolidCase {
                 let body = name.map_or(format!("the body of node {root}"), |n| format!("body '{n}'"));
                 let m =
                     "it can move as a rigid body, which no constraint, tie or closed contact prevents. A contact that \
-                         is open at the start holds nothing; one that should just touch needs a small interference";
+                         is open at the start holds nothing; one that should just touch needs a small interference, and \
+                         contact_solver.open_start lets the load close it";
                 at_table(
                     t,
                     table.as_deref().unwrap_or(setup.table()),
@@ -575,7 +619,39 @@ fn body_name(mesh: &SolidMesh, part_of: &[Option<usize>], root: usize) -> Option
     Some(best.strip_suffix(".all").unwrap_or(best).to_string())
 }
 
+/// `text` with the names of the bodies in the place of their smallest nodes.
+fn name_bodies(model: &SolidModel, text: String) -> String {
+    let Some((before, after)) = text.split_once("the body of node ") else {
+        return text;
+    };
+    let digits = after.find(|c: char| !c.is_ascii_digit()).unwrap_or(after.len());
+    let named = after[..digits].parse().ok();
+    match named.and_then(|root| body_name(model.mesh(), &parts(model), root)) {
+        Some(name) => format!("{before}body '{name}'{}", &after[digits..]),
+        None => text,
+    }
+}
+
 impl BodiesSetup {
+    /// The contact solve; with `open_start` a body may start open, and what brought it to touch is added to `opened`.
+    fn solve(
+        &self,
+        model: &SolidModel,
+        forces: &[NodalForceAt],
+        pairs: &[ContactPair],
+        until: Until,
+        opened: &mut Vec<Value>,
+    ) -> rcfd_fem::Result<contact::ContactResult> {
+        if !self.open_start {
+            return contact::solve(model, &[], forces, pairs, &self.options);
+        }
+        let (solved, way) = approach::solve(model, forces, pairs, &self.options, until)?;
+        if !way.bodies.is_empty() {
+            opened.push(open_start_report(model, &way, until));
+        }
+        Ok(solved)
+    }
+
     fn names(&self) -> Vec<String> {
         self.contacts.iter().map(|(name, _)| name.clone()).collect()
     }
@@ -595,7 +671,7 @@ impl BodiesSetup {
     }
 
     /// The text of a library error, with the names of the contacts in the place of their numbers.
-    fn told(&self, e: &FemError) -> String {
+    pub(super) fn told(&self, e: &FemError) -> String {
         let mut text = e.to_string();
         for (k, (name, _)) in self.contacts.iter().enumerate() {
             for end in [":", ","] {
@@ -652,13 +728,14 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
             "solver" => "contacts",
             key => key,
         };
-        vec![at_table(&setup.text, key, bodies.told(&e))]
+        vec![at_table(&setup.text, key, name_bodies(&setup.model, bodies.told(&e)))]
     };
     let pairs = bodies.pairs();
     let names = bodies.names();
+    let mut opened = Vec::new();
     let (solved, last) = match &bodies.stages {
         None => {
-            let run = || contact::solve(&setup.model, &[], &[], &pairs, &bodies.options);
+            let run = || bodies.solve(&setup.model, &[], &pairs, Until::Touching, &mut opened);
             let solved = progress::told(&names, None, &setup.model, run);
             (solved.map_err(failed)?, None)
         }
@@ -670,7 +747,8 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
         }
     };
     let model = last.as_ref().unwrap_or(&setup.model);
-    let fields = contact_fields(model, bodies, &pairs, &solved, None).map_err(failed)?;
+    let mut fields = contact_fields(model, bodies, &pairs, &solved, None).map_err(failed)?;
+    fields.open_start = opened;
     let report = contact_report(&solved.result, bodies);
     if let Some(b) = &mut setup.bodies {
         b.solved = Some(fields);
@@ -680,6 +758,25 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
         setup.model = m;
     }
     Ok(Some((solved.result, report)))
+}
+
+/// What the report says of the bodies that came to touch in one solve (ADR 1742 D8).
+fn open_start_report(model: &SolidModel, way: &Approach, until: Until) -> Value {
+    let part_of = parts(model);
+    let of = |m: &approach::Moved| {
+        let name = body_name(model.mesh(), &part_of, m.body).unwrap_or_else(|| format!("node {}", m.body));
+        (name, json!({"moved": m.by}))
+    };
+    let mut said = json!({
+        "bodies": way.bodies.iter().map(of).collect::<Map<String, Value>>(),
+        "solves": way.solves,
+        "share_held": way.share,
+        "share_held_in_result": if way.held { way.share } else { 0.0 },
+    });
+    if until != Until::Touching {
+        said["while"] = json!("tightening");
+    }
+    said
 }
 
 /// What the report says of a contact solve.
@@ -707,7 +804,7 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
             "solver" => bodies.table(),
             key => key,
         };
-        vec![at_table(&setup.text, key, bodies.told(&e))]
+        vec![at_table(&setup.text, key, name_bodies(&setup.model, bodies.told(&e)))]
     };
     let pairs = bodies.pairs();
     let preloads: Vec<_> = bodies.preloads.iter().map(|p| p.preload.clone()).collect();
@@ -718,11 +815,21 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
     } else {
         let mut last = None;
         let mut tightened = None;
+        let mut opened = Vec::new();
         let names = bodies.names();
         let mut parts = ["tightening", "under load"].into_iter();
+        // ADR 1742 D11: a body that starts open stays on its springs while the sections are tightened
+        let load = match bodies.open_start {
+            true => approach::load_on_loose(&setup.model, &pairs, &bodies.options).map_err(failed)?,
+            false => 0.0,
+        };
+        let mut untils = [Until::Held(load), Until::Touching].into_iter();
         let run = |m: &SolidModel, f: &[NodalForceAt]| {
             progress::told(&names, parts.next(), m, || match (&bodies.stages, tightened.take()) {
-                (None, _) => contact::solve(m, &[], f, &pairs, &bodies.options),
+                (None, _) => {
+                    let until = untils.next().unwrap_or(Until::Touching);
+                    bodies.solve(m, f, &pairs, until, &mut opened)
+                }
                 // ADR 1698: the tightening is a stage of its own, and the loads go on from its end
                 (Some(_), None) => {
                     let r = stages::tighten(m, f, &pairs, &bodies.options)?;
@@ -740,7 +847,8 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let r = preload::solve(&setup.model, &preloads, run, |c| &c.result).map_err(failed)?;
         let model = last.unwrap_or(r.model);
         let earlier = bodies.stages.as_ref().map(|_| &r.tightened);
-        let fields = contact_fields(&model, bodies, &pairs, &r.service, earlier).map_err(failed)?;
+        let mut fields = contact_fields(&model, bodies, &pairs, &r.service, earlier).map_err(failed)?;
+        fields.open_start = opened;
         let report = contact_report(&r.service.result, bodies);
         (model, r.sections, r.service.result, report, Some(fields))
     };
@@ -796,6 +904,9 @@ fn contact_fields(
             "penalty": pair.penalty,
         });
         contacts.insert(name.clone(), said);
+        if let (Some(Some(given)), Some(entry)) = (bodies.given_gaps.get(k), contacts.get_mut(name)) {
+            given.add_to(entry);
+        }
     }
     let friction = match &bodies.stages {
         None => None,
@@ -821,6 +932,7 @@ fn contact_fields(
         steps: steps.collect(),
         contacts: Value::Object(contacts),
         friction,
+        open_start: Vec::new(),
     })
 }
 
@@ -836,5 +948,9 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     if let Some(s) = &b.solved {
         r.insert("contacts".into(), s.contacts.clone());
         r.insert("contact_steps".into(), s.steps.clone());
+        if !s.open_start.is_empty() {
+            r.insert("open_start".into(), json!(s.open_start));
+        }
     }
+    places::warnings(r, b);
 }
