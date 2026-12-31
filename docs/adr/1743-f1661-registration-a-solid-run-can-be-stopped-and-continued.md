@@ -137,3 +137,15 @@ By hand on Windows, J20 with `condense = on`, one run each, 4 threads:
 - K13: stopped under load, then continued: the first new iteration after 19.0 s, of which 17.7 s were the condensation. The answer was 7e-15 off.
 
 F with 5 thousand nodes, stopped and killed by hand: 0 off with `condense = off`, 1.8e-14 with `on`.
+
+## Addendum 2 (2026-12-31): the run on Windows
+
+Run 52866303856 (windows-latest), after amendment 1: every step passed.
+
+- K1 to K3: 7.8e-14 off at most (limit 1e-10), the same number as on Linux; with `condense = off` equal bits.
+- K4: 13 kills, continued each time. K5, K9, K11: held.
+- K6: held with the corrected row; the other section is refused by name. This row and the refusal of other loads without friction were run on Windows only.
+- K10: held, with `baseline_hashes`, the case files and all contact and Newton tests of `rcfd-fem`, the six of recorded bits among them.
+- Both faults were caught.
+
+So K1 to K6 and K8 to K12 hold and K7 missed. The item is partial.
