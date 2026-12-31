@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1760",
+  "item": "F-1676",
+  "base": "9c60ebdbb8c5719cb9a5c482e1cdd05dcab1b6a9",
+  "status": "partial",
+  "note": "ADR 1760, 2026-12-31, partial: where the surface that the mesher makes from an input crosses itself, or cannot be filled, it is made again with smaller edges, at the crossing or everywhere. Before, such a coarse surface ended after a minute or more in \"Steiner point budget exhausted\". A message names the place if there is still no mesh, and an input that crosses itself is refused with the place.",
+  "gap": "By hand on Windows every one of 1596 cases of seven shapes and 300 held-out cases of five more has a mesh. The tests run hosted by name; the planted faults and the whole test list have not run. Not covered: how well a coarse mesh fits a curved part (its volume can be off by half), the remesher that makes the crossings, other callers of the tet mesher.",
+  "follow_ups": []
+}
