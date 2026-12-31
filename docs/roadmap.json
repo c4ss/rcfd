@@ -18176,7 +18176,7 @@
   },
   {
     "id": "F-1730",
-    "title": "Chemistry with hundreds of species is integrated in seconds",
+    "title": "Chemistry with hundreds of species is integrated in minutes",
     "phase": 9,
     "deps": [
       "F-1683"

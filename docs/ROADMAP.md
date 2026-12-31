@@ -6548,7 +6548,7 @@ exist, and Phase 9 items are stretch. Phase numbers 5 and 6 may run in parallel 
   - depends on: F-1682
   - acceptance: Every limit not stated here is registered in the ADR before the run. When a premixed flame runs into a cold wall, the peak of the wall heat and the heat that has gone into the wall some time later agree with a published case and with a solution in one direction, and do so on cells much larger than the layer of cooled gas as well as on fine ones. A run whose cells at a cold wall are too large, with no law for them switched on, says that its wall heat is not settled. Without the new keys every bit stays. A planted fault is caught.
   - note: Lead (2026-12-31): ADR 1786, scope only: no limit is registered. The proposed law is for laminar flow; turbulent wall heat behind a flame is not part of it. Size not known.
-- [ ] **F-1730** Chemistry with hundreds of species is integrated in seconds
+- [ ] **F-1730** Chemistry with hundreds of species is integrated in minutes
   - depends on: F-1683
   - acceptance: Every limit not stated here is registered in the ADR before the run. The ignition delay of a mechanism with several hundred species ends within the registered time and memory on one thread, where the dense method did not end within 90 minutes. On smaller mechanisms the new way gives the ignition delays of the dense one, keeps energy and elements, and agrees with a chain of reactions whose answer is known. Runs of today keep every bit. The flat flame is measured and not changed. A planted fault is caught.
   - note: Lead (2026-12-31): ADR 1785, registered. Pull request 1739.
