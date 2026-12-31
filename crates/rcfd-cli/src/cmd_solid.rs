@@ -146,6 +146,45 @@ fn increments_of(run: &CaseRun) -> Option<(Vec<Increment>, bool)> {
     Some((incs, opt_in))
 }
 
+/// ADR 1771 D8: a line for each material and body of the report with its largest stress and its smallest safeties; none for
+/// a report without these lists.
+fn material_lines(report: &Value) -> Vec<String> {
+    let place = |v: &Value| match v["position"].as_array().map(Vec::as_slice) {
+        Some([x, y, z]) => format!(" at ({x}, {y}, {z})"),
+        _ => String::new(),
+    };
+    let mut out = Vec::new();
+    for (key, what) in [("materials", "material"), ("bodies", "body")] {
+        for m in report[key].as_array().into_iter().flatten() {
+            let name = m["name"].as_str().unwrap_or_default();
+            let mut line = format!("{what} {} {name}: {} elements", m["number"], m["elements"]);
+            for (key, label) in [
+                ("von_mises_max", "largest von Mises stress"),
+                ("rms_von_mises_max", "largest rms von Mises stress"),
+            ] {
+                let v = &m[key];
+                if let Some(x) = v["value"].as_f64() {
+                    let state = v["state"].as_str().map_or(String::new(), |s| format!(" in {s}"));
+                    line += &format!(", {label} {x:.4e} Pa{}{state}", place(v));
+                }
+            }
+            for (key, label) in [
+                ("smallest_yield_safety_factor", "smallest safety against yield"),
+                ("smallest_safety_factor", "smallest fatigue safety"),
+            ] {
+                if let Some(x) = m[key]["safety_factor"].as_f64() {
+                    line += &format!(", {label} {x:.4}{}", place(&m[key]));
+                }
+            }
+            if let Some(why) = m["not_judged"].as_str() {
+                line += &format!(", not judged: {why}");
+            }
+            out.push(line);
+        }
+    }
+    out
+}
+
 fn diagnostics_json(diags: &[Diagnostic]) -> Value {
     json!(diags)
 }
@@ -256,6 +295,9 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     } else {
         println!("{path}: {analysis} ({nodes} nodes, {elements} elements)");
         for l in &lines {
+            println!("{l}");
+        }
+        for l in material_lines(report) {
             println!("{l}");
         }
         for w in &written {

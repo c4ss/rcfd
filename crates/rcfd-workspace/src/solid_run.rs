@@ -15,8 +15,9 @@ use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::INTERRUPTED;
 use rcfd_api::runctl::make_event;
 use rcfd_api::solid_case::{
-    is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, watching, write_last_state,
-    write_mass_properties, write_whole, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine, AT_FLOOR,
+    cell_labels, is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, watching, with_labels,
+    write_last_state, write_mass_properties, write_whole, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine,
+    AT_FLOOR,
 };
 use rcfd_post::solid_output::solid_fields;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
@@ -379,6 +380,7 @@ pub fn write_outputs(r: &mut SolidRun, dir: &Path) -> Result<(), String> {
             SolidOutcome::Static { result, .. } => static_vtu_string(&r.setup, result),
             SolidOutcome::Modal(m) => modal_vtu_string(&r.setup.model, m),
         }
+        .and_then(|text| with_labels(&r.setup, text))
         .map_err(|e| format!("output.vtu: {e}"))?;
         write_whole(&p, &text).map_err(|e| format!("output.vtu: {}: {e}", p.display()))?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
@@ -447,7 +449,7 @@ pub fn cell_mesh(r: &SolidRun) -> Result<rcfd_mesh::Mesh, String> {
 }
 
 /// The field store of a static result `r` at `dir`: the mesh of [`cell_mesh`], one snapshot (step 1, time 0) of the cell
-/// fields of [`cell_fields`], f64 (ADR 0840 D2).
+/// fields of [`cell_fields`], f64 (ADR 0840 D2), then the numbers of `cell_labels` (ADR 1771).
 pub fn store_fields(r: &SolidRun, dir: &Path) -> Result<(), String> {
     let Some(values) = cell_fields(r)? else {
         return Ok(());
@@ -459,6 +461,12 @@ pub fn store_fields(r: &SolidRun, dir: &Path) -> Result<(), String> {
         for (name, v) in FIELDS.iter().zip(&values) {
             let unit = if name.starts_with('u') { "m" } else { "Pa" };
             snap.field(name, unit, Location::Cell, v, Precision::F64)
+                .map_err(|e| e.to_string())?;
+        }
+        // ADR 1771 D8: the numbers of the material, the body and the element set
+        for l in cell_labels(&r.setup) {
+            let v: Vec<f64> = l.values.iter().map(|&k| f64::from(k)).collect();
+            snap.field(&l.name, "1", Location::Cell, &v, Precision::F64)
                 .map_err(|e| e.to_string())?;
         }
         snap.commit().map_err(|e| e.to_string())?;

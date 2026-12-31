@@ -124,6 +124,33 @@ traction = [0.0, 0.0, "-100 kPa"]
   of the reaction vectors over its set's nodes, and `total`), `solver` (name, iterations, restarts, relative residual, shift,
   breakdowns); modal: `frequencies` (Hz), `eigenvalues`, `solver` (iterations, shift, residuals); `outputs` (paths written).
 
+### Which material and which body
+
+A case with two or more materials on its elements, or with `[bodies]`, says in the `.vtu` and in the report which cell belongs to what
+([ADR 1771](adr/1771-f1687-registration-a-solid-result-names-the-material-and-the-body-of-a-cell.md)). A case with one material and one
+mesh, and a case with `[shell_sections]`, has none of this.
+
+- **Cell arrays of the `.vtu`**, whole numbers from 1: `material`; with `[bodies]` also `body`; and `element_set`, if the mesh has a set
+  beside `all`, with 0 for a cell in no set.
+- **Sets that overlap.** The sets get their numbers from the smallest to the largest, equal ones by name. A set that shares a cell with a
+  smaller one is not cut short: it has its own array `element_set:<name>` with 1 inside and 0 outside.
+- **The names** are in the `<FieldData>` block of the file: the array `material:steel` holds the number of the material `steel`, and
+  `body:<name>` and `element_set:<name>` likewise. The report has the same numbers in the lists `materials` and `bodies` (`number`, `name`,
+  `elements`) and in `element_sets` (`numbers` and `own_arrays`).
+- **Each entry of `materials` and `bodies`** has `von_mises_max` (`value`, `node`, `position`, and with load states the `state`),
+  `element_von_mises_max` (static and nonlinear), and with `[fatigue]` `largest_damage`, `smallest_safety_factor` and
+  `smallest_yield_safety_factor`. They come from the stress averaged over the elements of that material alone and from its own strengths.
+  A material that cannot be judged alone has `not_judged` with the reason. `[random_vibration]` with `stress` gives
+  `rms_von_mises_max`, and `[mode_stress]` has a list `materials` of its own.
+- **The values of the whole part name their material**: `von_mises_max_material` and `element_von_mises_max_material` in `stress`, and
+  `material` in the three entries of `[fatigue]`.
+- **Where a value is of two materials.** Two tables with the same elastic data, density and expansion count as one material at a shared
+  node: the value of the whole part there is averaged over both and judged with the smaller of their strengths, and its `material` is
+  `a and b`. The entries of `materials` do not mix them.
+
+`rcfd solid` prints a line for each material and body. The stored fields of a project run have the same cell fields, so a surface or a
+cut can be coloured by them; the legend shows the numbers.
+
 ## The hyperelastic material
 
 A material table with `kind = "hyperelastic"` is a compressible hyperelastic material of `rcfd_fem::mat_hyper` (F-621,
