@@ -1,6 +1,6 @@
 # ADR 1615: F-1487 registration: `res_p` of the coupled solver in a closed box without flux
 
-Status: **PARTIAL 2026-12-27** (addendum 1); registered on the same day before any code and any run of F-1487. Results go in addenda at the end; nothing above them is changed after a run.
+Status: **PARTIAL 2026-12-27** (addendum 1), on main since 2026-12-31 (addendum 2); registered on 2026-12-27 before any code and any run of F-1487. Results go in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1487-res-p-closed-box.md` ([the brief](briefs/f1487-res-p-closed-box.md)). Rules: `docs/process/agent-rules.md`, version 10. The branch is based on that of F-1482 ([ADR 1608](1608-f1482-registration-the-coupled-solver-on-a-mesh-one-cell-deep.md)).
 
@@ -174,3 +174,20 @@ Status of F-1487: partial. One follow-up, in the proposal: `res_u` of a fluid at
 ## Note (2026-12-27, at the merge of main at `81d4a5fcc`)
 
 Since the runs of this record the default of `solver.residual_norm` on main is `auto`, no longer `reference`. It acts on `simplec` only. The coupled solver reads no value of the key but `speed`, so by reading "without the key" means the same as before for it. The hosted runs were made before this merge; the checks of the pull request run on the merged code.
+
+## Addendum 2 (2026-12-31): on main, and the checks on Windows
+
+The code came to main in `a37d384dc`, with the pull request that tested several others together with it. The run of the checks of that pull request is [run 52886436351](https://github.com/c4ss/rcfd/actions/runs/52886436351), on windows-latest and on the merged code, green. It closes what addendum 1 and the note left to it:
+
+| Row | Test | Result |
+|---|---|---|
+| V1a, V1b, V2, V4 | `v1_v2_v4_a_solved_box_converges_and_no_other` | pass |
+| E1 | `e1_another_algorithm_refuses_the_value` | pass |
+| B1 | the coupled tests and `baseline_hashes`, unedited, as far as the list of the run holds them | pass |
+| Mutation | the bound taken away: V1, V2, V4 | caught |
+
+**What stays open.** V1 as registered is still missed, 18 of 24, and its test stays ignored, so the item stays **partial**. F-1543 is to close it. The 56 digests of D1 were compared on Linux only and before the merge.
+
+**The boxes that blow up at the default linear tolerance** (V3) were left to F-1491. Its key was not delivered. The cause was then derived in F-1602 (ADR 1687), and F-1607 (ADR 1692) brings `solver.coupled_schur = "row_sum"` against it; both are to come to main in a pull request of their own. The two keys have not been run together.
+
+No code and no limit is changed by this addendum.

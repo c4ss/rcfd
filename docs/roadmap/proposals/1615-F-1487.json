@@ -2,9 +2,9 @@
   "form": 1,
   "adr": "1615",
   "item": "F-1487",
-  "base": "81d4a5fcc9b809982f74750a069558e9f1eca572",
+  "base": "a37d384dc6fa41ca72f39706ab353d75f3551bf7",
   "status": "partial",
-  "note": "ADR 1615, 2026-12-27, partial: in a closed box one cell deep no face has a flux, so res_p of the coupled solver stayed near 0.1 to 1 and the run never converged. With the option solver.residual_norm = speed all 24 lid and drag boxes converge, at most 3.1e-11 from their solution; without it no bit changes. Missed: V1 as registered, 18 of 24. Six boxes at rest stay open by res_u, which divides rounding by rounding. At the default linear tolerance 14 of 24 still blow up (F-1491).",
+  "note": "ADR 1615, 2026-12-31, partial: in a closed box one cell deep no face has a flux, so res_p of the coupled solver stayed near 0.1 to 1 and the run never converged. With solver.residual_norm = speed all 24 lid and drag boxes converge on Linux and Windows, within 1e-8 of their solution; without it no bit changes. Missed: V1 as registered, 18 of 24. Six boxes at rest stay open by res_u, which divides rounding by rounding. At the default linear tolerance 14 of 24 still blow up (F-1607).",
   "gap": "Six closed boxes one cell deep in which the fluid stands still (40 cells, the long sides moving against each other) never converge: res_u divides rounding by rounding. V1 as registered is 18 of 24. F-1543 is to close it.",
   "follow_ups": [
     {
