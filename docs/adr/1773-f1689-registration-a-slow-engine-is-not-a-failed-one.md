@@ -124,3 +124,9 @@ Run 53002850752, Windows, each side on a machine of its own, both files repeated
 R13 met, and with the second look planted again it fails (2 looks). The machine of main was faster (537 s for the engine's build against 890 s), and seven full runs of branches without F-1689 have 203 to 274 ms; so the table does not show whether anything of the difference to main is left. In the code one look is left, as on main.
 
 W7 can still fail without F-1689 (2 of 40 on main, and run 52297925752), since which of the two comes first is not decided by the test. That is for an item of its own. R11 is open until the pull request's checks have passed with the repair.
+
+## Addendum 4 (2026-12-31): R6 on Windows, and W7 again
+
+**R6 is skipped on Windows,** as its row says, and the skip now gives this record as its reason, as the Studio job wants it. The Studio starts an engine as `<program> --project <folder> ...`. The stand-in of R6 is a script with a first line that names its interpreter: Linux starts that, Windows does not. `node.exe` in its place refuses the option `--project`, and a program built for this one check would be a new build step. The rule behind R6, that a request without a limit waits, runs on both systems in R7 and R8. No other new test in the Studio is skipped. In `slow_engine_f1689.rs` one of the two checks of R5 is for Unix only, since it takes away the right to list a folder.
+
+**The cause given for W7 in addendum 3 is wrong in one point.** The place is not in sight at the last snapshot: the body hides it there too. Run 53017513305 shows what decides: a window judged a reading when the first of its objects was in the picture, and the place counted as in sight when the body was not there yet. That is a fault of the program from before F-1689. It is F-1734.

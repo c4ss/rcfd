@@ -47,7 +47,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
 `;
 
 test('R6: a project opens with an engine that is slower than the limit of a call', async () => {
-  test.skip(process.platform === 'win32', 'a script is no program on Windows');
+  test.skip(process.platform === 'win32', 'ADR 1773: the stand-in engine is a script, which Windows does not start as a program');
   await folderOf(async (folder) => {
     const exe = path.join(folder, 'engine');
     await writeFile(exe, `#!${process.execPath}\n${STAND_IN}`);
