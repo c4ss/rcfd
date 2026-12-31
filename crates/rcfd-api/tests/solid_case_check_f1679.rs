@@ -105,19 +105,19 @@ fn e_what_the_run_refuses_the_check_refuses() {
         (
             "shared",
             near.clone() + &heat(&ENDS, &format!("{JOINT}\n{shared}")),
-            "temperature.contacts.k",
-            "on both surfaces",
+            "temperature",
+            "temperature.contacts.k: node",
         ),
         (
             "two_levels",
             near.clone() + &heat(&crossed, JOINT),
-            "temperature.boundaries.b2",
-            "two given temperatures",
+            "temperature",
+            "temperature.boundaries.b2: node",
         ),
         (
             "no_level",
             near.clone() + &heat(&ENDS[..1], ""),
-            "temperature.boundaries",
+            "temperature",
             "its level is free",
         ),
         (
@@ -190,10 +190,12 @@ fn d_all_faults_at_once() {
         "materials",
         "temperature.contacts.j",
         "temperature.contacts.k",
-        "temperature.boundaries.b2",
+        "temperature",
     ] {
         assert!(paths.contains(&path), "no {path} in {paths:?}");
     }
+    let named = |d: &&Diagnostic| d.message.starts_with("temperature.boundaries.b2: ");
+    assert!(said.iter().any(|d| named(&d)), "{said:?}");
 }
 
 #[test]

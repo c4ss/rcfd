@@ -2,7 +2,7 @@
 //! case is built, all of it at once, by the functions that the solves ask first.
 
 use super::*;
-use rcfd_fem::conduction::Place;
+use rcfd_fem::conduction::{Place, APART};
 use rcfd_fem::constraint::{prescribed_equations, Prescribed};
 use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_fem::preload::CutModel;
@@ -28,10 +28,12 @@ pub(super) fn refused(setup: &SolidSetup) -> Vec<Diagnostic> {
                 FemError::InvalidValue { key, reason } => (key, reason),
                 other => ("", other.to_string()),
             };
+            // what the run refused at `temperature` before stays there; the entry is named in the sentence
+            let at = |table: String| diag(t, "temperature", format!("{table}: {message}"));
             out.push(match fault.at {
-                Place::Contact(k) => diag(t, &temperature.contact(k), message),
-                Place::Boundary(k) => diag(t, &temperature.boundary(k), message),
-                Place::Whole if key == "boundaries" => bodies::at_table(t, "temperature.boundaries", message),
+                Place::Contact(k) if key == APART => diag(t, &temperature.contact(k), message),
+                Place::Contact(k) => at(temperature.contact(k)),
+                Place::Boundary(k) => at(temperature.boundary(k)),
                 Place::Whole => diag(t, "temperature", message),
             });
         }
