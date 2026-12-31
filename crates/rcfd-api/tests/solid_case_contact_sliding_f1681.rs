@@ -2,10 +2,12 @@
 //! Two blocks on each other, slid along the joint, with straight outlines or with outlines moved outwards by up to a part of
 //! a cell, differently in each block. U1: an even pressure stays even; U2: one load step, ten, and a pin at the other end;
 //! U3: a slightly larger load; U4: with `"finite"` the report names the points that slid off; U5: a long way is told;
-//! U6: with `"small"` too the points beside the other surface are told.
+//! U6: with `"small"` too the points beside the other surface are told; U7: a checkpoint of the form before goes on.
 
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidRun};
+use rcfd_api::cancel::{self, Token};
+use rcfd_api::solid_case::{run_solid_case_any, watching, with_checkpoint, CaseRun, Checkpoint, SolidRun, SolveLine};
 use rcfd_fem::builders::tet_box;
+use std::cell::Cell;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -340,5 +342,81 @@ fn u6_points_beside_the_other_surface_are_told() {
             &said,
         );
     }
+    c.finish();
+}
+
+/// The checksum of a checkpoint.
+fn fnv64(bytes: &[u8]) -> u64 {
+    let step = |h: u64, b: &u8| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, step)
+}
+
+/// A checkpoint of one frictionless solve in the form before `sliding`: without what form 4 has at its end, which is the
+/// number of solves, for each the held faces of its Newton solves and the step lengths of the one that was not at its end.
+fn in_form_3(new: &[u8], newton_solves: usize) -> Vec<u8> {
+    let body = &new[32..new.len() - 8];
+    let end = &body[body.len() - (24 + newton_solves)..];
+    let mut none = [1u64, newton_solves as u64].map(u64::to_le_bytes).concat();
+    none.extend(vec![0; newton_solves + 8]);
+    assert_eq!(end, none, "no faces held, no step lengths");
+    let body = &body[..body.len() - end.len()];
+    let size = (body.len() as u64).to_le_bytes();
+    let sum = fnv64(body).to_le_bytes();
+    [b"rcfd solid checkpoint 3\n".as_slice(), &size, body, &sum].concat()
+}
+
+#[test]
+fn u7_a_checkpoint_of_the_form_before_goes_on() {
+    let mut c = Checks(Vec::new());
+    let whole = run("u7-whole", &UNEVEN, "steps = 4\n");
+    let dir = scratch("u7");
+    for (k, body) in ["lower", "upper"].iter().enumerate() {
+        std::fs::write(dir.join(format!("{body}.msh")), block(&UNEVEN, k)).unwrap();
+    }
+    let file = dir.join("case.toml");
+    std::fs::write(&file, case(&UNEVEN, "steps = 4\n")).unwrap();
+    let state = dir.join("state");
+    // stopped in the first solve of the third load step
+    let per_step = &whole.report["contact_steps"];
+    let solves: u64 = (0..2).map(|k| per_step[k]["solves"].as_u64().unwrap()).sum();
+    let token = Token::new();
+    let own = token.clone();
+    let seen = Cell::new(0);
+    let say = move |l: &SolveLine| {
+        if l.value.get("iteration").is_some() && l.text.contains("load step 3 of 4") {
+            seen.set(seen.get() + 1);
+            if seen.get() == 2 {
+                own.cancel();
+            }
+        }
+    };
+    let keep = Checkpoint {
+        file: Some(state.clone()),
+        every: Some(1),
+        from: None,
+    };
+    let stopped = cancel::run(&token, || {
+        watching(say, || with_checkpoint(&keep, || run_solid_case_any(&file, None)))
+    });
+    c.holds("U7 stopped", stopped.is_none(), "in the third load step");
+    let old = in_form_3(&std::fs::read(&state).unwrap(), solves as usize);
+    std::fs::write(&state, old).unwrap();
+    let go_on = Checkpoint {
+        from: Some(state),
+        ..Checkpoint::default()
+    };
+    match with_checkpoint(&go_on, || run_solid_case_any(&file, None)) {
+        Ok(Ok(CaseRun::Solid(r))) => {
+            c.at_most("U7 the pressures of a run without a stop", apart(&r, &whole).0, 1e-10);
+        }
+        Ok(Ok(_)) => panic!("not a plain run"),
+        Ok(Err(d)) | Err(d) => c.holds("U7 it goes on", false, &format!("{d:?}")),
+    }
+    std::fs::write(&file, case(&UNEVEN, "steps = 4\nsliding = \"small\"\n")).unwrap();
+    let refused = match with_checkpoint(&go_on, || run_solid_case_any(&file, None)) {
+        Ok(Ok(_)) => String::new(),
+        Ok(Err(d)) | Err(d) => format!("{d:?}"),
+    };
+    c.holds("U7 refused with the option", refused.contains("sliding"), &refused);
     c.finish();
 }

@@ -151,3 +151,16 @@ Planted fault: with `"small"` the places are looked for in the deformed state. U
 - U1: 5e-13. U2: 2.5e-5 against ten steps, no point closed in one only; 0.3 % with the other pin. U3: 1.0 %. U5 and U6 as registered.
 - **U4: one case of the fifteen has two answers** with `"finite"`, 81 % apart, not five as estimated: the patterns of the outlines are others than in the table above. A first form of D13 counted only points with a face within 1 % in the undeformed model and missed this case, whose point lies a little further beyond. D13 and U6 above are the form after that.
 - `sa_contact.mutation.patch` and `solid_case_joint_f1639.held.mutation.patch` did not apply to the code of part 2 any more. The code was put in another order, so that both apply unedited.
+
+## Amendment 3, 2026-12-31: a checkpoint of the form before goes on
+
+Asked for by the lead, before the hosted run was read. D10 refused checkpoints of the old form. The default search needs nothing that they lack.
+
+- D14. The new form 4 is form 3 with the new numbers at its end: the points of D9 that rest on held faces, for each solve, and the step lengths of a solve that was not at its end. A state of form 3 is read as well, with none of either. A state says nothing of `sliding` when it is the default, so one of form 3 fits; with `sliding = "small"` it is refused as one of another contact.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| U7 | a run of four load steps stopped in the third, its state put into form 3: it goes on, largest pressure difference from the run without a stop over the largest pressure; with `sliding = "small"` it is refused and the message names the key | 1e-10; refused | K1 of ADR 1743; D14 | 1e-13; refused | 1e-10; none | code verification |
+| U8 | by hand: three states that the program before wrote (without friction, with friction, ten load steps) go on with this program and with that one: the result files | equal bytes | D14 | equal | none | unchanged default output |
+
+By hand before the hosted run: U8 met for all three states. Against the run without a stop the pressures of each differ by at most 2.4e-13 of the largest, with either program. The default against the program before, 28 cases with one and ten load steps, some with friction: 27 of them solved before, and their result files have equal bytes. So have 24 of the reports; the other three, pairs of blocks with a mismatch of up to 0.03 or 0.3 of a cell, got the new warning and its entry. The last case, a mismatch of up to 0.03 in one load step, ended in an error before and solves now by the second try.
