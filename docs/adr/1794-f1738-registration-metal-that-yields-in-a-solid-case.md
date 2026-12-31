@@ -224,3 +224,26 @@ F-1699 (ADR 1784, on a branch on top of F-1736) cuts the faces of the first surf
 | R8 the pair of equal height, 1.1e-4: contact force against the program of F-1738 alone | 2 % | the same body and overlap, another way to take the areas; an estimate |
 
 Pressures are judged as force over area. `contact_pressure` at a point is a mean over the faces round it and is not used in any of these checks.
+
+## Amendment 7 (2026-12-31, results on Linux and together with F-1736 and F-1699)
+
+- **Hosted run 53044376884** (Linux, tree of 511e09be9, only the tests of this item, values printed): all checks met but F2. Both planted faults are caught, 2 of 2.
+
+  | Check | Worst value | Limit |
+  | --- | --- | --- |
+  | F1 tangent against differences | 1.9e-9 | 1e-6 |
+  | A1 uniform block over a load cycle | 2.2e-10 | 1e-8 |
+  | A2 held bar | 6.9e-12 | 1e-8 |
+  | E patch test: stress; friction over normal force | 7.4e-11; 3.4e-10 | 1e-6 |
+  | B1 growth of the bore | 0.011 % | 1 % |
+  | B2 hoop stress | 0.21 % | 1 % |
+  | B3 rest stress | 0.17 % | 2 % |
+  | C1, C2 pressure of the fit | 0.011 %, 0.0002 % | 1 % |
+  | C4 cycles; C5 change by heat | 2e-6; 2.7e-5 | 1e-2 |
+  | D, N, O | 9.6e-12 | 1e-8 |
+  | G displacement; pressure | 2.0e-10; 7.4e-14 | 1e-8 |
+  | F2 order of the iteration | 1.28, **missed** | at least 1.8 |
+
+- **F2 differs between the machines**: 1.28 here and 0.82 on Windows, for one case. That speaks for the reading of amendment 5, that the last residual is rounding. The limit stays, and stays missed.
+- **R1 to R8 are met**, with a local program of this branch merged with F-1736 and F-1699 (90e8ce915): R1 7e-13; R2 0, 1e-7 and 0; R3 1.7e-6; R4 8.9e-7; R5 1.3e-4; R6 1.9e-6 and settled; R7 1.1987 against 1.2 (0.11 %); R8 0.06 %. F-1737 was not in that program.
+- **Seen with R7, not judged by a limit**: with 4-node cells and an outer ring plastic through, only 61 % of the contact area is closed at the end, and single points show 3.5 times the strength, while the force is within 0.9 % of p_m. These cells are too stiff where metal flows; the program warns of that. The pressure at a point is of no use there, the force is.
