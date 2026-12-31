@@ -15,6 +15,37 @@ const GAS: &str = "[solver]\nalgorithm = \"compressible\"\nend_time = 1.0\n\
     [compressible.initial.left]\ndensity = 1.4\npressure = 1.0\n\
     [dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\n";
 
+/// The same with a solver that can change its mesh.
+const PIMPLE: &str = r#"[fluid]
+density = "ideal_gas"
+gas_constant = 287.0
+gamma = 1.4
+mode = "low_mach"
+reference_pressure = 1e5
+[energy]
+enabled = true
+relax = 1.0
+[initial]
+temperature = 300.0
+pressure = 1e5
+[boundaries.xmin]
+velocity = "fixed"
+[boundaries.xmax]
+velocity = "fixed"
+[solver]
+algorithm = "pimple"
+time_scheme = "euler"
+dt = 1e-3
+end_time = 1.0
+[dynamic_mesh]
+enabled = true
+deformation = "smoothing"
+fixed_patches = ["xmin"]
+[dynamic_mesh.wall_motions.end]
+patches = ["xmax"]
+displacement_expression_x = "-0.6 [m/s] * t"
+"#;
+
 /// The end wall `xmax` comes in at `speed`, the wall `xmin` stays.
 fn piston(mesh: &str, speed: f64) -> String {
     format!(
@@ -109,8 +140,7 @@ fn m3_after_a_change_of_mesh_the_share_is_that_of_the_new_mesh() {
     let file = dir.join("short.rcfdmesh");
     write_file(&file, &native).unwrap();
     let text = format!(
-        "{}[dynamic_mesh.meshes.short]\ntime = 0.55\nfile = \"{}\"\n",
-        piston(DUCT, 0.6),
+        "{DUCT}{PIMPLE}[dynamic_mesh.meshes.short]\ntime = 0.55\nfile = \"{}\"\n",
         file.display().to_string().replace('\\', "/")
     );
     let m = check(&text, 10);
