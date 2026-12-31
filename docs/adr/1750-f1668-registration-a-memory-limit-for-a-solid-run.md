@@ -92,3 +92,15 @@ For the lead: roadmap entries
 - **`no_window_scan`, an existing test, failed rightly:** the process that reads the memory was started without the helper for console programs. The code uses the helper now.
 
 A run on Linux with the same test (52879478527) was stopped before its end.
+
+## Amendment 3 (2026-12-31, after trials of the built program, before B, B2 and C have run)
+
+**The limit was passed in trials.** A general case with `amg` under 0.8 GB reached 0.87 GB, and one under 1.2 GB reached 1.25 GB. Three causes, all in how fast the end comes:
+
+- The watch stopped its PowerShell process and waited for that before it ended the run, which grew on. Now the end comes first; the other process ends by itself.
+- On Windows a look comes every 16 ms at best and up to 50 ms on a busy computer, and a run can fill 0.3 GB in that time. The PowerShell process now has a high priority, and close to the limit it looks again without a pause while the run grows. On Linux the pause close to the limit is 2 ms.
+- The reserve is at least 0.4 GB, or a third of the limit if that is smaller. It was 0.2 GB or a tenth.
+
+**What follows:** the text for users says to give a run 0.6 GB more than it needs. A limit held by looking stays a limit with a small gap: a jump larger than the reserve between two looks passes it.
+
+**Cases.** B takes a direct solve and C a larger block with a limit of 1.4 GB, so that both stay above their limits when `cg` needs less memory (F-1671). No limit of a check changed.

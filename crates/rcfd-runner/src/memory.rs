@@ -9,15 +9,18 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 /// The time between two looks while more than [`NEAR`] is left, and from then on, milliseconds.
-const PAUSE: [u64; 2] = [50, 10];
+const PAUSE: [u64; 2] = [50, if cfg!(windows) { 10 } else { 2 }];
 /// So close to the limit, bytes, it is looked at more often. A process can fill about 0.2 GB in 50 ms.
 const NEAR: u64 = 1_000_000_000;
+/// On Windows a pause takes 16 ms at least, in which 0.1 GB can be filled. So close to the limit there is none after a look
+/// that found this growth, bytes.
+const GROWS: u64 = 10_000_000;
 /// The longest wait for the first look.
 const FIRST: Duration = Duration::from_secs(20);
 /// The room that the process keeps below its limit: this many times what it grew since the last look, and at least [`REST`]
-/// or a tenth of the limit, whichever is smaller, for a growth that begins between two looks.
+/// or a third of the limit, whichever is smaller, for a growth that begins between two looks.
 const AHEAD: u64 = 2;
-const REST: u64 = 200_000_000;
+const REST: u64 = 400_000_000;
 
 /// The bytes of a size like `12 GB`: a number above 0 with `GB`, `MB`, `GiB` or `MiB`.
 pub fn size(text: &str) -> Result<u64, String> {
@@ -53,8 +56,10 @@ impl Source {
             return None;
         }
         let ask = format!(
-            "$p=[Diagnostics.Process]::GetProcessById({}); while(!$p.HasExited){{$p.Refresh(); $m=$p.WorkingSet64; \
-             [Console]::Out.WriteLine($m); $t={far}; if($m -ge {near}){{$t={close}}}; [Threading.Thread]::Sleep($t)}}",
+            "[Diagnostics.Process]::GetCurrentProcess().PriorityClass='High'; $b=0; \
+             $p=[Diagnostics.Process]::GetProcessById({}); while(!$p.HasExited){{$p.Refresh(); $m=$p.WorkingSet64; \
+             [Console]::Out.WriteLine($m); $t={far}; if($m -ge {near}){{$t={close}; if($m-$b -gt {GROWS}){{$t=0}}}}; \
+             $b=$m; [Threading.Thread]::Sleep($t)}}",
             std::process::id()
         );
         let (mut cmd, _) = sys::console("powershell", 0);
@@ -113,10 +118,10 @@ pub fn watch(
             let Some(mut source) = Source::open(limit) else { break };
             while let Some(held) = source.look() {
                 let grown = held.saturating_sub(before.unwrap_or(held));
-                if held + (AHEAD * grown).max(REST.min(limit / 10)) >= limit {
+                if held + (AHEAD * grown).max(REST.min(limit / 3)) >= limit {
                     // the first word goes out also when this look is the first one
                     let _ = tell.send(());
-                    drop(source);
+                    // first the end: to stop the other process and wait for it would take time in which this one grows
                     return end(held);
                 }
                 if before.replace(held).is_none() {

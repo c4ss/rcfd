@@ -11,7 +11,7 @@ const EXE: &str = env!("CARGO_BIN_EXE_rcfd");
 const FILES: [&str; 2] = ["block.vtu", "block.json"];
 const MB: u64 = 1_000_000;
 
-/// A block of Tet10 with a conduction, solved with `cg` and `solver`; its folder and file.
+/// A block of Tet10 with a conduction, solved as `solver` says; its folder and file.
 fn block(name: &str, divisions: [usize; 3], solver: &str) -> (PathBuf, PathBuf) {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f1668").join(name);
     let _ = std::fs::remove_dir_all(&dir);
@@ -24,7 +24,7 @@ fn block(name: &str, divisions: [usize; 3], solver: &str) -> (PathBuf, PathBuf) 
          [temperature]\nreference = 300.0\n\n[temperature.materials.m]\nconductivity = [20.0]\n\n\
          [temperature.boundaries.gas]\nsurface = \"xmax\"\nfilm_coefficient = 700.0\ngas_temperature = 900.0\n\n\
          [temperature.boundaries.wall]\nsurface = \"xmin\"\ntemperature = 320.0\n\n\
-         [solver]\nmethod = \"cg\"\n{solver}\n\n[output]\nvtu = \"{}\"\nreport = \"{}\"\n",
+         [solver]\n{solver}\n\n[output]\nvtu = \"{}\"\nreport = \"{}\"\n",
         FILES[0], FILES[1]
     );
     let file = dir.join("case.toml");
@@ -84,7 +84,7 @@ fn highest(child: &Child) -> u64 {
 
 #[test]
 fn b_an_estimate_above_the_limit() {
-    let (dir, file) = block("b", [20, 15, 15], "");
+    let (dir, file) = block("b", [20, 15, 15], "method = \"direct\"");
     let need = estimate(&file);
     assert!(need > 1000 * MB, "{need}");
     let both = [format!("{:.1} GB", need as f64 / 1e9), "0.9 GB".to_string()];
@@ -110,7 +110,7 @@ fn b_an_estimate_above_the_limit() {
 
 #[test]
 fn b2_a_limit_above_the_need_changes_nothing() {
-    let (dir, file) = block("b2", [6, 4, 4], "");
+    let (dir, file) = block("b2", [6, 4, 4], "method = \"cg\"");
     let read = |more: &[&str]| {
         let o = solid(&file, more).output().unwrap();
         assert_eq!(o.status.code(), Some(0), "{}", text(&o));
@@ -124,8 +124,8 @@ fn b2_a_limit_above_the_need_changes_nothing() {
 
 #[test]
 fn c_a_run_that_needs_more_than_it_says_ends_itself() {
-    let (dir, file) = block("c", [24, 18, 18], "preconditioner = \"amg\"");
-    let limit = 1000 * MB;
+    let (dir, file) = block("c", [30, 22, 22], "method = \"cg\"\npreconditioner = \"amg\"");
+    let limit = 1400 * MB;
     let said = estimate(&file);
     assert!(said < limit, "the levels of amg are not counted: {said}");
     let go = |more: &[&str]| {
@@ -134,7 +134,7 @@ fn c_a_run_that_needs_more_than_it_says_ends_itself() {
         let most = highest(&child);
         (most, child.wait_with_output().unwrap())
     };
-    let (most, o) = go(&["--max-memory", "1 GB"]);
+    let (most, o) = go(&["--max-memory", "1.4 GB"]);
     let t = text(&o);
     println!(
         "C, C2: {:?}, highest {most} of {limit}, estimate {said}\n{t}",
@@ -142,7 +142,7 @@ fn c_a_run_that_needs_more_than_it_says_ends_itself() {
     );
     assert_eq!(o.status.code(), Some(9), "{t}");
     assert!(
-        t.contains("it has ended itself") && t.contains("limit of 1.0 GB"),
+        t.contains("it has ended itself") && t.contains("limit of 1.4 GB"),
         "{t}"
     );
     none_written(&dir);

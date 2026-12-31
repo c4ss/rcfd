@@ -165,7 +165,7 @@ The default preconditioner `ic_fill` is most of the memory of `cg`: on a large m
 **A limit for the memory** (F-1668, [ADR 1750](adr/1750-f1668-registration-a-memory-limit-for-a-solid-run.md)):
 `rcfd solid <case> --max-memory 12GB` (or `MB`, `GiB`, `MiB`). The run does not start when its estimate is above the limit, and the
 message has both numbers; `--check` says the same. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
-it holds more than the limit. Give it 0.4 GB more than the run needs, since a run that grows fast is ended that much earlier. Both give exit code 9. A run that ended itself keeps nothing of its solve.
+it holds more than the limit. Give it 0.6 GB more than the run needs, since a run that grows fast is ended that much earlier. Both give exit code 9. A run that ended itself keeps nothing of its solve.
 
 - In a project: `rcfd-runner start <case> --max-mem-mb 12000`, also with `rerun`. It is `max_mem_mb` in the settings of `run.json`, in units
   of 2^20 bytes, and only for solid cases. The run ends as `failed` with that message. `mem_mb` is another thing: it is what the runner
