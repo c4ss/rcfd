@@ -216,3 +216,53 @@ fn e_the_limit_beside_the_estimate() {
     let o = solid(&file, &["--check", "--max-memory", &above]);
     assert_eq!(o.status.code(), Some(0), "{}{}", said(&o.stdout), said(&o.stderr));
 }
+
+/// Diagnosis only, not for main: the memory in use over the time under several settings of the allocator of Linux.
+#[test]
+#[cfg(target_os = "linux")]
+fn z_diagnosis_of_the_allocator() {
+    let text = boxes("tet10", [12, 5, 7]) + CONTACT + PUSH + SCREW + &heat(STIFFNESS);
+    let sets: [(&str, &[(&str, &str)]); 4] = [
+        ("default", &[]),
+        ("fixed mmap threshold", &[("MALLOC_MMAP_THRESHOLD_", "131072")]),
+        ("one arena", &[("MALLOC_ARENA_MAX", "1")]),
+        ("fixed trim threshold", &[("MALLOC_TRIM_THRESHOLD_", "131072")]),
+    ];
+    for (name, vars) in sets {
+        let file = file("z", &text);
+        let errors = file.with_file_name("err.txt");
+        let mut run = Command::new(EXE)
+            .arg("solid")
+            .arg(&file)
+            .envs(vars.iter().copied())
+            .stdout(Stdio::null())
+            .stderr(std::fs::File::create(&errors).unwrap())
+            .spawn()
+            .unwrap();
+        let start = std::time::Instant::now();
+        let (mut high, mut seen, mut lines) = (0u64, 0u64, 0usize);
+        while run.try_wait().unwrap().is_none() {
+            let s = std::fs::read_to_string(format!("/proc/{}/status", run.id())).unwrap_or_default();
+            let of = |k: &str| -> u64 {
+                let l = s.lines().find_map(|l| l.strip_prefix(k)).unwrap_or("0 kB");
+                l.trim().trim_end_matches("kB").trim().parse().unwrap_or(0)
+            };
+            high = high.max(of("VmHWM:"));
+            seen = seen.max(of("VmRSS:"));
+            let log = std::fs::read_to_string(&errors).unwrap_or_default();
+            if log.lines().count() != lines {
+                lines = log.lines().count();
+                let last: String = log.lines().last().unwrap_or("").chars().take(110).collect();
+                println!(
+                    "Z {name} {:.1} s now {} most since {} MB | {last}",
+                    start.elapsed().as_secs_f64(),
+                    of("VmRSS:") / 1000,
+                    seen / 1000
+                );
+                seen = 0;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        println!("Z {name}: peak {} MB", high / 1000);
+    }
+}
