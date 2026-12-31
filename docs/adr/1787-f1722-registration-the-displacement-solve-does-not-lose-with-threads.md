@@ -126,7 +126,7 @@ Runs 53021558317 (Ubuntu 24.04) and 53021601362 (Windows), two jobs each, on fou
 | K1 | 3a | 4 threads: `Ic0` on 105,456 tetrahedra has no tiles while the products use the pool; boxes of 46³ have both | exact | 1b | exact | exact | code verification |
 | K2 | same bits | points of the displacement at 2 and 4 threads against 1, 48,000 and 105,456 tetrahedra, `laplacian` and `inverse_volume` 1 | 0 values differ | ADR 1473 | 0 | exact | code verification |
 | K3 | 3b | `alone` holds for its thread only, also nested, and ends with its call, also by a panic | exact | the text above | exact | exact | code verification |
-| K4 | bits of before | digests of `whole` and `sweeps` against those of steps 1 and 1b on the same system | equal | runs above | equal | exact | unchanged default output |
+| K4 | bits of before | digests of `whole` against those of step 1 on the same system; `same_bits` of `sweeps` | equal | runs above | equal | exact | unchanged default output |
 | T1 | never slower | `whole`: 2 and 4 threads over 1, each of the three sizes | `<= 1.05` | ADR 1473, A2 | 0.70 to 1.00 | 1.05 | unchanged default output |
 | T2 | gain | `whole`: 4 threads over 1, 105,456 and 235,824 cells | `<= 0.90` | steps 1 and 1b: 0.71 to 0.80 | 0.80 | 1.12 | unchanged default output |
 | T3 | every pattern | `sweeps`: as the solver does over sweeps on one thread, each pattern of 1b at 2 and 4 threads | `<= 1.05` | 1b | 1.00 | 1.05 | unchanged default output |
