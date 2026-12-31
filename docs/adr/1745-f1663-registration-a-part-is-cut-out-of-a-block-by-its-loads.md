@@ -274,6 +274,7 @@ Written after the merge of F-1669, F-1662 and this item on the finished solid wo
 - **M3.** The estimate (ADR 1713) of a case with `[layout]` is the memory that D13 already tells, with the mesh and the base of every run. Without this it counted a direct factor of the whole block, which a layout never makes, and `--max-memory` (ADR 1750) would have refused runs that fit. The time is told when the rounds begin.
 - **M4.** `[layout]` and `[growth]` in one case are refused by both. `[growth]` refuses bodies and contacts (ADR 1744 D11).
 - **M5.** A contact solve leaves its factor to the next load (ADR 1751) before its last state is saved (ADR 1743).
+- **M6.** The planted fault of F-1669, `solid_case_cheaper_f1669.mutation.patch`, stands at its new lines, since F-1661 changed the lines beside it. The fault itself is the same, line by line, and one run shows that L5 still catches it.
 
 New test file `crates/rcfd-cli/tests/solid_layout_joint_f1663.rs`:
 
