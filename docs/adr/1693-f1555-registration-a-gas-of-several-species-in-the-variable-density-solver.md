@@ -241,3 +241,18 @@ The end states of G2 and G3 were met (T 2.8e-8 and 9.5e-8, p 3.3e-7 and 9.5e-8, 
 One species alone goes the way of the gas without species, as G6 asks. That way keeps the fault of cause 2 and the density without a limit, because a repair changes its bits: a question for the lead.
 
 Every row runs again with the repaired solver.
+
+## Amendment 5, 2026-12-31, after the second run
+
+Hosted run 52975333416. Every row that amendment 4 repeats is within its limit, except the new row G20:
+
+| Row | Second run | Limit |
+|---|---|---|
+| G20 | mass of a species 6.3e-2, energy 6.1e-2 | 1e-10, 1e-8 |
+
+The inner iterations of G20 do not end: 300 in most steps, with a change of 0.12 left. A trial with the program shows the same from step 45 on, and what helps: with `alpha_u = 0.7` in place of 0.9 every one of the 400 steps ends at 1e-12, after 27 iterations in the mean and 118 at most; with `upwind` for momentum and energy too, with `tvd_van_leer` not in every step. So the velocity needs its under-relaxation here, and the equations themselves are met.
+
+- G20 runs with `alpha_u = 0.7`. Its limits stay. The setting above is recorded as missed.
+- A user would have seen nothing of this: an error of 6 percent of the mass, and no word. New warning `species_step_open`, once in a run, when a step of a gas of several species ends with a change of more than 1e-4 left. New row **G21**: a run with one inner iteration per step gives it once, the box of G11 with 300 does not.
+
+A gas without species has the same silent end of a step; a warning there is a question for the lead, because it adds a line to runs of today.
