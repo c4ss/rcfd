@@ -2272,6 +2272,10 @@ impl SolidCase {
         let bodies = self.bodies_setup(&mut model, held)?;
         flat_faces::add_oblique(&mut flat_faces, &mut model, own)
             .map_err(|e| vec![bodies::at_table(t, flat_faces::TABLE, e.to_string())])?;
+        if let Some(b) = bodies.as_ref().filter(|_| !flat_faces.is_empty()) {
+            // the rows of the oblique faces were not there yet when the sections were looked at
+            b.sections_on(t, &model)?;
+        }
         flat_faces::carry_motions(&mut flat_faces, &model);
         states_contact::prepare(&mut time_random, &model.constraints()[own..], bodies.as_ref())
             .and_then(|()| flat_faces::prepare(&mut time_random, &flat_faces))

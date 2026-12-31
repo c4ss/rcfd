@@ -71,3 +71,11 @@ Reading for the test file showed that a case with `[preloads]` takes neither `[s
 - **D2 of the checks** compared `cg` with `direct`, which no case can ask for. It becomes: a case with `[solver] method = "cg"` beside a flat face and a preload is refused as before, by the check and the run with the same words.
 - **D3 of the checks** runs in the library: the model of the built case with the oblique flat face, against the same model with one linear row for each node and the displacement found as its value. G asks the library for the linear rows too.
 - **D5 and H, both methods.** `force` is null with `node_to_surface` too, where tied nodes on the face follow nodes off it. H has two pairs of tied blocks with cells that do not match, each with both methods, under a load and a given force: both blocks end at the face; and one block ends there while the other goes on. The force told, by `force` or else by `force_with_ties`, is held against the balance of the whole body, the load and the sum of the constraint forces, within 1e-9 of the load. The held run of H falls away.
+
+## Addendum 1 (2026-12-31): the first run
+
+Hosted run 52993341395 (Linux, commit 641dda53a). Held: A2, C, E, F and H. A3, B and D2 were not reached. Missed:
+
+- **A, displacement: 6.4e-5, limit 1e-5;** the growth held (4.9e-7). The two held runs lie 1 % of the growth to either side, 690 N each, and a contact does not follow a straight line over that. That is the error of the reference and not of the free run, as far as the numbers tell; the next run judges it. The two runs now lie 0.1 % to either side. **The limit stays.** New, before its run: **A4,** the plane held at the very growth found: no force on it within 1e-6 of `P`, displacement and stress within 1e-6 of the largest value (the same equations, estimate 1e-9, code verification).
+- **D and D3 did not start:** the set under the head had faces over the hole, where a tie finds no surface. A fault of the test's mesh; the set now ends at the hole. A contact has nothing opposite there and so loses nothing.
+- **G, a fault of the program:** the oblique direction was refused with the right words at `contacts` and not at `preloads.p`. The rows of an oblique face are added after the sections have been looked at. The sections are now looked at once more with them.

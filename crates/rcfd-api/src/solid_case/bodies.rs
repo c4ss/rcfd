@@ -20,7 +20,7 @@ use rcfd_fem::contact::condense::Condense;
 use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
-use rcfd_fem::preload::{self, CutModel};
+use rcfd_fem::preload::{self, CutModel, Section};
 use rcfd_fem::tie::{add_tie, assemble_parts, TieMethod, TieOptions};
 use rcfd_io::vtk::FeArray;
 
@@ -536,13 +536,7 @@ impl SolidCase {
         setup.preloads = self.preload_sections(&v["preloads"], model.mesh())?;
         if !setup.preloads.is_empty() {
             // ADR 1697: while the sections are tightened their two sides move apart
-            let mut sections = Vec::new();
-            for p in &setup.preloads {
-                sections.push(p.preload.section.clone());
-                // each with those before it, so that the refusal is at the table of the one it is about
-                CutModel::new(model, &sections)
-                    .map_err(|e| vec![diag(t, &format!("preloads.{}", p.name), e.to_string())])?;
-            }
+            let sections = setup.sections_on(t, model)?;
             let refused = |e: FemError| vec![at_table(t, "preloads", e.to_string())];
             let free = CutModel::new(model, &sections).map_err(refused)?.tightening();
             self.refuse_loose(
@@ -727,6 +721,18 @@ impl BodiesSetup {
 
     pub(super) fn pairs(&self) -> Vec<ContactPair> {
         self.contacts.iter().map(|(_, p)| p.clone()).collect()
+    }
+
+    /// The sections of `[preloads]`, or the refusal of the first one that `model` can not be cut at, at its table.
+    pub(super) fn sections_on(&self, text: &str, model: &SolidModel) -> Result<Vec<Section>, Vec<Diagnostic>> {
+        let mut sections = Vec::new();
+        for p in &self.preloads {
+            sections.push(p.preload.section.clone());
+            // each with those before it, so that the refusal is at the table of the one it is about
+            CutModel::new(model, &sections)
+                .map_err(|e| vec![diag(text, &format!("preloads.{}", p.name), e.to_string())])?;
+        }
+        Ok(sections)
     }
 
     /// The table to blame for an error of the solve.

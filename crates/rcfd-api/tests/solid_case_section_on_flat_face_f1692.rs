@@ -41,9 +41,14 @@ fn part([i, j, k]: Corner) -> Option<&'static str> {
 /// The surface that a face of `part` belongs to, by its corners.
 fn surface(part: &str, face: &[Corner; 3]) -> Option<&'static str> {
     let on = |c: usize, at: usize| face.iter().all(|p| p[c] == at);
+    // over the upper plate, and not over the hole, where a tie finds nothing
+    let seat = || {
+        let all = |f: fn(&Corner) -> bool| face.iter().all(f);
+        all(|p| p[0] >= 2) || all(|p| p[1] <= 2) || all(|p| p[1] >= 6)
+    };
     match part {
         "low" if on(2, 2) => Some("low_top"),
-        "bolt" if on(2, 4) => Some("head_under"),
+        "bolt" if on(2, 4) && seat() => Some("head_under"),
         "up" if on(2, 2) => Some("up_bottom"),
         "up" if on(2, 4) => Some("up_top"),
         "up" if on(0, 4) => Some("up_side"),
@@ -303,10 +308,15 @@ fn a_b_the_free_plane_with_contact() {
     at_most("A2 force on the plane", found.face("force").abs() / PRELOAD, 1e-6);
     at_most("A2 preload", relative(found.bolt("preload"), PRELOAD), 1e-6);
     let growth = found.face("displacement");
-    let ends = [0.99 * growth, 1.01 * growth];
+    let ends = [0.999 * growth, 1.001 * growth];
     let hold = |tag: &str, v: f64| run(tag, &(start.clone() + SOLVER + &held("cut", "y", v)));
     let runs = [hold("a_less", ends[0]), hold("a_more", ends[1])];
     interpolated("A", &found, [&runs[0], &runs[1]], ends, 1e-5);
+    let same = hold("a_same", growth);
+    at_most("A4 force on the plane", same.on_plane().abs() / PRELOAD, 1e-6);
+    for key in ["displacement", "stress"] {
+        at_most(&format!("A4 {key}"), off(&same.arrays[key], &found.arrays[key]), 1e-6);
+    }
     let stiff = hold("a_held", 0.0).on_plane().abs() / PRELOAD;
     println!("A3 the plane held at 0 takes {stiff} of the preload");
     assert!(stiff > 0.1);
