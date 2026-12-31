@@ -21,6 +21,8 @@ pub struct JointFit {
     interference: f64,
     /// The contact leaves the gap of the mesh out: `drawn_distance = "ignore"`.
     ignored: bool,
+    /// Whether the contact takes the parts of the first faces that lie opposite (F-1699, ADR 1784).
+    cut: bool,
 }
 
 /// The part of the interference that the distance of the drawn meshes may have without a warning (F-1736, ADR 1792).
@@ -36,6 +38,12 @@ fn overhang(o: &Overhang) -> Value {
 
 fn at(x: [f64; 3]) -> String {
     format!("({:.4e}, {:.4e}, {:.4e})", x[0], x[1], x[2])
+}
+
+/// Whether the faces of `surface` have no nodes on their edges.
+fn corners_only(mesh: &SolidMesh, surface: &str) -> bool {
+    let faces = mesh.surface_set(surface).unwrap_or_default();
+    faces.iter().all(|&f| mesh.face_nodes(f).len() <= 4)
 }
 
 impl JointFit {
@@ -104,7 +112,7 @@ impl JointFit {
     /// What is wrong with the outlines; `None` when each point of the first surface has the second opposite.
     pub fn warning(&self) -> Option<String> {
         let o = &self.fit.first;
-        if o.beyond == 0 {
+        if o.beyond == 0 || self.cut {
             return None;
         }
         let [first, second] = &self.surfaces;
@@ -200,6 +208,9 @@ impl SolidCase {
                                 && ["gap", "interference", "table"].iter().any(|k| given(name, k)),
                             interference: interference.copied().unwrap_or(0.0),
                             ignored: table == "contacts" && ignoring(name),
+                            cut: table == "contacts"
+                                && bodies.options.small_sliding
+                                && corners_only(setup.model.mesh(), first),
                         };
                         said.extend(joint.drawn_warning().map(|m| diag(&self.text, &path, m)));
                         said.extend(joint.warning().map(|m| diag(&self.text, &path, m)));

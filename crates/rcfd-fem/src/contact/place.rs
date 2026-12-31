@@ -109,14 +109,18 @@ impl ContactSet {
         let unmoved = self.unmoved.as_deref().filter(|_| p.ignore_drawn)?;
         let grid = self.grid(p, unmoved);
         let gap = |at: At| self.kin_at(p, unmoved, at, grid.as_ref(), None).map(|k| k.gap);
-        let gaps: Vec<Option<f64>> = match &p.points {
-            Some(points) => points.iter().map(|g| gap(At::Point(g))).collect(),
-            None => p.nodes.iter().map(|&n| gap(At::Node(n))).collect(),
+        // of a pair that cuts its faces the nodes: its points stand where the faces happen to cross
+        let (gaps, places): (Vec<Option<f64>>, _) = match &p.points {
+            Some(points) if p.cover.is_none() => {
+                let gaps = points.iter().map(|g| gap(At::Point(g))).collect();
+                (gaps, self.places(pair))
+            }
+            _ => {
+                let gaps = p.nodes.iter().map(|&n| gap(At::Node(n))).collect();
+                (gaps, p.nodes.iter().map(|&n| self.reference[n]).collect())
+            }
         };
-        let found = gaps
-            .into_iter()
-            .zip(self.places(pair))
-            .filter_map(|(g, x)| Some((g?, x)));
+        let found = gaps.into_iter().zip(places).filter_map(|(g, x)| Some((g?, x)));
         found.max_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
     }
 }

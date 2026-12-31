@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_covered_f1699 o6
+diff --git a/crates/rcfd-fem/src/contact/covered.rs b/crates/rcfd-fem/src/contact/covered.rs
+--- a/crates/rcfd-fem/src/contact/covered.rs
++++ b/crates/rcfd-fem/src/contact/covered.rs
+@@ -418,7 +418,7 @@
+     for &i in &order {
+         let near = shared[i].keys().filter_map(|&j| depth[j]).min();
+         depth[i] = match near {
+-            Some(d @ 0..=1) if part[i] < SLIVER * whole[i] => Some(d + 1),
++            Some(d @ 0..=1) if part[i] < 0.0 * SLIVER * whole[i] => Some(d + 1),
+             _ => Some(0),
+         };
+     }

@@ -1571,7 +1571,8 @@ interference = 2.0e-5          # m
   points of each surface lie beyond the outline of the other, with the largest overhang in metres and in mean edges of the faces
   there. `--json` and the tool `solid_check` have it as `contacts` and `ties`, each by name.
   - A point of the **first** surface beyond the outline of the second has nothing opposite and bears nothing; the points beside
-    it bear too much. `outlines do not match` in the `warnings` of the check, the run and its report says it. The surface that ends inside
+    it bear too much. With `sliding = "small"` and cells without nodes on their edges the contact takes the part that lies opposite
+    ([below](#one-answer-for-bodies-that-slide-little)). Else `outlines do not match` in the `warnings` of the check, the run and its report says it. The surface that ends inside
     the other goes first; surfaces that should end at the same line need the same outline in both meshes.
   - A second surface that is larger is no fault: its number is in the line, without a warning.
   - This is the undeformed mesh. Points that slide beyond the edge under load are told after the run, with another number.
@@ -1697,9 +1698,21 @@ deformed state in every iteration; near an outline or a border of two faces the 
 
 - **For what:** bolted joints, seats and fits whose surfaces slide by at most a fifth of a face. The report has `slid` for each
   contact, with the longest way of a closed point (`length`, m) and the `mean_edge_opposite`, and a warning above that fifth.
-- **Matching outlines still matter.** A node that lies more than 1 % of a face beyond the outline of the other surface bears nothing,
-  though most of its area may lie on it, and the row next to it then shows a pressure up to about 60 % too high. The option makes the
-  answer there the same for every way, not more accurate. A warning gives the number of such nodes.
+- **Outlines need not match with four-node tetrahedra and hexahedra of eight nodes** (F-1699, [ADR 1784](adr/1784-f1699-registration-a-contact-node-beyond-the-outline-carries-what-lies-opposite.md)).
+  The faces of the first surface are cut with the opposite ones in the undeformed model, and each node carries the part of its faces
+  that lies opposite. A stiff block that hangs over a softer one by any part of a cell then gives the right pressure within 0.2 % at every
+  node, also with cells of another size opposite. A node with less than 0.4 of its area opposite takes the pressure of its neighbours.
+  The `.vtu` has `contact_covered`, the share of the area of each node that lies opposite, 0 for a node with nothing there. The report has
+  `covered_area` and `nodes_partly_covered`, and a note gives their number. `area` and `mean_pressure` still count the whole first surface.
+  - `contact_pressure` is then the mean over the covered part of the faces round a node, so single nodes scatter less: on two rings
+    with a fit, 24 irregular cells round the quarter, the highest node off the outline was 1.11 times the closed form in place of 1.36,
+    and 1.34 in place of 2.15 with other cells opposite.
+  - The time stays about the same with the same cells on both sides. With other cells opposite two thin rings, where most cells are
+    near the contact, took up to twice as long.
+  - **Not with ten-node cells.** There a node with a part of its faces beyond the outline still bears nothing, and the row next to it
+    too much. Give both surfaces the same outline, or the one that ends inside the other first. A warning gives the number of such
+    nodes.
+  - A sharp edge of one body on another that gives as well has no largest pressure. It grows as the cells get smaller, as it should.
 - **Sloped or stepped surfaces:** a surface that slides along its own slope or over a step is not followed, and the pressures then also
   depend on where the model is held along the joint; with flat surfaces they do not.
 - **Not for** surfaces that travel along each other by more than that fifth.

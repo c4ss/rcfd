@@ -88,7 +88,9 @@ the Python functions, output formats or default numerical results; a patch versi
 * `[contact_solver] sliding = "small"` in the solid case file keeps for every contact point the place opposite of the undeformed model.
   Without friction a joint then has one answer, whatever the number of load steps. The default can lose points at an edge where the
   outlines nearly match; the report now warns of them. A contact solve without friction that goes round in a circle begins again by
-  itself with shorter steps. See [docs/solid-case-file.md](docs/solid-case-file.md).
+  itself with shorter steps. With this key and cells without nodes on their edges the outlines need not match: a node of the first
+  surface carries the part of its faces that lies opposite, and `contact_covered` in the `.vtu` shows that part. See
+  [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[stress_error]` in the solid case file says how far the stress can be trusted: the likely error at every node, and a warning when the
   largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.
   With `[fatigue]` also for the smallest safety factor. See "How far the stress can be trusted" in
