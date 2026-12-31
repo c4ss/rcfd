@@ -32,9 +32,10 @@ pub(crate) fn rule(case: &Case, geom: &FvGeometry, u: &VectorField, t: &ScalarFi
         message: format!(
             "the cells at the wall '{patch}', whose temperature is given, are slanted: {angle:.0} degrees in the mean between the \
              normal of a face and the line between its two cell centres (notice level {LEVEL}). With solver.convection = \"{scheme}\" the \
-             energy equation leaves out the part of the conduction that follows from that, and the heat through the wall is then wrong \
-             however fine the mesh is: by 5 to 10 percent on tetrahedra, by 1 percent at the notice level. Cells that all lean the \
-             same way give no such error. Set {KEY} = \"always\", or solver.convection = \"linear_upwind\" (ADR 1801)"
+             energy equation leaves out the part of the conduction that follows from that. The heat through the wall is then wrong however \
+             fine the mesh is; in every case measured it was too high, by 5 to 10 percent on tetrahedra and by 1 percent at the notice \
+             level. Cells that all lean the same way give no such error. Set solver.convection = \"linear_upwind\", which has the part, or \
+             keep the scheme and set {KEY} = \"always\" (ADR 1801)"
         ),
         fix: Some(serde_json::json!({"path": KEY, "value": "always"})),
     })

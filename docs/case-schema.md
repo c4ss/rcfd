@@ -3302,7 +3302,7 @@ no limiter, on a mesh with an internal face of 72 degrees or more between its no
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
 
 **SV326** (warning, `solver`, at `energy.slanted_diffusion`; [ADR 1801](adr/1801-f1745-registration-the-energy-equation-on-slanted-cells.md)) needs the mesh: the energy equation runs with `convection` `"upwind"`, `"central"` or `"blended"`, and
-the cells at a wall of given temperature are slanted by 6 degrees or more in the mean. The heat through that wall is then wrong however fine the mesh is. The fix sets `"always"`.
+the cells at a wall of given temperature are slanted by 6 degrees or more in the mean. The heat through that wall is then wrong however fine the mesh is; it was too high in every case measured. The way out is `"linear_upwind"`; the fix keeps the scheme and sets `"always"`.
 
 **SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
