@@ -2,7 +2,7 @@
 title = "a bracket from a block"
 
 [mesh]
-lengths = ["16 mm", "8 mm", "8 mm"]
+lengths = [0.016, 0.008, 0.008]
 divisions = [16, 8, 8]
 
 [materials.steel]

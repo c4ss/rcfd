@@ -1367,8 +1367,8 @@ the part is as stiff as it can be for its volume (F-1663,
 finished part: stress, buckling, fatigue and contact are not looked at.
 
 ```toml
-[mesh]                              # a box of hex8, the default
-lengths = ["96 mm", "48 mm", "48 mm"]
+[mesh]                              # a box of hex8, the default; sizes in m
+lengths = [0.096, 0.048, 0.048]
 divisions = [48, 24, 24]
 
 [node_sets.seat]                    # the nodes on the inside of a bearing seat
