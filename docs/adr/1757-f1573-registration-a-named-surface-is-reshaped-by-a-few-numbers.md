@@ -95,3 +95,14 @@ Reading the code the design is laid on changed five details; no limit changes.
 ## Amendment 2 (2026-12-31, before any test was run)
 
 Tried with a small program on the ball in a box (two boxes, with and without layers, three moves) and a bar: the search of D7 finds larger shares when it is gentler. With the factor 4, cells spoiled at 1.25 times the share and an end after three idle turns, the ball in the narrow box can be stretched by 0.49 of its radius and grown by 0.44; with the factor 1.5, 1.05 times the share and ten idle turns by 0.55 and 0.53. So D7 takes 1.5, 1.05 and ten. No limit changes. The moves of T1 and T3 were chosen with this program too, so that T1 is one that no spreading saves and T3 one where the first try fails.
+
+## Addendum 1 (2026-12-31, first hosted run)
+
+Run 52914489135 (Windows, 964917e5e with the three planted faults beside it). The three faults were caught, each at the assertion it was planted for. The run itself was red, by a fault of this item:
+
+- **A flow case without the table was refused** at `mesh.reshape.surfaces` and `mesh.reshape.numbers`. The check asked `Case::get` for the table, which gives the defaults of an optional table that is not there. This breaks D11, and nearly every existing test that reads a flow case failed with it, as did D1, D2, W2 and Z1 of this item, whose cases without the table are the comparison. The table is now looked for in the data of the case.
+- E, P, S, T, X and W1 (1.3 % against 5 %) were met.
+- After the correction the program accepts the 24 flow case files of the repository. D1, D2, W2 and Z1 have no result yet.
+- `j2_the_memory_of_a_layout_is_that_of_its_own_solver` (F-1663) also failed in this run, on its limit of memory. It reads a solid case without the table; its cause has not been looked for.
+
+No limit changes.

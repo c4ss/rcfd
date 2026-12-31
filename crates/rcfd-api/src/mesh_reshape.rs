@@ -357,9 +357,10 @@ fn refused(list: Vec<Refusal>) -> Vec<Diagnostic> {
     list.into_iter().map(|(k, m)| diag(&k, m)).collect()
 }
 
-/// The table of a flow case; `None` without it.
+/// The table of a flow case; `None` without it (`Case::get` would give the defaults of an absent table).
 fn table(case: &Case) -> Option<Result<Table, Vec<Refusal>>> {
-    case.get(TABLE).ok().filter(Value::is_object).map(|v| Table::read(&v))
+    let data = case.tree.to_json();
+    data["mesh"].get("reshape").map(Table::read)
 }
 
 /// Settings checks of the table (no mesh needed, D12).
