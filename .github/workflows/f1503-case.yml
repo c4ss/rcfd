@@ -1,0 +1,49 @@
+# F-1503 with the case file (ADR 1646, amendment 4), after main 7ac6dd579: the rows of the library and the solver again, K1 to K3, R, B4,
+# and the tests of the paths it touches. On this gate branch only.
+name: F-1503 case file
+on:
+  push:
+    branches: [gate-f1503-case]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - name: Rows of the case file
+        shell: bash
+        run: cargo test --release -p rcfd-api --test vd_sst_case_f1503 --no-fail-fast -- --nocapture --test-threads 1
+      - name: Rows of the library and the solver
+        if: always()
+        shell: bash
+        run: cargo test --release -p rcfd-turb --test varden_sst_f1503 --test varden_sst_solver_f1503 --no-fail-fast -- --nocapture --test-threads 1
+      - name: Paths it touches
+        if: always()
+        shell: bash
+        run: |
+          list=""
+          for t in variable_density transient_variable_density vd_limiter_f1649 vd_moving_mesh_f1504 vd_two_walls_f1504 \
+            feature_registry_f1108 feature_registry_f1109 feature_registry_f1109_restore feature_registry_f1110 feature_registry_f1111 \
+            feature_registry_f1112 feature_registry_f1113 feature_registry_f1140 feature_registry_f1230 registry_setups_w39a \
+            schema_defaults_f834 sst_schema case_schema_page turbulence_range_f1340 value_range_f1652 \
+            sst_dynamic_mesh_case_f1259 sst_solved_motion_case_f1291; do list="$list --test $t"; done
+          cargo test --release -p rcfd-api $list --no-fail-fast
+
+  unchanged:
+    # The hashes are judged on Windows, as in pr-check.yml.
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Paths that must keep every bit
+        shell: bash
+        run: |
+          set -o pipefail
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          cargo test --release -p rcfd-api --test baseline_hashes 2>&1 | tee hashes.txt
+          cargo test --release -p rcfd-fv --test varden_ideal_hash --test varden_limits --test varden_transient 2>&1 | tee -a hashes.txt
