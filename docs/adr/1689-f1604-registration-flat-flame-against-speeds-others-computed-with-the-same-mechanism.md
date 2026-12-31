@@ -225,3 +225,19 @@ Hosted run 52982940723: K16 was **missed** at 1/16 and 16 times the exact speed;
 
 **Cause.** Addendum 3 tried other speeds only when the first grid had no solution. The flame at 1/16 failed on 93 nodes, hydrogen on 91: these are refined grids, so the first grid was solved and the search failed later. At 16 times the speed the list held no small enough factor.
 **Repair.** The whole search is repeated from the other speeds, and 1/16 joins the list: 4, 16, 1/4, 1/16. In the worst case the error now comes after five searches. The checks and limits stay.
+
+## Addendum 5 (2026-12-31): third run, and the decision
+
+Hosted run 52983314586, Ubuntu 24.04, commit 4b5663d4f before the branch was set on a new base; the files of `rcfd-reactor` are the same.
+
+| # | Result | Verdict |
+|---|---|---|
+| K15 | hydrogen at ratio 1.0 from the default start: 2.3399 m/s, from 2.5 m/s: 2.3395 m/s, 0.02 percent apart | met |
+| K16 | all six starts find the flame, at most 3.1e-5 from the exact flux | met |
+| K17 | 27.3102698775425 and 33.50373391498198 cm/s, every digit as in the first run | met |
+| Planted fault | K16 fails, at 1/16 and 16 | caught |
+
+K15 took 6 minutes on the hosted runner, nearly all of it in the search from the default start that finds nothing. Who knows that a flame is fast gets the answer sooner with a larger `speed_guess`; the case file has no key for it yet.
+
+**Decision:** `done`, as registered: the run is made and every row of K1 and its reading are reported. The misses stay as `known_miss`: K1 at 0.8, 1.2 and 1.4, K5 and K13 for hydrogen at 0.6, and K6. By the table of the first registration, K1 is missed on the high side at 0.8 and at 1.2; the old version of the reference explains most of it, and against the version with the same model all four are within 0.16.
+F-1556 stays `partial`. Its two misses at 0.8 and 0.9, too fast, are now shared by Cantera with the same mechanism at 0.8. The one at 1.2, too slow, is too: Cantera 3.2.0 differs from rcfd there by 0.02 to 0.22 cm/s.

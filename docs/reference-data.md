@@ -2978,6 +2978,17 @@ Recorded 2026-12-27 for [ADR 1668](adr/1668-f1556-registration-flat-flame-with-f
 | Water in air, 1 atm: `1.87e-10 T^2.072` m2/s, 282 to 373 K | secondary, compared without a limit | Marrero and Mason, as a search result quotes it from Hudson and others, doi 10.1029/2006je002815 |
 
 
+## F-1604 flat flame against other codes (ADR 1689)
+
+Recorded 2026-12-27 for [ADR 1689](adr/1689-f1604-registration-flat-flame-against-speeds-others-computed-with-the-same-mechanism.md).
+
+| Item | Status | Source |
+|---|---|---|
+| Speed of methane and air with GRI-Mech 3.0 in Cantera 2.3.0, 1.0 bar, 300 K: 26.86, 32.85, 13.67, 11.44 cm/s at ratio 0.8, 1.2, 1.4, 1.45 | read off a vector figure to 0.02 cm/s; limit 0.45 cm/s from the text of the paper | Langer and others, joint meeting of the German and Italian sections of the Combustion Institute, Sorrento 2018, Fig. 1, d-nb.info/1194183204/34; no licence seen |
+| Speeds computed by the authors of GRI-Mech 3.0, 1 atm, 300 K: 12.46, 37.92, 16.94 cm/s at ratio 1.43, 0.98, 0.67 | cited, compared without a limit | GRI-Mech 3.0 targets F2, F1, F3, combustion.berkeley.edu/gri-mech; no licence seen |
+| Cantera results of CERFACS, 1 atm, 298 K: 26.93, 32.11, 13.79, 11.56 cm/s at ratio 0.8, 1.2, 1.4, 1.45 | cited, compared without a limit | www.cerfacs.fr/cantera/mechanisms/meth.php, result file of 2017; no licence seen |
+
+
 ## F-1683 rates tabulated over pressure (ADR 1767)
 
 Recorded 2026-12-31 for [ADR 1767](adr/1767-f1683-registration-the-mechanism-reader-takes-rates-tabulated-over-pressure.md).

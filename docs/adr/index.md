@@ -135,7 +135,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1619](1619-f1490-registration-sst-omega-and-k-stay-above-zero-with-bdf2.md) | F-1490 registration: omega and k do not fall below zero from the old levels of bdf2 | REGISTERED | 2026-12-27 | 2 | F-1490 | done |
 | [1646](1646-f1503-registration-sst-in-the-variable-density-solver.md) | F-1503 registration: SST turbulence in the variable-density solver | REGISTERED | 2026-12-27 | 0 | F-1503 | todo |
 
-## Heat, materials and chemistry (12)
+## Heat, materials and chemistry (13)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -150,6 +150,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1203](1203-f129-registration-a-documented-flamelet-table-file.md) | F-129 registration: a documented flamelet table file, its writer and its reader | REGISTERED | 2026-12-16 | 1 | F-129 | partial |
 | [1668](1668-f1556-registration-flat-flame-with-full-chemistry-and-a-table-of-flame-speeds.md) | F-1556 registration: a flat premixed flame with full chemistry, and a table of flame speeds | REGISTERED | 2026-12-27 | 4 | F-1556 | todo |
 | [1674](1674-f1591-registration-equilibrium-of-a-cold-slightly-rich-gas.md) | F-1591 registration: the equilibrium of a cold, slightly rich gas is found | REGISTERED | 2026-12-27 | 1 | F-1591 | todo |
+| [1689](1689-f1604-registration-flat-flame-against-speeds-others-computed-with-the-same-mechanism.md) | F-1604 registration: the flat flame against speeds that others computed with the same mechanism | REGISTERED | 2026-12-27 | 5 | F-1604 | todo |
 | [1767](1767-f1683-registration-the-mechanism-reader-takes-rates-tabulated-over-pressure.md) | F-1683 registration: the mechanism reader takes rates tabulated over pressure | REGISTERED | 2026-12-31 | 0 | F-1683 | todo |
 
 ## Compressible flow and acoustics (21)
