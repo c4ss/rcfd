@@ -1537,6 +1537,8 @@ interference = 2.0e-5          # m
   **`symmetric_points = true` in `[contact_solver]` cures it** for 10-node tetrahedra with curved edges: 0.65 % on that fit in any
   order of the nodes, and at most 4 % on eight other pairs of meshes that do not match, where the default was up to 18 % off. It
   takes about the same time (F-1667, [ADR 1749](adr/1749-f1667-registration-the-contact-pressure-at-single-nodes-where-the-faces-do-not-match.md)).
+  In a contact with friction a solve may not converge with this key though it does without it, as seen on two pressed cylinders: then
+  leave the key out.
   With 8 and 10 coarse cells round the quarter the largest pressure was 17 % high, the mean 0.2 % off.
 - **While it runs** (F-1639, [ADR 1720](adr/1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) the solve says a
   line for each iteration, in the log of a run and on standard error of `rcfd solid`: load step, augmentation, iteration, relative

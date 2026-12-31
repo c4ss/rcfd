@@ -37,6 +37,9 @@ const BOUND_TOLERANCE: f64 = 1e-10;
 /// The largest relative residual that a solve may end with when rounding keeps it from falling further (ADR 1698, ADR 1734).
 pub(super) const ROUNDED: f64 = 1e-8;
 
+/// A Newton step cut below this share of its length leaves the solve where it is (F-1678, ADR 1762).
+pub(super) const STANDS: f64 = 1e-6;
+
 /// A stage of a loading ([`solve_stages`]): in `steps` equal steps the loads and the prescribed values go linearly from
 /// those of the stage before to those of `model`, `prescribed` and `forces`.
 #[derive(Debug, Clone)]
