@@ -362,3 +362,67 @@ The lead gave the word for these runs: two hosted runs at most. The table leaves
 - **F2, fourth fault:** properties of the cell in place of those of the wall face, in friction and in heat, judged with C4. I expect that C4 does **not** catch it: the first cell lies at y+ 0.5, where the two temperatures are close, and the limit is 20 percent. It will be named either way.
 
 **Known beforehand:** nothing of these rows has been run, not even on a coarse mesh. The estimates of the table stand.
+
+## Results of hosted run 52985495594 (2026-12-31), Linux: A2 and C1 to C5, first run
+
+| Row | Result | Limit | Holds |
+|---|---|---|---|
+| A2 | friction off by 0.37 percent, speed by 0.09 percent | 1 % | yes |
+| C1 | Stanton number 6.8, 5.1 and 3.9 percent below Eq. 6.111 | 11 % | **miss**: inside the limit, but the run did not settle. The temperature kept changing by 6e-10 to 1.3e-9 per iteration, the rule asks for 1e-9 |
+| C2 | 0.9, 0.5 and 0.9 percent above Eq. 6.111, y+ 34 to 30 | 11 % | yes |
+| C3 | still running when this was written | reported | |
+| C4 | Nusselt number 63 percent above the formula at Tw/T_in 1.05, 74 to 81 percent at 2 | 20 % | **miss** |
+| C5 | friction factor 2.14 and 2.22 to 2.26 times Eq. 7.42 | reported | |
+| F2, fourth fault | cannot be judged, because C4 fails without the fault too; the two runs print the same numbers to three digits, so C4 would very probably not see it | caught or named | **not caught** |
+
+**Why C4 misses: a setting of the test.** The upper boundary of the channel is a symmetry plane. `VdSettings` averages the momentum diagonal of the three directions unless `component_diag_correction` is on, and beside such a plane that brakes the flow like a wall. [ADR 0074](0074-wave34c-symmetry-and-sst-convergence.md) (part A) and the case schema say so. A case file has the correction on by default (`solver.component_diagonal = "corrected"`); my test sets the solver up directly and leaves it off. I overlooked it.
+
+**What supports that, and what does not yet.** The same model equations, solved on the same wall mesh in one dimension by a script of its own, give 1.05 times the friction factor and, with an even wall heat flux, 1.15 times the Nusselt number. Marched from the inlet of the test they give the same friction from 120 half heights on. So neither the model nor the entrance explains the factor of 2. **That the setting explains all of it is a conclusion from reading; no run has shown it.**
+
+The plates have the same plane, far above the wall layer. A2 compares two solvers with the same setting. C1 and C2 may shift a little with the setting on.
+
+**Why C1 does not settle** is not known.
+
+**C3 of the same run, finished later** (reported, no limit), over Eq. 6.111, over the measurement (S5 Eq. 9), and friction over Eq. 6.102, at `Re_x` 1e6, 2e6, 3.5e6:
+
+| Plate | Stanton over Eq. 6.111 | over the measurement | friction |
+|---|---|---|---|
+| wall 50 percent warmer | 0.970, 0.985, 0.995 | 0.959, 0.983, 1.005 | 0.805, 0.813, 0.817 |
+| half the cells each way | 0.907, 0.925, 0.937 | 0.897, 0.922, 0.947 | 0.864, 0.877, 0.886 |
+
+Neither settled within 20000 iterations.
+
+## Amendment 7 (2026-12-31, before the second and last run of A2 and C1 to C5)
+
+**The second run is not blind.** The first run stays as it is written above: C1 and C4 are misses of it. No limit on heat, friction or speed changes.
+
+**1. Cause of C4, shown.** I ran the channel as a case file with the program, on the mesh of the test, 3000 iterations, once with `solver.component_diagonal = "averaged"` and once with `"corrected"`. Nusselt number and friction factor over their formulas at 20, 30 and 40 diameters:
+
+| Tw/T_in | | averaged | corrected |
+|---|---|---|---|
+| 1.05 | Nusselt | 1.63, 1.63, 1.63 | 1.02, 1.08, 1.08 |
+| 1.05 | friction | 2.14, 2.14, 2.13 | 1.00, 1.05, 1.05 |
+| 2 | Nusselt | 1.81, 1.77, 1.74 | 1.04, 1.11, 1.12 |
+| 2 | friction | 2.26, 2.24, 2.22 | 1.00, 1.04, 1.05 |
+
+The averaged runs repeat the numbers of the first hosted run. At Tw/T_in 1.05 the gas beside the symmetry plane has 0.33 times the mean inlet speed with the averaged diagonal and 1.14 to 1.17 times with the corrected one. So the setting is the whole cause. **The outcome of C4 in the second run is therefore known beforehand, about 12 percent off at worst.**
+
+The second run has the correction on in every row, in the incompressible solver of A2 too, as every case file has it by default.
+
+**2. Why C1 does not settle.** Six runs of the plate as a case file, 3010 iterations each (four different set-ups, two of them run twice), averaged diagonal unless named. From iteration 3003 to 3010:
+
+- k and omega stand still (at most 1e-10 and 3e-12). u moves by about 1e-10, or 1.4e-9 with the correction on. T moves by 6e-10 to 9e-10. It does so in the laminar layer just behind the leading edge, at x = 0.022 and y = 3e-4, and as a smooth wave along the plate.
+- Density and viscosity 1e4 times larger (the same flow, but the absolute tolerances of the linear solvers become 1e4 times tighter): the same size, and the same wave with the opposite sign (correlation -0.99).
+- Pressure and momentum solved to 1e-9 of the starting residual in place of 1e-3: the same size.
+- **The wall heat at the three places of C1 moves by about 1e-11 of itself.**
+
+So it is not the wall function, not a tolerance of the linear solvers, and it does not reach what C1 judges. No limiter is on. It is a standing cycle of the outer iteration; what keeps it going is not known. In the hosted run its size per iteration was up to ten times larger, on the same mesh with a depth of 0.014 in place of 1.
+
+**3. How settling is judged in the second run**, in all rows and in both solvers of A2. The first rule stays: ten changes below 1e-9 within 20000 iterations. A run that does not meet it has also settled if **both** hold in iterations 19001 to 20000:
+
+- friction and heat of every wall face from a tenth of the length on stay within 1e-6 of themselves (largest less smallest value over the larger);
+- u, k, omega and T each change by less than 1e-7 of their largest value in every iteration.
+
+1e-6 is 1e4 times smaller than the tightest limit, 1 percent. Every judged place lies behind the first tenth: x = 0.2 of 2 on the plate, 80 of 200 in the channel. Each run prints which rule held. If neither does, the rows are missed.
+
+**4. The fourth fault** (cell for wall-face properties) runs again with C4. I still expect that C4 does not catch it.
