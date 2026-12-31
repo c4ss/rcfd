@@ -198,6 +198,9 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
   `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
 - A case with `[contacts]` or `[preloads]` gets it at every size, a small one without a time (F-1680,
   [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
+- With `[contacts]`, `memory_range_bytes` says how much runs of this kind, measured on Windows, took for such an estimate: 0.6 to 1.0 times it with
+  `condense = "on"`, 1.0 to 1.5 times it without. The largest of these runs had 78000 unknowns; a larger one can lie outside, with
+  `condense` rather below. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
 - Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
   warning, and the limit still ends it.
 - With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the
@@ -237,7 +240,8 @@ The default preconditioner `ic_fill` is most of the memory of `cg`: on a large m
 
 **A limit for the memory** (F-1668, [ADR 1750](adr/1750-f1668-registration-a-memory-limit-for-a-solid-run.md)):
 `rcfd solid <case> --max-memory 12GB` (or `MB`, `GiB`, `MiB`). The run does not start when its estimate is above the limit, and the
-message has both numbers; `--check` says the same. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
+message has both numbers; `--check` says the same. With a
+`memory_range_bytes` it is refused only when the low end is above the limit too; otherwise it starts with a warning. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
 it holds more than the limit. Give it 0.6 GB more than the run needs, since a run that grows fast is ended that much earlier. Both give exit code 9. A run that ended itself keeps nothing of its solve
 but the last state that `--checkpoint` saved, from which `--continue-from` goes on.
 

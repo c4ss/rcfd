@@ -140,6 +140,8 @@ pub struct Cost {
     pub condensations: Option<[usize; 2]>,
     /// The case has states that follow each other.
     states: bool,
+    /// [`MEASURED`] or [`MEASURED_CONDENSED`], for a solve with contacts whose memory is that of its bodies.
+    measured: Option<[f64; 2]>,
 }
 
 /// Why the bodies are condensed `times` and not once (ADR 1764 D4).
@@ -377,6 +379,12 @@ fn conduction((heat, tolerances): (&Conduction, &[Option<f64>]), mesh: &SolidMes
 }
 
 const EQUATIONS: &str = "the equations";
+/// The least and the most memory that measured runs with contacts took, over the estimate, rounded outwards:
+/// without and with `condense` (ADR 1764, addendum 1).
+const MEASURED: [f64; 2] = [1.0, 1.5];
+const MEASURED_CONDENSED: [f64; 2] = [0.6, 1.0];
+/// The unknowns of the largest of these runs.
+const MEASURED_TO: usize = 78_000;
 /// ADR 1764 D4.
 const TWICE: &str =
     "the temperature changes the stiffness, and the sections are tightened at the reference temperature";
@@ -493,6 +501,7 @@ impl Cost {
             joint: (setup.bodies.iter()).any(|b| !(b.contacts.is_empty() && b.preloads.is_empty())),
             condensations: condensations(setup),
             states: setup.time_random.is_some(),
+            measured: None,
         };
         if let Some(l) = &setup.layout {
             c.layout = true;
@@ -641,6 +650,10 @@ impl Cost {
     fn contact(&mut self, m: &mut Matrix, steps: [usize; 2], b: &BodiesSetup) {
         // a contact that stays open has fewer entries than the pattern
         self.approximate = true;
+        self.measured = (!b.open_start).then_some(match b.options.condense {
+            Condense::On => MEASURED_CONDENSED,
+            _ => MEASURED,
+        });
         let mut f = m.factor(
             "the stiffness of one contact iteration",
             Kind::Supernodal,
@@ -771,6 +784,12 @@ impl Cost {
         }
     }
 
+    /// The memory that a run with contacts takes by the measured ones, least and most, bytes (ADR 1764 D5).
+    pub fn memory_range(&self) -> Option<[u64; 2]> {
+        let of = |x: f64| (x * self.memory_bytes as f64) as u64;
+        self.measured.filter(|_| !self.conduction_most).map(|r| r.map(of))
+    }
+
     /// One sentence when `free` bytes are less than the case needs (D6).
     pub fn warning(&self, free: Option<u64>) -> Option<String> {
         let free = free.filter(|&f| f < self.memory_bytes)?;
@@ -811,6 +830,23 @@ impl Cost {
                 gb(limit)
             )
         })
+        .filter(|_| !self.may_fit(limit))
+    }
+
+    /// Whether a run with this estimate can keep to `limit` by the measured ones, though the estimate is above it.
+    fn may_fit(&self, limit: u64) -> bool {
+        self.memory_bytes > limit && self.memory_range().is_some_and(|r| r[0] <= limit)
+    }
+
+    /// What a run says that starts though its estimate is above the memory limit `limit` (ADR 1764 D6).
+    pub fn close(&self, limit: u64) -> Option<String> {
+        let [least, most] = self.memory_range().filter(|_| self.may_fit(limit))?;
+        Some(format!(
+            "this run needs about {} of memory, more than its limit of {}, but {}: it may fit, so it is not refused; it ends itself before it passes the limit",
+            gb(self.memory_bytes),
+            gb(limit),
+            measured(least, most)
+        ))
     }
 
     /// The free memory, asked only for a case that needs [`TELL_BYTES`].
@@ -849,6 +885,9 @@ impl Cost {
         }
         if let Some(f) = &self.conduction {
             v["conduction"] = of(f);
+        }
+        if let Some(range) = self.memory_range() {
+            v["memory_range_bytes"] = json!(range);
         }
         if let Some([least, most]) = self.condensations {
             v["condensations"] = if least == most {
@@ -971,8 +1010,13 @@ pub fn say(e: &Value) -> String {
         (n, Some(why)) => format!("; the bodies are condensed {} to {} times: {why}", n[0], n[1]),
         _ => String::new(),
     };
+    let range = &e["memory_range_bytes"];
+    let range = match (range[0].as_u64(), range[1].as_u64()) {
+        (Some(a), Some(b)) => format!(" ({})", measured(a, b)),
+        _ => String::new(),
+    };
     format!(
-        "{about} {} of memory, {time}{again}",
+        "{about} {} of memory{range}, {time}{again}",
         gb(e["memory_bytes"].as_u64().unwrap_or(0))
     )
 }
@@ -984,6 +1028,15 @@ pub fn ended(held: u64, limit: u64) -> String {
          kept but what --checkpoint saved, or the state of the last round of a run in rounds; the check of the case says what it needs and what needs less",
         gb(held),
         gb(limit)
+    )
+}
+
+/// The range of [`Cost::memory_range`] in words.
+fn measured(least: u64, most: u64) -> String {
+    format!(
+        "measured runs of this kind on Windows, up to {MEASURED_TO} unknowns, took {} to {} for such an estimate",
+        gb(least),
+        gb(most)
     )
 }
 

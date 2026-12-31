@@ -167,6 +167,9 @@ struct FacePoint {
     weight: f64,
 }
 
+/// The key of the error of a contact whose surfaces lie too far apart.
+pub const APART: &str = "heat contact";
+
 /// Where a [`Fault`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
@@ -306,7 +309,7 @@ impl Conduction {
             let tolerance = tolerances.get(k).copied().flatten();
             let found = positive("resistance", c.resistance)
                 .and_then(|()| facing_points(mesh, &c.first, &c.second, tolerance))
-                .and_then(|f| f.map_err(|apart| invalid("heat contact", apart.to_string())));
+                .and_then(|f| f.map_err(|apart| invalid(APART, apart.to_string())));
             let points = match found {
                 Ok(points) => points,
                 Err(error) => {

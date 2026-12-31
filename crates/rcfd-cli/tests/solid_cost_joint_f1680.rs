@@ -131,12 +131,15 @@ fn a_the_peak_of_a_joint_against_the_estimate() {
     for (name, more) in [("plain", ""), ("condensed", CONDENSE)] {
         let text = boxes("tet10", [12, 5, 7]) + CONTACT + PUSH + SCREW + &heat(STIFFNESS) + more;
         let file = file(&format!("a-{name}"), &text);
-        let estimate = check(&file)["estimate"]["memory_bytes"].as_u64().unwrap();
+        let told = &check(&file)["estimate"];
+        let estimate = told["memory_bytes"].as_u64().unwrap();
+        let [least, highest] = [0, 1].map(|k| told["memory_range_bytes"][k].as_u64().unwrap());
         let most = peak(&file).0;
         let ratio = most as f64 / estimate as f64;
-        println!("A {name}: {most} bytes for {estimate}, {ratio:.3} (0.5 to 1.5)");
+        println!("A {name}: {most} bytes for {estimate}, {ratio:.3} (0.5 to 1.5), told {least} to {highest}");
         assert!(most >= 300_000_000, "{name}: too small to judge");
-        if !(0.5..=1.5).contains(&ratio) {
+        // the second: check G of ADR 1764
+        if !(0.5..=1.5).contains(&ratio) || !(least..=highest).contains(&most) {
             missed.push(name);
         }
     }
@@ -191,6 +194,8 @@ fn c_small_cases() {
         );
         let o = said(&solid(&file, &["--check"]).stdout);
         assert!(o.lines().count() == 2 && o.contains("GB of memory"), "{name}: {o}");
+        // no run with preloads alone was measured
+        assert_eq!(o.contains("measured runs of this kind"), name != "screw", "{name}: {o}");
     }
     let file = file("c-none", &start());
     assert!(check(&file).get("estimate").is_none());
@@ -205,14 +210,31 @@ fn e_the_limit_beside_the_estimate() {
         &(boxes("tet4", [6, 3, 4]) + CONTACT + PUSH + SCREW + &heat(STIFFNESS) + CONDENSE),
     );
     let estimate = check(&file)["estimate"]["memory_bytes"].as_u64().unwrap();
-    let below = format!("{}MB", estimate / 1_000_000);
-    let above = format!("{}MB", estimate / 1_000_000 + 1);
-    for args in [vec!["--max-memory", &below], vec!["--check", "--max-memory", &below]] {
+    // the low end of the measured range with `condense`, ADR 1764 D5 and D6
+    let least = estimate * 6 / 10;
+    let [refused, close, above] =
+        [least / 1_000_000 - 1, estimate / 1_000_000, estimate / 1_000_000 + 1].map(|n| format!("{n}MB"));
+    for args in [
+        vec!["--max-memory", &refused],
+        vec!["--check", "--max-memory", &refused],
+    ] {
         let o = solid(&file, &args);
         println!("E {args:?}: {}", said(&o.stderr));
         assert_eq!(o.status.code(), Some(9), "{args:?}");
+        assert!(said(&o.stderr).contains("does not start"), "{args:?}");
         assert!(!said(&o.stderr).contains("condensed in"), "it has started");
     }
+    let o = solid(&file, &["--check", "--json", "--max-memory", &close]);
+    println!("E close: {}", said(&o.stderr));
+    assert_eq!(o.status.code(), Some(0), "{}{}", said(&o.stdout), said(&o.stderr));
+    assert!(said(&o.stderr).contains("it may fit") && said(&o.stdout).contains("it may fit"));
+    // the watch keeps some room below the limit and may end so small a run (ADR 1750 D3)
+    let o = solid(&file, &["--max-memory", &close]);
+    let log = said(&o.stderr);
+    println!("E close, run: {:?} {log}", o.status.code());
+    assert!(matches!(o.status.code(), Some(0 | 9)), "{log}");
+    assert!(log.contains("it may fit") && !log.contains("does not start"), "{log}");
     let o = solid(&file, &["--check", "--max-memory", &above]);
     assert_eq!(o.status.code(), Some(0), "{}{}", said(&o.stdout), said(&o.stderr));
+    assert!(!said(&o.stderr).contains("it may fit"));
 }
