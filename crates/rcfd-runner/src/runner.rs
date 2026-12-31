@@ -305,7 +305,7 @@ pub fn residual_line(v: &Value, idx: u64) -> Value {
 
 /// Final report values for `metrics.json` (ADR 0135 amendment 3): the report names are the `monitors` keys of the last
 /// residual line (`rcfd run --status-monitors`); each value is the last `y` of that series in the solver's
-/// `monitors.json`, else the residual line's value. Non-finite values are `null` (as serde_json writes them).
+/// `monitors.json`, else the residual line's value; one without a value in the line has none. Non-finite values are `null` (as serde_json writes them).
 pub fn report_values(monitors_json: &Path, last_residual: Option<&Value>) -> Value {
     let mon: Option<Value> = std::fs::read_to_string(monitors_json)
         .ok()
@@ -317,6 +317,11 @@ pub fn report_values(monitors_json: &Path, last_residual: Option<&Value>) -> Val
         .into_iter()
         .flatten()
     {
+        if v.is_null() {
+            // no value at the last step: the last sample is an older step's (F-1735, ADR 1791 D3)
+            out.insert(name.clone(), Value::Null);
+            continue;
+        }
         let fin = mon
             .as_ref()
             .and_then(|m| m["series"][name.as_str()]["y"].as_array())
