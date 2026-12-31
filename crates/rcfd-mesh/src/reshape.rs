@@ -339,8 +339,8 @@ impl Patch {
             .collect()
     }
 
-    /// The way from each point against its normal to a wall of `skin` that faces it, `None` without one. `skin` is the
-    /// whole outside of the part.
+    /// The distance of each point from the plane of the wall of `skin` that it faces against its normal, `None` without one.
+    /// `skin` is the whole outside of the part.
     pub fn walls(&self, points: &[Vec3], skin: &[[usize; 3]]) -> Vec<Option<f64>> {
         let corners = |i: usize| skin[i].map(|n| points[n]);
         let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
@@ -364,7 +364,9 @@ impl Patch {
                     .flatten()
             };
             let (t, i) = tree.first_hit(points[node], way, hit)?;
-            (dot(unit(area_vector(points, &skin[i])), way) >= facing).then_some(t)
+            // square to the wall: along a slanted normal the way is longer than the part is thick
+            let c = dot(unit(area_vector(points, &skin[i])), way);
+            (c >= facing).then_some(t * c)
         };
         self.nodes.iter().zip(self.normals(points)).map(of).collect()
     }
