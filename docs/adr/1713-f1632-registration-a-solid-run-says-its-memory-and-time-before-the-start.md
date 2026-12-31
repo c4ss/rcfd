@@ -399,3 +399,15 @@ Built program, one run at a time, conduction with a table (14 steps) before the 
 - The ten-second lines of D10 came as designed in both long runs.
 
 Q1 to Q3 and Q6 to Q8 with the two planted faults need the hosted run.
+
+## Results 8 (2026-12-31, Windows, hosted run 52873734494, 44 names, 42 test files with tests)
+
+194 tests passed, 28 are ignored in the source, none failed.
+
+| Check | Result |
+| --- | --- |
+| Q1, Q2, Q3, Q6, Q7, Q8 | hold; the test of Q6 took 3.8 s in all |
+| P4 to P7, whose tests the run holds too | hold |
+| Planted faults: the contact left out of the pattern, the rate, the level of the factor, the conduction | 4 of 4 caught |
+
+Q1 to Q8 hold, so the condition of the merge in amendment 6 is met. Linux and the whole test list have not run; both run in the pull request.
