@@ -104,3 +104,20 @@ A run on Linux with the same test (52879478527) was stopped before its end.
 **What follows:** the text for users says to give a run 0.6 GB more than it needs. A limit held by looking stays a limit with a small gap: a jump larger than the reserve between two looks passes it.
 
 **Cases.** B takes a direct solve and C a larger block with a limit of 1.4 GB, so that both stay above their limits when `cg` needs less memory (F-1671). No limit of a check changed.
+
+## Results 2 (2026-12-31, commit 73d5f01d5, hosted runs 52885252513 on Windows and 52885255551 on Linux)
+
+The three planted faults were caught on both systems. This time each one failed at the assertion it was made for.
+
+| Test files | Windows | Linux |
+| --- | --- | --- |
+| `solid_max_memory_f1668`: B, B2 | hold | hold |
+| the same file: C, C2, C3 | **failed**, see below | hold |
+| `solid_max_mem_f1668`: D | holds | holds |
+| `no_window_scan` | **failed**, see below | **failed**, see below |
+| the other existing files that were named | passed | passed |
+
+- **C on Windows failed in the measurement of the test, not in the program.** The PowerShell line that records the highest memory counted in 32 bits and stopped at 2.1 GB, in the free run of C3. It counts in 64 bits now; no limit changed. The larger block of amendment 3 brought this out.
+- **`no_window_scan`** found the question for the free memory of F-1632, which this branch stands on. It goes through the helper now, by amendment 7 of ADR 1713.
+
+Both files run again. **Decision:** partial until then.
