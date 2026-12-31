@@ -88,12 +88,7 @@ fn studio_seen(what: &str) -> Seen {
             Some(230_400),
             None,
         ),
-        "dynamic mesh" => seen(
-            &[],
-            None,
-            None,
-            Some("no field store: the store does not support dynamic_mesh.enabled"),
-        ),
+        "dynamic mesh" => seen(&["output.store_time_interval=0.005", F32], Some(100), None, None),
         "own store_interval" | "own store_time_interval" => seen(&[], None, None, Some(OWN)),
         "own precision" => seen(&["output.store_interval=6"], Some(100), Some(230_400), None),
         other => panic!("no Studio plan measured for {other}"),
@@ -195,7 +190,7 @@ fn cp_the_workspace_plans_every_shipped_example_as_the_studio_did() {
         n += 1;
     }
     // the variants reach both verdicts and both rules
-    assert_eq!(verdicts.iter().filter(|x| **x).count(), 3, "{verdicts:?}");
+    assert_eq!(verdicts.iter().filter(|x| **x).count(), 2, "{verdicts:?}");
     // an override is planned for as the edited text is (the Studio planned the edited text so)
     let edited = steady.replace("max_iterations = 600", "max_iterations = 40");
     let with = workspace(&steady, here, &["solver.max_iterations=40"]);

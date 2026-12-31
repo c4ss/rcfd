@@ -9,8 +9,11 @@
 //! without the lock and written under it if the folder is as it was, otherwise worked out again ([`Workspace::commit`]).
 //!
 //! Probes, the window of their curves and what is shown while a run computes are in [`probes`] (F-1422, ADR 1543); the
-//! clock, the place selected and the controls the person holds in [`stage`] (F-1423, ADR 1552).
+//! clock, the place selected and the controls the person holds in [`stage`] (F-1423, ADR 1552); the window of a chart, which
+//! shows a run while it computes, in [`chart`] (F-1532, ADR 1637).
 
+pub mod chart;
+pub mod mesh;
 pub mod probes;
 pub mod stage;
 
@@ -22,6 +25,7 @@ use rcfd_project::records::hash_bytes;
 use rcfd_tsstore::{Location, Reader, STORE_FILE};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 /// The folder of the window files.
@@ -36,6 +40,8 @@ pub const MAX_OPEN: usize = 4;
 pub const MAX_OBJECTS: usize = 16;
 /// Longest name of a window or an object, in characters.
 pub const MAX_NAME: usize = 32;
+/// The keys of a scene.
+pub const SCENE_KEYS: [&str; 7] = ["version", "run", "objects", "camera", "chart", "mesh", "follow"];
 /// The kinds of object (`show`).
 pub const SHOWS: [&str; 4] = ["surface", "cut", "iso", "streamlines"];
 /// The places of a window.
@@ -287,6 +293,70 @@ impl Stored {
     }
 }
 
+/// What every kind of object may have: its range, and whether its cells' edges are drawn.
+fn look(o: &Map<String, Value>, here: &str, out: &mut Issues) -> (Option<[f64; 2]>, Option<bool>) {
+    let k = |s: &str| format!("{here}.{s}");
+    let range = o.get("range").and_then(|r| {
+        let p = r.as_array().filter(|a| a.len() == 2);
+        let p = p.and_then(|a| Some((a[0].as_f64()?, a[1].as_f64()?)));
+        match p {
+            Some((lo, hi)) if lo < hi => Some([lo, hi]),
+            _ => {
+                let reason = format!("{r} is not [low, high] with low below high");
+                issue(out, k("range"), reason, None);
+                None
+            }
+        }
+    });
+    if let Some(a) = o.get("opacity") {
+        if !a.as_f64().is_some_and(|x| x > 0.0 && x <= 1.0) {
+            issue(out, k("opacity"), format!("{a} is not above 0 and at most 1"), None);
+        }
+    }
+    let edges = o.get("edges");
+    if edges.is_some_and(|e| !e.is_boolean()) {
+        issue(out, k("edges"), format!("{} is not true or false", o["edges"]), None);
+    }
+    (range, edges.and_then(Value::as_bool))
+}
+
+/// The coordinate of the plane of a cut, inside `mesh` when there is one.
+fn plane(o: &Map<String, Value>, mesh: Option<&Mesh>, here: &str, out: &mut Issues) -> Option<f64> {
+    let k = |s: &str| format!("{here}.{s}");
+    let axis = ["x", "y", "z"].iter().position(|a| o.get("axis") == Some(&json!(a)));
+    if axis.is_none() {
+        let v = o.get("axis").cloned().unwrap_or(Value::Null);
+        issue(
+            out,
+            k("axis"),
+            format!("{v} is not an axis"),
+            Some(json!(["x", "y", "z"])),
+        );
+    }
+    let x = o.get("at").and_then(Value::as_f64);
+    if let (Some(a), Some(mesh)) = (axis, mesh) {
+        let (lo, hi) = box_of(mesh.points().iter().copied()).unwrap_or_default();
+        if !x.is_some_and(|x| x > lo[a] && x < hi[a]) {
+            let v = o.get("at").cloned().unwrap_or(Value::Null);
+            issue(
+                out,
+                k("at"),
+                format!("{v} is not a coordinate (m) inside the mesh"),
+                Some(between(lo[a], hi[a])),
+            );
+        }
+    } else if x.is_none() {
+        issue(out, k("at"), "is required: the coordinate of the plane (m)", None);
+    }
+    x
+}
+
+/// Say in `draw` that `n` edges are drawn, or that they are too many (ADR 1681 D4).
+fn say_edges(draw: &mut Value, n: usize) {
+    let k = if n <= derive::MAX_EDGES { "edges" } else { "edges_over" };
+    draw[k] = json!(n);
+}
+
 /// The file name of a window.
 fn rel(name: &str) -> String {
     format!("{DIR}/{name}.json")
@@ -513,6 +583,7 @@ impl Workspace {
         let reason = journal::reason_arg(args)?;
         let place = place_arg(args)?;
         let scene = args.get("scene").filter(|s| !s.is_null());
+        let opened = rcfd_project::time::now();
         // checked once, not again when another writer was faster
         let checked = scene.map(|s| self.check_scene(s)).transpose()?;
         self.commit("open_window", &name, reason, |files| {
@@ -545,12 +616,35 @@ impl Workspace {
             if let Some(c) = &checked {
                 file.extend(c.clone());
                 file.remove("curve");
+                file.remove("since");
+                if c["scene"].get("mesh").is_some() {
+                    // the runs that this window goes on with start after this (ADR 1681 D7)
+                    file.insert("since".into(), json!(opened));
+                }
                 gone = self.place_again(&mut file);
+                if chart::chart_of(&file).is_some() {
+                    // no scene, no probes: also not those with a run of their own
+                    if let Some(Value::Object(probes)) = file.remove("probes") {
+                        gone.extend(
+                            probes
+                                .into_iter()
+                                .map(|(n, _)| (n, json!("the window shows a chart now"))),
+                        );
+                    }
+                }
             } else if !was_open {
                 // it comes back as it was, if its runs still are there
+                if file.contains_key("since") {
+                    file.insert("since".into(), json!(opened));
+                }
                 let s = &file["scene"];
+                if let Some(s) = s.as_object().filter(|s| s.contains_key("chart")) {
+                    self.check_chart(s)?;
+                }
                 let mut i = Issues::new();
-                for (n, o) in s["objects"].as_object().into_iter().flatten() {
+                // a mesh may be there or not (ADR 1681 D6)
+                let objects = s["objects"].as_object().filter(|_| s.get("mesh").is_none());
+                for (n, o) in objects.into_iter().flatten() {
                     self.check_object(s.get("run"), n, o, None, &mut i);
                 }
                 if !i.is_empty() {
@@ -574,6 +668,9 @@ impl Workspace {
             };
             let mut answer = json!({"did": did, "place": file["place"], "view": file["view"],
                 "objects": file["scene"]["objects"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>())});
+            if file["scene"].get("mesh").is_some() {
+                answer["mesh"] = self.as_shown(&name, &file).remove("mesh").unwrap_or_default();
+            }
             if !gone.is_empty() {
                 answer["probes_gone"] = Value::Object(gone);
             }
@@ -613,17 +710,6 @@ impl Workspace {
             data: Some(json!({"limit": MAX_OPEN,
                 "possible": others.iter().map(|(n, _)| n).collect::<Vec<_>>()})),
         })
-    }
-
-    /// Refused when no Studio has the project open.
-    fn studio_open(&self) -> Result<(), RpcError> {
-        if live_canvases(self.root()) > 0 {
-            return Ok(());
-        }
-        Err(err(
-            BAD_STATE,
-            "no Studio has this project open, so there is nowhere to show a window: open the project folder in the Studio, then call open_window again (nothing was written)",
-        ))
     }
 
     /// `change_scene {window, object with set or remove | camera | place, reason?}` (ADR 1533 D5): one named part.
@@ -681,6 +767,10 @@ impl Workspace {
                     ),
                 ));
             }
+            if chart::chart_of(&old).is_some() && place.is_none() {
+                let m = format!("window '{name}' shows a chart; it has a place, but no object and no camera (open_window with another scene shows that)");
+                return Err(err(REFUSED, m));
+            }
             let mut file = old.clone();
             let (stage, _) = self.stage()?;
             let changed = if let Some(p) = &place {
@@ -690,7 +780,12 @@ impl Workspace {
             } else if let Some(c) = given("camera") {
                 stage::guard(&stage, "camera", &name)?;
                 let mut i = Issues::new();
-                let view = self.camera(Some(c), &file["scene"], &file["draw"], &mut i);
+                let now = self.as_shown(&name, &file);
+                let view = match now["draw"].as_object().is_some_and(Map::is_empty) {
+                    // no picture yet: only an eye is a camera already
+                    true => self.camera_later(Some(c), &file["scene"], &mut i),
+                    false => self.camera(Some(c), &now["scene"], &now["draw"], &mut i),
+                };
                 let Some(view) = view.filter(|_| i.is_empty()) else {
                     return Err(refused(&i));
                 };
@@ -781,18 +876,23 @@ impl Workspace {
             o.remove("range");
         }
         let o = Value::Object(o);
-        let drawn = self.check_object(file["scene"].get("run"), name, &o, None, &mut i);
+        let drawn = match file["scene"].get("mesh") {
+            Some(m) => self.check_on_mesh(m, name, &o, &mut i),
+            None => self.check_object(file["scene"].get("run"), name, &o, None, &mut i),
+        };
         let Some(drawn) = drawn.filter(|_| i.is_empty()) else {
             return Err(refused(&i));
         };
         let at = format!("objects.{name}");
         let mut changed = if old.is_none() { vec![at] } else { differ(&was, &o, &at) };
         // the run may have stored more since: the picture of the object is the newest one
-        if changed.is_empty() && file["draw"][name] != drawn {
+        if changed.is_empty() && !drawn.is_null() && file["draw"][name] != drawn {
             changed.push(format!("objects.{name}"));
         }
         file["scene"]["objects"][name] = o;
-        file["draw"][name] = drawn;
+        if !drawn.is_null() {
+            file["draw"][name] = drawn;
+        }
         Ok(changed)
     }
 
@@ -880,12 +980,13 @@ impl Workspace {
         let mut list = BTreeMap::new();
         for (n, b) in &files {
             match read_file(n, b) {
-                Ok(o) => drop(good.insert(n.clone(), o)),
+                Ok(o) => drop(good.insert(n.clone(), self.as_shown(n, &o))),
                 Err(e) => drop(list.insert(n, json!({"name": n, "open": false, "error": e.message}))),
             }
         }
         let moment = self.moment(&files)?;
         self.bring_up_to_now(&mut good, &moment);
+        self.tidy_scenes(&good);
         for (n, b) in &files {
             if let Some(mut o) = good.remove(n) {
                 o.remove("format");
@@ -907,15 +1008,13 @@ impl Workspace {
     fn check_scene(&self, s: &Value) -> Result<Map<String, Value>, RpcError> {
         let mut i = Issues::new();
         let Some(o) = s.as_object() else {
-            issue(
-                &mut i,
-                "scene",
-                "is an object",
-                Some(json!(["version", "run", "objects", "camera"])),
-            );
+            issue(&mut i, "scene", "is an object", Some(json!(SCENE_KEYS)));
             return Err(refused(&i));
         };
-        known_keys(o, &["version", "run", "objects", "camera"], "scene", &mut i);
+        if o.contains_key("chart") {
+            return self.check_chart(o);
+        }
+        known_keys(o, &SCENE_KEYS, "scene", &mut i);
         if o.get("version") != Some(&json!(VERSION)) {
             let v = o.get("version").cloned().unwrap_or(Value::Null);
             issue(
@@ -925,14 +1024,29 @@ impl Workspace {
                 Some(json!([VERSION])),
             );
         }
-        if let Some(r) = o.get("run") {
-            self.stored_at(r, "scene.run", None, &mut i);
+        let on_mesh = o.get("mesh");
+        match (o.get("run"), on_mesh) {
+            (Some(_), Some(_)) => issue(&mut i, "scene.mesh", "stands in place of run: give one of them", None),
+            (Some(r), None) => drop(self.stored_at(r, "scene.run", None, &mut i)),
+            (None, Some(m)) => {
+                if let Err(e) = self.target(m) {
+                    issue(&mut i, "scene.mesh", e, Some(self.mesh_names()));
+                }
+            }
+            (None, None) => {}
+        }
+        match o.get("follow") {
+            None | Some(Value::Bool(_)) if on_mesh.is_some() => {}
+            None => {}
+            Some(_) if on_mesh.is_none() => issue(&mut i, "scene.follow", "goes with mesh", None),
+            Some(v) => issue(&mut i, "scene.follow", format!("{v} is not true or false"), None),
         }
         let mut draw = Map::new();
         match o.get("objects").and_then(Value::as_object) {
             Some(m) if (1..=MAX_OBJECTS).contains(&m.len()) => {
                 // a wrong run of the scene is said once, not again for each object
                 let run = o.get("run").filter(|_| !i.iter().any(|x| x.key == "scene.run"));
+                let wrong = i.iter().any(|x| x.key == "scene.mesh");
                 for (n, x) in m {
                     let own = x.get("run").is_some();
                     if !good_name(n) {
@@ -942,6 +1056,13 @@ impl Workspace {
                             format!("a name is 1 to {MAX_NAME} letters, digits, '_' and '-'"),
                             None,
                         );
+                    } else if let Some(m) = on_mesh {
+                        if wrong {
+                            continue;
+                        }
+                        if let Some(d) = self.check_on_mesh(m, n, x, &mut i).filter(|d| !d.is_null()) {
+                            draw.insert(n.clone(), d);
+                        }
                     } else if own || run.is_some() || o.get("run").is_none() {
                         if let Some(d) = self.check_object(run, n, x, None, &mut i) {
                             draw.insert(n.clone(), d);
@@ -959,7 +1080,11 @@ impl Workspace {
         let draw = Value::Object(draw);
         // the camera is worked out from the objects, so only when they are right; its own keys are checked in any case
         let mut c = Issues::new();
-        let view = self.camera(o.get("camera"), s, &draw, &mut c);
+        let later = on_mesh.is_some() && draw == json!({});
+        let view = match later {
+            true => self.camera_later(o.get("camera"), s, &mut c),
+            false => self.camera(o.get("camera"), s, &draw, &mut c),
+        };
         // an object that is wrong has no box: its name in `frame` is not a second error
         c.retain(|x| i.is_empty() || x.key != "scene.camera.frame");
         i.extend(c);
@@ -1012,7 +1137,7 @@ impl Workspace {
             return no(format!("{id} has stored no snapshot yet"));
         };
         let last = at.map_or(last, |i| i.min(last));
-        let mesh = match self.stored_mesh(id, &mut reader) {
+        let mesh = match self.stored_mesh(id, &mut reader, last) {
             Ok(m) => m,
             Err(e) => return no(format!("the mesh of {id} does not read: {e}")),
         };
@@ -1063,36 +1188,13 @@ impl Workspace {
         };
         let mut keys = vec!["show", "run", "field", "range", "opacity"];
         keys.extend(match show {
-            "surface" => &["patch"][..],
-            "cut" => &["axis", "at"],
+            "surface" => &["patch", "edges"][..],
+            "cut" => &["axis", "at", "edges"],
             "iso" => &["of", "level"],
             _ => &["seeds"],
         });
         known_keys(o, &keys, &here, out);
-        let range = match o.get("range") {
-            None => None,
-            Some(r) => {
-                let p = r.as_array().filter(|a| a.len() == 2);
-                let p = p.and_then(|a| Some((a[0].as_f64()?, a[1].as_f64()?)));
-                match p {
-                    Some((lo, hi)) if lo < hi => Some([lo, hi]),
-                    _ => {
-                        issue(
-                            out,
-                            k("range"),
-                            format!("{r} is not [low, high] with low below high"),
-                            None,
-                        );
-                        None
-                    }
-                }
-            }
-        };
-        if let Some(a) = o.get("opacity") {
-            if !a.as_f64().is_some_and(|x| x > 0.0 && x <= 1.0) {
-                issue(out, k("opacity"), format!("{a} is not above 0 and at most 1"), None);
-            }
-        }
+        let (range, edges) = look(o, &here, out);
         let own = o.get("run");
         let Some(run) = own.or(scene_run) else {
             issue(
@@ -1147,32 +1249,12 @@ impl Workspace {
             }
             "cut" => {
                 let field = stored_field("field", &st, speed, out);
-                let axis = ["x", "y", "z"].iter().position(|a| o.get("axis") == Some(&json!(a)));
-                if axis.is_none() {
-                    let v = o.get("axis").cloned().unwrap_or(Value::Null);
-                    issue(
-                        out,
-                        k("axis"),
-                        format!("{v} is not an axis"),
-                        Some(json!(["x", "y", "z"])),
-                    );
+                let x = plane(o, Some(&st.mesh), &here, out);
+                let mut args = json!({"kind": "slice", "field": field, "axis": o.get("axis"), "at": x});
+                if edges == Some(true) {
+                    args["edges"] = json!(true);
                 }
-                let x = o.get("at").and_then(Value::as_f64);
-                if let Some(a) = axis {
-                    let (lo, hi) = box_of(st.mesh.points().iter().copied()).unwrap_or_default();
-                    if !x.is_some_and(|x| x > lo[a] && x < hi[a]) {
-                        let v = o.get("at").cloned().unwrap_or(Value::Null);
-                        issue(
-                            out,
-                            k("at"),
-                            format!("{v} is not a coordinate (m) inside the mesh"),
-                            Some(between(lo[a], hi[a])),
-                        );
-                    }
-                } else if x.is_none() {
-                    issue(out, k("at"), "is required: the coordinate of the plane (m)", None);
-                }
-                json!({"kind": "slice", "field": field, "axis": o.get("axis"), "at": x})
+                args
             }
             "iso" => {
                 let of = stored_field("of", &st, speed, out);
@@ -1274,10 +1356,14 @@ impl Workspace {
             "iso" => args["colour_by"].clone(),
             _ => json!("speed"),
         };
-        Some(json!({"run": run, "snapshot": last, "show": show, "box": d["bounds"],
+        let mut v = json!({"run": run, "snapshot": last, "show": show, "box": d["bounds"],
             "unit": st.unit(field.as_str().unwrap_or_default()), "field": field,
             "range": range.map_or(d["range"].clone(), |r| json!(r)),
-            "triangles": d.get("triangles"), "lines": d.get("lines_drawn"), "derive": args}))
+            "triangles": d.get("triangles"), "lines": d.get("lines_drawn"), "derive": args});
+        if let Some(n) = d.get("edges").and_then(Value::as_u64) {
+            say_edges(&mut v, n as usize);
+        }
+        Some(v)
     }
 
     /// The outer surface of a run, or one patch of it.
@@ -1319,11 +1405,13 @@ impl Workspace {
         };
         let range = range.or(values.map(|(lo, hi)| [lo, hi])).filter(|_| field.is_some());
         let unit = field.as_ref().map(|f| st.unit(f));
-        Some(
-            json!({"run": run, "snapshot": st.last, "show": "surface", "box": {"min": lo, "max": hi},
+        let mut v = json!({"run": run, "snapshot": st.last, "show": "surface", "box": {"min": lo, "max": hi},
             "field": field, "unit": unit, "range": range, "triangles": triangles, "patch": patch,
-            "patch_index": patch.and_then(|p| st.mesh.patches().iter().position(|q| q.name == p))}),
-        )
+            "patch_index": patch.and_then(|p| st.mesh.patches().iter().position(|q| q.name == p))});
+        if o.get("edges") == Some(&json!(true)) {
+            say_edges(&mut v, derive::surface_sides(&st.mesh, patch).map_or(0, |s| s.len()));
+        }
+        Some(v)
     }
 
     /// The camera `c` asks for (ADR 1533 D4) over the objects' boxes in `draw`.

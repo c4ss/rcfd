@@ -23,6 +23,7 @@ use crate::create::invalid;
 use crate::import_report::{self, DEFAULT_LENGTH_UNIT, LENGTH_UNITS, SIDECAR_SUFFIX};
 use crate::inventory::{exodus_tags, file_tags, inventory, Frame, Tags};
 use crate::journal::{append, reason_arg};
+use crate::making::Making;
 use crate::{
     err, project_error as perr, str_arg, text_len, u64_arg, Answer, RpcError, Workspace, INTERNAL, NOT_FOUND, PARAMS,
     REFUSED, TEXT_BUDGET, VALIDATION,
@@ -296,6 +297,27 @@ impl Workspace {
         })
     }
 
+    /// The mesh that a run of the case `rel` starts on, within the cell limit (F-1596, ADR 1681 D1). `file` is told its mesh
+    /// file, with the path in the project, before that is read.
+    pub(crate) fn case_run_mesh(&self, rel: &str, file: impl FnOnce(&Path, &str)) -> Result<Mesh, RpcError> {
+        let (rel, case) = self.read_case_file("a window", rel)?;
+        if get_str(&case, "mesh.source") == "file" {
+            let given = get_str(&case, "mesh.file");
+            let (p, r) =
+                resolve_mesh_file(self.project.root(), &case.base_dir, &given).map_err(|m| refused_file(&rel, m))?;
+            file(&p, &r);
+        }
+        self.within_limit(&rel, rcfd_api::mesh_preview::run_cells(&case))?;
+        rcfd_api::mesh_preview::run_mesh(&case).map_err(|d| invalid(&format!("{rel}: the mesh cannot be built"), d))
+    }
+
+    /// The mesh file of the case `rel`, as its path in the project; `None` for a generator and a case that does not read.
+    pub(crate) fn case_mesh_file(&self, rel: &str) -> Option<String> {
+        let (_, case) = self.read_case_file("a window", rel).ok()?;
+        let file = (get_str(&case, "mesh.source") == "file").then(|| get_str(&case, "mesh.file"))?;
+        Some(resolve_mesh_file(self.project.root(), &case.base_dir, &file).ok()?.1)
+    }
+
     fn build_case_mesh_if(
         &self,
         rel: &str,
@@ -407,6 +429,16 @@ impl Workspace {
     }
 
     pub(crate) fn import_mesh(&self, args: &Value) -> Result<Value, RpcError> {
+        // F-1596 (ADR 1681 D5): begun when the name is known, so a refusal before that leaves no record
+        let mut making = None;
+        let r = self.import_mesh_in_stages(args, &mut making);
+        match making {
+            Some(m) => m.end(r),
+            None => r,
+        }
+    }
+
+    fn import_mesh_in_stages<'a>(&'a self, args: &Value, making: &mut Option<Making<'a>>) -> Result<Value, RpcError> {
         let reason = reason_arg(args)?;
         // ADR 0990 D1: checked before anything is read or written
         let length_unit = match args.get("length_unit") {
@@ -441,6 +473,14 @@ impl Workspace {
                     "import_mesh: {src_rel} is a surface, not a mesh; make a mesh from it with build_mesh {{name, family: \"surface\", params: {{file: \"{src_rel}\", {unit}size: the longest edge in metres}}}}: each named region becomes a patch"
                 ),
             ));
+        }
+        // the name it will have, as far as it is known before the file is read
+        let given_name = args.get("name").and_then(Value::as_str).map(String::from);
+        let own_name = || src.file_name().map(|n| n.to_string_lossy().into_owned());
+        let early = given_name.or_else(|| own_name().filter(|_| !meta.is_dir()));
+        if let Some(n) = early.filter(|n| check_mesh_name(n, None).is_ok() && !root_has(self.project.root(), n)) {
+            let m = making.insert(self.making(&n, "import_mesh"));
+            m.step("inside", "now", Value::Null);
         }
         // read first: nothing is written for a source no reader reads
         let mut dropped = Vec::new(); // ADR 1339: what the Fluent, CGNS and Exodus II readers leave out, by kind
@@ -571,6 +611,13 @@ impl Workspace {
         }
         let target_rel = format!("meshes/{name}");
         let target = self.project.resolve(&target_rel).map_err(perr)?;
+        if let Some(m) = making {
+            m.step(
+                "inside",
+                "done",
+                json!({"cells": mesh.n_cells(), "points": mesh.n_points()}),
+            );
+        }
         // ADR 0990 D2 to D5: the warnings and the sidecar, made before anything is written
         let census = (format == "gmsh").then(|| import_report::census(&files[0].1));
         let mut warnings = import_report::warnings(census.as_ref(), &mesh, format == "gmsh");
@@ -623,6 +670,9 @@ impl Workspace {
         } else {
             write_file(&target, &target_rel, &files[0].1)?
         };
+        if let Some(m) = making {
+            m.quality(&mesh);
+        }
         let file_rel = |f: &str| {
             if folder {
                 format!("{target_rel}/{f}")
@@ -935,6 +985,18 @@ fn is_openfoam_dir(d: &Path) -> bool {
 
 /// The meshes under `meshes/`: each file, except that a folder holding an OpenFOAM `polyMesh` (the files of
 /// [`OPENFOAM_FILES`]) is one entry and its files are not listed.
+/// Whether `meshes/` has something of this name: nothing is made then.
+fn root_has(root: &Path, name: &str) -> bool {
+    root.join("meshes").join(name).exists()
+}
+
+/// The paths of [`Workspace::list_meshes`], sorted.
+pub(crate) fn mesh_paths(root: &Path) -> Vec<String> {
+    let mut all: Vec<String> = mesh_entries(root).into_iter().map(|e| e.path).collect();
+    all.sort();
+    all
+}
+
 fn mesh_entries(root: &Path) -> Vec<Entry> {
     let mut out = Vec::new();
     let mut stack = vec![root.join("meshes")];

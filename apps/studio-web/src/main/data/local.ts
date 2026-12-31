@@ -36,9 +36,9 @@ export class LocalData {
     return this.job(p, (dir) => ({ op: 'surface', dir }));
   }
 
-  /** F-836: the surface with the patch of each triangle. */
-  patchSurface(p: string): Job<DataWireResult> {
-    return this.job(p, (dir) => ({ op: 'patchSurface', dir }));
+  /** F-836: the surface with the patch of each triangle. F-1581: at `snapshot`, when the mesh of the run moves. */
+  patchSurface(p: string, snapshot?: number): Job<DataWireResult> {
+    return this.job(p, (dir) => ({ op: 'patchSurface', dir, ...(snapshot === undefined ? {} : { snapshot }) }));
   }
 
   /** F-819b: field `field` of snapshot `snapshot` on the store's surface, one value per triangle, gathered in the worker. */

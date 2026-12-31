@@ -70,7 +70,10 @@ to." Every way of starting the Studio finds an engine (rcfd, rcfd-mcp and rcfd-r
   attach is where engines on other machines (a cloud, a cluster) will plug in, out of scope here.
 - `--keep-runner` (G7 as amended 2026-11-17, below under Run control): the runner the Studio started keeps going after
   it closes, as the setting "Keep the runner going after the Studio closes" does; it changes no engine choice.
-- The switches take `--name value` or `--name=value`, so a Windows shortcut (Target:
+- `--screens <PROJECT_DIR>` (F-1521, ADR 1625): only the windows of the project that Claude has opened, no home and no
+  main window. The Studio ends by itself 10 s after the last one is closed, or when there is none; an `open_window` with no
+  Studio open starts it so. `src/main/screens.ts` has the rule. No service is started.
+- The switches with a value take `--name value` or `--name=value`, so a Windows shortcut (Target:
   `"...\rcfd-studio.exe" --engine-dir "D:\rcfd\bin"`) or a `.desktop` file's `Exec=` line can carry them. Their values
   are never taken for the project folder of `rcfd-studio <PROJECT_DIR>` (F-837).
 - A folder without the whole engine gives none, and the home says where it looked, which files are missing and, for the

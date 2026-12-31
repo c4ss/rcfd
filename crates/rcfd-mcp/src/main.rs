@@ -3,7 +3,8 @@
 //! Options: `--root <dir>` confine file access, `--read-only` refuse mutating
 //! tools, `--max-cells <n>`, `--max-steps <n>`, `--max-run-seconds <s>`,
 //! `--cases <dir>`, `--project <dir>` add the project tools of ADR 0135 for that project folder, `--client <name>` the
-//! actor client its journal lines name (default `mcp`; the Studio passes `studio`, ADR 0801 Addendum 23).
+//! actor client its journal lines name (default `mcp`; the Studio passes `studio`, ADR 0801 Addendum 23), `--studio
+//! <program>` the Studio that the window tools start when none has the project open (F-1521, ADR 1625).
 //! `--edit-hook [<dir>]` instead answers one Claude Code `PreToolUse` hook input on stdin (the plugin's edit hook,
 //! ADR 0195 P6) and exits.
 
@@ -31,7 +32,7 @@ fn main() -> ExitCode {
         return ExitCode::from(o.code);
     }
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("rcfd-mcp: MCP server (stdio)\n\nOPTIONS:\n    --root <dir>            confine all file access to <dir>\n    --read-only             refuse tools that change state\n    --max-cells <n>         refuse larger meshes (default 2000000)\n    --runner-max-cells <n>  with --project: refuse design cases with a larger mesh before\n                            they are queued on the project's runner (default: no limit)\n    --max-steps <n>         largest iteration count per run call\n    --max-run-seconds <s>   wall-clock cap per run\n    --max-design-evaluations <n>  case runs one design call may start (default 1000)\n    --cases <dir>           cases directory for list_cases\n    --project <dir>         add the project tools for this rcfd project folder (ADR 0135);\n                            without --root, file access is confined to it\n    --client <name>         the actor client the project journal names (default mcp)\n    --canvas                with --project: register this server as an open Studio's canvas of the\n                            project, which show_view counts (ADR 0805)\n    --edit-hook [<dir>]     answer one Claude Code PreToolUse hook input on stdin: refuse Edit and\n                            Write under cases/, runs/ and designs/ of the rcfd project <dir> (ADR 0195)");
+        println!("rcfd-mcp: MCP server (stdio)\n\nOPTIONS:\n    --root <dir>            confine all file access to <dir>\n    --read-only             refuse tools that change state\n    --max-cells <n>         refuse larger meshes (default 2000000)\n    --runner-max-cells <n>  with --project: refuse design cases with a larger mesh before\n                            they are queued on the project's runner (default: no limit)\n    --max-steps <n>         largest iteration count per run call\n    --max-run-seconds <s>   wall-clock cap per run\n    --max-design-evaluations <n>  case runs one design call may start (default 1000)\n    --cases <dir>           cases directory for list_cases\n    --project <dir>         add the project tools for this rcfd project folder (ADR 0135);\n                            without --root, file access is confined to it\n    --client <name>         the actor client the project journal names (default mcp)\n    --canvas                with --project: register this server as an open Studio's canvas of the\n                            project, which show_view counts (ADR 0805)\n    --screens               with --canvas: of a Studio that shows the project's windows only; refused\n                            when a Studio shows them already (ADR 1625)\n    --studio <program>      with --project: the absolute path of the Studio that the window tools start\n                            when no Studio has the project open (default: the Studio this program is\n                            installed in; never one in the project folder)\n    --edit-hook [<dir>]     answer one Claude Code PreToolUse hook input on stdin: refuse Edit and\n                            Write under cases/, runs/ and designs/ of the rcfd project <dir> (ADR 0195)");
         return ExitCode::SUCCESS;
     }
     // F-1294 (ADR 1358 D4): a flag that promises confinement is not dropped without a word
@@ -93,14 +94,34 @@ fn main() -> ExitCode {
             }
         }
     };
+    // ADR 1625 D5: the program comes from the command that starts this server, never from a call
+    let project = match (project, args.iter().any(|a| a == "--studio")) {
+        (Some(p), true) => match p.with_studio(PathBuf::from(val("--studio").map_or("", String::as_str))) {
+            Ok(p) => Some(p),
+            Err(e) => {
+                eprintln!("error: --studio: {e}");
+                return ExitCode::from(2);
+            }
+        },
+        (None, true) => {
+            eprintln!("error: --studio needs --project <dir>");
+            return ExitCode::from(2);
+        }
+        (p, false) => p,
+    };
     // ADR 0805 D3: --canvas registers this process as a canvas of the project for as long as it runs
     let canvas = args.iter().any(|a| a == "--canvas");
     if canvas && project.is_none() {
         eprintln!("error: --canvas needs --project <dir>");
         return ExitCode::from(2);
     }
+    let register = if args.iter().any(|a| a == "--screens") {
+        rcfd_workspace::view::register_screens
+    } else {
+        rcfd_workspace::view::register_canvas
+    };
     let _canvas = match (&project, canvas) {
-        (Some(p), true) => match rcfd_workspace::view::register_canvas(p.root()) {
+        (Some(p), true) => match register(p.root()) {
             Ok(c) => Some(c),
             Err(e) => {
                 eprintln!("error: --canvas: the canvas registry could not be written: {e}");

@@ -3,10 +3,10 @@
 // the doors the field view uses. Nothing is computed here but the choice of a patch's triangles.
 import type { DeriveArgs, PatchSurfaceData, StoreInfo, StoreRef } from '../../shared/data.js';
 import type { DrawnObject } from '../../shared/windows.js';
-import { loadDerived, loadPatchSurface, loadSurfaceField, openStore } from '../data/door.js';
-import { isoOf, readGlb, type Glb } from '../field/glb.js';
+import { loadDerived, loadPatchSurface, loadPatchSurfaceAt, loadSurfaceField, openStore } from '../data/door.js';
+import { isoOf, readGlb, type Glb, type GlbPrimitive } from '../field/glb.js';
 import { cornerPositions, cornerScalarsOf } from '../field/surface.js';
-import { storePath } from '../workspace/model.js';
+import { scenePath, storePath } from '../workspace/model.js';
 
 export interface Part {
   readonly kind: 'triangles' | 'lines';
@@ -18,10 +18,18 @@ export interface Part {
   readonly count: number;
   /** The snapshot drawn, for the legend's provenance. */
   readonly at: { readonly of: number; readonly step: number | null; readonly time: number | null };
+  /** F-1596 (ADR 1681 D4): the sides of its cells as segments, when they are asked for. */
+  readonly edges: Float32Array<ArrayBuffer> | null;
 }
 
+/** The field of a surface whose patches have a colour each (crates/rcfd-workspace/src/windows/mesh.rs, PATCH). */
+export const PATCH = 'patch';
+
+/** The colour range of an object: the engine's, or a place in the table for each of its patches. */
+export const rangeOf = (o: DrawnObject): readonly [number, number] | null => o.range ?? (o.patches ? [0, Math.max(1, o.patches.length - 1)] : null);
+
 /** What decides the object's shape and values: a change of anything else (range, opacity) reads nothing again. */
-export const partKey = (o: DrawnObject): string => JSON.stringify([o.run, o.snapshot, o.show, o.show === 'surface' ? [o.patch ?? null, o.field] : o.derive]);
+export const partKey = (o: DrawnObject): string => JSON.stringify([o.mesh ? { mesh: o.mesh } : o.run, o.snapshot, o.show, o.show === 'surface' ? [o.patch ?? null, o.field, o.derive ?? null] : o.derive, o.edges ?? null]);
 
 /** The engine's `derive_picture` arguments as the data port takes them. */
 export function deriveArgs(d: Readonly<Record<string, unknown>>): DeriveArgs {
@@ -34,6 +42,8 @@ export function deriveArgs(d: Readonly<Record<string, unknown>>): DeriveArgs {
     ...(typeof d['axis'] === 'string' ? { axis: 'xyz'.indexOf(d['axis']) as 0 | 1 | 2 } : {}),
     ...(typeof d['at'] === 'number' ? { at: d['at'] } : {}),
     ...(seeds?.rake ? { rake: seeds.rake } : {}),
+    ...(d['whole'] === true ? { whole: true } : {}),
+    ...(d['edges'] === true ? { edges: true } : {}),
   };
 }
 
@@ -66,6 +76,43 @@ export function patchOf(s: PatchSurfaceData, patch: number | null, values: Float
   return { positions: cornerPositions({ points: s.points, triangles }), scalars: own ? cornerScalarsOf(own) : null, count: triangles.length / 3 };
 }
 
+/** The segments of the engine's sides of cells (`edges: true`), those of one region when `region` is given. */
+export function edgesOf(g: Glb, region: number | null = null): Float32Array<ArrayBuffer> {
+  const all = g.primitives.filter((p) => p.mode === 1 && p.extras['edges'] === true && (region === null || p.extras['region'] === region)).map(corners);
+  const out = new Float32Array(all.reduce((n, a) => n + a.length, 0));
+  let k = 0;
+  for (const a of all) {
+    out.set(a, k);
+    k += a.length;
+  }
+  return out;
+}
+
+/** The points of a primitive, one for each corner. */
+function corners(p: GlbPrimitive): Float32Array<ArrayBuffer> {
+  const pos = p.attributes['POSITION'];
+  if (!(pos instanceof Float32Array)) throw new Error('the engine gave a shape without points');
+  if (!p.indices) return pos as Float32Array<ArrayBuffer>;
+  const out = new Float32Array(3 * p.indices.length);
+  p.indices.forEach((v, i) => out.set(pos.subarray(3 * v, 3 * v + 3), 3 * i));
+  return out;
+}
+
+/** F-1596: a surface that a mesh maker handed over: its regions, or the one at `region`; each corner has its region's number. */
+export function regionsOf(g: Glb, region: number | null, coloured: boolean): Pick<Part, 'positions' | 'scalars' | 'count'> {
+  const all = g.primitives.filter((p) => p.mode === 4 && (region === null || p.extras['region'] === region)).map((p) => ({ at: corners(p), region: Number(p.extras['region']) }));
+  const n = all.reduce((n, a) => n + a.at.length, 0);
+  const positions = new Float32Array(n);
+  const scalars = new Float32Array(n / 3);
+  let k = 0;
+  for (const a of all) {
+    positions.set(a.at, k);
+    scalars.fill(a.region, k / 3, (k + a.at.length) / 3);
+    k += a.at.length;
+  }
+  return { positions, scalars: coloured ? scalars : null, count: n / 9 };
+}
+
 type Answer<T> = { readonly ok: true; readonly result: T } | { readonly ok: false; readonly error: { readonly message: string } };
 async function must<T>(answer: Promise<Answer<T>>): Promise<T> {
   const r = await answer;
@@ -73,37 +120,53 @@ async function must<T>(answer: Promise<Answer<T>>): Promise<T> {
   return r.result;
 }
 
-/** The surfaces read so far, by store: a change of field reads the values only. A failed read is not kept. */
-const surfaces = new Map<string, Promise<PatchSurfaceData>>();
-function surfaceOf(store: StoreRef): Promise<PatchSurfaceData> {
-  let p = surfaces.get(store.path);
-  if (!p) {
-    p = must(loadPatchSurface(store));
-    surfaces.set(store.path, p);
-    p.catch(() => surfaces.delete(store.path));
-  }
-  return p;
+/**
+ * The surfaces read so far, by store: a change of field reads the values only. A failed read is not kept. Of a run whose
+ * mesh moves (F-1581) it is the surface of one snapshot, `at`, and another snapshot takes its place.
+ */
+const surfaces = new Map<string, { readonly at: number | null; readonly surface: Promise<PatchSurfaceData> }>();
+function surfaceOf(store: StoreRef, at: number | null): Promise<PatchSurfaceData> {
+  const had = surfaces.get(store.path);
+  if (had && had.at === at) return had.surface;
+  const surface = must(at === null ? loadPatchSurface(store) : loadPatchSurfaceAt(store, at));
+  const own = { at, surface };
+  surfaces.set(store.path, own);
+  surface.catch(() => {
+    if (surfaces.get(store.path) === own) surfaces.delete(store.path);
+  });
+  return surface;
 }
 
 export async function loadPart(folder: string, o: DrawnObject): Promise<Part> {
-  const store: StoreRef = { route: 'local', path: storePath(folder, o.run) };
+  const store: StoreRef = { route: 'local', path: o.mesh !== undefined ? scenePath(folder, o.mesh) : storePath(folder, o.run ?? '') };
+  if (o.derive?.['kind'] === 'surface') {
+    const g = readGlb((await must(loadDerived(store, 0, { kind: 'surface' }))).glb);
+    const region = o.patch_index ?? null;
+    return { kind: 'triangles', ...regionsOf(g, region, o.field === PATCH), at: { of: 1, step: null, time: null }, edges: o.edges ? edgesOf(g, region) : null };
+  }
   const info: Promise<StoreInfo> = must(openStore(store));
   const shape = async (): Promise<Omit<Part, 'at'>> => {
     if (o.show === 'surface') {
-      const [s, f] = await Promise.all([surfaceOf(store), o.field === null ? null : must(loadSurfaceField(store, o.snapshot, o.field))]);
+      const moves = (await info).moves === true;
+      const byPatch = o.patches !== undefined && o.field === PATCH;
+      const [s, f, e] = await Promise.all([
+        surfaceOf(store, moves ? o.snapshot : null),
+        o.field === null || byPatch ? null : must(loadSurfaceField(store, o.snapshot, o.field)),
+        o.edges ? must(loadDerived(store, o.snapshot, { kind: 'edges', ...(typeof o.patch === 'string' ? { patch: o.patch } : {}) })) : null,
+      ]);
       if (f && f.meshHash !== s.meshHash) {
         surfaces.delete(store.path);
-        throw new Error(`run ${o.run}: the values belong to another mesh than the surface`);
+        throw new Error(`${o.mesh !== undefined ? `mesh ${o.mesh}` : `run ${o.run}`}: the values belong to another mesh than the surface`);
       }
-      return { kind: 'triangles', ...patchOf(s, o.patch_index ?? null, f?.values ?? null) };
+      return { kind: 'triangles', ...patchOf(s, o.patch_index ?? null, byPatch ? Float32Array.from(s.patch) : (f?.values ?? null)), edges: e && edgesOf(readGlb(e.glb)) };
     }
     const glb = readGlb((await must(loadDerived(store, o.snapshot, deriveArgs(o.derive ?? {})))).glb);
     if (o.show === 'streamlines') {
       const l = speedLines(glb);
-      return { kind: 'lines', positions: l.positions, scalars: l.scalars, count: l.lines };
+      return { kind: 'lines', positions: l.positions, scalars: l.scalars, count: l.lines, edges: null };
     }
     const t = isoOf(glb);
-    return { kind: 'triangles', positions: t.positions, scalars: t.values, count: t.triangles };
+    return { kind: 'triangles', positions: t.positions, scalars: t.values, count: t.triangles, edges: o.edges ? edgesOf(glb) : null };
   };
   const [s, i] = await Promise.all([shape(), info]);
   const at = i.snapshots[o.snapshot];

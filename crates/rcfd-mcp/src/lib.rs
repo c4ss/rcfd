@@ -746,7 +746,12 @@ impl McpServer {
     /// `execute` (ADR 0196 B). Without this call the tool list and every answer are those of a server without a project.
     pub fn with_project(mut self, project: project::ProjectTools) -> Self {
         // ADR 1448 D3: the project tools have the server's cell limit
-        self.project = Some(project.with_max_cells(self.svc.config().max_cells));
+        let read_only = matches!(self.policy.approval, policy::Approval::ReadOnly);
+        self.project = Some(
+            project
+                .with_max_cells(self.svc.config().max_cells)
+                .with_read_only(read_only),
+        );
         self
     }
 
@@ -893,6 +898,10 @@ impl McpServer {
         // what runs on the project's runner is counted by its runs
         if let Some(ws) = own.filter(|_| released && !PROJECT_EXECUTE.contains(&name)) {
             ws.count_tool(name, t0.elapsed().as_secs_f64());
+        }
+        // ADR 1681 R2: what this call may have changed is drawn by who may write, so that a server that only reads shows it
+        if let Some(ws) = ws.filter(|_| tool.access != Access::Read && out["isError"] != true) {
+            ws.draw_windows();
         }
         Ok(out)
     }

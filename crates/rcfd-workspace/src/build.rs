@@ -10,6 +10,7 @@
 
 use crate::inventory::{lattice_json, layer_stack_json};
 use crate::journal::{append, reason_arg};
+use crate::making::Making;
 use crate::meshes::check_mesh_name;
 use crate::{
     err, project_error as perr, str_arg, text_len, RpcError, Workspace, INTERNAL, REFUSED, TEXT_BUDGET, VALIDATION,
@@ -534,6 +535,16 @@ fn built_line(mesh_rel: &str, recipe_rel: &str, fam: &str, files: &[Value], mesh
 impl Workspace {
     /// `build_mesh` (ADR 0988 D2 to D8).
     pub fn build_mesh(&self, args: &Value) -> Result<Value, RpcError> {
+        // F-1596 (ADR 1681 D5): begun when the name is known to be good
+        let mut making = None;
+        let r = self.build_mesh_in_stages(args, &mut making);
+        match making {
+            Some(m) => m.end(r),
+            None => r,
+        }
+    }
+
+    fn build_mesh_in_stages<'a>(&'a self, args: &Value, making: &mut Option<Making<'a>>) -> Result<Value, RpcError> {
         let reason = reason_arg(args)?;
         let name = str_arg(args, "name");
         let verify = args.get("verify").and_then(Value::as_bool).unwrap_or(false);
@@ -562,6 +573,9 @@ impl Workspace {
             }
             return self.verify_built(&mesh_rel, &recipe_rel, &mesh_path, &recipe_path);
         }
+        let making = making.insert(self.making(&format!("{name}.rcfdmesh"), "build_mesh"));
+        making.step("surface", "not made", Value::Null);
+        making.step("inside", "now", Value::Null);
         let fam = str_arg(args, "family");
         let empty = Map::new();
         let params = match args.get("params") {
@@ -604,8 +618,23 @@ impl Workspace {
             true => Some(rotor_head::sidecar(&built, &mesh_rel)?),
             false => None,
         };
-        let files = self.write_built_beside(&built, paths, sidecar.as_ref())?;
         let mesh = &built.mesh;
+        making.step(
+            "inside",
+            "done",
+            json!({"cells": mesh.n_cells(), "points": mesh.n_points()}),
+        );
+        match built
+            .params
+            .get("wall_layers")
+            .and_then(Value::as_u64)
+            .filter(|n| *n > 0)
+        {
+            Some(n) => making.step("layers", "done", json!({"layers": n})),
+            None => making.step("layers", "not made", Value::Null),
+        }
+        let files = self.write_built_beside(&built, paths, sidecar.as_ref())?;
+        making.quality(mesh);
         let patches = patch_json(mesh);
         append(
             self.project.root(),

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test progress_f1532 l2_a_file_that_grows_is_read_as_a_fresh_engine_reads_it
+diff --git a/crates/rcfd-workspace/src/windows/chart.rs b/crates/rcfd-workspace/src/windows/chart.rs
+index 025326c7c..784b01d21 100644
+--- a/crates/rcfd-workspace/src/windows/chart.rs
++++ b/crates/rcfd-workspace/src/windows/chart.rs
+@@ -70,7 +70,7 @@ impl Lines {
+         f.seek(SeekFrom::Start(self.read))?;
+         let mut new = Vec::new();
+         f.read_to_end(&mut new)?;
+-        let whole = new.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
++        let whole = new.len();
+         for (i, line) in new[..whole].split(|&b| b == b'\n').enumerate() {
+             rcfd_api::cancel::step(i);
+             let Ok(v) = serde_json::from_slice::<Value>(line) else {

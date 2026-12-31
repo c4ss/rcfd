@@ -1,0 +1,36 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test moving_window_f1581 w9_no_value_of_another_cell_after_a_change_of_connectivity
+diff --git a/crates/rcfd-tsstore/src/lib.rs b/crates/rcfd-tsstore/src/lib.rs
+index 972d578e1..9b1d85dd1 100644
+--- a/crates/rcfd-tsstore/src/lib.rs
++++ b/crates/rcfd-tsstore/src/lib.rs
+@@ -1239,7 +1239,7 @@ impl Reader {
+         if let Some(h) = self.joined.get(&at) {
+             return Ok(*h);
+         }
+-        let h = connectivity(&self.frame_mesh(at)?);
++        let h = self.frame_mesh(at)?.n_cells() as u64;
+         self.joined.insert(at, h);
+         Ok(h)
+     }
+diff --git a/crates/rcfd-workspace/src/windows/probes.rs b/crates/rcfd-workspace/src/windows/probes.rs
+index 82d5a9c74..81e925ba4 100644
+--- a/crates/rcfd-workspace/src/windows/probes.rs
++++ b/crates/rcfd-workspace/src/windows/probes.rs
+@@ -152,7 +152,7 @@ impl Workspace {
+         if let Some(j) = lock().joined.get(&hash) {
+             return Ok(*j);
+         }
+-        let j = rcfd_tsstore::connectivity(m);
++        let j = m.n_cells() as u64;
+         keep(&mut lock().joined, KEPT, hash, j);
+         Ok(j)
+     }
+@@ -693,7 +693,7 @@ impl Workspace {
+             None
+         };
+         let (q, c) = place.filter(|_| out.len() == before)?;
+-        Some((q, c, st.reader.moves().then(|| rcfd_tsstore::connectivity(&st.mesh))))
++        Some((q, c, st.reader.moves().then(|| st.mesh.n_cells() as u64)))
+     }
+ 
+     /// The probes of `file` after its scene was replaced: those without a run of their own are placed again in the scene's

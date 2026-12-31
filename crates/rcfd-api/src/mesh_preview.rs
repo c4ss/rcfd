@@ -425,7 +425,7 @@ fn parse<T: std::str::FromStr>(t: &[u8]) -> Option<T> {
 
 /// The cells a mesh file's reader would build (`sim::build_mesh`'s file branch): an OpenFOAM folder, a Fluent file
 /// (first non-blank byte `(`), else a Gmsh file. None for gzip or HDF5 input, which the readers refuse.
-fn file_cells(path: &Path) -> Option<u64> {
+pub fn file_cells(path: &Path) -> Option<u64> {
     if path.is_dir() {
         return foam_cells(path);
     }
