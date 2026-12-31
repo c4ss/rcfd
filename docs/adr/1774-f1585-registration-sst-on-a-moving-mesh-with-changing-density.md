@@ -164,3 +164,32 @@ The 8 steps left are not explained. The same solver without turbulence has 2 suc
 | O1b | `upwind`: energy inside at the end less at the start, with enthalpy through the ends, heat through the inlet and the work of the plate, over the sum of the work | 1 percent | code verification | 0.05 percent |
 | O1c | the gas is in two spaces while the valve is shut and in one before and after | exact | code verification | as said |
 | O1d | O1a to O1c with `barth_jespersen` | reported | | mass 6.5e-9 |
+
+## Amendment 4 (2026-12-31, before the hosted run of step 2)
+
+All limits stay. What changes is the set-up of the round valve, and what was open is named. **Not blind in part:** short runs on the author's machine led to this set-up. They count for nothing else.
+
+**1. The round valve, changed:**
+
+| | registered | now | why |
+|---|---|---|---|
+| Cells | tetrahedra, about 40,000 | hexahedra, prisms at the axis, 22,344, 12 cells over the quarter turn; 0.21 mm in the gap at 3 mm | the test builds the mesh itself, at any lift |
+| Stem | 3 mm radius | none | it stands on the outlet; when it moves it pushes the outlet plane out, and the next mesh no longer fills the same space |
+| Meshes | one file | one more for every 0.6 mm on the way of the disc | one mesh folds beside the edge of the port after 0.9 to 1.5 mm, with each of the three smoothing methods |
+| Smoothing | `inverse_distance` | `laplacian` | it carried the disc furthest of the methods tried |
+
+So V1 and V2 now also run through changes of mesh, 9 in the opening. The runs of V3 stay on one mesh. The port is 20 mm long.
+
+**V3 starts gently and is shorter.** These valves start at their full lift. On the finer mesh (factor 1.5) the full pressure at once ends the first step at 4, 6 and 8 mm without a finite result; `convective_diagonal = "kept"` (4 and 8 mm) and `upwind` (8 mm) do not help. So the inlet pressure rises from 100 to 102.5 kPa in 5 ms, on both meshes. The runs end at 25 ms and not at 45, because the finer mesh would not end within the 6 hours of a hosted job; the mean is still that of the last 10 ms, and by how much the flow still changes is printed. V3 stays reported, without a limit. Tried on the author's machine: the finer mesh at 8 mm passes the first 2.5 ms, halfway up the ramp, and every step there ends at the largest number of passes, 100.
+
+**2. New row V0:** the meshes carry the disc from 3 to 9 mm; no cell falls below a tenth of its first size (limit 0.1; the program stops at 0.01). Code verification, **not blind**: 0.543 on the author's machine.
+
+**3. V2 will probably miss.** The first 5 ms of the four runs of V1, with the limiter, show steps with a mass error of up to 2.2e-9 and about 80 of at most 100 passes per step. The limit of 1e-10 stays and a miss is reported. V1 was not seen: no run came near a lift that is judged.
+
+**4. T1.** Box of 100 by 50 mm, 80 by 40 cells, in two dimensions, pushed to one fifth of its length and let out in 20 ms, 800 steps. Gas at 600 K, walls at 300 K, a slow vortex of 10 m/s at the start, k 10, omega 2000. Compressible mode, `upwind`. The second run changes its mesh at steps 160, 240, 330, 561 and 641, to 72 by 42, 60 by 38, 48 by 41, 60 by 39 and 76 by 40 cells. T1 has not run anywhere.
+
+**5. R1.** Each of the eight other models is refused at `turbulence.model`, and a species at `scalars`. For `plugin` and `k_omega_wilcox` the first message there is another one, that they need a steady algorithm.
+
+**6. Row F3 of F-1503** ([ADR 1646](1646-f1503-registration-sst-in-the-variable-density-solver.md), amendment 8) joins this run and counts from it on.
+
+**7. Long runs.** The valve runs take hours. They run side by side, store what they give, and the rows are judged from the stored numbers. They are ignored in an ordinary run of the tests and are called by name. A run that does not end within the 6 hours of a hosted job is a miss of its rows.

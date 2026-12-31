@@ -7,6 +7,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::ale::{move_mesh, set_follow_conditions};
 use rcfd_fv::bc::{FixedValue, Symmetry};
+use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::mesh_change::MeshChange;
 use rcfd_fv::simple::Coupling;
@@ -415,6 +416,103 @@ fn w1_the_wall_distance_is_that_of_the_present_mesh() {
     assert!(moved > 0, "the wall distance never changed");
     assert_eq!(differ, 0);
     assert!(kept <= 1e-10, "{kept}");
+}
+
+// ---- T1, T2 -------------------------------------------------------------------------------------------------------------
+
+/// Length of the box of T1 over its first one at the share `s` of the time: to one fifth and out again.
+fn length_at(s: f64) -> f64 {
+    1.0 - 0.4 * (1.0 - (2.0 * std::f64::consts::PI * s).cos())
+}
+
+/// A turbulent box, 100 by 50 mm, hot gas and cold walls, pushed together by its end and let out in 20 ms: the mean pressure
+/// after every step, the heat that the walls took in all, and the largest change of the totals of `rho k` and `rho omega` at a
+/// change of mesh. `later` are (step, cells in x, cells in y).
+fn turbulent_box(first: [usize; 2], later: &[(usize, usize, usize)]) -> (Vec<f64>, f64, f64) {
+    const N: usize = 800;
+    const SIZE: [f64; 2] = [0.1, 0.05];
+    let dt = 0.02 / N as f64;
+    let mesh = |[nx, ny]: [usize; 2], l: f64| geometry(box_2d(nx, ny, SIZE[0] * l, SIZE[1], false, false).unwrap());
+    let g = mesh(first, 1.0);
+    // a slow vortex, so that the walls are blown along from the start
+    let turning = |x: Vec3| {
+        let (a, b) = (
+            std::f64::consts::PI * x[0] / SIZE[0],
+            std::f64::consts::PI * x[1] / SIZE[1],
+        );
+        [10.0 * a.sin() * b.cos(), -5.0 * a.cos() * b.sin(), 0.0]
+    };
+    let mut u = VectorField::from_fn("U", &g, turning);
+    let mut t = ScalarField::uniform("T", &g, 2.0 * T0);
+    for p in SIDES {
+        u.set_bc(&g, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        t.set_bc(&g, p, Box::new(FixedValue::scalar(T0))).unwrap();
+    }
+    let mut s = settings(DensityMode::Compressible, 1e-8);
+    (s.convection, s.energy_convection) = (ConvScheme::Upwind, ConvScheme::Upwind);
+    let (mut flow, model) = with_model((u, t), &g, s, &SIDES, (10.0, 2000.0));
+    let follow = names(&["xmax"]);
+    let (mut pressure, mut heat, mut kept, mut length) = (Vec::new(), 0.0, 0.0f64, 1.0);
+    for n in 1..=N {
+        if let Some(&(_, nx, ny)) = later.iter().find(|l| l.0 == n) {
+            let total = |flow: &VarDensitySolver| {
+                let m = model.lock().unwrap();
+                let vol = flow.geom.mesh.cell_volumes();
+                [&m.k, &m.omega].map(|q| {
+                    (0..vol.len())
+                        .map(|c| vol[c] * flow.rho[c] * q.field.values[c])
+                        .sum::<f64>()
+                })
+            };
+            let old = total(&flow);
+            let change = MeshChange::new(flow.geom.clone(), mesh([nx, ny], length)).unwrap();
+            flow.change_mesh(&change).unwrap();
+            let new = total(&flow);
+            kept = largest([kept, new[0] / old[0] - 1.0, new[1] / old[1] - 1.0]);
+        }
+        let next = length_at(n as f64 / N as f64);
+        let points = flow.geom.mesh.points();
+        let points = points.iter().map(|q| [q[0] * next / length, q[1], q[2]]).collect();
+        length = next;
+        step_to(&mut flow, points, dt, &follow);
+        let g = &flow.geom;
+        let vol = g.mesh.cell_volumes();
+        let sum: f64 = flow.p.values.iter().zip(vol).map(|(p, v)| p * v).sum();
+        pressure.push(sum / vol.iter().sum::<f64>());
+        let m = model.lock().unwrap();
+        let gamma = m.scalar_diffusivity(&vec![MU; g.mesh.n_faces()], PR, m.prandtl_t);
+        for f in SIDES.iter().flat_map(|p| g.mesh.patch(p).unwrap().faces()) {
+            let c = g.mesh.owner()[f];
+            let area = vec3::norm(g.mesh.face_area_vectors()[f]);
+            heat += dt * GAS.cp * gamma[f] * (flow.t.values[c] - T0) / g.dn[f - g.n_internal] * area;
+        }
+    }
+    (pressure, heat, kept)
+}
+
+/// T1: one stretching mesh against five changes of mesh. T2: the totals at these changes.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: 1600 steps of the solver, run in release")]
+fn t1_a_turbulent_box_through_five_changes_of_mesh_equals_one_mesh() {
+    let (one, heat_one, _) = turbulent_box([80, 40], &[]);
+    let later = [
+        (160, 72, 42),
+        (240, 60, 38),
+        (330, 48, 41),
+        (561, 60, 39),
+        (641, 76, 40),
+    ];
+    let (many, heat_many, kept) = turbulent_box([80, 40], &later);
+    let off = largest(many.iter().zip(&one).map(|(a, b)| a / b - 1.0));
+    let heat = (heat_many / heat_one - 1.0).abs();
+    let peak = one.iter().cloned().fold(0.0, f64::max);
+    println!(
+        "T1 pressure off by {off:.2e}, wall heat by {heat:.2e} (limit 1e-2); peak {peak:.4e} Pa, heat {heat_one:.4e} J"
+    );
+    println!("T2 of T1: totals off by {kept:.2e} (limit 1e-10)");
+    assert!(kept <= 1e-10, "{kept}");
+    assert!(off <= 1e-2, "{off}");
+    assert!(heat <= 1e-2, "{heat}");
 }
 
 // ---- Z1 -----------------------------------------------------------------------------------------------------------------
