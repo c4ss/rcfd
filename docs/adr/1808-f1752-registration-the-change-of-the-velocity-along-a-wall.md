@@ -89,3 +89,27 @@ If either fails there is a third error. It is then named as open, with the numbe
 - **D4, one report stays out.** `total_second_order` draws a parabola through two cells and is not the force that the equation applies, with the key or without; it keeps the correction of ADR 1583.
 - **Meshes of the tests** (`crates/rcfd-api/tests/change_along_wall_f1752.rs`). Split bricks are written by the test. V1 takes the free mesh of ADR 1803 with 8 cells; V6 and V7 a free mesh of the same kind whose ends are periodic. V3 on tetrahedra uses the walls of a quarter of the gap between the radii 1 and 2.
 - **V7** also prints the mean speed; no limit is set for it. The mean speed is judged by P1 and P2.
+
+## Amendment 2, 2026-12-31: a third error, before any run at 24 cells
+
+Mean speed at 8 and 16 cells, F-1747 on, from a trial build of F-1747 in which the part was left out by `gradient_boundary = "dropped"` (the same as the key on walls at rest). Bricks at the same y+: 19.647 (16 cells), 19.411 (32), 19.216 (48).
+
+| | 8 cells | 16 cells |
+|---|---|---|
+| part as today | 20.041 (+2.0 %) | 21.099 (+8.7 %) |
+| part left out | 19.211 (-2.2 %) | 20.848 (+7.4 %) |
+
+Both move away from the bricks. **P1 is therefore expected to miss, and there is a third error**, as this record provided for. Suspected: the equations of `k` and `omega` leave out the part of their diffusion that belongs to slanted cells, because their convection is `upwind` by default and brings no gradient (F-1746). `turbulence.convection = "linear_upwind"` brings it, and a better convection too, which counts for nothing in this flow. With it:
+
+| | 8 cells | 16 cells |
+|---|---|---|
+| part as today | 20.393 (+3.8 %) | 19.954 (+2.8 %) |
+| part left out | 19.365 (-1.4 %) | 19.259 (-0.8 %) |
+
+The runs also settle better (velocity residual 2e-7 in place of 4e-6 at 16 cells).
+
+P1 and P2 stay as they are and are run as registered. Added, before their runs at 24 cells:
+
+- **P3, P4:** P1 and P2 with `turbulence.convection = "linear_upwind"`, same limits: the distance at 24 cells at most half of that at 8, and smaller than as today.
+
+If P1 or P2 is missed and P3 and P4 hold, the third error is F-1746 and not open. The item stays partial until F-1746 has its cure, as the rule above says.
