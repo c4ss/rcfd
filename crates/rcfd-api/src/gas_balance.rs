@@ -62,10 +62,16 @@ impl GasBalance {
         if !step.converged && step.change > OPEN {
             self.open_steps += 1;
         }
-        for (k, y) in sol.y.iter().enumerate() {
-            let e = ((sol.species_mass(k) - self.mass_start[k]) / self.total).abs();
-            if e > self.mass.0 {
-                self.mass = (e, y.name.clone());
+        let masses = (0..sol.y.len()).map(|k| sol.species_mass(k));
+        if sol.flame.is_some() {
+            // a flame turns one of its two gases into the other: only their sum stays (F-1682, ADR 1766)
+            self.mass.0 = self.mass.0.max((masses.sum::<f64>() / self.total - 1.0).abs());
+        } else {
+            for ((y, m), start) in sol.y.iter().zip(masses).zip(&self.mass_start) {
+                let e = ((m - start) / self.total).abs();
+                if e > self.mass.0 {
+                    self.mass = (e, y.name.clone());
+                }
             }
         }
         if self.with_energy {

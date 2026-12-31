@@ -215,3 +215,5 @@ With the bound of 20 the first row is late by 45 percent.
 The page of the case file gets a table of the front's thickness over the size of the vessel against the error, measured with the repaired solver.
 
 **Time of a calculation.** The flame carries one equation for the composition, not one for each species: `c` is solved, the fresh gas is the rest, and the species are formed for output. So there is nothing to win there. What a user can choose is written on the page: the trial needs 12.4 inner iterations for each step at `fluid.inner_tolerance = 1e-7`, 8.0 at 1e-5 and 6.1 at 1e-4, with 10 to 90 percent times that differ by 0.1 percent; the end pressure is off by 2e-4 at 1e-5 and by 1.4e-3 at 1e-4. Later item, not begun: a mesh that is fine only where the front is (F-1682 on an adaptive mesh), which would make the front thin without a fine mesh everywhere.
+
+**The error of mass and energy** of ADR 1693, amendment 6, goes with a flame too: monitors `mass_error` and `energy_error`, the entry `gas_balance` of the status, and "not sound" in the reason and the report above 1e-4. With a flame the mass is the sum of both gases.
