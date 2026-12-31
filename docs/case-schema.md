@@ -1446,6 +1446,11 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   with the steady and the transient solver. With either of them, or in transient runs, an adiabatic wall also removes
   the kinetic-energy diffusion flux through the wall (ADR 0009 section 5); the steady runs without them keep the
   pre-ADR 0009 wall condition so that their results are unchanged.
+  **Gap of the default:** with `viscous_heating = false` the friction heat is missing. An adiabatic wall is then too cold by about
+  `0.18 M^2` of the gas temperature in air: 0.2 percent at Mach 0.1, 1.6 at Mach 0.3, 18 at Mach 1. Switch it on for fast gas.
+  **Gap that remains with the key on:** with k-omega SST the heating is unchecked, and with a wall function the friction heat in the
+  wall layer and the work of a moving wall are not right ([ADR 1778](adr/1778-f1693-scope-friction-heat-with-turbulence-and-moving-walls.md)).
+  For a gap near the speed of sound use `fluid.mode = "compressible"`: `low_mach` has no speed of sound and cannot choke.
 * `initial.velocity_expression_x`, `_y`, `_z` (m/s, expressions of x, y, z evaluated at the cell centres): a
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
   (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The

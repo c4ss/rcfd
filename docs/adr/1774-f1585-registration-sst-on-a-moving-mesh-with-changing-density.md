@@ -111,3 +111,19 @@ Valve about 40,000 cells. Opening: 1100 steps, held still: 450 steps each; at an
 1. **G1 in low_mach only?** The energy equation of this solver has no friction power (ADR 1663). In compressible mode a wall that moves through gas and gas that passes a wall therefore differ by about the square of the Mach number, whatever the turbulence model does. Recommended: judge low_mach, report compressible.
 2. **3 percent for V1?** The table of tolerances has no row for it. The lag is 0.8 percent by the estimate, and the pattern of separated flow may differ between opening and rest. Recommended: 3 percent.
 3. **V5:** a separate case after V1 to V4, once a report can be opened? Recommended: yes, with the limit registered before the run.
+
+## Amendment 1 (2026-12-31, answers of the lead and a correction, before any code and any run)
+
+**A correction of mine first.** Question 1 and row G2 say that the energy equation has no friction power. **That is wrong.** It has one: `energy.viscous_heating` ([ADR 0009](0009-transient-variable-density.md)), off by default. The lead's first answer was given on the wrong statement. The table above stays as written; this holds instead:
+
+- With the key off, the wall temperature of a fast flow misses the friction heat, about `0.18 M^2` of the gas temperature in air ([ADR 1778](1778-f1693-scope-friction-heat-with-turbulence-and-moving-walls.md)): 0.2 percent at Mach 0.1, 1.6 at Mach 0.3, 18 at Mach 1.
+- With the key on, three things are open: a wall function on a moving wall takes the stress of the cell and not the friction of the wall, the thermal wall law leaves the friction heat out, and no check runs the key with turbulence. That is scoped as F-1693 (ADR 1778).
+
+**Answers of the lead:**
+
+1. G1 is judged in `low_mach`, key off. G2, compressible, is reported, and now twice: key off and key on.
+2. V1 keeps 3 percent. **No row of the tolerance table gives this number; it is the choice of the author of this record,** agreed by the lead before any run. The 0.8 percent by which the flow lags when the valve opens in 80 ms is part of the difference that V1 measures. About 2 percent are left for the code and the flow pattern.
+3. V5 is a case of its own, its limit registered before its run.
+4. The two edits of existing tests go to the maintainer together, when the code is ready.
+
+**The valve's mode.** V1 to V4 run in `compressible`, as registered, with `energy.viscous_heating` off: the gas in the gap reaches about Mach 0.2, where the key changes a wall temperature by less than 1 percent.
