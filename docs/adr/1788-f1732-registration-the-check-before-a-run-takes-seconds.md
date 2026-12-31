@@ -72,3 +72,17 @@ The first timing of the program with D1 to D4 missed T5 for the tie: 85 s agains
 - **D5.** The faces are entered in blocks of as many cells as the padding is wide, and each face keeps its first and last cell. A look takes the block and leaves out the faces whose cells do not hold the point, so the candidates and their order are those of before.
 
 T3 gets a third grid, cells of a face with a padding of three, and compares the candidates of a point and of a box with a look at every face. No limit changes.
+
+## Results by hand (2026-12-31, Windows, with amendment 2)
+
+**T5,** smallest of three on a busy machine, seconds, the two programs in turn:
+
+| | no joint | contact | tie | tie of 7 cells tolerance |
+| --- | --- | --- | --- | --- |
+| before | 2.55 | 59.5 | 7.1 | 144.5 |
+| after | 2.55 | 21.8 | 6.9 | 7.3 |
+| times as quick | 1.0 | **2.7** | 1.0 | 19.7 |
+
+The tie holds its limit of 15. **The contact misses its limit of 3.** Before the change, 8.7 s of its time was the ordering of the unknowns for the factor, which D5 leaves alone. How the rest of the 21.8 s is divided now was not measured.
+
+**T6** holds: 256 files of 36 cases (answer of the check, error stream, report and fields) are the same bytes. In the large cases of T5 the answers differ only in what comes from the speed and the free memory of the machine at that moment.
