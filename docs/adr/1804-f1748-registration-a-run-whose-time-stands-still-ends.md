@@ -67,6 +67,8 @@ Planted fault `time_stands_still_f1748.mutation.patch`: D1 is never true. S1 mus
 
 **done** when S1 to S5 hold on one hosted run on Windows and one on Linux, C1 holds in the pull request, and the planted fault is caught. Otherwise partial, with the row named.
 
-## Question for the maintainer
+## Question
 
 A run that never ended now ends as `failed`, 1. No run that reaches its end changes. The two shares and the 1000 steps are constants, not settings. Recommended: yes, as described.
+
+**Answer, 2026-12-31: yes, as recommended.** Taken by the lead under the standing instruction of the maintainer to take the recommended option; the maintainer was not asked about this one.
