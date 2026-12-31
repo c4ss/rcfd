@@ -323,7 +323,7 @@ The layout with `w` = 0 from the library has the peaks of P1 within 1.5 % on the
 
 - **The rule for a key is not met by either weight.** With 0.3 no peak falls by more than 1 %. With 1 that of the bolt falls by 9 %, and that of the L grows by 41 % with a third less stiffness. The two numbers that are missing cannot change this: the rule asks for both parts, and the L misses it by its peak and by its `J`. So the second run is not made.
 - **The answer to the question of amendment 7 is no**, for this norm, these weights and this update. Another norm, smaller steps or a start from the finished layout were not tried.
-- **`[growth]` is not the better way as it is**, since it stops before its first move on these meshes (addendum 4). So there is no way today that lowers the largest stress of a layout by itself. The documentation says to compute the part and to look at its stress.
+- **`[growth]` is not the better way as it is**, since it stops before its first move on these meshes: the first moved shape has a cell that it does not take. That the small angles of these meshes are the cause, as addendum 4 has it, was not measured. So there is no way today that lowers the largest stress of a layout by itself. The documentation says to compute the part and to look at its stress.
 
 **Decision:** no key and no code; the branch is not merged. The study is ended.
 
