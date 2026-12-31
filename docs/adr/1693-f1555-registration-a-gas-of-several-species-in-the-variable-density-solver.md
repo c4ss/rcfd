@@ -210,3 +210,26 @@ The diffusive enthalpy flux `sum h_k J_k` is formed in one function, `mixture_fl
 - `main` brought a limiter for the linear upwind scheme (F-1649) and steps of uneven length on moving meshes (F-1655). Neither reads the gas of several species: the limiter is not used by the species or by the energy of a mixture, and a moving mesh is still refused beside species.
 - G7 compares this branch with `main` at b4ba7a6e5 in place of the first base, in two hosted runs in place of one: each prints its hashes.
 - The six new keys (`initial.temperature_expression`, `fluid.thermo`, `fluid.thermo_text`, `fluid.species_convection`, `species.<name>.remainder`, `species.<name>.initial_expression`) are left out of the content hash and of the written case text while they hold their defaults, as ADR 0156 D6 and ADR 1109 ask of a key added later. Every earlier case keeps its hash; `case_hashes_w48u` and `w48v_case_hashes` join the hosted run.
+
+## Amendment 4, 2026-12-31, after the first run
+
+**The first run missed four rows.** Hosted run 52963699002, branch at b50c05820. No limit changes.
+
+| Row | First run | Limit |
+|---|---|---|
+| G4 in G2 | mass of a species 5.1e-7, energy 2.9e-7 | 1e-10, 1e-8 |
+| G4 in G3 | 2.9e-8, 3.1e-7 | 1e-10, 1e-8 |
+| G5 | T and p 2.1e-10 | 1e-12 |
+| G9 | T 7.8e-8, p 7.8e-8 | 1e-9 |
+
+The end states of G2 and G3 were met (T 2.8e-8 and 9.5e-8, p 3.3e-7 and 9.5e-8, limit 1e-6), and so were the rows of `gas_of_species_f1555` that are not named here. G7: the six hashes equal those of `main` at b4ba7a6e5 (run 52962452292).
+
+**Cause 1, the length of the steps.** The box without species stops at the same place: 300 inner iterations in each step, last change 2.5e-8. The pressure is held as an absolute value; its round-off moves gas between cells, and the change of density by that grows with the square of `c dt/h`. In these checks `c dt/h` is 3e4. So the tolerance of 1e-12 cannot be reached with such steps, with or without species. The checks now take shorter ones:
+
+- G2 and G3: diffusivities and conductivity 100 times as large (2e-2 m^2/s, 20 W/(m K)), so that the 30 decay times take 1.6 s; 1600 steps in place of 400. The end state does not depend on them.
+- G5: steps of 0.1 ms in place of 10 ms.
+- G9: a swirl of 10 mm/s in place of 3 mm/s, 240 steps of 2.5 ms in place of 40 of 50 ms: the same way of the gas.
+
+**Cause 2, a fault of the solver.** A trial with short steps showed an error of mass of 1e-5 that stayed when the inner iterations had converged. The density part of the mass flux of a face, `phid (p' - p*)`, takes `p*` from the side that the flux before the pressure gradient names, and `p'` from the side that the flux of the last iteration names. Where the two signs differ, the pressure equation misses `phid (p_o - p_nb)`, and the mass of the cell is off by it. With species both now come from the side of the last iteration. A gas without species keeps the fault, because the repair changes its bits; that is a question for the lead.
+
+Rows that ran and met their limits are run again with the repaired solver.

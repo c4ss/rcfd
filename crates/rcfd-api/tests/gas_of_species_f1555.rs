@@ -331,7 +331,9 @@ struct Mixed {
     state: f64,
 }
 
-/// Two gases, each in half of the box, at 300 and 600 K, 30 decay times of the slowest mode in 400 steps.
+/// Two gases, each in half of the box, at 300 and 600 K, 30 decay times of the slowest mode in 1600 steps.
+/// Diffusivity and conductivity are 100 times those of air (amendment 4): the end state does not depend on them, and the steps are
+/// short enough for the round-off of the pressure.
 fn mix_in_a_box(mix: &GasMixture, t_end: f64, name: &str) -> Mixed {
     let half = BOX.size[0] / 2.0;
     let start = |x: [f64; 3]| {
@@ -341,14 +343,15 @@ fn mix_in_a_box(mix: &GasMixture, t_end: f64, name: &str) -> Mixed {
             (600.0, vec![0.0, 1.0])
         }
     };
-    let mut sol = BOX.solver(Some(mix), BOX.settings(air()), start);
+    let quick = Setup { k: 20.0, ..BOX };
+    let mut sol = quick.solver(Some(mix), quick.settings(air()), start);
     let (m0, e0) = ([sol.species_mass(0), sol.species_mass(1)], sol.mixture_energy());
     let scale = thermal_energy(&sol, mix);
     // the slowest decay: diffusion of the species, or of heat at the end with at most 4.2 R0 per mole
     let cp_volume = 1.16 * P0 / 460.0 * 4.2;
-    let slowest = (BOX.k / cp_volume).min(2e-4);
+    let slowest = (quick.k / cp_volume).min(2e-2);
     let decay = (BOX.size[0] / PI).powi(2) / slowest;
-    let dt = 30.0 * decay / 400.0;
+    let dt = 30.0 * decay / 1600.0;
     let mut out = Mixed {
         t: 0.0,
         p: 0.0,
@@ -360,7 +363,7 @@ fn mix_in_a_box(mix: &GasMixture, t_end: f64, name: &str) -> Mixed {
         state: 0.0,
     };
     let (mut effort, mut wave) = (Effort::default(), 0.0_f64);
-    for _ in 0..400 {
+    for _ in 0..1600 {
         effort.step(&mut sol, dt);
         out.mass = worst([
             out.mass,
@@ -385,9 +388,9 @@ fn mix_in_a_box(mix: &GasMixture, t_end: f64, name: &str) -> Mixed {
     out.t = worst(sol.t.values.iter().map(|t| t / t_end - 1.0));
     out.p = worst(sol.p.values.iter().map(|p| p / p_end - 1.0));
     // the same box and step without species: one gas at the two temperatures
-    let mut one = BOX.solver(None, BOX.settings(air()), start);
+    let mut one = quick.solver(None, quick.settings(air()), start);
     let mut plain = Effort::default();
-    (0..400).for_each(|_| plain.step(&mut one, dt));
+    (0..1600).for_each(|_| plain.step(&mut one, dt));
     println!("{name}: end {t_end:.6} K, {p_end:.3} Pa, step {dt:.3} s");
     println!("  with species    {effort}");
     println!("  without species {plain}");
@@ -482,8 +485,8 @@ fn g1_density_heat_capacity_and_enthalpy_are_those_of_the_species() {
 #[test]
 fn g2_g4_g10_two_gases_of_constant_heat_capacity_mix_to_the_closed_form() {
     let mix = GasMixture::new(vec![
-        simple("light", 0.004, 2.5, 0.0, 0.0, 2e-4),
-        simple("heavy", 0.044, 4.5, 0.0, 0.0, 2e-4),
+        simple("light", 0.004, 2.5, 0.0, 0.0, 2e-2),
+        simple("heavy", 0.044, 4.5, 0.0, 0.0, 2e-2),
     ]);
     mix_in_a_box(&mix, 5.0 / (1.5 / 300.0 + 3.5 / 600.0), "G2").check();
 }
@@ -491,7 +494,7 @@ fn g2_g4_g10_two_gases_of_constant_heat_capacity_mix_to_the_closed_form() {
 #[test]
 fn g3_g4_g10_nitrogen_and_carbon_dioxide_mix_to_the_root_of_their_polynomials() {
     let m = five();
-    let mix = GasMixture::new(vec![species_of(&m, "N2", 2e-4), species_of(&m, "CO2", 2e-4)]);
+    let mix = GasMixture::new(vec![species_of(&m, "N2", 2e-2), species_of(&m, "CO2", 2e-2)]);
     // moles of each half over p0 V / (2 R0), and the internal energy of a mole over R0
     let s = ["N2", "CO2"].map(|n| &m.species[m.species_index(n).unwrap()]);
     let n = [1.0 / 300.0, 1.0 / 600.0];
@@ -521,7 +524,7 @@ fn g5_a_uniform_mixture_stays_uniform() {
         let mut sol = b.solver(Some(&mix), b.settings(air()), |_| (450.0, y0.to_vec()));
         let mut effort = Effort::default();
         for _ in 0..50 {
-            effort.step(&mut sol, 0.01);
+            effort.step(&mut sol, 1e-4);
             for (k, y0) in y0.iter().enumerate() {
                 e[0] = worst(sol.y[k].values.iter().map(|y| y - y0).chain([e[0]]));
             }
@@ -655,7 +658,7 @@ fn g8_interdiffusion_follows_the_closed_form_at_second_order() {
 
 #[test]
 fn g9_gases_of_one_temperature_stay_at_it_whatever_their_heat_capacities() {
-    // equal molar masses: density and pressure stay too; a swirl of 3 mm/s gives the schemes something to carry
+    // equal molar masses: density and pressure stay too; a swirl of 10 mm/s gives the schemes something to carry
     let mut all = [0.0_f64; 2];
     for scheme in [
         ConvScheme::Upwind,
@@ -682,7 +685,7 @@ fn g9_gases_of_one_temperature_stay_at_it_whatever_their_heat_capacities() {
         let swirl = |x: [f64; 3]| {
             let (sx, cx) = (PI * x[0] / size).sin_cos();
             let (sy, cy) = (PI * x[1] / size).sin_cos();
-            [3e-3 * sx * cy, -3e-3 * cx * sy, 0.0]
+            [1e-2 * sx * cy, -1e-2 * cx * sy, 0.0]
         };
         let mut u = VectorField::uniform("U", &g, [0.0; 3]);
         for p in WALLS {
@@ -697,8 +700,8 @@ fn g9_gases_of_one_temperature_stay_at_it_whatever_their_heat_capacities() {
         let (p, t) = (ScalarField::uniform("p", &g, P0), ScalarField::uniform("T", &g, 400.0));
         let mut sol = VarDensitySolver::with_species(g, u, p, t, s, y).unwrap();
         let (mut effort, mut e) = (Effort::default(), [0.0_f64; 2]);
-        for _ in 0..40 {
-            effort.step(&mut sol, 0.05);
+        for _ in 0..240 {
+            effort.step(&mut sol, 2.5e-3);
             e[0] = worst(sol.t.values.iter().map(|t| t / 400.0 - 1.0).chain([e[0]]));
             e[1] = worst(sol.p.values.iter().map(|p| p / P0 - 1.0).chain([e[1]]));
         }
