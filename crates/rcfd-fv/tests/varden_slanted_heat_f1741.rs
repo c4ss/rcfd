@@ -60,7 +60,10 @@ fn error_of_a_linear_field(scheme: ConvScheme) -> f64 {
     let sol = cube(scheme, 0.03, line, line);
     let [cold, hot] = ["xmin", "xmax"].map(|side| sol.heat_flow_out(side).unwrap());
     let off = [cold / 3.0 - 1.0, hot / -3.0 - 1.0].map(f64::abs);
-    println!("{scheme:?}: {cold:.6} W and {hot:.6} W of 3 W, off by {off:.2e?}");
+    println!(
+        "{scheme:?}: {cold:.6} W and {hot:.6} W of 3 W, off by {:.2e} and {:.2e}",
+        off[0], off[1]
+    );
     assert!(off.iter().all(|o| o.is_finite()));
     off[0].max(off[1])
 }
