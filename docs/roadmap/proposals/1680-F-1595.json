@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1680",
   "item": "F-1595",
-  "base": "23be629356a643108ce193627537ad86feb4cfc2",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "partial",
   "note": "ADR 1680, 2026-12-27, with amendment 1: rcfd-mcp started with RCFD_MCP_WAIT=1 in a folder that is no project waits, names the projects below and offers open_project alone. The person is asked for each call; only a project inside --root is opened, links resolved, and it then is the root. The plugin sets the variable, and its edit hook guards projects below the session's folder. Windows of two projects stand 32 pixels apart, and their titles name the project while two Studios are open. The tool lists with and without a project are unchanged. Open: P11, a real session with a person, and the .mcp.json of the design workspace (case B), which the lead writes once the snapshot in use has this server.",
   "follow_ups": []
