@@ -115,3 +115,5 @@ The solver of this branch has no turbulence model. A local merge with the branch
 So the key works with SST and on a mesh in motion, as long as the opening itself is at rest. Gas that comes in brings `k` and `omega` of the cell behind the opening, since an opening has a zero gradient for both; no value for the outside can be given. When the mesh changes, the conditions as given go to the new mesh and the state of the faces follows from the flux there; that part belongs to the merge and has no test yet.
 
 **A miss to expect in I4.** On the port of bricks, 312 of 600 steps used up their 100 inner iterations with `total`, laminar (limit 30). The estimate of 0 came from the round port. The mass was still kept to 4e-7. The row stays as registered.
+
+Two more runs of the plate, both with gas of 900 K at the start, 300 K given for gas that comes in (`temperature_inflow_only`) and `total`: laminar mass 3.7e-6, energy 4.5e-5; SST 3.0e-6 and 5.5e-5. They run to the end and stay below the 1e-4 from which a run is called not sound, but by a factor of 2 only; 32 and 25 of 1358 steps used up their inner iterations.
