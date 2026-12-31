@@ -1611,8 +1611,15 @@ interference = 2.0e-5          # m
   - It is for surfaces that are meant to lie on each other. **A gap or a crown that is drawn in the mesh is ignored too.** Give a
     crown as an `interference` by the place instead. `gap` does not go with it. `drawn_distance_left_out` in the report has the largest
     distance left out and its place; look whether it is only that of flat faces, `h^2 / (8 r)`.
+  - With `friction` the key was tested on regular faces: a ring held at 0.9 times friction x pressure x area and slid at 1.1 times. With
+    `open_start` and with curved edges of cells it is not tested.
   - Judge a fit by `mean_pressure` and by the points inside, not by one point. With cells that do not match single points scatter
     up to twice the closed form even with 24 cells round the quarter, and more where little of the fit is left.
+- **With irregular cells on a round surface the holding force by friction can be told too high.** The flat faces lean a little along the
+  axis, and the part rides up on them. On the rings above a push of 1.1 times the friction still held with 12 irregular cells round
+  the quarter, and after 50 µm of slip the force was 25 to 39 % too high; 9 % with 24 cells that match. It is so with and without
+  `drawn_distance`. A regular mesh of the fit surface, with rows of nodes along the axis, avoids it. Else judge by `friction` times
+  `normal_force` against the push, with a reserve.
 - **At the outline of a contact the pressure has no largest value.** Where a surface ends while the bodies beyond it still press on each
   other, or at a sharp edge, the pressure grows without end as the cells get smaller: 7 times the closed form with 12 cells round
   the quarter, 22 times with 24. Use `mean_pressure` and `largest_pressure_inside`. Draw a chamfer, or let the surface go up to the end of

@@ -171,11 +171,15 @@ impl SolidCase {
             Value::Number(n) => n.as_f64() != Some(0.0),
             other => !other.is_null(),
         };
-        let pairs = bodies.contacts.iter().zip(&bodies.given_gaps);
-        let of_pair = pairs.map(|((name, pair), by_place)| match by_place {
-            Some(g) => (name.clone(), g.interference().unwrap_or(0.0)),
-            None => (name.clone(), -pair.offset),
-        });
+        // `given_gaps` is empty where no contact has a gap by the place
+        let of_pair = bodies
+            .contacts
+            .iter()
+            .enumerate()
+            .map(|(k, (name, pair))| match bodies.given_gaps.get(k) {
+                Some(Some(g)) => (name.clone(), g.interference().unwrap_or(0.0)),
+                _ => (name.clone(), -pair.offset),
+            });
         let ignoring = |name: &str| bodies.contacts.iter().any(|(n, p)| n == name && p.ignore_drawn);
         let interferences: BTreeMap<String, f64> = of_pair.collect();
         for table in ["contacts", "ties"] {
