@@ -2144,6 +2144,7 @@ time = 0.0
   | tetrahedra of 5 mm | 3 | 0.15 | -1.3 % | +2.1 % |
   | tetrahedra of 3.3 mm | 5 | 0.16 | -0.2 % | +0.4 % |
   | tetrahedra of 3.3 mm | 3 | 0.10 | -1.4 % | +0.2 % |
+  | tetrahedra of 2.5 mm | 5 | 0.12 | +0.1 % | 0.0 % |
 
   The end pressure is right to 0.02 percent in all of them. Two flames that meet inside the gas have no such correction: there the last gas
   burns too slowly, by about the thickness of the front over the speed.
