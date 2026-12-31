@@ -306,7 +306,11 @@ fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
 pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> Result<SurfaceBuild, RpcError> {
     let refused = |l| super::refused("refused", l);
     let (opt, recorded) = options(params).map_err(refused)?;
-    let text = |k: &str| recorded[k]["value"].as_str().unwrap_or_default().to_string();
+    // a CAD file has no `unit` here
+    let text = |k: &str| {
+        let value = recorded.get(k).and_then(|v| v["value"].as_str());
+        value.unwrap_or_default().to_string()
+    };
     let (file, unit) = (text("file"), text("unit"));
     let number = |k: &str| recorded[k]["value"].as_f64().unwrap_or(f64::NAN);
     let fine = (number("size"), number("curvature_angle"));
