@@ -1777,6 +1777,29 @@ part. Check the new shape with all loads.
 It works on a static case with one mesh of solid cells, with weight, pressure, forces and temperature. It is refused with contacts, ties,
 bodies, a cut-out, flat faces, shells, superelements and every other analysis.
 
+## A surface shaped by a few numbers
+
+`[mesh.reshape]` moves named surfaces of the mesh to a new shape and lets the nodes inside follow (F-1573,
+[ADR 1757](adr/1757-f1573-registration-a-named-surface-is-reshaped-by-a-few-numbers.md)). The keys are those of the
+[flow case](case-schema.md#a-surface-shaped-by-a-few-numbers-meshreshape-f-1573):
+
+```text
+[mesh.reshape]
+surfaces = ["end"]             # surface sets that take the new shape
+slide = ["sides"]              # flat ones whose nodes may move within their plane
+counts = [1, 1, 1]             # one control point, which moves the whole surface
+
+[mesh.reshape.numbers.length]
+value = "5 mm"
+at = [[0, 0, 0]]
+move = [[1, 0, 0]]
+```
+
+Every other outer face, and the border of two materials, keeps its nodes to the last bit. A
+cell counts as spoiled when its Jacobian falls below a tenth of what it was; then the move is spread over more cells, and if that does
+not help the case is refused with the cell, its place and the largest share of the move that still works. Node sets chosen by a box
+are those of the mesh before the move. It takes volume elements only, and not `[bodies]`, `[ties]` or `[contacts]`.
+
 ## Stopping and continuing a contact solve
 
 A static case with `[contacts]` can save the state of its solve and go on from it later (F-1661,
