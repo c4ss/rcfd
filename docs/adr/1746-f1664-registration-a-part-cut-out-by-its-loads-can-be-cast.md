@@ -159,3 +159,69 @@ T1 was 1.81 against 1.0 and H8 8.9 % against 1 %: both missed. H1 stopped at a g
 - **MU2 was not caught by U1**, against what the registration says. With both sweeps the same way the part is that of one tool, and such a part has no undercut either: U1 is right to pass. Other tests caught it: G1, the beam (the part does not carry its load) and X1 of the library. The committed fault now names X1. **MU4** is added for U1: the field of two sides is the larger of the two sweeps and not the smaller one, which leaves a dip between them; U1 must fail.
 - **T1** was 0.92 of the filter in run 52911463589 and 1.06 in this one, with steps of the same cost. It is on the limit and counts as missed: a known miss, ignored, because a time so near its limit says nothing in a gate. The time of a whole round with and without a mould is told beside it, T0, without a limit.
 - **MU3** was caught by H1.
+
+## Addendum 1, 2026-12-31: results of the mould and of the heat
+
+Windows: run 52911463589, for H1 the later run 52920247246. Linux: run 52913930387. Planted faults: 52911721181, 52913091194 and 52915463741. One value stands for both systems where they agree to the digits shown.
+
+### The mould
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| G1 slope of the compliance, three axes, one and two sided | 1.2e-7 to 7.1e-6 | 1e-5 | yes |
+| G2 slope of the volume | at most 5.6e-8 | 1e-5 | yes |
+| U1 lines with a dip: 18 cases of random numbers and the beam twice, the part and the part without its skin | 0 | 0 | yes |
+| N1 the beam without a mould: lines in more than one piece | 34 % | at least 5 % | yes |
+| D1 angle over that asked, 1, 3 and 5 degrees, along the axes and between them | 0.99 to 1.08 | 0.95 to 1.25 | yes |
+| D2 the same, two sided, 3 degrees | 1.03 to 1.06 | 0.95 to 1.25 | yes |
+| D3 points of the wall with the draft | 100 % of 102 | 99 % | yes |
+| W1 thin places, two sided and one sided | 0.047, 0.078 | 0.10 | yes |
+| V1 volume, largest | 1e-6 | 1e-3 | yes |
+| E1 undercut cells and area without draft | equal to the count by hand, four cases | equal | yes |
+| K1 without the table | equal bits; the test files of ADR 1745 pass unchanged | equal | yes |
+| T1 step over filter | Windows first 1.81; after amendment 4 0.92 and 1.06; Linux 0.53 | 1.0 | **no** |
+| R1 stopped and continued; 1 and 4 threads | equal bits | equal | yes |
+| C1 case file against the library, report, warnings | equal bits; there | equal | yes |
+| X1 refusals | 9 in the case file, 6 in the library, each at its key | all | yes |
+| S1 the report of F-1571 on the surface | not run: it needs the second part of F-1663 | 0; 0.9 | open |
+
+What the mould costs, told without a limit: the beam is 1.19 times as compliant with two sides and 2.72 times with one side. One side must be solid down to the back, which leaves little for the rest at 20 % of the volume.
+
+### The heat
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| H1 slope with forces and heat, without and with a mould | 1.4e-6 and 1.4e-6 on Linux, 1.4e-6 and 1.6e-6 on Windows; 9.7e-6 before amendment 5 | 1e-5 | yes |
+| H2 displacements against the static solver, two cases | 1.2e-14 | 1e-7 | yes |
+| H3 energy against that of the static run | 7.8e-15 | 1e-7 | yes |
+| H4 all nodes held | 2.7e-15 | 1e-10 | yes |
+| H5 free to grow | 1.6e-15 | 1e-8 | yes |
+| H6 aim of the layout made with heat over that made without, both hot | 0.898 | 0.9 | yes, just |
+| H7 volume over the share | 1.000 | 1.001 | yes |
+| H8 spread of the last 5 rounds | 8.9 %; without heat 10.5 % | 1 % | **no** |
+| H9 of the last 4 rounds (amendment 4) | 1.09 %; without heat 1.36 % | 1 % | **no** |
+| K2 without `[temperature]` | the test files of ADR 1745 and of the mould pass | pass | yes |
+| R2 stopped and continued; 1 and 4 threads | equal bits | equal | yes |
+| C2 case file, `uniform` and `file` | equal bits | equal | yes |
+| X2 refusals | 7, each at its key | all | yes |
+
+In H6 the compliance went up by 0.3 % and the energy of the heat down by 21 %. So a fifth of the stress energy of the heat goes away at almost no loss of stiffness, but the gain in the sum is 10 % and not the 30 % that was estimated.
+
+### Planted faults
+
+| Fault | Caught by |
+| --- | --- |
+| MU1 the transpose without the way across the pull | G1 (0.027), and no other test |
+| MU2 both sweeps the same way | not by U1 as registered (amendment 6); by X1 of the library, G1 and the beam |
+| MU3 the work of the heat counted once | H1 (1.0) and H6 (0.98) |
+| MU4 the larger of the two sweeps | U1 (207 lines with a dip, 0 allowed), and D1, G1, the beam and X1 of the library |
+
+### Decision
+
+By the rules above both parts are delivered as **partial**: T1, H8 and H9 are known misses, ignored in their tests, and no limit was changed. S1 of the mould waits for the surface (the second part of F-1663, after PR 1531). The third part, the stress limit, is judged by a static run on that surface too, so its study cannot be decided before it, and it is not registered yet. Read for it so far: Deng, Vulimiri, To, arXiv 2104.01210 (sections 2.1 and 2.2: relaxed stress, p-norm, too high a power makes the run swing), and McBane, Choi, Willcox, arXiv 2205.09629 (sections 3.3 and 4.2.1: several groups of cells, and a study in which the largest stress of the finished shape was above the limit in some runs).
+
+Size (actual): partial; 0 further registrations, 6 amendments; 0 heavy runs on the shared machine; 0 questions; about 700000 bytes read.
+
+**For the lead: roadmap entries**
+
+> F-1664 (partial): `[layout.mould]` makes the part that is cut out of a block fit for a mould that opens along an axis, one or two sided with a smallest draft, and `[layout]` takes a given temperature, whose stress then counts beside the stiffness. Open: the report of F-1571 on the smooth surface (after the second part of F-1663), and the study of a stress limit, which needs the same surface. Known misses: the cost of the mould step (0.92 and 1.06 of the filter on Windows, 0.53 on Linux, limit 1.0) and how much the last rounds still move (1.09 %, limit 1 %, and 1.36 % without heat).
