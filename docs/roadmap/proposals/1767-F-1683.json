@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1767",
+  "item": "F-1683",
+  "base": "b54d0fcf54fbf594de081c9d51be2ecab1c673f2",
+  "status": "partial",
+  "note": "ADR 1767, 2026-12-31, partial: the reader takes PLOG tables and meets every check against closed forms, and C3MechCore 4.2.0 (118 species) is read whole. For propane 3 of 6 flame speeds and 17 of 22 ignition delays lie inside their limits (18 were registered). All six speeds are above the measured ones, by 3 to 7 percent at 1 atm and 6 to 27 percent at 5 atm. Cantera on the same mechanism and transport model gives the same speeds within 0.35 cm/s (ADR 1689), so the excess lies in the mechanism or in the measurement. Hosted run 52970018106.",
+  "gap": "Three of six flame speeds of propane and the count of single ignition delays miss their limits. The reader, the transport and the flame solver are ruled out as the cause by the comparison of ADR 1689. Closing the gap takes another open mechanism for propane or other open measurements.",
+  "follow_ups": []
+}

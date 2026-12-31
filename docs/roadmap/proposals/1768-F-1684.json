@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1768",
+  "item": "F-1684",
+  "base": "b54d0fcf54fbf594de081c9d51be2ecab1c673f2",
+  "status": "partial",
+  "note": "ADR 1768, 2026-12-31, first step: one ignition delay with the 878 species of the Livermore iso-octane mechanism does not end within 90 minutes on one thread; the largest memory is 0.13 GB. The dense matrix of the integrator is the cause: one factorisation of its 2637 rows takes 13.3 s, all rates 0.18 ms. Next is the solver of the matrix (F-1730, ADR 1785), then the reduction. The mechanism file names no licence of its own and is not stored.",
+  "gap": "Only the timing was done. No ignition delay with a petrol mechanism is compared with measurements, no reduced mechanism is made and no table for knock exists.",
+  "follow_ups": []
+}

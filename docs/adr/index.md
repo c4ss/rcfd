@@ -152,6 +152,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1674](1674-f1591-registration-equilibrium-of-a-cold-slightly-rich-gas.md) | F-1591 registration: the equilibrium of a cold, slightly rich gas is found | REGISTERED | 2026-12-27 | 1 | F-1591 | todo |
 | [1689](1689-f1604-registration-flat-flame-against-speeds-others-computed-with-the-same-mechanism.md) | F-1604 registration: the flat flame against speeds that others computed with the same mechanism | REGISTERED | 2026-12-27 | 5 | F-1604 | todo |
 | [1767](1767-f1683-registration-the-mechanism-reader-takes-rates-tabulated-over-pressure.md) | F-1683 registration: the mechanism reader takes rates tabulated over pressure | REGISTERED | 2026-12-31 | 0 | F-1683 | todo |
+| [1768](1768-f1684-registration-time-of-one-ignition-delay-with-a-petrol-mechanism-of-878-species.md) | F-1684 registration: the time that one ignition delay takes with a petrol mechanism of 878 species | REGISTERED | 2026-12-31 | 1 | F-1684 | todo |
 
 ## Compressible flow and acoustics (21)
 
