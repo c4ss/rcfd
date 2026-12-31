@@ -1,0 +1,64 @@
+# ADR 1777: F-1692 registration: a section of a preload through the nodes of a flat face
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1692 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: 6f82806f3, the branch of F-1679.
+
+Size (agent): done; 0; 0; 0; 100000
+
+Read: ADR 1697, 1748 and 1756; `preload.rs` and `mpc.rs` of `rcfd-fem`; `solid_case/flat_faces.rs`, `bodies.rs`, `before.rs` and `states_contact.rs`.
+
+## The problem
+
+A bolt cut in half by a symmetry plane has nodes of every section on that plane. ADR 1748 D7 refuses a section through the nodes of a flat face, so the plane can be held but can not grow. A user then finds the growth by hand from two runs, and has to do it again for every change.
+
+## Why it may be taken
+
+A section with the normal `n` makes each node `q` of it two, `q` and `p`, with `u_p - u_q = s n`; `s` is one number for the section. Let a linear row bind the node by `a . u_q`. For `a . n = 0`
+
+`a . u_p = a . u_q + s a . n = a . u_q`
+
+so the row holds for `p` as soon as it holds for `q`. The row stays as it is; a second one for `p` would say nothing new. The pull `P n` does no work on what the row binds, and the force of the row has no part along `n`. For `a . n` not 0 the row binds the opening of the section, and its force would mix with that of the bolt.
+
+## Design
+
+- **D1, taken:** a section through nodes of a linear row, if at every such node the coefficients of the row are at right angles to the normal of its section, within 1e-9 of their size. That is a `[flat_faces]` whose direction lies in the plane of the section, and a `[linear_constraints]` with such a direction, by the same code.
+- **D2, refused:** any other row, with the node and the angle between its direction and the plane of the section. A tie binds all components, so it stays refused; the message keeps its words. A cyclic constraint stays refused by its name.
+- **D3, the force of the face** acts on one node. That is one off every section if there is one, since a section takes no node with a nodal force.
+- **D4, `force` in the report.** Its virtual motion moves both nodes of a pair.
+- **D5, why `force` is null.** It is null where a `mortar` tie, the default method of `[ties]`, makes nodes of the face follow nodes off it (ADR 1748 D10); a contact does not do that, by small runs before this text. The entry then also has `force_why`, and `force_with_ties`: the given force and what all constraints do on a motion of 1 along the direction that they allow. For a free face that is `given_force` to rounding.
+- **D6.** `--check` and the run ask the same function. A case without a section on such a row keeps its files bit for bit.
+
+## Checks
+
+New file `crates/rcfd-api/tests/solid_case_section_on_flat_face_f1692.rs`. The model: two plates and a bolt with a head, clamped through a hole with clearance, in tetrahedra of ten nodes from a mesh file. It is cut by the planes `x = 0`, held, and `y = Y`, free, which halves the bolt and its section. The temperature is even, with tables of `expansion` and `youngs_modulus`; bolt and plates differ in both. `P` is the preload.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A contact, preload and heat: the free plane against the interpolation to no force between two runs with the plane held 1 % on either side of the growth found: growth, displacement and stress at every node | 1e-5 of the largest value | limits of check E of ADR 1748 | 1e-8 | 1000 | code verification |
+| A2 in the same run: the force on the plane; the preload after the tightening | 1e-6 of `P` | springs in line; D4 | 1e-9 | 1000 | code verification |
+| A3 the plane held at 0 | a force on it above 0.1 of `P` | negative control | 1 | 10 | negative control |
+| B the same with `condense = "on"` against A: displacement, force of the bolt | 1e-6 of the largest value; 1e-6 | ADR 1720 | 1e-9 | 1000 | code verification |
+| C the full bolt, mirrored at `y = Y`, its far end the flat face: displacement at the nodes of the half; the force of the bolt, twice that of the half | 1e-6 of the largest value; 1e-6 | symmetry | 1e-9 | 1000 | code verification |
+| D ties in the place of the contacts, linear: interpolation between the plane held at 0 and at 0.1 mm | 1e-9 of the largest value | as check C of ADR 1748 | 1e-12 | 1000 | code verification |
+| D2 the same with `method = "cg"` against `direct` | 1e-6 of the largest value | tolerance 1e-10 of the solver | 1e-8 | 100 | code verification |
+| D3 a direction oblique within the plane of the section, against `[linear_constraints]` with the displacement found; the same for the direction of D | 1e-9 of the largest value | D1 | 1e-12 | 1000 | code verification |
+| E `[fatigue.states]` with contact, a load and heat in one state, nothing in the other: each against its own static case, displacement, force of the bolt and on the plane | 1e-6 of the largest value; 1e-6 of `P` | as check D of ADR 1748 | 1e-9 | 1000 | code verification |
+| F a force on the plane: that found | 1e-6 | D3, D4 | 1e-9 | 1000 | code verification |
+| G directions along the normal and oblique to it, by both tables: refused with the angle; the check and the run say the same | equal | D2, D6 | met | exact | input refusal |
+| H a mortar tie at the face: `force` null as before, `force_why`, `force_with_ties` | said; 1e-9 of the force of the held run | D5 | 1e-12 | 1000 | code verification |
+| K every existing test, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+**Planted faults,** two patches: every linear row is taken (G must fail); the virtual motion leaves out the second node of a pair (A must fail).
+
+**Decision rule.** Done when A to K hold on every system the pull request runs on, A3 misses as stated and both faults are caught; partial otherwise.
+
+## Not covered
+
+- A tie or a cyclic constraint at a section.
+- A rigid set at a section.
+- A flat face whose nodes all lie on sections or ties, with a `force`: refused as a nodal force on a section.
+
+For the lead: roadmap entries
+
+- F-1692: the proposal is `docs/roadmap/proposals/1777-F-1692.json`, written with the code.
