@@ -658,6 +658,7 @@ pub struct ContactSet {
     held: RefCell<Choice>,
     /// ADR 0570 D3: whether the set offers the driver its tangent without the curvature part.
     fallback: bool,
+    symmetric_points: bool,
     /// The tangential state of the pairs with friction (F-1615); `None` without one.
     friction: Option<RefCell<Track>>,
 }
@@ -1634,6 +1635,7 @@ impl ContactSet {
             history: RefCell::new(History::default()),
             held: RefCell::new(Vec::new()),
             fallback: options.curvature_fallback,
+            symmetric_points: options.symmetric_points,
         })
     }
 
@@ -2114,6 +2116,22 @@ impl ContactSet {
             }
         }
         *held = choice;
+    }
+
+    /// F-1678 (ADR 1762): with friction no step goes beyond the lowest point of the energy, so a solve does not go round over
+    /// the border of two target faces, which [`ContactSet::hold`] would see: it stands still there. Where a point has another
+    /// face at `past`, just beyond `u`, this holds the faces at `u` and says so. With `symmetric_points` alone, so that no
+    /// other result changes.
+    fn hold_at_border(&self, u: &[f64], past: &[f64]) -> Result<bool> {
+        if !self.symmetric_points {
+            return Ok(false);
+        }
+        let ((_, here), (_, beyond)) = (self.evaluate_faces(u)?, self.evaluate_faces(past)?);
+        let border = here != beyond;
+        if border {
+            *self.held.borrow_mut() = here;
+        }
+        Ok(border)
     }
 
     /// The force that a gap of the size of the faces it is measured over would give at point `i` of `p`: `eps` times this is
@@ -2769,7 +2787,14 @@ fn linear_solve(
             let share = if set.searches() {
                 // F-1615: the energy of the state is convex while the bound of friction is held; no step beyond its lowest point.
                 let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
-                friction::step_share(along(&rfull), |s| Ok(along(&residual(s)?)))?
+                let search = || friction::step_share(along(&rfull), |s| Ok(along(&residual(s)?)));
+                let share = search()?;
+                let past = || u.iter().zip(&step).map(|(a, d)| a + friction::STANDS * d).collect::<Vec<f64>>();
+                if share < friction::STANDS && set.hold_at_border(&u, &past())? {
+                    search()?
+                } else {
+                    share
+                }
             } else {
                 // The full tangent has no energy: the residual must fall.
                 friction::falling_share(rn, |s| Ok(seen(&residual(s)?)))?
