@@ -123,8 +123,9 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             }
             seen.push(n.clone());
             let (d, sc) = (gf(case, &p("diffusivity")), gf(case, &p("schmidt")));
-            if section == "species" && *n == balance_of(case) {
-                // the balance species is closed by difference and needs no transport data
+            if section == "species" && (*n == balance_of(case) || crate::flame::enabled(case)) {
+                // the balance species is closed by difference and needs no transport data, and beside a flame (F-1682) no species
+                // is transported by itself
                 continue;
             }
             let eq = equation_of(case, section, n);

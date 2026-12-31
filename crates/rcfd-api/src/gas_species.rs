@@ -7,7 +7,7 @@ use crate::exprs;
 use crate::scalars::{balance_of, section_names};
 use crate::sim::{conv_scheme, get_b, get_f, get_s};
 use rcfd_core::Dimension;
-use rcfd_fv::varden::{GasMixture, GasSpecies, SpeciesDiffusion, ThermoRange};
+use rcfd_fv::varden::{FlameSettings, GasMixture, GasSpecies, SpeciesDiffusion, ThermoRange};
 use rcfd_fv::{FvGeometry, ScalarField};
 use rcfd_reactor::mech::Mechanism;
 
@@ -74,8 +74,14 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         return out;
     }
     out.extend(refusals(case, &names));
-    if let Err(e) = load(case, &names) {
-        out.extend(e);
+    match load(case, &names) {
+        Err(e) => out.extend(e),
+        // a burnt gas that cannot be found is said before the run
+        Ok(species) if out.is_empty() && crate::flame::enabled(case) && crate::flame::check(case).is_empty() => {
+            let made = data_of(case, &names).and_then(|m| crate::flame::build(case, names, &species, &m));
+            out.extend(made.err().into_iter().flatten());
+        }
+        Ok(_) => {}
     }
     out
 }
@@ -275,16 +281,43 @@ fn load(case: &Case, names: &[String]) -> Result<Vec<GasSpecies>, Vec<Diagnostic
     }
 }
 
-/// The mixture of the case and its mass fractions at the start; `None` for a case without species.
-pub(crate) fn build(case: &Case, geom: &FvGeometry) -> Result<Option<(GasMixture, Vec<ScalarField>)>, Vec<Diagnostic>> {
+/// The data of all species of the case together, without reactions.
+fn data_of(case: &Case, names: &[String]) -> Result<Mechanism, Vec<Diagnostic>> {
+    let data = crate::chemistry::text_of(case, "fluid", "thermo", "thermo_text").map_err(|e| vec![e])?;
+    let (key, thermo) = data.unwrap_or_default();
+    let list = format!("ELEMENTS {ELEMENTS} END\nSPECIES {} END\n", names.join(" "));
+    Mechanism::from_chemkin(&list, Some(&thermo)).map_err(|e| vec![diag(key, e.msg)])
+}
+
+/// The gas of a case, its mass fractions at the start, and its flame.
+pub(crate) struct Gas {
+    pub mixture: GasMixture,
+    pub y: Vec<ScalarField>,
+    pub flame: Option<(FlameSettings, crate::flame::Composition)>,
+}
+
+/// The gas of the case; `None` for a case without species.
+pub(crate) fn build(case: &Case, geom: &FvGeometry) -> Result<Option<Gas>, Vec<Diagnostic>> {
     if !enabled(case) {
         return Ok(None);
     }
     let names = section_names(case, "species");
+    let scheme = conv_scheme(&get_s(case, "fluid.species_convection"));
+    if crate::flame::enabled(case) {
+        let (species, mech) = (load(case, &names)?, data_of(case, &names)?);
+        let (mut mixture, settings, parts) = crate::flame::build(case, names, &species, &mech)?;
+        mixture.convection = scheme.unwrap_or(mixture.convection);
+        let y = [0.0, 1.0].iter().zip(&mixture.species);
+        return Ok(Some(Gas {
+            y: y.map(|(v, s)| ScalarField::uniform(&s.name, geom, *v)).collect(),
+            mixture,
+            flame: Some((settings, parts)),
+        }));
+    }
     let mut mix = GasMixture::new(load(case, &names)?);
     let balance = balance_of(case);
     mix.balance = names.iter().position(|n| *n == balance).unwrap_or(names.len() - 1);
-    if let Some(s) = conv_scheme(&get_s(case, "fluid.species_convection")) {
+    if let Some(s) = scheme {
         mix.convection = s;
     }
     let ctx = exprs::spatial_context(case);
@@ -298,5 +331,9 @@ pub(crate) fn build(case: &Case, geom: &FvGeometry) -> Result<Option<(GasMixture
         }
         y.push(f);
     }
-    Ok(Some((mix, y)))
+    Ok(Some(Gas {
+        mixture: mix,
+        y,
+        flame: None,
+    }))
 }

@@ -2348,6 +2348,7 @@ pub fn case_schema() -> Schema {
         .field("initial", initial)
         .field("registers", crate::registers::schema())
         .field("chemistry", crate::chemistry::schema())
+        .field("flame", crate::flame::schema())
         .field("zone_sources", crate::zone_sources::schema())
         .field("regions", crate::regions::schema())
         .field("electric", crate::electric::schema())
@@ -2819,6 +2820,10 @@ fn scalar_schema(species: bool) -> Schema {
             .field(
                 "initial_expression",
                 Schema::string("").doc("Variable-density solver only (fluid.density = ideal_gas): dimensionless initial mass fraction as an expression of x, y, z; replaces initial (F-1555, ADR 1693)"),
+            )
+            .field(
+                "burnt",
+                Schema::float(0.0).doc("Mass share in the burnt gas, with flame.burnt = given (F-1682, ADR 1766)"),
             );
     }
     s.field(

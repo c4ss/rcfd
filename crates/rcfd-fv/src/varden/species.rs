@@ -403,8 +403,13 @@ impl VarDensitySolver {
         let vol = g.mesh.cell_volumes();
         let div = divergence(&g, &self.phi);
         let mut rest = vec![1.0; n];
+        let flame = self.flame_terms();
         for (k, s) in mix.species.iter().enumerate().filter(|(k, _)| *k != mix.balance) {
-            let gamma = self.species_diffusion_faces(k);
+            let mut gamma = self.species_diffusion_faces(k);
+            // F-1682: the front spreads the burnt gas; `mixture_flux` does not know it, so it carries no enthalpy
+            if let Some(f) = &flame {
+                gamma.iter_mut().zip(&f.gamma).for_each(|(g, f)| *g += f);
+            }
             let Carried { cells, bc, grad } = Carried::new(&g, &self.y[k]);
             let mut m = convection(&g, &self.phi, &cells, &bc, mix.convection, Some(&grad));
             m.add(&laplacian(&g, &gamma, &bc, Some(&grad)));
@@ -419,6 +424,12 @@ impl VarDensitySolver {
                     let (r2, y2) = l2.map_or((0.0, 0.0), |l| (l.rho[c], l.y[k][c]));
                     m.a.diag[c] -= vol[c] * (c1 * l1.rho[c] + c2 * r2);
                     m.b[c] -= vol[c] * (c1 * l1.rho[c] * l1.y[k][c] + c2 * r2 * y2);
+                }
+            }
+            if let Some(f) = &flame {
+                for c in 0..n {
+                    m.a.diag[c] += f.diag[c];
+                    m.b[c] += f.b[c];
                 }
             }
             self.res_y[k] = normalised_residual(&m, &cells);

@@ -5154,9 +5154,13 @@ impl Simulation {
                             self.landing_warnings.push(w);
                         }
                         self.landing_warnings.extend(v.range_warning());
+                        self.landing_warnings.extend(v.flame_warnings());
                         self.monitors.push("res_T", "", si.time, l.res_h);
                         for (y, res) in v.solver.y.iter().zip(&v.solver.res_y) {
                             self.monitors.push(&format!("res_{}", y.name), "", si.time, *res);
+                        }
+                        for (name, unit, value) in v.flame_numbers() {
+                            self.monitors.push(name, unit, si.time, value);
                         }
                         self.monitors.push("inner_iterations", "", si.time, si.inner as f64);
                         self.monitors.push("dt", "s", si.time, dt);
@@ -7066,7 +7070,7 @@ impl Simulation {
                     extra.push((n, f));
                 }
             }
-            scalar_fields.extend(v.species().map(|(n, y)| (n.to_string(), y.to_vec())));
+            scalar_fields.extend(v.species().map(|(n, y)| (n.to_string(), y)));
         }
         let sel = stats::output_selection(&self.case);
         let stat_fields = self.stats.as_ref().map(Statistics::fields).unwrap_or_default();
