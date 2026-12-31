@@ -247,7 +247,7 @@ pub struct VarDensitySst {
     /// Mesh flux of the faces (m^3/s) during a step in which the mesh moves (F-1585, ADR 1774).
     mesh_flux: Option<Vec<f64>>,
     /// Which entries of `wall_cells` hold their omega in the time step in progress. The first sweep of the step decides: decided
-    /// anew in every sweep, a cell near the limit goes to and fro and the step never settles (F-1585, ADR 1774).
+    /// anew in every sweep, a cell near the limit goes to and fro and the step never settles (ADR 1646, amendment 9).
     holds: Option<Vec<bool>>,
 }
 

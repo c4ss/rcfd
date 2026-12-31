@@ -431,8 +431,69 @@ So it is not the wall function, not a tolerance of the linear solvers, and it do
 
 **Open.** C1 is judged in the second run by a rule written after its first miss, so F-1503 stays partial for that row whatever the run gives. What keeps the small cycle of the temperature behind the leading edge going is not explained.
 
+## Amendment 8 (2026-12-31, before the first run of row F3): the fourth fault needs a row that can see it
+
+**C4 is blind for the fourth fault.** In the second hosted run C4 has its correct setting and meets its limit, and with the fault planted it prints the same Nusselt numbers and friction factors to four digits. The fault is a real one, the row cannot show it: the first cell lies at y+ 0.23 to 0.49, so the gas there has almost the temperature of the wall, and its viscosity and density are almost those of the wall face. The fault acts where the first cell lies outside the sublayer and the wall is much hotter or colder than the gas. No row judged so far has that: C2 has y+ 30, but a wall only slightly warmer than the gas.
+
+**New row F3.** The wall treatment alone, one call on a given state: a uniform flow along a wall, zero mass flux. The gas in the cells has half the absolute temperature of the wall, so twice the density and `0.5^0.7` times the viscosity of the wall face. For `u+` = 4, 12 and 18 the test picks the friction velocity, takes `y+` from Spalding's formula, written out in the test, and sets speed and viscosity to fit.
+
+| Id | Check | Limit | Source | Estimate | Kind |
+|---|---|---|---|---|---|
+| F3 | wall shear from the eddy viscosity of the wall face against `rho_w u_tau^2`, and `y+` | 1e-9 | tol. closed form | 1e-12 | code verification |
+| F3 | wall heat flux from the face diffusivity against `rho_w u_tau / T+`, `T+` integrated in the test by Simpson's rule with 20000 parts | 1e-6 | tol. closed form | 1e-9 | code verification |
+| F3, fault | the fourth fault of F2, committed as a mutation patch: F3 has to fail | caught | rule 16 | shear 0.66, 1.27 and 1.52 times the right one, by the same formula | code verification |
+
+F2 stays as it was judged: the fourth fault is **not caught by C4**.
+
+**Result of F3** (2026-12-31, on the author's Windows machine only; it counts from a hosted run on):
+
+| | Without the fault | With the fault | Limit |
+|---|---|---|---|
+| shear and y+ | 3.4e-15 | shear off by 0.039, 0.48 and 0.56, y+ by 0.87 to 1.84 | 1e-9 |
+| heat | 5.1e-15 | 0.032, 0.46 and 0.55 | 1e-6 |
+
+The row holds there and the fault is caught. My factors for the shear (0.66, 1.27, 1.52) were wrong: they left out that the momentum equation adds the viscosity of the wall face again to what the model returns. The measured ones are 1.04, 1.48 and 1.56.
+
+## Results of hosted run 53007911782 (2026-12-31), Linux: A2 and C1 to C5, second and last run, not blind
+
+Settled by the rules of amendment 7. "First rule" is the one registered before any run.
+
+| Row | Result | Limit | Settled by | Holds |
+|---|---|---|---|---|
+| A2 | friction off by 0.37 percent, speed by 0.09 percent | 1 % | first rule | yes |
+| C1 | Stanton number 6.8, 5.1 and 3.9 percent below Eq. 6.111 | 11 % | **second rule only**: wall values within 3.8e-10, fields at most 3.4e-9 per iteration in the last 1000 | yes, by the rule written after the first miss |
+| C2 | 0.9, 0.5 and 0.9 percent above Eq. 6.111, y+ 34 to 30 | 11 % | first rule | yes |
+| C3 | wall 50 percent warmer: 3.0, 1.5 and 0.5 percent below; half the cells: 9.3, 7.5 and 6.3 percent below | reported | first; second rule only | |
+| C4 | Nusselt number 1.5, 7.9 and 8.0 percent above the formula at Tw/T_in 1.05; 4.2, 11.0 and 12.3 percent at 2 | 20 % | first rule | yes; the outcome was known beforehand |
+| C5 | friction factor 0.4 to 4.8 percent above Eq. 7.42 at 1.05, 0.4 to 5.1 percent at 2 | reported | first rule | |
+| F2, fourth fault | C4 passes with the fault as well | caught or named | | **not caught by C4**, see amendment 8 |
+
+All six jobs of the run are green. That says nothing of the fault: its job prints the answer and does not fail on it.
+
+**F-1503 stays partial.** C1 and C4 missed in the first, blind run, and those misses stand. C1 is met only by a rule written after its miss, and the cycle that keeps it from settling by the first rule is not explained.
+
 ## Note on the merge with F-1509 and F-1623 (2026-12-31)
 
 **Inner loop.** ADR 1704 (D5a, D6a) judges velocity and temperature also by what `fluid.convective_diagonal = "kept"` holds back. k and omega need no such measure: their sweep always takes the whole mass balance out of the diagonal, with either value of the key, so that part is zero. Their production does stand on the right side with the value of the sweep before. A script without space (constant shear, loss by diffusion, one Euler step, F2 = 1) says what that costs: when the change of a sweep is below the tolerance, k and omega are at most one tolerance away from the end, for `omega dt` from 0.1 to 1000. What grows is the number of sweeps, about 25 at `omega dt` = 10 and 156 at 100 for a tolerance of 1e-8. The default allows 30, and such a step is then counted as not converged. This was not measured in a flow.
 
 **Change of mesh.** `VarDensitySolver::change_mesh` refuses a solver with a turbulence model or given sources, because it would drop them without a word. A case file cannot get there: turbulence on a moving mesh is refused before. F-1585 lifts it.
+
+## Amendment 9 (2026-12-31): a time step decides once which wall cells hold omega
+
+**What was wrong.** The omega of a wall cell is held at the wall value where y+ is above 5. The model decided that anew in every sweep. In a transient run a cell near y+ 5 could go to and fro for ever: the step ended at the largest number of inner iterations, with a mass error of up to 1.7e-7, the same with 100, 200 and 400 iterations. It showed in a valve on a moving mesh (F-1585, ADR 1774 amendment 3).
+
+**Change.** In a transient run the first sweep of a time step decides, and the step keeps it. This holds on a mesh that stands still too, so transient runs with walls near y+ 5 give slightly other numbers than before. Steady runs decide in every sweep as before and keep every bit.
+
+**A cell that crosses y+ 5 within a step** is treated for the rest of that step as at its beginning; the next step sees the new y+. The decision is therefore up to one step old, however long the step is.
+
+**How large that is.** The valve case, with `upwind`, compared over its whole run by the outflow over its peak:
+
+| | rms | worst |
+|---|---|---|
+| decided per sweep against per step, steps of 20 us | 3.9e-5 | 2.2e-4 |
+| the same, steps of 10 us | 3.1e-5 | 2.8e-4 |
+| steps of 20 against 10 us, decided per step | 4.5e-3 | 5.5e-2 |
+
+So it is about a hundredth of the error of the time step. It does **not** halve with the step. The comparison also holds what the steps that never settled add to the old numbers, so it is no clean measure of the delay alone. Stuck steps fell from 22 to 2 of 1358 (20 us) and from 10 to 0 of 2712 (10 us).
+
+**Not run again with this change:** the transient rows of this record (D1 to D4, K1 to K4 where they are transient). They run in the checks of the pull request.

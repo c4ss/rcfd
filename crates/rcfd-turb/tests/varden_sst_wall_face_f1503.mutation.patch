@@ -1,0 +1,31 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test varden_sst_wall_face_f1503 f3_the_wall_law_takes_the_gas_at_the_wall_face
+diff --git a/crates/rcfd-turb/src/sst/variable_density.rs b/crates/rcfd-turb/src/sst/variable_density.rs
+--- a/crates/rcfd-turb/src/sst/variable_density.rs
++++ b/crates/rcfd-turb/src/sst/variable_density.rs
+@@ -290,7 +290,7 @@ impl VarDensitySst {
+         let n = g.normal(f);
+         let v = vec3::sub(gas.u.values[g.mesh.owner()[f]], ub[f - g.n_internal]);
+         let speed = vec3::norm(vec3::sub(v, vec3::scale(n, vec3::dot(v, n))));
+-        let nu = gas.mu_face[f] / gas.rho_face[f];
++        let nu = gas.mu[g.mesh.owner()[f]] / gas.rho[g.mesh.owner()[f]];
+         (self.law.u_tau(nu, speed, g.dn[f - g.n_internal]), speed)
+     }
+ 
+@@ -385,7 +385,7 @@ impl VarDensitySst {
+             if ut <= 0.0 {
+                 continue;
+             }
+-            let (nu, y) = (gas.mu_face[f] / gas.rho_face[f], g.dn[f - g.n_internal]);
++            let (nu, y) = (gas.mu[c] / gas.rho[c], g.dn[f - g.n_internal]);
+             let dy_du = self.law.dy_du(speed / ut);
+             strain[c] = ut * ut / nu / dy_du;
+             wall_production[c] = Some(ut * ut * (1.0 - 1.0 / dy_du) * strain[c]);
+@@ -473,7 +473,7 @@ impl VarDensitySst {
+         }
+         for (w, (ut, speed)) in self.walls.iter_mut().zip(friction) {
+             let f = w.face;
+-            let (rho, mu, y) = (gas.rho_face[f], gas.mu_face[f], g.dn[f - g.n_internal]);
++            let (rho, mu, y) = (gas.rho[g.mesh.owner()[f]], gas.mu[g.mesh.owner()[f]], g.dn[f - g.n_internal]);
+             let new = if speed > 0.0 {
+                 (rho * ut * ut * y / speed - mu).max(0.0)
+             } else {
