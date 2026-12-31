@@ -4,7 +4,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::scalars::section_names;
-use crate::sim::{get_f, get_s, get_v};
+use crate::sim::{get_b, get_f, get_s, get_v};
 use rcfd_core::settings::Schema;
 use rcfd_core::Dimension;
 use rcfd_fv::varden::{FlameSettings, GasMixture, GasSpecies, Spark, SpeciesDiffusion, ThermoRange};
@@ -125,6 +125,40 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             "a flame needs a gas made of species: fluid.density = \"ideal_gas\", fluid.thermo and species.<name>",
         ));
         return out;
+    }
+    // each would give a pressure that is quietly wrong, so each is refused by name, whatever the gas without a flame takes
+    let mut no = |on: bool, path: &str, why: &str| {
+        if on {
+            out.push(diag(path, why));
+        }
+    };
+    no(
+        crate::turb::enabled(case),
+        "turbulence.model",
+        "a flame does not follow a turbulence model yet: it would burn with flame.speed as it stands; remove the model and give the \
+         turbulent speed as flame.speed",
+    );
+    for path in ["dynamic_mesh.enabled", "mixing_plane.enabled"] {
+        no(get_b(case, path), path, "a flame needs a mesh at rest for now");
+    }
+    no(
+        crate::sim::has_mesh_sliding(case),
+        "mesh.sliding",
+        "a flame needs a mesh at rest for now",
+    );
+    for b in section_names(case, "boundaries") {
+        for (key, open) in [
+            ("inlet", &["stagnation", "mass_flow"][..]),
+            ("velocity", &["zero_gradient", "freestream"]),
+            ("pressure", &["fixed", "freestream"]),
+        ] {
+            let path = format!("boundaries.{b}.{key}");
+            no(
+                open.contains(&get_s(case, &path).as_str()),
+                &path,
+                "a flame burns in a closed vessel for now: walls and symmetry planes, no inlet and no outlet",
+            );
+        }
     }
     if get_f(case, "flame.speed") <= 0.0 {
         out.push(diag(

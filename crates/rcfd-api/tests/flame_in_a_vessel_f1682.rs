@@ -700,6 +700,35 @@ fn c2_what_a_flame_does_not_take_is_refused_at_its_key() {
             "species.N2.diffusivity",
             with("[species.N2]", "[species.N2]\ndiffusivity = 1e-5"),
         ),
+        (
+            "turbulence.model",
+            with("[flame]", "[turbulence]\nmodel = \"k_omega_sst\"\n[flame]"),
+        ),
+        (
+            "dynamic_mesh.enabled",
+            with("[flame]", "[dynamic_mesh]\nenabled = true\n[flame]"),
+        ),
+        (
+            "boundaries.xmin.velocity",
+            with(
+                "[boundaries.xmin]\nvelocity = \"fixed\"",
+                "[boundaries.xmin]\nvelocity = \"zero_gradient\"",
+            ),
+        ),
+        (
+            "boundaries.xmin.pressure",
+            with(
+                "[boundaries.xmin]\nvelocity = \"fixed\"",
+                "[boundaries.xmin]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"",
+            ),
+        ),
+        (
+            "boundaries.xmin.inlet",
+            with(
+                "[boundaries.xmin]\nvelocity = \"fixed\"",
+                "[boundaries.xmin]\ninlet = \"stagnation\"",
+            ),
+        ),
         ("species.N2.burnt", with("[species.N2]", "[species.N2]\nburnt = 0.5")),
         (
             "flame.burnt",
@@ -716,6 +745,17 @@ fn c2_what_a_flame_does_not_take_is_refused_at_its_key() {
             Ok(case) => Simulation::new(&case).err().unwrap_or_default(),
         };
         assert!(faults.iter().any(|d| d.path == key), "C2 {key}:{}", said(&faults));
+        if ["turbulence", "dynamic_mesh", "boundaries"]
+            .iter()
+            .any(|t| key.starts_with(t))
+        {
+            let named = |d: &Diagnostic| d.path == key && d.message.contains("a flame");
+            assert!(
+                faults.iter().any(named),
+                "C2 {key} does not name the flame:{}",
+                said(&faults)
+            );
+        }
     }
     // a gas without species has no flame
     let plain = "[mesh]\ngenerator = \"box_2d\"\nnx = 4\nny = 4\n[fluid]\ndensity = \"ideal_gas\"\n[flame]\n\

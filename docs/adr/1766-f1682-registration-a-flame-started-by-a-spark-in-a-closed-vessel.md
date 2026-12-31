@@ -137,3 +137,23 @@ Existing tests, goldens and mutation patches edited: none.
 - **The plane flame** is lit by a ball of 100 m radius over 0.8 ms, the time that the front needs for the lit part; the default, radius over speed, is meant for a whole ball.
 - **`f = 1` in place of the area** is the second fault, run once; the patch is `rho_u` replaced by the local density.
 - **Hash and text.** The table `flame` and `species.<name>.burnt` are left out of the content hash and of the written case text while they hold their defaults, so that every earlier case keeps both.
+
+## Amendment 2, 2026-12-31, before any test run: refusals by name, and what comes next
+
+**Refused by name.** A flame beside a turbulence model, a moving or sliding mesh, a mixing plane, an inlet or an outlet is refused at the key with a text that names the flame, also when the gas without a flame comes to accept it (F-1503, F-1504). Each would give a pressure that is wrong without a word. C2 has a row for each.
+
+**Next, no code yet. Step A: a moving piston** (the rest of F-1515, with F-1504).
+
+- The solver without species takes steps on a stretching mesh in `main`. Species and flame need: the accumulation of each mass fraction, of the energy and of the elements with the old and the new volume, with the flux through the moving faces; the size of the cells and so the thickness of the front anew in every step; the balls of the sparks anew where the mesh has moved; the work of the wall in the energy balance.
+- The fresh gas keeps to its isentrope from the start state, so `T_u(p)` and the burnt composition serve as they are while walls are adiabatic. With heat loss before the spark the fresh gas is colder than that; then `T_u` has to come from the cells ahead of the front. The composition is an equilibrium at the start state; for a spark after a compression it should be the one at the state of the spark. Both belong to step A, since a compression before the spark is the usual case.
+- Checks: gas pressed without a flame keeps `p V^gamma` and each species; a flame in a cylinder whose volume is a given function of time against an integration of two gases, with a constant speed; mass and elements 1e-10, energy with the work of the wall 1e-8; a wall that stands still gives the run on the fixed mesh.
+- Size: two pull requests, species on a moving mesh first.
+
+**Step B: the speed of a turbulent flame** (toward F-1557).
+
+- A factor on `S`: `S_T/S = 1 + 0.62 (u'/S)^0.75 (l/d)^0.25` after Guelder, with `d` the thermal diffusivity of the fresh gas over `S`, or the form of Peters, `1 - 0.195 l/d + sqrt((0.195 l/d)^2 + 0.78 u' l/(S d))`. Both are read in Energies 2023, 16(6), 2590 (doi 10.3390/en16062590), equations 8 and 9, which holds them against direct simulations of Bunsen flames: at a Lewis number of 1 the first agreed best together with two others, the second gave too fast a flame. For Lewis numbers well below 1 all were too slow.
+- First with one `u'` and one `l` for the vessel (`flame.turbulence.velocity`, `flame.turbulence.length`), then with the local `k` and `omega` of F-1503. How `l` follows from `k` and `omega`, and how a small flame grows into the turbulent speed, need a source that has still to be read.
+- Checks: without turbulence every bit of the laminar flame; a plane flame in given turbulence at the value of the formula within 2 percent; the measured flames stay with F-1557.
+- Size: one pull request with given values, one with local ones after F-1503.
+
+Keys kept free for both: `flame.turbulence`, `flame.table` (F-1556), `flame.fuel` (F-1558). The present keys keep their meaning: `flame.speed` stays the speed without turbulence.
