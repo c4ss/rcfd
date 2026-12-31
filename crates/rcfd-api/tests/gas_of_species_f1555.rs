@@ -514,6 +514,36 @@ fn g3_g4_g10_nitrogen_and_carbon_dioxide_mix_to_the_root_of_their_polynomials() 
 }
 
 #[test]
+fn g20_hot_gases_between_cold_walls_lose_the_heat_that_leaves() {
+    let mix = GasMixture::new(vec![
+        simple("light", 0.004, 2.5, 0.0, 0.0, 2e-4),
+        simple("heavy", 0.044, 4.5, 0.0, 0.0, 2e-4),
+    ]);
+    let half = BOX.size[0] / 2.0;
+    let start = |x: [f64; 3]| {
+        let light = if x[0] < half { 1.0 } else { 0.0 };
+        (3000.0, vec![light, 1.0 - light])
+    };
+    let mut sol = BOX.solver(Some(&mix), BOX.settings(air()), start);
+    let g = sol.geom.clone();
+    for w in WALLS {
+        sol.t.set_bc(&g, w, Box::new(FixedValue::scalar(400.0))).unwrap();
+    }
+    let (m0, e0) = ([sol.species_mass(0), sol.species_mass(1)], sol.mixture_energy());
+    let scale = thermal_energy(&sol, &mix);
+    let (dt, mut effort, mut left, mut e) = (5e-5, Effort::default(), 0.0, [0.0_f64; 2]);
+    for _ in 0..400 {
+        effort.step(&mut sol, dt);
+        left += dt * WALLS.iter().map(|w| sol.heat_flow_out(w).unwrap()).sum::<f64>();
+        e[0] = worst((0..2).map(|k| sol.species_mass(k) / m0[k] - 1.0).chain([e[0]]));
+        e[1] = worst([e[1], (sol.mixture_energy() - e0 + left) / scale]);
+    }
+    println!("G20 heat lost {:.3e} of the start energy; {effort}", left / scale);
+    println!("G20 mass of a species {:.2e} (1e-10), energy {:.2e} (1e-8)", e[0], e[1]);
+    assert!(e[0] <= 1e-10 && e[1] <= 1e-8 && left > 0.01 * scale, "G20: {e:?}");
+}
+
+#[test]
 fn g5_a_uniform_mixture_stays_uniform() {
     let m = five();
     let mix = GasMixture::new(["H2", "CO2", "N2"].map(|n| species_of(&m, n, 1e-4)).to_vec());

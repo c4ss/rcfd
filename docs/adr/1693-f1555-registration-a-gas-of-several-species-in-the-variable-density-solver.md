@@ -230,6 +230,14 @@ The end states of G2 and G3 were met (T 2.8e-8 and 9.5e-8, p 3.3e-7 and 9.5e-8, 
 - G5: steps of 0.1 ms in place of 10 ms.
 - G9: a swirl of 10 mm/s in place of 3 mm/s, 240 steps of 2.5 ms in place of 40 of 50 ms: the same way of the gas.
 
-**Cause 2, a fault of the solver.** A trial with short steps showed an error of mass of 1e-5 that stayed when the inner iterations had converged. The density part of the mass flux of a face, `phid (p' - p*)`, takes `p*` from the side that the flux before the pressure gradient names, and `p'` from the side that the flux of the last iteration names. Where the two signs differ, the pressure equation misses `phid (p_o - p_nb)`, and the mass of the cell is off by it. With species both now come from the side of the last iteration. A gas without species keeps the fault, because the repair changes its bits; that is a question for the lead.
+**Cause 2, a fault of the solver.** A trial with short steps showed an error of mass of 1e-5 that stayed when the inner iterations had converged. The density part of the mass flux of a face, `phid (p' - p*)`, takes `p*` from the side that the flux before the pressure gradient names, and `p'` from the side that the flux of the last iteration names. Where the two signs differ, the pressure equation misses `phid (p_o - p_nb)`, and the mass of the cell is off by it. With several species both now come from the side of the last iteration.
 
-Rows that ran and met their limits are run again with the repaired solver.
+**Found beside it: cold walls and jumps of density.** No row had walls of given temperature. A trial with gas of 3000 K between walls of 400 K diverged in the first step when two gases of molar mass 4 and 44 lay side by side. The density at a face is extrapolated from its cell without a limit (`linear_upwind`), and beside such a wall or jump it can become negative. With several species the extrapolation is now limited (van Leer), and the flux is that density times the volumetric flux at once; the difference to the linear density was a deferred part as large as the flux. New row:
+
+| Check | Quantity | Setting | Limit |
+|---|---|---|---|
+| G20 | mass of each species; energy against the heat through the walls | the box of G2 with its first diffusivities and conductivity, start at 3000 K, molar masses 4 and 44 side by side, walls at 400 K, 400 steps of 50 us; more than 1 % of the start energy leaves | 1e-10; 1e-8 of the start energy |
+
+One species alone goes the way of the gas without species, as G6 asks. That way keeps the fault of cause 2 and the density without a limit, because a repair changes its bits: a question for the lead.
+
+Every row runs again with the repaired solver.

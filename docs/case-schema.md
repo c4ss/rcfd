@@ -2080,6 +2080,8 @@ remainder = true
   default keeps them between 0 and 1; nothing is clipped.
 * The energy equation carries the enthalpy of every species, with its enthalpy of formation, also the part that diffusion carries.
   `fluid.viscosity` and `fluid.conductivity` are the same for every composition; the conductivity must be given.
+* With two species or more the default `fluid.density_scheme = "linear_upwind"` is limited (van Leer), so that the density at a face
+  lies between those of its two cells, also beside a cold wall or a jump of composition.
 * Outside the temperature range of the data the heat capacity of a species is held at the value of the end. The run then gives the
   warning `species_data_range` once, with species, cell and temperature.
 * Fields `<name>` (unit `-`), monitors `res_<name>`, reports `scalar_average`.
