@@ -281,3 +281,28 @@ S1 is **missed**. The tests hold the half that is met; the others are the known 
 ## Addendum 3, 2026-12-31: the first of the two runs of the study gave no number for P1 and P2
 
 Run 52937267032 (Windows, on 42aa8f1da). The part on a bolt was cut out in 17 s, and then the mesher gave up on its surface. The L-shaped part reached the limit of one hour of the test. The cause of the first is a fault of the mesher and not of the study; ADR 1745, amendment 8, has it and the repair. The mesher also gives up on the L-shaped surface, but that this took the hour is a guess. The study now makes its meshes with the options of `build_mesh`. Its rules and limits stay as amendment 7 has them, and one run for P1 and P2 is left.
+
+## Addendum 4, 2026-12-31: P1 and P2 of the study
+
+Run 52975610066 (Windows, on a71ae6f9e with the study not ignored). Meshes of Tet10 with edges of 1 and 0.7 cells.
+
+| | On a bolt | L-shaped |
+| --- | --- | --- |
+| nodes | 21 201 and 41 102 | 26 673 and 61 212 |
+| `J` | 4.419e-2 and 4.447e-2 | 1.3294e-1 and 1.3259e-1 |
+| peak, MPa | 129.4 and 132.6 | 349.0 and 401.5 |
+| stress that 0.1 % of the nodes exceed, MPa | 121.3 and 122.7 | 260.7 and 282.6 |
+| noise of the peak (limit 15 %) | 2.5 % | 13.1 % |
+| P2: peak after `[growth]` over that before (limit 0.85) | **1.000** | **1.000** |
+
+- **P1**: both peaks can be judged. That of the L stands at the edge of the empty corner, where the stress of a sharp corner grows with a finer mesh.
+- **P2 is not met, since nothing moved.** `[growth]` ended before its first move with the reason "cell": it moves no surface when a cell would fall below its limit. The meshes of these surfaces have small angles. So the documentation must not tell users to put `[growth]` after `[layout]` as it is.
+
+## Amendment 8, 2026-12-31: what P3 leaves open, before its code and any run of it
+
+- `J_0` and `S_0` are those of the first round, on the even start; they stay fixed.
+- `S` goes over all cells that are not empty and over all load cases without their weights.
+- In the update the stress adds to the gain of a cell where its slope is negative and to its loss where it is positive, as the heat does in T4.
+- The layout of P3 is made by the library, not by a case file, and one with `w = 0` goes the same way. If its peak differs from that of P1 by more than the noise, the two ways differ and P3 is not compared with P1 but with it.
+- The slopes: central differences on a block of 8 x 6 x 6 cells with two load cases, for `J` and the stress together, limit 1e-5 as registered; planted fault MP: the part of the slope by the second solve is left out.
+- The code stands on a branch of its own, `layout-stress-study`. It comes into the program only if the rule for a key is met.
