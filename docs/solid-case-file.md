@@ -77,6 +77,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
 | `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
+| `[growth]` | `surface` (a surface set, required), `by` = `von_mises` (default) / `fatigue`, `target` (stress) or `target_safety`, `keep_volume`, `rounds` (30), `even_within` (0.02), `stay` (surface sets), `smallest_radius`, `smallest_wall`, `largest_move`, `smoothing` (lengths), `continue_from`, `[growth.cases.<name>]` with `loads`: the surface moves until its stress is even ([below](#a-surface-that-grows-where-its-stress-is-high)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
@@ -1573,6 +1574,68 @@ Without the table a run gives the same files as before.
   mesh there too; `coarse` is often a sign of it.
 - `not_judged` counts nodes for which no error can be given, for example in a plate with one layer of cells. It needs cells whose
   corners lie inside the part.
+
+## A surface that grows where its stress is high
+
+A fillet or the edge of a hole mostly has one highly stressed place, and the material beside it does little. With `[growth]` the
+program moves a named surface outwards where its stress is above a target and inwards where it is below, solves again, and goes on
+until the stress on it is even (F-1662,
+[ADR 1744](adr/1744-f1662-registration-a-surface-grows-where-the-stress-is-high.md)):
+
+```text
+[growth]
+surface = "fillet"          # a surface set of the mesh (required)
+by = "von_mises"            # or "fatigue": the safety factor of [fatigue], which needs design_life
+target = "300 MPa"          # with fatigue: target_safety = 1.5. Without it: the mean over the surface
+keep_volume = false         # true: the volume of the part stays, in place of a target
+rounds = 30
+even_within = 0.02          # ends when every place is this near to the target
+stay = ["flange"]           # surface sets whose nodes do not move
+smallest_radius = "2 mm"    # no limit without the key, as for the two below
+smallest_wall = "4 mm"
+largest_move = "5 mm"       # from the first mesh
+smoothing = "3 mm"          # default: 3 times the mean edge on the surface
+
+[growth.cases.up]           # several cases: the largest stress of each node counts. Without them all loads act together
+loads = ["pull"]
+[growth.cases.down]
+loads = ["push"]
+```
+
+A round hole of radius 1 in a wide plate under tension of 2 to 1 so becomes the ellipse of 2 to 1, and the largest stress falls from
+5 to 3 times the smaller tension.
+
+- **Where the surface ends** a node slides in the flat face beside it. At a curved face, and at the sets of `stay`, it does not move.
+  The nodes inside the part follow smoothly.
+- **The limits hold after every round.** Near a place that would break one the surface moves less or not at all, and the rest goes on.
+  The radius is that of the sharpest bend, hollow or bulging. The wall is measured square to the face on the other side; a plane of
+  symmetry counts as one, so give half the wall there. A first mesh that breaks a limit is refused with the place.
+- **How it ends** is `ended` in the report: `even`; `rounds` (all were made); `limits` (they let nothing move); `no_better` (no gain in the
+  last 10 rounds); `cell` (a cell would be spoilt: the last good shape is written, and the message names cell and place; mesh the part
+  again in that shape to go on); `stopped`. With limits an earlier round can have a lower highest stress than the last one. Then a
+  warning says how many `rounds` give that shape.
+- **`smoothing`** decides how the surface gets there and hardly where it ends. A larger value is calmer. About the thickness of a thin part
+  is a good value.
+
+**The files.** After every round `growth.state` is written, so that a stop loses at most the round at work. `continue_from =
+"growth.state"` goes on from it, to the same bits as without the stop; only `rounds` and `even_within` may change then. It tells when the
+mesh or a table of the case is another one, but not when the content of a file with temperatures changed. `--stop-file`, and a stop of a
+project run, end the run after its round with all files written and exit code 7.
+
+At the end there are also:
+
+- `growth.rcfdmesh`, the mesh in its new shape. A case reads it with `[mesh] source = "file"`. It holds the sets of the case, so leave out
+  its `[node_sets]` tables there.
+- the `.vtu` on the new shape with `move` (from the first mesh), `over_target` (the value over the target, on the surface), the
+  displacement of each case, and `von_mises` or `safety_factor`;
+- the report with `growth`: the rounds, the largest and the mean value of each, the smallest radius and wall with their places, the
+  largest move and the volume.
+
+**It is not a proof of strength.** The surface is evened out for the loads of this case only, and an even stress is not always the lightest
+part. Check the new shape with all loads.
+
+It works on a static case with one mesh of solid cells, with weight, pressure, forces and temperature. It is refused with contacts, ties,
+bodies, a cut-out, flat faces, shells, superelements and every other analysis.
 
 ## Stopping and continuing a contact solve
 

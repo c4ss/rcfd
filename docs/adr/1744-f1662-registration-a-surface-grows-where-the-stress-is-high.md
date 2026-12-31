@@ -102,3 +102,18 @@ New tests only, hosted. The plate is a quarter of a square with a round hole of 
 - With a limit at work the rest of the surface may stop before it is even: see D6.
 
 Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation): the mean as target when none is given, 30 rounds, and that a bad cell ends the run.
+
+## Amendment 1 (2026-12-31, after trials of the built program on the plates of the checks, before any run of a check)
+
+No limit of a check is changed. The design changed where the trials showed a fault:
+
+- **D6, `largest_move` and the wall are bounds of the smooth step.** Putting a node back on its ball after the step left a crease at the edge of the held places, and the stress there rose above that of the round hole. Now the step is the smooth one that respects the bounds, as a membrane over an obstacle, found by an active set.
+- **D6, near a broken place** the source is halved up to 24 times, not 12. A place below a tenth of its step stays for the round, and the rest goes on. Before, one place at its smallest radius ended the whole run after 8 rounds.
+- **D6, the wall is measured square to the wall it faces,** which is the way along the normal times the cosine between the two. A normal that leans a little made the way longer than the part is thick: a wall of 0.7998 passed for 0.8.
+- **D10, a fifth end, `no_better`:** the free places came no nearer to the target in 10 rounds, by 1 % at least. The plate of E ends so, at 3.4 %. Its shape drifts slowly through the thickness, by less than the stress of these cells can tell. `history` has `uneven_where_free` for it.
+- **D10, a warning** names the round after which the highest place was lower than at the end by more than 2 %. With limits at work the mean goes on falling while the held places rise.
+- **D4, faces between two materials** hold the nodes inside like faces that stay.
+- **D11** is kept as a list of the tables that may stand beside `[growth]`; every other is refused.
+- **D9** does not notice when the content of a file that a table names, other than the mesh, has changed. The documentation says so.
+
+What the trials gave, on Windows with the program and not with the tests, is an expectation and not a result: E1 5.03, E2 3.07, E3 1.996; T1 0.87; F1 1.64; F2 1.063; L2 0.8 to the last digits; L3 0.5004; L4 1e-13.

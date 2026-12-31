@@ -51,6 +51,10 @@ the Python functions, output formats or default numerical results; a patch versi
 * `gap` and `interference` of a contact in the solid case file take an expression of the place, also about an axis, and `table` reads them
   from a CSV file. `[contact_solver] open_start = true` lets the load bring a body to touch that touches nothing at the start, such as a
   pin with clearance. See [docs/solid-case-file.md](docs/solid-case-file.md).
+* `[growth]` in the solid case file changes the shape of a part: a named surface moves outwards where its stress is high and inwards where
+  it is low, until the stress or the safety against fatigue is even, within limits for the smallest radius, the smallest wall and the
+  largest move, and for several load cases together. Every round is saved, and a stopped run goes on from there. See "A surface that grows
+  where its stress is high" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[stress_error]` in the solid case file says how far the stress can be trusted: the likely error at every node, and a warning when the
   largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.
   With `[fatigue]` also for the smallest safety factor. See "How far the stress can be trusted" in

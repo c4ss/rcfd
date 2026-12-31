@@ -442,7 +442,7 @@ fn x1_the_refusals_name_their_keys() {
         ),
         (growth("[nonlinear]\n"), "nonlinear", "does not apply with [growth]"),
         (
-            growth("[mass_properties]\n"),
+            growth("[mass_properties]\nsets = [\"plate\"]\n"),
             "mass_properties",
             "does not apply with [growth]",
         ),
