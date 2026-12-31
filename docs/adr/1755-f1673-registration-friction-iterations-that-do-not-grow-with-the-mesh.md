@@ -62,3 +62,22 @@ Decision: all met: done. A miss of A3 alone: partial, with the miss as an ignore
 ## Addendum 1, 2026-12-31: the end of the trial (before any hosted run)
 
 The larger mesh of the trial has ended: mean 28.0 iterations of a step, at most 35 in a step and 11 in one solve. The old tangent was stopped in the second step, where one solve had taken 27. No check uses this mesh.
+
+## Addendum 2, 2026-12-31: the hosted runs
+
+Runs 52910848030 (Windows) and 52910850571 (Linux), 43 test files with contact, friction or saved states. The counts and the displacements of the new checks are the same on both.
+
+| Check | Value | Limit | |
+| --- | --- | --- | --- |
+| A1 mean iterations of a step, fine over coarse | 27.0 / 23.7 = 1.14 | 1.25 | met |
+| A2 most in one Newton solve: coarse, middle, fine | 7, 11, 10 | 12 | met |
+| A3 the unseen case: fine over coarse; most in one solve | 28.5 / 23.8 = 1.20; 7, 10, 11 | 1.25; 12 | met |
+| E displacements against `coupled_friction` | 1.1e-10 | 1e-8 | met |
+| S a run that goes on inside a Newton solve | equal bits | equal bits | met |
+| F the friction checks and the other contact tests | Windows 0 failed; Linux 3 failed | unedited | met on Windows |
+
+The three on Linux are `b_contact_default_bits_f601`, `b_contact_default_bits_f615` and `b1_contact_default_bits`. They compare with bits recorded on Windows and stand in the list of known Linux failures.
+
+Planted faults, on both: `direction` fails A with 14 and 20 iterations in one solve and a ratio of 1.44; `state` fails S; `bound` of F-1615 fails K2. All three at the assertion they were made for.
+
+The new test file takes 42 minutes on Windows and 56 on Linux, nearly all of it in A, A3 and E.
