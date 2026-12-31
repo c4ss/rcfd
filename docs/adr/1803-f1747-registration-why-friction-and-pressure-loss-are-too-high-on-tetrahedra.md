@@ -102,3 +102,7 @@ Flow between plates of this record, length 2, inlet parabola, `simplec`, `linear
 By hand, no limit set: a turbulent channel on the free mesh without layers, two ducts with a bend, time and iterations.
 
 **Not claimed:** other solvers; a better result where something else is off, such as the wall treatment; the friction that is read on such meshes with a turbulence model (F-1751).
+
+## Amendment 2, 2026-12-31: two more refusals, before the first run of the code
+
+K2 also refuses `[mesh.sliding]` and solids: neither was tried.
