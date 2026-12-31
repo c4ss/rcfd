@@ -73,3 +73,32 @@ The third size, before: split bricks 6.2, 5.8, 5.6 and free mesh 6.3, 6.6, 6.6 a
 **Case F, prisms at the plates.** Mean speed below that on bricks of the same layout: 1.9 and 2.9 percent at 8 and 16 cells.
 
 **Open.** Case D: friction and force differ by 0.9 to 1.6 percent with the trial too, so this has another cause. The other solvers have the same function but were not tried. The part that `upwind`, `central` and `blended` leave out, and that the coupled solver always leaves out, is separate (ADR 1801).
+
+## Amendment 1, 2026-12-31: a key for the cure, before its code
+
+**Base.** Branch `f1747-velocity-at-the-face-centre`, on `f1733-total-pressure-along-a-line` (4f32b963c), since that is the version pressure losses are read with.
+
+- **K1.** `solver.face_velocity` = `"centre_line"` (default, as today) or `"face_centre"`. With `face_centre` the mass flux of an internal face adds the way from the point where the centre line meets the face to the centre of the face, times the interpolated least-squares gradients of the velocity of the last iteration, and the part that follows from a face that is not plane. This is `GeometryCorrections` of F-368 ([ADR 0367](0367-f368-registration-overset-skewness-and-non-orthogonal-corrections.md)), used again.
+- **K2.** Served: the steady constant-density solver, `simple` and `simplec`, with and without a turbulence model. **Refused at the key** elsewhere, since it was not tried there: `coupled`, `piso`, `pimple`, `compressible`, gas of variable density, VOF, `frozen_flow`, `[mesh.overset]`, `[mesh.adapt]`; and with a rotating zone, an immersed solid or a pressure jump at faces.
+- **K3.** The key enters the hash and the written case only when it is set. Default: no operation is added, all bits stay.
+- **K4.** Faces of periodic pairs keep today's velocity. The docs say so.
+- **K5.** The part of the diffusion that `upwind`, `central` and `blended` leave out is not touched (ADR 1801).
+
+Flow between plates of this record, length 2, inlet parabola, `simplec`, `linear_upwind`. The free mesh is a file of about 2600 tetrahedra written by a mesh generator for this test. Tests: `crates/rcfd-api/tests/face_velocity_f1747.rs`.
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+|---|---|---|---|---|---|
+| V1 | free mesh, 8 cells across, `face_centre`: loss, friction | 2e-2, 3e-2 | half of what the default is off, rounded down | 5e-3, 1.5e-2 | code verification |
+| V1c | the same, default: loss | at least 4e-2 | shows that V1 can fail | 6.3e-2 | control |
+| V2 | split bricks, 8 cells across: loss, friction | 3e-2, 2e-2 | as V1 | 1.9e-2, 1e-3 | code verification |
+| V2c | the same, default: loss | at least 4e-2 | as V1c | 6.2e-2 | control |
+| V3 | bricks: loss with and without the key, relative difference | 1e-7 | the correction is zero up to rounding; the runs stop at 1e-9 | 1e-9 | no regression |
+| V4 | a case without the key and one that writes the default: hash, written text and fields | same | K3 | same | no regression |
+| V5 | every refusal of K2 | an error at the key | K2 | | behaviour |
+| V6 | `baseline_hashes`, the case hashes, schema and inventory tests | unedited, green | K3 | green | no regression |
+
+**Planted fault:** the correction with the other sign. V1 must fail.
+
+By hand, no limit set: a turbulent channel on the free mesh without layers, two ducts with a bend, time and iterations.
+
+**Not claimed:** other solvers; a better result where something else is off, such as the wall treatment; the friction that is read on such meshes with a turbulence model (F-1751).
