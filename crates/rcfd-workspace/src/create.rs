@@ -280,6 +280,7 @@ impl Workspace {
         })?;
         // F-1034 D2: the write stands without its revision (start_run keeps it again)
         let _ = crate::revisions::keep(self.project.root(), &nc.bytes);
+        self.wrote(&nc.rel, &nc.bytes, Default::default());
         let mut out = json!({
             "path": nc.rel,
             "hash": hash_bytes(&nc.bytes),

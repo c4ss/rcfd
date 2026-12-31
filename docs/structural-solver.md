@@ -243,6 +243,8 @@ above (the fan-blade demonstration is F-387) are not repeated.
 * Orthotropic elasticity from nine constants with fixed, cylindrical or per-element axes, orthotropic expansion and
   temperature tables, on the linear static solve of solid elements (F-409); on the cyclic paths when the axes are
   cylindrical about the cyclic axis (F-544, F-547). Thermal strain from one nodal temperature field (F-380).
+* Steady heat conduction with given temperatures, fluxes, films, contact resistances and a conductivity that depends on
+  temperature (`rcfd_fem::conduction`), and `[temperature]` in the solid case file (F-1575).
 * Linear viscoelasticity: Prony series, WLF and Arrhenius shift, complex moduli; relaxation of three branches within
   4.7e-16 (F-410). On the quasi-static time-stepping driver (F-576) and in the direct harmonic solve with its stress
   (F-577, F-583); the own-frequency iteration can skip pseudo-modes (F-609).
@@ -256,6 +258,13 @@ above (the fan-blade demonstration is F-387) are not repeated.
 
 ### Loads, constraints, statics and substructures
 
+* Several bodies in the solid case file, joined by ties or in contact with gaps and interference; the linear contact solve
+  takes ties, and a body that nothing holds is named (F-1576).
+* A preload on a section of a body, of a bolt for example: tightened to a force, then locked under the loads of the case
+  (F-1614).
+* Coulomb friction in these contacts, and loads in stages, because the end depends on the path. A point rests or slides, and the
+  tightening of a preload is the first stage. Against closed forms: force of a sliding block 5e-15, a bar pulled along a floor and
+  released 3.7e-4, a belt on a drum 2.4e-4, a cylinder pressed and pushed within half an element (F-1615).
 * Nodal forces, prescribed displacements, reactions; free rigid-body motions and mechanisms are refused. Assembly
   gives the same bits for 1 and 8 threads; the static solve is direct by default, CG the alternative (F-374).
   Traction, pressure, gravity, centrifugal load and a body force field as consistent nodal loads (F-375, F-523).

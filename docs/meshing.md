@@ -632,6 +632,35 @@ A solid case takes the file with `mesh.source = "file"`. With two elements over 
 `Hex8` is too stiff in bending. In a modal case of so thin a blade `residual_test = "backward"` converges where the default may not. More cells in the solid mean more
 in the flow mesh too, or two meshes that no longer share their nodes. The refusals are those of the head, except the limit on the flow mesh's angles.
 
+## A volume mesh from any closed surface (F-1497, ADR 1623)
+
+`build_mesh` with the family `surface` fills a closed surface of the project with tetrahedra. The surface is an STL, OBJ or glTF file (`.stl`, `.obj`, `.gltf`,
+`.glb`); each named region, an STL `solid` or an OBJ or glTF object, becomes the patch of its name. No shape is built in. The same call from the command line:
+
+```
+rcfd project build-mesh <dir> duct --family surface --param file=duct.stl --param unit=mm --param size=0.01
+```
+
+| Parameter | Meaning | Default |
+| --- | --- | --- |
+| `file` | the surface, a path in the project | required |
+| `unit` | the length unit of the file (`m`, `mm`, `cm`, `in`, `ft`); surface files do not state it safely | required |
+| `size` | the longest edge wanted, in metres | required |
+| `size_min` | the shortest edge a curved part may ask for, in metres | `size / 10` |
+| `curvature_angle` | the angle one edge may span on a curved part, in rad | 0.5 |
+| `feature_angle` | edges sharper than this are kept, in degrees | 40 |
+
+The surface must bound the fluid: for the flow around a body it holds the outer box and the body. Shells are turned by their place, outward or inward, and the
+reply's `surface.turned` names those that were. A surface that is open, or not one sheet everywhere, is refused with the place, the extent and the region of each
+fault; nothing is repaired without a word. Vertices are joined only where their coordinates are equal. Check `surface.bounds` in the reply: it shows a wrong unit.
+
+The reply's `quality` has the largest angle between face normal and line of centres (a mesh above 85 degrees is refused), the share of the inner faces above 70 degrees,
+the largest skewness and the smallest cell. Every patch is of kind wall in the file; the case gives the condition, such as `inlet` or `symmetry`. A region of
+several faces can be split afterwards with `define_region`. With `verify` the mesh is built again from the surface, which must be the same file.
+
+There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted, and no sizes inside the volume. The time grows with the square of
+the number of triangles; the checked meshes have a few thousand cells.
+
 ## Where to go next
 
 * [mesh-quality.md](mesh-quality.md): the quality report, its measures and the library mesh editing operations.

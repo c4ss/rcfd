@@ -88,7 +88,7 @@ CITE_IN_BRACKETS = re.compile(rf"\(({_NAME}){_MORE},? ({_YEAR})(?=[),;])")  # (S
 CITE_ARXIV = re.compile(r"\barXiv:\s?(\d{4}\.\d{4,5})")
 NOT_SURNAMES = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
                 "December", "Lead", "Maintainer", "Version", "Addendum", "Amendment", "Table", "Figure", "Section", "Equation",
-                "Chapter", "Appendix", "Rule", "Wave", "Phase"}
+                "Chapter", "Appendix", "Rule", "Wave", "Phase", "ADR", "ADRs"}
 PLACE = re.compile(r"(?:(?i:\b(?:equations?|eqs?\.|eqns?\.|tables?|tab\.|pages?|pp?\.|figures?|figs?\.|sections?|sec\.|chapters?|appendix))|\u00a7)"
                    r"\s*\(?\s*(?:\d|[A-Z](?![a-z]))|(?i:\bdoi\b)|\b10\.\d{4,9}/")
 NOT_READ = re.compile(r"from memory|not read|not obtained|not fetched|could not be (?:read|obtained|fetched)", re.I)

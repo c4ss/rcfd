@@ -87,3 +87,40 @@ pub fn burner_texts() -> (String, String) {
     ];
     (mech, thermo_text(&e))
 }
+
+/// Air ratios of the checks of ADR 1674, rich and lean.
+pub const BURNT_AIR_RATIOS: [f64; 13] = [0.7, 0.8, 0.87, 0.9, 0.92, 0.95, 0.99, 0.999, 1.0, 1.01, 1.1, 1.5, 2.0];
+
+/// Pressures of the checks of ADR 1674, Pa.
+pub const BURNT_PRESSURES: [f64; 4] = [2e4, 1e5, 1e6, 5e7];
+
+/// Burnt gas of ADR 1674 without reactions: ten species of C, H, O, N with constant heat capacity and invented round
+/// constants near those of the real gases.
+pub fn burnt_gas() -> Mechanism {
+    let mech = "ELEMENTS C H O N END\nSPECIES CO2 H2O CO H2 O2 N2 OH H O NO END\nREACTIONS\nEND\n";
+    let e = vec![
+        ("CO2", vec![("C", 1.0), ("O", 2.0)], 5.0, -48800.0, -2.8),
+        ("H2O", vec![("H", 2.0), ("O", 1.0)], 4.0, -30300.0, -0.1),
+        ("CO", vec![("C", 1.0), ("O", 1.0)], 3.5, -14300.0, 3.8),
+        ("H2", vec![("H", 2.0)], 3.5, -1050.0, -4.2),
+        ("O2", vec![("O", 2.0)], 3.5, -1050.0, 4.7),
+        ("N2", vec![("N", 2.0)], 3.5, -1050.0, 3.1),
+        ("OH", vec![("H", 1.0), ("O", 1.0)], 3.5, 3400.0, 2.2),
+        ("H", vec![("H", 1.0)], 2.5, 25500.0, -0.4),
+        ("O", vec![("O", 1.0)], 2.5, 29200.0, 5.2),
+        ("NO", vec![("N", 1.0), ("O", 1.0)], 3.5, 9900.0, 5.4),
+    ];
+    Mechanism::from_chemkin(mech, Some(&thermo_text(&e))).expect("toy burnt gas")
+}
+
+/// Mole fractions in [`burnt_gas`] of a fuel C H1.85 with `air` times the air (N2/O2 3.76) of its complete combustion, written
+/// as CO, H2, O2 and N2.
+pub fn burnt_gas_mix(m: &Mechanism, air: f64) -> Vec<f64> {
+    let o2 = (1.0 + 1.85 / 4.0) * air;
+    let mut x = vec![0.0; m.species.len()];
+    for (name, moles) in [("CO", 1.0), ("H2", 0.925), ("O2", o2 - 0.5), ("N2", 3.76 * o2)] {
+        x[m.species_index(name).expect("species of the toy burnt gas")] = moles;
+    }
+    let total: f64 = x.iter().sum();
+    x.iter().map(|v| v / total).collect()
+}

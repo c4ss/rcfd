@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_bodies_f1576 b2_l1_a_bar_of_two_tied_blocks_against_the_stop
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+index 84852f17e..e0c62e016 100644
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -2295,7 +2295,7 @@ fn linear_solve(
+ /// The transformation of the model's linear constraints for the linear body (ADR 1677); `None` without one. A rigid set, a
+ /// cyclic constraint and an elastic support are refused.
+ fn ties_of(model: &SolidModel, prescribed: &[Prescribed]) -> Result<Option<Transformation>> {
+-    if !uses_transformation(model) {
++    if model.supports().is_empty() {
+         return Ok(None);
+     }
+     let taken = |c: &Constraint| matches!(c, Constraint::Displacement { .. } | Constraint::Linear { .. });

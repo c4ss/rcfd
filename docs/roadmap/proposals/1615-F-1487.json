@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1615",
+  "item": "F-1487",
+  "base": "81d4a5fcc9b809982f74750a069558e9f1eca572",
+  "status": "partial",
+  "note": "ADR 1615, 2026-12-27, partial: in a closed box one cell deep no face has a flux, so res_p of the coupled solver stayed near 0.1 to 1 and the run never converged. With the option solver.residual_norm = speed all 24 lid and drag boxes converge, at most 3.1e-11 from their solution; without it no bit changes. Missed: V1 as registered, 18 of 24. Six boxes at rest stay open by res_u, which divides rounding by rounding. At the default linear tolerance 14 of 24 still blow up (F-1491).",
+  "gap": "Six closed boxes one cell deep in which the fluid stands still (40 cells, the long sides moving against each other) never converge: res_u divides rounding by rounding. V1 as registered is 18 of 24. F-1543 is to close it.",
+  "follow_ups": [
+    {
+      "title": "The coupled solver recognises a fluid at rest by res_u",
+      "deps": [
+        "F-1487"
+      ],
+      "acceptance": "res_u of the coupled solver divides the momentum imbalance by the variation of the velocity; where the fluid stands still, that is rounding over rounding and the run never converges. Item F-1543: every limit is registered in ADR 1649 before any code. The six shear boxes of 40 cells of ADR 1615 (coupled_res_p_f1487) converge at tolerance_u 1e-10 with a linear tolerance of 1e-10, and new cases written down before they run decide: a fluid at rest in several rows, and under a body force. No run converges that is more than 1e-8 of its largest boundary speed from its reference, a slow flow beside a fast wall among them. The default keeps every bit, unless the maintainer decides otherwise."
+    }
+  ]
+}

@@ -559,6 +559,7 @@ impl Case {
         out.extend(crate::vd::check(self));
         out.extend(crate::vof::check(self));
         out.extend(crate::exprs::check_case_expressions(self));
+        out.extend(crate::bc_time::check(self));
         out.extend(crate::udf::load_case_udfs(self).1);
         out.extend(crate::rheology::check(self));
         out.extend(crate::registers::check(self));

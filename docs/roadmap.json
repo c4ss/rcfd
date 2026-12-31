@@ -1327,7 +1327,7 @@
     "status": "partial",
     "acceptance": "A methane jet flame temperature profile and lift-off trend compare with a public benchmark (e.g. Sandia flames); the flamelet library reader is documented",
     "gap": "No comparison of a methane jet flame temperature profile and lift-off trend with a published benchmark such as Sandia was attempted: no variable-density RANS with species exists (ADR 1200). The libraries and the flamelet table file are not wired into the case tree, and no GRI flamelet table is built. G-equation, BML, coherent-flame, spark and ignition models are not built.",
-    "note": "PARTIAL (wave 28B, ADR 0053). Delivered as libraries (no case keys). NOT ATTEMPTED: any comparison with a published flame (Sandia etc.). Delivered as libraries (no case keys): Mixture fraction with an HP equilibrium table and exact beta-PDF integration over the piecewise-linear table (mixfrac.rs), Burke-Schumann closed-form check (table within 2.6e-6 K of the closed form). Steady laminar flamelet equations with chi_st continuation table and extinction trend (flamelet.rs). Premixed progress variable with a phase-plane front speed (Zeldovich cubic within 3.0e-5 of the closed form) and a tabulated-source beta-PDF mean (progress.rs). NOT ATTEMPTED: any comparison with a published flame (Sandia etc.), a GRI flamelet table, G-equation, BML or thickened flame, coherent-flame, spark and ignition models, wiring of Z or the flamelet library into the case tree. Known miss: the temperature-based progress variable is not monotone for H2/air (induction period slightly endothermic); Y_H2O is used instead. P3 (stretch). Gap: flamelet-with-PDF, burning-velocity and extended coherent flame models; non-premixed and premixed combustion. SCOPE (merged review): add progress-variable and flamelet-generated manifold models, G-equation with reinitialisation, burning-velocity and coherent-flame models, spark kernels and ignition-delay models as sub-criteria; pollutants in F-222. ADR 1203, 2026-12-16, partial: a flamelet table is now written to and read from a plain text file whose format is documented in docs/flamelet-table-format.md (rcfd_reactor::flamelet_file: write, read, read_file); the F4 continuation table and the F6 analytic table of ADR 0053 read back bit-identical with equal lookups and beta-PDF means, the page's example reads to the 8 rows of values it states, 12 of 12 malformed files give an error naming the line and the field, 7 of 7 mutations caught; the jet-flame and lift-off clauses were not run."
+    "note": "PARTIAL (wave 28B, ADR 0053). Delivered as libraries (no case keys). NOT ATTEMPTED: any comparison with a published flame (Sandia etc.). Delivered as libraries (no case keys): Mixture fraction with an HP equilibrium table and exact beta-PDF integration over the piecewise-linear table (mixfrac.rs), Burke-Schumann closed-form check (table within 2.6e-6 K of the closed form). Steady laminar flamelet equations with chi_st continuation table and extinction trend (flamelet.rs). Premixed progress variable with a phase-plane front speed (Zeldovich cubic within 3.0e-5 of the closed form) and a tabulated-source beta-PDF mean (progress.rs). NOT ATTEMPTED: any comparison with a published flame (Sandia etc.), a GRI flamelet table, G-equation, BML or thickened flame, coherent-flame, spark and ignition models, wiring of Z or the flamelet library into the case tree. Known miss: the temperature-based progress variable is not monotone for H2/air (induction period slightly endothermic); Y_H2O is used instead. P3 (stretch). Gap: flamelet-with-PDF, burning-velocity and extended coherent flame models; non-premixed and premixed combustion. SCOPE (merged review): add progress-variable and flamelet-generated manifold models, G-equation with reinitialisation, burning-velocity and coherent-flame models, spark kernels and ignition-delay models as sub-criteria; pollutants in F-222. ADR 1203, 2026-12-16, partial: a flamelet table is now written to and read from a plain text file whose format is documented in docs/flamelet-table-format.md (rcfd_reactor::flamelet_file: write, read, read_file); the F4 continuation table and the F6 analytic table of ADR 0053 read back bit-identical with equal lookups and beta-PDF means, the page's example reads to the 8 rows of values it states, 12 of 12 malformed files give an error naming the line and the field, 7 of 7 mutations caught; the jet-flame and lift-off clauses were not run. Lead (2026-12-27): ADR 1664: the flow for the measured jet flame comes with F-1558; the comparison stays here."
   },
   {
     "id": "F-130",
@@ -1441,7 +1441,7 @@
     "status": "partial",
     "acceptance": "Drag sensitivity of a 2D duct with respect to a few shape parameters matches finite differences within 5 percent",
     "gap": "RBF morphing is not delivered, which is why the item is partial although the adjoint drag matches finite differences (1.1e-6 vs 5 percent). Also missing: observables beyond pressure drop and wall force (moments, centre of pressure, cumulative), turbulent gradients, large meshes (max_state 4000), case files, service or MCP tools, topology, turbulence-coefficient and multi-objective optimisers.",
-    "note": "P4 (long-term). Gap: gradient-based (adjoint) optimisation and geometry-parameter design tools. USER DECISION 2026-10-21: set to partial: the title promises shape morphing for gradient-based design and RBF morphing is not delivered, although the written acceptance (adjoint drag vs finite differences) is met. SCOPE (merged review): add observables (forces, moments, centre of pressure, cumulative), RBF morphing, and shape, topology and turbulence-coefficient optimiser types with multi-objective support. WAVE 38D (ADR 0091, done): `rcfd_api::design::adjoint` computes shape sensitivities of converged steady laminar SIMPLE/SIMPLEC solutions by a fixed-point discrete adjoint with a finite-difference-assembled dense Jacobian of one outer iteration ((I - G_X)^T lambda = J_X^T, dJ/da = J_a + lambda^T G_a). At a converged fixed point this is the sensitivity of the discrete residual root, independent of relaxation. A registered comparison chose it over a continuous adjoint (inconsistent with the discrete primal at O(h)) and a hand-transposed SIMPLE adjoint (too large). It comes with free-form-deformation morphing (`Ffd`, Bernstein lattice, interior nodes follow) and `optim::projected_gradient` (bound-constrained steepest descent, Armijo) as the gradient option of the design loop. Measured on a 2D duct (40 x 10, Re 20, SIMPLEC upwind, three FFD bump parameters): Adjoint derivatives of the pressure drop and the wall x-drag match central differences of converged solutions (h 1e-3; step study against 2e-3 agrees to 2.3e-6, noise floor 3.5e-10 relative) to 1.1e-6 relative at worst against the 5 percent limit. State-step sensitivity 2.4e-7. Three projected-gradient iterations lower the pressure drop from 2.684 to 2.294. Accurate for the discrete objective on the given mesh and settings, not the mesh-converged quantity. Cost: one gradient (N = 2050) 6.1 s against 0.33 s per primal, so it pays off beyond about 9 parameters; dense, so small meshes only (max_state 4000). NOT delivered: RBF morphing, observables beyond pressure drop and wall force (moments, centre of pressure, cumulative), turbulent gradients (refused; no frozen-turbulence variant), body-force, driver, pseudo-controller and face-jump cases (refused), large meshes (sparse or matrix-free transposed solve), gradients through studies, case files, service or MCP tools, topology, turbulence-coefficient and multi-objective gradient optimisers; only one solver configuration verified. USER DECISION 2026-10-21: set to partial: the title promises shape morphing for gradient-based design and RBF morphing is not delivered, although the written acceptance (adjoint drag vs finite differences) is met."
+    "note": "P4 (long-term). Gap: gradient-based (adjoint) optimisation and geometry-parameter design tools. USER DECISION 2026-10-21: set to partial: the title promises shape morphing for gradient-based design and RBF morphing is not delivered, although the written acceptance (adjoint drag vs finite differences) is met. SCOPE (merged review): add observables (forces, moments, centre of pressure, cumulative), RBF morphing, and shape, topology and turbulence-coefficient optimiser types with multi-objective support. WAVE 38D (ADR 0091, done): `rcfd_api::design::adjoint` computes shape sensitivities of converged steady laminar SIMPLE/SIMPLEC solutions by a fixed-point discrete adjoint with a finite-difference-assembled dense Jacobian of one outer iteration ((I - G_X)^T lambda = J_X^T, dJ/da = J_a + lambda^T G_a). At a converged fixed point this is the sensitivity of the discrete residual root, independent of relaxation. A registered comparison chose it over a continuous adjoint (inconsistent with the discrete primal at O(h)) and a hand-transposed SIMPLE adjoint (too large). It comes with free-form-deformation morphing (`Ffd`, Bernstein lattice, interior nodes follow) and `optim::projected_gradient` (bound-constrained steepest descent, Armijo) as the gradient option of the design loop. Measured on a 2D duct (40 x 10, Re 20, SIMPLEC upwind, three FFD bump parameters): Adjoint derivatives of the pressure drop and the wall x-drag match central differences of converged solutions (h 1e-3; step study against 2e-3 agrees to 2.3e-6, noise floor 3.5e-10 relative) to 1.1e-6 relative at worst against the 5 percent limit. State-step sensitivity 2.4e-7. Three projected-gradient iterations lower the pressure drop from 2.684 to 2.294. Accurate for the discrete objective on the given mesh and settings, not the mesh-converged quantity. Cost: one gradient (N = 2050) 6.1 s against 0.33 s per primal, so it pays off beyond about 9 parameters; dense, so small meshes only (max_state 4000). NOT delivered: RBF morphing, observables beyond pressure drop and wall force (moments, centre of pressure, cumulative), turbulent gradients (refused; no frozen-turbulence variant), body-force, driver, pseudo-controller and face-jump cases (refused), large meshes (sparse or matrix-free transposed solve), gradients through studies, case files, service or MCP tools, topology, turbulence-coefficient and multi-objective gradient optimisers; only one solver configuration verified. USER DECISION 2026-10-21: set to partial: the title promises shape morphing for gradient-based design and RBF morphing is not delivered, although the written acceptance (adjoint drag vs finite differences) is met. Lead (2026-12-27): ADR 1665: the morphing of any mesh by a few numbers is F-1573; gradients stay here."
   },
   {
     "id": "F-138",
@@ -1914,7 +1914,7 @@
     "status": "partial",
     "acceptance": "Zeldovich rate agrees with published data on a premixed laminar flame; a piloted jet flame NO trend lies within the published band",
     "gap": "Prompt, fuel and N2O paths and soot are not done. No CFD coupling or post-processing of a converged field exists, rate constants are inputs only (literature set unverified, not bundled), and no agreement with published flame data (premixed laminar flame, piloted jet NO trend) is shown. The registered quasi-steady set-up missed at 3.8e-3.",
-    "note": "Priority P3. Size M. Area: reactor. PARTIAL (wave 18B, ADR 0027). NOT done: prompt, fuel and N2O paths, soot, any CFD coupling or post-processing of a converged field, rate constants (inputs only; literature set UNVERIFIED, not bundled), agreement with published flame data. Run as post-processing on the converged flow, then optionally coupled. Delivered: extended Zeldovich thermal NO rate with steady-state N as a library function (crates/rcfd-reactor pollutants.rs), closed form to 1e-12, zero at detailed balance, quasi-steady against the integrated two-reaction system 6.8e-7 on the corrected set-up (the registered set-up missed at 3.8e-3, kept as an ignored known miss). Checks registered in docs/adr/0027-wave18b-combustion.md before running; results and misses in its Results section and addendum A1."
+    "note": "Priority P3. Size M. Area: reactor. PARTIAL (wave 18B, ADR 0027). NOT done: prompt, fuel and N2O paths, soot, any CFD coupling or post-processing of a converged field, rate constants (inputs only; literature set UNVERIFIED, not bundled), agreement with published flame data. Run as post-processing on the converged flow, then optionally coupled. Delivered: extended Zeldovich thermal NO rate with steady-state N as a library function (crates/rcfd-reactor pollutants.rs), closed form to 1e-12, zero at detailed balance, quasi-steady against the integrated two-reaction system 6.8e-7 on the corrected set-up (the registered set-up missed at 3.8e-3, kept as an ignored known miss). Checks registered in docs/adr/0027-wave18b-combustion.md before running; results and misses in its Results section and addendum A1. Lead (2026-12-27): ADR 1664: NO and CO in a flow are F-1564, soot is F-1566. Prompt, fuel and N2O paths stay here."
   },
   {
     "id": "F-223",
@@ -2294,7 +2294,7 @@
     ],
     "status": "todo",
     "acceptance": "liquid and vapour penetration of a constant-volume vaporising spray within 10 percent of a public data set chosen by the user, values read from the source and registered in an ADR before the run. Needs a variable-density carrier with energy, a vapour species and two-way mass and energy exchange; confirm before scheduling.",
-    "note": "Split from F-245 on 2026-10-22 (user decision). Blocked on the choice of a public vaporising-spray data set (not yet identified or read) and on the carrier physics. Size L."
+    "note": "Split from F-245 on 2026-10-22 (user decision). Blocked on the choice of a public vaporising-spray data set (not yet identified or read) and on the carrier physics. Size L. Lead (2026-12-27): ADR 1664: the carrier it waits for is F-1555 with F-1560; F-1503 for the turbulence. Recommended data set, still the maintainer's choice: Tzanetakis and others 2022, Frontiers in Mechanical Engineering, doi 10.3389/fmech.2022.887657, CC BY: one 0.176 mm hole, two liquid fuels, closed vessel, 800 to 1200 K, vapour penetration in Fig. 22 and liquid length in Figs. 23 and 24."
   },
   {
     "id": "F-253",
@@ -2597,7 +2597,7 @@
     ],
     "status": "todo",
     "acceptance": "Every limit is fixed by its registration ADR before any code. Parcels that reach the wall film of F-253 are absorbed, rebound or splash by an impact regime map taken from a published source that the ADR names and reads (constants read from the source): for parcel streams set in each regime the model gives the regime and the rebound or splash outcome of the source's relations, and the parcel mass ledger of F-253 (injected = airborne + deposited + escaped + stuck + film + drained) balances with the new outcomes counted, each within limits fixed by its registration ADR; runs without the new setting are unchanged bit for bit (the records R1 to R4 of ADRs 0192 and 0194 and the baseline hashes unchanged).",
-    "note": "From the maintainer's answers of 2026-11-06 to ADR 0192 Q4 and ADR 0194 Q5: a new item, not part of F-254 (ADR 0192 recommended F-254, ADR 0194 a new item). It needs its own sources (impact regime maps) and checks; none has been read yet. ADR 0192's list of what it does not deliver also names breakup at impact; whether breakup belongs here is for the registration ADR."
+    "note": "From the maintainer's answers of 2026-11-06 to ADR 0192 Q4 and ADR 0194 Q5: a new item, not part of F-254 (ADR 0192 recommended F-254, ADR 0194 a new item). It needs its own sources (impact regime maps) and checks; none has been read yet. ADR 0192's list of what it does not deliver also names breakup at impact; whether breakup belongs here is for the registration ADR. Lead (2026-12-27): ADR 1664: still the item for splash and rebound. The Los Alamos film paper of 1996 (OSTI 373884, read) leaves splash out; the follow-up of 2000 (SAE 2000-01-0271) is paywalled and was not read."
   },
   {
     "id": "F-285",
@@ -6795,7 +6795,7 @@
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A segment-to-segment (mortar) contactor for Hex20 and Tet10 faces that constrains one weighted gap per face node: the Hertz problem of ADR 0540 HS20 and HS10 on Hex20 and Tet10 meets its limits (radius 0.15, peak 0.20, approach 0.10) with the gap tolerance 1e-8, the patch tests of ADR 0540 PT10 and PT20 within 1e-8, the tangent within 1e-6, the total Lagrangian body included; defaults bit-identical.",
     "gap": "Known misses: the contact radius of HS20 and HS10 (0.21 and 4.9 against 0.15, from oscillating nodal multipliers) and the Hertz problem on the total Lagrangian body (singular tangent at the first iteration). Follow-ups F-638 and F-639. Default and case-file key are the maintainer's call.",
-    "note": "Structural solver, advanced tier. Follow-up of F-601 (ADR 0540, 2026-11-15). PARTIAL. ADR 0551, 2026-11-15: rcfd_fem::contact: an opt-in mortar contactor for Hex20 and Tet10 faces (ContactOptions::quadratic_contactor(QuadraticContactor::Mortar)): one weighted gap per face node with the transformed weighting basis Phi (corner N_i + (N_e + N_e')/4, edge N_e/2, a partition of unity with positive integrals), element-based integration by the face's load rule; the patch tests PT10 and PT20 within 6e-14 (linear and total Lagrangian body), node areas to 7e-16, tangents within 2.8e-10 (warped Hex8, curved Hex20 and rigid sphere targets); the Hertz problems HS20 and HS10 now reach the gap tolerance 1e-8 with peak and approach within 2.5e-2; defaults bit-identical. Known misses: the contact radius of HS20 and HS10 (0.21 and 4.9 against 0.15: the nodal multipliers t_a/A_a oscillate between corner and mid-edge nodes, so the fit reads coefficients, not values) and the Hertz problem on the total Lagrangian body (singular tangent at the first iteration: no curvature-free fallback on that path). Follow-ups F-638 (pressure recovery), F-639 (curvature-free fallback on the total Lagrangian body). Making the mortar contactor the default for quadratic faces, and its case-file key, are the maintainer's call. Status check (2026-11-18, by Claude from the text of ADR 0551; no test was run again): stays PARTIAL for a reason of substance: Known misses: Hertz contact radius of HS20/HS10 (0.21 and 4.9 against 0.15) and the total Lagrangian Hertz body (singular tangent); default and case-file key are open."
+    "note": "Structural solver, advanced tier. Follow-up of F-601 (ADR 0540, 2026-11-15). PARTIAL. ADR 0551, 2026-11-15: rcfd_fem::contact: an opt-in mortar contactor for Hex20 and Tet10 faces (ContactOptions::quadratic_contactor(QuadraticContactor::Mortar)): one weighted gap per face node with the transformed weighting basis Phi (corner N_i + (N_e + N_e')/4, edge N_e/2, a partition of unity with positive integrals), element-based integration by the face's load rule; the patch tests PT10 and PT20 within 6e-14 (linear and total Lagrangian body), node areas to 7e-16, tangents within 2.8e-10 (warped Hex8, curved Hex20 and rigid sphere targets); the Hertz problems HS20 and HS10 now reach the gap tolerance 1e-8 with peak and approach within 2.5e-2; defaults bit-identical. Known misses: the contact radius of HS20 and HS10 (0.21 and 4.9 against 0.15: the nodal multipliers t_a/A_a oscillate between corner and mid-edge nodes, so the fit reads coefficients, not values) and the Hertz problem on the total Lagrangian body (singular tangent at the first iteration: no curvature-free fallback on that path). Follow-ups F-638 (pressure recovery), F-639 (curvature-free fallback on the total Lagrangian body). Making the mortar contactor the default for quadratic faces, and its case-file key, are the maintainer's call. Status check (2026-11-18, by Claude from the text of ADR 0551; no test was run again): stays PARTIAL for a reason of substance: Known misses: Hertz contact radius of HS20/HS10 (0.21 and 4.9 against 0.15) and the total Lagrangian Hertz body (singular tangent); default and case-file key are open. Lead (2026-12-27): ADR 1665: F-1576 brings the contact of Tet10 faces into the case file; whether the mortar contactor is its default there is decided in that registration."
   },
   {
     "id": "F-624",
@@ -13979,7 +13979,7 @@
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Seen in ADR 1393: a 2D ramp of 58 or 60 degrees under a symmetry plane, steady simplec with face_flux, 800 cells: the pressure residual falls to 3e-14, the normalised velocity residual stands at 1.0e-2 to 2.0e-2 from iteration 60 to 600, so the run ends with exit code 5. The cause is named by runs that change one thing each (the symmetry plane, the ramp, the correction, the algorithm), and it is said whether the solution or only the residual is at fault. If it is the residual, it is corrected behind an opt-in or proposed to the maintainer with what would move; baseline_hashes stay.",
     "gap": "The registered decision rule was changed by an amendment before the deciding runs against the exact channel; by the first rule the answer would have been another one.",
-    "note": "ADR 1403, 2026-12-23, partial: the velocity residual that stands still beside a symmetry plane, with the pressure residual at round-off and exit code 5, is a true alarm. solver.component_diagonal = \"averaged\", the default, brakes the flow along the plane; corrected converges in every arm (three ramps, up to four meshes). Normalisation, relaxation, velocity correction, convection scheme and simple against simplec do not matter. Against the exact half channel averaged is off by 19, 23 and 30 percent on 20, 40 and 80 cells across, corrected by 0.15 percent or less. The pages say how to recognise it. No library change. Found on the way: a symmetry plane oblique to the axes is open in the steady solvers; a turned channel lost 1.9 percent of its flow with exit code 0, turned ramps ran away."
+    "note": "ADR 1403, 2026-12-23, partial: the velocity residual that stands still beside a symmetry plane, with the pressure residual at round-off and exit code 5, is a true alarm. solver.component_diagonal = \"averaged\", the default, brakes the flow along the plane; corrected converges in every arm (three ramps, up to four meshes). Normalisation, relaxation, velocity correction, convection scheme and simple against simplec do not matter. Against the exact half channel averaged is off by 19, 23 and 30 percent on 20, 40 and 80 cells across, corrected by 0.15 percent or less. The pages say how to recognise it. No library change. Found on the way: a symmetry plane oblique to the axes is open in the steady solvers; a turned channel lost 1.9 percent of its flow with exit code 0, turned ramps ran away. Lead (2026-12-27): ADR 1665: F-1570 looks at tetrahedra; one of its controls is a run without symmetry sides."
   },
   {
     "id": "F-1332",
@@ -15670,6 +15670,536 @@
     "status": "todo",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The closed box of one row of cells of ADR 1583, without skewness, on which solver.algorithm = coupled diverges at its default linear tolerance of 1e-3 and converges at 1e-10, settles at the default settings, or the set-up refuses or warns of it in one message that names the setting to change. The cause is named and shown by a control that removes only it. Cases that converge today keep their bits.",
     "note": "Lead (2026-12-27): found by F-1447 (ADR 1583, amendment 2), older than that item."
+  },
+  {
+    "id": "F-1503",
+    "title": "k-omega SST turbulence in the pressure-based variable-density solver",
+    "phase": 5,
+    "deps": [
+      "F-043",
+      "F-061"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. With uniform temperature a developing channel gives the constant-density SST result to 1e-8. A heated plate at Mach 0.2 with a wall 1 percent warmer gives the friction and velocity of the constant-density SST run within 1 percent. k and omega under even and one-sided compression up to a density ratio of 10 follow the closed form within 1e-3. The Stanton number of a warm plate is within 11 percent of the published correlation and the Nusselt number of a heated channel within 20 percent. Mass is balanced to 1e-10, energy and species to 1e-8. Laminar cases keep every bit. A planted fault is caught.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 1; checks and sources in ADR 1646, which waits on its branch. The two heat transfer limits are the maintainer's answer of 2026-12-27. ADR 1200 proposed a wider item (with mixture fraction) that was never entered."
+  },
+  {
+    "id": "F-1547",
+    "title": "The full viscous stress in the momentum equation of the constant-density and the variable-density solver with turbulence",
+    "phase": 5,
+    "deps": [
+      "F-1503"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. As an option, the momentum equation takes div(mu_eff (grad u + grad u^T - 2/3 div u I)) with turbulence, in steady and transient runs; without the option every bit stays. A manufactured solution with a viscosity that varies in space keeps its observed order within 0.5 of the formal one in both solvers. With uniform density and viscosity the full and the present form agree to 1e-8. In a closed box the work of the stress equals what the k equation takes from the mean flow, to 1e-8.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): follow-up of ADR 1646; needed before strong compression with turbulence is judged (ADR 1661, section 2, item 1)."
+  },
+  {
+    "id": "F-1554",
+    "title": "Several walls, each with its own motion, on one stretched mesh",
+    "phase": 9,
+    "deps": [
+      "F-063",
+      "F-1070"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A case on a mesh file moves two or more named walls, each by its own prescribed motion, while the mesh between them stretches, with the constant-density and the compressible solver. Two spheres that move apart and back in a uniform flow whose walls follow the mesh leave the flow uniform to 1e-12, and the volume of the mesh equals the exact one of the moved surface to 1e-12, on tetrahedra. The run reports the worst cell of the moving mesh, and it ends with a message that names cell, place and time before a cell turns over. A case with one motion keeps every bit. A planted fault is caught.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 2: today one motion holds for all moving patches. Its registration is ADR 1662."
+  },
+  {
+    "id": "F-1504",
+    "title": "The variable-density pressure-based solver on a moving mesh",
+    "phase": 9,
+    "deps": [
+      "F-061",
+      "F-063",
+      "F-1503"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. On any mesh file whose interior is stretched, without layering. Gas pushed together and let out again in a closed cylinder meshed with tetrahedra keeps p V^gamma within 2 percent without heat loss and friction, and its mass to 1e-12 per step. A uniform flow stays uniform to 1e-12 while the mesh moves. With k-omega SST, k and omega under compression follow the closed form of ADR 1646 within 1e-3. A run without motion keeps every bit. A planted fault is caught.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 3; 2 percent is the limit of F-230. The laminar part does not need F-1503 and can start before it."
+  },
+  {
+    "id": "F-1509",
+    "title": "A run changes to another mesh on the way, and a gap between walls can close",
+    "phase": 9,
+    "deps": [
+      "F-115",
+      "F-247",
+      "F-1504"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A case names a list of mesh files with the times at which they take over. Mass, momentum, energy and every scalar are carried by the true overlap of the cells, each total kept to 1e-10 relative at every change, and a linear field to its registered order. An oscillating cylinder computed with and without changes gives the same force history within the registered limit. A plate that closes an orifice does so by a change to a mesh in which the gap is shut: nothing flows through it from then on, mass is kept to 1e-10 and the run opens it again. A mesh that does not fill the same space is refused with the difference in volume. A planted fault is caught.",
+    "milestones": [
+      "moving-parts"
+    ],
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 4. Chosen over remeshing curved boundaries inside the solver, because the meshes come from files and each can be checked before the run."
+  },
+  {
+    "id": "F-1514",
+    "title": "Species and heat release in the variable-density solver, on fixed and moving meshes",
+    "phase": 5,
+    "deps": [
+      "F-053",
+      "F-054",
+      "F-112",
+      "F-1504"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A closed adiabatic vessel with a fuel and air mixture reaches the equilibrium temperature of rcfd-reactor within 1e-6 relative. Every species and the elements are kept to 1e-10 relative, energy to 1e-8, with the walls at rest and with one wall moving. A uniform mixture without reaction stays uniform to 1e-12. Cases without species keep every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 5. Species and heat release live only in the constant-density solver today (F-054, ADR 1200). Lead (2026-12-27): ADR 1664: F-1555 brings the gas of several species first; what stays here is reaction, heat release and the moving mesh. The part on a fixed mesh needs F-1555 but not F-1504."
+  },
+  {
+    "id": "F-1515",
+    "title": "A premixed flame by a progress variable with a flame-speed closure and a start kernel",
+    "phase": 9,
+    "deps": [
+      "F-129",
+      "F-1514"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A flame started by a kernel of stated place, size and time burns through a closed vessel: the end pressure is within 1 percent of the constant-volume result of rcfd-reactor. A plane flame travels at the speed of the closure within 2 percent. The mass burnt and the heat set free agree to 1e-8. Without a start kernel nothing burns. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1661, section 2, item 6. The library of F-129 has the progress variable and a flame speed in one dimension; no flow uses it. Lead (2026-12-27): ADR 1664: fits two pull requests as it stands. The turbulent speed against measured flames is F-1557, uneven mixtures are F-1558."
+  },
+  {
+    "id": "F-1580",
+    "title": "The field store keeps the points of a moving mesh",
+    "phase": 9,
+    "deps": [
+      "F-263",
+      "F-063"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. output.store_interval and output.store_time_interval work with dynamic_mesh.enabled. The mesh is stored once and the points of every saved time beside its fields; at every saved time the points and fields read back equal the run's own, bit for bit, for a stretched and for a rigidly moved mesh. A sliding mesh, whose cells at the interface are joined anew at each step, is stored too or refused by name. A jump to any saved time gives what reading in order gives. A store without motion keeps every byte, and older stores stay readable. A planted fault is caught.",
+    "note": "Lead (2026-12-27): today the case check refuses it: \"the field store keeps the mesh once and does not support dynamic_mesh.enabled\" (crates/rcfd-api/src/case.rs). Size M."
+  },
+  {
+    "id": "F-1581",
+    "title": "A window shows a run whose mesh moves",
+    "phase": 9,
+    "deps": [
+      "F-1580"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A scene opened on a run with a moving wall draws the surface, a cut and the mesh lines at the points of the time shown. At three registered times the drawn place of the moving wall equals the prescribed one to the rounding of the stored points, and the values at 100 registered points equal the solver's. A film over the saved times moves the wall. A mesh whose number of cells changes on the way is drawn too, or refused with the time at which it changes. Scenes of runs without motion keep their pictures. A planted fault, the points of the first time at every time, is caught.",
+    "note": "Lead (2026-12-27): crates/rcfd-workspace plans no store for a moving mesh, so there is no series to show. F-1468 is another matter: the deformed shape of a structure. Size M."
+  },
+  {
+    "id": "F-1582",
+    "title": "A run on a stretched or rigidly moved mesh can be stopped and continued with the same bits",
+    "phase": 9,
+    "deps": [
+      "F-1452",
+      "F-1473"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A run with a prescribed motion (rigid and smoothing; piso, pimple and compressible; laminar, and SST where the solver takes it) that is stopped, written and continued has the same bits in every field, in the points and in the numbers of the report as the run that was not stopped, on Windows and Linux. What cannot be continued is refused by name. Older files keep working and no stored bit moves. A planted fault is caught.",
+    "note": "Lead (2026-12-27): docs/run-control.md of F-1473: a run with [dynamic_mesh] writes no restart file; only sliding runs do (F-1452). A run of many hours is lost with the power. Size M."
+  },
+  {
+    "id": "F-1583",
+    "title": "Continuing a variable-density run on a moving mesh, also after a change of mesh",
+    "phase": 9,
+    "deps": [
+      "F-1582",
+      "F-1504",
+      "F-1509"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The equal bits of F-1582 hold for the variable-density solver of F-1504, laminar and with SST, stopped before, at and after a change of mesh of F-1509. The continued run names the mesh it stands on; a file whose mesh is not in the case's list is refused by name. A planted fault is caught.",
+    "note": "Lead (2026-12-27): the rest of F-1582, which can start without F-1504 and F-1509. Size S."
+  },
+  {
+    "id": "F-1584",
+    "title": "The list of meshes for a large motion is made by a tool",
+    "phase": 9,
+    "deps": [
+      "F-1509",
+      "F-1554"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. From a closed surface with named walls, their motions and the smallest cell quality allowed, one command stretches the mesh until the quality is reached, makes a new one from the moved surface there, and writes the files and times that F-1509 takes. A box whose end wall closes to one tenth and a sphere that crosses a duct run through without a file made by hand; no cell is below the limit at any step, the volume of every mesh equals that of the moved surface to 1e-9, and the same input gives the same files. Where no mesh reaches the limit it ends with the time and the place. A planted fault is caught.",
+    "note": "Lead (2026-12-27): without it a large motion needs about twenty meshes made by hand. It also needs the mesh from a surface (F-1497, not on the roadmap at this writing). It stands in for the remeshing half of N6 of ADR 1626 where the meshes may be made before the run; F-305 stays as it is. Size M."
+  },
+  {
+    "id": "F-1585",
+    "title": "Turbulent wall heat and wall distance on a moving mesh with changing density",
+    "phase": 9,
+    "deps": [
+      "F-1504",
+      "F-1509"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. What F-1504 and F-1509 leave open for SST. A wall that moves through resting gas and gas that passes a resting wall (the mesh moved rigidly with the wall, and at rest) give the same friction and the same wall heat within 1e-6 relative, with a resolved and with a modelled wall layer. After every step and every change of mesh the wall distance equals one computed afresh on that mesh, bit for bit. A turbulent box pushed together to one fifth and let out again gives the same mean pressure and total wall heat with and without changes of mesh within 1 percent. A planted fault, the wall distance of the first mesh, is caught.",
+    "note": "Lead (2026-12-27): k and omega under compression belong to F-1504 and the carrying of scalars to F-1509; walls are in neither acceptance. Size M."
+  },
+  {
+    "id": "F-1586",
+    "title": "The time of a variable-density step on a moving mesh, measured by part and shared among threads",
+    "phase": 9,
+    "deps": [
+      "F-1185",
+      "F-1504"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A closed box of 300 000 tetrahedra with one moving wall, SST and energy joins the large-mesh set. The time of a step is reported by part (mesh stretching, geometry, momentum, pressure, energy, turbulence, wall distance, output). On the maintainer's machine when it is quiet, 16 threads take at most 0.5 of the time of one, with equal bits, and the ADR states the microseconds of wall time per cell and step before and after. Defaults keep every bit.",
+    "note": "Lead (2026-12-27): F-1185 covers pressure and momentum on meshes at rest; its own limit at 16 threads has not been measured. The 11 to 28 hours of ADR 1661 are an estimate from ADR 1096, so this item starts with the measurement. Size M."
+  },
+  {
+    "id": "F-1587",
+    "title": "Fewer steps and inner iterations in transient runs on a moving mesh, by an error the person sets",
+    "phase": 9,
+    "deps": [
+      "F-209",
+      "F-1586"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. As an option of the case, the time step follows an estimated error and the inner iterations end when they no longer change the result by more than a set part of it. On the box of F-1586 with 40 000 cells, pushed together and let out once, the pressure history lies within 0.5 percent of a run with a quarter of the fixed step, in at most 0.5 of the wall time of the fixed step that is as accurate. The wall shear of a pulsating channel lies within the same 0.5 percent of its closed form. The box with 300 000 cells, set to the accuracy of 2880 fixed steps, ends within 3 hours on the maintainer's machine when it is quiet. Without the option every bit stays.",
+    "note": "Lead (2026-12-27): the target of ADR 1661, addendum 1, for F-1586 and this item together: 3 hours instead of an estimated 11, two halvings. The error-controlled step of F-209 exists in the library only. Size M."
+  },
+  {
+    "id": "F-1588",
+    "title": "Boundary values that change with time, from a table or an expression, in the compressible and the variable-density solver",
+    "phase": 5,
+    "deps": [
+      "F-104",
+      "F-105",
+      "F-061"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Pressure, total pressure, temperature, velocity and mass flow of a boundary can be an expression of x, y, z and t or a table over time, in both solvers. A pressure that rises evenly at the mouth of a closed volume gives the closed form of the filling within 0.5 percent; a table with two points and the expression of the same line give equal bits. A periodic table repeats without a jump when that is asked for. A time outside the table ends the run with the table, the time and the range, before the step. Constant values keep every bit. A planted fault, the value of the start at every time, is caught.",
+    "note": "Lead (2026-12-27): at constant density an expression may use t and a table may have the input t (F-104, F-105). The variable-density solver evaluates its expression once at the start, and the compressible solver refuses expressions at boundaries. Size S."
+  },
+  {
+    "id": "F-1511",
+    "title": "A pressure outlet that lets sound waves out, in the pressure-based variable-density solver",
+    "phase": 5,
+    "deps": [
+      "F-061",
+      "F-062"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A plane pressure pulse that meets the outlet at right angles returns with at most 0.05 of its height, while the mean pressure stays within 1 percent of the set value over ten times the length of the duct. A pulse that comes in through the boundary by a prescribed wave arrives with its height within 2 percent. Runs without the option keep every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-27): the compressible solver has sponge layers and an impedance for this; the pressure-based solver has nothing (gap of F-062). Size M."
+  },
+  {
+    "id": "F-1589",
+    "title": "Gas flow along a pipe in one dimension, as a component of a case",
+    "phase": 5,
+    "deps": [
+      "F-061"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A pipe with a length, a diameter that may change along it, wall friction and wall temperature is solved in time for an ideal gas. The shock tube converges to its exact solution at the registered order; the flow with friction and the flow through a slow change of area agree with their closed forms within 0.5 percent; a closed pipe rings at c / 2L within 0.5 percent; mass and energy are kept to 1e-12 per step. Both ends take the boundary values of F-1588 or those of another component. A planted fault is caught.",
+    "note": "Lead (2026-12-27): about 2900 lines of such pipes lie on closed branches and can be the start. General use: ventilation and pulsation in long ducts. Size M."
+  },
+  {
+    "id": "F-1513",
+    "title": "A one-dimensional pipe joined to a three-dimensional region",
+    "phase": 5,
+    "deps": [
+      "F-1511",
+      "F-1589",
+      "F-1588"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A pressure pulse that runs through a pipe, a 3D duct and a second pipe equals the pulse in one pipe of the whole length within 2 percent in height and one 3D cell in place, in both directions. The mass, momentum and energy that leave one side enter the other to 1e-10 relative at every step. What comes back from each joint is at most 0.05 of the pulse. A run without a joint keeps every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-27): needed when what happens in the 3D region changes the wave that comes back. If a pressure over time is enough, F-1588 does it alone. Size M."
+  },
+  {
+    "id": "F-1555",
+    "title": "A gas of several species in the variable-density solver: density, heat capacity and enthalpy follow composition and temperature",
+    "phase": 5,
+    "deps": [
+      "F-053",
+      "F-061",
+      "F-112"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. On a fixed mesh, without reactions. Density equals p W/(R T) of the local composition to 1e-12, and heat capacity and enthalpy are those of the species polynomials of rcfd-reactor. Two different gases at different temperatures that mix in a closed adiabatic box end at the temperature and pressure of the closed form from equal internal energy to 1e-6 relative; the mass of each species is kept to 1e-10 relative and the energy to 1e-8. A uniform mixture stays uniform to 1e-12. One species with a constant heat capacity gives the result of today's gas to 1e-10, and a case without species keeps every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 1. Size: medium, two pull requests. The gas of this solver has one fixed R and one fixed cp today. This is the part of F-1514 that needs no reaction; it comes first because F-1514 is too large for two pull requests with it, and because evaporating droplets need it as well (F-1560)."
+  },
+  {
+    "id": "F-1556",
+    "title": "A flat premixed flame in one dimension with full chemistry, and a table of flame speeds made from it",
+    "phase": 9,
+    "deps": [
+      "F-112"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A steady freely travelling flame with a mechanism file and transport data read from a file. With a cubic reaction rate and constant properties its speed equals the closed form within 0.1 percent. With GRI-Mech 3.0, which the repository fetches with its transport data, the speed of methane and air at 1 atm and 298 K is within 10 percent of the values measured by Han and others (2021, doi 10.1016/j.combustflame.2020.10.010, Fig. 2) at equivalence ratios 0.8, 0.9, 1.0, 1.1 and 1.2. The mass flow is constant through the flame to 1e-10, the elements and the energy to 1e-8, and halving the grid spacing changes the speed by less than 1 percent. A table over pressure, unburnt temperature, equivalence ratio and burnt-gas share gives speed, thickness and burnt state; at ten points between its nodes the speed is within 2 percent of a direct solution. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 2. Size: medium, two pull requests. No flow solver is needed, so it can start at once. It also closes the flame-speed part of the gaps of F-112 and F-225, whose entries stay as they are. The source is CC BY 4.0; its table is in a supplement that was not opened."
+  },
+  {
+    "id": "F-1557",
+    "title": "The speed of a turbulent premixed flame from the local turbulence, checked against measured flames, also while a wall moves",
+    "phase": 9,
+    "deps": [
+      "F-1503",
+      "F-1515",
+      "F-1556"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The flame of F-1515 takes its speed from a published closure of the local turbulence and the table of F-1556, and a small flame starts at the laminar speed and grows into the turbulent one. Without turbulence the speed is the laminar one within 2 percent. In uniform held turbulence a plane flame travels at the closure's own value within 2 percent. A spherical flame in methane with 30 percent hydrogen and air at 0.5 MPa and 360 K, equivalence ratio 1.0, has a burning velocity at 30 mm radius within 30 percent of the values measured by Al-Khafaji and others (2025, doi 10.1016/j.combustflame.2024.113907, Fig. 10b) at 2 and at 6 m/s of turbulence, and rises with turbulence as measured; no constant is fitted to these data. With a wall that compresses the gas while it burns, mass is kept to 1e-10 and energy, with the work of the wall, to 1e-8. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 3. Size: medium, two pull requests. The closure is chosen in the registration from a source that was read and is not the fit published with the same data. The source is CC BY 4.0; its values are read from a figure, about 1.8 and 3.1 m/s. The fan of that vessel gives an effective turbulence at this radius of 1.41 and 4.23 m/s (its Table 1)."
+  },
+  {
+    "id": "F-1558",
+    "title": "Partly premixed flames: a mixture that is rich in one place and lean in another",
+    "phase": 9,
+    "deps": [
+      "F-129",
+      "F-1515",
+      "F-1556"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The fuel share of the gas and its variance are carried by the flow, on fixed and moving meshes, and the flame takes speed and burnt state from the local mixture. The variance in uniform held turbulence without gradients falls by its closed form within 1 percent. A flame that crosses from a lean into a rich layer has in each layer the speed of the table for that mixture within 2 percent. With a uniform mixture the result is that of F-1515 to 1e-8. The total fuel and each element are kept to 1e-10 relative, also with one wall moving. Mixtures outside the limits of the table do not burn, and the report says how much fuel that is. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 4. Size: medium, two pull requests. It is the mixture-fraction solver that ADR 1200 asked for and ADR 1661 left out. With it the measured jet flames of F-054 and F-129 can be run; those comparisons stay with their items."
+  },
+  {
+    "id": "F-1559",
+    "title": "Self-ignition of the unburnt gas: where and when it starts",
+    "phase": 9,
+    "deps": [
+      "F-112",
+      "F-1515"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The unburnt gas carries a measure that grows with the reciprocal of the ignition delay at its pressure, temperature and mixture and ignites at 1; the delays come from a table made with rcfd-reactor from any mechanism file. At constant state the time of ignition equals the delay to 1e-6 relative. With a delay a exp(-b t) it equals ln(1 + a b)/b to 1e-6. In a gas compressed by a wall it is within 5 percent of the direct integration in rcfd-reactor for a one-step fuel; for a fuel that ignites in two stages the difference is reported. Beside a flame the measure stops where the gas has burnt. The report gives time, place and unburnt mass at the first ignition. As an option the gas that ignites releases its heat, and a closed vessel then ends at the pressure of the constant-volume result within 1 percent. Without the option every bit stays. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 5. Size: medium, two pull requests. It gives the start of self-ignition, not the loudness or damage of the pressure waves after it. Which mechanism a fuel gets is an input."
+  },
+  {
+    "id": "F-1560",
+    "title": "Droplets in a gas of changing density, composition and pressure",
+    "phase": 9,
+    "deps": [
+      "F-326",
+      "F-1555"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Droplets with drag, heat, evaporation and breakup run in the variable-density solver and take density, viscosity, temperature, pressure and vapour share from the cell they are in. In a closed box liquid and gas together keep mass, momentum and energy to 1e-10 relative per step, and after complete evaporation temperature and pressure equal the closed form of the energy balance to 1e-6. The rate at which the square of the diameter falls is within 2 percent of the closed form at 1 bar and at 10 bar, and the breakup time within 2 percent at both. A droplet that passes from light into heavy gas follows the closed form of its drag in each half within 1 percent. Cases with constant properties keep every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 6. Size: medium, two pull requests. It is E12 of ADR 1220 (called F-1506 there and in ADR 1661), which never reached the roadmap. F-252, the measured spray, needs it. The 2 percent are the limits of F-245."
+  },
+  {
+    "id": "F-1561",
+    "title": "Droplets on a mesh that moves and on a run that changes its mesh",
+    "phase": 9,
+    "deps": [
+      "F-1504",
+      "F-1509",
+      "F-1560"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Droplets in a uniform flow follow the exact path to 1e-10 relative while the mesh around them stretches, and through a change to another mesh; none is lost or counted twice, by a ledger to 1e-12. A droplet that meets a moving wall rebounds with the speed relative to the wall, or sticks, exactly as at a wall at rest seen from the wall. Liquid and gas together keep mass to 1e-10 relative while a wall compresses the gas, and energy, with the work of the wall, to 1e-8. Cases with a mesh at rest keep every bit. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 7. Size: small, one or two pull requests. It is E14 of ADR 1220 (F-1507 there), without layers. The part on a stretched mesh does not need F-1509 and can start before it."
+  },
+  {
+    "id": "F-1562",
+    "title": "Evaporation of a fuel made of several components",
+    "phase": 9,
+    "deps": [
+      "F-1560"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A droplet carries the mass of each component, each evaporates by its own vapour pressure over an ideal liquid mixture, and each vapour goes to its own species. With one component the result is that of F-1560 to the last bit. A liquid named as two equal components gives the result of one to 1e-12. At constant temperature and with little vapour in the gas the masses of two components follow m1/m1(0) = (m2/m2(0))^alpha, with alpha the ratio of their rates, within 0.1 percent until 1 percent of the liquid is left. Each component, liquid and vapour together, is kept to 1e-10 relative in a closed box. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 8. Size: small, one pull request. The liquid of a droplet is taken as well mixed; real droplets can show a gradient inside, which this item does not claim. No measured check is asked for, because the source found with measured two-component droplets is CC BY-NC-ND (question 3 of the ADR)."
+  },
+  {
+    "id": "F-1563",
+    "title": "A liquid film on a wall that takes heat, evaporates and moves with the wall",
+    "phase": 9,
+    "deps": [
+      "F-253",
+      "F-292",
+      "F-1504",
+      "F-1560"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The film of F-253 works with two-way droplets, takes heat from wall and gas, and gives vapour, heat and momentum back to the gas. Under a still gas layer of given height the evaporation equals the closed form rho D/L ln(1 + B) within 2 percent, and the time to a dry wall the closed form within 2 percent. Droplets, film and vapour together keep mass to 1e-10 relative and energy to 1e-8. On a wall that moves with the mesh the film keeps its mass to 1e-10 and the gas shear uses the speed relative to the wall. A film without heat keeps every bit of the records of F-253 and F-292. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 9. Size: medium, two pull requests. The film exists but refuses two-way coupling, heat, and gas shear with a moving mesh. Splash and rebound stay with F-284."
+  },
+  {
+    "id": "F-1564",
+    "title": "Nitric oxide and carbon monoxide in the gas behind a flame",
+    "phase": 4,
+    "deps": [
+      "F-222",
+      "F-1515",
+      "F-1556"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Both are carried by the flow with rates that depend on the local burnt state, by the extended Zeldovich reactions and by the oxidation of CO, with rate constants from a source that was read. In burnt gas that is held and then cooled along a given curve of pressure and temperature both agree within 1 percent with rcfd-reactor using the same reactions, and CO stays above its equilibrium at the end, as it does there. At constant state NO follows the closed form of ADR 0027 to 1e-6. Nitrogen and carbon are kept to 1e-10 relative. In the flat flame of F-1556 with a full mechanism NO 5 mm behind the front is within a factor of 2 of the values measured by Han and others (2021, Fig. 4) at equivalence ratios 0.8, 0.9 and 1.0, and rises with the oxygen share as measured; the thermal part is reported beside it. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 10. Size: medium, two pull requests. It is F-1519 of ADR 1661 made general, with CO added. Four mechanisms in the measured source miss its NO as well, so the factor of 2 is wide on purpose: a trend tool. Prompt NO, NO from fuel nitrogen and N2O stay with F-222."
+  },
+  {
+    "id": "F-1565",
+    "title": "Fuel left unburnt at cold walls",
+    "phase": 9,
+    "deps": [
+      "F-1515",
+      "F-1556"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The one-dimensional flame of F-1556 runs against a wall at 300 K and goes out: for methane and air, equivalence ratio 1.0 at 1 bar, the closest distance is between 0.13 and 0.25 mm (0.17 to 0.20 mm in Zirwes and others 2020, doi 10.1007/s10494-020-00215-0, introduction). From such runs a table gives the distance over pressure, unburnt temperature and wall temperature. In a flow whose cells are thicker than this layer the flame leaves area times distance times density of fuel at the wall within 2 percent. The fuel that later mixes into hot gas burns at the rate rcfd-reactor gives for the same state, within 1 percent. All fuel, burnt and unburnt, is kept to 1e-10 relative and reported by wall. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 11. Size: medium, two pull requests. The source is CC BY 4.0. It covers walls that the mesh shows. Fuel in gaps the mesh leaves out, in oil or in deposits is not covered."
+  },
+  {
+    "id": "F-1566",
+    "title": "Soot mass and number in a flame, as a trend",
+    "phase": 4,
+    "deps": [
+      "F-222",
+      "F-1514",
+      "F-1556"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Two carried quantities, soot mass and particle number, with rates for birth, growth, sticking together and burning from a source that was read. With sticking alone the number follows its closed form within 0.1 percent; with growth alone the mass does. Carbon in gas and soot together is kept to 1e-10 relative and the heat to 1e-8. In the ethylene flame of Camacho and others (doi 10.1016/j.combustflame.2015.07.018, Fig. 11, equivalence ratio 2.07, 8 cm/s), computed in one dimension between burner and plate, the soot volume fraction at the largest measured distance is within a factor of 3 of the measurement, with the constants as published. The report calls the result a trend and gives no particle count as an emission. A planted fault is caught.",
+    "note": "Lead (2026-12-27): ADR 1664, item 12, last. Size: medium, two pull requests. The measured values carry 40 percent uncertainty and a warning of their authors against use for models; the constants of such models depend on the mechanism. A miss is a likely and useful result. No licence is stated on the measured source, so its values are read and not copied."
+  },
+  {
+    "id": "F-1570",
+    "title": "Why steady flow on tetrahedra does not settle, and settings that do",
+    "phase": 1,
+    "deps": [
+      "F-013",
+      "F-233"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A sphere at Reynolds number 100 in a box it blocks by at most 1 percent, laminar, on three meshes of tetrahedra read from Gmsh files, the finest with at least 200 000 cells and at least one with a face above 60 degrees. The cause is named by runs that change one thing each: the velocity correction, the pressure relaxation, the non-orthogonal correctors, the implicit non-orthogonal pressure part of ADR 0198, the limiter and scheme of convection, the tolerance of the linear solver, the symmetry sides, and a run in time that shows whether the flow itself moves. With the settings that follow from it, reachable from a case file, both residuals fall below 1e-6 within 2000 iterations on all three meshes and the drag coefficient of the finest is within 5 percent of 1.092 (Schiller and Naumann). A set-up that will not settle for the cause found gets one message that names the setting to change. Existing cases keep every bit; a new default is a question to the maintainer.",
+    "note": "Lead (2026-12-27): ADR 1665, item 1, size medium. Seen in the project first-look: 72 289 tetrahedra, simplec at its defaults, 400 iterations, the velocity residual between 0.024 and 0.42 with bursts, the drag within about 1 percent most of the time. The cause is not known; ADR 0084 is one candidate of several."
+  },
+  {
+    "id": "F-1571",
+    "title": "A report of the shape of any closed surface: wall thickness, gaps, draft, inner radius, volume, roundness",
+    "phase": 9,
+    "deps": [
+      "F-119",
+      "F-131",
+      "F-1024"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A tool and a command read a closed surface (STL, OBJ, glTF, or named regions of a mesh file) with its length unit and give, in total and for each named region, with the place of each extreme: least and greatest wall thickness, the ratio of the two within a stated distance, the least distance between two named parts, the draft angle against a given direction, the area that is undercut, the least inner radius, area and volume. A spherical shell of radii 50 and 40 mm whose centres are 5 mm apart gives 5 and 15 mm within 1 percent; two spheres their distance within 1 percent of it; a cone frustum of 1.5 degrees its draft within 0.01 degrees; an angle bracket with an inner radius of 3 mm that radius within 2 percent; a plate of 10 mm beside one of 4 mm the ratio 2.5 within 1 percent; the volume equals that of the triangles to 1e-9. For a named round region it gives size, axis and roundness (peak to valley about the least squares circle) by height: a round hole with harmonics of second and third order gives the closed form within 1 percent, unchanged when the part is moved and turned, and the same from the deformed surface of a solid result. An open surface is refused with the place.",
+    "note": "Lead (2026-12-27): ADR 1665, item 2, size medium (two pull requests: thickness, gaps, draft, radius; then roundness, also of a solid result). Nothing in rcfd measures these today."
+  },
+  {
+    "id": "F-1572",
+    "title": "A design study varies the numbers of a Gmsh shape and keeps limits on the shape",
+    "phase": 7,
+    "deps": [
+      "F-274",
+      "F-1292",
+      "F-1571"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A study of the design loop names numbers of a Gmsh script of the project as parameters and values of the shape report as constraints; mesh, checks, run and record follow without a script of the user. A duct of elliptical section with fixed area and one number, developed laminar flow: the study ends at a pressure loss within 1 percent of that of the circle. With the height held to at most 0.8 of the diameter of that circle it ends on the limit within 1 percent, with 1.101 times the loss of the circle within 2 percent (closed form (a^2 + b^2)/(2 a b)). A shape that breaks a limit is recorded with the measured value and costs no flow run; one that does not mesh is a failed candidate with Gmsh's message. A stopped study goes on and ends with the same record. A Gmsh script can start programs, so it runs only after the user has allowed it in a setting that no tool call can change. Studies without a script keep their files byte for byte.",
+    "note": "Lead (2026-12-27): ADR 1665, item 3, size medium. First half of N8 of ADR 1626. Gmsh is started as in F-1534 (branch cad-into-surface); that part is shared when it is on main. STEP files have no numbers to vary; a CAD program that writes one file per shape is served by the list of files."
+  },
+  {
+    "id": "F-1573",
+    "title": "A named surface of any mesh is reshaped smoothly by a few numbers",
+    "phase": 9,
+    "deps": [
+      "F-063",
+      "F-137",
+      "F-1572"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A case on a mesh file moves named regions by a lattice of control points or by displacements at given points, in three dimensions; the mesh inside follows and all other regions keep their points bit for bit. A sphere in a box of tetrahedra stretched to an ellipsoid of half axes 1.2, 1 and 0.8 of its radius: the volume of the mesh equals the box less the moved triangles to 1e-12 and that of the ellipsoid within 1 percent, and check_mesh passes. With wall layers the first cell height changes by at most 5 percent where the stretch along the normal is 1. A shape that turns a cell over is refused with cell and place. All numbers zero give the bits of the case without the key. The numbers can be parameters of a study: the ellipse of F-1572 reached by reshaping a round duct gives its loss within 1 percent of the meshed one.",
+    "note": "Lead (2026-12-27): ADR 1665, item 4, size medium. Second half of N8 of ADR 1626 and the missing part of F-137 (its gap: no morphing outside the plane and the library). Gradients stay with F-137."
+  },
+  {
+    "id": "F-1574",
+    "title": "Turbulent wall friction and heat on tetrahedra with wall layers against a published pipe law",
+    "phase": 3,
+    "deps": [
+      "F-043",
+      "F-203",
+      "F-1570"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A straight round smooth pipe at a bulk Reynolds number of 50 000 with k-omega SST on meshes of tetrahedra with prism layers from a file, once with the first cell at y+ of about 1 and once with wall functions at y+ of about 50. On the finest of three meshes the friction factor is within 5 percent of 0.0209, the value of 1/sqrt f = 1.930 log10(Re sqrt f) - 0.537, and the Nusselt number within 20 percent of a published correlation read for the registration; the same pipe on hexahedra from a file differs by less than 3 percent in friction. The change between the two finest meshes is reported as an error estimate that holds the published value or is said not to. After a run on any mesh the report gives, for each wall, the share of its area whose y+ is outside the range of its wall treatment; on the same pipe without layers it says so.",
+    "note": "Lead (2026-12-27): ADR 1665, item 5, size medium. A round pipe has one accepted answer; F-1498 (a ring jet behind a plug) judges separation and is not repeated. Until F-1523 is on main the layers come from Gmsh."
+  },
+  {
+    "id": "F-1575",
+    "title": "Temperature in the solid case file: steady heat conduction, thermal stress, properties that depend on temperature",
+    "phase": 9,
+    "deps": [
+      "F-380",
+      "F-386",
+      "F-409",
+      "F-1256"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. The solid case file takes a temperature field (uniform, from a file, or from its own heat solution) as a load, and tables of stiffness, expansion and conductivity over temperature. Its heat solution takes given temperatures, heat fluxes and film coefficients with a gas temperature on named surfaces, several materials, and a contact resistance between two of them. A cylinder of two materials with films on both sides and a resistance between them gives temperatures and heat flow within 0.5 percent of the closed form on Tet10 from a Gmsh file, with heat in and out equal to 1e-10. A slab whose conductivity is linear in temperature is within 0.5 percent of its closed form. A thick cylinder heated from inside gives the thermal stress of the closed form within 2 percent. The file gives the bits of the library where the library has the path. An analysis that cannot take a temperature refuses it at its key. Cases without the new keys keep every byte.",
+    "note": "Lead (2026-12-27): ADR 1665, item 6, size medium (two pull requests: temperature as a load with tables; then conduction). The file has an expansion coefficient today and no load that uses it."
+  },
+  {
+    "id": "F-1576",
+    "title": "Several bodies in the solid case file: ties and contact with gaps",
+    "phase": 9,
+    "deps": [
+      "F-426",
+      "F-427",
+      "F-638",
+      "F-1039",
+      "F-1575"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. Bodies of one or several Gmsh files that share no node are joined by a tie or meet in contact, by named surfaces, each body with its own material. Two blocks tied on meshes that do not match carry a uniform stress within 3 percent at the joint and stretch within 0.1 percent (the limits of F-426). A ring pressed on a shaft, both in Tet10, gives the contact pressure within 2 percent of the closed form, and the same fit made by a temperature difference in place of an interference gives the same pressure within 2 percent. A bar against a stop across a gap follows the piecewise linear closed form within 1e-8. The result shows contact pressure and open gap on the surfaces, and the force of each contact in the report. A body that nothing holds is refused by name. The file gives the bits of the library. Friction is refused with a message that says it does not exist.",
+    "note": "Lead (2026-12-27): ADR 1665, item 7, size medium. Ties and contact are in the library (F-426, F-427); no case file reaches them. The Hertz misses of F-601 and F-623 on quadratic faces stay with those items."
+  },
+  {
+    "id": "F-1577",
+    "title": "Bolt preload in the solid case file",
+    "phase": 9,
+    "deps": [
+      "F-1576"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A named section of a bolt is tightened to a given force and then held at its length while the other loads act. A bolt through two sleeves, all in uniaxial stress: after tightening the force is the given one to 1e-8; under an outer pull P it is F + P k_b/(k_b + k_c) within 1 percent; the sleeves part at P = F (k_b + k_c)/k_c within 1 percent; a temperature difference between bolt and sleeves changes the force by the closed form within 1 percent. The report gives, for each load, the force of each bolt and the force left in the joint. Several bolts are tightened together or in a given order. A section that does not cut its body through is refused with the place.",
+    "note": "Lead (2026-12-27): ADR 1665, item 8, size small. No preload exists in the code. k_b and k_c are the axial stiffnesses of bolt and sleeves."
+  },
+  {
+    "id": "F-1578",
+    "title": "Pressure and heat of a flow result as loads of a solid case, averaged over a period, and the wall temperature back",
+    "phase": 9,
+    "deps": [
+      "F-116",
+      "F-362",
+      "F-385",
+      "F-1575"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A solid case names a run and pairs of wall and surface; the meshes need not match. Pressure and shear arrive with force and moment equal to those of the flow to 1e-10, heat to 1e-10. For a run that repeats itself in time the flow gives for each wall face the mean pressure, the mean film coefficient and the gas temperature weighted with it, also on a wall that moves, and pressures at stated times; for harmonic histories of all three the mean heat flux at a fixed wall temperature is exact to 1e-6, and a run whose last two periods differ by more than a stated limit is named. The wall temperature of the solid goes back as a boundary value of the flow. A thick pipe heated by the flow inside and cooled outside, laminar, settles in at most 10 exchanges to a wall temperature within 1 percent of the temperature drop of the conjugate solution of rcfd. A surface point without a partner is refused with its place or counted, by a stated rule.",
+    "note": "Lead (2026-12-27): ADR 1665, item 9, size large (two pull requests: a steady result one way; then averages over a period and the way back). F-1520 of ADR 1220 made general; that number is not entered. Conjugate runs refuse turbulence and changing density (cht.rs), so exchange is the way for both."
+  },
+  {
+    "id": "F-1579",
+    "title": "Fatigue life and safety from a cycle of load states, with mean stress and temperature",
+    "phase": 9,
+    "deps": [
+      "F-413",
+      "F-533",
+      "F-534",
+      "F-1256",
+      "F-1575"
+    ],
+    "status": "todo",
+    "acceptance": "Every limit not stated here is registered in the ADR before the run. A solid case names a sequence of load states (loads and temperature) that repeats. At every node the cycles of the stress are counted and give life, damage and the safety factor for a design life, with the mean-stress corrections of F-413 and stress-life curves given at several temperatures; the safety against yielding of the worst state stands beside it. A bar with two states equals the hand value of its mean and amplitude to 1e-10; a sequence with a small cycle inside a large one equals the sum of the two damages to 1e-10; a harmonic load given as 64 states equals the life of the present [fatigue] block within 2 percent; at a temperature between two curves the strength is that of the stated interpolation to 1e-10. A node where two materials meet is judged in each of them. Where the direction of the largest principal stress turns by more than a stated angle in the cycle, the result says that the method does not cover it. The present [fatigue] block keeps every byte.",
+    "note": "Lead (2026-12-27): ADR 1665, item 10, size medium. Counting, curves and corrections are in the library; the case file reaches only one static and one harmonic load, and refuses nodes of two materials."
   },
   {
     "id": "F-1608",

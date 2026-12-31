@@ -21,6 +21,7 @@
 use crate::error::{FemError, Result};
 use crate::recover::{principal, von_mises};
 use rcfd_core::vec3::Vec3;
+use std::borrow::Cow;
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -893,6 +894,17 @@ impl StatesFatigue {
     /// Evaluates every point: `states` the name and the stress field of each state, all at the same points,
     /// `frequency_hz` how often the part goes through all states in a second. The stresses may come from any analysis.
     pub fn evaluate(spec: &FatigueSpec, states: &[(&str, &[[f64; 6]])], frequency_hz: f64) -> Result<StatesFatigue> {
+        StatesFatigue::evaluate_with(|_, _| Ok(Cow::Borrowed(spec)), states, frequency_hz)
+    }
+
+    /// As [`StatesFatigue::evaluate`], with the specification of each point and pair of states from `spec_of`, for strengths
+    /// that depend on the temperature (F-1640, ADR 1721). Where two pairs of a point have different specifications, the
+    /// worst is that with the shorter life, and with equal lives that with the larger corrected amplitude.
+    pub fn evaluate_with<'a>(
+        spec_of: impl Fn(usize, [usize; 2]) -> Result<Cow<'a, FatigueSpec>>,
+        states: &[(&str, &[[f64; 6]])],
+        frequency_hz: f64,
+    ) -> Result<StatesFatigue> {
         if !(frequency_hz.is_finite() && frequency_hz >= 0.0) {
             return Err(invalid(
                 "frequency",
@@ -917,6 +929,7 @@ impl StatesFatigue {
             for i in 0..states.len() {
                 for j in i + 1..states.len() {
                     let (a, b) = (&states[i], &states[j]);
+                    let spec = spec_of(p, [i, j])?;
                     let r = spec.evaluate_pair(&a.1[p], &b.1[p]).map_err(|e| match e {
                         FemError::InvalidValue { key, reason } => FemError::InvalidValue {
                             key,
@@ -924,6 +937,22 @@ impl StatesFatigue {
                         },
                         other => other,
                     })?;
+                    // with other strengths than those of the worst pair so far the lives decide, not the amplitudes
+                    let by_life = match worst {
+                        Some((w, pair)) if r.life != w.life && spec_of(p, pair)? != spec => Some(w.life),
+                        _ => None,
+                    };
+                    match by_life {
+                        Some(life) if r.life > life => {
+                            safety = match (safety, r.safety_factor) {
+                                (Some((least, _)), Some(f)) if f < least => Some((f, [i, j])),
+                                (s, _) => s,
+                            };
+                            continue;
+                        }
+                        Some(_) => worst = None,
+                        None => {}
+                    }
                     if let Some(f) = r.safety_factor {
                         if !safety.is_some_and(|(least, _)| f >= least) {
                             safety = Some((f, [i, j]));
