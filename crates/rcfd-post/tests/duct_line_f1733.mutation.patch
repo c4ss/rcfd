@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test duct_line_f1733 b_a_bend_is_cut_across
+diff --git a/crates/rcfd-post/src/duct_line.rs b/crates/rcfd-post/src/duct_line.rs
+index 9f98b6bb6..9695a8e4b 100644
+--- a/crates/rcfd-post/src/duct_line.rs
++++ b/crates/rcfd-post/src/duct_line.rs
+@@ -249,7 +249,7 @@ pub fn cuts(mesh: &Mesh, f: &Fields, relation: Relation, line: &Curve, n: usize,
+         cancel::point();
+         let part = (i as f64 / (n - 1) as f64).clamp(INSIDE, 1.0 - INSIDE);
+         let s = part * length;
+-        let (point, normal) = line.at(s);
++        let (point, normal) = (line.at(s).0, line.at(0.0).1);
+         let through = match section(mesh, point, normal)? {
+             None => Err("the plane across the line meets no cell here".to_string()),
+             Some(cut) if cut.away > off => Err(format!(
