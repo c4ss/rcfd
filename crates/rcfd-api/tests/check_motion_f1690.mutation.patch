@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test check_motion_f1690 m3_after_a_change_of_mesh_the_share_is_that_of_the_new_mesh
+diff --git a/crates/rcfd-api/src/dynmesh/motion_check.rs b/crates/rcfd-api/src/dynmesh/motion_check.rs
+index cdeefe344..8f1906e7e 100644
+--- a/crates/rcfd-api/src/dynmesh/motion_check.rs
++++ b/crates/rcfd-api/src/dynmesh/motion_check.rs
+@@ -158,7 +158,7 @@ pub fn check_motion(case: &Case, poses: usize) -> Result<MotionCheck, Vec<Diagno
+             name: next, time, geom, ..
+         }) = dm.later.pop()
+         {
+-            dm.start_from((*geom).clone(), Some(time)).map_err(failed)?;
++            let _ = (geom, time);
+             name = Some(next);
+         }
+     }

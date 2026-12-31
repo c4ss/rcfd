@@ -280,7 +280,17 @@ Not covered: a solved motion or a body beside such walls, layering, remeshing, `
 ## Which smoothing method (F-1688, ADR 1772)
 
 A wall that moves gently can still press cells flat, because the method decides where the strain goes. **No method is safe in general:
-try both `inverse_volume` and `inverse_distance` on your mesh.** The smallest share of its first size that a cell keeps when a poppet
+try both `inverse_volume` and `inverse_distance` on your mesh**, before any run and without the flow (F-1690, ADR 1775):
+
+```
+rcfd check valve.toml --motion
+```
+
+moves the mesh through the whole prescribed motion and prints, for each of 20 times and each method, the share of its first size that the
+worst cell has left. `--poses 100` takes more times, which a motion that goes back and forth needs; `--json` gives the cells and their
+places too. The exit code is 4 when the smoothing of the case would press a cell flat. Bodies and solved motions need the flow and are refused.
+
+The smallest share of its first size that a cell keeps when a poppet
 goes 6 mm, on five meshes with this edge length round the poppet and its way (below 0 a cell is turned over):
 
 | `[dynamic_mesh.smoothing] method`, exponent | 2.5 mm | 1.8 mm | 1.4 mm | 1.2 mm | 1 mm | Where the strain goes |
@@ -302,7 +312,7 @@ example:
    exponent = 1.0
    ```
 
-3. If a cell gets below about 0.2, try `inverse_distance` with exponent 1.
+3. If the check leaves a cell less than about 0.2, try `inverse_distance` with exponent 1.
 4. If neither leaves enough, change to other meshes on the way (F-1509, below).
 
 A run in which a cell is pressed flat ends with a message, see above; with the compressible solver this holds for one motion too.

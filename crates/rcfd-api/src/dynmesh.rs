@@ -31,7 +31,7 @@ use rcfd_fv::fsi::{
 use rcfd_fv::mesh_change::{Changed, MeshChange, LARGEST_WALL_DIFFERENCE, SPACE_TOLERANCE};
 use rcfd_fv::motion_mesh::{
     step_explicit, BodyMotion, DofState, FluidLoad, MotionSource, MovingMesh, Prescribed, RigidMap, SolvedSource,
-    TimeFn, WorstCell,
+    TimeFn, WorstCell, WORST_CELL_LIMIT,
 };
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sixdof::{quat_from_axis_angle, quat_matrix, Body, BodySpec, BodyState, Integrator, Rotation};
@@ -42,7 +42,7 @@ use rcfd_fv::FvGeometry;
 use rcfd_io::native_mesh::{mesh_differences, LayerStackRecord};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::layering::{remap, remap_face_flux, ExtrudedStack, LayerChange, LayerStack, Section};
-use rcfd_mesh::motion::{moved_mesh, patch_points, EdgeCut};
+use rcfd_mesh::motion::{face_pyramids, moved_mesh, patch_points, EdgeCut};
 use rcfd_mesh::overlap::{Fault, GapSpec};
 use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
 use rcfd_mesh::surface::box_surface;
@@ -53,7 +53,9 @@ use serde_json::Value;
 use std::sync::Arc;
 
 mod gaps;
+mod motion_check;
 use gaps::Gaps;
+pub use motion_check::{check_motion, Left, MotionCheck, Tried};
 
 /// Removal threshold of the layer stack, ADR 0090 D3's registered value (ADR 0191 W2, Q1: no key).
 pub const LAYER_REMOVAL_RATIO: f64 = 0.4;
