@@ -55,14 +55,14 @@ M2 and M5 use another breakdown than first written: scalars do not go with a mov
 
 ## Addendum 1, 2026-12-31: results, **done**
 
-Hosted, commit 6d214b587: run 52985967862 (Windows) and 52985971752 (Ubuntu 24.04), 85 tests in 20 files each, all passed.
+Hosted, commit 4e4eec0c6: run 53008284540 (Windows) and 53008287907 (Ubuntu 24.04), 97 tests in 22 files each, all passed. The pair before it, 52985967862 and 52985971752, passed too; after it the code was put in another order, so that three existing planted faults apply again.
 
 | Check | Result |
 | --- | --- |
 | M1 to M5 | met |
 | H1 | the guard ended the run and not the solver: "dynamic_mesh: step 59, t = 5.900000e-3: cell 23783 at (-5.4972e-3, -1.3822e-2, -9.8370e-3), next to the moving wall 'valve', is down to 1.404e-4 of its first size (the limit is 0.01)". The warning came at step 51, at 0.194, eight steps before the end |
 | C1 | several_wall_motions_f1554, vd_two_walls_f1504, dynamic_mesh, diverged_end_f1650 and value_range_f1652 pass unedited; the full gate is that of the pull request |
-| Mutation | caught: M1 gets "residuals are not finite" again; run 52998443181 (Windows, commit eef5a308b, both faults of this pull request in one tree). An earlier run of them, 52995176425, stopped at the format check and tested nothing. |
+| Mutation | caught: M1 gets "residuals are not finite" again; run 53015692608 (Windows, commit 60e6ed45c, on the final code). An earlier run, 52995176425, stopped at the format check and tested nothing. |
 
 In the first pair of hosted runs, 52977925209 and 52977929128, M1 passed, and M2 to M5 did not start, because their case had a scalar (amendment 2). H1 was run before amendment 2, so its message still named the older way out.
 

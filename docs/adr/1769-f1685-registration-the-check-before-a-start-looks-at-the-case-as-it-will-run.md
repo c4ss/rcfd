@@ -69,14 +69,14 @@ Mutation: `start_run_set_f1685.mutation.patch`: the gate gives no entries to the
 
 ## Addendum 1, 2026-12-31: results, **done**
 
-Hosted, commit 6d214b587: run 52985967862 (Windows) and 52985971752 (Ubuntu 24.04), 85 tests in 20 files each, all passed.
+Hosted, commit 4e4eec0c6: run 53008284540 (Windows) and 53008287907 (Ubuntu 24.04), 97 tests in 22 files each, all passed. The pair before it, 52985967862 and 52985971752, passed too; after it the code was put in another order, so that three existing planted faults apply again.
 
 | Check | Result |
 | --- | --- |
 | A1 to A6 | met |
 | B1, B2 as amended, B3 | met |
-| C1 | the twelve existing test files of starts, case writes and mesh imports among the 20 pass unedited; the full gate is that of the pull request |
-| Mutation | caught: A2 fails with RP101, and so do A3 and A4; run 52998443181 (Windows, commit eef5a308b, both faults of this pull request in one tree). An earlier run of them, 52995176425, stopped at the format check and tested nothing. |
+| C1 | the fourteen existing test files of starts, case writes and mesh imports among the 22 pass unedited; the full gate is that of the pull request |
+| Mutation | caught: A2 fails with RP101, and A4 fails too. The existing faults of F-1034 and F-1281 on the same lines are caught as well; run 53015692608 (Windows, commit 60e6ed45c, on the final code). An earlier run, 52995176425, stopped at the format check and tested nothing. |
 
 The first pair of hosted runs, 52977925209 and 52977929128, missed A5, by a wrong member name in the test, and check C6 of ADR 0990, by the place of the hint (amendment 1).
 
