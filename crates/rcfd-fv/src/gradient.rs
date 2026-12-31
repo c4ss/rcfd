@@ -111,6 +111,19 @@ fn gg_pass(geom: &FvGeometry, cells: &[f64], bvals: &[f64], corr: Option<&[f64]>
     g
 }
 
+/// The gradient that [`linear_upwind`](crate::convection::ConvScheme::LinearUpwind) extrapolates with where the geometry asks for the fit over
+/// the point neighbours (ADR 1670 amendment 3); `None`: the scheme takes the gradient of [`least_squares_partner`].
+pub fn point_neighbour_gradient(
+    geom: &FvGeometry,
+    scheme: crate::convection::ConvScheme,
+    cells: &[f64],
+    bvals: &[f64],
+    partner: &[(usize, Vec3, f64)],
+) -> Option<Vec<Vec3>> {
+    let fit = geom.point_fit.as_ref()?;
+    (scheme == crate::convection::ConvScheme::LinearUpwind).then(|| fit.gradient(geom, cells, bvals, partner))
+}
+
 fn solve3(m: [[f64; 3]; 3], b: Vec3) -> Vec3 {
     let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);

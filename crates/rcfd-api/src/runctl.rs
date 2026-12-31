@@ -31,7 +31,7 @@ pub mod exit {
     pub const BAD_MESH: u8 = 4;
     /// Steady run stopped without meeting its convergence targets.
     pub const NOT_CONVERGED: u8 = 5;
-    /// Residuals became non-finite.
+    /// The run diverged: a divergence guard ended it, or a residual or field is no longer finite.
     pub const DIVERGED: u8 = 6;
     /// Interrupted through the stop file (or the service); a checkpoint is written when supported.
     pub const INTERRUPTED: u8 = 7;
@@ -671,6 +671,19 @@ pub fn drive(
             };
             break finish("diverged", exit::DIVERGED, why);
         }
+        let failed = {
+            let g = lock_sim(sim);
+            let why = g.failure().filter(|_| step.done).map(String::from);
+            why.map(|why| (why, g.diverged()))
+        };
+        if let Some((why, diverged)) = failed {
+            // F-1650, ADR 1731 D3: before a limit of this launch is looked at
+            break if diverged {
+                finish("diverged", exit::DIVERGED, why)
+            } else {
+                finish("failed", exit::FAIL, why)
+            };
+        }
         if opts.checkpoint_every > 0 && steps % opts.checkpoint_every == 0 {
             save(&mut seq, sink, "periodic");
         }
@@ -700,6 +713,12 @@ pub fn drive(
         &outcome.turbulence_runaway,
         matches!(outcome.state, "diverged" | "failed"),
     ) {
+        outcome.reason = format!("{}; {}", outcome.reason, r.message());
+    }
+    // F-1652, ADR 1733 D2: a run whose last values are outside every sensible range says so
+    let range = lock_sim(sim).value_out_of_range().cloned();
+    let range = range.filter(|_| !matches!(outcome.state, "diverged" | "failed"));
+    if let Some(r) = &range {
         outcome.reason = format!("{}; {}", outcome.reason, r.message());
     }
     // F-1350, ADR 1426: a run that has not settled names one outlet pressure behind a rotor as a possible cause
@@ -741,6 +760,9 @@ pub fn drive(
     }
     if let Some(g) = growth {
         body["residual_growth"] = g.to_json(true);
+    }
+    if let Some(r) = range {
+        body["value_range"] = r.to_json();
     }
     if let Some(f) = outlet {
         body["rotor_outlet"] = f.to_json();
@@ -823,6 +845,10 @@ pub fn write_results(sim: &Simulation, dir: &Path) -> Result<(), Box<dyn std::er
     std::fs::write(dir.join("report.html"), sim.html_report())?;
     std::fs::write(dir.join("monitors.csv"), sim.monitors.to_csv())?;
     crate::postproc::write_outputs(sim, dir)?;
+    // F-1622, ADR 1703: only for a case with the table
+    if let Some(m) = sim.iteration_means() {
+        std::fs::write(dir.join(crate::iteration_means::FILE), m.to_json().to_string())?;
+    }
     // F-1072, ADR 1260: only for a run with motions
     if let Some(r) = sim.motion_recorder() {
         r.write(dir)?;

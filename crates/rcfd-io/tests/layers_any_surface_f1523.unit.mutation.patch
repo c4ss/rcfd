@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-io --target-dir target/mutation --test layers_any_surface_f1523 h1_first_height_corner
+diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+index 8257772ec..e7c42891e 100644
+--- a/crates/rcfd-mesh/src/boundary_layers.rs
++++ b/crates/rcfd-mesh/src/boundary_layers.rs
+@@ -559,7 +559,7 @@ fn offset(normals: &[(Vec3, f64)]) -> Vec3 {
+         dot(p, cross(q, b)) / det,
+     ];
+     if d.iter().all(|x| x.is_finite()) {
+-        d
++        scale(d, 1.0 / norm(d))
+     } else {
+         [0.0; 3]
+     }

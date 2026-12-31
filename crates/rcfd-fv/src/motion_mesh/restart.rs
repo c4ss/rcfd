@@ -109,7 +109,8 @@ impl SlidingJoin {
             PendingMesh::Annulus(m) => &m.mesh,
             PendingMesh::Sector(m) => &m.mesh,
         };
-        let geom = Arc::new(FvGeometry::new(Arc::new(joined.clone())).map_err(|e| e.to_string())?);
+        let geom = s.geom.followed_by(Arc::new(joined.clone()), false);
+        let geom = Arc::new(geom.map_err(|e| e.to_string())?);
         Ok(RestartMesh { mesh, geom, angle })
     }
 

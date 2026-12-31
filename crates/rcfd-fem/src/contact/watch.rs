@@ -1,0 +1,100 @@
+//! What a contact solve of the linear body says while it runs (F-1639, ADR 1720 D4): every iteration goes to the sink that
+//! [`watching`] sets for the thread. Without one nothing is made for it.
+
+use super::*;
+use std::rc::Rc;
+
+/// A contactor point that changed from one iteration to the next.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Change {
+    /// The contact pair, by its index.
+    pub pair: usize,
+    /// The place of the point in the undeformed model, m.
+    pub place: Vec3,
+    /// The nodes of the point: the contactor node, or those of the face of a Gauss point.
+    pub nodes: Vec<usize>,
+    /// What changed.
+    pub what: Changed,
+}
+
+/// What changed at a contactor point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Changed {
+    /// The target face opposite, or whether there is one.
+    Face,
+    /// It closed.
+    Closed,
+    /// It opened.
+    Opened,
+}
+
+/// One iteration of a contact solve, before its correction.
+#[derive(Debug)]
+pub struct Iteration<'a> {
+    /// The load step from 1, and their number.
+    pub step: (usize, usize),
+    /// The updates of the multipliers made in this step.
+    pub augmentation: usize,
+    /// The corrections made in this solve.
+    pub iteration: usize,
+    /// The relative residual.
+    pub residual: f64,
+    /// The points that changed since the iteration before; empty at the first.
+    pub changes: &'a [Change],
+    /// The displacement at every equation of the model.
+    pub displacement: &'a [f64],
+}
+
+type Sink = Rc<RefCell<dyn FnMut(&Iteration)>>;
+
+thread_local! {
+    static SINK: RefCell<Option<Sink>> = const { RefCell::new(None) };
+}
+
+/// Puts the sink before back, also when the work unwinds.
+struct Before(Option<Sink>);
+
+impl Drop for Before {
+    fn drop(&mut self) {
+        SINK.with(|s| *s.borrow_mut() = self.0.take());
+    }
+}
+
+/// Does `work` and gives `sink` every iteration of the contact solves in it on this thread.
+pub fn watching<T>(sink: impl FnMut(&Iteration) + 'static, work: impl FnOnce() -> T) -> T {
+    let sink: Sink = Rc::new(RefCell::new(sink));
+    let _before = Before(SINK.with(|s| s.replace(Some(sink))));
+    work()
+}
+
+pub(super) fn say(iteration: &Iteration) {
+    if let Some(sink) = SINK.with(|s| s.borrow().clone()) {
+        (sink.borrow_mut())(iteration);
+    }
+}
+
+/// The changes by pair, for a message: the number of points and up to 5 of their places.
+pub(super) fn told(changes: &[Change]) -> String {
+    if changes.is_empty() {
+        return "; no contactor point changed in the last iteration".to_string();
+    }
+    let mut pairs: BTreeMap<usize, Vec<Vec3>> = BTreeMap::new();
+    for c in changes {
+        pairs.entry(c.pair).or_default().push(c.place);
+    }
+    let mut out = "; still changing in the last iteration".to_string();
+    for (k, places) in pairs {
+        let at: Vec<String> = places
+            .iter()
+            .take(5)
+            .map(|x| format!("({:.6}, {:.6}, {:.6})", x[0], x[1], x[2]))
+            .collect();
+        let more = if places.len() > at.len() { " and others" } else { "" };
+        out += &format!(
+            "; pair {k}: {} contactor points (face opposite, open or closed), at {} m{more}",
+            places.len(),
+            at.join(", ")
+        );
+    }
+    out
+}

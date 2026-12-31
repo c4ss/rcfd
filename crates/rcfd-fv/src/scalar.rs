@@ -95,7 +95,17 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
             cn.add_scalar_rhs(&mut m.b, inp.gamma, grad);
             m
         }
-        _ => convection(geom, inp.phi, &cells, &bc, inp.scheme, grad.as_deref()),
+        _ => {
+            let wide = crate::gradient::point_neighbour_gradient(geom, inp.scheme, &cells, &bvals, &[]);
+            convection(
+                geom,
+                inp.phi,
+                &cells,
+                &bc,
+                inp.scheme,
+                wide.as_deref().or(grad.as_deref()),
+            )
+        }
     };
     m.add(&laplacian_opt(
         geom,

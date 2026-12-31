@@ -486,7 +486,7 @@ fn f2_solid_only_files_are_reported_as_the_file_holds() {
 #[test]
 fn f3_list_meshes_gives_the_origin_of_every_family() {
     let (_root, s) = q("f3");
-    let l = ok(&call(&s, "list_meshes", json!({})));
+    let l = ok(&call(&s, "list_meshes", json!({"limit": 100})));
     let rows = l["meshes"].as_array().cloned().unwrap_or_default();
     let mut want: BTreeMap<String, Value> = flow_builds()
         .into_iter()
