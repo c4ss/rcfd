@@ -90,3 +90,18 @@ GB of 1e9 bytes, medians: 3 pairs for the smaller case, 2 for the larger, in tur
 With `block_jacobi` the peak does not fall, only the plateau: the assembly takes it. The case of the complaint, 557 thousand nodes, is told 7.9 GB where it was told 18.8 GB. It was only checked, not run.
 
 A, B, K and the planted faults run hosted.
+
+## Results 2 (2026-12-31, hosted, Windows: run 52888712172 of commit 03cf8dd73)
+
+37 test files that solve with `cg`, estimate a cost or read the limit: 144 tests passed, none failed; 25 are marked to be ignored.
+
+| Check | Result |
+| --- | --- |
+| A | holds: 28 factors, Tet10, Hex8 and one-sided, levels 0 to 3, both orders, with 0, 1 and 3 breakdowns |
+| B | holds: 9978 of 61 101 entries kept for 180 rows of 945 |
+| H | holds, in 86 s |
+| K | holds for these files on Windows; Linux and the whole list are open |
+
+The three planted faults are caught, each at its own assertion: the values after a breakdown (A, the pivots), the left-out row (B, the reactions), and the fault of the level that belongs to F-1632 (the entries).
+
+F-1671 stays partial until Linux and the pull request have run.
