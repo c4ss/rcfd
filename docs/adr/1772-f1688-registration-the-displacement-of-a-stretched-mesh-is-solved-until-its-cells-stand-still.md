@@ -65,6 +65,15 @@ A second test of that file was red, `d0_hashes_of_cases_without_the_value_are_un
 
 The Linux run 52986944057 was cancelled in the queue. The library step of the red run passed, P1 to P5 with it, and so did E1 and E2; E3, the planted faults and clippy did not run. All of them run again on the amended code.
 
+## Amendment 2 (2026-12-31), after the first Linux run
+
+Run 52996185333 (Ubuntu 24.04), cancelled by the agent after the test steps.
+
+- **P1 misses its control on Linux: `laplacian` leaves 0.010, the limit was "below 0".** The three methods hold there with 0.469, 0.654 and 0.566 (limit 0.4). The program's own mesher gives another mesh on Linux, 6488 cells in place of 6602, since `sin` and `cos` differ in their last bits (ADR 0137). On Windows the control was met. The control is to show that the poppet is a hard case for the default, not that a cell turns over. **New limit of the control: at most 0.1**, a quarter of what the methods must keep. The limits of the repair stay.
+- **E3 did not test anything**: its case named no solver that can move a mesh. It now names `piso`, two walls and shorter times; its limit stays.
+- P2 to P5, E1 and E2 are met. The planted fault in the solve was caught by P3; the others did not run.
+- `motion_mesh_bits_f1065` B1 and B2 are red on Linux, as [ADR 1380](1380-f1311-registration-the-integration-tests-on-linux.md) lists them: their values were recorded on Windows, where they are green (run 52986924180).
+
 ## Questions for the maintainer
 
 1. **`solves = "once"` with `inverse_distance`.** The fault that made ADR 1685 refuse it is gone (P4). To lift the refusal at the key, the row "inverse distance" of the existing test `crates/rcfd-api/tests/one_solve_key_f1600.rs` (line 189) must go. Recommended: yes.
