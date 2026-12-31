@@ -129,3 +129,27 @@ The run on Windows, 53030103208, was stopped, since it tested the same code.
 **Friction on irregular flat faces holds too much,** with the key and without it. The faces lean a little along the axis, and the ring rides up on them. By hand with 12 cells a push of 1.1 still held. After 50 µm of slip the force was 25 % too high with the same faces on both sides, 9 % with 24 cells, and 18 % with 24 against 20 and the key. It is no fault of the key, so the key is not refused with friction. It makes a grip look better than it is; F-1744 (ADR 1800) is to repair it, and the docs say it until then.
 
 Decision for the key with friction: F1 to F3 met, else it is refused with friction until it is repaired.
+
+## Results (2026-12-31)
+
+The second pair of hosted runs, both of the code at f51df68c2: 53035143022 on Linux with the new tests and the planted faults, 53035107903 on Windows with the new tests, the solid cases, the contact tests of the solver and those of the program and of projects. Every test passed on both; no existing test was edited.
+
+| Id | Linux | Windows |
+| --- | --- | --- |
+| P1 mean pressure, 12 and 24 cells | 2.5 %; 0.63 % | 2.5 %; 0.62 % |
+| P3 the largest pressure on the outline, 24 against 12 cells | 3.2 times | 3.2 times |
+| P3 the one off the outline, known miss (limit 20 %) | 33 % | 27 % |
+| K1 mean pressure, 6, 12 and 24 cells; the same by 40 K | 10.8 %, 3.1 %, 0.75 %; 18 %, 5.0 %, 1.2 % | the same |
+| W1, W2, K2 to K4, P2 | met | met |
+| F1 force against the push; largest slip | 2e-14; 1.9 µm | 2e-14; 2.3 µm |
+| F2 pushed by 1.1 | refused | refused |
+| F3 regular faces | 1.8 %; 1.8 %; 1.9 % | the same |
+| F3 irregular faces, a record | 22 %; 22 %; 39 % too much | 25 %; 25 %; 39 % too much |
+| Q1 ten-node cells | 2.3 %; 0.5 % | the same |
+| three planted faults | each caught | not run |
+
+The test of K1 has 20 % as the limit at 6 cells, cold, where the table has 18 %. The value, 10.8 %, is within both. The branch of F-1699 sets the test to 18 %.
+
+Part 2 is done, and the key is not refused with friction. Part 1 is partial by its rule, since P3 off the outline misses. The item is partial.
+
+Size (actual): three commits of the agent; two pairs of hosted runs, one of the four stopped; not measured.
