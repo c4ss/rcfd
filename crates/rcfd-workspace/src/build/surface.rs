@@ -377,6 +377,10 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     if !converter.is_null() {
         surface["converter"] = converter;
     }
+    if let Some(h) = made.finest {
+        // the first surface gave no mesh (ADR 1760 D9)
+        surface["refined"] = json!({"tries": made.tries, "smallest_edge": h});
+    }
     Ok(SurfaceBuild {
         surface,
         quality,
