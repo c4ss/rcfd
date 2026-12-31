@@ -1,0 +1,131 @@
+# ADR 1745: F-1663 registration: a part is cut out of a block by its loads
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1663 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under [the rules](../process/agent-rules.md), version 10. The scope is ADR 1738 (branch `scope-solid-gaps`), entry F-1663. Branch `solid-layout`. Base: 255e9abff (`solid-cut-out`, itself on `lead-batch49-1230`).
+
+Size (agent): partial; 1; 0; 0; 900000
+
+Acceptance of the item: from a block, its held places, several weighted load cases and a share of the volume rcfd keeps the material where it carries, with a smallest wall, and with places that stay full or empty. The gradient equals finite differences within 1e-5. A load at a distance from a wall is carried by two bars at 45 degrees, within 3 degrees. Two meshes, one twice as fine, give the same layout for the same smallest wall, with a stiffness within 3 percent of each other and no chequered pattern. Two load cases give a part whose weighted compliance is lower than that of either single-case part under both loads. The volume is held within 0.1 percent. The end is a closed smooth surface as a file with the report of F-1571, and a static run on a mesh of that surface has the stiffness of the last round within 10 percent. A planted fault is caught.
+
+## Three pull requests
+
+1. **The core and its table in the solid case file.** This registration covers it in full. The item stays partial after it.
+2. **The closed smooth surface** as a file, with the report of F-1571. It needs PR 1531 in main. Its design comes as an amendment before its code; its limits are already S1 to S3 below.
+3. **The static run on a mesh of that surface**, with the holds and loads carried over, if the second grows too large; else it is in the second.
+
+## What was read
+
+- Lazarov, Wang, Sigmund, "Length scale and manufacturability in density-based topology optimization", Archive of Applied Mechanics 2016, doi 10.1007/s00419-015-1106-4, the authors' version at orbit.dtu.dk: section 1.3 (mesh dependence and chequers), section 7.1 with equations 41 to 43 (for compliance the most eroded design is always the worst, so one solve is enough; the volume constraint makes the problem punish half density by itself). Called LWS.
+- Ferrari, Sigmund, "A new generation 99 line Matlab code for compliance topology optimization and its extension to 3D", arXiv 2005.05436v1: equations 1 (projection), 2 (filter), 3 to 7 (problem, stiffness law, gradient), 9, 10 and 11 (update). Called FS. Equation 8 there writes the chain in another order than the one derived in D4; D4 is used, and G1 decides.
+- Amir, Aage, Lazarov, "On multigrid-CG for efficient topology optimization", the authors' version at structopt.net.technion.ac.il, doi 10.1007/s00158-013-1015-5: section 4.1 and example 5.2 (80 x 40 x 40 cells, 50 rounds, 18 iterations a round on average). Called AAL. The numbers of its figure 2 did not survive the conversion to text and are not used.
+- The paper of the 88 line code could not be read: its host has a broken certificate, which was not worked around.
+- In the repository: ADR 0305 and 0370 (numbers of `amg`), ADR 1713 amendment 6 (17.9 GB for `cg` with `ic_fill` on 557 000 nodes), `hex8x`, `hex_box`, the solid case, its progress lines and the cancel tokens.
+
+The program texts printed in FS and AAL are not used. The code is written from the equations.
+
+## Design
+
+- **D1, where it stands.** A new analysis `[layout]` of the solid case file, on a box mesh of Hex8. Constraints, loads, node sets and the one material are those the file has. Library: `rcfd_fem::layout`, which knows only a grid of equal cells.
+
+  ```toml
+  [layout]
+  volume_share = 0.3      # of the block without its empty places; full places count
+  smallest_wall = 0.004   # m
+  rounds = 80             # default
+  continue_from = ""      # the state file of a run that was stopped
+
+  [layout.cases.pull]     # none given: one case with all loads
+  loads = ["bearing"]     # names of [loads] and of [layout.forces]
+  weight = 1.0
+
+  [layout.forces.bearing] # a total force on a node set, with the moment it has about its own middle
+  set = "seat"
+  force = ["2 kN", 0, 0]
+  at = [0.0, 0.0, 0.05]   # optional: the point it goes through
+  moment = [0, 0, 0]      # optional, N m, added
+
+  [layout.full.seat]      # box, cylinder, radius_band as a node set has them, or a closed surface file
+  [layout.empty.bore]
+  ```
+
+  A cell belongs to a place if its centre does. Empty wins over full. Cells that touch a loaded node are kept full, unless they are empty.
+- **D2, forces.** The nodes of the set get `f_n = F/N + w x (x_n - c)`, with `c` their mean and `w` from the 3 x 3 system that makes the moment about `c` exact. So force and moment are exact for any set of nodes that do not lie on one line; on one line a moment is refused.
+- **D3, density to stiffness.** Each design cell has a number `x` in [0, 1]. The filtered field is `y_e = sum h_ei x_i / sum h_ei`, `h = max(0, R - distance)` (FS 2). It is projected by `H(y, eta, beta)` (FS 1) twice: `eta = 0.5` gives the part, `eta = 0.65` the part with a skin taken off. Stiffness `E_min + rho^p (E - E_min)` (FS 6), `E_min = 1e-6 E`. A full cell has density 1 in both, an empty cell has no stiffness at all, and nodes without a cell are left out.
+- **D4, what is made small.** `J = sum w_l f_l . u_l` of the part **without its skin**; the volume is that **of the part**. A wall that vanishes when the skin is taken off costs volume and carries nothing, so it goes away. This is LWS 7.1 with the volume put on the part itself and not on the dilated one. The price: the smallest gap is not set, only the smallest wall. The loads do not depend on the density, so `dJ/d rho_e = -p rho^(p-1) (E - E_min) sum w_l u_l^T K0 u_l`, and `dJ/dx = F^T (H'(y) dJ/d rho)`, with `F` the filter matrix.
+- **D5, the radius from the wall.** Derived here. For the cone `h` and a plate of half thickness `t`, the share of the weight inside is `2 C(t/R)`, `C(s) = s - s^3 + s^4/2`, since the cone's weight over a cut at `z` is `2 pi (1/6 - z^2/2 + z^3/3)`. The thinnest plate that keeps its middle at `eta = 0.65` has `t = 0.3646 R`. Its surface at `eta = 0.5` lies where `C(d + t) - C(d - t) = 0.5`, which gives a thickness `2d = 0.6868 R`. So `R = smallest_wall / 0.6868`. This is for a plate; for a rod and a corner it is tested and not derived. A wall below 3 cells is refused.
+- **D6, the edge of the block.** Outside the block there is nothing, so its cells count as empty in the filter; else a wall along the edge could be half as thick. The exception is a face whose four nodes are all held along its normal, as a clamped wall or a plane of symmetry: there the outside is left out of the sum, so that the part goes on through it.
+- **D7, the update** is FS 10 and 11 with the multiplier found by search so that the volume of the part is met, each trial with the filter applied. Move limit 0.2, later 0.1 and 0.05. The start is one density everywhere that meets the volume.
+- **D8, the schedule.** The penalty goes 1, 1.5, 2, 2.5, 3 in the first half of the rounds with `beta = 1`, then `beta` = 2, 4, 8, 16, 32. The number of rounds is what the user wrote, so that the time is known. If a check shows that the steps of the schedule must be others, an amendment says so with the numbers of the run that showed it. No limit moves.
+- **D9, the solve.** `cg` from the last solution of the same load case, to a relative residual of 1e-5, and 1e-8 for the final values. The element is the incompatible Hex8 of `hex8x`, because a wall of 3 cells that bends is too stiff by some percent with the plain one. All cells share one matrix `K0`, so no large matrix is stored.
+- **D10, the preconditioner is chosen by T0.** The candidate written here is multigrid on the grid itself: cells are joined 2 x 2 x 2, also at an odd end; each coarse cell has the 24 x 24 matrix `sum P^T K P` of its eight parts, so the coarse levels are exact Galerkin levels; one or two damped Jacobi steps with 3 x 3 blocks before and after; Cholesky on the last level. Held and unused components are masked in `P`.
+- **D11, threads.** The product goes over layers of cells, first the even and then the odd ones, each pair of node layers on one thread. Sums go over fixed pieces. The bits do not depend on the number of threads.
+- **D12, what the user sees.** Before the first round: cells, unknowns, memory, and the time expected, from a timed cycle. After each round one line: round, `J`, volume, change, iterations, seconds, time left. It uses the way of F-1639, so it is on the command line, in the log and in the status stream.
+- **D13, a stop keeps the last round.** After each round the file `layout.state` is written beside the old one and then renamed: the numbers `x`, the displacements and the round. A stop of a project run ends after the round and writes all files. A killed `rcfd solid` leaves `layout.state`. `continue_from` goes on with it, or with all rounds done only writes the files. It is refused if grid, places, loads or numbers of the case differ.
+- **D14, the end.** The part (`eta = 0.5`) is solved once more for each case. The report has the compliance of each case, for the part and without its skin, for the full block as a measure, the volume, the mass, the share of cells of half density, and the loop's history. `layout.vtu` has the density of each cell. The report says: "This is the start of a design and not a finished part. Stress, buckling, fatigue and contact were not looked at."
+- **D15, refused by name.** Another mesh than a Hex8 box, longest over shortest cell edge above 2, more than one material or one that is not isotropic and elastic, a prescribed displacement other than zero, loads by weight or spin (they change with the material taken away), every table that is not named in D1, a volume share that the full places exceed, a load on a node without a cell, a block that is not held.
+- **D16.** A case without `[layout]` keeps every byte.
+
+## How F-1664 fits in later
+
+- **Mould direction.** The way from `x` to `rho` is a chain of steps, each with a forward map and its transpose for the gradient. A mould step (what lies above a cell along the pull is not less dense than below) goes between filter and projection as one more step. Nothing else sees it. The grid may then have to stand along the pull, which the box can.
+- **Heat.** `f_l` becomes `f_l0 + sum E(rho) a dT g_e`, with one constant vector `g_e` per cell. The gradient gets `2 u . df/d rho`. The solver is unchanged. The sum may then have either sign, for which D7 is not made; the update is one function of `x`, the gradients and the limits, and can be replaced.
+- **Stress limit.** It needs a second solve with another right side and an update for several limits. The solver takes any right side.
+
+## Checks
+
+New tests only, hosted on Windows and Linux. "Slab" is a grid one cell thick, held across its thickness.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| G1 `dJ/dx` against central differences: 6 x 5 x 4 cells, two weighted cases, a full and an empty place, `beta` 4, penalty 3, 20 cells with a gradient above 1e-3 of the largest: largest relative difference | 1e-5 | acceptance | 1e-7 | 100 | code verification |
+| G2 the same for the volume | 1e-5 | acceptance | 1e-8 | 1e3 | code verification |
+| B1 two bars: slab 60 x 132 x 1, wall held, force along the wall at the middle of the far side: angle of each bar, by a line through the middles of the part from 0.2 to 0.8 of the distance | 45 +- 3 degrees | acceptance; derived: two bars at full stress have the volume `2 P L / (s sin 2a)`, least at 45 degrees | 1 degree | 3 | closed form |
+| B2 beam: slab 90 x 30 and 180 x 60, same wall: `J` of the part | 3 % | acceptance | 1.5 % | 2 | mesh convergence |
+| B3 B2: cells in which the two parts differ, over the cells of the part | 10 % | "the same layout"; a surface that moves by half a coarse cell on walls of 4 cells gives up to 25 %, so this asks for less | 5 % | 2 | mesh convergence |
+| B4 B2: holes of the part, counted | equal | the same layout | equal | exact | mesh convergence |
+| B5 no chequers: groups of 2 x 2 cells full on one diagonal and empty on the other, B1 and B2 | 0 | acceptance | 0 | exact | behaviour |
+| N1 B2 coarse without filter and projection: such groups | at least 10 | the filter must be what helps (LWS 1.3) | 50; the incompatible element may lower it | 5 | negative control |
+| L1 two cases: weighted `J` of the common part over that of each single-case part, under both | below 1 | acceptance | 0.7 | - | behaviour |
+| V1 volume in every run here | 0.1 % | acceptance | 0.01 % | 10 | conservation |
+| W1 smallest wall, 3D 32 x 16 x 16: share of the part's cells that no ball with diameter wall less two cells inside the part covers | 3 % | D5; corners stay uncovered | 1 % | 3 | behaviour |
+| N2 W1 with `eta = 0.5` for the solve too, the same radius | above twice W1 | LWS 7.1 | 3 times | 1.5; the least certain | negative control |
+| W2 a plate at the wall of D5: thickness of the part; and a plate one cell thinner has no cell above 0.5 without its skin | one cell; all | D5 | half a cell | 2 | closed form |
+| P1 full places have density 1, empty places 0, a surface file as place | equal | D3 | equal | exact | behaviour |
+| F1 `a . F b = b . F^T a` | 1e-12 | D4 | 1e-15 | 1e3 | code verification |
+| F2 forces of D2: sum and moment | 1e-12 | D2 | 1e-15 | 1e3 | closed form |
+| K1 product with densities against the matrix `rcfd_fem::assemble` makes of the same cells; `J` against its direct solve | 1e-12; 1e-7 | D9 | 1e-15; 1e-9 | 100 | code verification |
+| K2 the cycle is symmetric: `a . M b = b . M a` | 1e-10 | needed by `cg` | 1e-13 | 1e3 | code verification |
+| K3 iterations to 1e-8 on a grid twice as fine, layout of B2 in 3D, over those on the coarse one | 1.5 | AAL: mesh independent | 1.1 | 1.4 | cost |
+| T0 the choice of D10, below | - | - | - | - | trial |
+| T1 a real case, 96 x 48 x 48 = 221 000 cells, 3 cases, 60 rounds, hosted machine: time | 60 min | "some hundred thousand cells, 50 to 100 rounds" | 15 to 25 min | 2.4 | cost |
+| T2 T1: memory of `rcfd_fem::layout` as it counts it, and that of the process | 1.5 GB; 4 GB | F-1632 | 0.4; 1.5 | 2.7 | cost |
+| T3 T1: time over the one said before the start | 0.5 to 2 | D12 | 1.3 | 1.5 | behaviour |
+| R1 a run stopped after round `k` and continued, against one that ran through: `x` | equal bits | D13 | equal | exact | behaviour |
+| R2 1 and 4 threads | equal bits | D11 | equal | exact | behaviour |
+| R3 a stopped project run and its files; the reason it gives | whole, with the round | D13 | as said | exact | behaviour |
+| C1 a case file against the library call: `x`; the lines, the report, the sentence of D14 | equal bits; all | D1 | equal | exact | behaviour |
+| X1 every refusal of D15 and D13, each at its key | all | D15 | all | exact | behaviour |
+| K9 the existing tests, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+| S1 second part: every edge of the surface is walked once each way, and the report of F-1571 takes it | all | acceptance | all | exact | behaviour |
+| S2 second part: volume of the surface against that of the part | 1 % | the level is chosen for it | 0.1 % | 10 | conservation |
+| S3 second or third part: `J` of a static Tet10 run on a mesh of it against the last round | 10 % | acceptance | 5 % | 2 | mesh convergence |
+
+**T0, the trial.** Layout: a fixed lattice of bars with 30 percent of the cells, all others at 1e-6 of the stiffness, on 48 x 24 x 24 and 96 x 48 x 48 cells, one end held, one force. To a residual of 1e-6 from zero, on the hosted Linux machine: `block_jacobi`, `ic0`, `ic_fill` at level 1 and `amg` of the library with its own matrix, and the multigrid of D10 with one and with two steps. Noted: setup, iterations, time and the counted memory. **Rule:** of those with at most 2 GB on the fine grid, the one with the least time for a setup and three solves; within 20 percent of each other the one with less memory. If it is not the multigrid of D10, an amendment changes D10 before the other checks run.
+
+T0 and T1 take longer than two minutes. They are `#[ignore]`d and run once on a branch that is not merged.
+
+Planted fault MU1: the gradient leaves out the slope of the projection; G1 must fail. Planted fault MU2: the filter counts the outside of the block as part of it everywhere; W2 must fail.
+
+## Decision
+
+- All of the first part met: the first part is done, and the item partial until S1 to S3.
+- T1, T3, B3 or W1 missed: partial, with the value, as an ignored `*_known_miss`.
+- N1 or N2 missed: the check it belongs to proves less than was thought; the addendum says so and the item is partial.
+- A miss of G1, G2, B1, B2, B4, B5, L1, V1, W2, P1, F1, F2, K1, K2, R1, R2, C1 or X1: not merged as it is. No limit is changed.
+
+## Not covered
+
+F-1664. Contact: its forces come in as loads. Weight and spin as loads. A smallest gap. Meshes that are not boxes: a body of another shape is a box with a surface file as empty or full place. Several materials. Buckling, stress and natural frequency. That the result is the best possible one: for a penalty above 1 there are many local best layouts, and LWS and FS say the same.
+
+Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation): the volume on the part and not on the dilated one (D4), and a fixed number of rounds (D8).
