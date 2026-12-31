@@ -8,13 +8,16 @@ use rcfd_fem::conduction::Conduction;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
 use rcfd_fem::contact::condense::{most_kept, Condense};
 use rcfd_fem::contact::fields::closed_entries;
+use rcfd_fem::contact::{ContactOptions, ContactPair};
 use rcfd_fem::mpc::wide::{row_blocks, wide_unknowns, Border};
 use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_fem::nonlinear::add_triplets;
 use rcfd_fem::solve::{node_blocks, CgPreconditioner, IcOrdering};
+use rcfd_fem::thermal::temperature_field;
 use rcfd_linalg::precond::ic_fill_count;
 use rcfd_linalg::skyline::rcm_envelope;
 use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, FrontWork, SupernodalAnalysis};
+use std::cell::RefCell;
 
 /// The memory of a run beside its matrices, bytes: the base of the runner's rule.
 const BASE: u64 = 64 << 20;
@@ -131,6 +134,33 @@ pub struct Cost {
     layout: bool,
     /// What makes the largest factorisation smaller, for this case.
     help: Option<&'static str>,
+    /// The case has contacts or preloads: its check says the memory at every size (F-1680, ADR 1764 D2).
+    joint: bool,
+    /// How often a run with `condense` condenses the bodies, least and most, where it is known (ADR 1764 D4).
+    pub condensations: Option<[usize; 2]>,
+    /// The case has states that follow each other.
+    states: bool,
+}
+
+/// Why the bodies are condensed `times` and not once (ADR 1764 D4).
+fn again(times: [usize; 2], states: bool) -> Option<&'static str> {
+    match (times, states) {
+        ([_, 1], _) => None,
+        (_, false) => Some(TWICE),
+        (_, true) => Some(AGAIN),
+    }
+}
+
+/// What a run says before the bodies are condensed another time; `None` where once does (ADR 1764 D4).
+pub(super) fn condensed_again(setup: &SolidSetup) -> Option<String> {
+    let n = condensations(setup)?;
+    let why = again(n, setup.time_random.is_some())?;
+    Some(format!("the bodies are condensed more than once: {why}"))
+}
+
+/// The value of `r`, or `None` with the reason in `why` (ADR 1764 D1).
+fn noted<T, E: std::fmt::Display>(r: Result<T, E>, what: &str, why: &RefCell<String>) -> Option<T> {
+    r.map_err(|e| *why.borrow_mut() = format!("{what}: {e}")).ok()
 }
 
 /// The time of a cost (D3).
@@ -168,7 +198,15 @@ struct Matrix {
 impl Matrix {
     /// The free equations of `model`, also without those of the node set `held`; through the transformation of the solver
     /// where it takes that. The contacts of `bodies` join the surfaces that may meet (amendment 5).
-    fn of(model: &SolidModel, held: Option<&str>, bodies: Option<&BodiesSetup>) -> Option<Matrix> {
+    fn of(
+        model: &SolidModel,
+        held: Option<&str>,
+        bodies: Option<&BodiesSetup>,
+        why: &RefCell<String>,
+    ) -> Option<Matrix> {
+        let closed_entries = |m: &SolidModel, p: &[ContactPair], o: &ContactOptions| {
+            closed_entries(m, p, o).map_err(|e| *why.borrow_mut() = format!("the contacts: {e}"))
+        };
         let dofs = model.dof_map();
         let mut k = pattern(model.mesh(), &dofs);
         if let Some(b) = bodies.filter(|b| !b.contacts.is_empty()) {
@@ -186,8 +224,8 @@ impl Matrix {
         let mut rest = None;
         let (a, blocks) = if uses_transformation(model) {
             k.val.fill(1.0);
-            let t = transformation(model, &extra).ok()?;
-            let a = t.reduce(&k, &vec![0.0; t.n_unknowns()]).ok()?.0;
+            let t = noted(transformation(model, &extra), EQUATIONS, why)?;
+            let a = noted(t.reduce(&k, &vec![0.0; t.n_unknowns()]), EQUATIONS, why)?.0;
             // before there is a copy
             drop(k);
             let wide = wide_unknowns(&t);
@@ -199,8 +237,8 @@ impl Matrix {
             let blocks = row_blocks(rest.as_ref().map_or(&a, |r| &r.0), &t, model);
             (a, blocks)
         } else {
-            let fixed = prescribed_equations(model, &extra).ok()?;
-            let system = eliminate(&k, &vec![0.0; k.n], &fixed).ok()?;
+            let fixed = noted(prescribed_equations(model, &extra), EQUATIONS, why)?;
+            let system = noted(eliminate(&k, &vec![0.0; k.n], &fixed), EQUATIONS, why)?;
             let blocks = node_blocks(system.free(), &dofs);
             (system.matrix, blocks)
         };
@@ -315,8 +353,8 @@ fn mesh_bytes(model: &SolidModel) -> u64 {
 }
 
 /// The factorisation of a conduction (amendment 6). `None` when it cannot be prepared; the run then says why.
-fn conduction(heat: &Conduction, mesh: &SolidMesh) -> Option<Factorisation> {
-    let (a, free, summed) = heat.pattern(mesh).ok()?;
+fn conduction((heat, tolerances): (&Conduction, &[Option<f64>]), mesh: &SolidMesh) -> Option<Factorisation> {
+    let (a, free, summed) = heat.pattern_within(mesh, tolerances).ok()?;
     let points: Vec<Vec3> = free.iter().map(|&n| mesh.nodes()[n]).collect();
     let s = SupernodalAnalysis::with_order(&a, nested_dissection_order_with_points(&a, &points)).ok()?;
     let bytes = (s.storage_bytes() + s.peak_front_bytes(8)) as u64;
@@ -338,6 +376,12 @@ fn conduction(heat: &Conduction, mesh: &SolidMesh) -> Option<Factorisation> {
     })
 }
 
+const EQUATIONS: &str = "the equations";
+/// ADR 1764 D4.
+const TWICE: &str =
+    "the temperature changes the stiffness, and the sections are tightened at the reference temperature";
+const AGAIN: &str = "the temperature changes the stiffness, and it is another from one solve to the next";
+const SMALL: &str = "one factorisation takes less than half a minute";
 const EACH_STEP: &str = "made in every step of the conduction";
 const LESS_FILL: &str =
     "[solver] fill_level = 0 or preconditioner = \"block_jacobi\" needs less memory and more iterations";
@@ -374,9 +418,68 @@ fn condensed_bytes(setup: &SolidSetup, b: &BodiesSetup) -> u64 {
     3 * 8 * m * (m + 1) / 2
 }
 
+/// How often the run of `setup` condenses its bodies, least and most (ADR 1764 D4): once, and again for each solve whose
+/// stiffness is not that of the solve before. `None` without `condense = "on"`, and with bodies that start open, whose
+/// approach has springs.
+fn condensations(setup: &SolidSetup) -> Option<[usize; 2]> {
+    let b = setup.bodies.as_ref()?;
+    if b.options.condense != Condense::On || b.contacts.is_empty() || b.open_start {
+        return None;
+    }
+    // the reference, the field of the case, or that of a state of its own
+    const REFERENCE: usize = 0;
+    let stiff = ["e", "nu"];
+    let table = |m: &Material| {
+        matches!(m, Material::Tabulated { columns, .. } if columns.iter().any(|(name, v)| {
+            stiff.contains(&name.as_str()) && v.windows(2).any(|w| w[0] != w[1])
+        }))
+    };
+    let changes = setup.model.materials().iter().any(|(_, m)| table(m));
+    let field = temperature_field(&setup.model).ok().flatten();
+    let cold = |f: &[f64], reference: f64| f.iter().all(|t| *t == reference);
+    let heat = setup.temperature.as_ref().filter(|_| changes);
+    let common = match (heat, &field) {
+        (Some(t), Some((f, _))) if cold(f, t.reference) => REFERENCE,
+        (Some(_), _) => 1,
+        (None, _) => REFERENCE,
+    };
+    let first = (!b.preloads.is_empty()).then_some(REFERENCE);
+    let made = |solves: &[usize]| 1 + solves.windows(2).filter(|w| w[0] != w[1]).count();
+    let Some(Part2Analysis::FatigueStates { states, .. }) = &setup.time_random else {
+        let n = made(&first.into_iter().chain([common]).collect::<Vec<_>>());
+        return Some([n, n]);
+    };
+    let of = |k: usize| match (&states[k].field, heat) {
+        (Some(f), Some(t)) if !cold(f, t.reference) => 2 + k,
+        (None, Some(_)) if states[k].loads.iter().any(|l| l == "temperature") => common,
+        _ => REFERENCE,
+    };
+    let (order, passes): (Vec<usize>, _) = match &b.path {
+        StatePath::Separate => ((0..states.len()).collect(), [1, 1]),
+        StatePath::Cycle { order, .. } => {
+            let place = |name: &String| states.iter().position(|s| s.name == *name);
+            (order.iter().filter_map(place).collect(), CYCLE_PASSES)
+        }
+    };
+    Some(passes.map(|p| {
+        let all = (0..p).flat_map(|_| order.iter().map(|&k| of(k)));
+        made(&first.into_iter().chain(all).collect::<Vec<_>>())
+    }))
+}
+
 impl Cost {
-    /// The cost of a built case. `None` when its equations cannot be counted; the run then says why.
+    /// The cost of a built case. `None` when its equations cannot be counted; [`Cost::counted`] says why.
     pub fn of(setup: &SolidSetup) -> Option<Cost> {
+        Cost::counted(setup).ok()
+    }
+
+    /// The cost of a built case, or why there is none (F-1680, ADR 1764 D1).
+    pub fn counted(setup: &SolidSetup) -> Result<Cost, String> {
+        let why = RefCell::new("the matrix of the heat solution cannot be counted".to_string());
+        Cost::count(setup, &why).ok_or_else(|| why.into_inner())
+    }
+
+    fn count(setup: &SolidSetup, why: &RefCell<String>) -> Option<Cost> {
         let mut c = Cost {
             factorisations: Vec::new(),
             iterative: false,
@@ -387,18 +490,21 @@ impl Cost {
             approximate: false,
             memory_bytes: 0,
             help: None,
+            joint: (setup.bodies.iter()).any(|b| !(b.contacts.is_empty() && b.preloads.is_empty())),
+            condensations: condensations(setup),
+            states: setup.time_random.is_some(),
         };
         if let Some(l) = &setup.layout {
             c.layout = true;
-            c.memory_bytes = BASE + mesh_bytes(&setup.model) + l.layout.bytes().ok()? as u64;
+            c.memory_bytes = BASE + mesh_bytes(&setup.model) + noted(l.layout.bytes(), "the block", why)? as u64;
             return Some(c);
         }
         let held = setup.reduction.as_ref().map(|r| r.interface.as_str());
-        let mut m = Matrix::of(&setup.model, held, setup.bodies.as_ref())?;
+        let mut m = Matrix::of(&setup.model, held, setup.bodies.as_ref(), why)?;
         let mut dense = 0;
         if let Some(r) = &setup.reduction {
             let interior = m.a.n;
-            let interface = Matrix::of(&setup.model, None, None)?.a.n.saturating_sub(interior);
+            let interface = Matrix::of(&setup.model, None, None, why)?.a.n.saturating_sub(interior);
             // the coupling blocks of the stiffness and the mass, both ways, and the constraint modes
             dense = 5 * 8 * (interior * interface) as u64;
             c.push(m.factor("the interior stiffness", Kind::Envelope, Some(1), 1, [4, 0]));
@@ -479,7 +585,11 @@ impl Cost {
         if let Some(p) = &c.preconditioned {
             c.memory_bytes = c.memory_bytes.max(BASE + mesh_bytes(&setup.model) + p.bytes);
         }
-        if let Some(heat) = setup.temperature.as_ref().and_then(|t| t.heat.as_ref()) {
+        let heat = setup
+            .temperature
+            .as_ref()
+            .and_then(|t| Some((t.heat.as_ref()?, &t.tolerances[..])));
+        if let Some(heat) = heat {
             let f = conduction(heat, setup.model.mesh())?;
             let most = BASE + mesh_bytes(&setup.model) + f.bytes + f.matrices;
             c.conduction_most = most > c.memory_bytes;
@@ -740,6 +850,16 @@ impl Cost {
         if let Some(f) = &self.conduction {
             v["conduction"] = of(f);
         }
+        if let Some([least, most]) = self.condensations {
+            v["condensations"] = if least == most {
+                json!(least)
+            } else {
+                json!([least, most])
+            };
+        }
+        if let Some(again) = self.condensations.and_then(|n| again(n, self.states)) {
+            v["condensed_again"] = json!(again);
+        }
         v
     }
 
@@ -751,6 +871,18 @@ impl Cost {
             v["free_memory_why"] = json!(NOT_ASKED);
         }
         v
+    }
+
+    /// `estimate` of a check: [`Cost::reply`], and for contacts and preloads the memory at every size (ADR 1764 D2).
+    pub fn check(&self) -> Option<Value> {
+        self.reply().or_else(|| {
+            let small = Time::Unknown(None, SMALL.into());
+            self.joint.then(|| {
+                let mut v = self.to_json(None);
+                add_time(&mut v, &small);
+                v
+            })
+        })
     }
 
     /// `estimate` of a reply, for a case above the limits of D5.
@@ -807,8 +939,19 @@ fn add_time(v: &mut Value, time: &Time) {
     }
 }
 
+/// `estimate` of a check from [`Cost::counted`], with the reason in the place of a count that failed (ADR 1764 D1).
+pub fn checked(cost: &Result<Cost, String>) -> Option<Value> {
+    match cost {
+        Ok(c) => c.check(),
+        Err(why) => Some(json!({"memory_bytes": null, "why_not": why})),
+    }
+}
+
 /// The `estimate` of a reply as one line.
 pub fn say(e: &Value) -> String {
+    if let Some(why) = e["why_not"].as_str() {
+        return format!("memory and time are not known before the run: {why}");
+    }
     let span = |v: &Value| -> Option<String> {
         let [a, b] = [v[0].as_f64()?, v[1].as_f64()?];
         Some(format!("{a:.0} s to {b:.0} s"))
@@ -823,8 +966,13 @@ pub fn say(e: &Value) -> String {
     } else {
         "about"
     };
+    let again = match (&e["condensations"], e["condensed_again"].as_str()) {
+        (n, Some(why)) if n.is_u64() => format!("; the bodies are condensed {n} times: {why}"),
+        (n, Some(why)) => format!("; the bodies are condensed {} to {} times: {why}", n[0], n[1]),
+        _ => String::new(),
+    };
     format!(
-        "{about} {} of memory, {time}",
+        "{about} {} of memory, {time}{again}",
         gb(e["memory_bytes"].as_u64().unwrap_or(0))
     )
 }

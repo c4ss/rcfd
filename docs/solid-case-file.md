@@ -170,6 +170,13 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
 - `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
   when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
   `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- A case with `[contacts]` or `[preloads]` gets it at every size, a small one without a time (F-1680,
+  [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
+- Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
+  warning, and the limit still ends it.
+- With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the
+  stiffness from one solve to the next. With `[preloads]` and a table of `youngs_modulus` or `poisson_ratio` that is twice, since the
+  sections are tightened at the reference temperature. It costs time and no memory: the first is dropped before the second is made.
 - `start_run` asks for the free memory only once the run service is up. In a project with a budget it does not ask; the estimate then says so
   in `free_memory_why` and names what tells it: `solid_check` or `rcfd project estimate`.
 - A run that needs more memory than is free says so on its error stream before the solve, and goes on. In a project the line is in the
@@ -1307,6 +1314,12 @@ temperature = 350.0
 - **`[temperature.contacts.<name>]`** with `surfaces = ["a", "b"]` and `resistance` (m^2 K/W) passes heat between two surfaces that
   lie on each other and share no node. Their nodes need not meet; name the finer surface first. It joins the heat alone: the
   parts are not joined mechanically and need their own constraints.
+  - `tolerance` (m) says how far apart the surfaces may be, for a joint drawn with a gap. Without it, that is 0.05 of the mean face
+    size of the second surface. The gap has no thermal resistance of its own; put it into `resistance`.
+  - Every point of the first surface takes the nearest point of the second. The second may be larger: what the first does not
+    cover passes no heat. A first surface that goes beyond the second is refused, so give the smaller surface first, or a
+    surface set of the part that lies opposite. A larger `tolerance` is no way around that: heat would pass at the edge.
+  - A message names how many points are too far apart, the largest distance and its place, for all contacts at once.
 - **The report** has `temperature`: `reference`, the smallest and the largest value with their nodes, and for a heat solution
   `heat`: the heat into the body in W per boundary, across each contact from the first surface to the second, `heat_in`, `heat_out`,
   their `relative_difference`, and the number of solves. The `.vtu` has the point array `temperature`.

@@ -910,10 +910,18 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
             false => 0.0,
         };
         let mut untils = [Until::Held(load), Until::Touching].into_iter();
+        // ADR 1764 D4
+        let again = cost::condensed_again(setup);
+        let say_again = |until| {
+            if let (Until::Touching, Some(why)) = (until, &again) {
+                progress::note(&format!("contact, under load: {why}"));
+            }
+        };
         let run = |m: &SolidModel, f: &[NodalForceAt]| {
             progress::told(&names, parts.next(), m, || match (&bodies.stages, tightened.take()) {
                 (None, _) => {
                     let until = untils.next().unwrap_or(Until::Touching);
+                    say_again(until);
                     bodies.solve(m, &[], f, &pairs, until, &mut opened)
                 }
                 // ADR 1698: the tightening is a stage of its own, and the loads go on from its end

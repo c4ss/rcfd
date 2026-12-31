@@ -6,7 +6,7 @@ use crate::policy::Access;
 use crate::{obj, Tool};
 use rcfd_api::case::Diagnostic;
 use rcfd_api::service::{code, RpcError, Service};
-use rcfd_api::solid_case::cost::Cost;
+use rcfd_api::solid_case::cost::{checked, Cost};
 use rcfd_api::solid_case::{
     run_solid_case_late, CaseRun, IntermediateAnalysis, Part2Analysis, SolidAnalysis, SolidCase, SolidSetup,
 };
@@ -180,7 +180,7 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
                 v["warnings"] = json!(s.mesh_warning_texts());
             }
             // ADR 1713 D5
-            if let Some(e) = Cost::of(&s).and_then(|c| c.reply()) {
+            if let Some(e) = checked(&Cost::counted(&s)) {
                 v["estimate"] = e;
             }
             v

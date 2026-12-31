@@ -9,7 +9,7 @@ use crate::{usage_error, FAIL, INVALID, OK};
 use rcfd_api::cancel;
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
-use rcfd_api::solid_case::cost::{ended, say, Cost};
+use rcfd_api::solid_case::cost::{checked, ended, say, Cost};
 use rcfd_api::solid_case::memory::{size, watch};
 use rcfd_api::solid_case::{
     run_solid_case_any, run_solid_case_late, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint,
@@ -321,15 +321,15 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     // F-1651 (ADR 1732 D4)
     let left_out = setup.mesh_warning_texts();
     // D1 step 2: --check solves nothing and writes nothing
-    let cost = Cost::of(&setup);
+    let cost = Cost::counted(&setup);
     drop(setup);
-    if let Some(m) = limit.and_then(|n| cost.as_ref()?.refusal(n)) {
+    if let Some(m) = limit.and_then(|n| cost.as_ref().ok()?.refusal(n)) {
         return over_limit(path, as_json, m);
     }
     if check {
         let mut v = json!({"ok": true, "exit_code": OK, "analysis": analysis,
                            "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []});
-        let estimate = cost.and_then(|c| c.reply());
+        let estimate = checked(&cost);
         if as_json {
             if let Some(e) = estimate {
                 v["estimate"] = e;
@@ -353,8 +353,18 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         return OK;
     }
     // ADR 1713 D5: before the solve
-    if let Some(w) = cost.and_then(|c| c.warning(c.free_memory())) {
-        eprintln!("warning: {w}");
+    match (&cost, limit) {
+        (Ok(c), _) => {
+            if let Some(w) = c.warning(c.free_memory()) {
+                eprintln!("warning: {w}");
+            }
+        }
+        // ADR 1764 D1
+        (Err(why), Some(_)) => eprintln!(
+            "warning: --max-memory: the memory of this run is not known before it: {why}; it starts and ends itself before it \
+             passes its limit"
+        ),
+        (Err(_), None) => {}
     }
     // D1 step 3: the library entry writes the files; a failure of the run or of a file is exit 1
     if let Some(dir) = out {

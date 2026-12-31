@@ -15,6 +15,7 @@ use crate::loads::{face_rule, face_shape_functions};
 use crate::mat_table::interpolate;
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::progress::{say, Said};
+pub use crate::tie::Apart;
 use crate::tie::{facing_points, FacingPoint};
 use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
@@ -166,6 +167,26 @@ struct FacePoint {
     weight: f64,
 }
 
+/// Where a [`Fault`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// The contact of this number.
+    Contact(usize),
+    /// The boundary of this number.
+    Boundary(usize),
+    /// No single entry: the conductivities, or a part without a level.
+    Whole,
+}
+
+/// Why a problem cannot be solved (F-1679, ADR 1763).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fault {
+    /// The entry it is about.
+    pub at: Place,
+    /// The error of the solve.
+    pub error: FemError,
+}
+
 /// What the steps share.
 struct Prepared<'a> {
     mesh: &'a SolidMesh,
@@ -201,9 +222,38 @@ fn root(parent: &mut [usize], mut a: usize) -> usize {
 }
 
 impl Conduction {
-    fn prepare<'a>(&'a self, mesh: &'a SolidMesh) -> Result<Prepared<'a>> {
+    /// Everything that a solve on `mesh` refuses before it begins, all at once and in the order in which it looks; one of
+    /// each kind for each contact and boundary. `tolerances` as for [`Conduction::solve_within`].
+    pub fn faults(&self, mesh: &SolidMesh, tolerances: &[Option<f64>]) -> Vec<Fault> {
+        let mut faults = Vec::new();
+        if let Err(e) = self.look(mesh, tolerances, &mut faults) {
+            faults.push(Fault {
+                at: Place::Whole,
+                error: e,
+            });
+        }
+        faults
+    }
+
+    fn prepare<'a>(&'a self, mesh: &'a SolidMesh, tolerances: &[Option<f64>]) -> Result<Prepared<'a>> {
+        let mut faults = Vec::new();
+        let p = self.look(mesh, tolerances, &mut faults);
+        match faults.into_iter().next() {
+            Some(first) => Err(first.error),
+            None => p,
+        }
+    }
+
+    /// The preparation, with what it refuses in `faults`: with one there, it is of no use.
+    fn look<'a>(
+        &'a self,
+        mesh: &'a SolidMesh,
+        tolerances: &[Option<f64>],
+        faults: &mut Vec<Fault>,
+    ) -> Result<Prepared<'a>> {
         let nodes = mesh.nodes();
         let mut of_element: Vec<Option<&Conductivity>> = vec![None; mesh.n_elements()];
+        let mut wrong = None;
         for (set, k) in &self.conductivity {
             let elements = mesh.element_set(set).ok_or_else(|| FemError::UnknownSet {
                 kind: SetKind::Element,
@@ -211,21 +261,36 @@ impl Conduction {
             })?;
             for &e in elements {
                 if of_element[e].replace(k).is_some() {
-                    return Err(invalid("conductivity", format!("element {e} has two conductivities")));
+                    wrong = wrong.or(Some(invalid(
+                        "conductivity",
+                        format!("element {e} has two conductivities"),
+                    )));
                 }
             }
         }
         let mut conductivity = Vec::with_capacity(of_element.len());
         for (e, k) in of_element.into_iter().enumerate() {
-            conductivity.push(k.ok_or_else(|| invalid("conductivity", format!("element {e} has no conductivity")))?);
+            match k {
+                Some(k) => conductivity.push(k),
+                None => {
+                    wrong = wrong.or(Some(invalid(
+                        "conductivity",
+                        format!("element {e} has no conductivity"),
+                    )))
+                }
+            }
             let kind = mesh.element_kind(e);
             if matches!(kind, ElementKind::Beam2 | ElementKind::Shell3 | ElementKind::Shell4) {
-                return Err(invalid(
+                wrong = wrong.or(Some(invalid(
                     "element kind",
                     format!("element {e} is a {}: conduction takes solid elements", kind.name()),
-                ));
+                )));
             }
         }
+        faults.extend(wrong.map(|error| Fault {
+            at: Place::Whole,
+            error,
+        }));
         // The parts joined by elements and contacts, and whether a boundary fixes the level of each.
         let mut parent: Vec<usize> = (0..nodes.len()).collect();
         for e in 0..mesh.n_elements() {
@@ -237,9 +302,19 @@ impl Conduction {
             }
         }
         let mut contacts = Vec::new();
-        for c in &self.contacts {
-            positive("resistance", c.resistance)?;
-            let points = facing_points(mesh, &c.first, &c.second)?;
+        for (k, c) in self.contacts.iter().enumerate() {
+            let tolerance = tolerances.get(k).copied().flatten();
+            let found = positive("resistance", c.resistance)
+                .and_then(|()| facing_points(mesh, &c.first, &c.second, tolerance))
+                .and_then(|f| f.map_err(|apart| invalid("heat contact", apart.to_string())));
+            let points = match found {
+                Ok(points) => points,
+                Err(error) => {
+                    let at = Place::Contact(k);
+                    faults.push(Fault { at, error });
+                    continue;
+                }
+            };
             for p in &points {
                 let (a, b) = (root(&mut parent, p.first[0].0), root(&mut parent, p.second[0].0));
                 parent[b] = a;
@@ -271,6 +346,7 @@ impl Conduction {
                 _ => {}
             }
             let mut points = Vec::new();
+            let mut two = None;
             for &face in surface {
                 let ids = mesh.face_nodes(face);
                 if !matches!(boundary, Boundary::Flux(_)) {
@@ -281,7 +357,7 @@ impl Conduction {
                         match held_by[a].map(|j: usize| self.boundaries[j].1) {
                             None => held_by[a] = Some(k),
                             Some(Boundary::Temperature(other)) if other == t => {}
-                            _ => return Err(invalid("temperature", format!("node {a} has two given temperatures"))),
+                            _ => two = two.or(Some(a)),
                         }
                     }
                     continue;
@@ -301,16 +377,28 @@ impl Conduction {
                 }
                 points.push((ids, at));
             }
+            if let Some(a) = two {
+                faults.push(Fault {
+                    at: Place::Boundary(k),
+                    error: invalid("temperature", format!("node {a} has two given temperatures")),
+                });
+            }
             faces.push(points);
         }
-        if let Some(a) = (0..nodes.len()).find(|&a| !levelled[root(&mut parent, a)]) {
-            return Err(invalid(
-                "boundaries",
-                format!(
-                    "the part with node {a} at {:?} has neither a given temperature nor a film: its level is free",
-                    nodes[a]
+        // a contact with a fault may be the one that gives a part its level
+        let joined = !faults.iter().any(|f| matches!(f.at, Place::Contact(_)));
+        let free = |parent: &mut Vec<usize>| (0..nodes.len()).find(|&a| !levelled[root(parent, a)]);
+        if let Some(a) = joined.then(|| free(&mut parent)).flatten() {
+            faults.push(Fault {
+                at: Place::Whole,
+                error: invalid(
+                    "boundaries",
+                    format!(
+                        "the part with node {a} at {:?} has neither a given temperature nor a film: its level is free",
+                        nodes[a]
+                    ),
                 ),
-            ));
+            });
         }
         let mut free = 0..;
         let equation = held_by
@@ -426,7 +514,16 @@ impl Conduction {
     /// The matrix of [`Conduction::solve`] with values 0, the nodes of its rows, and the number of element entries that a
     /// step sums into it (F-1632, ADR 1713 amendment 6).
     pub fn pattern(&self, mesh: &SolidMesh) -> Result<(CsrMatrix, Vec<usize>, usize)> {
-        let p = self.prepare(mesh)?;
+        self.pattern_within(mesh, &[])
+    }
+
+    /// [`Conduction::pattern`] with the `tolerances` of [`Conduction::solve_within`].
+    pub fn pattern_within(
+        &self,
+        mesh: &SolidMesh,
+        tolerances: &[Option<f64>],
+    ) -> Result<(CsrMatrix, Vec<usize>, usize)> {
+        let p = self.prepare(mesh, tolerances)?;
         let free: Vec<usize> = (0..p.equation.len()).filter(|&a| p.equation[a].is_some()).collect();
         let mut rows: Vec<Vec<usize>> = vec![Vec::new(); free.len()];
         let mut summed = 0;
@@ -464,7 +561,14 @@ impl Conduction {
 
     /// Solves the problem on `mesh`.
     pub fn solve(&self, mesh: &SolidMesh) -> Result<ConductionResult> {
-        let p = self.prepare(mesh)?;
+        self.solve_within(mesh, &[])
+    }
+
+    /// [`Conduction::solve`] with how far a point of the first surface of each contact may lie from the second, m, in the
+    /// order of `contacts`; `None` and what is missing: [`GAP_FACTOR`](crate::tie::GAP_FACTOR) times the mean face size of
+    /// the second (F-1679, ADR 1763).
+    pub fn solve_within(&self, mesh: &SolidMesh, tolerances: &[Option<f64>]) -> Result<ConductionResult> {
+        let p = self.prepare(mesh, tolerances)?;
         let levels: Vec<f64> = self
             .boundaries
             .iter()
