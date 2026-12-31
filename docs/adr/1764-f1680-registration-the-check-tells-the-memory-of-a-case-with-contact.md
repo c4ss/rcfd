@@ -143,3 +143,19 @@ Hosted run 53035828902, Windows, code of 72975c89c. The peak over the estimate w
 **H holds on Windows,** all twelve in 0.5 to 1.0. Four of them, and two of H2, would have been outside the range of D5. H2, the largest, is not lower than the smaller ones. Linux is still running.
 
 **I failed, and the test was at fault.** With the limit of 104 MB of its case the program ended itself (ADR 1750 D3) while it counted, before there was a refusal: it keeps a third of a low limit free, and counting takes memory too. The exit code was 9 and nothing was started, so a user is refused in either way, but reads the words of a run that ended itself, without the range. On one machine this came every time up to an estimate of 0.84 GB, and in 1 of 12 tries at 1.5 GB, with a limit of half the estimate. Check I now asks the library for the refusal and for the limit it names; what is asked and the limits stay. That a refused case ends with code 9 is held by E.
+
+## Addendum 5, 2026-12-31: H fails on Linux
+
+Hosted run 53035832948, Linux, code of 72975c89c. The peak over the estimate with `condense`, ten-node cells; bold is outside the told range:
+
+| Divisions | contact alone | heat, preload and a table | two states |
+| --- | --- | --- | --- |
+| 9 x 6 x 9 | **0.484** | 0.527 | 0.510 |
+| 30 x 3 x 5 | 0.641 | 0.787 | 0.623 |
+| 12 x 2 x 12 | 0.588 | 0.684 | 0.603 |
+| 12 x 7 x 10 | **0.382** | **0.411** | **0.388** |
+| H2: 16 x 9 x 13 | 0.447 | 0.471 | 0.451 |
+
+**H is missed on Linux: 4 of its 12 cases needed less than 0.5 of the estimate,** and so did all three of H2, which has no limit. On Windows all 15 were inside. Nothing needed more than it was told. The harm is again a refusal of a memory limit that would have been enough, now on Linux for limits between 0.38 and 0.5 of the estimate. The refusal says that its range was measured on Windows and in two small runs on Linux. The way round it, the limit that it names, works in both cases.
+
+The range is not changed after this result. The same case needs on Linux 0.70 to 0.88 of what it needs on Windows, and the compact shapes lie lowest. A lower end of its own for Linux would need its own registration and new shapes.
