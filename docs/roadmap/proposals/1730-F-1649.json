@@ -4,8 +4,8 @@
   "item": "F-1649",
   "base": "9f48bee4ef734192ff5389a34396bd0ae9fdb5e0",
   "status": "partial",
-  "note": "ADR 1730, 2026-12-31, partial: solver.linear_upwind_limiter = barth_jespersen works for a gas of variable density, on momentum, energy and density, off by default. In 114 runs on 57 meshes of flat tetrahedra none ends early with it, 16 do without. The warning SV323 names meshes with faces of 72 degrees or more, and a divergence there names the limiter, tvd_minmod and upwind instead of a smaller time step. Second order on squares; on triangles it costs nothing against the unlimited scheme.",
-  "gap": "On triangles the speed has 0.55 of the error of upwind where 0.5 was registered, with and without the limiter: the mass flux is of first order on triangles with every scheme, probably because the face value of the velocity is not corrected for skewness. The default stays without a limiter, so a user on flat cells has to set the key.",
+  "note": "ADR 1730, 2026-12-31, partial: solver.linear_upwind_limiter = barth_jespersen works for a gas of variable density, on momentum, energy and density, off by default. In 114 runs on 57 meshes of flat tetrahedra none ends early with it, 16 do without. The warning SV323 names meshes with faces of 72 degrees or more, and a divergence there names the limiter, tvd_minmod and upwind instead of a smaller time step. Second order on squares; on triangles its error is that of the unlimited scheme (1.005 for the speed, 1.10 for the temperature). Runs 52899196094 and 52904892765.",
+  "gap": "On triangles the speed has 0.55 of the error of upwind where 0.5 was registered, with and without the limiter: the mass flux is of first order on triangles with every scheme, probably because the face value of the velocity is not corrected for skewness. The default stays without a limiter, so a user on flat cells has to set the key. On triangles a step of the temperature still overshoots by 14 percent of the jump (45 without the limiter), and a steady limited run can stall at a residual near 1e-3.",
   "follow_ups": [
     {
       "key": "mass-flux-skewness",

@@ -4572,6 +4572,8 @@ takes in every cell that shares a point with the cell, not only those across a f
 tetrahedra is not cut. There it costs nothing against the unlimited scheme (1.00 of its error in the speed, 1.10 in the temperature),
 while `"tvd_minmod"` is close to first order (0.9 and 0.7 of the error of `"upwind"`). The speed itself is of first order on triangles with every scheme. It is needed on
 very flat cells: there the unlimited scheme can end a run as diverged, with a mesh at rest too. The warning SV323 names such a mesh.
+It does not remove every overshoot: a step of the temperature on triangles goes 14 percent of the jump too far (45 without it, none
+with `"upwind"`). A steady run can stop falling at a residual near 1e-3.
 
 Measured (ADR 0081):
 

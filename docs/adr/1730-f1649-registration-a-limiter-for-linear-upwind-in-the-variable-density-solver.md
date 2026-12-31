@@ -190,3 +190,34 @@ L3t is judged for speed and temperature together as registered. M5 must fail L3v
 **M1 must now fail L11** instead of L1.
 
 **A limit for the user:** on triangles the limiter lowers the overshoot of a step to a third and does not remove it (0.18 at 20 cells a side, 0.14 at 40). Barth and Jespersen bound the values at the faces, which does not bound the solution. Where no overshoot is allowed, `upwind` had none here.
+
+## Addendum 3, 2026-12-31: results
+
+Run 52899196094 (Linux and Windows: all rows, the tests of the solver, `clippy`, `baseline_hashes`, five faults) and, after amendment 4, run 52904892765 (the rows of `varden_limiter_f1649.rs`, `clippy`, four faults). No file under `src` changed between them. Linux and Windows agree in every digit shown unless two numbers are given.
+
+| Row | Result | Limit | Met |
+|---|---|---|---|
+| L1 | all 12 limited runs go 40 steps; without the limiter 10 of 12 end early on Linux, 9 on Windows | all; at least 1 per mode | yes |
+| L1m | at most 1.3e-13; 1.2e-13 | 1e-9 | yes |
+| L1s | 0 of 114 limited runs end early, 16 without (program, Windows only) | 0 | yes |
+| L2 | C1 0.363 percent, C2 at most 3.3e-15, C3 2.0482 for 2.0445 | 2 percent; 1e-12; 2 percent | yes |
+| L3 | orders 2.00 and 2.40 | 1.5 | yes |
+| L3x | 1.78 and 1.76; the error at 80 cells is 2.7 and 4.6 times that without the limiter | 1.5 | yes |
+| L3t | 0.549 for the speed, 0.079 for the temperature | 0.5 | **no** |
+| L3u | 1.00 and 0.99 | 1.2 | yes |
+| L3v | 1.005 and 1.10 | 1.25 | yes |
+| L4, L5, L6, L8 | met | | yes |
+| L7 | 1.0, sweep of addendum 1 | 0.9 | yes |
+| L9 | pass, no existing test edited | | yes |
+| L10, L10c | over the points 0 cells cut; across faces 130 of 648 and, with the direction of amendment 4, 111 of 1296 | 0; at least 1 | yes |
+| L11, L11c | 0.0000; 0.1028 of the jump | 0.01; 0.05 | yes |
+
+**Planted faults**, all caught: M1 by L11 (since amendment 4), M2 by L3, M3 by L4, M4 by L8, M5 by L3v.
+
+**Steady residuals stall.** On the bent triangles at 80 cells a side the limited run stands at a residual of 8.6e-4 (Linux 8.9e-4) after 1500 iterations, where the unlimited one meets 1e-9 after 525. On squares it stands at 9.0e-5. The errors above are taken there. The constant-density solvers do the same with this limiter (`docs/case-schema.md`). A steady run with a tight tolerance then ends at its iteration limit.
+
+**Decision: partial**, for L3t alone. The limit is not moved.
+
+**For a user.** No mesh of the sweep needs `solver.convection = "upwind"`. A mesh with faces of 72 degrees or more (SV323) needs the key set, since the default stays without limiter. `upwind` stays the choice where a steady run on such cells must converge tightly (1.8e-9 on these triangles) or where no overshoot is allowed.
+
+**For the lead: roadmap entries.** In `docs/roadmap/proposals/1730-F-1649.json`: F-1649 partial, one follow-up `mass-flux-skewness`.
