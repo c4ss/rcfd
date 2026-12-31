@@ -163,3 +163,16 @@ Runs 52917205757 (Windows) and 52917208443 (Ubuntu 24.04), the first in which th
 K1 ends at 0.17 s (0.136 rad) and F1 at 0.25 s (0.15 m), before the cells are flat. These times were chosen with own runs of the two cases: at 0.167 s the least cell of K1 has 0.61 of its first volume, and without the table a point is about 1.1e-3 m off, close to the limit of N1, 1e-3 m, which stays. A run of more than 5000 steps fails. In the same runs the change of distance was 1.1e-16 m for C1 over its whole way, 1.1e-16 m for K1 and 2.8e-16 m for F1.
 
 **Open.** That a run with a cell pressed flat goes on for ever without a word is a trap for every user of `deformation = "smoothing"`; only `[dynamic_mesh.wall_motions]` ends such a run. It is a matter of its own and is proposed as a follow-up.
+
+## Addendum 2: the runs with amendments 3 and 4 (2026-12-31)
+
+Runs 52973576151 (Windows) and 52973579928 (Ubuntu 24.04). On both: C1, C3, C4, K1, S2 and G1 with 1.1e-16 to 1.6e-16 m (limit 1e-12), C2 8.5e-15 at most, S1 2.2e-16 with 61 and 62 split edges, N1 1.5e-2 m for C and 1.1e-3 m for K, and B1, M1, R1, W1, G2. The planted fault of amendment 3 is caught (Linux). L1 to L4 are met on Linux.
+
+Two rows missed, both by their set-up:
+
+- **F1**, both systems, 2.25e-3 m. The row looks at every point of `liner`, the rim of the lid among them. The lid takes its rim straight down, from the true ellipse at the top past flat triangles that are up to that far inside it. No point that slides is meant. For the cylinder and the cone the rim stays on the true shape, so the other rows do not see this.
+- **L1** on Windows: a cell is pressed flat after 0.097 m, as in amendment 4. The mesh there differs a little from the one on Linux.
+
+## Amendment 5 (2026-12-31), before its hosted run
+
+F1 looks at every point of `liner` that is not on `lid`, as L2 does; the rim is measured by `moved_by` (amendment 1). L1 ends at 0.3 s (0.06 m), where the rim is `0.06 x 0.2 / sqrt(1.04) = 0.011767 m` off. Limits stay.

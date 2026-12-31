@@ -149,3 +149,22 @@ By the decision rule the key stays out where C1 fails. **`solves = "once"` is re
 - C9 has one row more: `inverse_distance` is refused, `inverse_volume` is not.
 
 The default solve with the inverse distance is not changed here, since that would change stored results. It is proposed as a follow-up.
+
+## Addendum 2: the runs with amendment 3 (2026-12-31)
+
+Runs 52973576151 (Windows) and 52973579928 (Ubuntu 24.04).
+
+| Id | Result | Limit | |
+|---|---|---|---|
+| C1 | 4.1e-15 at most, all three methods (inverse distance solved to 1e-24) | 1e-9 | met |
+| C2 to C7, C9, C10 | as registered | | met |
+| C8 | 1.7e-14 at most | 1e-9 | met |
+| C11 | 2.1e-15 at most | 1e-9 | met |
+| C14 | 1.2e-16 m; 1.1e-16 m off the wall | 1e-9; 1e-12 m | met |
+| C12, C13 | no result: the motion presses a cell flat and the run has no end | | open |
+
+## Amendment 4 (2026-12-31), the set-up of C12 and C13, before its hosted run
+
+The vessel is the coarse one of ADR 1678 amendment 4, and the lid goes down and turns there at the same time. C12 and C13 end at 0.17 s (0.102 m, 0.136 rad). Limits stay. A run whose least cell is flat has no end and proves nothing about the key.
+
+T4, the gain of the key, has not been measured.

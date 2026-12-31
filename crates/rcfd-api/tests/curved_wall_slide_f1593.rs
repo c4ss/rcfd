@@ -273,6 +273,8 @@ fn volume_error(mesh: &Mesh, exact: f64) -> f64 {
 struct Run {
     first: Vec<Vec3>,
     far: f64,
+    /// `far` without the rim of the lid, which goes where the lid goes.
+    slid: f64,
     last: f64,
     volume: f64,
     steps: usize,
@@ -283,6 +285,9 @@ struct Run {
 fn run(text: &str, off: impl Fn(Vec3) -> f64, exact: Option<&dyn Fn(f64) -> f64>) -> Run {
     let mut sim = simulation(text);
     let (first, start) = (mesh_of(&sim).points().to_vec(), places(mesh_of(&sim), &off));
+    let of_lid = patch_points(mesh_of(&sim), "lid").unwrap();
+    let of_liner = patch_points(mesh_of(&sim), "liner").unwrap();
+    let mut slid = 0.0f64;
     let (mut far, mut volume, mut steps, mut warnings) = (0.0f64, 0.0f64, 0, Vec::new());
     let last = loop {
         let step = sim.step();
@@ -296,6 +301,12 @@ fn run(text: &str, off: impl Fn(Vec3) -> f64, exact: Option<&dyn Fn(f64) -> f64>
         warnings.extend(sim.take_runtime_warnings());
         let last = liner(mesh_of(&sim), &start, &off);
         far = far.max(last);
+        let now = places(mesh_of(&sim), &off);
+        for ((q, a), b) in of_liner.iter().zip(&now).zip(&start) {
+            if !of_lid.contains(q) {
+                slid = slid.max((a - b).abs());
+            }
+        }
         if let Some(exact) = exact {
             volume = volume.max(volume_error(mesh_of(&sim), exact(step.time)));
         }
@@ -311,6 +322,7 @@ fn run(text: &str, off: impl Fn(Vec3) -> f64, exact: Option<&dyn Fn(f64) -> f64>
     Run {
         first,
         far,
+        slid,
         last,
         volume,
         steps,
@@ -449,8 +461,9 @@ fn k1_a_turning_lid_leaves_the_points_on_the_cone_and_its_edge() {
 fn l1_a_lid_that_goes_down_a_cone_is_told_that_its_rim_leaves_it() {
     let file = MeshFile::new("l1", &vessel(cone_radius));
     let text = format!(
-        "{}{GAS}moving_patches = [\"lid\"]\ndisplacement_expression_z = \"-0.2 [m/s] * t\"\n",
-        file.section()
+        "{}{}moving_patches = [\"lid\"]\ndisplacement_expression_z = \"-0.2 [m/s] * t\"\n",
+        file.section(),
+        until(0.3)
     );
     let sine = (R - TOP) / 1.0f64.hypot(R - TOP);
     let r = run(&format!("{text}{SLIDE}"), off_cone, None);
@@ -472,7 +485,7 @@ fn l1_a_lid_that_goes_down_a_cone_is_told_that_its_rim_leaves_it() {
         assert!(said.contains(part), "{said}");
     }
     let seen = *r.sim.monitors.get("wall_distance").unwrap().y.last().unwrap();
-    assert!((seen - 0.1 * sine).abs() <= CLOSED_FORM, "L1: the monitor {seen}");
+    assert!((seen - 0.2 * 0.3 * sine).abs() <= CLOSED_FORM, "L1: the monitor {seen}");
     // L2: all but the rim
     let mesh = mesh_of(&r.sim);
     let lid = patch_points(mesh, "lid").unwrap();
@@ -504,7 +517,8 @@ fn f1_the_points_of_any_other_wall_stay_on_its_first_triangles() {
         |p| query.distance(p),
         None,
     );
-    assert!(r.far <= EXACT, "F1: {:.3e}", r.far);
+    println!("F1: {:.2e} m, the rim {:.2e} m", r.slid, r.far);
+    assert!(r.slid <= EXACT, "F1: {:.3e}", r.slid);
     monitor(&r);
 }
 

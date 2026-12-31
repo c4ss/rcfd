@@ -192,7 +192,7 @@ fn c12_c13_points_held_on_a_round_wall() {
     let vessel = files.add("vessel", &cut);
     let text = |more: &str| {
         format!(
-            "[mesh]\nsource = \"file\"\nfile = \"{vessel}\"\n[solver]\nalgorithm = \"compressible\"\nend_time = 0.5\n\
+            "[mesh]\nsource = \"file\"\nfile = \"{vessel}\"\n[solver]\nalgorithm = \"compressible\"\nend_time = 0.17\n\
              [compressible]\nflux = \"hllc\"\nreconstruction = \"first_order\"\nrk_order = 1\ncfl = 0.4\ngamma = 1.4\n\
              [compressible.initial.left]\ndensity = 1.4\npressure = 1.0\n\
              [dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\nmoving_patches = [\"lid\"]\n\
@@ -209,7 +209,7 @@ fn c12_c13_points_held_on_a_round_wall() {
         each.len() - 1,
         far / moved
     );
-    assert!(moved > 0.3 && far <= PLACE * moved, "C12: {far:.3e} m of {moved:.3} m");
+    assert!(moved > 0.1 && far <= PLACE * moved, "C12: {far:.3e} m of {moved:.3} m");
     assert!(a != b, "C12: nothing reads the key");
     assert!(off <= ON_THE_WALL, "C13: {off:.3e} m");
 }

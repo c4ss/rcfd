@@ -86,3 +86,29 @@ All three are committed beside the tests.
 ## Not covered
 
 The layered and the remeshed piston beyond what they share; sponge and wall terms, which stay serial; the join that slides and deforms; reports and writing; more than 4 threads; several processes.
+
+## Addendum 1: results (2026-12-31)
+
+B1 to B5 are met on both systems (runs 52917205757 and 52917208443). The bench ran in 52973576151 (Windows) and 52973579928 (Ubuntu 24.04), one job per system with five rounds and a fixed order of base and tip. That is less than the protocol asks (six jobs, order reversed), so the times say which way it goes and are no judgement by the rule. B6 is met: within a system all digests are equal, base and tip, 1 and 4 threads.
+
+| Id | Ratio of the run times | Linux | Windows | Limit | |
+|---|---|---|---|---|---|
+| T1 | `large`, tip, 4 threads over 1 | **1.10** | **1.25** | 0.75 | **missed** |
+| T2 | `small`, 1 thread, tip over base | 0.954 | 0.950 | 0.95 | missed by a hair |
+| T3 | `large`, 1 thread, tip over base | 0.984 | 0.976 | 1.05 | met |
+| - | `large`, 4 threads, tip over base | 0.930 | 0.935 | - | |
+
+One step of `large`, median, in ms:
+
+| Part | base, 1 | tip, 1 | base, 4 | tip, 4 |
+|---|---|---|---|---|
+| points (the smoothing solve), Linux | 1342 | 1339 | 1591 | 1594 |
+| moved mesh, Linux | 45.8 | 10.9 | 46.1 | 10.9 |
+| flow step, Linux | 169 | 182 | 169 | 74.5 |
+| points, Windows | 1421 | 1409 | 1938 | 1915 |
+| moved mesh, Windows | 66.5 | 16.1 | 61.8 | 16.0 |
+| flow step, Windows | 172 | 191 | 174 | 103 |
+
+**What this item brings.** The flow step takes 0.41 to 0.54 of its time with 4 threads, and the moved mesh a quarter at any number. Both are the small part. The smoothing solve is 85 to 95 percent of a step, the estimate had 68, and it takes 19 to 36 percent *longer* with 4 threads than with one on these machines, on main too. So a whole run on 100 000 cells gains 6 to 7 percent at 4 threads and is fastest with one. On one thread the flow step alone is 7 to 11 percent slower than before.
+
+What would help such a run is to solve less often: `[dynamic_mesh.smoothing] solves = "once"` (ADR 1685), whose gain is not measured yet, and a smoothing solve that does not lose with threads, proposed as a follow-up. By the decision rule the change stays, as the bits are the same, and the item is **partial**.

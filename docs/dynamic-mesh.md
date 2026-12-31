@@ -22,7 +22,8 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
   annulus and sector pairs of the case tree (F-1046, ADR 1273; see "k-omega SST on the sliding mesh" below), and
   on a mesh that moves or deforms (F-1048, ADR 1295; F-1259, ADR 1309; F-1291, ADR 1354; see "k-omega SST on a deforming mesh" below).
 * Threads with the compressible solver (F-1594, ADR 1679): the flow step uses several threads from 32 768 cells on; below that it
-  runs on one, whatever `--threads` says. The result does not depend on the number of threads.
+  runs on one, whatever `--threads` says. The result does not depend on the number of threads. With `deformation = "smoothing"` most of a
+  step is the displacement solve, which gains nothing from threads: in the bench of ADR 1679 one thread was the fastest for a whole run.
 * One smoothing solve per direction of motion (F-1600, ADR 1685): `[dynamic_mesh.smoothing] solves = "once"` solves the stretching once for
   each direction of a prescribed motion, at most five in a run, and adds the solutions up at every step. The points agree with a solve
   at every step to the tolerance of the solve; those of the moving walls are the same to the bit. A run shorter than its directions gets

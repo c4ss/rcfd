@@ -263,3 +263,7 @@ R9 is run for this solver as registered: limit 1 within 0.05, `plain` above 1.25
 ## Amendment 7 (2026-12-31): the set-up of the variable-density half of R9
 
 In runs 52917205757 and 52917208443 this check failed before its first number: the two meshes did not fill the same space. `box_2d` makes a layer as deep as a cell is long, so the depth was 0.05 m with 20 cells and 0.25 m with 4. Both meshes now have the depth 0.05 m. Nothing else changes.
+
+## Addendum 7: the variable-density half of R9 (2026-12-31)
+
+Runs 52973576151 (Windows) and 52973579928 (Ubuntu 24.04), the same on both: low Mach `plain` 1.3354 and `corrected` 1.0016, compressible 1.3115 and 1.0254. Limits: above 1.25, and 1 within 0.05. R9 is met. N8 is caught (Linux).
