@@ -34,7 +34,7 @@ dialog, read through the engine's project server, and kept live (below). Depende
     npm run field -- --data=<folder> [--store=<fields folder>]   # F-808: the field viewport on a store at 1440x900 (view-and-report)
     npm run bench:field -- --data=<folder> [--bench-server=<f447_bench>]   # P7 and P8 through the shell; heavy, by hand only
     npm run bench [-- --heavy]  # F-817: P2, P4, P5, P7, P8, P10 against their limits in one run (below); not in npm test
-    npm start                 # electron . (run npm run build first); downloads the Electron binary on first use
+    npm start -- --pages      # electron . --pages (run npm run build first); downloads the Electron binary on first use
                               # the engine is this checkout's target/release (below); build it first with
                               # cargo build --release -p rcfd-cli -p rcfd-mcp -p rcfd-runner
 
@@ -70,9 +70,14 @@ to." Every way of starting the Studio finds an engine (rcfd, rcfd-mcp and rcfd-r
   attach is where engines on other machines (a cloud, a cluster) will plug in, out of scope here.
 - `--keep-runner` (G7 as amended 2026-11-17, below under Run control): the runner the Studio started keeps going after
   it closes, as the setting "Keep the runner going after the Studio closes" does; it changes no engine choice.
-- `--screens <PROJECT_DIR>` (F-1521, ADR 1625): only the windows of the project that Claude has opened, no home and no
-  main window. The Studio ends by itself 10 s after the last one is closed, or when there is none; an `open_window` with no
-  Studio open starts it so. `src/main/screens.ts` has the rule. No service is started.
+- `<PROJECT_DIR>` alone (F-1521, ADR 1625): only the windows of the project that Claude has opened, no home and no
+  main window. The Studio ends by itself 10 s after the last one is closed; an `open_window` with no Studio open starts it
+  so, with `--screens`. Started by hand with none open, it shows one small window that says what this program is and how
+  Claude opens something; that goes when Claude opens one, and its close ends the Studio (ADR 1625, addendum 3).
+  `src/main/screens.ts` has the rule. No service is started. The Studios of two projects keep their windows 32 pixels
+  apart by small files in `<user data>/window-places` (F-1595, `src/main/places.ts`).
+- `--pages <PROJECT_DIR>`: the home and the pages of the project; `--pages` alone is the home. Without either there is only the
+  small window.
 - The switches with a value take `--name value` or `--name=value`, so a Windows shortcut (Target:
   `"...\rcfd-studio.exe" --engine-dir "D:\rcfd\bin"`) or a `.desktop` file's `Exec=` line can carry them. Their values
   are never taken for the project folder of `rcfd-studio <PROJECT_DIR>` (F-837).
@@ -1367,7 +1372,7 @@ word budgets of `src/shared/word-budget.ts` are unchanged). The tests are `tests
 | designs/ and its entries | Project home | the folder (the engine's count from `project_info` shown when it differs) |
 | Data files of cases/ apart (no Edit or Run) | Project home | the engine's rule: a case is `.toml` or `.json` (ADR 0148) |
 | A case file with unsaved changes in the case editor marked `*`, a link to the session that holds them | Project home | the case port's pending changes |
-| A project folder named on the command line opens at start | start | none |
+| A project folder named on the command line opens at start | start with `--pages` | none |
 
 Seven palette commands (G20): `runs.log`, `runs.report`, `runs.budgets` (group Project runs), `field.save_png`,
 `field.range`, `field.face_on`, `plots.monitor_log` (a new group, Run workspace); ADR 0801 Addendum 22 adds
