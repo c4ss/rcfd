@@ -6,7 +6,7 @@ use crate::crossings::crossings;
 use crate::overset::triangle_solid_angle;
 use crate::surface::{diagnose, edge_groups, DiagOptions, EdgeUse, TriSurface};
 use crate::surface_remesh::{remesh, RemeshOptions, RemeshReport, SizeField};
-use crate::tetmesh::{tetrahedralize_within, TetOptions, TetReport};
+use crate::tetmesh::{tetrahedralize_bounded, TetOptions, TetReport};
 use crate::Mesh;
 use rcfd_core::vec3::{norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
@@ -372,7 +372,7 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
                 at: Some(mean(&surface.tri_points(i))),
             }
         } else {
-            match tetrahedralize_within(&surface, &opt.tet, true) {
+            match tetrahedralize_bounded(&surface, &opt.tet) {
                 // prism layers that shrink the surface belong before this
                 Ok(tm) => match tm.to_mesh(names) {
                     Ok(mesh) => {
