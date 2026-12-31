@@ -1,7 +1,8 @@
 //! ADR 1761 (F-1677): a run service of another build of `rcfd` is named, and hands over when nothing runs or waits.
-//! A1 the hand-over of an idle service; A2, A3 a service with a run at work stays, `run.json` names its solver and the
-//! warning says so; A4, A5 no going back and forth, and the user's word; A6 a service of before this record; A7 the same
-//! bytes elsewhere; A8 the adoption of a run at work by the service of another build. A9 is in `src/service.rs`.
+//! A1 the hand-over of an idle service; A2, A3 a service with a run at work stays, `run.json` names its solver, at the
+//! latest from the launch on, and the warning says so; A4, A5 no going back and forth, and the user's word; A6 a service
+//! of before this record; A7 the same bytes elsewhere; A8 the adoption of a run at work by the service of another build.
+//! A9 is in `src/service.rs`.
 //!
 //! Two builds from one: folder B's `rcfd` has 16 more bytes at its end. One test, because a program that was copied a
 //! moment ago cannot be started on Linux while another thread of the copier starts a process.
@@ -201,7 +202,7 @@ fn a_service_of_another_build_is_named_and_hands_over() {
     std::fs::write(p.dir.join("cases/cavity.toml"), CASE).unwrap();
     std::fs::write(
         p.dir.join(".rcfd/runner-config.json"),
-        r#"{"max_runs": 2, "cpu_threads": 8, "mem_budget_mb": 100000, "poll_ms": 50}"#,
+        r#"{"max_runs": 1, "cpu_threads": 8, "mem_budget_mb": 100000, "poll_ms": 50}"#,
     )
     .unwrap();
     let (hash_a, hash_b) = (hash(&p.bins[A]), hash(&p.bins[B]));
@@ -247,12 +248,10 @@ fn a2_a3_a_run_at_work_keeps_the_service(p: &Proj, hash_a: &Value, hash_b: &Valu
     let version = |id: &str| p.json(&format!("runs/{id}/run.json"))["solver_version"].clone();
     assert_eq!(version(&second), "rcfd 0.0.0-other");
     assert_eq!(version(&third), "unknown");
+    let record = |id: &str| std::fs::read_to_string(p.dir.join(format!("runs/{id}/run.json"))).unwrap();
+    let queued = [&second, &third].map(|id| record(id));
+    // A3: one run at work and two in the queue
     let c = p.client(B);
-    for id in [&second, &third] {
-        assert!(c.wait(id, LIMIT).unwrap().state.is_terminal());
-        assert_eq!(p.launched_by(id), *hash_a);
-    }
-    // A3: one run is left
     let o = p.cli(B, &["ensure"]);
     let warned = o.err;
     assert_eq!(o.code, Some(0), "{warned}");
@@ -267,9 +266,22 @@ fn a2_a3_a_run_at_work_keeps_the_service(p: &Proj, hash_a: &Value, hash_b: &Valu
     assert_eq!(s["solver"]["build"]["exe_hash"], *hash_a);
     assert_eq!(s["tools"]["build"]["exe_hash"], *hash_b);
     let w = s["warning"].as_str().unwrap();
-    assert!(w.contains("1 run(s)") && w.contains("rcfd-runner ensure"), "{w}");
+    assert!(w.contains("3 run(s)") && w.contains("rcfd-runner ensure"), "{w}");
     assert_eq!(warned.trim(), format!("rcfd-runner: warning: {w}"));
     p.end(&first);
+    // A2: calculated by A, whose own version text is in run.json from the launch on
+    for (id, was) in [&second, &third].into_iter().zip(queued) {
+        assert!(c.wait(id, LIMIT).unwrap().state.is_terminal());
+        assert_eq!(p.launched_by(id), *hash_a);
+        let text = &c.launch(id).unwrap().unwrap()["solver"]["version"];
+        assert!(text.is_string() && version(id) == *text, "{text} {}", version(id));
+        let now = record(id);
+        let differ: Vec<_> = was.lines().zip(now.lines()).filter(|(a, b)| a != b).collect();
+        assert!(
+            was.lines().count() == now.lines().count() && differ.len() == 1,
+            "{differ:?}"
+        );
+    }
     let o = p.cli(B, &["ensure"]);
     assert!(o.code == Some(0) && o.err.is_empty(), "{o:?}");
     assert_eq!(p.serving().1, B);

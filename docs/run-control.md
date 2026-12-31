@@ -642,7 +642,7 @@ service with the one of the tools, by the bytes of the two files (ADR 1761):
 
 `rcfd-runner config`, the tool `runner_config` and a dry run of `start_run` name the `rcfd` of the service at any time. Which one
 calculated a run is in its launch record, `runs/<id>/launch.json`, as `solver` with its path, version and hash. `solver_version` in
-`run.json` is written when the run is queued: the version of the service then alive, or `unknown` when that is not known.
+`run.json` names the service alive when the run was queued, or `unknown`; if another version launches the run, it writes its own.
 
 **Two versions on one project on purpose**, such as a trial beside the main version, do not replace each other in turn. A version
 that came to the project later takes over from an earlier one; the earlier one does not come back by itself and warns instead.

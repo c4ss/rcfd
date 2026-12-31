@@ -118,3 +118,13 @@ The set-up of two checks was wrong. Limits and program are unchanged.
 > ADR 1761, 2026-12-31, partial: after an update the run service of the old version is named with its solver in start_run, its dry run, runner_config, rcfd-runner config, ensure and start and in the Studio, with one sentence of warning; it hands over by its clean shutdown when no run is queued, running or paused. Two versions used on purpose have one direction, and rcfd-runner ensure --take-over turns it round. run.json names the version of the service that is alive, or unknown. Runs 52949934929 and 52949938203.
 
 > Gap: Checks A2 to A8 and B1 of ADR 1761 (a run at work keeps the old service, no going back and forth, an older service, adoption by the new one, the texts of the tools) had a wrong set-up in the first pair of hosted runs; the corrected tests have not run yet.
+
+## Amendment 4 (2026-12-31, on the word of the lead, before any run of it)
+
+The lead accepted the rule of D6 and allowed a second pair of runs. The third point of "Not covered" is taken into the item: a run queued under one version and launched by another kept the first version text.
+
+- The service that launches a run writes the version text of its solver to `solver_version` of `run.json`, after the launch record and before the solver starts, only when the text differs. No new key; an ordinary run's file is not touched. Until now `run.json` was made once and never replaced ([ADR 773](0773-f876-registration-the-replace-of-run-json-refused-in-adopt-f288.md)). A replace can be refused on Windows; then the log says so, the run goes on, and the launch record has the truth.
+- Not for a solid case, whose driver has a version text of its own that `run.json` never had, and not for a run on a site, which the site's engine calculates.
+- A2 is made sharper: with one run at a time, two runs wait behind the one at work. `run.json` has the text that the service's record gives, then `unknown`; after their launch both have the text of their launch record, and no other line of the file differs. A3 therefore names 3 runs.
+- A service of before this item does not write it.
+- Tried by hand first, as the lead allowed: the built programs on a small scratch project, with a service of before this item and with one of this item. The first form of the write put the members of `run.json` in another order; now only the bytes of the one value change.

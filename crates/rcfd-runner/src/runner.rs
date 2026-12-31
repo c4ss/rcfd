@@ -895,6 +895,13 @@ impl<S: RunStore> Runner<S> {
                 ),
             );
         }
+        // ADR 1761: a run queued under another version gets the text of this one. The solid driver has a text of its own,
+        // which run.json never had. A refused write leaves the launch record as the truth.
+        if cmd.get_program() == self.solver.as_os_str() {
+            if let Some(v) = launch["solver"]["version"].as_str() {
+                note("run.json", self.store.write_launch_version(&id, v));
+            }
+        }
         match cmd.spawn() {
             Ok(mut child) => {
                 drop(cmd); // the runner keeps no handle on log.txt or on the liveness file
