@@ -23,6 +23,7 @@ use rcfd_project::atomic;
 use rcfd_project::records::hash_bytes;
 use serde_json::{json, Map, Value};
 
+mod cad;
 mod fan;
 pub mod migrate;
 mod migrate_text;
@@ -802,8 +803,12 @@ impl Workspace {
         if let Some(rebuilt) = rotor_blade::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
             return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
         }
-        if let Some(rebuilt) = surface::rebuilt(self, &fam, &values, &recipe)? {
-            return Ok(solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe));
+        if let Some((rebuilt, converter)) = surface::rebuilt(self, &fam, &values, &recipe)? {
+            let mut v = solid::compared(mesh_rel, recipe_rel, &file, &rebuilt, &recipe);
+            if let Some(c) = converter {
+                v["converter"] = c;
+            }
+            return Ok(v);
         }
         self.within_limit("build_mesh: verify", cells_of(&fam, &values))?;
         if let Some(rebuilt) = registry::rebuilt(&fam, &values, &recipe).map_err(|l| refused("verify", l))? {
