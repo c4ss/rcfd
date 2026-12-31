@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gas_of_species_f1555 g21_the_balance_has_the_wall_heat_of_slanted_cells
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gas_of_species_f1555 g22_the_balance_has_the_wall_heat_of_slanted_cells
 diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
 index 67e226eaf..4ca4ae295 100644
 --- a/crates/rcfd-fv/src/varden.rs

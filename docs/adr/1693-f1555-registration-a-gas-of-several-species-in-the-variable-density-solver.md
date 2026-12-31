@@ -325,3 +325,5 @@ Until now only the list of the solver refused a turbulence model here. F-1503 ta
 | G21 | energy of a closed box with cold walls | box 0.05 x 0.02 x 0.02 m, N2 and CO2, 1500 K, walls 400 K, 100 steps of 5e-5 s, inner tolerance 1e-10 | energy at the end + heat lost - start, over the thermal energy of the start; heat lost over the same | 1e-7; above 0.01 | first law | tetrahedra of 5 mm | met | the balance has the flux that the equation has |
 
 **Planted fault:** `heat_flow_out` without the second part; G21 must fail.
+
+**Name of the row** (added the same day): G21 is taken already, by the row of amendment 6. The row of amendment 8 is G22 in the test and from here on.

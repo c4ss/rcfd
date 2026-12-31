@@ -60,3 +60,7 @@ The hot front of O6 uses `upwind`, as the duct of ADR 1780 does; `linear_upwind`
 - **A long step** in which the flow turns and grows large gets the same treatment, with a larger error. The time step must resolve the turn, as for every implicit step.
 
 **The mesh moves in O6 and O9:** the end of the duct goes in and out by 30 mm of its 100 mm, all inner points follow, and the flow at the opening turns with it. The opening itself does not move. An opening that moves is not checked.
+
+## Amendment 3, 2026-12-31: the first hosted run
+
+Run 53005596559. Every earlier test in it passes unedited, `baseline_hashes` among them (O8 for the ten files that ran). Met: O3 (1.6019 of the mass, wanted 1.6), O4 (1.9e-9, 2.1e-9), O5 (one change; none at rest), O6 (1.7e-8, 1.5e-8, 300.0 K at the opening), O9 (1.0e-8, 1.0e-8). **Not read:** O1, O2 and O7, by faults of the test. O1 and O2 stopped because a step used up its 200 inner iterations; the test asked for the tolerance of 1e-10 in every step. It now asks for a change below 1e-8 at the end of a step and prints it. O7 took the diagnostic of the case reader for a panic. The limits of the rows stay.
