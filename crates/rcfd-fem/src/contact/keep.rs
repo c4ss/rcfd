@@ -529,7 +529,8 @@ impl Keep {
             return refuse(if prints.friction {
                 "it is of other loads, and with friction the result depends on the way of the loading"
             } else {
-                "it is of other loads or another number of load steps"
+                "it is of other loads or another number of load steps, and from there the solve can end in another state of \
+                 equilibrium (ADR 1752); loads given as states of one case ([fatigue.states]) share the work on the bodies"
             });
         }
         // it stays in the state until the solve has told its first
