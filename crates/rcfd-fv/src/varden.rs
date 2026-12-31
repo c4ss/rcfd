@@ -14,7 +14,7 @@
 //! flux (`div(m u) - Sp(div m) u - div(mu grad u) = -grad p + f`), pressure equation for the mass flux
 //! (Rhie-Chow `HbyA` interpolation, density-weighted), velocity and flux correction, energy.
 
-use crate::bc::{FaceCoeffs, FixedGradient, FixedValue, Profile};
+use crate::bc::{Bc, FaceCoeffs, FixedGradient, FixedValue, Profile, Switched};
 use crate::convection::{convection, face_flux, face_value, ConvScheme, TvdLimiter};
 use crate::ddt::TimeScheme;
 use crate::diffusion::laplacian;
@@ -30,6 +30,7 @@ use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
+mod inflow;
 mod moving;
 mod species;
 
@@ -378,6 +379,8 @@ pub struct VarDensitySolver {
     inlet_values: Vec<(String, InletValues)>,
     /// Simulation time of the transient run (s).
     pub time: f64,
+    /// Openings whose temperature holds only for gas that comes in ([`Self::set_inflow_temperature`]).
+    inflow: inflow::Inflow,
     /// The balance of the last step ([`Self::advance`]); zero with species, which have their own.
     pub rest: StepRest,
     /// Converged time levels, newest first (at most two).
@@ -519,6 +522,7 @@ impl VarDensitySolver {
             rec_inv: Vec::new(),
             inlet_values: Vec::new(),
             time: 0.0,
+            inflow: Default::default(),
             rest: StepRest::default(),
             levels: Vec::new(),
             dt_old: None,
@@ -876,6 +880,7 @@ impl VarDensitySolver {
     /// Update the boundary conditions of stagnation inlets and mass flow inlets from the current owner-cell state.
     fn update_inlets(&mut self) {
         let g = self.geom.clone();
+        self.switch_inflow();
         let (cp, gamma) = (self.settings.gas.cp, self.settings.gas.gamma());
         let own = g.mesh.owner();
         for inl in self.settings.inlets.clone() {
@@ -1039,48 +1044,52 @@ impl VarDensitySolver {
             let first = patch.faces().next();
             let Some(f0) = first else { continue };
             let stagnation = self.settings.inlets.iter().find(|i| i.patch == patch.name);
-            if tc[f0 - g.n_internal].a == 0.0 {
-                let vals = patch
-                    .faces()
-                    .enumerate()
-                    .map(|(local, f)| {
-                        let i = f - g.n_internal;
-                        let kin = 0.5 * vec3::dot(ub[i], ub[i]);
-                        let v = match stagnation {
-                            Some(s) => {
-                                let [p0, t0] = self.total_values(s, local);
-                                self.h_static(At::Edge(i), p0, t0)
-                            }
-                            None => self.h_static(At::Edge(i), pbv[i], tc[i].value(self.t.values[own[f]])) + kin,
-                        };
-                        [v, 0.0, 0.0]
-                    })
-                    .collect();
-                let _ = self
-                    .h
-                    .set_bc(&g, &patch.name, Box::new(FixedValue(Profile::PerFace(vals))));
+            // total enthalpy of a face of given temperature
+            let value = |local: usize, f: usize| {
+                let i = f - g.n_internal;
+                let kin = 0.5 * vec3::dot(ub[i], ub[i]);
+                let v = match stagnation {
+                    Some(s) => {
+                        let [p0, t0] = self.total_values(s, local);
+                        self.h_static(At::Edge(i), p0, t0)
+                    }
+                    None => self.h_static(At::Edge(i), pbv[i], tc[i].value(self.t.values[own[f]])) + kin,
+                };
+                [v, 0.0, 0.0]
+            };
+            // ADR 0009 section 5: the kinetic-energy diffusion is subtracted on every boundary face, so a
+            // zero-conduction wall needs dh0/dn = cp dT/dn + (K_b - K_c)/dn. Transient / viscous-heating runs only.
+            let k_fix = self.settings.transient.is_some() || self.settings.viscous_heating;
+            let gradient = |f: usize| {
+                let i = f - g.n_internal;
+                let t_c = self.t.values[own[f]];
+                let cp = self.gas_at(At::Edge(i), tc[i].value(t_c)).cp;
+                let mut grad = cp * tc[i].gradient(t_c);
+                if k_fix {
+                    let uc = self.u.values[own[f]];
+                    grad += (0.5 * vec3::dot(ub[i], ub[i]) - 0.5 * vec3::dot(uc, uc)) / g.dn[i];
+                }
+                [grad, 0.0, 0.0]
+            };
+            let values = || -> Box<dyn Bc> {
+                let all = patch.faces().enumerate().map(|(local, f)| value(local, f)).collect();
+                Box::new(FixedValue(Profile::PerFace(all)))
+            };
+            let gradients =
+                || -> Box<dyn Bc> { Box::new(FixedGradient(Profile::PerFace(patch.faces().map(gradient).collect()))) };
+            let bc: Box<dyn Bc> = if self.inflow.has(&patch.name) {
+                // F-1696, ADR 1781: the given temperature holds where gas comes in
+                Box::new(Switched {
+                    mask: patch.faces().map(|f| tc[f - g.n_internal].a == 0.0).collect(),
+                    on: values(),
+                    off: gradients(),
+                })
+            } else if tc[f0 - g.n_internal].a == 0.0 {
+                values()
             } else {
-                // ADR 0009 section 5: the kinetic-energy diffusion is subtracted on every boundary face, so a
-                // zero-conduction wall needs dh0/dn = cp dT/dn + (K_b - K_c)/dn. Transient / viscous-heating runs only.
-                let k_fix = self.settings.transient.is_some() || self.settings.viscous_heating;
-                let vals = patch
-                    .faces()
-                    .map(|f| {
-                        let i = f - g.n_internal;
-                        let t_c = self.t.values[own[f]];
-                        let cp = self.gas_at(At::Edge(i), tc[i].value(t_c)).cp;
-                        let mut grad = cp * tc[i].gradient(t_c);
-                        if k_fix {
-                            let uc = self.u.values[own[f]];
-                            grad += (0.5 * vec3::dot(ub[i], ub[i]) - 0.5 * vec3::dot(uc, uc)) / g.dn[i];
-                        }
-                        [grad, 0.0, 0.0]
-                    })
-                    .collect();
-                let _ = self
-                    .h
-                    .set_bc(&g, &patch.name, Box::new(FixedGradient(Profile::PerFace(vals))));
-            }
+                gradients()
+            };
+            let _ = self.h.set_bc(&g, &patch.name, bc);
         }
     }
 

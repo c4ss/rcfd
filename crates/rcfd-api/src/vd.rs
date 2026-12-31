@@ -209,6 +209,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ));
         }
         for n in &names {
+            let p = format!("boundaries.{n}.temperature_inflow_only");
+            if get_b(case, &p) {
+                out.push(diag(&p, "needs fluid.density = \"ideal_gas\" or \"real_gas\""));
+            }
             for f in ["inlet", "total_pressure_value"] {
                 let p = format!("boundaries.{n}.{f}");
                 let unset = if f == "inlet" {
@@ -358,6 +362,23 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     &format!("{b}.temperature_value"),
                     "a stagnation inlet needs a positive total temperature_value [K]",
                 ));
+            }
+        }
+        let only = format!("{b}.temperature_inflow_only");
+        if get_b(case, &only) {
+            // F-1696, ADR 1781
+            for (key, want) in [
+                ("temperature", "fixed"),
+                ("inlet", "none"),
+                ("velocity", "zero_gradient"),
+            ] {
+                let is = get_s(case, &format!("{b}.{key}"));
+                if is != want {
+                    out.push(diag(
+                        &only,
+                        format!("a temperature for gas that comes in only needs {key} = \"{want}\" on the patch, got \"{is}\""),
+                    ));
+                }
             }
         }
         if get_s(case, &format!("{b}.temperature")) == "heat_flux" {
@@ -568,6 +589,14 @@ impl VdState {
         let mut solver = VarDensitySolver::with_species(geom.clone(), u, p, t, s, y.unwrap_or_default())
             .map_err(|e| vec![diag(at, e.to_string())])?;
         values.set_inlets(&mut solver, 0.0).map_err(at_start)?;
+        for n in case.tree.names("boundaries").unwrap_or_default() {
+            let key = format!("boundaries.{n}.temperature_inflow_only");
+            if get_b(case, &key) && geom.mesh.patch(&n).is_some() {
+                solver
+                    .set_inflow_temperature(&n)
+                    .map_err(|e| vec![diag(&key, e.to_string())])?;
+            }
+        }
         if get_b(case, "fluid.hydrostatic_init") {
             solver.initialise_hydrostatic(30);
         }

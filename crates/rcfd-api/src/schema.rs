@@ -618,6 +618,10 @@ pub fn case_schema() -> Schema {
                 .doc("Temperature for a fixed condition"),
         )
         .field(
+            "temperature_inflow_only",
+            Schema::boolean(false).doc("Variable-density solver (fluid.density) with temperature = fixed, on an opening through which gas flows both ways: the given temperature holds only on the faces through which gas comes in, and the gradient is zero where gas leaves. Not on a patch of fixed velocity or with inlet, whose direction is known (F-1696, ADR 1781)").hash_omit_default().write_omit_default(),
+        )
+        .field(
             "heat_flux_value",
             Schema::float(0.0)
                 .dim(Dimension::HEAT_FLUX)

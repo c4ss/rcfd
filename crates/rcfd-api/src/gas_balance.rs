@@ -59,7 +59,12 @@ impl Plain {
             let (c, t) = (&coeffs[f - g.n_internal], sol.t.values[own[f]]);
             sol.phi[f] > 0.0 && !g.empty[f] && c.a == 0.0 && (c.value(t) / t - 1.0).abs() > 0.05
         };
-        let patch = g.mesh.patches().iter().find(|p| p.faces().any(wrong));
+        let patches = g.mesh.patches().iter().enumerate();
+        // not where the temperature holds only for gas that comes in (F-1696)
+        let mut open = patches
+            .filter(|(i, _)| sol.t.bc(*i).type_name() != "switched")
+            .map(|(_, p)| p);
+        let patch = open.find(|p| p.faces().any(wrong));
         self.leaves = patch.map(|p| p.name.clone());
     }
 }
@@ -202,7 +207,7 @@ impl GasBalance {
     fn advice(&self) -> String {
         match self.plain.as_ref().and_then(|p| p.leaves.as_ref()) {
             Some(patch) => format!(
-                "gas leaves through '{patch}', whose temperature is fixed at another value: set temperature = \"zero_gradient\" there"
+                "gas leaves through '{patch}', whose temperature is fixed at another value: set temperature = \"zero_gradient\" there, or temperature_inflow_only = true if gas also comes in"
             ),
             None if self.open_steps > 0 => "use more fluid.inner_iterations".into(),
             None => "make fluid.inner_tolerance smaller".into(),
