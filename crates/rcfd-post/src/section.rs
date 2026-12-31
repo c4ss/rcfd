@@ -2,7 +2,7 @@
 //! to the place, what a field is over it, and its outline. Values are the stored ones of the cells, as in
 //! [`crate::picture::slice`].
 
-use crate::stats::weighted_stats;
+use crate::stats::{net_part, weighted_stats};
 use crate::surfaces::{cut_plane, Surface};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::Result;
@@ -11,9 +11,6 @@ use std::collections::HashMap;
 
 /// Corners nearer than this part of the mesh's size are one corner: a facet culled as degenerate joins its neighbours too.
 const SAME: f64 = 1e-9;
-/// The least net flow, as a part of the sum of its amounts, that a mass weighted mean is given for (as in
-/// [`crate::stats::mass_weighted_average`]).
-const NET: f64 = 1e-12;
 
 /// The connected part of a plane cut that is nearest to a place.
 #[derive(Debug, Clone)]
@@ -48,7 +45,8 @@ pub struct Flow {
     pub out: f64,
     /// Against it, not negative.
     pub back: f64,
-    /// The mean weighted with the flow; `None` when the net flow is zero but for rounding.
+    /// The mean weighted with the flow; `None` when the net flow is too small for one, as in
+    /// [`crate::stats::mass_weighted_average`].
     pub mean: Option<f64>,
 }
 
@@ -221,7 +219,7 @@ impl Section {
         Flow {
             out,
             back,
-            mean: (net.abs() > NET * (out + back)).then(|| sum / net),
+            mean: net_part(net, out + back).is_none().then(|| sum / net),
         }
     }
 

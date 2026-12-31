@@ -511,7 +511,10 @@ patch; unknown patches are located errors at build time.
 - `area_std`, `area_min` and `area_max`: the area-weighted standard deviation and the smallest / largest face value of a
   boundary field over `patch`.
 - `mass_weighted_average`: `sum phi q / sum phi` over `patch`. The signed face flux is the weight, so the value is the same
-  on an inflow and an outflow patch. A patch whose net flux cancels is an error.
+  on an inflow and an outflow patch. With flow both ways it is the ratio of two net flows and can lie outside the values
+  on the patch. When `abs(sum phi)` is less than a third of `sum abs(phi)` it says nothing about them, and the report has
+  no value at that step: an empty cell in `monitors.csv`, no sample in `monitors.json`, `null` in the step events,
+  `residuals.jsonl` and `metrics.json`, and a stop condition on it is not met (F-1735, ADR 1791).
 - `vector_flux`: the net momentum flux `sum phi (u . d)` through `patch` along the unit vector of `direction` (unit N).
   Incompressible fluxes are scaled by `physics.rho`; the compressible flux is already a mass flux. Not available with the
   variable-density solver.
