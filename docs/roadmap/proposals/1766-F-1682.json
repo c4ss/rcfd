@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1766",
+  "item": "F-1682",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
+  "status": "partial",
+  "note": "ADR 1766, 2026-12-31, partial: [flame] burns fresh into burnt gas in a front of given speed (constant or a power law of pressure and temperature) in a closed vessel on a fixed mesh, lit by sparks. Checked against a thin flame in closed form: end pressure, the time a burning ball takes, a plane flame on boxes and tetrahedra; walls of given temperature work. Moving meshes, openings and turbulence models are refused by name.",
+  "gap": "The speed from the table of F-1556, and a published closure for turbulence with given or local k and omega (after F-1503). Fronts that meet inside the gas burn out too slowly at the end.",
+  "follow_ups": []
+}
