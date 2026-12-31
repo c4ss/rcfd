@@ -1,6 +1,6 @@
 // F-1734 (ADR 1790), check H1: a reading is judged by the whole picture of its window. The probe is on a wall that the body
 // hides from the eye, well in the middle of the view: the body is drawn faint and the camera stays, in whatever order the
-// objects are read. Skipped only when out/packaged has no engine.
+// objects are read. H4: at another time the body is solid again. Skipped only when out/packaged has no engine.
 import { expect, test } from '@playwright/test';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -159,6 +159,15 @@ test('H1: a hidden place makes the body faint and leaves the camera, in every wi
     await expect(frame, `the body in window ${name}`).toHaveAttribute('data-faded', 'body', { timeout: 15_000 });
     await expect(frame).toHaveAttribute('data-gliding', 'false');
     expect(JSON.parse((await frame.getAttribute('data-view'))!)).toEqual(camera);
+    if (name === 'three') {
+      // H4: the value belongs to the first time; at another the body is solid, and stays so
+      for (const i of [2, 0]) {
+        await client.ok('seek', { to: { snapshot: i } });
+        await expect(frame).toHaveAttribute('data-at', `body:${i} cut:${i}`, { timeout: 30_000 });
+        await expect(frame).toHaveAttribute('data-faded', '');
+      }
+      expect(JSON.parse((await frame.getAttribute('data-view'))!)).toEqual(camera);
+    }
     await client.ok('close_window', { window: name });
   }
 });
