@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test conduction_apart_f1679 j_points_beyond_a_slanted_edge
+diff --git a/crates/rcfd-fem/src/tie.rs b/crates/rcfd-fem/src/tie.rs
+--- a/crates/rcfd-fem/src/tie.rs
++++ b/crates/rcfd-fem/src/tie.rs
+@@ -516,7 +516,7 @@
+         let out = [0, 1, 2].map(|i| (lo[i] - x[i]).max(x[i] - hi[i]).max(0.0));
+         // a curved face goes a little beyond the box of its nodes
+         if norm(out) - 0.25 * distance(lo, hi) < best {
+-            best = best.min(f.nearest(x)?.1);
++            best = best.min(f.project(x)?.1);
+         }
+     }
+     Ok(best)
