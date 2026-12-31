@@ -62,7 +62,12 @@ new:     assert_eq!((out.state, out.exit_code), ("failed", 1));
 
 The tests M2 and M3 in the same file (lines 126 and 143) expect `diverged` and 6 for a flow that breaks down. They stay.
 
-**A planted fault that would no longer be caught: one.** `crates/rcfd-api/tests/squeezed_mesh_f1686.mutation.patch` makes `drive` lose the message of the mesh when the residuals are not numbers, and expects M1 to fail. After D2 M1 no longer comes to that line. Proposal: delete it, as the planted fault of this item covers M1's case.
+**A planted fault that would no longer be caught: one.** `crates/rcfd-api/tests/squeezed_mesh_f1686.mutation.patch` makes `drive` lose the message of the mesh when the residuals are not numbers, and expects M1 to fail. After D2 M1 no longer comes to that line. It keeps its fault and gets another test: E7 below, a gas run whose mesh fails without a flat cell, still comes to that line. Only the first line of the file changes:
+
+```
+old: --test squeezed_mesh_f1686 m1_the_guard_keeps_its_message
+new: --test mesh_squeezed_end_f1739 e7_another_error_of_the_mesh_keeps_its_message
+```
 
 **Tests that need a line to compile: four places in three files.** They build a `RunStatus` with every field, so the new field of D3 has to be named. Each gets one line after `exit_code: None,`:
 
@@ -76,6 +81,8 @@ new:     end_kind: None,
 | `crates/rcfd-project/tests/listing_budget.rs` | 71 |
 | `crates/rcfd-project/tests/records.rs` | 74 |
 | `crates/rcfd-project/tests/records.rs` | 326 |
+
+A way without a change of these tests was looked at: writing the field beside the struct. The runner and every reader take `status.json` through `RunStatus`, and a rewrite of the file would lose the field, so each of them would need a second path. The field stays.
 
 **Goldens: none.** `crates/rcfd-mcp/tests/golden/project_shapes.json` lists the keys of `status.json` for runs that end well, where the field is absent. `baseline_hashes` has no such run.
 
@@ -119,20 +126,23 @@ New file `crates/rcfd-api/tests/mesh_squeezed_end_f1739.rs`, the box above; E5 i
 | E3 a single motion whose wall goes from a third of the length to beyond the other end in one step, with `piso` and with the ideal gas: as E1 and E2 | 2 of 2 | D4 | 2 | exact | code verification |
 | E4 controls: the box squeezed to a half ends as `finished`, 0; a flow that overflows on a sound moving mesh as `diverged`, 6; neither has `end_kind` | met | the text above | met | exact | unchanged default output |
 | E5 a finish event with `end_kind` gives a `status.json` with it; one without gives the file as before, and a file without the field is read | met | D3 | met | exact | code verification |
+| E7 an error of the mesh without a flat cell keeps its message with a gas (a piston over layers that jumps beyond the other end) and has no `end_kind`; its state and code are not judged | met | F-1686, D1 | met | exact | code verification |
 | E6 a session of the service, box with the ideal gas, by `run.start` and by `run.step`: `failed`, the mesh's message, no `diverged` | met | D2 | met | exact | code verification |
 
 C1: every other existing test passes unedited, in the pull request.
 
-Planted fault: `mesh_squeezed_end_f1739.mutation.patch`: `drive` does not ask for the mark. E1 must fail on the gas rows.
+Planted fault: `mesh_squeezed_end_f1739.mutation.patch`: `drive` does not ask for the mark. E1 must fail on the gas rows. The moved fault of F-1686: E7 must fail.
 
 ## Decision rule
 
-**done** when E1 to E6 hold on one hosted run on Windows and one on Linux, C1 holds in the pull request, and the planted fault is caught. Otherwise partial, with the row named.
+**done** when E1 to E7 hold on one hosted run on Windows and one on Linux, C1 holds in the pull request, and both planted faults are caught. Otherwise partial, with the row named.
 
 ## Questions for the maintainer
 
-1. **The end of a gas run goes from `diverged`, 6, to `failed`, 1, when its mesh is pressed flat.** It changes line 91 of `squeezed_mesh_f1686.rs` and deletes one planted fault. A script that waits for 6 there sees 1. Recommended: yes.
+1. **The end of a gas run goes from `diverged`, 6, to `failed`, 1, when its mesh is pressed flat.** It changes line 91 of `squeezed_mesh_f1686.rs` and the test that one planted fault names. A script that waits for 6 there sees 1. Recommended: yes.
 2. **`end_kind` in `status.json`.** Files only gain a field, but the four places above need a line to compile. Recommended: yes.
 3. **Other errors of the moving mesh on a gas run**, such as a change to another mesh that fails, end as `diverged`, 6, for the same cause. This item leaves them. Recommended: end them as `failed`, 1, too, without `end_kind`, as an item of its own.
+
+**Seen on the way, not part of this**: the density-based solver with `deformation = "layering"` and a piston that reaches the last layer that cannot be taken away does not end. A box of 10 layers stood at t = 0.9 after 2 million ever shorter steps. F-1688 ended the same for smoothing.
 
 **Not covered**: layering and remeshing, whose own checks end the run with other messages; `[mesh.overset]` and `[mesh.sliding]`; the coupled solid.

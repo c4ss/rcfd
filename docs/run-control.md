@@ -75,7 +75,7 @@ also after an interrupted or failed run.
 | code | meaning | `state` in the final event |
 | --- | --- | --- |
 | 0 | converged, or a transient run reached its end time (also `--check-only` success) | `converged`, `finished` |
-| 1 | runtime or I/O failure (including an unusable checkpoint) | `failed` |
+| 1 | runtime or I/O failure (including an unusable checkpoint), or a moving mesh that was pressed flat (`end_kind` `mesh_squeezed`, below) | `failed` |
 | 2 | usage error | |
 | 3 | invalid case or settings | |
 | 4 | the mesh failed its quality check | |
@@ -126,7 +126,8 @@ within one launch) and `wall_s`. Events:
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
 - `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
-- `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
+- `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run that ended because its moving mesh was
+  pressed flat also has `end_kind` = `mesh_squeezed`, with every solver (F-1739); so has its `status.json` in a project. A run stopped by a divergence guard
   (state `diverged`) also has `divergence` (ADR 0077): `solver` (`steady` or `transient`), `kind` (steady: `non_finite`,
   `continuity_growth`, `velocity_runaway`, `pressure_runaway`, `residual_growth`; transient: `non_finite`, `courant`, `lag_amplification`;
   both: `turbulence_range`, below),

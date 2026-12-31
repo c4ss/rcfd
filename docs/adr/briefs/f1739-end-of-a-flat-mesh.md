@@ -1,5 +1,13 @@
 # Brief: F-1739, one end for every run whose moving mesh is pressed flat
 
+Branch: f1739-end-of-a-flat-mesh
+Items: F-1739
+ADR: 1795
+Rules version: 10
+Model: Claude Opus 5.6
+Issued: 2026-12-31
+Size (lead): not given; -; -; -; 112783
+
 Given by the lead on 2026-12-31. A mesh that is pressed flat ends every solver the same way: state `failed`, exit code 1, `end_kind = "mesh_squeezed"` in `status.json`, with the place, the step and the time in the message.
 
 - Register first, with a table of what each solver does today.

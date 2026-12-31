@@ -322,6 +322,7 @@ example:
 4. If neither leaves enough, change to other meshes on the way (F-1509, below).
 
 A run in which a cell is pressed flat ends with a message, see above; with the compressible solver this holds for one motion too.
+With every solver its state is `failed`, its exit code 1, and `end_kind` in the last event and in `status.json` is `mesh_squeezed`.
 
 With `inverse_volume` and `inverse_distance` the displacement is solved until no cell would still move by more than `smoothing.tolerance` of the largest displacement of a wall. Until
 ADR 1772 `inverse_distance` with exponent 2 or more ended after an iteration or two, with cells still percents of the way off their
