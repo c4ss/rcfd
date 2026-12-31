@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1739",
+  "item": "F-1657",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "partial",
+  "note": "ADR 1739, 2026-12-31, partial: [stress_error] in the solid case file gives the likely error of the stress at every node and judges the place of the largest stress (inner edge without a radius, edge of a joint of two materials, cells too coarse), also with heat, contact and ties and for the smallest safety factor of [fatigue].",
+  "gap": "All registered checks hold on Linux and Windows (runs 52863313273, 52863316756) and both planted faults are caught (run 52867164221). Open: the other existing tests of solid cases have not run with this change. Not covered: the edge of a held or loaded face, the edge of a contact, and a single force are not named; the value is an estimate and no bound.",
+  "follow_ups": []
+}

@@ -81,3 +81,35 @@ Decision: all met on Linux and Windows and both faults caught: done, once the ch
 - Wedge cells: the report has no nodal stress for them.
 - The fields that a project keeps for the canvas; the `.vtu` has them.
 - Several stages: the last state is judged.
+
+## Addendum 1, 2026-12-31: results
+
+Hosted runs of commit 79c22dc98, 16 test files. Windows 52863316756: 89 passed, 0 failed. Linux 52863313273: 88 passed, 1 failed: `d1_default_paths_unchanged` of `sa_estimate_default_bits.rs`. Its hashes were recorded on Windows and it stands in the list of tests that do not hold on Linux (`docs/investigations/f1311-linux-gate/skip-list.tsv`, class A). The full gate leaves it out there, a selected run does not. It calls the static solve, the point stress and the nodal average, none of which this item changes, and it holds on Windows.
+
+A passing test keeps its values out of the log of a hosted run, so the values are from the same tests' code run as a program on one computer (Windows), after the registration and before the hosted runs.
+
+| Check | Value | Limit | Linux, Windows |
+| --- | --- | --- | --- |
+| U1 linear displacement, four kinds of cells | at most 2.8e-14 | 1e-10 | met |
+| U2 two materials in a row | 3.4e-14 | 1e-10 | met |
+| U3 two boxes with no common node | 2.7e-15 | 1e-10 | met |
+| E1 error of the model against F-432 | 0 | 1e-12 | met |
+| K1 likely error at the hole, `n` = 3; 6; 12; 24 | 0.432; 0.174; 0.0379; 0.0064 | falls three times | met |
+| K2 true error over likely error | 0.054; 0.048; 0.072; 0.123 | 2 | met |
+| K3 likely error on the finest mesh | 0.0064 | 0.05 | met |
+| K4 `coarse` | on 3 and 6, not on 12 and 24 | on 3, not on 24 | met |
+| C1 the sharp corner, three meshes | 90 degrees, no difference | 1e-9 | met |
+| C2 the round corners | no `inner_edge` | absent | met |
+| M1 `material_edge` | at the edge of the joint, not inside it | as said | met |
+| S1 report against field | 0 | 1e-12 | met |
+| S2 the bytes without the table | all equal | all | met |
+| S3 heated block; two blocks in contact | 1.3e-14; 6.8e-15 | 1e-10; 1e-6 | met |
+| F1 safety over safety with error | 1.1e-16 | 1e-9 | met |
+| F2 mean and alternating loads | 15.6 with error, 19.2 without | not above | met |
+| R1 refusals by name | 3 of 3 | 3 | met |
+
+What the values say: on the hole the likely error is 8 to 21 times the true one. It is a careful measure of whether the mesh resolves the place, not a measure of how far the value is off. S1 uses quadratic tetrahedra: the box of a case file has no Hex20.
+
+Planted faults (Linux, run 52867164221): both are caught. With the turn counted outwards C1 names an outer edge at the end of the arm instead of the corner; with all elements as one part U3 is off by 1.09. The first fault also turns by 90 degrees, so the angle alone would not have caught it: before the first hosted run C1 got one more condition, that the named edge is the corner.
+
+Open: the other existing tests of solid cases run with the pull request.
