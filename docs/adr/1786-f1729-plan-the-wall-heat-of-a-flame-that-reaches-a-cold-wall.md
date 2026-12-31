@@ -122,3 +122,19 @@ A gas without species has it already, through `fluid.viscosity_model = "sutherla
 **Planted fault:** the exponent taken from the temperature of the owner cell alone in place of the face. K1 or K2 must fail.
 
 **Not claimed:** that the wall heat of a flame becomes right with it. Point 2 of "What follows" stands: a real vessel cannot be meshed for it.
+
+## Addendum 1, 2026-12-31: a second source, with higher pressure
+
+J. Sotton, B. Boust, S. A. Labuda, M. Bellenoue, *Head-on quenching of transient laminar flame: heat flux and quenching distance measurements*, Combustion Science and Technology 177 (2005) 1305-1322, doi 10.1080/00102200590950485. A stoichiometric methane-air flame runs into a wall in a closed chamber. **Only its abstract was read, and that through a search page: the publisher refused the text.** From there:
+
+| Pressure | 0.05 MPa | 1.7 MPa |
+|---|---|---|
+| largest wall heat flow | 0.35 MW/m2 | 2.3 MW/m2 |
+| the same over the power of the flame | about 0.3 | about 0.2 |
+| distance from the wall at which the flame goes out | 0.43 mm | 0.016 mm |
+
+So the share of one third in LBL-20863 near 1 atm falls only a little over a factor of 34 in pressure. A cap of the wall law at one third is right at 1 bar and up to half too high at 17 bar.
+
+The same group: B. Boust et al., Combustion and Flame 149 (2007) 286-294, doi 10.1016/j.combustflame.2006.12.019, a formula for that distance from the heat flow, checked at 0.05 to 0.35 MPa within about 20 percent; also known here only from its abstract. W. M. Huang, R. Greif and S. R. Vosen, *The effects of pressure and temperature on heat transfer during flame quenching*, SAE, 1987, measured the largest heat flow of propane-air against pressure; no open text was found.
+
+**Before the wall law is registered**, the text of Sotton et al. has to be read, for the values between the two ends and the state of the fresh gas at each. If it cannot be had, the two ends above are the check, with the 5 to 20 percent of the measurements, and the law says so.
