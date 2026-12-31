@@ -996,6 +996,13 @@ fn g19_the_data_file_stays_inside_the_project() {
     });
     let absolute = root.join("gases.dat").display().to_string();
     let outside = ["../gases.dat", absolute.as_str()].map(|f| read(f).err().unwrap_or_default());
+    // an entry of `set` that names the outside file is refused at the same key (F-1603)
+    let named = |file: &str| serde_json::json!({ "fluid": { "thermo": file } });
+    let brought = |file: &str| rcfd_runner::files::brought_in(&inside, &inside, &named("gases.dat"), &named(file));
+    let by_set = brought("../gases.dat");
+    assert!(brought("gases.dat").is_empty(), "G19");
+    assert_eq!(by_set.len(), 1, "G19: {by_set:?}");
+    assert_eq!(by_set[0].key, "fluid.thermo", "G19");
     std::fs::remove_dir_all(&root).unwrap();
     println!("G19 inside: {listed:?}");
     match &listed {

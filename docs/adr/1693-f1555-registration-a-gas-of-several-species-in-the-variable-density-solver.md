@@ -203,3 +203,9 @@ The diffusive enthalpy flux `sum h_k J_k` is formed in one function, `mixture_fl
 - `fluid.gas_constant` and `fluid.gamma` are refused only when they differ from their defaults. A case holds its settings with the defaults filled in and is saved with them, so a key at its default cannot be told from one that was not written. `docs/case-schema.md` says so.
 - **Open point:** the key `fluid.thermo` in the table `FILE_KEYS` (F-1603, pull request 1536). Whichever of the two lands second adds it, with a test row for an outside path at that key.
 - **Open point:** F-1511 (branch `wave-outlet`, ADR 1676) adds `boundaries.<name>.pressure = "wave"`. The refusal of open boundaries beside species knows only `fixed` and `freestream`, and the check of a closed domain might not see such an outlet while the gas is at rest. Whichever of the two lands second adds `wave` to that refusal, with a test row.
+
+## Amendment 3, 2026-12-31, before any run
+
+- The branch took in `main` at b4ba7a6e5. F-1603 is there, so `fluid.thermo` is now in its table `FILE_KEYS`, and G19 has the row that amendment 2 asked for: an entry of `set` that names a file outside the project is refused at `fluid.thermo`. F-1511 is not in `main`; its open point stays.
+- `main` brought a limiter for the linear upwind scheme (F-1649) and steps of uneven length on moving meshes (F-1655). Neither reads the gas of several species: the limiter is not used by the species or by the energy of a mixture, and a moving mesh is still refused beside species.
+- G7 compares this branch with `main` at b4ba7a6e5 in place of the first base, in two hosted runs in place of one: each prints its hashes.

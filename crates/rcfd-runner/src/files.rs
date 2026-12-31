@@ -8,12 +8,13 @@ use std::path::Path;
 
 /// The settings of a flow case that name a file or folder; `*` stands for any name. `crates/rcfd-api/tests/set_files_f1603.rs`
 /// holds them against the schema.
-pub const FILE_KEYS: [&str; 11] = [
+pub const FILE_KEYS: [&str; 12] = [
     "mesh.file",
     "restart.from",
     "restart.source_case",
     "chemistry.mechanism",
     "chemistry.thermo",
+    "fluid.thermo",
     "tables.*.file",
     "udf.*.file",
     "motions.*.inertia_from.solid_case",
