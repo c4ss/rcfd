@@ -18,7 +18,7 @@ pub mod probes;
 pub mod readings;
 pub mod stage;
 
-use crate::view::{live_canvases, MAX_ERRORS};
+use crate::view::MAX_ERRORS;
 use crate::{derive, err, journal, project_error, surfaces, RpcError, Workspace};
 use crate::{BAD_STATE, CONFLICT, INTERNAL, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
 use rcfd_mesh::Mesh;
@@ -550,8 +550,7 @@ impl Workspace {
             let files = self.window_files()?;
             answer["hash"] = json!(files.get(name).map(|b| hash_bytes(b)));
             answer["open"] = json!(open_ones(&files).into_iter().map(|(n, _)| n).collect::<Vec<_>>());
-            answer["studios"] = json!(live_canvases(self.root()));
-            self.add_studio_note(&mut answer);
+            self.tell_studios(&mut answer);
             return Ok(answer);
         }
         Err(err(
@@ -1007,8 +1006,8 @@ impl Workspace {
         }
         let list: Vec<Value> = list.into_values().collect();
         let mut answer = json!({"windows": list, "open": open_ones(&files).len(), "limit": MAX_OPEN,
-            "studios": live_canvases(self.root()), "stage": self.stage_report(&moment)?});
-        self.add_studio_note(&mut answer);
+            "stage": self.stage_report(&moment)?});
+        self.tell_studios(&mut answer);
         Ok(answer)
     }
 

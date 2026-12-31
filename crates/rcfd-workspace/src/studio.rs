@@ -96,9 +96,11 @@ impl Workspace {
         r
     }
 
-    /// Says in `answer` that no Studio of this project is ready yet, if that is so.
-    pub(crate) fn add_studio_note(&self, answer: &mut Value) {
+    /// The number of Studios in `answer`, and that none of them is ready yet, if that is so. One look at the registry: on
+    /// Windows each costs a `tasklist` for every Studio, and the Studio asks for its windows at each picture of a replay.
+    pub(crate) fn tell_studios(&self, answer: &mut Value) {
         let s = studios(self.root());
+        answer["studios"] = json!(s.views + s.screens);
         if s.reading > 0 && s.reading == s.views + s.screens {
             answer["studio_note"] =
                 json!("a Studio is up but still reading the project; its windows come when it has read it");
@@ -227,5 +229,24 @@ impl Workspace {
             let _ = self.studio_open();
         }
         live_canvases(self.root())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// R13 of ADR 1773 (addendum 3).
+    #[test]
+    fn one_answer_looks_once_at_the_studios() {
+        let dir = std::env::temp_dir().join(format!("rcfd-f1689-unit-{}", std::process::id()));
+        rcfd_project::Project::create(&dir, "looks", "test").unwrap();
+        let ws = Workspace::open(&dir).unwrap();
+        let before = crate::view::LOOKS.get();
+        let answer = ws.list_windows(&json!({})).unwrap();
+        let looks = crate::view::LOOKS.get() - before;
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(answer["studios"], 0);
+        assert_eq!(looks, 1, "looks at the registry");
     }
 }

@@ -11,6 +11,7 @@
 //! the person has seen it or takes the control back ([`Workspace::answer_taken`], ADR 1556).
 
 use super::*;
+use crate::view::live_canvases;
 use rcfd_post::derived::{cell_at, nearest_inside};
 use std::time::{SystemTime, UNIX_EPOCH};
 

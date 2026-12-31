@@ -1438,7 +1438,15 @@ pub(crate) struct Studios {
     pub failed: Option<String>,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often this thread has called [`studios`].
+    pub(crate) static LOOKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub(crate) fn studios(root: &Path) -> Studios {
+    #[cfg(test)]
+    LOOKS.set(LOOKS.get() + 1);
     let mut s = Studios::default();
     let Ok(rd) = std::fs::read_dir(registry_dir(root)) else {
         return s;
