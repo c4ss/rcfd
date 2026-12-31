@@ -3,7 +3,7 @@
 //! on its own loads only. With friction the way counts, and `[contact_solver] state_path` says which one is meant: from the
 //! tightened bodies to each state, or from state to state in a cycle until it repeats.
 
-use super::bodies::{at_table, contact_fields, name_bodies, BodiesSetup, ContactFields};
+use super::bodies::{at_table, circles, contact_fields, name_bodies, BodiesSetup, ContactFields};
 use super::damage::heats;
 use super::*;
 use rcfd_fem::contact::approach::{self, Until};
@@ -320,7 +320,12 @@ impl Shared<'_> {
         let earlier = begun.and_then(|t| t.solve.contact());
         let of_state = bodies.stages.as_ref().map(|s| s.of_state(&state.loads));
         let contact = match solution.contact() {
-            Some(c) => Some(contact_fields(&model, bodies, of_state.as_ref(), pairs, c, earlier)?),
+            Some(c) => {
+                let mut fields = contact_fields(&model, bodies, of_state.as_ref(), pairs, c, earlier)?;
+                let tightened = self.tightened.as_ref().and_then(|t| t.solve.contact());
+                fields.circles = circles(tightened, c, bodies.stages.is_some());
+                Some(fields)
+            }
             None => None,
         };
         let sections = match (&self.tightened, &cut) {
@@ -501,6 +506,9 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
         if let Some(c) = &f.contact {
             entry["contacts"] = c.contacts.clone();
             entry["contact_steps"] = c.steps.clone();
+            if !c.circles.is_empty() {
+                entry["contact_out_of_circles"] = json!(c.circles);
+            }
             if let Some(v) = &c.condensed {
                 entry["contact_condensation"] = v.clone();
             }

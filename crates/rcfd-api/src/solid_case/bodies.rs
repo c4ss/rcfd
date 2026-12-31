@@ -78,6 +78,10 @@ pub(super) struct ContactFields {
     friction: Option<FrictionFields>,
     /// How the bodies came to touch, one entry per solve with a body that did not (ADR 1742).
     open_start: Vec<Value>,
+    /// What [`circles`] says of the tightening and of this solve.
+    pub(super) circles: Vec<Value>,
+    /// [`contact::NewtonSolve::other_faces`] of the last solve.
+    other_faces: Option<(usize, f64)>,
     /// What became of the key `condense`, when it is given.
     pub(super) condensed: Option<Value>,
 }
@@ -199,6 +203,14 @@ pub fn bodies_schema() -> Schema {
             Schema::boolean(false).doc(
                 "On faces of 10-node tetrahedra the contact is summed at 12 points that treat the corners alike, which steadies \
                  the pressure where the faces of the two bodies do not match",
+            ),
+        )
+        .field(
+            "sliding",
+            Schema::enumeration("finite", &["finite", "small"]).doc(
+                "small keeps for every contact point the place opposite and the normal of the undeformed model, for bodies that \
+                 slide little against the size of a face: without friction there is then a single answer, whatever the load \
+                 steps; finite looks for the place in the deformed state",
             ),
         )
         .field(
@@ -644,6 +656,7 @@ impl SolidCase {
             options = options.max_augmentations(400).max_cycles(200);
         }
         options = options.symmetric_points(solver["symmetric_points"] == true);
+        options = options.small_sliding(solver["sliding"] == "small");
         options = options.condense(match solver["condense"].as_str() {
             Some("on") => Condense::On,
             Some("auto") => Condense::Auto,
@@ -741,13 +754,7 @@ impl BodiesSetup {
 
     /// The text of a library error, with the names of the contacts in the place of their numbers.
     pub(super) fn told(&self, e: &FemError) -> String {
-        let mut text = e.to_string();
-        for (k, (name, _)) in self.contacts.iter().enumerate() {
-            for end in [":", ","] {
-                text = text.replace(&format!("pair {k}{end}"), &format!("contact '{name}'{end}"));
-            }
-        }
-        text
+        progress::named(e.to_string(), &self.names())
     }
 
     /// Adds the entry `ties` of the report; nothing without one.
@@ -829,6 +836,7 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
     let model = last.as_ref().unwrap_or(&setup.model);
     let mut fields = contact_fields(model, bodies, bodies.stages.as_ref(), &pairs, &solved, None).map_err(failed)?;
     fields.open_start = opened;
+    fields.circles = circles(None, &solved, bodies.stages.is_some());
     let report = contact_report(&solved.result, bodies);
     if let Some(b) = &mut setup.bodies {
         b.solved = Some(fields);
@@ -944,6 +952,7 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let fields = contact_fields(&model, bodies, bodies.stages.as_ref(), &pairs, &r.service, earlier);
         let mut fields = fields.map_err(failed)?;
         fields.open_start = opened;
+        fields.circles = circles(Some(&r.tightened), &r.service, bodies.stages.is_some());
         let report = contact_report(&r.service.result, bodies);
         (model, r.sections, r.service.result, report, Some(fields))
     };
@@ -972,6 +981,12 @@ pub(super) fn contact_fields(
     let n = model.mesh().nodes().len();
     let (mut pressure, mut gap, mut status) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
     let mut contacts = Map::new();
+    let small = bodies.options.small_sliding;
+    let slid = match small {
+        true => set.slid(solved.result.displacement_values(), &solved.nodes)?,
+        false => ContactSet::new(model, pairs, &bodies.options.clone().small_sliding(true))?
+            .slid(solved.result.displacement_values(), &solved.nodes)?,
+    };
     for (k, (name, pair)) in bodies.contacts.iter().enumerate() {
         let of_pair = || solved.nodes.iter().zip(&pressures).filter(|(s, _)| s.pair == k);
         for (s, p) in of_pair() {
@@ -1001,6 +1016,13 @@ pub(super) fn contact_fields(
             "penalty": pair.penalty,
         });
         contacts.insert(name.clone(), said);
+        if let (Some(way), Some(entry)) = (slid.get(k), contacts.get_mut(name)) {
+            if small {
+                entry["slid"] = json!({"length": way.length, "mean_edge_opposite": way.edge});
+            } else if way.lost > 0 {
+                entry["points_beside_the_other_surface"] = json!({"number": way.lost, "slid": way.lost_by});
+            }
+        }
         if let (Some(Some(given)), Some(entry)) = (bodies.given_gaps.get(k), contacts.get_mut(name)) {
             given.add_to(entry);
         }
@@ -1030,6 +1052,8 @@ pub(super) fn contact_fields(
         contacts: Value::Object(contacts),
         friction,
         open_start: Vec::new(),
+        circles: Vec::new(),
+        other_faces: solved.steps.last().and_then(|s| s.solves.last()?.other_faces),
         condensed: solved.condensation.as_ref().map(|c| {
             json!({
                 "condensed": c.refused.is_none(),
@@ -1043,6 +1067,96 @@ pub(super) fn contact_fields(
             })
         }),
     })
+}
+
+/// The change of pressure over the largest one from which the report warns of points between two faces.
+const NOT_SETTLED: f64 = 0.01;
+
+/// Warns where the places opposite make the answer of a contact uncertain (F-1681, ADR 1765 amendment 2): bodies that slid
+/// too far for `sliding = "small"`; and with `"finite"` points that slid a little off the other surface or that rest on a
+/// face where another is as near.
+fn uncertain_places(r: &mut Map<String, Value>, b: &BodiesSetup, s: &ContactFields) {
+    let small =
+        "`sliding = \"small\"` in `[contact_solver]` keeps the places of the undeformed model and has one answer";
+    let mut said = Vec::new();
+    for (name, _) in &b.contacts {
+        let entry = &s.contacts[name];
+        let slid = &entry["slid"];
+        let (length, edge) = (slid["length"].as_f64(), slid["mean_edge_opposite"].as_f64());
+        if let (Some(length), Some(edge)) = (length, edge.filter(|e| *e > 0.0)) {
+            if length > contact::SMALL_SLIDE * edge {
+                said.push(format!(
+                    "contacts.{name}: the bodies slid by {length:.3e} m, {:.0} % of the mean edge opposite (limit {:.0} %): too \
+                     far for `sliding = \"small\"`, which keeps the places of the undeformed model; use \"finite\"",
+                    100.0 * length / edge,
+                    100.0 * contact::SMALL_SLIDE
+                ));
+            }
+        }
+        let beside = &entry["points_beside_the_other_surface"];
+        if let (Some(number), Some(by)) = (beside["number"].as_u64(), beside["slid"].as_f64()) {
+            said.push(format!(
+                "contacts.{name}: {number} points at the edge slid by up to {by:.3e} m off the other surface and bear nothing \
+                 now, though most of their area may still lie on it; which points do so depends on the load steps; {small}"
+            ));
+        }
+    }
+    if let Some((number, gap)) = s.other_faces {
+        let of = |(name, pair): &(String, ContactPair)| {
+            let largest = s.contacts[name]["largest_pressure"].as_f64().filter(|p| *p > 0.0)?;
+            Some(pair.penalty * gap / largest)
+        };
+        let share = b.contacts.iter().filter_map(of).fold(0.0, f64::max);
+        if number > 0 && share > NOT_SETTLED {
+            said.push(format!(
+                "contacts: {number} points rest on a face that was held to end the iterations, where another one is as near; \
+                 on that one their gap would differ by up to {gap:.3e} m, so the pressure there is not settled; {small}"
+            ));
+        }
+    }
+    for m in said {
+        shell_sections::warn(r, m);
+    }
+}
+
+/// What the report says of the load steps that got out of a circle or off a border of two faces (F-1681, ADR 1765;
+/// F-1678, ADR 1762), of the tightening and of the solve after it: the solves begun again, and the points that would now
+/// have another face. With `friction` no solve begins again. What follows a solve begun again rests on its state, so its
+/// held faces are told as well.
+pub(super) fn circles(
+    tightened: Option<&contact::ContactResult>,
+    solved: &contact::ContactResult,
+    friction: bool,
+) -> Vec<Value> {
+    let mut found = friction;
+    let mut said = Vec::new();
+    let tightened = tightened.map(|t| ("tightening", t));
+    for (during, r) in tightened.into_iter().chain([("under load", solved)]) {
+        for (k, s) in r.steps.iter().enumerate() {
+            let again = s.solves.iter().filter(|x| !x.step_lengths.is_empty()).count();
+            found |= again > 0;
+            let held = s.solves.last().and_then(|x| x.other_faces);
+            let held = held.filter(|_| found);
+            if again > 0 || held.is_some() {
+                said.push(json!({
+                    "while": during,
+                    "load_step": k + 1,
+                    "solves_begun_again": again,
+                    "points_between_two_faces": held.map(|(number, gap)| json!({
+                        "number": number,
+                        "gap": gap,
+                        "note": if number > 0 {
+                            "the answer is one of several near each other: so many points would now take another face of the \
+                             other surface, which changes their gap by up to so many metres"
+                        } else {
+                            "faces were held on the way; every point would take the same one now"
+                        },
+                    })),
+                }));
+            }
+        }
+    }
+    said
 }
 
 /// Adds the entries `ties`, `preloads`, `contacts` and `contact_steps` of the report; nothing without the tables.
@@ -1059,10 +1173,16 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
         if !s.open_start.is_empty() {
             r.insert("open_start".into(), json!(s.open_start));
         }
+        if !s.circles.is_empty() {
+            r.insert("contact_out_of_circles".into(), json!(s.circles));
+        }
         if let Some(c) = &s.condensed {
             r.insert("contact_condensation".into(), c.clone());
         }
         checkpoint::add_to_report(r);
     }
     place_gaps::warnings(r, b);
+    if let Some(s) = &b.solved {
+        uncertain_places(r, b, s);
+    }
 }

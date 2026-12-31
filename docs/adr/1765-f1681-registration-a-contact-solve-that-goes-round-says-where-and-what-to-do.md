@@ -1,0 +1,91 @@
+# ADR 1765: F-1681 registration: a contact solve that goes round in a circle says where and what to do, and gets out by itself
+
+Status: **REGISTERED 2026-12-31 in two parts.** Part 1, the message, before any hosted run of its checks. Part 2, the way out, gets its limits in an amendment before its code. Results go in addenda at the end.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1681-contact-circle.md` ([the brief](briefs/f1681-contact-circle.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: `5be6e7a62`, the branch `solid-trial-9`. Builds on F-427 ([ADR 0507](0507-f427-registration-frictionless-contact-augmented-lagrangian.md)), F-1639 ([ADR 1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) and F-1643 ([ADR 1724](1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md)). Source: a complaint of a design session, passed on by the lead.
+
+Size (agent): done; 0; 0; 0; 66034
+
+## The problem
+
+Tightening a bolted joint with contact at the joint and under the heads, no friction, four-node cells, ends before any load in "the active set cycled 4 times in one Newton solve". The message lists node numbers, hundreds of them, and says neither which contact it is nor what to do.
+
+## The case here
+
+A cover of 60 x 20 x 12 mm on a flange, two bolts at its ends whose heads reach 8 mm over it, 20 kN each, interference 1e-7 m, `condense = "on"`. The upper face of the cover has a ridge 0.03 mm high under the edge of each head. All of four-node cells; the meshes do not match.
+
+- It ends in the same message, in the tightening, at the Newton iteration 8.
+- **The cause is the size of the first steps.** At the start every point is closed by the interference. The first full Newton step opens most of them, the next closes too many, and so on: no iterate is near enough for the set of closed points to settle. This solve takes every Newton step whole. The solve with friction does not: it ends each step at the lowest energy (ADR 1698), and the 200 circles that it is allowed are for points that change between sticking and sliding.
+- In other meshes of the same joint the first step opens **all** points of a body. The matrix is then singular, and the message is one about a pivot. It is the same fault.
+- More load steps make the first step smaller. They divide the tightening too. Of 15 meshes and shapes of this joint on which one step failed, `steps = 10` got 13 through and `steps = 3` got 10. So it helps often and not always.
+- An edge shared by four faces, far from the contacts, was in the mesh of the complaint. That mesh solves with a flat surface under the heads or with more load steps, so the edge does not stop the solve.
+
+## Part 1: the message
+
+- D1. The error of a circle names for each contact how many of its points open and close in turn, and the point with the largest pressure, with the pressure, the overlap there and the place in the undeformed model. Of the nodes at most 20 are listed, with the number of the others.
+- D2. The error of a solve that ends at `max_iterations` has the same point for each contact. It already names the points that still change (ADR 1720). Where only rounding is left it says none of this, since neither surfaces nor steps are to blame.
+- D3. Both advise more load steps and a look at the two surfaces at that place.
+- D4. The words that were there stay where they were. No number of any solve changes.
+
+The pressures belong to an iterate that is no solution. They point at a place and are no result.
+
+## Checks of part 1
+
+New test file `crates/rcfd-api/tests/solid_case_contact_circle_f1681.rs`, the case above.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| M1 | the circle: each of the three contacts with its number of points; the place under a head lies on the cover below it, with an overlap and a pressure above the mean of 2.1e8 Pa; the advice; length | all; 2000 characters | D1, D3 | all | none | code verification |
+| M2 | `max_iterations = 3`: the same without the circle | all; 2000 characters | D2, D3 | all | none | code verification |
+| M3 | `steps = 10` solves the case | solved | the advice must hold here | solved | none | solution verification |
+| T | the tests that read the old messages, unedited: C1 of ADR 0507, C4 of ADR 1720, N1 and N2 of F-1653, R2 of F-1576 | pass | D4 | pass | none | unchanged default output |
+
+Planted fault: the point with the smallest pressure instead of the largest. M1 or M2 must fail.
+
+## Trial of part 1 (by hand, before any hosted run)
+
+M1: 26, 8 and 8 points open and close in turn, largest pressure 1.06e12 Pa with an overlap of 4.4e-4 m under the edge of the head, 1086 characters. M2: 2.7e9 Pa, 1518 characters. M3: solved.
+
+## Amendment 1, 2026-12-31: part 2, the way out
+
+Written after the trial below and after a first version of the code, not before it as the head of this record promised. No check of this part had run. The limits are so set with knowledge of the trial, and its numbers are given beside them.
+
+### The method
+
+- D5. A solve of the linear body without friction that ends in an error is made once more, from the state at which it began, with the same forces and tolerances. A contribution from outside the contact, which need have no energy, keeps the plain error.
+- D6. In the second try each step ends near the lowest point of the energy along it, by the search of ADR 1698. The energy is that of the whole model: elastic bodies, contact, loads, preload and prescribed values, also when the bodies are condensed.
+- D7. Where the matrix is singular, since a body touches nothing, each open point with a face opposite gets 1e-6 of its stiffness in the matrix and none in the forces. The step is then much too long. The shares 1e-6, 4e-6, 16e-6, ... are tried until the energy rises, so that the body does not pass through the other one, and the search goes on below that share.
+- D8. Points at the border of two target faces: as D1 of [ADR 1762](1762-f1678-registration-friction-with-symmetric-points-converges.md), with or without `symmetric_points`. A point beside the target that is about to come over it gets that face. The faces are held too after three iterations in a row in which only faces changed.
+- D9. The log says why the first try ended and that the second begins. The report gets `contact_out_of_circles`: per load step the solves begun again, and the points that would now take another face with the largest change of their gap. If the second try fails, the message is that of part 1 for its last state and says that whole steps did not end either.
+- D10. A solve that ends today computes nothing new and keeps its bytes, and its report has no new entry. The saved state of a solve gets a new form, since a second try is resumed as such; checkpoints of the old form are refused.
+
+M1 changes with this: its case is now solved, so the message is read in the log. That test was on no other branch.
+
+### Is the answer the same?
+
+Without friction and with the faces given there is one lowest energy, so one answer. The faces are not given: each point takes one of the other surface, and near a border of two it can take either.
+
+- **On twelve joints that solve today in one load step** ten end with the same closed points.
+  - In nine the pressures differ by at most 3e-5 of the largest. That is the tolerance: with a tighter one, tried on three of them, 3e-8 is left; on two more 2e-6 and 1.3e-5 are left.
+  - In one, no solve began again, and still they differ by 7e-4: one point was held at a border with ten steps.
+  - In two, a solve with ten steps ends in an error today and began again; they differ by 5e-5 and 3e-3.
+  - With friction 0.15, where the way matters, three joints differ by up to 2e-4.
+- **The second try forced on the same joints** ends within 2e-6 of the plain solve.
+- **On the fifteen that fail today** the closed points of one step and of ten are the same too. In ten of them the pressures differ by at most 1e-4. In the others by up to 5e-3, and in all of these but one, one of the two solves had held two or three points to a face where another was as near. It can be either of the two, also the plain one. In the last, no face was held in the end, and still there are two answers 3e-4 apart.
+
+So near a border of two faces there are several states in balance. That holds for the plain solve as well (ADR 1720), whose report stays silent of it, since it keeps its bytes. After a second try the report always says when faces were held, also when no point would take another face at the end. It cannot see a second answer that no hold led to.
+
+### Checks of part 2
+
+In the same test file; the fifteen joints are a cover of 4, 8 or 12 mm on a flange, plain or with a ridge of 0.03, 0.1 or 0.3 mm, on three meshes.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| M1 | as in part 1, read in the log; then solved | all | D9 | all | none | code verification |
+| M2 | as in part 1, and that both ways failed | all | D9 | all | none | code verification |
+| W1 | the fifteen joints in one load step: solved, and told in log and report; iterations of all solves with the failed tries; closed points against ten load steps; largest difference of pressure and of displacement over the largest value | yes; 80; equal; 1 % | the trial | yes; 63; equal; 0.5 % | none; 17; none; 0.5 % | solution verification |
+| B | the contact tests that are there, unedited; three joints that solve today by hand against the program before | pass; equal bytes | D10 | pass | none | unchanged default output |
+
+Second planted fault: the whole step in the second try as well. W1 must fail.
+
+Decision: all met: done. A joint of W1 that does not solve is named with its reason; no limit changes.

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_contact_circle_f1681 w1
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -2932,7 +2932,7 @@
+         }
+         e_last = e;
+         energies.push(e);
+-        if (set.friction.is_some() || set.damped()) && r > o.residual_tolerance {
++        if set.friction.is_some() && r > o.residual_tolerance {
+             let mut step = vec![0.0; n];
+             match ties {
+                 None => free.iter().zip(&du).for_each(|(&q, d)| step[q] = *d),

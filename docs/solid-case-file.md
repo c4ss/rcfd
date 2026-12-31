@@ -1580,13 +1580,25 @@ interference = 2.0e-5          # m
   **`symmetric_points = true` in `[contact_solver]` cures it** for 10-node tetrahedra with curved edges: 0.65 % on that fit in any
   order of the nodes, and at most 4 % on eight other pairs of meshes that do not match, where the default was up to 18 % off. It
   takes about the same time (F-1667, [ADR 1749](adr/1749-f1667-registration-the-contact-pressure-at-single-nodes-where-the-faces-do-not-match.md)).
-  In a contact with friction a solve may not converge with this key though it does without it, as seen on two pressed cylinders: then
-  leave the key out.
+  With friction the solve also holds the faces of points at the border of two faces (F-1678, [ADR 1762](adr/1762-f1678-registration-friction-with-symmetric-points-converges.md));
+  before, it could stand still there. The report then has `points_between_two_faces`, described below.
   With 8 and 10 coarse cells round the quarter the largest pressure was 17 % high, the mean 0.2 % off.
 - **While it runs** (F-1639, [ADR 1720](adr/1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) the solve says a
   line for each iteration, in the log of a run and on standard error of `rcfd solid`: load step, augmentation, iteration, relative
   residual, and per contact how many points got another face opposite, closed or opened. A run also has it as the event `solve` in
   its status file. In a solve that goes well the residual falls to 1e-10 or less within some iterations, again after each augmentation.
+- **A contact without friction that does not settle** (F-1681, [ADR 1765](adr/1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md)).
+  The usual cause is a first step that opens or closes too much at once. The solve then begins again from its start with steps that
+  end at the lowest energy. It says so in the log, and the report has `contact_out_of_circles`, one entry per load step of the
+  tightening or `under load`, with the number of `solves_begun_again`.
+  - **Several answers near each other:** a point at the border of two faces of the other surface can rest on either, and each gives a
+    state in balance. Which one a solve finds depends on its way, also on the number of load steps and also without this
+    second try. On small joints they differed by up to 0.5 % of the largest contact pressure. Where the solve held such points to
+    their face, `points_between_two_faces` gives the `number` that would now take another one and the largest change of their `gap`
+    in metres; it does not see every such case.
+- **If that fails too,** the message names for each contact the place with the largest pressure and the overlap there, and for a
+  circle how many points open and close in turn. The pressure is that of a state that is no solution. More load steps
+  (`steps = 10`) make the first step smaller, also in the tightening of a preload. Look too at the two surfaces at that place.
 - **"Not converged"** names the contacts whose points still change, how many, and some of their places. The last state is written to
   `<name of output.vtu>.not-a-solution.vtu`. It shows where the solve is stuck (`not_a_solution_changing` = 1) and nothing else: its
   displacement is not in equilibrium. A point that goes to and fro between two faces no longer stops a solve. The error also names

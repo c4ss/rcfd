@@ -101,6 +101,14 @@ pub(super) fn note(text: &str) {
     }
 }
 
+/// The most nodes that a message lists.
+pub(super) const SHOWN: usize = 20;
+
+/// What to do about a contact solve that does not end (F-1681, ADR 1765).
+pub(super) const ADVICE: &str = ". Try more load steps (`steps`, 10 for example; they divide the tightening of a preload \
+     too), and look at the two surfaces at the place of the largest pressure: a facet that stands out, or a slope under an \
+     edge, puts the load on a few points";
+
 /// The changes by pair, for a message: the number of points and up to 5 of their places.
 pub(super) fn told(changes: &[Change]) -> String {
     if changes.is_empty() {

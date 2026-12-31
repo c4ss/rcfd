@@ -178,6 +178,7 @@ stored!(NewtonSolve {
     penetration,
     convex_iterations,
     step_lengths,
+    other_faces,
     rounding
 });
 stored!(ContactStep {
@@ -219,6 +220,7 @@ pub(super) struct InNewton {
     /// The energies of the first and of the last correction, and what rounding leaves of the residual.
     pub(super) numbers: [f64; 3],
     pub(super) convex: usize,
+    pub(super) step_lengths: Vec<f64>,
     /// The record of the solve ([`History`]).
     pub(super) sets: Vec<Vec<bool>>,
     pub(super) events: usize,
@@ -232,6 +234,7 @@ stored!(InNewton {
     energies,
     numbers,
     convex,
+    step_lengths,
     sets,
     events,
     faces,
@@ -345,6 +348,7 @@ impl Prints {
                 o.search_distance,
                 o.search_method,
                 o.coupled_friction,
+                o.small_sliding,
             ),
             (
                 o.quadratic_contactor,
@@ -375,7 +379,7 @@ impl Prints {
             (self.constraints != other.constraints, "another constraint or tie"),
             (
                 self.contacts != other.contacts,
-                "another contact (its surfaces, penalty, gap, friction, tolerance or search distance)",
+                "another contact (its surfaces, penalty, gap, friction, tolerance search distance or `sliding`)",
             ),
         ]
         .into_iter()
@@ -430,7 +434,7 @@ impl PartialEq for Keep {
 }
 
 /// The first bytes of a state, with the number of its form.
-const FIRST: &[u8] = b"rcfd solid checkpoint 3\n";
+const FIRST: &[u8] = b"rcfd solid checkpoint 4\n";
 
 fn bytes_of<'a>(solves: impl Iterator<Item = &'a KeptSolve>) -> Vec<u8> {
     let mut body = Vec::new();
@@ -454,6 +458,10 @@ fn solves_in(bytes: &[u8]) -> std::result::Result<VecDeque<KeptSolve>, String> {
     let Some(mut rest) = bytes.strip_prefix(FIRST) else {
         return Err(if FIRST.starts_with(bytes) {
             "it is not whole".to_string()
+        } else if bytes.starts_with(b"rcfd solid checkpoint ") {
+            "it is no checkpoint of a solid run of this version, but of an older or a newer one, which keeps other numbers: go on \
+             with the program that wrote it, or start the case anew without it"
+                .to_string()
         } else {
             "it is no checkpoint of a solid run of this version".to_string()
         });

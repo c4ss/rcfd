@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_friction_points_f1678 r
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -2147,7 +2147,7 @@
+             return Ok(false);
+         }
+         let ((_, here), (_, beyond)) = (self.evaluate_faces(u)?, self.evaluate_faces(past)?);
+-        let border = here != beyond;
++        let border = false && here != beyond;
+         if border {
+             // a point beside the target gets the face that it is about to come over: it would else go into the body unseen
+             let both = here.into_iter().zip(beyond);
