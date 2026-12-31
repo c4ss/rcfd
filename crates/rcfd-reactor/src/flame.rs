@@ -963,3 +963,59 @@ fn refined(mech: &Mechanism, model: &Model, start: &Flame, opts: &FlameOptions) 
 pub fn halved(mech: &Mechanism, model: &Model, flame: &Flame, opts: &FlameOptions) -> Result<Flame, FlameError> {
     solve_on(mech, model, &flame.split(&vec![true; flame.x.len() - 1]), opts)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reactors::{BatchKind, Energy};
+    use crate::sparse::SparseBatch;
+    use std::time::Instant;
+
+    /// ADR 1785, S10: where the time of one factorisation of a flame goes.
+    #[test]
+    #[ignore = "a measurement with GRI-Mech 3.0; ADR 1785 says how it is run"]
+    fn s10_time_of_one_node_of_a_flame() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../validation-data/data/gri-mech-30");
+        let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
+        let (kin, thermo) = (read("berkeley-grimech30.dat"), read("berkeley-thermo30.dat"));
+        let mech = Mechanism::from_chemkin(&kin, Some(&thermo)).unwrap();
+        let model =
+            Model::Mixture(crate::transport::Transport::from_text(&mech, &read("berkeley-transport.dat")).unwrap());
+        let mut x = vec![0.0; mech.species.len()];
+        for (n, v) in [("CH4", 1.0), ("O2", 2.0), ("N2", 7.52)] {
+            x[mech.species_index(n).unwrap()] = v;
+        }
+        let fresh = Fresh {
+            p: 101325.0,
+            t: 300.0,
+            y: mech.x_to_y(&x),
+        };
+        let f = solve(&mech, &model, &fresh, &FlameOptions::default()).unwrap();
+        let pr = Problem::new(&mech, &model, &f.fresh, f.t_burnt(), f.t[f.anchor]);
+        let (u, nn) = (f.state(), f.x.len());
+        let each = |s: Instant| 1e6 * s.elapsed().as_secs_f64() / nn as f64;
+        let s = Instant::now();
+        let blocks: Vec<_> = (0..nn).map(|i| pr.blocks(&f.x, f.anchor, &u, None, i)).collect();
+        let all = each(s);
+        let s = Instant::now();
+        let mut src = vec![0.0; pr.n];
+        for v in u.chunks(pr.n + 2) {
+            (0..=pr.n).for_each(|_| pr.source(v, &mut src));
+        }
+        let differences = each(s);
+        let s = Instant::now();
+        assert!(Factors::new(pr.n + 2, blocks).is_some());
+        let elimination = each(s);
+        let mut chem = SparseBatch::new(&mech, BatchKind::ConstantPressure, Energy::Adiabatic, f.fresh.p);
+        let states: Vec<Vec<f64>> = (0..nn)
+            .map(|i| std::iter::once(f.t[i]).chain(f.y[i].clone()).collect())
+            .collect();
+        let s = Instant::now();
+        let sum: f64 = states.iter().map(|y| chem.derivatives_full(y)[0]).sum();
+        let laws = each(s);
+        println!(
+            "S10 {nn} nodes, microseconds for one node: blocks {all:.0}, of it the source by differences {differences:.0}; \
+             elimination {elimination:.0}; source derivatives from the rate laws {laws:.0} ({sum:e})"
+        );
+    }
+}

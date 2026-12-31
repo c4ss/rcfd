@@ -223,6 +223,35 @@ fn plog_ln_rate(table: &[(f64, Vec<[f64; 3]>)], ln_p: f64, arrh: impl Fn(&[f64; 
     ka + (kb - ka) * (ln_p - a) / (b - a)
 }
 
+/// Slope of [`plog_ln_rate`] over `ln p`.
+fn plog_slope(table: &[(f64, Vec<[f64; 3]>)], ln_p: f64, arrh: impl Fn(&[f64; 3]) -> f64) -> f64 {
+    let ln_k = |i: usize| table[i].1.iter().map(&arrh).sum::<f64>().ln();
+    let i = table.partition_point(|x| x.0 <= ln_p);
+    if i == 0 || i == table.len() {
+        return 0.0;
+    }
+    (ln_k(i) - ln_k(i - 1)) / (table[i].0 - table[i - 1].0)
+}
+
+/// What the rate constants of all reactions share at one state.
+pub(crate) struct At {
+    t: f64,
+    ln_t: f64,
+    g_rt: Vec<f64>,
+    c_ref: f64,
+    ln_p: f64,
+}
+
+/// Derivatives of the forward and the reverse rate constant to the concentration of the third body and, through the pressure of a
+/// table, to the total concentration.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Slopes {
+    pub kf_body: f64,
+    pub kr_body: f64,
+    pub kf_total: f64,
+    pub kr_total: f64,
+}
+
 /// A mechanism: elements, species, reactions.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mechanism {
@@ -385,61 +414,101 @@ impl Mechanism {
         }
     }
 
+    /// What the rate constants of all reactions share at temperature `t` and concentrations `c`.
+    pub(crate) fn at(&self, t: f64, c: &[f64]) -> At {
+        At {
+            t,
+            ln_t: t.ln(),
+            g_rt: self.species.iter().map(|s| s.h_rt(t) - s.s_r(t)).collect(),
+            c_ref: P_STD / (R_GAS * t),
+            ln_p: (R_GAS * t * c.iter().sum::<f64>()).ln(),
+        }
+    }
+
+    /// Forward and reverse rate constant of `r`, and on request how they change with the concentrations.
+    pub(crate) fn constants(&self, r: &Reaction, at: &At, c: &[f64], slopes: Option<&mut Slopes>) -> (f64, f64) {
+        let (t, ln_t, g_rt) = (at.t, at.ln_t, &at.g_rt);
+        let arrh = |p: &[f64; 3]| p[0] * (p[1] * ln_t - p[2] / t).exp();
+        let m = || -> f64 {
+            match r.collider {
+                Some(k) => c[k],
+                None => r.eff.iter().zip(c).map(|(e, c)| e * c).sum(),
+            }
+        };
+        // derivative of the blending function of Troe's form, as `d log10 F / d log10 Pr`
+        let mut bend = 0.0;
+        let mut reduced = (0.0, 0.0, 1.0);
+        let kf = match r.kind {
+            Kind::Elementary if !r.plog.is_empty() => plog_ln_rate(&r.plog, at.ln_p, arrh).exp(),
+            Kind::Elementary => arrh(&r.arr),
+            Kind::ThreeBody => arrh(&r.arr) * m(),
+            Kind::Falloff => {
+                let kinf = arrh(&r.arr);
+                let k0 = arrh(r.low.as_ref().expect("falloff has LOW"));
+                let pr = k0 * m() / kinf;
+                let f = match r.troe {
+                    None => 1.0,
+                    Some([alpha, t3, t1, t2]) => {
+                        let mut fc = (1.0 - alpha) * (-t / t3).exp() + alpha * (-t / t1).exp();
+                        if t2.is_finite() {
+                            fc += (-t2 / t).exp();
+                        }
+                        let lfc = fc.max(1e-300).log10();
+                        let cc = -0.4 - 0.67 * lfc;
+                        let nn = 0.75 - 1.27 * lfc;
+                        let lp = pr.max(1e-300).log10() + cc;
+                        if slopes.is_some() {
+                            let (low, x) = (nn - 0.14 * lp, lp / (nn - 0.14 * lp));
+                            bend = -lfc * 2.0 * x / (1.0 + x * x).powi(2) * nn / (low * low);
+                        }
+                        10f64.powf(lfc / (1.0 + (lp / (nn - 0.14 * lp)).powi(2)))
+                    }
+                };
+                reduced = (k0, pr, f);
+                kinf * pr / (1.0 + pr) * f
+            }
+        };
+        let mut kc = f64::INFINITY;
+        let kr = if !r.reversible {
+            0.0
+        } else if let Some(rv) = &r.rev {
+            let k = arrh(rv);
+            if r.kind == Kind::ThreeBody {
+                k * m()
+            } else {
+                k
+            }
+        } else {
+            let dg: f64 = r.products.iter().map(|&(k, nu)| nu * g_rt[k]).sum::<f64>()
+                - r.reactants.iter().map(|&(k, nu)| nu * g_rt[k]).sum::<f64>();
+            kc = (-dg).exp() * at.c_ref.powf(r.dnu);
+            kf / kc
+        };
+        if let Some(s) = slopes {
+            let (k0, pr, f) = reduced;
+            s.kf_body = match r.kind {
+                Kind::Elementary => 0.0,
+                Kind::ThreeBody => arrh(&r.arr),
+                Kind::Falloff => k0 * f / (1.0 + pr) * (1.0 / (1.0 + pr) + bend),
+            };
+            s.kr_body = match &r.rev {
+                Some(rv) if r.reversible && r.kind == Kind::ThreeBody => arrh(rv),
+                _ => s.kf_body / kc,
+            };
+            if !r.plog.is_empty() {
+                s.kf_total = kf * plog_slope(&r.plog, at.ln_p, arrh) / c.iter().sum::<f64>();
+                s.kr_total = s.kf_total / kc;
+            }
+        }
+        (kf, kr)
+    }
+
     /// Net rate of progress `q_r` (mol/m3/s) of every reaction for temperature `t` and concentrations `c` (mol/m3):
     /// forward minus reverse. `q` has one entry per reaction.
     pub fn rates_of_progress(&self, t: f64, c: &[f64], q_out: &mut [f64]) {
-        let g_rt: Vec<f64> = self.species.iter().map(|s| s.h_rt(t) - s.s_r(t)).collect();
-        let ln_t = t.ln();
-        let c_ref = P_STD / (R_GAS * t);
-        let ln_p = (R_GAS * t * c.iter().sum::<f64>()).ln();
+        let at = self.at(t, c);
         for (ir, r) in self.reactions.iter().enumerate() {
-            let arrh = |p: &[f64; 3]| p[0] * (p[1] * ln_t - p[2] / t).exp();
-            let m = || -> f64 {
-                match r.collider {
-                    Some(k) => c[k],
-                    None => r.eff.iter().zip(c).map(|(e, c)| e * c).sum(),
-                }
-            };
-            let kf = match r.kind {
-                Kind::Elementary if !r.plog.is_empty() => plog_ln_rate(&r.plog, ln_p, arrh).exp(),
-                Kind::Elementary => arrh(&r.arr),
-                Kind::ThreeBody => arrh(&r.arr) * m(),
-                Kind::Falloff => {
-                    let kinf = arrh(&r.arr);
-                    let k0 = arrh(r.low.as_ref().expect("falloff has LOW"));
-                    let pr = k0 * m() / kinf;
-                    let f = match r.troe {
-                        None => 1.0,
-                        Some([alpha, t3, t1, t2]) => {
-                            let mut fc = (1.0 - alpha) * (-t / t3).exp() + alpha * (-t / t1).exp();
-                            if t2.is_finite() {
-                                fc += (-t2 / t).exp();
-                            }
-                            let lfc = fc.max(1e-300).log10();
-                            let cc = -0.4 - 0.67 * lfc;
-                            let nn = 0.75 - 1.27 * lfc;
-                            let lp = pr.max(1e-300).log10() + cc;
-                            10f64.powf(lfc / (1.0 + (lp / (nn - 0.14 * lp)).powi(2)))
-                        }
-                    };
-                    kinf * pr / (1.0 + pr) * f
-                }
-            };
-            let kr = if !r.reversible {
-                0.0
-            } else if let Some(rv) = &r.rev {
-                let k = arrh(rv);
-                if r.kind == Kind::ThreeBody {
-                    k * m()
-                } else {
-                    k
-                }
-            } else {
-                let dg: f64 = r.products.iter().map(|&(k, nu)| nu * g_rt[k]).sum::<f64>()
-                    - r.reactants.iter().map(|&(k, nu)| nu * g_rt[k]).sum::<f64>();
-                let kc = (-dg).exp() * c_ref.powf(r.dnu);
-                kf / kc
-            };
+            let (kf, kr) = self.constants(r, &at, c, None);
             let conc = |list: &[(usize, f64)]| -> f64 {
                 let mut p = 1.0;
                 for &(k, nu) in list {
