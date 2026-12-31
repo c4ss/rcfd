@@ -936,17 +936,46 @@ fn a_temperature_outside_the_data_is_said_once() {
 }
 
 #[test]
-fn g21_a_step_that_ends_far_from_its_end_is_said_once() {
-    let warned = |inner: &str| {
-        let text = changed(&[("inner_iterations = 300", inner)], "");
+fn g21_a_step_that_ends_far_from_its_end_is_said_once_and_marks_the_result() {
+    let run = |inner: &str| {
+        let text = changed(
+            &[("inner_iterations = 300", inner), ("end_time = 1.0", "end_time = 0.2")],
+            "",
+        );
         let case = parse(&text).unwrap_or_else(|e| panic!("{}", said(&e)));
         let mut sim = Simulation::new(&case).unwrap_or_else(|e| panic!("{}", said(&e)));
         sim.run(4);
         let mut all = sim.take_runtime_warnings();
         all.retain(|w| w["kind"] == "species_step_open");
-        all
+        let reason = sim.stop_reason().unwrap_or_default().to_string();
+        let monitor = ["mass_error", "energy_error"].map(|m| sim.monitors.last(m).unwrap());
+        let row = sim.html_report().contains("Mass or energy not kept");
+        println!(
+            "G21 {} {all:?}; {reason}; {monitor:?}",
+            sim.status_json()["gas_balance"]
+        );
+        (
+            all.len(),
+            sim.status_json()["gas_balance"].clone(),
+            reason,
+            monitor,
+            row,
+        )
     };
-    let (open, closed) = (warned("inner_iterations = 1"), warned("inner_iterations = 300"));
-    println!("G21 {open:?}");
-    assert!(open.len() == 1 && closed.is_empty(), "G21: {open:?}, {closed:?}");
+    let (open, closed) = (run("inner_iterations = 1"), run("inner_iterations = 300"));
+    assert!(
+        open.0 == 1 && closed.0 == 0,
+        "G21: warnings {} and {}",
+        open.0,
+        closed.0
+    );
+    assert!(open.1["sound"] == false && open.1["open_steps"] == 4, "G21 {}", open.1);
+    assert!(open.2.contains("not sound") && open.4, "G21 {}", open.2);
+    assert!(
+        closed.1["sound"] == true && closed.1["open_steps"] == 0,
+        "G21 {}",
+        closed.1
+    );
+    assert!(!closed.2.contains("not sound") && !closed.4, "G21 {}", closed.2);
+    assert!(closed.3[0] <= 1e-6 && closed.3[1] <= 1e-6, "G21 {:?}", closed.3);
 }

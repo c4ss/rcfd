@@ -5156,6 +5156,13 @@ impl Simulation {
                         self.landing_warnings.extend(v.range_warning());
                         self.landing_warnings.extend(v.flame_warnings());
                         self.landing_warnings.extend(v.open_step_warning(&si));
+                        if let Some(b) = &mut v.balance {
+                            b.step(&v.solver, dt, &si);
+                            self.monitors.push("mass_error", "", si.time, b.mass_error());
+                            if let Some(e) = b.energy_error() {
+                                self.monitors.push("energy_error", "", si.time, e);
+                            }
+                        }
                         self.monitors.push("res_T", "", si.time, l.res_h);
                         for (y, res) in v.solver.y.iter().zip(&v.solver.res_y) {
                             self.monitors.push(&format!("res_{}", y.name), "", si.time, *res);
@@ -5773,7 +5780,11 @@ impl Simulation {
                     self.max_iter
                 )
             } else {
-                format!("end time {} reached", self.end_time)
+                let mut reason = format!("end time {} reached", self.end_time);
+                if let Some(b) = self.gas_balance().filter(|b| !b.sound()) {
+                    reason += &format!(", but the result is not sound: {}", b.message());
+                }
+                reason
             });
         } else if summary.index >= self.min_iterations {
             let mon = &self.monitors;
@@ -5915,6 +5926,14 @@ impl Simulation {
     /// The first turbulence quantity that left its range in this run (F-1340, ADR 1415).
     pub fn turbulence_runaway(&self) -> Option<&crate::turbulence_range::Runaway> {
         self.range.found()
+    }
+
+    /// What a gas of several species has kept of its mass and energy (F-1555, ADR 1693).
+    fn gas_balance(&self) -> Option<&crate::gas_balance::GasBalance> {
+        match &self.engine {
+            Engine::VarDensity(v) => v.balance.as_ref(),
+            _ => None,
+        }
     }
 
     /// The runaway with which `turbulence.stop_on_runaway` ended this run (F-1349, ADR 1425).
@@ -6748,6 +6767,9 @@ impl Simulation {
         if let Some(r) = self.turbulence_runaway() {
             summary.push(("Turbulence ran away".to_string(), r.message()));
         }
+        if let Some(b) = self.gas_balance().filter(|b| !b.sound()) {
+            summary.push(("Mass or energy not kept".to_string(), b.message()));
+        }
         if let Some(f) = self.rotor_outlet() {
             summary.push(("Not settled".to_string(), f.message()));
         }
@@ -6797,6 +6819,9 @@ impl Simulation {
         }
         if let Some(r) = self.turbulence_runaway() {
             v["turbulence_runaway"] = r.to_json();
+        }
+        if let Some(b) = self.gas_balance() {
+            v["gas_balance"] = b.to_json();
         }
         if let Some(f) = self.done.then(|| self.rotor_outlet()).flatten() {
             v["rotor_outlet"] = f.to_json();
