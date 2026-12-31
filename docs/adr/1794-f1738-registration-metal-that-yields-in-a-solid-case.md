@@ -181,3 +181,19 @@ The cases of the test files were run with the release program from files that a 
   - Both together: 1.55 to 1.91, as without contact, and `r_(n+1) / r_n^2` up to 3.3.
   - So the contact is not the cause, no point opens or closes in these steps, and a wrong tangent is unlikely; F1 has the last word on that. What remains is that the constant of the second order is not the same from one iteration to the next, while the residual has only three or four iterations between the start and the rounding at 2e-12 to 1e-11. Whether points still change between elastic and plastic within these iterations is not reported by the solve, so it is not known whether such kinks take part.
   - The limit stays missed.
+- **The cause of the miss of F2 is not proven.** A count of the points that change between elastic and plastic in each iteration would settle whether kinks take part; it is not made yet.
+
+## Amendment 4 (2026-12-31, before any program that holds both F-1736 and F-1738 exists)
+
+F-1736 (ADR 1792, on a branch of its own) has the key `drawn_distance = "ignore"`: the distance of the two undeformed meshes is left out of the gap. D6 here puts the overlap of the undeformed state on in steps, and reads it from that same gap, so the two should agree. Nobody has run them together. These checks are for the first program that has both. The rings and the material are those of C1 and C2, outer ring yielding, quarter, 20-node cells, 16 cells round the quarter on both sides unless said otherwise.
+
+| Check | Limit | Source |
+| --- | --- | --- |
+| R1 interference 1.1e-4, without the key, with `"count"` and with `"ignore"`: mean pressure against the program of F-1738 alone, 0.55448506 of the yield strength | 1e-8 | one discrete problem; the meshes match, so the drawn distance is 0 |
+| R2 the same runs, the report of F-1736: `mean_pressure` is `normal_force` over `area`; it is 110.9 MPa; `closed_area_share` is 1 | 1e-12; 0.5 %; 1e-9 | definition; the area of the cells against that of the arc |
+| R3 interference 3e-4, without and with the key: `p_m` | 1 % | as C2 |
+| R4 the same with 11 cells round the outer ring and 16 round the inner, `"ignore"`: `p_m` | 2 % | C2, doubled for cells that do not match; an estimate |
+| R5 as R4 with 1.1e-4: pressure of R1 | 2 % | as R4 |
+| R6 C4 with the key: hot and cold again, twice; verdict | 1 %; settled | as C4 |
+
+A miss of R1 to R3 or R6 is a fault of the two together. A miss of R4 or R5 alone may be the cells that do not match, and is then looked at without yielding first.
