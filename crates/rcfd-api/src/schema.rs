@@ -2295,11 +2295,11 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "convective_diagonal",
-            Schema::enumeration("net", &["net", "kept"]).doc("ideal_gas only: convective part of the diagonal of the momentum and energy equations. net: inflow through boundaries with zero-gradient velocity and the net outflow of a cell are taken off it, which at the viscosity of a gas can leave next to nothing. kept: both go to the right-hand side with the previous value. For runs that diverge where gas comes back in through the outlet, or in the first iterations with a second-order convection scheme. With simplec and a boundary of fixed pressure set solver.simplec_boundary_compensation too: without it the converged flow depends strongly on this diagonal. With pimple, kept needs about as many fluid.inner_iterations as the flow Courant number of the cells that take gas in; with fewer the result lags in time"),
+            Schema::enumeration("net", &["net", "kept"]).doc("ideal_gas only: convective part of the diagonal of the momentum and energy equations. net: inflow through boundaries with zero-gradient velocity and the net outflow of a cell are taken off it, which at the viscosity of a gas can leave next to nothing. kept: both go to the right-hand side with the previous value. For runs that diverge where gas comes back in through the outlet, or in the first iterations with a second-order convection scheme. With simplec and a boundary of fixed pressure set solver.simplec_boundary_compensation too: without it the converged flow depends strongly on this diagonal. With pimple, kept needs about as many fluid.inner_iterations as the flow Courant number of the cells that take gas in; with fewer the result lags in time").hash_omit_default(),
         )
         .field(
             "pressure_upwind",
-            Schema::enumeration("predicted", &["predicted", "flux"]).doc("ideal_gas only, compressible mode: the flux whose sign picks the upwind cell of the old pressure in the pressure equation. predicted: the flux before the pressure correction; where it points against the flow, the mass of two neighbouring cells does not close exactly. flux: the flux of the previous iteration, as in the matrix, so that every cell closes"),
+            Schema::enumeration("predicted", &["predicted", "flux"]).doc("ideal_gas only, compressible mode: the flux whose sign picks the upwind cell of the old pressure in the pressure equation. predicted: the flux before the pressure correction; where it points against the flow, the mass of two neighbouring cells does not close exactly. flux: the flux of the previous iteration, as in the matrix, so that every cell closes").hash_omit_default(),
         )
         .field(
             "relax_density",
