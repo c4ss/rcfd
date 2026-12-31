@@ -212,7 +212,8 @@ fn b_a_gap_that_closes_in_one_state() {
 #[test]
 fn f_a_gap_closed_by_heat_with_strengths_over_temperature() {
     let (expansion, rise) = (1e-5, 100.0);
-    let materials = material("warm", "a.all", E, 0.0, expansion) + &material("still", "b.all", E, 0.0, 0.0);
+    // both bars grow alike: beside a bar that keeps its width the end of a wider one is pressed unevenly (amendment 3)
+    let materials = material("warm", "a.all", E, 0.0, expansion) + &material("still", "b.all", E, 0.0, expansion);
     let columns = "temperatures = [300.0, 500.0]\nfatigue_strength = [9.0e8, 5.0e8]\n\
                    ultimate_strength = [1.2e9, 8.0e8]\nyield_strength = [6.0e8, 3.0e8]\n\n";
     let d = ok(
@@ -225,7 +226,7 @@ fn f_a_gap_closed_by_heat_with_strengths_over_temperature() {
             + "[temperature.materials.still]\n"
             + columns),
     );
-    let p = E * (expansion * rise * L1 - GAP) / (L1 + L2);
+    let p = E * (expansion * rise * (L1 + L2) - GAP) / (L1 + L2);
     // half way in the tables; the mean is a push, which gives no credit and takes nothing
     let (strength, yielding) = (7e8, 4.5e8);
     all(

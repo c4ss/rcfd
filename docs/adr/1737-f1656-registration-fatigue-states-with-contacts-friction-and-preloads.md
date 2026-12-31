@@ -91,3 +91,26 @@ While the cases of the tests were tried with the built program, B, C, D and the 
 
 - **K has five bodies**, not three: a bolt with the section, two sleeves of light metal, a cap and a stop over it. With one sleeve beside the bolt the cap tips, and the contact solve of the tightening ends with the error of ADR 1720; a static case does the same. So this is the shape of the case and not the item.
 - **E is held** at the end of the bar over the four nodes of its end face, as many passes as the cycle took.
+
+## Results 1 (2026-12-31, Windows, hosted run 52863155818, 31 test files by name)
+
+144 tests passed, 3 are ignored in the source and 1 failed: check F. The three planted faults were caught.
+
+| Check | Result |
+| --- | --- |
+| A, H | hold: the same bits as the static cases |
+| B | holds: 3.0e-10; life 3.3e-9; B2 misses by 100 % |
+| C | holds: 4.6e-15; life 1.3e-13 |
+| D | holds: at most 5.0e-5 (limit 5e-3); the cycle repeats after 2 passes |
+| E | holds: the same bits (4.998516832434029e-4 m both ways) |
+| F | **failed**: 6.5e-4 against 1e-6, by the hand value: see amendment 3 |
+| G, I | hold |
+| J | the other 29 files of the run passed; the whole list runs in the pull request |
+| K | holds: 0 of 1197 displacements differ in each state; safety 2.8e-16; 60 of 399 nodes have the lower safety by von Mises |
+| L | holds: 1.6e-15 |
+
+## Amendment 3 (2026-12-31, after results 1)
+
+**The hand value of F was wrong for the case of the test.** There only the first bar grew with the heat. It then also grows by 1e-3 in width, and the other bar does not, so their ends no longer cover each other and the pressure is not even over the section. The formula of the table takes it as even. The force over the whole section agreed with the formula to 5e-8.
+
+Two runs of the built program show that this is the cause: the case of the test gives the same 6.520342e-4, and with the same expansion in both bars the difference is 3.0e-10. So in F both bars now have the expansion, and `p = E (a dT (L1 + L2) - d)/(L1 + L2)`. The limit stays at 1e-6, and no code of the program changed. The new F has not run as a test yet.
