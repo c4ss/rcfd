@@ -16,7 +16,7 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 #[test]
 fn f1_the_transpose_of_the_filter() {
     let grid = Grid {
-        n: [11, 9, 7],
+        n: [11, 9, 13],
         cell: [1.0, 1.2, 0.8],
         origin: [0.0; 3],
     };
@@ -29,15 +29,15 @@ fn f1_the_transpose_of_the_filter() {
     assert!(off <= 1e-12, "{off:e}");
     // a full block stays full inside and at a face where it goes on, and not at a face where it ends
     let full = filter.apply(&vec![1.0; grid.cells()]);
-    assert!((full[grid.cell_index([0, 4, 3])] - 1.0).abs() < 1e-12);
-    assert!(full[grid.cell_index([10, 4, 3])] < 0.8);
+    assert!((full[grid.cell_index([0, 4, 6])] - 1.0).abs() < 1e-12);
+    assert!(full[grid.cell_index([10, 4, 6])] < 0.8);
 }
 
 /// A plate of `thick` in the middle of the block or at its lower face, in cells; the cells of the part and of the part
 /// without its skin over the thickness.
 fn plate(first: usize, thick: usize, wall: f64) -> (usize, usize) {
     let grid = Grid {
-        n: [24, 24, 60],
+        n: [40, 40, 60],
         cell: [1.0; 3],
         origin: [0.0; 3],
     };
@@ -54,7 +54,7 @@ fn plate(first: usize, thick: usize, wall: f64) -> (usize, usize) {
     let y = filter.apply(&x);
     let count = |threshold: f64| {
         (0..60)
-            .filter(|&k| project(y[grid.cell_index([12, 12, k])], threshold, 32.0) > 0.5)
+            .filter(|&k| project(y[grid.cell_index([20, 20, k])], threshold, 32.0) > 0.5)
             .count()
     };
     (count(0.5), count(0.65))

@@ -226,8 +226,8 @@ fn b2_two_grids_give_the_same_beam() {
     assert!(without >= 10, "N1 {without}");
 }
 
-#[test]
-fn l1_two_load_cases() {
+/// L1: the common part of two load cases against the part of each, all under both cases; `down` is the force of the second.
+fn two_load_cases(down: (f64, [f64; 3])) {
     let slab = |cases: &[(f64, [f64; 3])]| {
         let mut p = block([48, 48, 1], MM, 0.25, 4.0 * MM);
         hold(&mut p, &[2], |_| true);
@@ -237,7 +237,7 @@ fn l1_two_load_cases() {
         }
         p
     };
-    let (side, down) = ((1.0, [1000.0, 0.0, 0.0]), (2.0, [0.0, -1500.0, 0.0]));
+    let side = (1.0, [1000.0, 0.0, 0.0]);
     let (common, _, both) = run(slab(&[side, down]), Options::default());
     volume_is_met("two cases", &common, &both);
     // each part under both loads, in the same block
@@ -251,7 +251,7 @@ fn l1_two_load_cases() {
         common.problem().cases.iter().map(of).sum()
     };
     let own = under_both(&both.densities.part);
-    assert!((own / (both.part[0] + 2.0 * both.part[1]) - 1.0).abs() < 1e-6);
+    assert!((own / (both.part[0] + down.0 * both.part[1]) - 1.0).abs() < 1e-6);
     for (name, case) in [("sideways", side), ("down", down)] {
         let (layout, _, one) = run(slab(&[case]), Options::default());
         volume_is_met(name, &layout, &one);
@@ -259,6 +259,17 @@ fn l1_two_load_cases() {
         println!("L1 the common part over the part for the force {name}: {ratio:.4}");
         assert!(ratio < 1.0, "L1 {name} {ratio}");
     }
+}
+
+#[test]
+fn l1_two_load_cases() {
+    two_load_cases((2.0, [0.0, -1500.0, 0.0]));
+}
+
+/// Amendment 2: forces of which neither decides the part alone.
+#[test]
+fn l1b_two_load_cases_that_both_matter() {
+    two_load_cases((1.0, [0.0, -4000.0, 0.0]));
 }
 
 /// The share of the full cells that no ball of the diameter `cells` inside the part covers.

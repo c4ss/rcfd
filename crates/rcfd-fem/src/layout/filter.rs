@@ -62,7 +62,7 @@ pub struct Filter {
 }
 
 impl Filter {
-    /// The filter of `radius` on `grid`. A cell outside the grid counts as empty, except beyond a face of a cell at the edge
+    /// The filter of `radius` on `grid`. In the mean of a cell what is outside the grid counts as empty, except beyond a side
     /// for which `goes_on(cell, side)` is true (`side`: xmin, xmax, ymin, ymax, zmin, zmax), where it is left out of the sum.
     pub fn new(grid: &Grid, radius: f64, goes_on: impl Fn(usize, usize) -> bool + Sync) -> Filter {
         let n = grid.n;
@@ -95,7 +95,7 @@ impl Filter {
                     let first = -(row.weights.len() as isize / 2);
                     for (i, w) in row.weights.iter().enumerate() {
                         let to = [at[0] + first + i as isize, at[1] + row.dy, at[2] + row.dz];
-                        if counts(grid, to, &goes_on) {
+                        if counts(n, to, |side| goes_on(c, side)) {
                             sum += w;
                         }
                     }
@@ -152,18 +152,15 @@ impl Filter {
 }
 
 /// Whether the cell at `to`, inside the grid or not, counts in the sum of the weights.
-fn counts(grid: &Grid, to: [isize; 3], goes_on: &impl Fn(usize, usize) -> bool) -> bool {
-    let mut nearest = [0usize; 3];
-    for a in 0..3 {
-        nearest[a] = to[a].clamp(0, grid.n[a] as isize - 1) as usize;
-    }
-    let cell = grid.cell_index(nearest);
-    let sides = (0..3).filter(|&a| to[a] != nearest[a] as isize);
+fn counts(n: [usize; 3], to: [isize; 3], goes_on: impl Fn(usize) -> bool) -> bool {
     let mut outside = false;
-    for a in sides {
-        outside = true;
-        if !goes_on(cell, 2 * a + usize::from(to[a] > 0)) {
-            return true;
+    for a in 0..3 {
+        let high = to[a] >= n[a] as isize;
+        if to[a] < 0 || high {
+            outside = true;
+            if !goes_on(2 * a + usize::from(high)) {
+                return true;
+            }
         }
     }
     !outside

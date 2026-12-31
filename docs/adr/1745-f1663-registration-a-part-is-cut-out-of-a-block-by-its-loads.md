@@ -142,3 +142,29 @@ No limit is changed.
 - **L1:** both forces act on the middle of the top of a slab of 48 x 48 cells whose lower side is held, one sideways, one down with weight 2.
 - **W1:** the wall is 4 cells, so the ball has a diameter of 2. That is a weak test for so coarse a grid; W2 has walls of 8.4 and 12.1 cells.
 - **rayon** becomes a dependency of `rcfd-fem`, where it was one of its tests only. `rcfd-linalg`, on which it depends, has it already.
+
+## Amendment 2, 2026-12-31: after the first hosted run
+
+Run 52876334571 (Linux) was the first with the library. No limit is changed. The values it gave are all in the results addendum.
+
+**T0 chooses the multigrid of D10 with one step.** On 96 x 48 x 48 cells, for a setup and three solves:
+
+| Preconditioner | Iterations of one solve | Time, s | Most memory of the process, GB |
+| --- | --- | --- | --- |
+| multigrid of D10, one step | 38 | 8.4 | 0.22 |
+| multigrid of D10, two steps | 29 | 10.7 | 0.22 |
+| `amg` of the library | 28 | 38.0 | 5.63 |
+| `ic0` | 579 | 227.8 | 2.53 |
+| `block_jacobi` | 2584 | 288.8 | 1.89 |
+| `ic_fill`, level 1 | 370 | 311.9 | 3.64 |
+
+**A fault of the design (D6, D17), found by B2.** `J` of the fine beam was 1.60 times that of the coarse one, B3 0.266. At the edge of the block the filtered field of a full block is 0.5, and it reaches 0.65 only 0.155 `R` deeper. So the part without its skin never touches the edge. Only the one layer of cells at a load was kept full. On the fine grid that layer is thinner than the gap, and the load hung on nearly empty cells. The same held beside a support of 2 mm, and would hold at a bore. The two changes:
+
+- **D6** now goes by the cell whose mean is taken: if a cell face within `R` of it is held along its normal, all that is outside the block on that side is left out of its sum. Before, only the cells straight beyond the held face were.
+- **D17, new:** all cells whose middle is within half of the smallest wall of a loaded node stay full, and not only those that touch it. The same goes for a node that is held in all directions and touches an empty cell, as in a bolt hole.
+
+**Mistakes of the tests.** F1 looked for a full mean at a cell that the filter reaches the edge from (7 cells of 0.8, radius 3.3); the grid is now 13 cells high. W2 had 24 cells across a filter that reaches 18 to each side, which is no wide plate; now 40.
+
+**L1** asks for a ratio below 1 and got 1.0000002 against the part for the sideways force alone: that force decides the part by itself, so the case says little. It stays as it is. **L1b** is new, registered here before its run: 1000 N sideways and 4000 N down, both with weight 1; limit below 1 against each single part; estimate 0.8.
+
+**W1** (0.059 against 0.03) and **N2** (1.2 times against 2) were missed. The change of D17 acts on them too, since the force of that case stands on one node. They run again as they are.
