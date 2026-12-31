@@ -18,6 +18,15 @@ impl Simulation {
             (Engine::Vof(_) | Engine::VarDensity(_) | Engine::Compressible(_), "rho") => Some("kg/m^3"),
             (Engine::VarDensity(_) | Engine::Compressible(_), "mach") => Some(NONE),
             (Engine::VarDensity(_) | Engine::Compressible(_), "T") => Some("K"),
+            (Engine::VarDensity(v), "k" | "omega" | "nut" | "wall_distance" | "y_plus") if v.solver.closure.is_some() => {
+                Some(match name {
+                    "k" => KINEMATIC,
+                    "omega" => "1/s",
+                    "nut" => "m^2/s",
+                    "wall_distance" => "m",
+                    _ => NONE,
+                })
+            }
             _ => None,
         };
         if own.is_some() {

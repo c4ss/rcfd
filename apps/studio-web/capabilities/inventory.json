@@ -878,6 +878,7 @@
     {"id":"case:fluid.mode","kind":"case_key","source":"settings.schema","type":"string","enum":["compressible","low_mach"]},
     {"id":"case:fluid.molar_mass","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:fluid.prandtl","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:fluid.prandtl_turbulent","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:fluid.reference_pressure","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:fluid.relax_density","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:fluid.species","kind":"case_key","source":"settings.schema","type":"string"},

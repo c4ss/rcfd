@@ -243,6 +243,9 @@ pub fn role(case: &Case, patch: &str) -> Role {
             if let Some(r) = crate::bc_cat::role(case, patch) {
                 // boundary-condition catalogue kinds (ADR 0022 D6b): their velocity/velocity_value are inert
                 r
+            } else if crate::vd::takes_sst(case) && get_s(case, &format!("{b}.inlet")) != "none" {
+                // ADR 1646 amendment 4: the inlets of the variable-density solver, whose velocity settings are inert too
+                Role::Inlet
             } else if crate::wall_motion::is_wall_motion(case, patch) {
                 // moving, sheared, slipping and thermocapillary boundaries are impermeable walls (ADR 0016)
                 Role::Wall
@@ -527,13 +530,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             ),
         ));
     }
-    if get_b(case, "energy.enabled") {
+    // F-1503, ADR 1646: the variable-density solver has a heat flux model and its own viscosity (`vd::check`)
+    let gas = crate::vd::enabled(case);
+    if get_b(case, "energy.enabled") && !gas {
         out.push(diag(
             "turbulence.model",
             "RANS turbulence together with the energy equation is not supported (no turbulent heat flux model)",
         ));
     }
-    if get_f(case, "physics.nu") <= 0.0 {
+    if get_f(case, "physics.nu") <= 0.0 && !gas {
         out.push(diag(
             "physics.nu",
             "the RANS wall treatment needs a positive laminar viscosity physics.nu",
@@ -620,6 +625,13 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                     .iter()
                     .any(|c| !get_s(case, &format!("{b}.velocity_expression_{c}")).trim().is_empty());
                 match spec.as_str() {
+                    // ADR 1646 amendment 4: as for the total_pressure_inlet of the catalogue
+                    other if other != "values" && gas && get_s(case, &format!("{b}.inlet")) != "none" => {
+                        out.push(diag(
+                            &format!("{b}.turbulence_spec"),
+                            "the speed of a stagnation or mass_flow inlet is a result, so a turbulence model needs turbulence_spec = \"values\" here",
+                        ));
+                    }
                     "values" => {
                         for f in ["k_value", if sst || wilcox { "omega_value" } else { "epsilon_value" }] {
                             if get_f(case, &format!("{b}.{f}")) <= 0.0 {
@@ -1242,21 +1254,9 @@ impl TurbState {
             // ADR 0164 amendment 1: a `freestream` turbulence role fixes the values on the inflow faces only (zero gradient
             // on outflow faces, so that what the flow carries can leave); its velocity is a uniform free stream (checked).
             // ADR 0166 D2, ADR 0169 D1: also the default of an SA, SST or k-epsilon free-stream far field (`freestream_role`)
-            let freestream = freestream_role(case, patch);
-            let u_ref = get_v(case, &format!("{b}.velocity_value"), [0.0; 3]);
             for (name, vals) in per_scalar {
-                let bc: Box<dyn rcfd_fv::bc::Bc> = if freestream {
-                    Box::new(rcfd_fv::bc::Freestream {
-                        u_ref,
-                        value: [vals.first().copied().unwrap_or(0.0), 0.0, 0.0],
-                        fixed_on_inflow: true,
-                    })
-                } else {
-                    let pf: Vec<[f64; 3]> = vals.iter().map(|&v| [v, 0.0, 0.0]).collect();
-                    Box::new(FixedValue(Profile::PerFace(pf)))
-                };
                 if let Some(f) = model.scalar_mut(name) {
-                    let _ = f.set_bc(geom, patch, bc);
+                    let _ = f.set_bc(geom, patch, inlet_condition(case, patch, &vals));
                 }
             }
         }
@@ -1365,6 +1365,88 @@ impl TurbState {
         }
         out
     }
+}
+
+/// The condition of a transported scalar on an inlet patch with the values `vals` of its faces.
+fn inlet_condition(case: &Case, patch: &str, vals: &[f64]) -> Box<dyn rcfd_fv::bc::Bc> {
+    if freestream_role(case, patch) {
+        Box::new(rcfd_fv::bc::Freestream {
+            u_ref: get_v(case, &format!("boundaries.{patch}.velocity_value"), [0.0; 3]),
+            value: [vals.first().copied().unwrap_or(0.0), 0.0, 0.0],
+            fixed_on_inflow: true,
+        })
+    } else {
+        let pf: Vec<[f64; 3]> = vals.iter().map(|&v| [v, 0.0, 0.0]).collect();
+        Box::new(FixedValue(Profile::PerFace(pf)))
+    }
+}
+
+/// The k-omega SST model of the variable-density solver (F-1503, ADR 1646) with the walls, start values, inlet values and model
+/// settings of the case, read as [`TurbState::new`] reads them. `nu` gives the kinematic viscosity at the start (`None`) and of
+/// the gas that enters through a patch.
+pub(crate) fn gas_model(
+    case: &Case,
+    geom: &Arc<FvGeometry>,
+    inlet_speeds: &[(String, Vec<f64>)],
+    nu: impl Fn(Option<&str>) -> f64,
+) -> Result<rcfd_turb::sst::variable_density::VarDensitySst, Vec<Diagnostic>> {
+    let names = case.tree.names("boundaries").unwrap_or_default();
+    let walls: Vec<&str> = names
+        .iter()
+        .filter(|n| role(case, n) == Role::Wall && geom.mesh.patch(n).is_some())
+        .map(String::as_str)
+        .collect();
+    if walls.is_empty() {
+        return Err(vec![diag(
+            "turbulence.model",
+            "the turbulence model found no wall patch among the mesh patches",
+        )]);
+    }
+    let (mut k0, mut w0) = (
+        get_f(case, "turbulence.k_initial"),
+        get_f(case, "turbulence.omega_initial"),
+    );
+    if k0 <= 0.0 {
+        let beta_star = rcfd_turb::sst::BETA_STAR;
+        k0 = k_from_intensity(
+            get_f(case, "turbulence.initial_intensity"),
+            reference_speed(case, Some(&**geom)),
+        );
+        let ratio = get_f(case, "turbulence.initial_viscosity_ratio");
+        w0 = epsilon_from_viscosity_ratio(beta_star, k0, nu(None), ratio) / (beta_star * k0);
+    }
+    let mut model = rcfd_turb::sst::variable_density::VarDensitySst::with_walls(geom.clone(), &walls, k0, w0)
+        .map_err(|e| vec![diag("turbulence.model", e.to_string())])?;
+    model.law = rcfd_turb::wall::SpaldingLaw {
+        kappa: get_f(case, "turbulence.kappa"),
+        e: get_f(case, "turbulence.e_wall"),
+    };
+    model.prandtl_t = get_f(case, "fluid.prandtl_turbulent");
+    model.relax_mu_t = get_f(case, "turbulence.relax_nut");
+    let scheme = crate::sim::conv_scheme(&get_s(case, "turbulence.convection"));
+    for q in [&mut model.k, &mut model.omega] {
+        q.convection = scheme.unwrap_or(rcfd_fv::convection::ConvScheme::Upwind);
+        q.relax = get_f(case, "turbulence.relax");
+    }
+    for (patch, speeds) in inlet_speeds {
+        let nu = nu(Some(patch));
+        let (k, omega): (Vec<f64>, Vec<f64>) = speeds
+            .iter()
+            .map(|&u| {
+                if freestream_fallback(case, patch) {
+                    freestream_values_sst(case, nu, u)
+                } else {
+                    inlet_values_sst(case, &format!("boundaries.{patch}"), nu, u)
+                }
+            })
+            .unzip();
+        for (q, values) in [(&mut model.k, k), (&mut model.omega, omega)] {
+            q.field
+                .set_bc(geom, patch, inlet_condition(case, patch, &values))
+                .map_err(|e| vec![diag(&format!("boundaries.{patch}"), e.to_string())])?;
+        }
+    }
+    Ok(model)
 }
 
 /// `(k, epsilon)` of an inlet face with speed `u` from the boundary's turbulence settings.

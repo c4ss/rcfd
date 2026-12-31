@@ -380,6 +380,13 @@
   "narrowed_f1504": [
     {"id": "dm_energy", "and": {"path": "fluid.density", "op": "eq", "value": "constant"}}
   ],
+  "narrowed_f1503": [
+    {"id": "tu_energy", "and": {"path": "fluid.density", "op": "eq", "value": "constant"}},
+    {"id": "vd_turb", "and": {"not": {"all": [{"path": "fluid.density", "op": "eq", "value": "ideal_gas"}, {"path": "turbulence.model", "op": "eq", "value": "k_omega_sst"}]}}}
+  ],
+  "widened_f1503": [
+    {"id": "tu_nu", "or": {"path": "fluid.density", "op": "ne", "value": "constant"}}
+  ],
   "conditions_f1504": [
     {"id": "dm_gas_deformation", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "fluid.density", "op": "ne", "value": "constant"}, {"path": "dynamic_mesh.deformation", "op": "ne", "value": "smoothing"}]}, "enforced_by": "dynmesh.rs::check_gas"},
     {"id": "dm_gas_body", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"path": "solver.algorithm", "op": "ne", "value": "compressible"}, {"path": "fluid.density", "op": "ne", "value": "constant"}, {"path": "dynamic_mesh.motion", "op": "eq", "value": "six_dof"}]}, "enforced_by": "dynmesh.rs::check_gas"},

@@ -16,7 +16,8 @@ use rcfd_fv::varden::{
 };
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::PatchKind;
-use std::sync::Arc;
+use rcfd_turb::sst::variable_density::VarDensitySst;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// Is the variable-density solver (ideal gas or real gas) selected?
 pub fn enabled(case: &Case) -> bool {
@@ -26,6 +27,11 @@ pub fn enabled(case: &Case) -> bool {
 /// Is the real-gas equation of state selected (ADR 0007)?
 pub fn real_gas(case: &Case) -> bool {
     get_s(case, "fluid.density") == "real_gas"
+}
+
+/// Does the case run k-omega SST in the ideal gas (F-1503, ADR 1646)?
+pub(crate) fn takes_sst(case: &Case) -> bool {
+    get_s(case, "fluid.density") == "ideal_gas" && crate::turb::is_sst(case)
 }
 
 /// `fluid.*` keys of the real-gas model and their defaults (a different value needs `density = real_gas`).
@@ -120,14 +126,70 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
     }
 }
 
+/// Turbulent Prandtl number of the heat flux (ADR 1646).
+const PRANDTL_TURBULENT: &str = "fluid.prandtl_turbulent";
+
+/// ADR 1646: the turbulence models and options this solver does not take, and the key of the turbulent heat flux without a model.
+fn check_turbulence(case: &Case, out: &mut Vec<Diagnostic>) {
+    if !takes_sst(case) {
+        if get_f(case, PRANDTL_TURBULENT) != 0.9 {
+            out.push(diag(
+                PRANDTL_TURBULENT,
+                "the turbulent Prandtl number needs turbulence.model = \"k_omega_sst\" with fluid.density = \"ideal_gas\"",
+            ));
+        }
+        if crate::turb::enabled(case) {
+            let model = get_s(case, "turbulence.model");
+            out.push(diag(
+                "turbulence.model",
+                if real_gas(case) {
+                    "a turbulence model is not supported with fluid.density = \"real_gas\"".to_string()
+                } else {
+                    format!("turbulence.model = \"{model}\" is not supported with fluid.density = \"ideal_gas\": use \"k_omega_sst\" or \"laminar\"")
+                },
+            ));
+        }
+        return;
+    }
+    let mut refuse = |present: bool, key: &str, what: &str| {
+        if present {
+            out.push(diag(
+                key,
+                format!("{what} is not supported with fluid.density = \"ideal_gas\""),
+            ));
+        }
+    };
+    for (key, default) in [
+        ("turbulence.sst_variant", "sst"),
+        ("turbulence.wall_omega", "automatic"),
+        ("turbulence.wall_omega_production", "limited"),
+        ("turbulence.time_fallback", "none"),
+    ] {
+        let v = get_s(case, key);
+        refuse(v != default, key, &format!("{key} = \"{v}\""));
+    }
+    let key = "turbulence.roughness_height";
+    refuse(get_f(case, key) != 0.0, key, key);
+    refuse(
+        crate::turb::is_transient(case) && get_s(case, "solver.time_scheme") == "bdf2_bounded",
+        "solver.time_scheme",
+        "solver.time_scheme = \"bdf2_bounded\" with a turbulence model",
+    );
+    for n in case.tree.names("regions").unwrap_or_default() {
+        let key = format!("regions.{n}.turbulence");
+        refuse(get_s(case, &key) == "laminar", &key, "a laminar region");
+    }
+}
+
 /// `fluid.*` keys and their defaults (a different value with `density = constant` is an error).
-const FLUID_DEFAULT_FLOATS: [(&str, f64); 10] = [
+const FLUID_DEFAULT_FLOATS: [(&str, f64); 11] = [
     ("fluid.gas_constant", 287.058),
     ("fluid.gamma", 1.4),
     ("fluid.viscosity", 1.8e-5),
     ("fluid.sutherland_t_ref", 273.0),
     ("fluid.sutherland_s", 110.5),
     ("fluid.prandtl", 0.71),
+    (PRANDTL_TURBULENT, 0.9),
     ("fluid.conductivity", 0.0),
     ("fluid.reference_pressure", 101325.0),
     ("fluid.relax_density", 1.0),
@@ -281,15 +343,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "the ideal-gas equation of state needs the temperature: set energy.enabled = true (energy.buoyancy and the Boussinesq physics settings are ignored, buoyancy follows from the density)",
         ));
     }
+    check_turbulence(case, &mut out);
     let mut unsupported = |present: bool, path: &str, what: &str| {
         if present {
             out.push(diag(
                 path,
-                format!("{what} is not supported with fluid.density = \"ideal_gas\" (laminar steady variable-density flow only)"),
+                format!("{what} is not supported with fluid.density = \"ideal_gas\" "),
             ));
         }
     };
-    unsupported(crate::turb::enabled(case), "turbulence.model", "a turbulence model");
     unsupported(
         crate::rheology::enabled(case),
         "rheology.model",
@@ -382,6 +444,8 @@ pub(crate) struct VdState {
     pub steps: usize,
     /// Boundary values over time (F-1588, ADR 1671).
     values: VdValues,
+    /// The turbulence model, which the solver asks as its closure (F-1503, ADR 1646).
+    sst: Option<Arc<Mutex<VarDensitySst>>>,
 }
 
 /// Convection scheme of a `solver.convection` name, upwind if unknown.
@@ -391,13 +455,14 @@ fn scheme(case: &Case) -> ConvScheme {
 
 impl VdState {
     /// Build the solver from the case on `geom` with velocity, pressure and temperature fields that carry the
-    /// boundary conditions of the generic setup.
+    /// boundary conditions of the generic setup. `inlet_speeds` gives the speed of every face of the turbulent inlets.
     pub fn new(
         case: &Case,
         geom: &Arc<FvGeometry>,
         mut u: VectorField,
         mut p: ScalarField,
         mut t: ScalarField,
+        inlet_speeds: &[(String, Vec<f64>)],
     ) -> Result<Self, Vec<Diagnostic>> {
         for patch in geom.mesh.patches() {
             if patch.kind == PatchKind::Cyclic {
@@ -545,6 +610,22 @@ impl VdState {
             }
         };
         p.values.iter_mut().for_each(|v| *v = p_init);
+        let sst = if takes_sst(case) {
+            // the gas of a patch at the pressure of the start; without a temperature of its own, at that of the start
+            let pressure = if low_mach { s.reference_pressure } else { p_init };
+            let start = get_f(case, "initial.temperature");
+            let nu = |patch: Option<&str>| {
+                let given = patch.map(|n| format!("boundaries.{n}")).filter(|b| {
+                    get_s(case, &format!("{b}.temperature")) == "fixed" || get_s(case, &format!("{b}.inlet")) != "none"
+                });
+                let t = given.map_or(start, |b| get_f(case, &format!("{b}.temperature_value")));
+                s.mu.at(t) * s.gas.r * t / pressure
+            };
+            let model = crate::turb::gas_model(case, geom, inlet_speeds, nu)?;
+            Some(Arc::new(Mutex::new(model)))
+        } else {
+            None
+        };
         let values = VdValues::new(case, geom)?;
         let at_start = |e: String| vec![diag("boundaries", e)];
         values
@@ -553,6 +634,9 @@ impl VdState {
         let mut solver =
             VarDensitySolver::new(geom.clone(), u, p, t, s).map_err(|e| vec![diag("fluid", e.to_string())])?;
         values.set_inlets(&mut solver, 0.0).map_err(at_start)?;
+        if let Some(model) = &sst {
+            solver.closure = Some(model.clone());
+        }
         if get_b(case, "fluid.hydrostatic_init") {
             solver.initialise_hydrostatic(30);
         }
@@ -562,7 +646,25 @@ impl VdState {
             max_du: f64::NAN,
             steps: 0,
             values,
+            sst,
         })
+    }
+
+    /// The turbulence model, if any.
+    pub fn sst(&self) -> Option<MutexGuard<'_, VarDensitySst>> {
+        self.sst
+            .as_ref()
+            .map(|m| m.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// `y+` of the boundary faces (indexed `f - n_internal`, 0 off the walls), if there is a turbulence model.
+    pub fn y_plus_boundary(&self) -> Option<Vec<f64>> {
+        let g = &self.solver.geom;
+        let mut out = vec![0.0; g.mesh.n_boundary_faces()];
+        for (f, y) in self.sst()?.y_plus() {
+            out[f - g.n_internal] = y;
+        }
+        Some(out)
     }
 
     /// Set the boundary values at the end of the step `dt` from now (ADR 1671 D2). Steady runs keep those of `t = 0`.
@@ -574,12 +676,29 @@ impl VdState {
         self.values.set(&mut self.solver, t)
     }
 
-    /// Named cell field (`rho`, `T`, `mach`, `p_abs`), if it is one of the variable-density ones.
+    /// Named cell field (`rho`, `mach`, `p_abs`, and with a turbulence model `k`, `omega`, `nut`, `wall_distance`, `y_plus`), if it
+    /// is one of the variable-density ones.
     pub fn field(&self, name: &str) -> Option<Vec<f64>> {
         Some(match name {
             "rho" => self.solver.rho.clone(),
             "mach" => self.solver.mach(),
             "p_abs" => self.solver.absolute_pressure(),
+            "k" => self.sst()?.k.field.values.clone(),
+            "omega" => self.sst()?.omega.field.values.clone(),
+            "nut" => {
+                let mu_t = &self.sst()?.mu_t;
+                mu_t.iter().zip(&self.solver.rho).map(|(m, r)| m / r).collect()
+            }
+            "wall_distance" => self.sst()?.wall_distance().to_vec(),
+            "y_plus" => {
+                let g = &self.solver.geom;
+                let mut out = vec![0.0_f64; g.n_cells()];
+                for (f, y) in self.sst()?.y_plus() {
+                    let c = g.mesh.owner()[f];
+                    out[c] = out[c].max(y);
+                }
+                out
+            }
             _ => return None,
         })
     }

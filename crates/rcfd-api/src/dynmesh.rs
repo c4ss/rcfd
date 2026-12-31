@@ -1176,6 +1176,12 @@ fn check_gas(case: &Case, out: &mut Vec<Diagnostic>) {
             "the variable-density solver takes deformation = \"smoothing\" only (ADR 1663)",
         ));
     }
+    if crate::turb::enabled(case) {
+        out.push(d(
+            "turbulence.model",
+            "a turbulence model is not available with fluid.density other than \"constant\" on a moving mesh (ADR 1646)",
+        ));
+    }
     if solved_drive(case) {
         out.push(d(
             "dynamic_mesh.motion",

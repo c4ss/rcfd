@@ -38,6 +38,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* **Turbulence in a gas whose density varies.** `turbulence.model = "k_omega_sst"` now works with `fluid.density = "ideal_gas"`,
+  steady and in time, with a turbulent heat flux (`fluid.prandtl_turbulent`, 0.9) and wall laws for friction and heat. It is
+  checked against the solver of constant density, closed forms and balances, not yet against measured heat transfer. Moving meshes
+  are still refused (F-1503, ADR 1646).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in

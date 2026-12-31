@@ -2268,6 +2268,14 @@ pub fn case_schema() -> Schema {
             Schema::float(0.71).at_least(1e-6).doc("ideal_gas only: Prandtl number; the conductivity is mu cp / Pr unless conductivity is set"),
         )
         .field(
+            "prandtl_turbulent",
+            Schema::float(0.9)
+                .at_least(1e-6)
+                .doc("ideal_gas with turbulence.model = k_omega_sst only: turbulent Prandtl number, the eddy viscosity over the eddy diffusivity of heat, in the flow and in the law of the wall (F-1503, ADR 1646)")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "conductivity",
             Schema::float(0.0)
                 .at_least(0.0)

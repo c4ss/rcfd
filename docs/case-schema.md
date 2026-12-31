@@ -1380,7 +1380,7 @@ pressure and density dimensions (the pressure is the absolute pressure, not kine
 
 `fluid.density = "constant"` (default) keeps the incompressible solvers. `fluid.density = "ideal_gas"` selects the
 steady pressure-based variable-density SIMPLE/SIMPLEC solver (`rcfd_fv::varden`): density rho = p/(R T), momentum
-with the density-weighted mass flux, a total-enthalpy energy equation, laminar. It requires
+with the density-weighted mass flux, a total-enthalpy energy equation, laminar or with k-omega SST (below). It requires
 `solver.algorithm = "simple"` or `"simplec"` (steady) or `"pimple"` (transient, below) and `energy.enabled = true`.
 The temperature carries the thermal boundary conditions and `energy.relax` is the enthalpy relaxation. `energy.buoyancy`
 and the Boussinesq `physics` settings are ignored: buoyancy follows from the density with `physics.gravity`.
@@ -1429,6 +1429,17 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.
   `piso` with `fluid.density` is an error ("use pimple"). The monitors `res_T`, `inner_iterations`, `dt` are recorded
   per step; `convergence.*` conditions work as for the other transient runs.
+* Turbulence (F-1503, ADR 1646): `turbulence.model = "k_omega_sst"` with `density = "ideal_gas"`, both modes, steady and
+  `pimple`. The averages are weighted with the density, and k and omega feel the compression of the gas. The eddy viscosity over
+  `fluid.prandtl_turbulent` (0.9; an error without the model) carries heat, and the law of the wall gives friction and wall
+  heat from a resolved to a logarithmic first cell. `physics.nu` is not read. `turbulence.kappa`, `e_wall`, `convection`,
+  `relax`, `relax_nut`, the start values and the inlet specifications mean what they mean at constant density; a viscosity ratio
+  takes `mu/rho` of the start. An `inlet` of `stagnation` or `mass_flow` needs `turbulence_spec = "values"`, because its speed is
+  a result. Fields `k`, `omega`, `nut`, `wall_distance`, `y_plus`; report `y_plus`; monitor `res_nut`, which a steady run holds
+  against `solver.tolerance_u` too. `solver.linear_upwind_limiter` does not act on k and omega. Errors: other models, `real_gas`,
+  `sst_variant = "bsl"`, `wall_omega = "low_re"`, `wall_omega_production = "bounded"`, `roughness_height`,
+  `time_fallback = "euler"`, `solver.time_scheme = "bdf2_bounded"`, laminar regions, moving meshes. Settings of a running
+  simulation cannot be changed. The heat transfer has not been compared with measurements yet.
 * `energy.viscous_heating` (false): viscous heating in the energy equation, the viscous work `div(tau . u)` of the
   total enthalpy in the compressible mode, the dissipation `tau : grad u` in the low_mach mode; `energy.heat_source`
   (W/m3, 0): a uniform volumetric heat source. Both need `fluid.density = "ideal_gas"` (errors otherwise) and work
@@ -1439,7 +1450,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
   (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
   compressible transient solver diverges from a start that contradicts an imposed end profile (ADR 0009 results).
-* Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models,
+* Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models other than k-omega SST,
   `rheology`, `properties`, `scalars`/`species`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
   `physics.body_force` (use `physics.gravity`), pseudo-transient modes, periodic meshes, `statistics`,
   `energy.enabled = false`, heat-flux temperature boundaries, stagnation inlets in low_mach mode, `solver.max_courant`
@@ -1449,7 +1460,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   met and the run then stops at `max_iterations`. Stop on `convergence.*` conditions (a window on `res_p`, `res_T` or a
   report) or set `tolerance_u` near the floor. `fluid.*` keys are flagged with `density = "constant"` only when they
   differ from their defaults.
-* Limits: laminar, no non-orthogonal pressure correctors; choked or shock-containing flows need smaller relaxation
+* Limits: no non-orthogonal pressure correctors; choked or shock-containing flows need smaller relaxation
   factors and a back-pressure start-up (see ADR 0005 and the heavy nozzle test); no shock-tube or choked transient
   benchmark is claimed (ADR 0009).
 
