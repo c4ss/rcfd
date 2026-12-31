@@ -61,3 +61,9 @@ Mutation: `start_run_set_f1685.mutation.patch`: the gate gives no entries to the
 
 - The dry run checks with the entries but not with the rules of `validate_case`, so it can call a case good that the start then refuses. As before.
 - `length_unit` is a record only. A mesh in millimetres that is imported with `length_unit = "mm"` and used without `mesh.scale` is read in metres, and RP101 is silent as long as the extent is plausible. The hint therefore names `mesh.scale`.
+
+## For the lead: roadmap entries
+
+> F-1685: The check before a start looks at the case as it will run, and the unit of a mesh is asked for early
+
+> Acceptance: `start_run` with `mesh.scale` in `set` starts a case whose mesh has no unit, an entry that breaks the case is refused before the run is queued, and `import_mesh` and `new_case` hint at `mesh.scale`; ADR 1769 rows A1 to B3.

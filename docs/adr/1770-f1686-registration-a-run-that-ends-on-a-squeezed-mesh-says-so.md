@@ -42,3 +42,13 @@ Mutation: `squeezed_mesh_f1686.mutation.patch`: `drive` asks `diverged()` again.
 ## Decision rule
 
 **done** when M1 to M5 hold on a hosted run, C1 holds in the pull request, and the mutation is caught. Otherwise partial, with the row named. If H1 shows that the solver did break down by itself, that is said here in an addendum, and D2 covers it.
+
+## Amendment 1, 2026-12-31, before any run of the checks
+
+The way out of D2 names `inverse_distance` with `exponent = 1.0`, or `inverse_volume`. The agent of F-1688 (ADR 1772) reports that `inverse_distance` with exponent 2 crushes cells as well, because its solve stops too early. A message for a displacement solve that misses its aim is that item's work and not this one's.
+
+## For the lead: roadmap entries
+
+> F-1686: A run that ends on a squeezed moving mesh names the cell, the wall and the way out, and warns before
+
+> Acceptance: The message of the guard of ADR 1662 is kept with the gas solvers, a breakdown on a mesh squeezed below 0.2 names cell, place, wall and way out, and one warning comes at the first step below 0.2; ADR 1770 rows M1 to M5.

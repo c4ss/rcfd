@@ -1945,9 +1945,11 @@ impl DynMesh {
 
     fn way_out(&self) -> String {
         match self.tech.method {
-            SmoothingMethod::Laplacian => "Try dynamic_mesh.smoothing.method = \"inverse_distance\" or \"inverse_volume\" with \
-                 dynamic_mesh.smoothing.exponent, which squeeze the cells next to the moving walls less than the laplacian in use"
-                .into(),
+            SmoothingMethod::Laplacian => {
+                "Try dynamic_mesh.smoothing.method = \"inverse_distance\" with dynamic_mesh.smoothing.exponent = 1.0, \
+                 or \"inverse_volume\", which squeeze the cells next to the moving walls less than the laplacian in use"
+                    .into()
+            }
             _ => "Let the walls move less far, or start from a mesh with more room between them".into(),
         }
     }

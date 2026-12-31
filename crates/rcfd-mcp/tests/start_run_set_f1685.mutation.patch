@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test start_run_set_f1685 a1_a2_a5_the_scale_in_set_counts
+diff --git a/crates/rcfd-workspace/src/revisions.rs b/crates/rcfd-workspace/src/revisions.rs
+index 2dc8b00d8..78c0972a3 100644
+--- a/crates/rcfd-workspace/src/revisions.rs
++++ b/crates/rcfd-workspace/src/revisions.rs
+@@ -114,7 +114,7 @@ pub fn check(root: &Path, path: &Path, bytes: &[u8], text: &str, is_json: bool)
+ 
+ /// [`check`] of the case as a run with the entries `set` sees it (F-1685, ADR 1769 D1).
+ fn check_as_run(root: &Path, path: &Path, bytes: &[u8], text: &str, is_json: bool, set: &[String]) -> Report {
+-    with_input(root, path, bytes, text, is_json, |i| validate_as_run(i, set))
++    with_input(root, path, bytes, text, is_json, |i| validate_as_run(i, &set[..0]))
+ }
+ 
+ /// Whether the flow case `text` at `path` with the settings `settings` uses a mesh of which no unit is known (ADR 1769 D4).

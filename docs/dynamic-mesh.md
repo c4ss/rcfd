@@ -270,7 +270,7 @@ of a gap may thus go to a hundredth. The measure says that the cells are sound, 
 On every mesh that smoothing stretches, in either form, the run warns once when its worst cell is below 0.2 of its first size, in the log
 and in the status, with cell, place and nearest moving wall ([ADR 1770](adr/1770-f1686-registration-a-run-that-ends-on-a-squeezed-mesh-says-so.md)).
 A run that breaks down on such a mesh says so in its last message. With the default `dynamic_mesh.smoothing.method = "laplacian"` the
-cells next to a moving wall are squeezed most: `inverse_distance` or `inverse_volume` with an `exponent` spreads the squeeze, which moves
+cells next to a moving wall are squeezed most: `inverse_distance` with `exponent = 1.0`, or `inverse_volume`, spreads the squeeze, which moves
 the end of the travel and does not take it away.
 
 Not covered: a solved motion or a body beside such walls, layering, remeshing, `[mesh.sliding]`, a gap that closes.
