@@ -72,6 +72,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[damage]` | with `[fatigue.states]`: `blocks.<name>` (`states`, `cycles`, `factors`, `uniform_temperature` or `temperature_file`), `below_endurance` = `same_slope` / `no_damage` (required with an endurance limit), `allowed_sum` (default 1) ([below](#damage-summed-over-blocks-of-different-loads)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `fatigue_exponent`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out) ([below](#a-cut-out-of-a-finished-run)) |
+| `[layout]` | `volume_share` (required), `smallest_wall` (length, at least 3 cells, required), `rounds` (default 80, 10 to 1000), `continue_from` (the `layout.state` of a stopped run); `cases.<name>` (`loads` = names of `[loads]` and `layout.forces`, `weight`, default 1), `forces.<name>` (`set` = a node set, `force`, `at`, `moment`), `full.<name>` and `empty.<name>` (`by` = `box`, `cylinder`, `radius_band` or `surface_file` with their keys, `outside`) ([below](#a-part-cut-out-of-a-block-by-its-loads)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
@@ -1350,6 +1351,98 @@ cut_out = true
 Not covered: finished runs with prisms, shells or large rotations, and several load states in one case. The table has a schema of its
 own (`cut_out_schema`).
 
+## A part cut out of a block by its loads
+
+Give a block, where it is held, the loads and how much material may stay. `[layout]` finds where the material carries most, so that
+the part is as stiff as it can be for its volume (F-1663,
+[ADR 1745](adr/1745-f1663-registration-a-part-is-cut-out-of-a-block-by-its-loads.md)). The result is the start of a design and not a
+finished part: stress, buckling, fatigue and contact are not looked at.
+
+```toml
+[mesh]                              # a box of hex8, the default
+lengths = ["96 mm", "48 mm", "48 mm"]
+divisions = [48, 24, 24]
+
+[node_sets.seat]                    # the nodes on the inside of a bearing seat
+by = "radius_band"
+origin = [0.08, 0.0, 0.024]
+axis = [0, 1, 0]
+r_min = "8 mm"
+r_max = "10 mm"
+
+[materials.steel]
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.wall]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[layout]
+volume_share = 0.3
+smallest_wall = "7 mm"
+
+[layout.forces.pull]
+set = "seat"
+force = ["2 kN", 0.0, 0.0]
+
+[layout.forces.press]
+set = "seat"
+force = [0.0, 0.0, "-5 kN"]
+
+[layout.cases.one]                  # loads that act together
+loads = ["pull"]
+
+[layout.cases.two]
+loads = ["press"]
+weight = 2.0
+
+[layout.full.ring]
+by = "cylinder"
+origin = [0.08, 0.0, 0.024]
+axis = [0, 1, 0]
+radius = "13 mm"
+
+[layout.empty.shaft]
+by = "cylinder"
+origin = [0.08, 0.0, 0.024]
+axis = [0, 1, 0]
+radius = "8 mm"
+```
+
+- **The block** may be larger than the part. Where the part must not be, give `[layout.empty.<name>]`; where it must be, such as a
+  seat or a flange, `[layout.full.<name>]`. A cell belongs to a place if its centre is in it, and empty wins over full. A place can be
+  a closed surface: `by = "surface_file"` with `file` (`.stl` or `.obj`) and `unit`; `outside = true` takes the cells that are not in
+  the shape. The cells within half of
+  the smallest wall of a loaded node always stay full, and so do those at the nodes of a bolt hole that are held in all directions.
+- **`volume_share`** is the volume of the part over that of the block without its empty places. The full places count.
+- **Loads** are those of `[loads]`, or total forces on a node set, which act through `at` (default: the middle of the nodes) with a
+  `moment` if you give one. Loads that never act at the same time belong in cases of their own. Without `[layout.cases]` all loads
+  act together. What is made small is the sum over the cases of `weight` times compliance, the work of the loads in J. A case with
+  small forces has a small compliance: raise its `weight` if it matters.
+- **`smallest_wall`** also keeps the result from depending on the mesh. It needs 3 cells or more, so it sets the size of the cells.
+  The longest edge of a cell may be twice the shortest.
+- **Time.** The first line of the run says how many cells and unknowns there are, about how long it takes and how much memory. A line
+  for each round has the compliance, the volume, the largest change of a cell and the time left.
+- **Stopping.** `layout.state` holds the last round. A run that is stopped, in a project or by `--stop-file`, ends after its round and writes all files; the
+  report says so. `continue_from` goes on from the state, with the same numbers as a run that was not stopped. The mesh, places,
+  loads, material and `rounds` must be the same.
+- **Files.** The `.vtu` has the `density` of each cell, 1 for material and 0 for none, and `density_without_skin`, the same with
+  every surface moved inwards. Show the cells above `half_density` of the report to see the part.
+- **The report** has `layout`: for each case the compliance of the part and that of the full block, the volume and its share, the
+  mass if the material has a `density`, the history of the rounds, and `ended`: `rounds` if all were done, or `stopped`.
+- **`carried`** in the report says for each case whether the part reaches from its loads to its supports. If it does not, there is a
+  warning, and the compliance means nothing. A small `volume_share` with a large `smallest_wall` can cause it.
+- **Near a load, a bolt hole or a support that covers a part of a side**, a wall along the edge of the block can be thinner than
+  `smallest_wall`, down to half of it.
+- **Refused:** other meshes than a box of `hex8`, more than one material or one that is not elastic, prescribed displacements other
+  than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]` and
+  `[output]`.
+
+Not covered yet: the smooth surface of the part as a file, a direction in which a mould opens, heat, and limits on stress. The table
+has a schema of its own (`layout_schema`).
+
 ## Several bodies, ties and contact
 
 Bodies that share no node are joined by a tie or meet in contact (F-1576,
@@ -1660,7 +1753,8 @@ A static case with `[contacts]` can save the state of its solve and go on from i
 
 - `--checkpoint <file>` saves every 120 s, at the end of each solve, and when the run is stopped. `--checkpoint-every <n>`
   saves at every `n`-th iteration instead. The file is replaced in one piece, so a run that is killed leaves the last whole one.
-- `--stop-file <file>` ends any solid run when that file appears: exit 7, no result, the state saved.
+- `--stop-file <file>` ends any solid run when that file appears: exit 7, no result, the state saved. A run in rounds, `[layout]` or
+  `[growth]`, ends after its round instead, with its files and exit 7.
 - `--continue-from <file>` goes on at the iteration where the state was taken. A finished tightening is not solved again. The
   answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
   iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.

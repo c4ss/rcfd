@@ -1,0 +1,875 @@
+//! F-1663 (ADR 1745): `[layout]`, a part that is cut out of the block of the mesh by its loads.
+//!
+//! `build` turns the box mesh, the constraints and the loads of the case into the problem of [`rcfd_fem::layout`]. The run
+//! says a line for each round, keeps the state of the last one in a file, and ends early when it is asked to.
+
+use super::*;
+use rcfd_core::cancel;
+use rcfd_fem::layout::{spread_force, Grid, Keep, Layout, LoadCase, Options, Outcome, Problem, Round, State};
+use rcfd_io::vtk::{fe_vtu_string, FeArray, FeCellBlock, VTK_HEXAHEDRON};
+use rcfd_mesh::octree::SurfaceIndex;
+use rcfd_mesh::surface::{diagnose, DiagOptions};
+use std::time::Instant;
+
+/// The table of this module.
+pub(super) const TABLE: &str = "layout";
+/// The file that keeps the last round.
+const STATE_FILE: &str = "layout.state";
+/// The first line of that file.
+const STATE_FORMAT: &str = "rcfd-layout-state/1";
+/// The tables that a case with `[layout]` may have.
+const ALLOWED: [&str; 8] = [
+    "title",
+    "mesh",
+    "node_sets",
+    "materials",
+    "constraints",
+    "loads",
+    "output",
+    TABLE,
+];
+/// The least number of cells across the smallest wall (D5).
+const LEAST_CELLS: f64 = 3.0;
+/// The largest ratio of the edges of a cell (D15).
+const MOST_ASPECT: f64 = 2.0;
+/// What the report says of every result (D14).
+const A_START: &str =
+    "This is the start of a design and not a finished part. Stress, buckling, fatigue and contact were \
+                       not looked at.";
+
+/// The layout of a built case.
+#[derive(Debug, Clone)]
+pub struct LayoutSetup {
+    /// The problem and its options.
+    pub layout: Layout,
+    /// The names of the load cases, in the order of the problem.
+    pub case_names: Vec<String>,
+    /// The density of the material, kg/m^3; 0 if the case gives none.
+    pub density: f64,
+    /// The state file of a run to go on with.
+    continue_from: Option<PathBuf>,
+    /// What tells this problem from another one.
+    mark: String,
+}
+
+/// A run of `[layout]`.
+#[derive(Debug, Clone)]
+pub struct LayoutRun {
+    /// The setup.
+    pub setup: SolidSetup,
+    /// The state after the last round.
+    pub state: State,
+    /// The part and its compliances.
+    pub outcome: Outcome,
+    /// Whether the run was stopped before its last round.
+    pub stopped: bool,
+    /// The JSON report.
+    pub report: Value,
+    /// The files written.
+    pub written: Vec<PathBuf>,
+}
+
+fn place_schema(doc: &str) -> Schema {
+    let length = |doc: &str| Schema::float(0.0).dim(Dimension::LENGTH).doc(doc);
+    Schema::object()
+        .doc(doc)
+        .field(
+            "by",
+            Schema::enumeration("box", &["box", "cylinder", "radius_band", "surface_file"])
+                .doc("How the cells are chosen, by their centres"),
+        )
+        .field("box_min", len3().doc("box: the lower corner (3 lengths)"))
+        .field("box_max", len3().doc("box: the upper corner (3 lengths)"))
+        .field(
+            "origin",
+            len3().doc("cylinder, radius_band: a point on the axis; empty = the origin"),
+        )
+        .field(
+            "axis",
+            Schema::list(Schema::float(0.0)).doc("cylinder, radius_band: the direction (3 numbers); empty = [0, 0, 1]"),
+        )
+        .field("radius", length("cylinder: the radius (required)"))
+        .field(
+            "axial",
+            Schema::list(Schema::float(0.0).dim(Dimension::LENGTH))
+                .doc("cylinder: [h0, h1] along the axis from the origin; empty = unbounded"),
+        )
+        .field("r_min", length("radius_band: the inner radius (required)"))
+        .field("r_max", length("radius_band: the outer radius (required)"))
+        .field(
+            "file",
+            Schema::string("")
+                .doc("surface_file: a closed surface (.stl or .obj), relative to the case file (required)"),
+        )
+        .field(
+            "unit",
+            Schema::string("").doc("surface_file: the unit of its coordinates, such as mm (required)"),
+        )
+        .field(
+            "outside",
+            Schema::boolean(false).doc("true: the cells that are not in the shape"),
+        )
+}
+
+/// The schema of `[layout]`, as the table of an object.
+pub fn layout_schema() -> Schema {
+    let case = Schema::object()
+        .doc("Loads that act together")
+        .field(
+            "loads",
+            Schema::list(Schema::string("")).doc("The names of [loads] and [layout.forces] (required)"),
+        )
+        .field(
+            "weight",
+            Schema::float(1.0).doc("The weight of its compliance in the sum that is made small"),
+        );
+    let force = Schema::object()
+        .doc("A total force on a node set, with its moment")
+        .field("set", Schema::string("").doc("The node set (required)"))
+        .field(
+            "force",
+            Schema::list(Schema::float(0.0).dim(Dimension::FORCE)).doc("The total force (3 forces); empty = none"),
+        )
+        .field(
+            "at",
+            len3().doc("The point it goes through (3 lengths); empty = the middle of the nodes"),
+        )
+        .field(
+            "moment",
+            Schema::list(Schema::float(0.0).unit("N m")).doc("A moment besides (3 numbers in N m); empty = none"),
+        );
+    let table = Schema::object()
+        .doc("A part cut out of the block of the mesh: the material stays where it carries the loads")
+        .field(
+            "volume_share",
+            Schema::float(0.0).doc("The volume of the part over that of the block without its empty places (required)"),
+        )
+        .field(
+            "smallest_wall",
+            Schema::float(0.0)
+                .dim(Dimension::LENGTH)
+                .doc("The thinnest wall, at least 3 cells (required)"),
+        )
+        .field(
+            "rounds",
+            Schema::int(80).range(10.0, 1000.0).doc("The number of rounds"),
+        )
+        .field(
+            "continue_from",
+            Schema::string("").doc("The layout.state of a run that was stopped, relative to the case file"),
+        )
+        .field(
+            "cases",
+            Schema::named(case).doc("The load cases; none = one case with all loads"),
+        )
+        .field(
+            "forces",
+            Schema::named(force).doc("Total forces on node sets, beside [loads]"),
+        )
+        .field(
+            "full",
+            Schema::named(place_schema("Cells that stay full")).doc("Places that stay full"),
+        )
+        .field(
+            "empty",
+            Schema::named(place_schema("Cells that stay empty"))
+                .doc("Places that stay empty, also where they are full"),
+        );
+    Schema::object()
+        .doc("The layout of a solid case file (F-1663, ADR 1745)")
+        .field(TABLE, table)
+}
+
+/// The parsed file without `[layout]` and that table alone; `(None, None)` without it.
+pub(super) fn split(raw: &Value) -> (Option<Value>, Option<Value>) {
+    let Some(v) = raw.get(TABLE) else {
+        return (None, None);
+    };
+    let mut main = raw.clone();
+    if let Some(m) = main.as_object_mut() {
+        m.remove(TABLE);
+    }
+    (Some(main), Some(json!({ TABLE: v })))
+}
+
+/// The three components at `key`, zero if they are not given.
+fn three(v: &Value, key: &str) -> Vec3 {
+    let x = floats(v, key);
+    if x.len() == 3 {
+        vec3_of(&x)
+    } else {
+        [0.0; 3]
+    }
+}
+
+impl SolidCase {
+    /// The files `[layout]` names, `(key, file)`, for a caller that confines them before the build.
+    pub(super) fn layout_files(&self) -> Vec<(String, String)> {
+        let Some(v) = &self.layout else {
+            return Vec::new();
+        };
+        let mut out = vec![(format!("{TABLE}.continue_from"), str_at(v, "continue_from").to_string())];
+        for kind in ["full", "empty"] {
+            for name in sorted_names(&v[kind]) {
+                let file = str_at(&v[kind][&name], "file").to_string();
+                out.push((format!("{TABLE}.{kind}.{name}.file"), file));
+            }
+        }
+        out.retain(|(_, f)| !f.is_empty());
+        out
+    }
+
+    /// The refusals of the table (ADR 1745 D15).
+    pub(super) fn layout_errors(&self) -> Vec<Diagnostic> {
+        let Some(v) = &self.layout else {
+            return Vec::new();
+        };
+        let t = &self.text;
+        let d = self.data();
+        let mut out = Vec::new();
+        for k in sorted_names(&self.raw)
+            .iter()
+            .filter(|k| !ALLOWED.contains(&k.as_str()))
+        {
+            out.push(diag(t, k, "does not apply with [layout]"));
+        }
+        let mesh = &d["mesh"];
+        if str_at(mesh, "source") != "generator"
+            || str_at(mesh, "generator") != "box"
+            || str_at(mesh, "element") != "hex8"
+        {
+            out.push(diag(
+                t,
+                "mesh",
+                "[layout] needs a box of hex8: a part of another shape is a box with empty places",
+            ));
+        }
+        for k in ["excluded_sets", "prisms"] {
+            if self.given(&format!("mesh.{k}")) {
+                out.push(diag(
+                    t,
+                    &format!("mesh.{k}"),
+                    "does not apply with [layout]: use layout.empty",
+                ));
+            }
+        }
+        let materials = sorted_names(&d["materials"]);
+        for (i, name) in materials.iter().enumerate() {
+            let m = &d["materials"][name];
+            let key = format!("materials.{name}");
+            if i > 0 {
+                out.push(diag(t, &key, "[layout] takes one material"));
+            } else if str_at(m, "kind") != "elastic" || str_at(m, "element_set") != "all" {
+                out.push(diag(t, &key, "[layout] takes an elastic material on the whole block"));
+            } else if self.given(&format!("{key}.formulation")) {
+                out.push(diag(t, &format!("{key}.formulation"), "does not apply with [layout]"));
+            }
+        }
+        for name in sorted_names(&d["constraints"]) {
+            if f64_at(&d["constraints"][&name], "value") != 0.0 {
+                let key = format!("constraints.{name}.value");
+                out.push(diag(
+                    t,
+                    &key,
+                    "[layout] takes held places only, not a prescribed displacement",
+                ));
+            }
+        }
+        for name in sorted_names(&d["loads"]) {
+            let kind = str_at(&d["loads"][&name], "kind");
+            if ["gravity", "centrifugal"].contains(&kind) {
+                let m = format!(
+                    "a {kind} load changes with the material that is taken away: [layout] does not take it yet"
+                );
+                out.push(diag(t, &format!("loads.{name}.kind"), m));
+            }
+            if v["forces"].get(&name).is_some() {
+                out.push(diag(
+                    t,
+                    &format!("layout.forces.{name}"),
+                    "a load has this name already",
+                ));
+            }
+        }
+        let share = f64_at(v, "volume_share");
+        if !(share > 0.0 && share < 1.0) {
+            out.push(diag(t, "layout.volume_share", "required: a number above 0 and below 1"));
+        }
+        let wall = f64_at(v, "smallest_wall");
+        if !(wall > 0.0 && wall.is_finite()) {
+            out.push(diag(t, "layout.smallest_wall", "required: a length above 0"));
+        }
+        for name in sorted_names(&v["forces"]) {
+            let f = &v["forces"][&name];
+            let key = |k: &str| format!("layout.forces.{name}.{k}");
+            if str_at(f, "set").is_empty() {
+                out.push(diag(t, &key("set"), "required: a node set"));
+            }
+            for k in ["force", "at", "moment"] {
+                let x = floats(f, k);
+                if !(x.is_empty() || x.len() == 3 && x.iter().all(|c| c.is_finite())) {
+                    out.push(diag(t, &key(k), "expected 3 finite values"));
+                }
+            }
+            if three(f, "force") == [0.0; 3] && three(f, "moment") == [0.0; 3] {
+                out.push(diag(t, &key("force"), "neither a force nor a moment"));
+            }
+        }
+        out.extend(self.layout_case_errors(v, &d));
+        for kind in ["full", "empty"] {
+            for name in sorted_names(&v[kind]) {
+                out.extend(self.place_errors(&format!("{TABLE}.{kind}.{name}"), &v[kind][&name]));
+            }
+        }
+        out
+    }
+
+    fn layout_case_errors(&self, v: &Value, d: &Value) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let mut out = Vec::new();
+        let mut known = sorted_names(&d["loads"]);
+        known.extend(sorted_names(&v["forces"]));
+        if known.is_empty() {
+            out.push(diag(t, TABLE, "no load: give [loads.<name>] or [layout.forces.<name>]"));
+        }
+        let cases = sorted_names(&v["cases"]);
+        for name in &cases {
+            let c = &v["cases"][name];
+            let key = |k: &str| format!("layout.cases.{name}.{k}");
+            let loads = strings(c, "loads");
+            if loads.is_empty() {
+                out.push(diag(t, &key("loads"), "required: names of loads"));
+            }
+            for (i, l) in loads.iter().enumerate() {
+                if !known.contains(l) {
+                    let m = format!("load '{l}' does not exist (loads: {})", known.join(", "));
+                    out.push(diag(t, &key("loads"), m));
+                } else if loads[..i].contains(l) {
+                    out.push(diag(t, &key("loads"), format!("load '{l}' is named twice")));
+                }
+            }
+            let weight = f64_at(c, "weight");
+            if !(weight > 0.0 && weight.is_finite()) {
+                out.push(diag(t, &key("weight"), "a number above 0"));
+            }
+        }
+        for l in known.iter().filter(|_| !cases.is_empty()) {
+            if !cases.iter().any(|c| strings(&v["cases"][c], "loads").contains(l)) {
+                out.push(diag(t, "layout.cases", format!("load '{l}' is in no case")));
+            }
+        }
+        out
+    }
+
+    fn place_errors(&self, at: &str, v: &Value) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let by = str_at(v, "by");
+        let mut out = self.selector_errors_at(at, v);
+        if by == "box" {
+            for k in ["box_min", "box_max"] {
+                let x = floats(v, k);
+                if x.len() != 3 || x.iter().any(|c| !c.is_finite()) {
+                    out.push(diag(t, &format!("{at}.{k}"), "required: 3 lengths"));
+                }
+            }
+        }
+        for k in ["file", "unit"] {
+            let key = format!("{at}.{k}");
+            match (by == "surface_file", self.given(&key)) {
+                (false, true) => out.push(diag(t, &key, "applies to by = surface_file")),
+                (true, _) if str_at(v, k).is_empty() => out.push(diag(t, &key, "required with by = surface_file")),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// The cells of a place.
+    fn place_cells(&self, at: &str, v: &Value, grid: &Grid) -> Result<Vec<usize>, Diagnostic> {
+        let t = &self.text;
+        let by = str_at(v, "by");
+        let outside = v["outside"] == true;
+        let cells = |inside: &dyn Fn(Vec3) -> bool| -> Vec<usize> {
+            (0..grid.cells())
+                .filter(|&c| inside(grid.centre(c)) != outside)
+                .collect()
+        };
+        let found = match by {
+            "box" => {
+                let (lo, hi) = (three(v, "box_min"), three(v, "box_max"));
+                cells(&|p| (0..3).all(|a| p[a] >= lo[a] && p[a] <= hi[a]))
+            }
+            "surface_file" => {
+                let key = format!("{at}.file");
+                let file = str_at(v, "file");
+                let unit = str_at(v, "unit");
+                let bytes = std::fs::read(self.base_dir.join(file))
+                    .map_err(|e| diag(t, &key, format!("cannot read {file}: {e}")))?;
+                let read = if file.to_ascii_lowercase().ends_with(".obj") {
+                    rcfd_io::obj::read_bytes(&bytes, unit, &Default::default())
+                } else {
+                    rcfd_io::stl::read_surface(&bytes, unit)
+                };
+                let surface = read.map_err(|e| diag(t, &key, e.to_string()))?.surface;
+                if diagnose(&surface, &DiagOptions::default()).free_edges > 0 {
+                    return Err(diag(t, &key, "the surface is not closed: it has no inside"));
+                }
+                let index = SurfaceIndex::new(&surface);
+                cells(&|p| index.inside(p))
+            }
+            _ => {
+                let (o, a) = origin_and_axis(v);
+                let axial = floats(v, "axial");
+                cells(&|p| {
+                    let (h, r) = axial_radial(p, o, a);
+                    if by == "cylinder" {
+                        r <= f64_at(v, "radius") && (axial.len() != 2 || (axial[0] <= h && h <= axial[1]))
+                    } else {
+                        f64_at(v, "r_min") <= r && r <= f64_at(v, "r_max")
+                    }
+                })
+            }
+        };
+        if found.is_empty() {
+            return Err(diag(t, at, "the centre of no cell is in this place"));
+        }
+        Ok(found)
+    }
+
+    /// The problem of the case; `None` without the table. `unloaded` is the model without its loads.
+    pub(super) fn layout_setup(
+        &self,
+        unloaded: Option<&SolidModel>,
+        loads: &[(String, Load)],
+    ) -> Result<Option<LayoutSetup>, Vec<Diagnostic>> {
+        let (Some(v), Some(model)) = (&self.layout, unloaded) else {
+            return Ok(None);
+        };
+        let t = &self.text;
+        let one = |key: &str, m: String| vec![diag(t, key, m)];
+        let d = self.data();
+        let mesh = model.mesh();
+        let n: Vec<usize> = floats(&d["mesh"], "divisions").iter().map(|&n| n as usize).collect();
+        let lengths = three(&d["mesh"], "lengths");
+        let grid = Grid {
+            n: [n[0], n[1], n[2]],
+            cell: [0, 1, 2].map(|a| lengths[a] / n[a] as f64),
+            origin: three(&d["mesh"], "origin"),
+        };
+        let longest = grid.cell.iter().fold(0.0f64, |m, &h| m.max(h));
+        let shortest = grid.cell.iter().fold(f64::INFINITY, |m, &h| m.min(h));
+        if longest > MOST_ASPECT * shortest * (1.0 + 1e-9) {
+            let m = format!(
+                "the cells are {:?} m: the longest edge may be at most twice the shortest",
+                grid.cell
+            );
+            return Err(one("mesh.divisions", m));
+        }
+        let wall = f64_at(v, "smallest_wall");
+        // an axis with one cell is a slab, whose thickness is no wall
+        let across = (0..3)
+            .filter(|&a| grid.n[a] > 1)
+            .map(|a| grid.cell[a])
+            .fold(0.0, f64::max);
+        if wall < LEAST_CELLS * across * (1.0 - 1e-9) {
+            let m = format!(
+                "{wall} m is less than {LEAST_CELLS} cells of {across} m: make the cells smaller or the wall thicker"
+            );
+            return Err(one("layout.smallest_wall", m));
+        }
+
+        let mut held = vec![false; 3 * grid.nodes()];
+        for c in model.constraints() {
+            if let Constraint::Displacement { set, component, .. } = c {
+                for &node in mesh.node_set(set).unwrap_or(&[]) {
+                    held[3 * node + component] = true;
+                }
+            }
+        }
+        let mut errs = Vec::new();
+        let mut keep = vec![Keep::Design; grid.cells()];
+        for (kind, what) in [("full", Keep::Full), ("empty", Keep::Empty)] {
+            for name in sorted_names(&v[kind]) {
+                point();
+                match self.place_cells(&format!("{TABLE}.{kind}.{name}"), &v[kind][&name], &grid) {
+                    Ok(cells) => cells.into_iter().for_each(|c| keep[c] = what),
+                    Err(e) => errs.push(e),
+                }
+            }
+        }
+        let forces = self.nodal_forces(v, model, loads, &mut errs);
+        if !errs.is_empty() {
+            return Err(errs);
+        }
+        let (mut case_names, mut cases) = (Vec::new(), Vec::new());
+        let sum = |names: &[&String]| {
+            let mut all = vec![0.0; 3 * grid.nodes()];
+            for (_, f) in forces.iter().filter(|(n, _)| names.contains(&n)) {
+                all.iter_mut().zip(f).for_each(|(a, f)| *a += f);
+            }
+            all
+        };
+        for name in sorted_names(&v["cases"]) {
+            let c = &v["cases"][&name];
+            let loads = strings(c, "loads");
+            cases.push(LoadCase {
+                weight: f64_at(c, "weight"),
+                force: sum(&loads.iter().collect::<Vec<_>>()),
+            });
+            case_names.push(name);
+        }
+        if cases.is_empty() {
+            let all: Vec<&String> = forces.iter().map(|(n, _)| n).collect();
+            cases.push(LoadCase {
+                weight: 1.0,
+                force: sum(&all),
+            });
+            case_names.push("all".to_string());
+        }
+        let material = sorted_names(&d["materials"])
+            .first()
+            .map_or(Value::Null, |m| d["materials"][m].clone());
+        let problem = Problem {
+            grid,
+            keep,
+            held,
+            cases,
+            youngs_modulus: f64_at(&material, "youngs_modulus"),
+            poisson_ratio: f64_at(&material, "poisson_ratio"),
+            volume_share: f64_at(v, "volume_share"),
+            smallest_wall: wall,
+        };
+        let options = Options {
+            rounds: v["rounds"].as_u64().unwrap_or(80) as usize,
+            ..Options::default()
+        };
+        let layout = Layout::new(problem, options).map_err(|e| one(TABLE, e.to_string()))?;
+        let from = str_at(v, "continue_from");
+        let continue_from = (!from.is_empty()).then(|| self.base_dir.join(from));
+        let mark = mark(&layout);
+        if let Some(path) = &continue_from {
+            read_state(path, &layout, &mark).map_err(|m| one("layout.continue_from", m))?;
+        }
+        Ok(Some(LayoutSetup {
+            layout,
+            case_names,
+            density: f64_at(&material, "density"),
+            continue_from,
+            mark,
+        }))
+    }
+
+    /// The nodal forces of each load of the case and of each `[layout.forces.<name>]`.
+    fn nodal_forces(
+        &self,
+        v: &Value,
+        model: &SolidModel,
+        loads: &[(String, Load)],
+        errs: &mut Vec<Diagnostic>,
+    ) -> Vec<(String, Vec<f64>)> {
+        let t = &self.text;
+        let mesh = model.mesh();
+        let mut out = Vec::new();
+        for (name, load) in loads {
+            let mut single = model.clone();
+            match single
+                .add_load(load.clone())
+                .and_then(|()| nodal_load_vector(&single, &[]))
+            {
+                Ok(f) => out.push((name.clone(), f)),
+                Err(e) => errs.push(diag(t, &format!("loads.{name}"), e.to_string())),
+            }
+        }
+        for name in sorted_names(&v["forces"]) {
+            let f = &v["forces"][&name];
+            let key = format!("layout.forces.{name}");
+            let set = str_at(f, "set");
+            let Some(nodes) = mesh.node_set(set) else {
+                let known: Vec<&str> = mesh.node_set_names().collect();
+                let m = format!("node set '{set}' does not exist (node sets: {})", known.join(", "));
+                errs.push(diag(t, &format!("{key}.set"), m));
+                continue;
+            };
+            let places: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
+            let at = (!floats(f, "at").is_empty()).then(|| three(f, "at"));
+            match spread_force(&places, three(f, "force"), at, three(f, "moment")) {
+                Ok(forces) => {
+                    let mut all = vec![0.0; 3 * mesh.nodes().len()];
+                    for (&node, f) in nodes.iter().zip(&forces) {
+                        all[3 * node..3 * node + 3].copy_from_slice(f);
+                    }
+                    out.push((name, all));
+                }
+                Err(e) => errs.push(diag(t, &key, e.to_string())),
+            }
+        }
+        out
+    }
+}
+
+/// A number of the problem, its options and the schedule: another one cannot go on with a state.
+fn mark(layout: &Layout) -> String {
+    let p = layout.problem();
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut add = |bits: u64| {
+        for b in bits.to_le_bytes() {
+            hash = (hash ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    p.grid.n.iter().for_each(|&n| add(n as u64));
+    p.grid.cell.iter().chain(&p.grid.origin).for_each(|x| add(x.to_bits()));
+    p.keep.iter().for_each(|&k| add(k as u64));
+    p.held.iter().for_each(|&h| add(u64::from(h)));
+    for c in &p.cases {
+        add(c.weight.to_bits());
+        c.force.iter().for_each(|f| add(f.to_bits()));
+    }
+    let o = layout.options();
+    let numbers = [
+        p.youngs_modulus,
+        p.poisson_ratio,
+        p.volume_share,
+        p.smallest_wall,
+        o.rounds as f64,
+        o.skin,
+    ];
+    numbers.iter().for_each(|x| add(x.to_bits()));
+    format!("{hash:016x}")
+}
+
+/// The bytes of a state: a line of JSON, then the numbers of the cells and the displacements as 64-bit values.
+fn state_bytes(state: &State, mark: &str) -> Vec<u8> {
+    let history: Vec<Value> = state.history.iter().map(round_value).collect();
+    let head = json!({"format": STATE_FORMAT, "mark": mark, "round": state.round, "cells": state.x.len(),
+        "cases": state.displacements.len(), "history": history});
+    let mut out = head.to_string().into_bytes();
+    out.push(b'\n');
+    for x in state.x.iter().chain(state.displacements.iter().flatten()) {
+        out.extend_from_slice(&x.to_le_bytes());
+    }
+    out
+}
+
+fn read_state(path: &Path, layout: &Layout, mark: &str) -> Result<State, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let end = bytes.iter().position(|&b| b == b'\n').unwrap_or(0);
+    let head: Value = serde_json::from_slice(&bytes[..end]).unwrap_or(Value::Null);
+    if head["format"] != STATE_FORMAT {
+        return Err(format!("{} is not a file of the kind {STATE_FORMAT}", path.display()));
+    }
+    if head["mark"] != mark {
+        return Err(
+            "it belongs to another block: the mesh, the places, the held nodes, the loads, the material and the numbers \
+             of [layout] must be the same"
+                .to_string(),
+        );
+    }
+    let p = layout.problem();
+    let (cells, unknowns) = (p.keep.len(), p.held.len());
+    let numbers = &bytes[end + 1..];
+    if numbers.len() != 8 * (cells + p.cases.len() * unknowns) {
+        return Err(format!("{} is cut off", path.display()));
+    }
+    let values: Vec<f64> = numbers
+        .chunks_exact(8)
+        .map(|b| f64::from_le_bytes(b.try_into().expect("eight bytes")))
+        .collect();
+    let history: Vec<Round> = head["history"].as_array().into_iter().flatten().map(round_of).collect();
+    let round = head["round"].as_u64().unwrap_or(0) as usize;
+    if round > layout.options().rounds || history.len() != round || values.iter().any(|v| !v.is_finite()) {
+        return Err(format!("{} is damaged", path.display()));
+    }
+    Ok(State {
+        round,
+        x: values[..cells].to_vec(),
+        displacements: values[cells..].chunks_exact(unknowns).map(<[f64]>::to_vec).collect(),
+        history,
+    })
+}
+
+fn round_value(r: &Round) -> Value {
+    json!({"compliance": r.compliance, "volume": r.volume, "change": r.change, "iterations": r.iterations})
+}
+
+fn round_of(v: &Value) -> Round {
+    Round {
+        compliance: f64_at(v, "compliance"),
+        volume: f64_at(v, "volume"),
+        change: f64_at(v, "change"),
+        iterations: v["iterations"].as_u64().unwrap_or(0) as usize,
+    }
+}
+
+/// A time for a reader.
+fn time_text(seconds: f64) -> String {
+    if seconds < 90.0 {
+        format!("{seconds:.0} s")
+    } else if seconds < 5400.0 {
+        format!("{:.0} min", seconds / 60.0)
+    } else {
+        format!("{:.1} h", seconds / 3600.0)
+    }
+}
+
+/// Runs the layout, writes the state after each round, and the files at the end.
+pub(super) fn run(mut setup: SolidSetup, out: &mut Output) -> Result<LayoutRun, Vec<Diagnostic>> {
+    let t = setup.text.clone();
+    let own = setup.layout.take().expect("the caller looked");
+    let layout = &own.layout;
+    let failed = |e: FemError| vec![diag(&t, TABLE, e.to_string())];
+    let rounds = layout.options().rounds;
+    let mut state = match &own.continue_from {
+        Some(path) => read_state(path, layout, &own.mark).map_err(|m| vec![diag(&t, "layout.continue_from", m)])?,
+        None => layout.start(),
+    };
+    // from here on a stop ends the work after a round, with its files (D13)
+    cancel::by_steps();
+    let keep = out.path(STATE_FILE);
+    if let Some(dir) = keep.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| vec![diag(&t, TABLE, format!("{}: {e}", dir.display()))])?;
+    }
+
+    let expected = layout.expected_seconds(&state).map_err(failed)?;
+    let bytes = layout.bytes().map_err(failed)?;
+    let p = layout.problem();
+    let design = p.keep.iter().filter(|&&k| k == Keep::Design).count();
+    let first = format!(
+        "layout: {} cells, {design} of them to be designed, {} unknowns, {} load cases, {} rounds: about {}, {:.2} GB",
+        p.keep.len(),
+        p.held.len(),
+        p.cases.len(),
+        rounds - state.round,
+        time_text(expected),
+        bytes as f64 / 1e9
+    );
+    progress::say(
+        first,
+        json!({"stage": TABLE, "round": state.round, "rounds": rounds, "seconds_left": expected, "bytes": bytes}),
+    );
+    let clock = Instant::now();
+    let begun = state.round;
+    while state.round < rounds && !cancel::asked() {
+        let r = layout.round(&mut state).map_err(failed)?;
+        write_whole_bytes(&keep, &state_bytes(&state, &own.mark))
+            .map_err(|e| vec![diag(&t, TABLE, format!("{}: {e}", keep.display()))])?;
+        let took = clock.elapsed().as_secs_f64();
+        let left = took / (state.round - begun) as f64 * (rounds - state.round) as f64;
+        let text = format!(
+            "layout: round {} of {rounds}: compliance {:.4e} J, volume {:.3} of the share, change {:.4}, {} iterations, \
+             {}, about {} left",
+            state.round,
+            r.compliance,
+            r.volume,
+            r.change,
+            r.iterations,
+            time_text(took),
+            time_text(left)
+        );
+        let mut value = round_value(&r);
+        value["stage"] = json!(TABLE);
+        value["round"] = json!(state.round);
+        value["rounds"] = json!(rounds);
+        value["seconds_left"] = json!(left);
+        progress::say(text, value);
+    }
+    let stopped = state.round < rounds;
+    let outcome = layout.finish(&state).map_err(failed)?;
+
+    let mut report = report(&setup, &own, &state, &outcome, stopped);
+    let mut written = vec![keep.clone()];
+    let mut outputs = Map::new();
+    outputs.insert("state".into(), json!(keep.to_string_lossy()));
+    if !setup.vtu.is_empty() {
+        let path = out.path(&setup.vtu);
+        let text = vtu(&setup.model, &outcome).map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
+        out.write(&path, &text, &t, "output.vtu")?;
+        outputs.insert("vtu".into(), json!(path.to_string_lossy()));
+        written.push(path);
+    }
+    let name = setup.report.clone();
+    write_report_any(&mut report, outputs, &name, out, &t, &mut written)?;
+    setup.layout = Some(own);
+    Ok(LayoutRun {
+        setup,
+        state,
+        outcome,
+        stopped,
+        report,
+        written,
+    })
+}
+
+fn vtu(model: &SolidModel, end: &Outcome) -> rcfd_core::Result<String> {
+    let mesh = model.mesh();
+    let cells: Vec<usize> = mesh.blocks().iter().flat_map(|b| b.connectivity().to_vec()).collect();
+    let block = FeCellBlock {
+        cell_type: VTK_HEXAHEDRON,
+        connectivity: &cells,
+    };
+    let fields = [
+        ("density", &end.densities.part),
+        ("density_without_skin", &end.densities.thin),
+    ]
+    .map(|(name, values)| FeArray {
+        name,
+        components: 1,
+        values,
+    });
+    fe_vtu_string(mesh.nodes(), &[block], &[], &fields)
+}
+
+fn report(setup: &SolidSetup, own: &LayoutSetup, state: &State, end: &Outcome, stopped: bool) -> Value {
+    let p = own.layout.problem();
+    let count = |what: Keep| p.keep.iter().filter(|&&k| k == what).count();
+    let volume = end.densities.part.iter().sum::<f64>() * p.grid.cell_volume();
+    let mut cases = Map::new();
+    for (i, name) in own.case_names.iter().enumerate() {
+        cases.insert(
+            name.clone(),
+            json!({"weight": p.cases[i].weight, "compliance": end.part[i], "compliance_without_skin": end.thin[i],
+                "compliance_of_the_full_block": end.block[i], "carried": end.connected[i]}),
+        );
+    }
+    let weighted = |c: &[f64]| c.iter().zip(&p.cases).map(|(c, l)| c * l.weight).sum::<f64>();
+    let mut warnings = vec![A_START.to_string()];
+    for (name, _) in own.case_names.iter().zip(&end.connected).filter(|(_, &c)| !c) {
+        warnings.push(format!(
+            "layout.cases.{name}: the part does not reach from its loads to the supports, so it cannot carry them. Give more \
+             volume_share, a smaller smallest_wall, more rounds, or a place in layout.full where the part must pass."
+        ));
+    }
+    if stopped {
+        warnings.push(format!(
+            "The run was stopped after round {} of {}: walls may still be half dense. Go on with layout.continue_from.",
+            state.round,
+            own.layout.options().rounds
+        ));
+    }
+    let mut layout = json!({
+        "cells": {"design": count(Keep::Design), "full": count(Keep::Full), "empty": count(Keep::Empty)},
+        "cases": cases,
+        "weighted_compliance": weighted(&end.part),
+        "weighted_compliance_of_the_full_block": weighted(&end.block),
+        "volume": volume,
+        "volume_share": end.volume_share,
+        "volume_share_asked": p.volume_share,
+        "smallest_wall": p.smallest_wall,
+        "half_density": end.half_density,
+        "rounds": state.round,
+        "rounds_asked": own.layout.options().rounds,
+        "ended": if stopped { "stopped" } else { "rounds" },
+        "history": state.history.iter().map(round_value).collect::<Vec<_>>(),
+    });
+    if own.density > 0.0 {
+        layout["mass"] = json!(volume * own.density);
+    }
+    json!({
+        "format": REPORT_FORMAT,
+        "title": setup.title,
+        "mesh": {"nodes": p.grid.nodes(), "elements": p.grid.cells()},
+        "unknowns": p.held.len(),
+        "analysis": TABLE,
+        "layout": layout,
+        "warnings": warnings,
+    })
+}

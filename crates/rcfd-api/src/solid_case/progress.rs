@@ -8,7 +8,7 @@ use rcfd_fem::FemError;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// One line of a solve.
+/// One line of a solve, or one round of a layout.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolveLine {
     /// The line for a log.

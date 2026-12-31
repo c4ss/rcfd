@@ -45,6 +45,7 @@ pub mod harmonic_direct;
 pub mod hex20;
 pub mod hex8x;
 pub mod laminate;
+pub mod layout;
 pub mod loads;
 pub mod mass;
 pub mod mat_creep;

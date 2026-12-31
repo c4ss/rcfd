@@ -172,6 +172,8 @@ mod cut_out;
 pub use cut_out::{cut_out_schema, CutOutSetup};
 mod growth;
 pub use growth::{growth_schema, GrowthRun, GrowthSetup};
+mod layout;
+pub use layout::{layout_schema, LayoutRun, LayoutSetup};
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
 mod progress;
@@ -681,6 +683,8 @@ pub struct SolidCase {
     flat_faces: Option<Value>,
     /// F-1662 (ADR 1744): `[growth]` with its defaults and units read; `None` without it.
     growth: Option<Value>,
+    /// F-1663 (ADR 1745): `[layout]` with its defaults and units read; `None` without it.
+    layout: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -749,6 +753,8 @@ pub struct SolidSetup {
     pub growth: Option<GrowthSetup>,
     /// The models of `[growth.cases]`; empty without them.
     growth_cases: Vec<(String, SolidModel)>,
+    /// The part to be cut out of the block (ADR 1745); `None` without `[layout]`.
+    pub layout: Option<LayoutSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     /// What the mesh leaves out of its file, at the key that decides it (F-1651, ADR 1732); empty where nothing is left out.
@@ -847,6 +853,8 @@ pub enum CaseRun {
     Part2(Box<Part2Run>),
     /// A case with `[growth]` (ADR 1744).
     Growth(Box<GrowthRun>),
+    /// A case with `[layout]` (ADR 1745).
+    Layout(Box<LayoutRun>),
 }
 
 impl CaseRun {
@@ -864,6 +872,7 @@ impl CaseRun {
             CaseRun::Advanced(r) => ("direct_harmonic", &r.report),
             CaseRun::Part2(r) => ("time_or_random", &r.report),
             CaseRun::Growth(r) => ("growth", &r.report),
+            CaseRun::Layout(r) => ("layout", &r.report),
         };
         let name = report["analysis"].as_str().unwrap_or(name).replace('_', " ");
         (name, report)
@@ -974,6 +983,9 @@ impl SolidCase {
         // F-1662 (ADR 1744): `[growth]` first of all.
         let (without_gr, gr) = growth::split(&raw);
         let rest = without_gr.as_ref().unwrap_or(&raw);
+        // F-1663 (ADR 1745): `[layout]` next.
+        let (without_la, la) = layout::split(rest);
+        let rest = without_la.as_ref().unwrap_or(rest);
         let (without_ff, ff) = flat_faces::split(rest);
         let rest = without_ff.as_ref().unwrap_or(rest);
         // F-1658 (ADR 1740): `[damage]` after `[flat_faces]` (F-1666, ADR 1748), then F-1657 (ADR 1739): `[stress_error]` and F-1659 (ADR 1741): `[cut_out]`.
@@ -1056,6 +1068,9 @@ impl SolidCase {
         }
         if let Some(gr) = &gr {
             collect_errors(&growth_schema(), gr, "", &mut errs);
+        }
+        if let Some(la) = &la {
+            collect_errors(&layout_schema(), la, "", &mut errs);
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
@@ -1152,6 +1167,14 @@ impl SolidCase {
             }
             None => None,
         };
+        let layout = match &la {
+            Some(v) => {
+                let v = SettingsTree::from_json(layout_schema(), v)
+                    .map_err(|e| vec![diag(text, layout::TABLE, e.to_string())])?;
+                Some(v.to_json()[layout::TABLE].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -1171,6 +1194,7 @@ impl SolidCase {
             damage,
             flat_faces,
             growth,
+            layout,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1185,6 +1209,7 @@ impl SolidCase {
         errs.extend(case.damage_errors());
         errs.extend(case.flat_faces_errors());
         errs.extend(case.growth_errors());
+        errs.extend(case.layout_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -1988,7 +2013,10 @@ impl SolidCase {
         errs.extend(self.advanced_sets(&model));
         // ADR 0797 D2: the model without its loads and the loads by name, for the load patterns of a reduction.
         let patterns = strings(&d["reduction"], "load_patterns");
-        let by_name = self.given("fatigue") || self.given("random_vibration.patterns") || self.growth.is_some();
+        let by_name = self.given("fatigue")
+            || self.given("random_vibration.patterns")
+            || self.growth.is_some()
+            || self.layout.is_some();
         let unloaded = (!patterns.is_empty() || by_name).then(|| model.clone());
         let mut named_loads: Vec<(String, Load)> = Vec::new();
         let mut surface_forces = Map::new();
@@ -2223,6 +2251,7 @@ impl SolidCase {
             .and_then(|()| flat_faces::prepare(&mut time_random, &flat_faces))
             .map_err(|e| vec![diag(t, "fatigue.states", e.to_string())])?;
         let growth_cases = self.growth_cases(unloaded.as_ref(), &named_loads)?;
+        let layout = self.layout_setup(unloaded.as_ref(), &named_loads)?;
         let o = &d["output"];
         Ok(SolidSetup {
             model,
@@ -2252,6 +2281,7 @@ impl SolidCase {
             flat_faces,
             growth: None,
             growth_cases,
+            layout,
             ply_request: self.ply_request(),
             mesh_warnings: Vec::new(),
             material_names: self.material_names(),
@@ -2297,9 +2327,14 @@ fn origin_and_axis(v: &Value) -> (Vec3, Vec3) {
 impl SolidCase {
     /// The keys of a node set's selector (ADR 0949 D3): keys of another selector, missing and invalid parameters.
     fn selector_errors(&self, name: &str, v: &Value) -> Vec<Diagnostic> {
+        self.selector_errors_at(&format!("node_sets.{name}"), v)
+    }
+
+    /// [`SolidCase::selector_errors`] for the selector `v` at the key `at`.
+    fn selector_errors_at(&self, at: &str, v: &Value) -> Vec<Diagnostic> {
         let t = &self.text;
         let by = str_at(v, "by");
-        let p = |k: &str| format!("node_sets.{name}.{k}");
+        let p = |k: &str| format!("{at}.{k}");
         let mut out = Vec::new();
         for (k, owners) in SELECTOR_KEYS {
             if self.given(&p(k)) && !owners.split(" or ").any(|o| o == by) {
@@ -2476,6 +2511,9 @@ fn other_entry(setup: &SolidSetup) -> Option<Diagnostic> {
                    the model alone)";
     if setup.growth.is_some() {
         return Some(diag(&setup.text, growth::TABLE, message));
+    }
+    if setup.layout.is_some() {
+        return Some(diag(&setup.text, layout::TABLE, message));
     }
     if let Some(a) = &setup.time_random {
         return Some(diag(&setup.text, a.table(), message));
@@ -3199,6 +3237,9 @@ fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<Ca
     let t = case.text.as_str();
     if setup.growth.is_some() {
         return growth::run(case, setup, out).map(|r| CaseRun::Growth(Box::new(r)));
+    }
+    if setup.layout.is_some() {
+        return layout::run(setup, out).map(|r| CaseRun::Layout(Box::new(r)));
     }
     mass_props::write(case, &setup, out)?;
     if let Some(reduction) = setup.reduction.clone() {

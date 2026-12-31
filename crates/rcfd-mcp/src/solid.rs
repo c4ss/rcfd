@@ -49,6 +49,9 @@ fn analysis_name(setup: &SolidSetup) -> &'static str {
     if setup.growth.is_some() {
         return "growth";
     }
+    if setup.layout.is_some() {
+        return "layout";
+    }
     if setup.reduction.is_some() {
         return "reduction";
     }
@@ -189,6 +192,7 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
 fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
     match run {
         CaseRun::Growth(r) => (&r.report, &r.written),
+        CaseRun::Layout(r) => (&r.report, &r.written),
         CaseRun::Solid(r) => (&r.report, &r.written),
         CaseRun::Superelements(r) => (&r.report, &r.written),
         CaseRun::Reduction(r) => (&r.report, &r.written),

@@ -24,6 +24,9 @@ pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
     if setup.growth.is_some() {
         return "growth";
     }
+    if setup.layout.is_some() {
+        return "layout";
+    }
     if setup.reduction.is_some() {
         return "reduction";
     }
@@ -131,6 +134,7 @@ fn report_of(run: &CaseRun) -> (&Value, &[PathBuf]) {
         CaseRun::Advanced(r) => (&r.report, &r.written),
         CaseRun::Part2(r) => (&r.report, &r.written),
         CaseRun::Growth(r) => (&r.report, &r.written),
+        CaseRun::Layout(r) => (&r.report, &r.written),
         _ => (&NO_REPORT, &[]),
     }
 }
@@ -399,7 +403,11 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         }
     };
     let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-    let stopped = matches!(&run, CaseRun::Growth(r) if r.stopped);
+    let stopped = match &run {
+        CaseRun::Growth(r) => r.stopped,
+        CaseRun::Layout(r) => r.stopped,
+        _ => false,
+    };
     let code = if stopped { INTERRUPTED } else { OK };
     if as_json {
         let mut v = json!({"ok": !stopped, "exit_code": code, "analysis": analysis, "report": report,
