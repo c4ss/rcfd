@@ -649,6 +649,9 @@ pub struct SimpleSolver {
     /// `solver.face_velocity`); `false` (default) takes it where the line between the cell centres meets the face. Set it with
     /// [`Self::take_velocity_at_face_centres`].
     face_centres: Option<(Arc<FvGeometry>, crate::overset::GeometryCorrections)>,
+    /// The walls, by patch name, on which the momentum equation takes the change of the velocity along the wall from the wall itself in
+    /// place of the gradient of the wall cell (F-1752, ADR 1808, case value `solver.change_along_wall`); empty (default): none.
+    pub change_along_walls: Vec<String>,
     /// Gradient options of the explicit non-orthogonal flux of the momentum Laplacian (ADR 0204, case value
     /// `solver.gradient_equations.momentum` with the `solver.gradient_*` keys); `None` (default) assembles the plain Laplacian.
     pub gradient_momentum: Option<GradientOptions>,
@@ -795,6 +798,15 @@ impl SimpleSolver {
         self.face_centres.is_some()
     }
 
+    /// The faces of [`Self::change_along_walls`] with their change along the wall, from the velocities `ub` of the boundary faces.
+    fn changes_of_walls(&self, g: &FvGeometry, ub: &[Vec3]) -> Vec<(usize, Vec3)> {
+        let patches = g.mesh.patches().iter();
+        patches
+            .filter(|p| self.change_along_walls.contains(&p.name))
+            .flat_map(|p| p.faces().zip(crate::wall_offset::change_of_wall(g, ub, p.faces())))
+            .collect()
+    }
+
     /// Adds to the flux `phi` of the internal faces what the way to the face centre adds to the velocity, with the gradients of
     /// `u`, the velocity of the last iteration, and its boundary values `ub`.
     fn move_to_face_centres(&mut self, g: &Arc<FvGeometry>, u: &[Vec3], ub: &[Vec3], phi: &mut [f64]) {
@@ -877,6 +889,7 @@ impl SimpleSolver {
             deferred_correction_relaxation_test_only: None,
             pressure_interpolation: PressureInterpolation::Linear,
             face_centres: None,
+            change_along_walls: Vec::new(),
             gradient_momentum: None,
             wall_cell_offset: false,
             gradient_pressure: None,
@@ -1126,6 +1139,7 @@ impl SimpleSolver {
                 HighOrderMask::face_mask(&g, &m.lap),
             )
         });
+        let own_change = self.changes_of_walls(&g, &ub);
         // the last matrix of the loop below, its CSR and its ILU(0)
         let mut factored: Option<(LduMatrix, CsrMatrix, Ilu0)> = None;
         for k in 0..3 {
@@ -1227,6 +1241,13 @@ impl SimpleSolver {
             }
             if self.wall_cell_offset && grad.is_none() {
                 crate::wall_offset::add_to_rhs(&g, &gamma_nu, &bc, &cells, &bvals, &mut m.b);
+            }
+            if !own_change.is_empty() {
+                // without a gradient the lines above have added the cell's part with `wall_cell_offset` alone
+                let late = (self.wall_cell_offset && grad.is_none())
+                    .then(|| crate::gradient::least_squares(&g, &cells, &bvals));
+                let of_cell = grad.as_deref().or(late.as_deref());
+                crate::wall_offset::take_change_of_wall(&g, &gamma_nu, &bc, of_cell, &own_change, k, &mut m.b);
             }
             if let Some(sink) = &self.sink {
                 for c in 0..n {

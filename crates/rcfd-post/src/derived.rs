@@ -98,9 +98,15 @@ pub fn wall_shear_wall_velocity(
 /// face of `patch`, to be added to them: `rho nu (e/dn . grad) u` along the wall (`rcfd_fv::wall_offset`; F-1447, ADR 1583; opt-in).
 pub fn wall_shear_offset(geom: &FvGeometry, patch: &str, u: &VectorField, rho: f64, nu: f64) -> Result<Vec<Vec3>> {
     let faces = patch_faces(geom, patch)?;
-    let slopes = rcfd_fv::wall_offset::slopes(geom, u, faces.clone());
-    Ok(faces
-        .zip(&slopes)
+    let slopes = rcfd_fv::wall_offset::slopes(geom, u, faces);
+    wall_shear_change(geom, patch, &slopes, rho, nu)
+}
+
+/// [`wall_shear_offset`] for a given change `slopes` of the velocity along the wall, `(e/dn . grad) u` of every face of `patch` (F-1752,
+/// ADR 1808 D4).
+pub fn wall_shear_change(geom: &FvGeometry, patch: &str, slopes: &[Vec3], rho: f64, nu: f64) -> Result<Vec<Vec3>> {
+    Ok(patch_faces(geom, patch)?
+        .zip(slopes)
         .map(|(f, s)| {
             let n = geom.normal(f);
             vec3::scale(vec3::sub(*s, vec3::scale(n, vec3::dot(*s, n))), rho * nu)

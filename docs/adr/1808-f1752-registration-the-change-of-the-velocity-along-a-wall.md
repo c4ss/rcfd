@@ -82,3 +82,10 @@ If either fails there is a third error. It is then named as open, with the numbe
 **Decision rule.** Done when every row, P1 and P2 hold. A miss of V1, V3, V5, V9 or V10 leaves the item todo; any other miss makes it partial.
 
 **Not claimed:** transient, coupled and compressible solvers; `k`, `omega` and heat at slanted wall cells; the speed that the wall function itself takes at the cell centre (left out by name in ADR 1583); a validation against experiments.
+
+## Amendment 1, 2026-12-31, before the first run of the code
+
+- **D1, curved walls.** The fit also takes the slope across the wall as an unknown where the neighbouring faces lie beside the plane of the face; without it a turning cylinder would not be exact.
+- **D4, one report stays out.** `total_second_order` draws a parabola through two cells and is not the force that the equation applies, with the key or without; it keeps the correction of ADR 1583.
+- **Meshes of the tests** (`crates/rcfd-api/tests/change_along_wall_f1752.rs`). Split bricks are written by the test. V1 takes the free mesh of ADR 1803 with 8 cells; V6 and V7 a free mesh of the same kind whose ends are periodic. V3 on tetrahedra uses the walls of a quarter of the gap between the radii 1 and 2.
+- **V7** also prints the mean speed; no limit is set for it. The mean speed is judged by P1 and P2.

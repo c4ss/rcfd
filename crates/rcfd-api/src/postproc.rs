@@ -295,7 +295,12 @@ pub fn wall_arrays(sim: &Simulation, patch: &str) -> Result<(Vec<Vec3>, Vec<f64>
     let yp = derived::y_plus(&sim.geom, patch, &tau, rho, nu).map_err(|e| e.to_string())?;
     if sim.wall_cell_offset() {
         // F-1447, ADR 1583
-        let add = derived::wall_shear_offset(&sim.geom, patch, sim.velocity(), rho, nu).map_err(|e| e.to_string())?;
+        let add = match sim.own_change_along_wall(patch) {
+            // F-1752, ADR 1808 D4
+            Some(change) => derived::wall_shear_change(&sim.geom, patch, &change, rho, nu),
+            None => derived::wall_shear_offset(&sim.geom, patch, sim.velocity(), rho, nu),
+        }
+        .map_err(|e| e.to_string())?;
         let tau: Vec<Vec3> = tau.iter().zip(&add).map(|(t, a)| vec3::add(*t, *a)).collect();
         let yp = derived::y_plus(&sim.geom, patch, &tau, rho, nu).map_err(|e| e.to_string())?;
         return Ok((tau, yp));

@@ -970,6 +970,10 @@ advanced = "Drives periodic channel and pipe flows only."
 see = "case-schema.md#bdf2-with-central-convection-solvercentral_implicit-f-1380-adr-1471"
 advanced = "Only for central or blended convection in a time-dependent run; needed with bdf2 at low viscosity."
 
+[keys."solver.change_along_wall"]
+see = "case-schema.md#change-of-the-velocity-along-a-wall-solverchange_along_wall-f-1752-adr-1808"
+advanced = "Only for a mesh of tetrahedra or other skewed cells at the walls; the default keeps earlier results."
+
 [keys."solver.component_diagonal"]
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 

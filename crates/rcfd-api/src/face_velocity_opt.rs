@@ -11,7 +11,7 @@ pub(crate) fn on(case: &Case) -> bool {
 }
 
 /// Why the case cannot take the key, if it cannot: it was not tried there (ADR 1803 K2).
-fn refusal(case: &Case) -> Option<String> {
+pub(crate) fn refusal(case: &Case) -> Option<String> {
     let algorithm = get_s(case, "solver.algorithm");
     let any = |table: &str, kinds: &[&str]| {
         let names = case.tree.names(table).unwrap_or_default();

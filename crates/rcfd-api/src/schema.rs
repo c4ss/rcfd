@@ -1061,6 +1061,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "change_along_wall",
+            Schema::enumeration("cell", &["cell", "wall"])
+                .doc("Where the momentum equation of steady simple and simplec with constant density takes the change of the velocity along a wall from, on faces whose cell centre does not lie above the centre of the face (F-1752, ADR 1808): cell (default) = the gradient of the wall cell; on tetrahedra with a wall function that takes 12 to 14 percent off the friction of a straight channel, on a finer mesh too; wall = the velocity of the wall itself, so zero on a wall at rest and exact on one that turns. Nothing changes where the cells stand upright on the wall, as in layers of prisms. Inlets keep cell. Use it together with face_velocity = face_centre. With wall_loads.cell_offset = corrected the reported force takes the same change. Refused with gradient_boundary for the momentum equation and wherever face_velocity is refused, where it was not tried")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "linear_upwind_gradient",
             Schema::enumeration("face_neighbours", &["face_neighbours", "point_neighbours"])
                 .doc("Cells that the gradient of linear_upwind is fitted to, incompressible solvers with constant density (F-1570, ADR 1670): face_neighbours (default) = the cells across the faces of a cell, only four on a tetrahedron, with which a steady run on tetrahedra can run away or stand at residuals near 1e-3; point_neighbours = every cell that shares a point with it, for the momentum and for each quantity whose own convection scheme is linear_upwind. It changes the convection only, not the diffusion, the pressure gradient or the sources of the turbulence model. It is not available with compressible, variable density, VOF, overset meshes, solids and periodic_scheme = internal. It takes one cause away and does not promise that a run reaches its tolerance. It costs memory for the list of neighbours and some time per iteration")

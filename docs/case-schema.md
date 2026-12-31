@@ -4612,6 +4612,24 @@ with `coupled`, `piso`, `pimple`, `compressible`, variable density, VOF, `solver
 solids, a source of type `mrf` and components of type `fan` or `porous_jump`, because it was not tried there. Faces of periodic pairs keep
 `centre_line`. `"upwind"`, `"central"` and `"blended"` leave out a part of the friction on such meshes; this key does not add it.
 
+## Change of the velocity along a wall (`solver.change_along_wall`, F-1752, ADR 1808)
+
+The friction at a wall needs the slope of the velocity straight above the wall face. Where the centre of the wall cell does not lie
+straight above it, as on tetrahedra, the solver takes off what the velocity changes along the wall between the two places.
+
+- `cell` (default): that change comes from the gradient of the wall cell. In a straight channel it should be zero, but on tetrahedra the
+  gradient is far off in a curved profile. With a wall function the error is 12 to 14 percent of the friction, and a finer mesh does not
+  take it away. Laminar it is about 1 percent with 8 cells across and falls with the mesh.
+- `wall`: the change comes from the velocity of the wall itself. It is zero on a wall at rest and exact on a wall that turns.
+
+Both give the same where the cells stand upright on the wall, as in layers of prisms. Inlets keep `cell`. The key is for the steady solver of
+constant density and is refused where `solver.face_velocity` is, and beside `gradient_boundary` for the momentum equation. Use it together
+with `face_velocity = "face_centre"`: the two errors partly cancel, so curing one alone can move the pressure loss away from the
+right value.
+
+To read the friction that the momentum equation applies, set `wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }`: the
+report then takes the change along the wall from the same place as the equation.
+
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 
 `linear_upwind` carries a cell value to the face with the gradient of the cell, fitted to neighbouring cells.
