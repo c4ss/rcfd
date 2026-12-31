@@ -39,3 +39,26 @@ The rules assume 100 states for a reduction or for a knock table, four at a time
 | at most 5 minutes | about 2 hours for 100 states: our own reduction is in reach with rcfd as it is |
 | 5 to 60 minutes | up to a day for 100 states: in reach, but the derivatives and the matrices come first |
 | more than 60 minutes, or stopped | not in reach before that work is done |
+
+## Addendum 1 (2026-12-31): the run
+
+**Stopped after 90 minutes without an end.** By the registered table: not in reach before the derivatives and the matrices are worked on. One delay takes more than 90 minutes; how much more is not known, because the program printed nothing on the way.
+
+| Figure | Value |
+|---|---|
+| Species, reactions read | 878, 3796 |
+| Largest memory | 0.13 GB |
+| One evaluation of all rates | 0.18 ms, so about 0.16 s for the derivatives by differences |
+| One factorisation of a dense matrix with 2637 rows (three stages of 879), filled with made-up numbers | 13.3 s |
+
+rcfd factorises such a matrix at almost every change of the length of the step. 90 minutes are time for at most about 400 of them. So the **matrix** takes the time, and the derivatives by differences are a small part, about one hundredth of a factorisation.
+That is not what the note of F-1684 assumed, which put the derivatives beside the matrix as a cause.
+
+### Recommendation
+
+Do our own reduction, but the solver of the matrix first, as an item of its own:
+
+1. Transform the three stages into one real and one complex system of 879 rows (Hairer and Wanner, section IV.8, not read by me). By operation count that is about a fifth of the work, with the same method.
+2. Then a sparse factorisation. Most species react with few others, so most entries should be zero. How many is not counted yet; that count is the first thing to do.
+
+After that this run is repeated. Only then can the time of a reduction be given. Calculated derivatives can wait.

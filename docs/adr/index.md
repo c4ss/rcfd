@@ -135,7 +135,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1619](1619-f1490-registration-sst-omega-and-k-stay-above-zero-with-bdf2.md) | F-1490 registration: omega and k do not fall below zero from the old levels of bdf2 | REGISTERED | 2026-12-27 | 2 | F-1490 | done |
 | [1646](1646-f1503-registration-sst-in-the-variable-density-solver.md) | F-1503 registration: SST turbulence in the variable-density solver | REGISTERED | 2026-12-27 | 0 | F-1503 | todo |
 
-## Heat, materials and chemistry (10)
+## Heat, materials and chemistry (11)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -149,6 +149,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1202](1202-f054-registration-one-step-methane-flame-temperature.md) | F-054 registration: the one-step methane mechanism's complete-combustion temperature | REGISTERED | 2026-12-16 | 2 | F-054 | partial |
 | [1203](1203-f129-registration-a-documented-flamelet-table-file.md) | F-129 registration: a documented flamelet table file, its writer and its reader | REGISTERED | 2026-12-16 | 1 | F-129 | partial |
 | [1674](1674-f1591-registration-equilibrium-of-a-cold-slightly-rich-gas.md) | F-1591 registration: the equilibrium of a cold, slightly rich gas is found | REGISTERED | 2026-12-27 | 1 | F-1591 | todo |
+| [1768](1768-f1684-registration-time-of-one-ignition-delay-with-a-petrol-mechanism-of-878-species.md) | F-1684 registration: the time that one ignition delay takes with a petrol mechanism of 878 species | REGISTERED | 2026-12-31 | 1 | F-1684 | todo |
 
 ## Compressible flow and acoustics (21)
 
