@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-31, before any code of it and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [vd-turbulence-moving.md](briefs/vd-turbulence-moving.md). It joins the turbulence of [ADR 1646](1646-f1503-registration-sst-in-the-variable-density-solver.md) with the moving mesh of [ADR 1663](1663-f1504-registration-variable-density-solver-on-a-moving-mesh.md). The equations are derived here from those two records; no other source was used.
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [vd-turbulence-moving.md](briefs/vd-turbulence-moving.md). It joins the turbulence of [ADR 1646](1646-f1503-registration-sst-in-the-variable-density-solver.md) with the moving mesh of [ADR 1663](1663-f1504-registration-the-variable-density-solver-on-a-mesh-that-stretches.md). The equations are derived here from those two records; no other source was used.
 
 Size (agent): partial; 0; 1; 0; 600000
 
@@ -74,7 +74,7 @@ A round port of 12 mm radius opens into a chamber of 35 mm radius and 40 mm dept
 | T2 | Totals of `rho k` and `rho omega` at every change of mesh of T1 | 1e-10 | acc. F-1509 | 1e-14 | 1e4 | code verification |
 | V1 | Valve: mass flow while opening, when it passes 4, 6 and 8 mm, against the valve held still there | 3 % | proposed here, see question 2 | 0.8 % of real lag | 4 | code verification |
 | V2 | Valve: change of the mass in the volume in each step against the reported inflow and outflow, over the mass | 1e-10 | acc. F-1509, mass | 1e-12 | 100 | code verification |
-| V3 | Valve: Cd at 4, 6, 8 mm on this mesh and on one with cells of half the size, valve held still | reported | the error of the mesh, given to the user beside Cd | not known | - | solution verification |
+| V3 | Valve: Cd at 4, 6, 8 mm on two mesh files made at that lift, cells as above and smaller by the factor 1.5, mesh at rest, 45 ms | reported | the error of the mesh, given to the user beside Cd | not known | - | solution verification |
 | V4 | Valve: y+ on port and valve at the three lifts: smallest, mean, largest, share of the area below 30 and above 300; at most 5 % of the area above 300 | 5 % | range of the wall law | y+ about 100 at 60 m/s and 0.4 mm | none above 300 expected | code verification |
 | V5 | Valve: Cd against measured values | open | a measured report, limit by amendment **before** the run | - | - | validation |
 | Z1 | A moving step with SST in which no point moves, against the fixed step: k, omega, p, T, u, rho, phi, both modes | 0 differing bits | tol. bit identity | 0 | none | unchanged default output |
@@ -104,7 +104,7 @@ A valve that closes fully, engine speeds, choked gaps, valves with a conical sea
 
 ## Cost
 
-Valve about 40,000 cells. Opening: 1100 steps, held still: 450 steps each; at an assumed 20 passes per step and 9 microseconds per cell and pass (ADR 1646) about 2.2 hours and 3 times 0.9 hours. The finer mesh of V3 costs about 16 times as much per lift if the step is halved too; it runs with the same step, 8 times, about 7 hours, which is above the 6 hours of a hosted job. It therefore runs in two parts from a stored state or, if restart stays refused for moving meshes, on a mesh file made at that lift, at rest. The others: below 1 hour together.
+Valve about 40,000 cells. Opening: 1100 steps, held still: 450 steps each; at an assumed 20 passes per step and 9 microseconds per cell and pass (ADR 1646) about 2.2 hours and 3 times 0.9 hours. The finer mesh of V3 has 3.4 times the cells and keeps the step: about 3 hours per lift, inside the 6 hours of a hosted job. The others: below 1 hour together.
 
 ## Questions to the lead
 
