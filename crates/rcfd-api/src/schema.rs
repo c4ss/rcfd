@@ -389,7 +389,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "temperature_expression",
-            Schema::string("").doc("Variable-density solver only (fluid.density): expression [K] of x, y, z for the initial temperature (cell centres); overrides initial.temperature (F-1555, ADR 1693)"),
+            Schema::string("").doc("Variable-density solver only (fluid.density): expression [K] of x, y, z for the initial temperature (cell centres); overrides initial.temperature (F-1555, ADR 1693)").hash_omit_default().write_omit_default(),
         )
         .field(
             "method",
@@ -2311,15 +2311,15 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "thermo",
-            Schema::string("").doc("ideal_gas with species.<name> only: CHEMKIN thermodynamic file (relative to the case) with a record for every species, from which the molar mass, heat capacity and enthalpy are taken; give this or thermo_text (F-1555, ADR 1693)"),
+            Schema::string("").doc("ideal_gas with species.<name> only: CHEMKIN thermodynamic file (relative to the case) with a record for every species, from which the molar mass, heat capacity and enthalpy are taken; give this or thermo_text (F-1555, ADR 1693)").hash_omit_default().write_omit_default(),
         )
         .field(
             "thermo_text",
-            Schema::string("").doc("ideal_gas with species.<name> only: the thermodynamic data as inline text"),
+            Schema::string("").doc("ideal_gas with species.<name> only: the thermodynamic data as inline text").hash_omit_default().write_omit_default(),
         )
         .field(
             "species_convection",
-            Schema::enumeration("tvd_van_leer", CONVECTION_SCHEMES).doc("ideal_gas with species.<name> only: convection scheme of the mass fractions; the default keeps them between 0 and 1"),
+            Schema::enumeration("tvd_van_leer", CONVECTION_SCHEMES).doc("ideal_gas with species.<name> only: convection scheme of the mass fractions; the default keeps them between 0 and 1").hash_omit_default().write_omit_default(),
         );
 
     let band = |what: &str| {
@@ -2348,7 +2348,10 @@ pub fn case_schema() -> Schema {
         .field("initial", initial)
         .field("registers", crate::registers::schema())
         .field("chemistry", crate::chemistry::schema())
-        .field("flame", crate::flame::schema())
+        .field(
+            "flame",
+            crate::flame::schema().hash_omit_default().write_omit_default(),
+        )
         .field("zone_sources", crate::zone_sources::schema())
         .field("regions", crate::regions::schema())
         .field("electric", crate::electric::schema())
@@ -2815,15 +2818,15 @@ fn scalar_schema(species: bool) -> Schema {
             .field(
                 "remainder",
                 Schema::boolean(false)
-                    .doc("This species is the balance species, closed by difference (default: the last one by name)"),
+                    .doc("This species is the balance species, closed by difference (default: the last one by name)").hash_omit_default().write_omit_default(),
             )
             .field(
                 "initial_expression",
-                Schema::string("").doc("Variable-density solver only (fluid.density = ideal_gas): dimensionless initial mass fraction as an expression of x, y, z; replaces initial (F-1555, ADR 1693)"),
+                Schema::string("").doc("Variable-density solver only (fluid.density = ideal_gas): dimensionless initial mass fraction as an expression of x, y, z; replaces initial (F-1555, ADR 1693)").hash_omit_default().write_omit_default(),
             )
             .field(
                 "burnt",
-                Schema::float(0.0).doc("Mass share in the burnt gas, with flame.burnt = given (F-1682, ADR 1766)"),
+                Schema::float(0.0).doc("Mass share in the burnt gas, with flame.burnt = given (F-1682, ADR 1766)").hash_omit_default().write_omit_default(),
             );
     }
     s.field(
