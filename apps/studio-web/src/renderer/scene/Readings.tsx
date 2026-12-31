@@ -64,7 +64,8 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
     const c = picture.camera;
     const seen = labelled(r).map((i) => r.samples[i]!.point!);
     const now = picture.before(c.eye, seen);
-    if (!may || (!picture.gliding && now.length === 0 && wellSeen(c, places, normal))) {
+    // a hidden place in the middle needs no move: the same direction would not free it (ADR 1790 D2)
+    if (!may || (!picture.gliding && wellSeen(c, places, normal))) {
       picture.fade(now);
       return false;
     }
