@@ -45,6 +45,7 @@ surface chemistry, no sensitivity analysis.
   recorded as unverified in `docs/validation-data.md`).
   For propane, `python validation-data/fetch.py --manifest validation-data/f1683-c3mech-manifest.json fetch` downloads
   C3MechCore 4.2.0 (CC BY 4.0, a release candidate; 118 species). Of its files rcfd reads the `_IC` one.
+  Its flame speeds of propane are above the measured ones, by 3 to 7 percent at 1 atm and 6 to 27 percent at 5 atm (ADR 1767).
 * `reactor.type`: `constant_pressure`, `constant_volume` (need `end_time`), `plug_flow` (needs `length`, `velocity`),
   `flame` (needs `mechanism.transport`, see "Flat premixed flame"),
   `psr` (needs `residence_time`; optional `inlet_temperature`, default `temperature`, and `blowout`), `equilibrium`

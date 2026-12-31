@@ -185,3 +185,9 @@ Note to the sources: the paper on ignition delays of propane with a CC BY licenc
 ## Amendment 3 (2026-12-31): where the first run took place
 
 The run of amendment 2 was made on a local machine. Test runs belong on the hosted runners; the limit of four threads that I took as leave was meant for something else. The results stand as a first look, and the pull request repeats every check on a hosted runner, with the mechanism fetched. If a hosted value differs, it is the one that counts.
+
+## Amendment 4 (2026-12-31): the hosted repeat, and where the excess comes from
+
+**Hosted run 52970018106** (Ubuntu 24.04, both mechanisms fetched) made every check of this record again, the known misses included: 13 passed, and the same 4 failed. Speeds and delays equal the local ones in every digit of the table of amendment 2. One flame took 67 to 205 seconds, one ignition delay 6 to 7 seconds, four tests at a time; 140 flames on four threads are then 40 minutes to 2 hours (derived).
+
+**The cause is narrowed down.** F-1604 (ADR 1689) compared all six propane flames with Cantera on the same mechanism and the same transport model: rcfd is within 0.35 cm/s everywhere, against excesses of 1.2 to 4.5 cm/s. So the excess lies in the mechanism or in the measurement, not in the flame solver, the transport or the reader. The last question left open by amendment 2 is answered to that extent. F-1683 stays `partial`.
