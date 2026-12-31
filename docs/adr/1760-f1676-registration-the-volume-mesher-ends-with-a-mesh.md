@@ -118,7 +118,7 @@ Code: c5f3c0c79; no product code changed after it. By hand on Windows with four 
 
 **Meshes that changed although the base gave one:** 12 of the series and 6 new held-out ones. Each had 1 to 39 faces above 85 degrees at the base and has none now. This is the second exception of the design.
 
-**Two cases still have such faces:** a plate with a hole, one new held-out case (15 faces) and one of the first ones (7 faces). No later try was better, so they keep the mesh of the base, and `build_mesh` refuses it as it did before. **So for these two the family gives no mesh, although the mesher does.**
+**Two cases still have such faces:** a plate with a hole, one new held-out case (15 faces) and one of the first ones (7 faces). No later try was better, so they keep the mesh of the base, and `build_mesh` refuses it as it did before. **So for these two the family gives no mesh, but a message with the place of the worst face,** which is what clause b asks for.
 
 **Not run yet:** the three planted faults, and the whole test list.
 
