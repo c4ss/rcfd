@@ -302,3 +302,45 @@ Commit a62a051d5: the branch with F-1662, F-1663 and F-1669, before F-1672, F-16
 - **Windows:** 240 passed, 2 failed: J2 and `d1_other_cases_keep_their_output_bytes` of `solid_nl_transient_f1144`, which was red before and waits for the maintainer.
 - **Linux:** 234 passed, 4 failed: J2 and three files of hashes recorded on Windows (`sa_contact_f601_default_bits`, `sa_contact_f615_default_bits`, `sa_contact_project_f604_default_bits`), which stand in the list of tests that do not hold on Linux (`docs/investigations/f1311-linux-gate/skip-list.tsv`).
 - **The planted fault of F-1669** at its new lines, after the merge of F-1672: caught by the same test as before, `l5_a_further_load_through_one_handle` (run 52913091194). `l7_a_further_load_with_friction` fails too.
+
+## Amendment 5, 2026-12-31: registration of the second part, the smooth surface, before any code of it
+
+PR 1531 (F-1571) is in main. The limits S1 to S3 stand as they were written. Branch `solid-layout-surface`, on `solid-trial-8` d1cf17f74.
+
+### Design
+
+- **D19, the key.** `output.surface = "part.stl"`, empty by default. The run writes the part as an ASCII STL in metres with one solid for each region, with all digits, so that equal points are equal bits. `build_mesh` with the family `surface` (ADR 1623) and `rcfd shape` read it as it is. Library: `rcfd_fem::layout::surface`.
+- **D20, the surface is a level of the filtered field.** The points of the lattice are the middles of the cells, with one ring of points outside the block. Each box of eight points is cut into the same six tetrahedra along one diagonal (Kuhn), which fit together. In each tetrahedron the surface is one or two triangles between the points inside and those outside; a point of the surface belongs to an edge of the lattice and is made once. So the surface is closed and every edge has two triangles, whatever the numbers are (marching tetrahedra; the repository has them for pictures in `rcfd_post::iso`, ADR 0738, on another cutting and without places). The triangle looks from the inner points to the outer ones.
+- **D21, inside or not.** A full cell is inside. An empty cell and the ring are outside. A design cell is inside if its field is at least the level. The field is that before the projection, which falls over several cells, so the surface has no steps; the projected density has nothing but steps.
+- **D22, the level is found** so that the volume of the surface is that of the part, `sum rho V`, by halving between 0.05 and 0.95, to 1e-6 of the volume.
+- **D23, walls that are known are cut where they are.** Between a cell and the ring the point lies in the middle, which is the side of the block. Where the two ends of an edge differ in the places of the case (`layout.full`, `layout.empty`), the point is found on the edge by halving with the rule of the place itself. So a bore is round to the accuracy of its chords, and a flat pad is flat. Between other cells the point is where the field, taken as linear, has the level; a full cell that is no place of the case (at a load) counts with its field, at least the level and 0.05. A point stays 1 % of the edge away from both ends, so that no triangle has no area.
+- **D24, pieces.** Pieces that hang together along the lattice are looked at: one without a loaded node and without a full cell carries nothing and is left out, with a warning that gives their number and volume. Closed hollows stay and are counted, with a warning: no mould and no powder leaves them.
+- **D25, holds and loads go along as regions.** A triangle on the side of the block or on an empty place belongs to each node set of a constraint or a load that contains the grid node nearest to its middle, among nodes that touch a cell that is not empty. The region has the name of the set; of two sets, both names joined with `_and_`. The rest of these triangles is the region `fixed`, and the surface that the loads have shaped is `free`. A set without a triangle is named in a warning. So the mesh of the file has the patches on which the next case puts its holds and loads.
+- **D26, the report.** `layout.surface`: file, triangles, volume, level, regions with their areas, pieces left out, hollows, and the numbers of the report of F-1571 for the whole and for the region `free`, with the direction of the mould if there is one.
+- **D27.** Without the key nothing changes, not a byte.
+
+### Checks
+
+New test files `layout_surface.rs` (library) and `solid_case_layout_surface_f1663.rs` (case file). S1 to S3 use the beam W1 (32 x 16 x 16 cells, 40 rounds).
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| S1 as registered; and the same for random numbers with random full and empty cells | all edges once each way; taken | acceptance | all | exact | exact by construction |
+| S2 as registered | 1 % | acceptance | 1e-4 | 100 | conservation |
+| S3 as registered: Tet10 on a mesh of the file, edges of one cell; the end held, the force spread over its region; `J` over that of the part | 10 % | acceptance | 5 % | 2 | mesh convergence |
+| S4 a field that falls linearly along a slanted direction: largest distance of the points from the plane, over the cell | 1e-9 | D20, linear on every edge | 1e-14 | large | exact by construction |
+| S5 a block with a round bore as an empty place: points of the bore, distance from the cylinder over the cell | 1e-6, but for those held 1 % from an end: 0.02 | D23 | 1e-9 | - | closed form |
+| S6 a held side and a loaded square: area of the regions over the area that their nodes stand for | 1 +- 0.1 | D25 | 1.0 | - | conservation |
+| S7 an island without load is left out; a hollow is counted | both | D24 | both | exact | behaviour |
+| S8 a case file: the file is there, read by `named_surface`, closed, with the regions; the same bits as from the library, and with 1 and 4 threads; without the key the report and the files have the bytes of before | all | D19, D26, D27 | all | exact | behaviour |
+| S1 of ADR 1746: the beam with a mould of 3 degrees, one and two sided, region `free` | undercut 0; least draft 0.9 of that asked | ADR 1746 | 0; **0.6 and 0** | - | acceptance |
+
+**Told before the run: the draft half of the last check will probably be missed.** A small trial outside the repository swept five random boxes and cut them as in D20. No triangle was undercut. The least draft of a single triangle was 0.53 to 0.64 of that asked with one side, on 0.1 % of the area at most 0.75. With two sides, 4 % of the area had less than half of it, down to 0: where the two halves meet, one cell high. The report of F-1571 gives the least triangle. The limit stays; a miss is a known miss of F-1664.
+
+Planted fault MS1: the point on an edge is made from its first end alone, so that two triangles no longer share it; S1 must fail.
+
+Decision: S1 to S7 met: the second part is done. The four misses of the first part stay, so F-1663 stays partial.
+
+Not covered: a smoothing of the steps at round full places that a coarse grid gives, a CAD body, and the choice of the case file for the static run, which the user writes.
+
+Size (agent): partial; 1; 0; 0; 400000
