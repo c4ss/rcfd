@@ -64,3 +64,11 @@ New file `crates/rcfd-api/tests/solid_check_time_f1732.rs` (T1, T2) and `crates/
 ## Amendment 1 (2026-12-31, before the first run of a test)
 
 The tie search is not public, so T3 is a test inside the crate, `crates/rcfd-fem/src/tie/search_tests.rs`, and T4 is `crates/rcfd-fem/tests/contact_search_f1732.rs`. T3 compares the face, the face coordinates, the distance and whether the foot is inside; coefficients are a function of these. T4 has one more part: the places that the estimate counts for a closed contact are those of the tangent with every point closed, each once. No limit changes.
+
+## Amendment 2 (2026-12-31, after the first timing by hand, before the change)
+
+The first timing of the program with D1 to D4 missed T5 for the tie: 85 s against 163 s before, 1.9 times as quick and not 15 times; the contact took 21 s against 64 s. The faces a node looks at were not all of the cost of the wide tolerance. The search enters each face in every cell that its padding touches, and here the padding is 21 cells of the search grid, whose cell is the mean size of a face: about 90,000 cells of a tree for each of the 7,200 faces.
+
+- **D5.** The faces are entered in blocks of as many cells as the padding is wide, and each face keeps its first and last cell. A look takes the block and leaves out the faces whose cells do not hold the point, so the candidates and their order are those of before.
+
+T3 gets a third grid, cells of a face with a padding of three, and compares the candidates of a point and of a box with a look at every face. No limit changes.

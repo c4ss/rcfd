@@ -50,12 +50,26 @@ fn t3_the_same_face_as_a_look_at_all() {
             ("skewed", skewed),
         ] {
             let f = faces(face, map);
-            for pad in [0.05, 3.0] {
-                let b = Buckets::new(&f, 1.0f64.max(pad), pad);
+            for (cell, pad) in [(1.0, 0.05), (3.0, 3.0), (1.0, 3.0)] {
+                let b = Buckets::new(&f, cell, pad);
+                // the cells of a face with its padding
+                let cells = |k: usize| {
+                    let (l, h) = f[k].bbox();
+                    (b.key(l.map(|x| x - pad)), b.key(h.map(|x| x + pad)))
+                };
                 for p in points() {
+                    let around = |by: f64| -> Vec<usize> {
+                        let (lo, hi) = (b.key(p.map(|x| x - by)), b.key(p.map(|x| x + by)));
+                        let meet = |&k: &usize| (0..3).all(|i| cells(k).0[i] <= hi[i] && lo[i] <= cells(k).1[i]);
+                        (0..f.len()).filter(meet).collect()
+                    };
+                    let what = format!("{face} nodes, {name}, cell {cell}, padding {pad}, {p:?}");
+                    assert_eq!(b.near(p).collect::<Vec<_>>(), around(0.0), "near: {what}");
+                    let boxed = b.near_box(p.map(|x| x - 1.7), p.map(|x| x + 1.7));
+                    assert_eq!(boxed.into_iter().collect::<Vec<_>>(), around(1.7), "near a box: {what}");
                     let mut near: Option<(f64, usize, [f64; 2])> = None;
                     let mut tied: Option<(bool, f64, usize, [f64; 2])> = None;
-                    for &k in b.near(p) {
+                    for k in around(0.0) {
                         let (at, d) = f[k].nearest(p).unwrap();
                         if near.map_or(true, |b| d < b.0) {
                             near = Some((d, k, at));
@@ -65,7 +79,6 @@ fn t3_the_same_face_as_a_look_at_all() {
                             tied = Some((inside, d, k, uv));
                         }
                     }
-                    let what = format!("{face} nodes, {name}, padding {pad}, {p:?}");
                     let bits = |uv: [f64; 2]| uv.map(f64::to_bits);
                     let key = |b: (f64, usize, [f64; 2])| (b.0.to_bits(), b.1, bits(b.2));
                     assert_eq!(b.nearest(&f, p).unwrap().map(key), near.map(key), "nearest: {what}");

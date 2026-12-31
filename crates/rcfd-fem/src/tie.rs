@@ -371,7 +371,12 @@ fn unit(a: Vec3) -> Vec3 {
 struct Buckets {
     lo: Vec3,
     cell: f64,
-    cells: BTreeMap<[i64; 3], Vec<usize>>,
+    /// The faces by blocks of `block` cells each way, about the padding: a face with a wide padding is in few blocks, though
+    /// in many cells (ADR 1788 amendment 2).
+    blocks: BTreeMap<[i64; 3], Vec<usize>>,
+    block: i64,
+    /// The first and the last cell of each face with its padding.
+    ranges: Vec<[[i64; 3]; 2]>,
     /// Each face lies in its box.
     boxes: Vec<(Vec3, Vec3)>,
 }
@@ -388,7 +393,9 @@ impl Buckets {
         let mut b = Buckets {
             lo,
             cell,
-            cells: BTreeMap::new(),
+            blocks: BTreeMap::new(),
+            block: ((pad / cell) as i64).saturating_add(1),
+            ranges: Vec::with_capacity(faces.len()),
             boxes: faces
                 .iter()
                 .map(|f| {
@@ -401,10 +408,12 @@ impl Buckets {
             let (l, h) = f.bbox();
             let a = b.key([l[0] - pad, l[1] - pad, l[2] - pad]);
             let z = b.key([h[0] + pad, h[1] + pad, h[2] + pad]);
+            b.ranges.push([a, z]);
+            let (a, z) = (b.block_of(a), b.block_of(z));
             for i in a[0]..=z[0] {
                 for j in a[1]..=z[1] {
                     for m in a[2]..=z[2] {
-                        b.cells.entry([i, j, m]).or_default().push(k);
+                        b.blocks.entry([i, j, m]).or_default().push(k);
                     }
                 }
             }
@@ -416,20 +425,33 @@ impl Buckets {
         [0, 1, 2].map(|i| ((p[i] - self.lo[i]) / self.cell).floor() as i64)
     }
 
-    fn near(&self, p: Vec3) -> &[usize] {
-        self.cells.get(&self.key(p)).map_or(&[], |v| v.as_slice())
+    fn block_of(&self, cell: [i64; 3]) -> [i64; 3] {
+        cell.map(|c| c.div_euclid(self.block))
+    }
+
+    /// Whether face `k` with its padding touches a cell from `a` to `z`.
+    fn touches(&self, k: usize, a: [i64; 3], z: [i64; 3]) -> bool {
+        let [first, last] = self.ranges[k];
+        (0..3).all(|i| first[i] <= z[i] && a[i] <= last[i])
+    }
+
+    /// The faces whose padding touches the cell of `p`, ascending.
+    fn near(&self, p: Vec3) -> impl Iterator<Item = usize> + '_ {
+        let at = self.key(p);
+        let block = self.blocks.get(&self.block_of(at)).map_or(&[][..], |v| v.as_slice());
+        block.iter().copied().filter(move |&k| self.touches(k, at, at))
     }
 
     /// [`Buckets::near`] in the order of a length that the distance to the face is not below, then of the faces (ADR 1788).
     fn nearest_first(&self, p: Vec3) -> Vec<(f64, usize)> {
         let size = p.iter().fold(self.cell, |a, c| a.max(c.abs()));
-        let least = |&k: &usize| {
+        let least = |k: usize| {
             let (lo, hi) = self.boxes[k];
             let out = norm([0, 1, 2].map(|i| (lo[i] - p[i]).max(p[i] - hi[i]).max(0.0)));
             // with room for rounding
             ((out * (1.0 - 1e-9) - 1e-12 * size).max(0.0), k)
         };
-        let mut out: Vec<(f64, usize)> = self.near(p).iter().map(least).collect();
+        let mut out: Vec<(f64, usize)> = self.near(p).map(least).collect();
         out.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         out
     }
@@ -479,9 +501,10 @@ impl Buckets {
     fn near_box(&self, lo: Vec3, hi: Vec3) -> BTreeSet<usize> {
         let (a, z) = (self.key(lo), self.key(hi));
         let mut out = BTreeSet::new();
-        for (k, v) in self.cells.range(a..=z) {
-            if (0..3).all(|i| k[i] >= a[i] && k[i] <= z[i]) {
-                out.extend(v.iter().copied());
+        let (first, last) = (self.block_of(a), self.block_of(z));
+        for (b, v) in self.blocks.range(first..=last) {
+            if (0..3).all(|i| b[i] >= first[i] && b[i] <= last[i]) {
+                out.extend(v.iter().copied().filter(|&k| self.touches(k, a, z)));
             }
         }
         out
