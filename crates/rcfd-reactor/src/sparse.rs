@@ -229,9 +229,9 @@ fn modes(real: f64) -> [Mode; 2] {
 /// The derivative of a rate of progress to the concentration of a species.
 #[derive(Debug, Clone, Copy)]
 enum Part {
-    /// Through the forward or the reverse product of concentrations.
-    Forward,
-    Reverse,
+    /// Through this factor of the forward or the reverse product of concentrations; a species may be listed twice.
+    Forward(usize),
+    Reverse(usize),
     /// Through the third body, with this weight.
     Body(f64),
 }
@@ -292,9 +292,13 @@ impl<'a> SparseBatch<'a> {
             }
             net.retain(|(_, nu)| *nu != 0.0);
             let forward = if r.orders.is_empty() { &r.reactants } else { &r.orders };
-            let mut depends: Vec<_> = forward.iter().map(|&(k, _)| (k, Part::Forward)).collect();
+            let mut depends: Vec<_> = forward
+                .iter()
+                .enumerate()
+                .map(|(i, e)| (e.0, Part::Forward(i)))
+                .collect();
             if r.reversible {
-                depends.extend(r.products.iter().map(|&(k, _)| (k, Part::Reverse)));
+                depends.extend(r.products.iter().enumerate().map(|(i, e)| (e.0, Part::Reverse(i))));
             }
             let body = r.kind != Kind::Elementary;
             match r.collider {
@@ -385,10 +389,10 @@ impl<'a> SparseBatch<'a> {
             let mut s = Slopes::default();
             let (kf, kr) = self.mech.constants(r, &at, c, Some(&mut s));
             // the product of concentrations without one of its factors, times the derivative of that factor
-            let slope = |list: &[(usize, f64)], k: usize| -> f64 {
-                list.iter().fold(1.0, |p, &(i, nu)| {
+            let slope = |list: &[(usize, f64)], one: usize| -> f64 {
+                list.iter().enumerate().fold(1.0, |p, (at, &(i, nu))| {
                     let v = c[i].max(0.0);
-                    p * match (i == k, nu == 1.0) {
+                    p * match (at == one, nu == 1.0) {
                         (true, true) => 1.0,
                         (true, false) => nu * v.powf(nu - 1.0),
                         (false, true) => v,
@@ -401,10 +405,10 @@ impl<'a> SparseBatch<'a> {
             let reverse = if r.reversible { product(&r.products) } else { 0.0 };
             let (pf, pr) = (product(forward), reverse);
             let body = s.kf_body * pf - s.kr_body * pr;
-            for &(k, how) in &part.depends {
+            for &(_, how) in &part.depends {
                 let d = match how {
-                    Part::Forward => kf * slope(forward, k),
-                    Part::Reverse => -kr * slope(&r.products, k),
+                    Part::Forward(i) => kf * slope(forward, i),
+                    Part::Reverse(i) => -kr * slope(&r.products, i),
                     Part::Body(e) => body * e,
                 };
                 let d = if d.is_finite() { d } else { 0.0 };

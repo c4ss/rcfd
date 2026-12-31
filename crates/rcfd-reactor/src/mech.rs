@@ -211,28 +211,6 @@ pub struct Reaction {
     pub plog: Vec<(f64, Vec<[f64; 3]>)>,
 }
 
-/// Logarithm of the rate of a `PLOG` table at `ln p`: linear in `ln p` between its pressures, constant outside.
-fn plog_ln_rate(table: &[(f64, Vec<[f64; 3]>)], ln_p: f64, arrh: impl Fn(&[f64; 3]) -> f64) -> f64 {
-    let ln_k = |i: usize| table[i].1.iter().map(&arrh).sum::<f64>().ln();
-    let i = table.partition_point(|x| x.0 <= ln_p);
-    if i == 0 || i == table.len() {
-        return ln_k(i.saturating_sub(1));
-    }
-    let (a, b) = (table[i - 1].0, table[i].0);
-    let (ka, kb) = (ln_k(i - 1), ln_k(i));
-    ka + (kb - ka) * (ln_p - a) / (b - a)
-}
-
-/// Slope of [`plog_ln_rate`] over `ln p`.
-fn plog_slope(table: &[(f64, Vec<[f64; 3]>)], ln_p: f64, arrh: impl Fn(&[f64; 3]) -> f64) -> f64 {
-    let ln_k = |i: usize| table[i].1.iter().map(&arrh).sum::<f64>().ln();
-    let i = table.partition_point(|x| x.0 <= ln_p);
-    if i == 0 || i == table.len() {
-        return 0.0;
-    }
-    (ln_k(i) - ln_k(i - 1)) / (table[i].0 - table[i - 1].0)
-}
-
 /// What the rate constants of all reactions share at one state.
 pub(crate) struct At {
     t: f64,
@@ -250,6 +228,28 @@ pub(crate) struct Slopes {
     pub kr_body: f64,
     pub kf_total: f64,
     pub kr_total: f64,
+}
+
+/// Slope of [`plog_ln_rate`] over `ln p`.
+fn plog_slope(table: &[(f64, Vec<[f64; 3]>)], ln_p: f64, arrh: impl Fn(&[f64; 3]) -> f64) -> f64 {
+    let ln_k = |i: usize| table[i].1.iter().map(&arrh).sum::<f64>().ln();
+    let i = table.partition_point(|x| x.0 <= ln_p);
+    if i == 0 || i == table.len() {
+        return 0.0;
+    }
+    (ln_k(i) - ln_k(i - 1)) / (table[i].0 - table[i - 1].0)
+}
+
+/// Logarithm of the rate of a `PLOG` table at `ln p`: linear in `ln p` between its pressures, constant outside.
+fn plog_ln_rate(table: &[(f64, Vec<[f64; 3]>)], ln_p: f64, arrh: impl Fn(&[f64; 3]) -> f64) -> f64 {
+    let ln_k = |i: usize| table[i].1.iter().map(&arrh).sum::<f64>().ln();
+    let i = table.partition_point(|x| x.0 <= ln_p);
+    if i == 0 || i == table.len() {
+        return ln_k(i.saturating_sub(1));
+    }
+    let (a, b) = (table[i - 1].0, table[i].0);
+    let (ka, kb) = (ln_k(i - 1), ln_k(i));
+    ka + (kb - ka) * (ln_p - a) / (b - a)
 }
 
 /// A mechanism: elements, species, reactions.

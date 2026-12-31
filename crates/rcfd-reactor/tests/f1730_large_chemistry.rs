@@ -23,6 +23,7 @@ fn every_form() -> Mechanism {
         C (+B) <=> A (+B)  2.0E12 0.0 6000.0\nLOW / 3.0E17 0.0 4000.0 /\n\
         A + B <=> 2C  1.0E1 0.0 0.0\nPLOG / 0.1 1.0E12 0.5 5000.0 /\nPLOG / 10.0 5.0E13 0.1 9000.0 /\n\
         D => 2B  1.0E8 0.0 2000.0\nFORD / D 0.7 /\n\
+        C + C <=> D  4.0E12 0.0 1000.0\n\
         END\n";
     let e = [
         ("A", 1.0, 0.0),
@@ -94,7 +95,7 @@ fn s2_the_split_solution_solves_the_three_stages() {
         let mut s = SparseBatch::new(&m, kind, Energy::Adiabatic, param(&m, kind, &y));
         let j = s.derivatives_full(&y);
         assert!(s.factor(h));
-        let g: Vec<f64> = (0..3 * n).map(|i| ((i * 7 + 3) % 11) as f64 - 5.0).collect();
+        let g: Vec<f64> = (0..3 * n).map(|i| ((i * 7 + 3) % 11) as f64 - 5.5).collect();
         let mut x = g.clone();
         s.solve(&mut x);
         for (r, want) in g.iter().enumerate() {
