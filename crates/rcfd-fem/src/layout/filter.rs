@@ -65,6 +65,18 @@ impl Filter {
     /// The filter of `radius` on `grid`. In the mean of a cell what is outside the grid counts as empty, except beyond a side
     /// for which `goes_on(cell, side)` is true (`side`: xmin, xmax, ymin, ymax, zmin, zmax), where it is left out of the sum.
     pub fn new(grid: &Grid, radius: f64, goes_on: impl Fn(usize, usize) -> bool + Sync) -> Filter {
+        Filter::with_holds(grid, radius, goes_on, &[], |_| false)
+    }
+
+    /// [`Filter::new`]; for the cells that are true in `holds` (empty: none) the sum leaves out all that is outside the grid
+    /// and every cell that is `empty`.
+    pub fn with_holds(
+        grid: &Grid,
+        radius: f64,
+        goes_on: impl Fn(usize, usize) -> bool + Sync,
+        holds: &[bool],
+        empty: impl Fn(usize) -> bool + Sync,
+    ) -> Filter {
         let n = grid.n;
         let reach = [0, 1, 2].map(|a| (radius / grid.cell[a]).ceil() as isize);
         let mut rows = Vec::new();
@@ -87,7 +99,8 @@ impl Filter {
             .into_par_iter()
             .map(|c| {
                 let at = grid.at(c).map(|v| v as isize);
-                if (0..3).all(|a| at[a] >= reach[a] && at[a] + reach[a] < n[a] as isize) {
+                let hold = holds.get(c) == Some(&true);
+                if !hold && (0..3).all(|a| at[a] >= reach[a] && at[a] + reach[a] < n[a] as isize) {
                     return 1.0 / whole;
                 }
                 let mut sum = 0.0;
@@ -95,7 +108,9 @@ impl Filter {
                     let first = -(row.weights.len() as isize / 2);
                     for (i, w) in row.weights.iter().enumerate() {
                         let to = [at[0] + first + i as isize, at[1] + row.dy, at[2] + row.dz];
-                        if counts(n, to, |side| goes_on(c, side)) {
+                        let within = counts(n, to, |side| hold || goes_on(c, side));
+                        let nothing = || (0..3).all(|a| to[a] >= 0) && empty(grid.cell_index(to.map(|v| v as usize)));
+                        if within && !(hold && nothing()) {
                             sum += w;
                         }
                     }

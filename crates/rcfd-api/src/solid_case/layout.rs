@@ -827,11 +827,17 @@ fn report(setup: &SolidSetup, own: &LayoutSetup, state: &State, end: &Outcome, s
         cases.insert(
             name.clone(),
             json!({"weight": p.cases[i].weight, "compliance": end.part[i], "compliance_without_skin": end.thin[i],
-                "compliance_of_the_full_block": end.block[i]}),
+                "compliance_of_the_full_block": end.block[i], "carried": end.connected[i]}),
         );
     }
     let weighted = |c: &[f64]| c.iter().zip(&p.cases).map(|(c, l)| c * l.weight).sum::<f64>();
     let mut warnings = vec![A_START.to_string()];
+    for (name, _) in own.case_names.iter().zip(&end.connected).filter(|(_, &c)| !c) {
+        warnings.push(format!(
+            "layout.cases.{name}: the part does not reach from its loads to the supports, so it cannot carry them. Give more \
+             volume_share, a smaller smallest_wall, more rounds, or a place in layout.full where the part must pass."
+        ));
+    }
     if stopped {
         warnings.push(format!(
             "The run was stopped after round {} of {}: walls may still be half dense. Go on with layout.continue_from.",

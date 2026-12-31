@@ -118,7 +118,7 @@ impl Grid {
                 for i in range(0) {
                     let c = self.cell_index([i, j, k]);
                     let d = sub(self.centre(c), p);
-                    if dot(&d, &d) <= distance * distance {
+                    if dot(&d, &d) <= distance * distance * (1.0 + 1e-9) {
                         out.push(c);
                     }
                 }
@@ -310,6 +310,9 @@ pub struct Outcome {
     pub block: Vec<f64>,
     /// The volume of the part over that of the block without its empty cells.
     pub volume_share: f64,
+    /// For each case whether the part carries it: every loaded node is on a piece that cannot move, of cells of at least half
+    /// density that hang together by their faces.
+    pub connected: Vec<bool>,
     /// `4 rho (1 - rho)`, the mean over the design cells: 0 with only full and empty cells.
     pub half_density: f64,
 }
@@ -368,7 +371,7 @@ impl Layout {
             }
         }
         // the skin that is taken off for the solve must not cut the part from its loads and its bolts (D17)
-        for node in pads {
+        for &node in &pads {
             for c in g.cells_near(node, 0.5 * problem.smallest_wall) {
                 if problem.keep[c] != Keep::Empty {
                     problem.keep[c] = Keep::Full;
@@ -389,8 +392,14 @@ impl Layout {
         if !positive(radius) {
             return Err(failed("the smallest wall must be positive"));
         }
-        let open = open_sides(&g, &problem.held, radius);
-        let filter = Filter::new(&g, radius, |c, side| open[c] >> side & 1 == 1);
+        let keep = &problem.keep;
+        let (open, feet) = open_sides(&g, &problem.held, radius);
+        let mut holds = vec![false; cells];
+        for &node in pads.iter().chain(&feet) {
+            g.cells_near(node, radius).into_iter().for_each(|c| holds[c] = true);
+        }
+        let goes_on = |c: usize, side: usize| open[c] >> side & 1 == 1;
+        let filter = Filter::with_holds(&g, radius, goes_on, &holds, |c| keep[c] == Keep::Empty);
         let corners = Grid::CORNERS.map(|c| [0, 1, 2].map(|a| c[a] as f64 * g.cell[a]));
         let elasticity = isotropic_elasticity(problem.youngs_modulus, problem.poisson_ratio);
         let matrix = element_stiffness(SolidFormulation::Incompatible, &corners, &elasticity)?;
@@ -629,9 +638,27 @@ impl Layout {
             thin: compliances(&densities.thin)?,
             block: compliances(&vec![1.0; keep.len()])?,
             volume_share: densities.part.iter().sum::<f64>() / (keep.len() as f64 - count(Keep::Empty)),
+            connected: self.connected(&densities.part),
             half_density: half / count(Keep::Design),
             densities,
         })
+    }
+
+    /// For each case whether all its loaded nodes are on pieces of the part that cannot move.
+    fn connected(&self, part: &[f64]) -> Vec<bool> {
+        let g = &self.problem.grid;
+        let mut firm = vec![false; part.len()];
+        for piece in pieces(g, part.iter().map(|&r| r < 0.5).collect()) {
+            if holds(&self.problem, &piece) {
+                piece.into_iter().for_each(|c| firm[c] = true);
+            }
+        }
+        let carried = |case: &LoadCase| {
+            let loaded = |node: usize| case.force[3 * node..3 * node + 3].iter().any(|&f| f != 0.0);
+            let mut nodes = (0..g.nodes()).filter(|&node| loaded(node));
+            nodes.all(|node| g.cells_of(node).any(|(c, _)| firm[c]))
+        };
+        self.problem.cases.iter().map(carried).collect()
     }
 
     /// The bytes that a run holds at most: the solver, the filter, the fields of the cells and the displacements.
@@ -666,23 +693,30 @@ impl Layout {
 }
 
 /// For each cell the sides of the block (a bit for each: xmin, xmax, ymin, ymax, zmin, zmax) beyond which the part goes on:
-/// those with a cell face within `radius` that is held along its normal (D6).
-fn open_sides(g: &Grid, held: &[bool], radius: f64) -> Vec<u8> {
+/// those with a cell face within `radius` that is held along its normal (D6). And the nodes of such faces on the sides that
+/// are held in part only, which are feet and no clamped ends or planes of symmetry (D17).
+fn open_sides(g: &Grid, held: &[bool], radius: f64) -> (Vec<u8>, Vec<usize>) {
     let mut open = vec![0u8; g.cells()];
+    let mut feet = Vec::new();
     for side in 0..6 {
         let (axis, high) = (side / 2, side % 2);
         let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
-        let face = |i: usize, j: usize| {
+        let corners = |f: usize| {
             let mut at = [0; 3];
-            (at[axis], at[a], at[b]) = (high * (g.n[axis] - 1), i, j);
+            (at[axis], at[a], at[b]) = (high * (g.n[axis] - 1), f % g.n[a], f / g.n[a]);
             let nodes = g.nodes_of(g.cell_index(at));
             (0..8)
-                .filter(|&k| Grid::CORNERS[k][axis] == high)
-                .all(|k| held[3 * nodes[k] + axis])
+                .filter(move |&k| Grid::CORNERS[k][axis] == high)
+                .map(move |k| nodes[k])
         };
-        let faces: Vec<bool> = (0..g.n[a] * g.n[b]).map(|f| face(f % g.n[a], f / g.n[a])).collect();
+        let faces: Vec<bool> = (0..g.n[a] * g.n[b])
+            .map(|f| corners(f).all(|node| held[3 * node + axis]))
+            .collect();
         if !faces.contains(&true) {
             continue;
+        }
+        if faces.contains(&false) {
+            feet.extend((0..faces.len()).filter(|&f| faces[f]).flat_map(corners));
         }
         let reach = |a: usize| (radius / g.cell[a]).ceil() as usize;
         open.par_iter_mut().enumerate().for_each(|(c, open)| {
@@ -703,24 +737,39 @@ fn open_sides(g: &Grid, held: &[bool], radius: f64) -> Vec<u8> {
             }
         });
     }
-    open
+    feet.sort_unstable();
+    feet.dedup();
+    (open, feet)
 }
 
 /// Refuses a block with a piece that can move: cells that hang together by their faces must hold all six rigid motions.
 fn held_together(problem: &Problem) -> Result<()> {
-    let (g, keep) = (&problem.grid, &problem.keep);
-    let mut seen: Vec<bool> = keep.iter().map(|&k| k == Keep::Empty).collect();
+    let g = &problem.grid;
+    let empty = problem.keep.iter().map(|&k| k == Keep::Empty).collect();
+    for piece in pieces(g, empty) {
+        if !holds(problem, &piece) {
+            return Err(failed(format!(
+                "the piece of the block at {:?} ({} cells) can move: nothing holds it, or not in every direction",
+                g.centre(piece[0]),
+                piece.len()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The pieces of cells that hang together by their faces, without those that are true in `seen`.
+fn pieces(g: &Grid, mut seen: Vec<bool>) -> Vec<Vec<usize>> {
+    let mut out = Vec::new();
     for first in 0..seen.len() {
-        if seen[first] {
+        if std::mem::replace(&mut seen[first], true) {
             continue;
         }
-        seen[first] = true;
         let mut piece = vec![first];
         let mut next = 0;
         while next < piece.len() {
-            let c = piece[next];
+            let at = g.at(piece[next]);
             next += 1;
-            let at = g.at(c);
             for axis in 0..3 {
                 for up in [false, true] {
                     let mut to = at;
@@ -740,15 +789,9 @@ fn held_together(problem: &Problem) -> Result<()> {
                 }
             }
         }
-        if !holds(problem, &piece) {
-            return Err(failed(format!(
-                "the piece of the block at {:?} ({} cells) can move: nothing holds it, or not in every direction",
-                g.centre(first),
-                piece.len()
-            )));
-        }
+        out.push(piece);
     }
-    Ok(())
+    out
 }
 
 /// Whether the held components at the nodes of `piece` stop all six rigid motions.
