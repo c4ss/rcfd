@@ -232,6 +232,60 @@ impl Face {
         Ok((uv, distance(x, p), inside))
     }
 
+    /// The nearest point of the face, its edges included: face coordinates and distance. As [`Face::project`] when the closest
+    /// point of the surface is inside. That clamps the coordinates otherwise, which is not the nearest point of the edge.
+    fn nearest(&self, p: Vec3) -> Result<([f64; 2], f64)> {
+        let (uv, d, inside) = self.project(p)?;
+        let mut best = (uv, d);
+        if inside {
+            return Ok(best);
+        }
+        let corners: &[[f64; 2]] = if self.is_triangle() {
+            &[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]
+        } else {
+            &[[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+        };
+        for (k, a) in corners.iter().enumerate() {
+            let b = corners[(k + 1) % corners.len()];
+            let at = |t: f64| [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+            // x(t) - p = c0 + c1 t + c2 t^2 on the edge
+            let [x0, xm, x1] = [self.eval(at(0.0))?.0, self.eval(at(0.5))?.0, self.eval(at(1.0))?.0];
+            let c0 = sub(x0, p);
+            let c1 = [0, 1, 2].map(|i| 4.0 * xm[i] - 3.0 * x0[i] - x1[i]);
+            let c2 = [0, 1, 2].map(|i| 2.0 * (x0[i] + x1[i]) - 4.0 * xm[i]);
+            // half the slope of the squared distance; a minimum lies where it changes from below 0 to above
+            let slope = |t: f64| {
+                let of = |i: usize| (c0[i] + t * (c1[i] + t * c2[i])) * (c1[i] + 2.0 * t * c2[i]);
+                of(0) + of(1) + of(2)
+            };
+            let mut found = vec![0.0, 1.0];
+            const PARTS: usize = 16;
+            for part in 0..PARTS {
+                let [mut lo, mut hi] = [part, part + 1].map(|i| i as f64 / PARTS as f64);
+                if !(slope(lo) < 0.0 && slope(hi) >= 0.0) {
+                    continue;
+                }
+                for _ in 0..52 {
+                    let mid = 0.5 * (lo + hi);
+                    if slope(mid) < 0.0 {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                found.push(hi);
+            }
+            for t in found {
+                let uv = at(t);
+                let d = distance(self.eval(uv)?.0, p);
+                if d < best.1 {
+                    best = (uv, d);
+                }
+            }
+        }
+        Ok(best)
+    }
+
     fn bbox(&self) -> (Vec3, Vec3) {
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
@@ -419,7 +473,7 @@ pub(crate) fn facing_points(
             let (x, xu, xv, n) = f.eval(uv)?;
             let mut best: Option<(f64, usize, [f64; 2])> = None;
             for &k in buckets.near(x) {
-                let (at, d, _) = others[k].project(x)?;
+                let (at, d) = others[k].nearest(x)?;
                 if best.map_or(true, |b| d < b.0) {
                     best = Some((d, k, at));
                 }
@@ -462,7 +516,7 @@ fn distance_to(faces: &[Face], x: Vec3) -> Result<f64> {
         let out = [0, 1, 2].map(|i| (lo[i] - x[i]).max(x[i] - hi[i]).max(0.0));
         // a curved face goes a little beyond the box of its nodes
         if norm(out) - 0.25 * distance(lo, hi) < best {
-            best = best.min(f.project(x)?.1);
+            best = best.min(f.nearest(x)?.1);
         }
     }
     Ok(best)
