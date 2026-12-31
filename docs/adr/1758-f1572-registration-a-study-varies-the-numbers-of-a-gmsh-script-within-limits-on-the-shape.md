@@ -190,3 +190,10 @@ By name, on Windows and Linux:
 - **Not run yet:** the five patches of the three planted faults, and the whole test list (N2). The pull request runs both.
 
 By the decision rule the item is **partial** until they have run.
+
+## Addendum 2 (2026-12-31): the planted faults in the pull request
+
+Run 52982888714 caught three of the five patches: both of `shape_limits_f1572` (K3 and K2) and that of S1. The two of `gmsh_study_f1572` passed with the fault in place. The programs had been built anew with it, so this was no stale program.
+
+- **Fault (2), the runs before the limits.** The patch changed `CaseEvaluator`, which calculates in its own process. A study in a project uses `RunnerEvaluator` in `rcfd-workspace`, which has the same three lines of its own. The patch now changes those. The fault in `CaseEvaluator` stays caught by K2.
+- **Fault (1), an infinite violation, cannot be caught by E2.** The registration was wrong there. The violation only orders two candidates that both break the limit. E2 starts inside the limit, at `s = 1.4`, so its search always has a candidate that keeps it, and any other is worse whether its violation is 0.1 or infinite. K3 starts outside, runs the same function of `rcfd-api` with the same patch, and catches it. The second copy of that patch is therefore removed. No test and no limit changes.
