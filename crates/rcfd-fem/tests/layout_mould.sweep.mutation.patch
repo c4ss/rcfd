@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_mould u1_no_undercut_whatever_the_numbers_are
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_mould x1_what_the_library_refuses
 diff --git a/crates/rcfd-fem/src/layout/mould.rs b/crates/rcfd-fem/src/layout/mould.rs
 --- a/crates/rcfd-fem/src/layout/mould.rs
 +++ b/crates/rcfd-fem/src/layout/mould.rs

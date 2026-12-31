@@ -153,3 +153,9 @@ T1 was 1.81 against 1.0 and H8 8.9 % against 1 %: both missed. H1 stopped at a g
 
 - **H9** is 1.09 % against 1 % and so a known miss too, in one ignored test with H8. The beam without heat has 1.36 % there and 10.5 % in H8: the schedule of ADR 1745 settles that slowly, and the heat does not make it worse.
 - **H1** was met with 9.7e-6 against 1e-5, which is no margin. The error is that of the difference: at a step of 1e-5 the last digits of the energy count. The test now takes a difference of the fourth order with a step of 1e-4. The limit stays.
+
+## Amendment 6, 2026-12-31, after the first run of the planted faults (Windows 52911721181)
+
+- **MU2 was not caught by U1**, against what the registration says. With both sweeps the same way the part is that of one tool, and such a part has no undercut either: U1 is right to pass. Other tests caught it: G1, the beam (the part does not carry its load) and X1 of the library. The committed fault now names X1. **MU4** is added for U1: the field of two sides is the larger of the two sweeps and not the smaller one, which leaves a dip between them; U1 must fail.
+- **T1** was 0.92 of the filter in run 52911463589 and 1.06 in this one, with steps of the same cost. It is on the limit and counts as missed: a known miss, ignored, because a time so near its limit says nothing in a gate. The time of a whole round with and without a mould is told beside it, T0, without a limit.
+- **MU3** was caught by H1.
