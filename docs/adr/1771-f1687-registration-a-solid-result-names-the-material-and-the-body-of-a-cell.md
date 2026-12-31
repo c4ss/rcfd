@@ -125,3 +125,14 @@ For the lead: roadmap entries
 > F-1687 is not in the roadmap yet. The proposal with its note, its gap and three follow-ups is `docs/roadmap/proposals/1771-F-1687.json`, status partial.
 
 > Follow-ups: material-with-shell-sections (needs the answer to open question 1), names-in-the-legend, material-in-tables.
+
+## Addendum 3, 2026-12-31: the kind of four checks
+
+The table of checks calls four rows "closed form", which is their source and not one of the four kinds of agent rules, rule 14. Their kind is code verification; no limit changes. The brief is `docs/adr/briefs/f1687-material-in-results.md`; the total of its reading list was rounded and is now the sum.
+
+| Id | Kind |
+| --- | --- |
+| E side by side, static: largest stress of each material, nodes and cells; the name in `stress`; the names exchanged | code verification |
+| F two bodies, `[fatigue.states]` with strengths: both safeties and the largest stress with its state, for each material and body; the whole part names `b` for fatigue and `a` for yield | code verification |
+| G two bodies, `mean_loads` and `alternating_loads` at 1e-3 rad/s: safety of each material | code verification |
+| H one body, two tables of equal data and different strengths: each has the safety of its own strength; the whole part says `a and b` at a shared node | code verification |
