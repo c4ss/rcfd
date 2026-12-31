@@ -83,6 +83,7 @@ also after an interrupted or failed run.
 | 6 | a residual or a field became non-finite, the solver gave up a step that diverged (every solver, F-1650), a divergence guard stopped the run (PISO/PIMPLE, ADR 0067; steady, ADR 0077), or its turbulence quantities ran away (below) | `diverged` |
 | 7 | interrupted through the stop file | `interrupted` |
 | 8 | `--max-elapsed` reached | `time_limit` |
+| 9 | a solid run (`rcfd solid`, or a solid case in a project) needs more than its `--max-memory`, or ended itself before it held more | `failed` |
 
 **`solver.min_iterations` does not hold a run to a count** (ADR 0164 amendment 1, ADR 0166). It only delays the
 `convergence.<name>` conditions (stop and interrupt conditions on monitors): they are evaluated from that iteration or

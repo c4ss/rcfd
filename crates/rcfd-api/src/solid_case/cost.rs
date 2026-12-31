@@ -657,6 +657,19 @@ impl Cost {
         ))
     }
 
+    /// Why a run may not start under the memory limit `limit`, bytes, if it may not (F-1668, ADR 1750 D2).
+    pub fn refusal(&self, limit: u64) -> Option<String> {
+        let help = self.help.map(|h| format!("{h}; ")).unwrap_or_default();
+        (self.memory_bytes > limit).then(|| {
+            format!(
+                "this run needs about {} of memory, more than its limit of {}: it does not start; {help}a coarser mesh needs \
+                 less",
+                gb(self.memory_bytes),
+                gb(limit)
+            )
+        })
+    }
+
     /// The free memory, asked only for a case that needs [`TELL_BYTES`].
     pub fn free_memory(&self) -> Option<u64> {
         (self.memory_bytes >= TELL_BYTES)
@@ -758,6 +771,16 @@ pub fn say(e: &Value) -> String {
     format!(
         "{about} {} of memory, {time}",
         gb(e["memory_bytes"].as_u64().unwrap_or(0))
+    )
+}
+
+/// What a run says that ends itself, with `held` bytes, before it passes its limit (ADR 1750 D3).
+pub fn ended(held: u64, limit: u64) -> String {
+    format!(
+        "the run held {} of memory and could have passed its limit of {} at the next moment: it has ended itself, and nothing of the solve is \
+         kept but what --checkpoint saved; the check of the case says what it needs and what needs less",
+        gb(held),
+        gb(limit)
     )
 }
 

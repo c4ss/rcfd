@@ -70,6 +70,8 @@ pub trait RunStore {
 #[derive(Debug, Clone)]
 pub struct FsStore {
     root: PathBuf,
+    /// `max_mem_mb` of the runs it makes (F-1668, ADR 1750 D7).
+    max_mem_mb: Option<u64>,
 }
 
 /// What a run of a design study is for (ADR 0189 S6): written to `run.json` as `study`, `variant` and `condition`, each only
@@ -87,7 +89,17 @@ pub struct RunTags {
 impl FsStore {
     /// The store of the project folder `root`.
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        FsStore { root: root.into() }
+        FsStore {
+            root: root.into(),
+            max_mem_mb: None,
+        }
+    }
+
+    /// This store, whose new runs end themselves before they hold more than `mb` (`settings.max_mem_mb` of `run.json`,
+    /// ADR 1750 D7; solid cases only). With `None` a run has no limit, and a rerun that of its run.
+    pub fn with_max_mem_mb(mut self, mb: Option<u64>) -> Self {
+        self.max_mem_mb = mb;
+        self
     }
 
     /// [`RunStore::create_run`] with the run's `tags` in `run.json` (ADR 0189 S6); without tags the run is the one
@@ -138,6 +150,7 @@ impl FsStore {
             case_dir: Some(case_dir.display().to_string()),
             mesh_dir: &case_dir,
             rerun_of: None,
+            max_mem_mb: None,
             site,
         };
         self.write_run(&from, settings, launch, solver_version, tags)
@@ -183,6 +196,7 @@ impl FsStore {
             case_dir: src.case_dir.clone(),
             mesh_dir: &case_dir,
             rerun_of: Some(src.id.clone()),
+            max_mem_mb: records::max_mem_mb(src),
             site,
         };
         self.write_run(&from, settings, launch, solver_version, &RunTags::default())
@@ -227,6 +241,9 @@ impl FsStore {
         let tmp = runs.join(format!(".tmp-{id}"));
         std::fs::create_dir(&tmp)?;
         let mut run_settings = launch.merged(settings).map_err(bad)?;
+        if let Some(mb) = self.max_mem_mb.or(from.max_mem_mb) {
+            run_settings["max_mem_mb"] = json!(mb);
+        }
         rcfd_project::records::stamp_numeric_defaults(&mut run_settings, rcfd_project::records::NUMERIC_DEFAULTS);
         let rec = RunRecord {
             id: id.clone(),
@@ -271,6 +288,8 @@ struct Source<'a> {
     /// The folder the case's mesh file resolves against.
     mesh_dir: &'a Path,
     rerun_of: Option<String>,
+    /// The memory limit of the run that is run again.
+    max_mem_mb: Option<u64>,
     /// The run site (ADR 0739); `None` for a local run.
     site: Option<String>,
 }

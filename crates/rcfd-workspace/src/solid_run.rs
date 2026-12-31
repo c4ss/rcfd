@@ -10,24 +10,27 @@
 //! When the stop file (`--stop-file`) appears, the run ends as `interrupted`, before its first file or with all of them
 //! whole. F-1661 (ADR 1743 D8): a static case with contacts saves the state of its solve in `--checkpoint` and goes on from
 //! `--continue-from`; for any other case the first is passed over and the second refused.
+//!
+//! With `--max-memory` (F-1668, ADR 1750) it does not start when the estimate is above that, and ends itself before it holds
+//! more: exit code 9, state `failed`.
 
 use rcfd_api::cancel::{self, Token};
 use rcfd_api::case::Diagnostic;
-use rcfd_api::runctl::exit::INTERRUPTED;
+use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
 use rcfd_api::runctl::make_event;
-use rcfd_api::solid_case::cost::{Cost, TELL_BYTES};
+use rcfd_api::solid_case::cost::{ended, Cost, TELL_BYTES};
 use rcfd_api::solid_case::{
     is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, takes_checkpoint, watching,
     with_checkpoint, write_last_state, write_mass_properties, write_whole, Checkpoint, SolidCase, SolidOutcome,
     SolidRun, SolidSetup, SolveLine, AT_FLOOR,
 };
 use rcfd_post::solid_output::solid_fields;
+use rcfd_runner::memory;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
 use serde_json::{json, Map, Value};
-use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Exit code of a refused case or command line (ADR 0840 D2).
@@ -68,6 +71,7 @@ struct Args {
     store_dir: Option<PathBuf>,
     stop_file: Option<PathBuf>,
     keep: Checkpoint,
+    max_memory: Option<u64>,
     refused: Vec<String>,
 }
 
@@ -90,6 +94,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 value()?;
             }
             "--stop-file" => a.stop_file = Some(value()?.into()),
+            "--max-memory" => a.max_memory = Some(memory::size(&value()?).map_err(|m| format!("{x}: {m}"))?),
             "--check-only" => a.check_only = true,
             "--status-json" | "--quiet" | "--status-monitors" => {}
             "--checkpoint" => a.keep.file = Some(value()?.into()),
@@ -147,6 +152,8 @@ struct Stream {
     file: Option<std::fs::File>,
     seq: u64,
     t0: Instant,
+    /// The last event is written.
+    ended: bool,
 }
 
 impl Stream {
@@ -156,6 +163,7 @@ impl Stream {
             file,
             seq: 0,
             t0: Instant::now(),
+            ended: false,
         }
     }
     fn put(&mut self, kind: &str, body: Value) {
@@ -174,8 +182,27 @@ impl Stream {
             "finish",
             json!({"state": state, "exit_code": code, "reason": reason, "ok": code == 0, "steps": 1}),
         );
+        self.ended = true;
         code
     }
+}
+
+/// The stream, for the solve and for the watch of the memory.
+fn lock(s: &Mutex<Stream>) -> MutexGuard<'_, Stream> {
+    s.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Ends this process before it holds more than the limit of `a`, if it has one (ADR 1750 D3): `last` says it.
+fn hold_limit(a: &Args, last: impl FnOnce(&str) + Send + 'static) -> Result<(), String> {
+    let Some(limit) = a.max_memory else { return Ok(()) };
+    let end = move |held| last(&ended(held, limit));
+    let lost = || eprintln!("warning: the memory of this run is no longer watched; it goes on without its limit");
+    memory::watch(limit, end, lost).map_err(|m| format!("--max-memory: {m}"))
+}
+
+/// The line of a check that refuses the case with `message`.
+fn refused(message: &str) -> Value {
+    json!({"ok": false, "diagnostics": [{"path": "", "line": null, "message": message}]})
 }
 
 /// `rcfd-solid-run` with `args` (without the program name); returns the exit code.
@@ -188,31 +215,55 @@ pub fn main_args(args: &[String]) -> i32 {
         }
     };
     if a.check_only {
+        let end = |m: &str| {
+            println!("{}", refused(m));
+            std::process::exit(MEMORY_LIMIT.into());
+        };
+        if let Err(m) = hold_limit(&a, end) {
+            println!("{}", refused(&m));
+            return EXIT_FAIL;
+        }
+        let mut code = EXIT_INVALID;
         let line = match (a.refused.first(), load(&a).and_then(|c| c.build().map(|s| (c, s)))) {
-            (Some(r), _) => json!({"ok": false, "diagnostics": [{"path": "", "line": null,
-                "message": format!("{r}: a solid case file takes no {r}")}]}),
+            (Some(r), _) => refused(&format!("{r}: a solid case file takes no {r}")),
             (None, Ok((_, s))) => {
                 let mut v = json!({"ok": true, "cells": s.model.mesh().n_elements()});
                 if !s.mesh_warnings.is_empty() {
                     v["warnings"] = json!(s.mesh_warning_texts());
                 }
                 // ADR 1713 D7: the runner books it
-                if let Some(m) = Cost::of(&s).map(|c| c.memory_bytes).filter(|&m| m >= TELL_BYTES) {
+                let cost = Cost::of(&s);
+                if let Some(m) = cost.as_ref().map(|c| c.memory_bytes).filter(|&m| m >= TELL_BYTES) {
                     v["mem_mb"] = json!(m.div_ceil(1 << 20));
+                }
+                if let Some(m) = over(&a, cost.as_ref()) {
+                    v = refused(&m);
+                    code = MEMORY_LIMIT.into();
                 }
                 v
             }
             (None, Err(d)) => json!({"ok": false, "diagnostics": diag_json(&d)}),
         };
         println!("{line}");
-        return if line["ok"] == true { 0 } else { EXIT_INVALID };
+        return if line["ok"] == true { 0 } else { code };
     }
-    let s = Rc::new(RefCell::new(Stream::open(a.status_file.as_deref())));
+    let s = Arc::new(Mutex::new(Stream::open(a.status_file.as_deref())));
     if let Some(r) = a.refused.first() {
         eprintln!("error: {r}: a solid case file takes no {r}");
-        return s
-            .borrow_mut()
-            .finish(EXIT_INVALID, &format!("{r}: a solid case file takes no {r}"));
+        return lock(&s).finish(EXIT_INVALID, &format!("{r}: a solid case file takes no {r}"));
+    }
+    let stream = s.clone();
+    let end = move |m: &str| {
+        let mut s = lock(&stream);
+        // a run that has just said its last word keeps it
+        if !s.ended {
+            eprintln!("error: {m}");
+            std::process::exit(s.finish(MEMORY_LIMIT.into(), m));
+        }
+    };
+    if let Err(m) = hold_limit(&a, end) {
+        eprintln!("error: {m}");
+        return lock(&s).finish(EXIT_FAIL, &m);
     }
     let token = Token::new();
     watch(a.stop_file.clone(), token.clone());
@@ -220,15 +271,15 @@ pub fn main_args(args: &[String]) -> i32 {
     // ADR 1720 D4: every iteration of a contact solve, in the log and in the stream
     let say = move |l: &SolveLine| {
         eprintln!("{}", l.text);
-        stream.borrow_mut().put("solve", l.value.clone());
+        lock(&stream).put("solve", l.value.clone());
     };
     let done = cancel::run(&token, || watching(say, || solve(&a)));
-    let mut s = s.borrow_mut();
+    let mut s = lock(&s);
     // a cancel after the first write: every file is whole, and the run still ends as cancelled
     let stopped = a.stop_file.as_ref().is_some_and(|f| f.exists());
     match done {
         Some(Err((code, m))) => {
-            if code == EXIT_INVALID {
+            if code == EXIT_INVALID || code == i32::from(MEMORY_LIMIT) {
                 eprintln!("error: {m}");
             }
             s.finish(code, &m)
@@ -302,7 +353,7 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
         takes_checkpoint(&setup, "--continue-from").map_err(|d| invalid(vec![d]))?;
     }
     let left_out = mesh_warnings(&setup);
-    warn_memory(&setup);
+    ask_memory(a, &setup)?;
     let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
     let mut reason = format!("{what} analysis of the solid case done");
@@ -325,11 +376,22 @@ fn mesh_warnings(setup: &SolidSetup) -> Vec<String> {
     left_out
 }
 
-/// ADR 1713 D6: the line of a run that needs more memory than is free, before its solve.
-fn warn_memory(setup: &SolidSetup) {
-    if let Some(w) = Cost::of(setup).and_then(|c| c.warning(c.free_memory())) {
+/// Before the solve: a run above its memory limit is refused (ADR 1750 D2), one that needs more than is free says so in a line
+/// (ADR 1713 D6).
+fn ask_memory(a: &Args, setup: &SolidSetup) -> Result<(), (i32, String)> {
+    let cost = Cost::of(setup);
+    if let Some(m) = over(a, cost.as_ref()) {
+        return Err((MEMORY_LIMIT.into(), m));
+    }
+    if let Some(w) = cost.and_then(|c| c.warning(c.free_memory())) {
         eprintln!("warning: {w}");
     }
+    Ok(())
+}
+
+/// Why the run of `a` may not start under its memory limit (ADR 1750 D2).
+fn over(a: &Args, cost: Option<&Cost>) -> Option<String> {
+    cost?.refusal(a.max_memory?)
 }
 
 /// The warning of modes taken at the rounding floor, for the finish event (ADR 1607, amendment 2); empty without it.
@@ -367,7 +429,7 @@ fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Res
 /// The case as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
 fn solve_as_is(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
     let of_mesh = mesh_warnings(&setup);
-    warn_memory(&setup);
+    ask_memory(a, &setup)?;
     let vtu = setup.vtu.clone();
     let mut r = run(setup).map_err(|mut d| {
         // ADR 1720 D4: the last state of a contact solve without a solution, under a name that says so

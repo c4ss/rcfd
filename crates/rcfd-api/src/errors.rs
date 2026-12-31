@@ -279,6 +279,13 @@ pub const CATALOGUE: &[ErrorEntry] = &[
         "--max-elapsed reached",
         "Allow more time (--max-elapsed), or continue from the checkpoint with rcfd run --continue-from.",
     ),
+    e(
+        CliExit,
+        9,
+        "MEMORY_LIMIT",
+        "a solid run needs more memory than its --max-memory, or ended itself before it held more",
+        "Give it more (--max-memory), or let it need less: rcfd solid <case> --check says how much and what helps.",
+    ),
     // ---- rcfd-runner exit codes (rcfd-runner --help)
     e(
         RunnerExit,

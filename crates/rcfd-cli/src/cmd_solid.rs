@@ -1,18 +1,20 @@
-//! `rcfd solid <case.toml> [--out <dir>] [--check] [--json]` (F-405, ADR 0873 D1 to D3): a solid case file
-//! (docs/solid-case-file.md) run through the library entry `run_solid_case_any`, which writes its files; `--check` loads
+//! `rcfd solid <case.toml> [--out <dir>] [--check] [--json] [--max-memory <size>]` (F-405, ADR 0873 D1 to D3): a solid
+//! case file (docs/solid-case-file.md) run through the library entry `run_solid_case_any`, which writes its files; `--check` loads
 //! and builds the case without solving. Exit 3 for a case the reader or the build refuses, 1 for a run or a file that
-//! failed, 2 for a usage error, 7 for a run that `--stop-file` ended. F-1661 (ADR 1743 D8): `--checkpoint`,
-//! `--checkpoint-every` and `--continue-from` for a static case with contacts.
+//! failed, 2 for a usage error, 7 for a run that `--stop-file` ended, 9 for a run that needs more than `--max-memory`
+//! (F-1668, ADR 1750). F-1661 (ADR 1743 D8): `--checkpoint`, `--checkpoint-every` and `--continue-from` for a static case with
+//! contacts.
 
 use crate::{usage_error, FAIL, INVALID, OK};
 use rcfd_api::cancel;
 use rcfd_api::case::Diagnostic;
-use rcfd_api::runctl::exit::INTERRUPTED;
-use rcfd_api::solid_case::cost::{say, Cost};
+use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
+use rcfd_api::solid_case::cost::{ended, say, Cost};
 use rcfd_api::solid_case::{
     run_solid_case_any, run_solid_case_late, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint,
     SolidAnalysis, SolidCase, SolidSetup, SolveLine,
 };
+use rcfd_runner::memory::{size, watch};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -187,12 +189,39 @@ fn run_until(path: &str, out: Option<&str>, stop: Option<&Path>) -> Option<Resul
     })
 }
 
+/// Says that the run does not go on for its memory limit; the exit code.
+fn over_limit(path: &str, as_json: bool, message: String) -> u8 {
+    let diags = [Diagnostic {
+        path: String::new(),
+        line: None,
+        message,
+    }];
+    if as_json {
+        println!(
+            "{}",
+            json!({"ok": false, "exit_code": MEMORY_LIMIT, "diagnostics": diagnostics_json(&diags)})
+        );
+    } else {
+        print_diagnostics(path, &diags);
+    }
+    MEMORY_LIMIT
+}
+
+/// Ends this process before it holds more than `limit` bytes (ADR 1750 D3, D5).
+fn hold_limit(path: &str, as_json: bool, limit: u64) -> Result<(), String> {
+    let path = path.to_string();
+    let end = move |held| std::process::exit(over_limit(&path, as_json, ended(held, limit)).into());
+    let lost = || eprintln!("warning: the memory of this run is no longer watched; it goes on without its limit");
+    watch(limit, end, lost)
+}
+
 pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     let mut pos: Vec<&str> = Vec::new();
     let mut out: Option<&str> = None;
     let (mut check, mut as_json) = (false, false);
     let mut keep = Checkpoint::default();
     let mut stop: Option<PathBuf> = None;
+    let mut limit: Option<u64> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -222,6 +251,16 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
                 keep.every = Some(n);
                 i += 1;
             }
+            "--max-memory" => {
+                let Some(v) = args.get(i + 1) else {
+                    return usage_error("solid: --max-memory needs a size, like 12GB");
+                };
+                match size(v) {
+                    Ok(n) => limit = Some(n),
+                    Err(m) => return usage_error(&format!("solid: --max-memory: {m}")),
+                }
+                i += 1;
+            }
             "--check" => check = true,
             "--json" => as_json = true,
             a if a.starts_with("--") => return usage_error(&format!("solid: unknown option '{a}'")),
@@ -234,6 +273,11 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     };
     if keep.every.is_some() && keep.file.is_none() {
         return usage_error("solid: --checkpoint-every goes with --checkpoint");
+    }
+    // ADR 1750 D3: from here on, since the count of a large case takes memory too
+    if let Some(Err(m)) = limit.map(|n| hold_limit(path, as_json, n)) {
+        eprintln!("error: --max-memory: {m}");
+        return FAIL;
     }
     // D1 step 1: an invalid case is exit 3
     let built = SolidCase::load(path).and_then(|case| case.build());
@@ -267,6 +311,9 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     // D1 step 2: --check solves nothing and writes nothing
     let cost = Cost::of(&setup);
     drop(setup);
+    if let Some(m) = limit.and_then(|n| cost.as_ref()?.refusal(n)) {
+        return over_limit(path, as_json, m);
+    }
     if check {
         let mut v = json!({"ok": true, "exit_code": OK, "analysis": analysis,
                            "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []});

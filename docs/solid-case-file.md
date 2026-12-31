@@ -192,6 +192,19 @@ a project.
 The default preconditioner `ic_fill` is most of the memory of `cg`: on a large mesh of Tet10 it takes up to four times what the matrices take while it is made. With
 `fill_level = 0` it needs less, with `preconditioner = "block_jacobi"` next to nothing, both for more iterations.
 
+**A limit for the memory** (F-1668, [ADR 1750](adr/1750-f1668-registration-a-memory-limit-for-a-solid-run.md)):
+`rcfd solid <case> --max-memory 12GB` (or `MB`, `GiB`, `MiB`). The run does not start when its estimate is above the limit, and the
+message has both numbers; `--check` says the same. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
+it holds more than the limit. Give it 0.6 GB more than the run needs, since a run that grows fast is ended that much earlier. Both give exit code 9. A run that ended itself keeps nothing of its solve
+but the last state that `--checkpoint` saved, from which `--continue-from` goes on.
+
+- In a project: `rcfd-runner start <case> --max-mem-mb 12000`, also with `rerun`. It is `max_mem_mb` in the settings of `run.json`, in units
+  of 2^20 bytes, and only for solid cases. The run ends as `failed` with that message. `mem_mb` is another thing: it is what the runner
+  books for a run, so that runs side by side fit, and no run is ended for it.
+- The limit is for the memory in use by the run. On Windows the system sets aside more than that, up to half as much again.
+- On Windows a small PowerShell process reads the number; it ends with the run. Where the number cannot be read, a run with a limit does
+  not start.
+
 To need less: `[solver] method = "cg"` for a static case, `[fatigue.states]` with `cg` for fatigue, `[nonlinear] factor = "supernodal"`,
 or a coarser mesh.
 

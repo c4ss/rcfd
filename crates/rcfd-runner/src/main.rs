@@ -16,13 +16,15 @@ USAGE:
 COMMANDS:
     serve                      run the service in the foreground (exit 3 if one already runs for the project)
     ensure [output]            start the service, detached, unless it runs
-    start <case> [--priority n] [--threads n] [--mem-mb n] [--set path=value]... [--continue-from <run-id>]
-          [--max-steps n] [--site <name>] [--no-runner] [output]
+    start <case> [--priority n] [--threads n] [--mem-mb n] [--max-mem-mb n] [--set path=value]...
+          [--continue-from <run-id>] [--max-steps n] [--site <name>] [--no-runner] [output]
                                queue a run (and start the service unless --no-runner); prints the run id.
                                --continue-from: start from that run's output/restart.rcfd; --max-steps: at most n steps;
+                               --mem-mb: what the service books for the run, no limit; --max-mem-mb: a solid run
+                               ends itself before it holds more;
                                --site: run it on that site of the sites file (ADR 0739); its inputs are sent there and
                                its folder here is kept up to date from the site
-    rerun <run-id> [--priority n] [--threads n] [--mem-mb n] [--site <name>] [--no-runner] [output]
+    rerun <run-id> [--priority n] [--threads n] [--mem-mb n] [--max-mem-mb n] [--site <name>] [--no-runner] [output]
                                queue a new run of that run's case.snapshot with its settings (options given override
                                them); its run.json says rerun_of; prints the new run id
     site list [--json]         the sites of the user's sites file (RCFD_SITES_FILE, else %APPDATA%\\rcfd\\sites.toml or
@@ -115,7 +117,13 @@ fn run(args: &[String]) -> Result<u8, String> {
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // Q-RL-2 (ADR 0801): a runner these commands start records started_by "cli" (unless RCFD_RUNNER_STARTED_BY says)
-    let client = Client::new(&project, exe).with_started_by(Some(StartedBy::Cli));
+    let max_mem_mb = opt(rest, "--max-mem-mb").map(|v| v.parse().ok().filter(|&n: &u64| n > 0));
+    let max_mem_mb = max_mem_mb
+        .map(|n| n.ok_or("--max-mem-mb needs a number above 0"))
+        .transpose()?;
+    let client = Client::new(&project, exe)
+        .with_started_by(Some(StartedBy::Cli))
+        .with_max_mem_mb(max_mem_mb);
     let id = || pos.first().copied().ok_or_else(|| format!("{cmd} needs a run id"));
     match cmd {
         "-h" | "--help" | "help" => print!("{USAGE}"),
