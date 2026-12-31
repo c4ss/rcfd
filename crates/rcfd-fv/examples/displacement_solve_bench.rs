@@ -5,7 +5,9 @@
 //! cells) and `<what>` one of
 //! - `parts`: the passes of `smooth` made again from the public functions, each part timed;
 //! - `whole`: `MovingMesh::points` as a run calls it, on the pool, and on a pool of one thread beside it;
-//! - `once`: five steps with a solve in every step, and with one solve per direction of motion, for three methods.
+//! - `once`: five steps with a solve in every step, and with one solve per direction of motion, for three methods;
+//! - `sweeps` (amendment 1; `<n>` is not used): 100 iterations on several patterns, all on one thread, with the sweeps on one
+//!   thread, and with the sweeps in tiles where the solver takes them.
 
 #[allow(dead_code)]
 #[path = "../../rcfd-api/examples/moving_compressible_bench.rs"]
@@ -19,8 +21,10 @@ use rcfd_fv::motion_mesh::MovingMesh;
 use rcfd_fv::smoothing::SmoothingMethod;
 use rcfd_fv::{FvGeometry, VectorField};
 use rcfd_linalg::rows::LduRows;
-use rcfd_linalg::{cg, Ic0, LduMatrix, LinearOperator, Preconditioner, SolveControl};
+use rcfd_linalg::{cg, inverse_permutation, rcm_order};
+use rcfd_linalg::{Ic0, LduAddressing, LduMatrix, LinearOperator, Preconditioner, SolveControl};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// The times at which the wall is placed.
@@ -163,9 +167,143 @@ fn steps(tech: &MovingMesh, warm: bool) -> (f64, u64) {
     (1e3 * spent / TIMES.len() as f64, digest)
 }
 
+/// The pairs of neighbours of `nx x ny x nz` boxes.
+fn grid(nx: usize, ny: usize, nz: usize) -> (usize, Vec<(usize, usize)>) {
+    let mut pairs = Vec::new();
+    for i in 0..nx * ny * nz {
+        let (x, y, z) = (i % nx, i / nx % ny, i / (nx * ny));
+        for (inside, step) in [(x + 1 < nx, 1), (y + 1 < ny, nx), (z + 1 < nz, nx * ny)] {
+            if inside {
+                pairs.push((i, i + step));
+            }
+        }
+    }
+    (nx * ny * nz, pairs)
+}
+
+/// The Laplacian of the pairs after cell `i` has become `to[i]`, its faces in the order of a mesh.
+fn matrix(n: usize, pairs: &[(usize, usize)], to: impl Fn(usize) -> usize) -> LduMatrix {
+    let mut pairs: Vec<_> = pairs.iter().map(|&(a, b)| (to(a), to(b))).collect();
+    for p in &mut pairs {
+        *p = (p.0.min(p.1), p.0.max(p.1));
+    }
+    pairs.sort_unstable();
+    let (lower, upper): (Vec<_>, Vec<_>) = pairs.into_iter().unzip();
+    let mut m = LduMatrix::zeros(Arc::new(LduAddressing { n, lower, upper }));
+    m.diag.fill(1e-3);
+    for f in 0..m.upper.len() {
+        (m.lower[f], m.upper[f]) = (-1.0, -1.0);
+        m.diag[m.addr.lower[f]] += 1.0;
+        m.diag[m.addr.upper[f]] += 1.0;
+    }
+    m
+}
+
+/// The levels, the levels of a band and the expected gain, by the rule of `wave.rs` worked out again here.
+fn expected(m: &LduMatrix, threads: usize) -> (usize, usize, f64) {
+    let (n, entries) = (m.addr.n, 2 * m.upper.len() + m.addr.n);
+    let mut level = vec![0usize; n];
+    for (&l, &u) in m.addr.lower.iter().zip(&m.addr.upper) {
+        // the faces come by their lower cell, whose level is final by then
+        level[u] = level[u].max(level[l] + 1);
+    }
+    let levels = level.iter().max().unwrap() + 1;
+    let strips = (2 * threads).max(entries / 200_000).min(entries / 10_000).max(2);
+    let spans = level
+        .chunks(n.div_ceil(strips))
+        .map(|l| l.iter().max().unwrap() - l.iter().min().unwrap() + 1);
+    let span = spans.sum::<usize>().div_ceil(strips);
+    let gain = |w: usize| (strips * span.div_ceil(w)) as f64 / (levels.div_ceil(w) + strips) as f64;
+    let least = 2500usize.div_ceil((entries / strips / span).max(1));
+    let mut width = least.max(64);
+    while width / 2 >= least && gain(width) < threads as f64 {
+        width /= 2;
+    }
+    (levels, width, gain(width))
+}
+
+fn sweeps() {
+    let threads = rayon::current_num_threads();
+    let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("a pool");
+    let tets = |n: usize| {
+        let mesh = bench::tet_box(n);
+        let inner = mesh.owner().iter().zip(mesh.neighbour());
+        (mesh.n_cells(), inner.map(|(&a, &b)| (a, b)).collect::<Vec<_>>())
+    };
+    let shapes = [
+        ("sheet 316", grid(316, 316, 1)),
+        ("boxes 46", grid(46, 46, 46)),
+        ("boxes 60", grid(60, 60, 60)),
+        ("tetrahedra 26", tets(26)),
+        ("tetrahedra 34", tets(34)),
+    ];
+    for (name, (n, pairs)) in &shapes {
+        for numbering in ["as made", "Cuthill-McKee", "scattered"] {
+            let to = match numbering {
+                "as made" => (0..*n).collect(),
+                "Cuthill-McKee" => {
+                    let (lower, upper): (Vec<_>, Vec<_>) = pairs.iter().copied().unzip();
+                    inverse_permutation(&rcm_order(*n, &lower, &upper))
+                }
+                _ => {
+                    // a step without a common divisor with n
+                    let gcd = |mut a: usize, mut b: usize| {
+                        while b > 0 {
+                            (a, b) = (b, a % b);
+                        }
+                        a
+                    };
+                    let step = (n * 618 / 1000..).find(|&s| gcd(s, *n) == 1).expect("a step");
+                    (0..*n).map(|i| i * step % n).collect::<Vec<_>>()
+                }
+            };
+            let m = matrix(*n, pairs, |i| to[i]);
+            let b: Vec<f64> = (0..*n).map(|i| (to[i] as f64 * 0.37).sin()).collect();
+            let control = SolveControl {
+                tol_abs: 0.0,
+                tol_rel: 0.0,
+                max_iter: 100,
+            };
+            let solve = |factor: &Ic0| {
+                let mut x = vec![0.0; *n];
+                let at = Instant::now();
+                cg(&m, &b, &mut x, factor, &control);
+                (1e3 * at.elapsed().as_secs_f64(), fnv(START, x.into_iter()))
+            };
+            // made on one thread, a factor has its sweeps on one thread wherever it is used
+            let (serial, own) = (one.install(|| Ic0::new(&m)), Ic0::new(&m));
+            let mut ms = [const { Vec::new() }; 3];
+            let mut digests = Vec::new();
+            for _ in 0..3 {
+                for (ms, (t, d)) in ms
+                    .iter_mut()
+                    .zip([one.install(|| solve(&serial)), solve(&serial), solve(&own)])
+                {
+                    ms.push(t);
+                    digests.push(d);
+                }
+            }
+            let [alone, rest, tiles] = ms.map(|mut v| {
+                v.sort_by(f64::total_cmp);
+                v[1]
+            });
+            let (levels, width, gain) = expected(&m, threads);
+            println!(
+                "{{\"what\": \"sweeps\", \"mesh\": \"{name}\", \"numbering\": \"{numbering}\", \"cells\": {n}, \"faces\": {}, \"threads\": {threads}, \"levels\": {levels}, \"width\": {width}, \"gain\": {gain:.3}, \"tiles\": {}, \"one_thread_ms\": {alone:.2}, \"serial_sweeps_ms\": {rest:.2}, \"own_ms\": {tiles:.2}, \"same_bits\": {}}}",
+                pairs.len(),
+                own.in_tiles(),
+                digests.iter().all(|d| *d == digests[0])
+            );
+        }
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let what = args.next().unwrap_or_default();
+    if what == "sweeps" {
+        return sweeps();
+    }
     let n: usize = args.next().and_then(|a| a.parse().ok()).unwrap_or(9);
     let mesh = bench::tet_box(n);
     let tech = |method| bench::technique(&mesh, method);
@@ -203,7 +341,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("parts, whole or once, then the cubes along an edge");
+            eprintln!("parts, whole, once or sweeps, then the cubes along an edge");
             std::process::exit(2);
         }
     }
