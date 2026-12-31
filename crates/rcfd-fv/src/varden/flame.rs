@@ -341,15 +341,15 @@ impl Flame {
         (across.fold(f64::MAX, f64::min), few as f64 / self.size.len() as f64)
     }
 
-    /// For each spark `L` in its middle and the number of cells it fills at least half by volume.
+    /// For each spark `L` in its middle and the number of cells it fills to a tenth of the volume at least.
     pub fn spark_fit(&self) -> Vec<(f64, usize)> {
         let sigma = self.fresh.at(self.settings.start[0]).2;
         self.balls
             .iter()
             .map(|b| {
                 let most = b.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1));
-                let half = b.iter().filter(|(_, c)| volume_share(*c, sigma) >= 0.5).count();
-                (most.map_or(f64::INFINITY, |(c, _)| self.length[c]), half)
+                let lit = b.iter().filter(|(_, c)| volume_share(*c, sigma) >= 0.1).count();
+                (most.map_or(f64::INFINITY, |(c, _)| self.length[c]), lit)
             })
             .collect()
     }
@@ -403,7 +403,18 @@ impl VarDensitySolver {
         let b: Vec<f64> = (0..n).map(|i| volume_share(c[i], state[i].1)).collect();
         let own = g.mesh.owner();
         let edge: Vec<f64> = (g.n_internal..g.mesh.n_faces()).map(|f| b[own[f]]).collect();
-        let grad = green_gauss(g, &b, &edge, 0);
+        // no change along the normal of a boundary face: from the centre of the cell to that of the face only the way along it counts
+        let first = green_gauss(g, &b, &edge, 0);
+        let (sf, xf, xc) = (g.mesh.face_area_vectors(), g.mesh.face_centres(), g.mesh.cell_centres());
+        let edge: Vec<f64> = (g.n_internal..g.mesh.n_faces())
+            .map(|f| {
+                let (i, way) = (own[f], vec3::sub(xf[f], xc[own[f]]));
+                let out = vec3::scale(sf[f], 1.0 / vec3::norm(sf[f]).max(1e-300));
+                let along = vec3::sub(way, vec3::scale(out, vec3::dot(way, out)));
+                b[i] + vec3::dot(first[i], along)
+            })
+            .collect();
+        let grad = green_gauss(g, &b, &edge, 1);
         let normal = normals(g, &grad);
         let (mut area, mut wanted, mut speed, mut shape, mut courant) = (0.0, 0.0, 0.0, 0.0, 0.0_f64);
         // the source for f = 1 and its slope, per volume
@@ -424,7 +435,6 @@ impl VarDensitySolver {
             }
         }
         // the part of the front that a wall holds back, until 98 percent of the volume there is burnt
-        let sf = g.mesh.face_area_vectors();
         for f in (g.n_internal..g.mesh.n_faces()).filter(|&f| !g.empty[f]) {
             let i = own[f];
             // the front moves against the gradient; below 0.2 the angle is one of the mesh

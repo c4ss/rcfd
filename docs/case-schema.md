@@ -2128,10 +2128,29 @@ time = 0.0
 * The front is as thick as the mesh needs, not as thick as the real flame: `flame.cells` cells (5) between the tangents, or
   `flame.thickness` in metres. With fewer than 3 cells the run gives the warning `flame_too_thin`. The whole burning rate is scaled so that
   the front burns `density x speed x area`, also where it is curved and while it runs into a wall.
-* A spark (`flame.sparks.<name>`) forms a ball of burnt gas of `radius` round `position` from `time` on, over `duration` (0 = the time the flame needs for that
-  radius). It adds no energy beyond that of the gas it burns. It holds the
-  burnt gas of a sharp ball of that radius, whatever the thickness of the front. The ball should be larger than half the thickness of
+* A spark (`flame.sparks.<name>`) forms a ball of burnt gas of `radius` round `position` from `time` on, over
+  `duration` (0 = the time the flame needs for that radius). It adds no energy beyond that of the gas it burns. It holds the burnt gas of a
+  sharp ball of that radius, whatever the thickness of the front. The ball should be larger than half the thickness of
   the front, otherwise there is the warning `spark_too_small`.
+* **Choose the thickness of the front against the vessel.** A ball lit in the middle of a closed sphere (radius 50 mm, 1 m/s, spark ball of
+  5 mm) against a thin flame, time from the spark to 10 percent of the pressure rise and time from 10 to 90 percent:
+
+  | Mesh | cells across the front | front over radius | to 10 % | 10 to 90 % |
+  |---|---|---|---|---|
+  | 20 cells along the radius | 3 | 0.15 | +1.3 % | -0.7 % |
+  | 40 | 5 | 0.125 | +1.0 % | -0.4 % |
+  | 80 | 5 | 0.06 | +0.7 % | -0.3 % |
+  | tetrahedra of 5 mm | 5 | 0.25 | +0.7 % | +2.6 % |
+  | tetrahedra of 5 mm | 3 | 0.15 | -1.3 % | +2.1 % |
+  | tetrahedra of 3.3 mm | 5 | 0.16 | -0.2 % | +0.4 % |
+  | tetrahedra of 3.3 mm | 3 | 0.10 | -1.4 % | +0.2 % |
+
+  The end pressure is right to 0.02 percent in all of them. Two flames that meet inside the gas have no such correction: there the last gas
+  burns too slowly, by about the thickness of the front over the speed.
+* **Time of a calculation.** It goes about equally into velocity, pressure and energy; the flame carries one composition, however many
+  species are listed. `fluid.inner_tolerance = 1e-5` in place of 1e-8 saves half of the inner iterations and more and moves the end pressure
+  by 0.02 percent; watch `mass_error` and `energy_error`. `solver.momentum_rel_tol` and `solver.pressure_rel_tol` of 1e-2 save another
+  fifth. The step may let the front pass 0.3 of a cell.
 * A wall of given temperature takes heat from the gas. The flame does not go out near it: there is no quenching.
 * The time step should let the front pass less than one cell; it travels at about `speed` times the ratio of the densities. The warning
   `flame_step` says when it does not.
