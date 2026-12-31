@@ -89,7 +89,9 @@ impl SolidCase {
             )];
         }
         let (loads, moved) = self.stage_names();
-        let known: Vec<&String> = loads.iter().chain(&moved).collect();
+        // ADR 1794 A2
+        let cut = (self.yielding.is_some() && self.cut_out.is_some()).then(|| cut_out::TABLE.to_string());
+        let known: Vec<&String> = loads.iter().chain(&moved).chain(&cut).collect();
         let mut out = Vec::new();
         for (i, name) in known.iter().enumerate() {
             if known[..i].contains(name) {
@@ -212,6 +214,27 @@ impl Stages {
     pub(super) fn of_state(&self, loads: &[String]) -> Stages {
         Stages {
             named: Some(vec![loads.to_vec()]),
+            ..self.clone()
+        }
+    }
+
+    /// The names of the loads of each stage, where the case gives them.
+    pub(super) fn named(&self) -> Option<&[Vec<String>]> {
+        self.named.as_deref()
+    }
+
+    /// The number of the stages.
+    pub(super) fn count(&self) -> usize {
+        self.named.as_ref().map_or(1, Vec::len)
+    }
+
+    /// The stages with the places `path`, in that order (ADR 1794 D8).
+    pub(super) fn along(&self, path: &[usize]) -> Stages {
+        Stages {
+            named: self
+                .named
+                .as_ref()
+                .map(|n| path.iter().map(|&i| n[i].clone()).collect()),
             ..self.clone()
         }
     }

@@ -113,7 +113,7 @@ impl JointFit {
                  edges of the faces there)",
                 o.beyond, o.nodes, o.length, o.edges
             );
-            if own == "first" && o.beyond > o.beside.nodes {
+            if own == "first" && o.beyond > o.beside.nodes && !self.cut {
                 let what = if self.table == "ties" { "stresses" } else { "pressures" };
                 s += &format!(
                     ", where the edge of the second carries: single {what} in the row at that edge are not reliable either, the \

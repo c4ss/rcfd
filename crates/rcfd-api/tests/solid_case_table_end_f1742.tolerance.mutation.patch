@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_table_end_f1742 u1_as
+diff --git a/crates/rcfd-fem/src/mat_table.rs b/crates/rcfd-fem/src/mat_table.rs
+--- a/crates/rcfd-fem/src/mat_table.rs
++++ b/crates/rcfd-fem/src/mat_table.rs
+@@ -41,7 +41,7 @@
+ }
+ 
+ /// The share of an end of a table by which a temperature may lie beyond it: rounding, not a hotter part (ADR 1798 D1).
+-const ROUNDING: f64 = 1e-12;
++const ROUNDING: f64 = 0.0;
+ 
+ /// `t` if it lies from `first` to `last`, the end if it is beyond that by rounding alone, else `None` (F-1742, ADR 1798).
+ pub fn within(first: f64, last: f64, t: f64) -> Option<f64> {

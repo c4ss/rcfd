@@ -1022,6 +1022,12 @@ pub fn solve_stages(
     options: &ContactOptions,
     start: Option<&ContactState>,
 ) -> Result<ContactResult> {
+    check_stages(stages, options)?;
+    drive(stages, pairs, options, start, &[])
+}
+
+/// The refusals of [`solve_stages`] but those of the start.
+pub(super) fn check_stages(stages: &[Stage], options: &ContactOptions) -> Result<()> {
     let refuse = |reason: String| Err(FemError::InvalidValue { key: "stages", reason });
     let Some(first) = stages.first() else {
         return refuse("no stage: at least 1".to_string());
@@ -1038,5 +1044,5 @@ pub fn solve_stages(
             return refuse(format!("stage {}: another mesh or other materials than stage 1", i + 1));
         }
     }
-    drive(stages, pairs, options, start, &[])
+    Ok(())
 }

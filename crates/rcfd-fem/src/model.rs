@@ -1061,9 +1061,48 @@ pub struct SolidModel {
     layup_first_moment_force: bool,
     /// ADR 1282 D5: point masses (node, kg) without stiffness, in the order added (default none).
     nodal_masses: Vec<(usize, f64)>,
+    /// ADR 1794 D7: the plastic strain that a solve left, without stress of its own (default none).
+    plastic_strain: Option<std::sync::Arc<PlasticStrain>>,
+}
+
+/// The plastic strain at the points of the stiffness rule of the cells (F-1738, ADR 1794 D7).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlasticStrain {
+    /// Where the points of each element begin; `None` for one that can not yield.
+    first: Vec<Option<usize>>,
+    strains: Vec<[f64; 6]>,
+}
+
+impl PlasticStrain {
+    /// The strains (Voigt, engineering shear) of the points of the elements that have a beginning in `first`.
+    pub(crate) fn new(first: Vec<Option<usize>>, strains: Vec<[f64; 6]>) -> PlasticStrain {
+        PlasticStrain { first, strains }
+    }
+    /// The strain at point `q` of `element`; 0 where nothing can yield.
+    pub fn at(&self, element: usize, q: usize) -> [f64; 6] {
+        self.first[element].map_or([0.0; 6], |f| self.strains[f + q])
+    }
 }
 
 impl SolidModel {
+    /// The plastic strain that the recovered stress takes off; `None` in a model that has not yielded.
+    pub fn plastic_strain(&self) -> Option<&PlasticStrain> {
+        self.plastic_strain.as_deref()
+    }
+    /// Sets the plastic strain of the points of this mesh.
+    pub fn set_plastic_strain(&mut self, strain: PlasticStrain) -> Result<()> {
+        let (expected, found) = (self.mesh.n_elements(), strain.first.len());
+        if expected != found {
+            return Err(FemError::FieldLength {
+                key: "plastic strain",
+                expected,
+                found,
+            });
+        }
+        self.plastic_strain = Some(strain.into());
+        Ok(())
+    }
+
     /// A model on a mesh, with no material, constraint or load yet.
     pub fn new(mesh: SolidMesh) -> SolidModel {
         SolidModel {
@@ -1080,6 +1119,7 @@ impl SolidModel {
             incompatible_mode_trust_region: false,
             layup_first_moment_force: false,
             nodal_masses: Vec::new(),
+            plastic_strain: None,
         }
     }
 
