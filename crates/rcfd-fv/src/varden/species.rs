@@ -350,6 +350,11 @@ impl VarDensitySolver {
         move |k| self.y[k].values[c]
     }
 
+    /// Whether the gas has more than one species. One species alone goes the way of the gas without any (ADR 1693 G6).
+    pub(super) fn several_species(&self) -> bool {
+        self.settings.mixture.as_ref().is_some_and(|m| m.species.len() > 1)
+    }
+
     /// Whether the domain is closed, as a gas of several species needs it.
     pub(super) fn check_closed(&self) -> Result<()> {
         let g = &self.geom;

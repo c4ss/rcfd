@@ -15,7 +15,7 @@
 //! (Rhie-Chow `HbyA` interpolation, density-weighted), velocity and flux correction, energy.
 
 use crate::bc::{FaceCoeffs, FixedGradient, FixedValue, Profile};
-use crate::convection::{convection, face_flux, ConvScheme};
+use crate::convection::{convection, face_flux, face_value, ConvScheme, TvdLimiter};
 use crate::ddt::TimeScheme;
 use crate::diffusion::laplacian;
 use crate::field::{ScalarField, VectorField};
@@ -991,6 +991,11 @@ impl VarDensitySolver {
                         let w = g.weights[f];
                         w * self.rho[o] + (1.0 - w) * self.rho[n]
                     }
+                    // unlimited, the density at a face beside a cold wall or a jump of composition can become negative
+                    DensityScheme::LinearUpwind if self.several_species() => {
+                        let scheme = ConvScheme::Tvd(TvdLimiter::VanLeer);
+                        face_value(g, f, up == o, scheme, &self.rho, grad.as_deref())
+                    }
                     DensityScheme::LinearUpwind => {
                         let gr = grad.as_ref().expect("gradient")[up];
                         self.rho[up] + vec3::dot(gr, vec3::sub(mesh.face_centres()[f], mesh.cell_centres()[up]))
@@ -1706,8 +1711,17 @@ impl VarDensitySolver {
             }
         }
         // explicit mass flux and compressibility convection
-        let rho_ho = self.density_faces(&q, &rho_b);
-        let rho_lin = self.face_values(&self.rho, &rho_b);
+        // Where gases of different density meet, `rho_ho - rho_lin` is as large as the density itself, and as a deferred part it lets
+        // the inner iterations diverge. With several species the flux is therefore `rho_ho` times the volumetric flux at once, and
+        // `rho_ho` takes the side of the last iteration (ADR 1693 amendment 4). The converged flux is the same.
+        let v_prev: Vec<f64> = self.vflux.clone();
+        let several = self.several_species();
+        let rho_ho = self.density_faces(if several { &v_prev } else { &q }, &rho_b);
+        let rho_lin = if several {
+            rho_ho.clone()
+        } else {
+            self.face_values(&self.rho, &rho_b)
+        };
         let mut m_exp = vec![0.0; mesh.n_faces()];
         let mut m_base = vec![0.0; mesh.n_faces()];
         let mut phid = vec![0.0; mesh.n_faces()];
@@ -1716,7 +1730,6 @@ impl VarDensitySolver {
         let mut p_up_old = vec![0.0; mesh.n_faces()];
         // volumetric flux of the previous iterate: the density change `psi (p' - p*)` multiplies the flux the
         // pressure correction itself produces, so the linearisation uses the current corrected flux, not `HbyA`
-        let v_prev: Vec<f64> = self.vflux.clone();
         for f in 0..mesh.n_faces() {
             if g.empty[f] {
                 continue;
@@ -1744,8 +1757,8 @@ impl VarDensitySolver {
                 if f < n_int {
                     let (o, nb) = (mesh.owner()[f], mesh.neighbour()[f]);
                     // the side that the matrix takes for `phid`. By the sign of `q` the equation misses `phid (p_o - p_nb)` where
-                    // the two signs differ, and the mass of a cell is off by it. A gas without species keeps its bits.
-                    let ahead = if s.mixture.is_some() { v_prev[f] } else { q[f] };
+                    // the two signs differ, and the mass of a cell is off by it. A gas of one kind keeps its bits.
+                    let ahead = if several { v_prev[f] } else { q[f] };
                     let up = if ahead >= 0.0 { o } else { nb };
                     phid[f] = self.psi_eos(At::Cell(up), p_old[up], self.t.values[up]) * v_prev[f];
                     p_up_old[f] = p_old[up];
