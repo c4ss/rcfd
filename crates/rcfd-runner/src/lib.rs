@@ -8,7 +8,6 @@ pub mod build;
 pub mod client;
 pub mod config;
 pub mod files;
-pub mod memory;
 pub mod mesh;
 pub mod records;
 pub mod runner;

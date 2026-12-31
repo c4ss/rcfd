@@ -162,6 +162,8 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
 - `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
   when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
   `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- `start_run` asks for the free memory only once the run service is up. In a project with a budget it does not ask; the estimate then says so
+  in `free_memory_why` and names what tells it: `solid_check` or `rcfd project estimate`.
 - A run that needs more memory than is free says so on its error stream before the solve, and goes on. In a project the line is in the
   run's `log.txt`.
 - In a project the runner books this memory. A run that needs more than the whole budget books the whole budget: it starts when no other

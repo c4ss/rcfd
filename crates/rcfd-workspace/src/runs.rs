@@ -761,7 +761,8 @@ impl Workspace {
         let estimate = || {
             let text = std::str::from_utf8(bytes).ok()?;
             let solid = rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir).ok()?;
-            Cost::of(&solid.build().ok()?)?.reply()
+            let cost = Cost::of(&solid.build().ok()?)?;
+            Some((cost.reply_without_free()?, cost))
         };
         let estimate = admitted.is_none().then(estimate).flatten();
         let (id, cost) = self.submit_admitted(admitted, Some(path), reason.clone(), |runs| {
@@ -783,7 +784,9 @@ impl Workspace {
         if show_validation {
             out["validation"] = validation;
         }
-        if let Some(e) = estimate {
+        if let Some((mut e, cost)) = estimate {
+            // only now that the service is up: no other program runs on the way of its start (ADR 0143)
+            cost.tell_free(&mut e);
             out["estimate"] = e;
         }
         add_cost(&mut out, cost);
