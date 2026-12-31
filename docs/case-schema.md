@@ -1390,7 +1390,9 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   pressure that is uniform and fixed by the mass of a closed domain; large temperature differences).
 * `fluid.gas_constant` (287.058), `fluid.gamma` (1.4), `fluid.viscosity` (1.8e-5 Pa s), `fluid.viscosity_model`
   (`constant` | `sutherland` with `sutherland_t_ref` 273 K and `sutherland_s` 110.5 K; `viscosity` is the value at
-  `sutherland_t_ref`), `fluid.prandtl` (0.71) and `fluid.conductivity` (0 = mu cp / Pr).
+  `sutherland_t_ref`), `fluid.prandtl` (0.71) and `fluid.conductivity` (0 = mu cp / Pr). A given `fluid.conductivity` follows the
+  temperature as `conductivity (T / conductivity_t_ref)^conductivity_exponent` with `fluid.conductivity_exponent` (0 = constant; about
+  0.7 for air) and `fluid.conductivity_t_ref` (300 K); ideal gas only (ADR 1786). Viscosity and the diffusion of species do not follow it.
 * `fluid.reference_pressure` (101325 Pa; low_mach thermodynamic pressure; in compressible mode the initial pressure
   is `initial.pressure` when positive, else this value), `fluid.density_scheme` (`upwind` | `central` |
   `linear_upwind`), `fluid.relax_density`, `fluid.hydrostatic_init` (start from the hydrostatic state of
@@ -2079,7 +2081,8 @@ remainder = true
 * `fluid.species_convection` (`tvd_van_leer`): the scheme of the mass fractions, one of those of `solver.convection`. The limited
   default keeps them between 0 and 1; nothing is clipped.
 * The energy equation carries the enthalpy of every species, with its enthalpy of formation, also the part that diffusion carries.
-  `fluid.viscosity` and `fluid.conductivity` are the same for every composition; the conductivity must be given.
+  `fluid.viscosity` and `fluid.conductivity` are the same for every composition; the conductivity must be given. With
+  `fluid.conductivity_exponent` it follows the temperature.
 * With two species or more the default `fluid.density_scheme = "linear_upwind"` is limited (van Leer), so that the density at a face
   lies between those of its two cells, also beside a cold wall or a jump of composition.
 * Outside the temperature range of the data the heat capacity of a species is held at the value of the end. The run then gives the
@@ -2160,7 +2163,7 @@ time = 0.0
   pressure, about as one over the pressure. The heat of the first milliseconds settles only with cells near that length: with 0.4 mm it was
   a third of what 0.05 mm gave (ADR 1786). On the eighth of a sphere above with walls of 300 K it was 2.8 J with cells of 5 mm, 3.7 J with
   3.3 mm and 4.4 J with 2.5 mm, still growing. Thin layers at the wall alone do not cure it, because the peak then follows the thickness
-  of the front, and the one constant conductivity takes about 30 percent off on every mesh. `energy_error` does not show this: it says that
+  of the front, and a constant conductivity takes about 30 percent off once the mesh is fine enough (`fluid.conductivity_exponent`). `energy_error` does not show this: it says that
   the heat is counted, not that it is right. Do not take the wall heat, or what follows from it, such as the fall of the pressure after the
   burn, as a prediction.
 * The time step should let the front pass less than one cell; it travels at about `speed` times the ratio of the densities. The warning

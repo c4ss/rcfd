@@ -2279,6 +2279,14 @@ pub fn case_schema() -> Schema {
                 .doc("ideal_gas only: constant thermal conductivity [W/m/K]; 0 = mu cp / prandtl"),
         )
         .field(
+            "conductivity_exponent",
+            Schema::float(0.0).at_least(0.0).doc("ideal_gas only: the conductivity follows the temperature as conductivity (T / conductivity_t_ref)^conductivity_exponent, about 0.7 for air; 0 = constant. Needs conductivity (F-1729, ADR 1786)"),
+        )
+        .field(
+            "conductivity_t_ref",
+            Schema::float(300.0).at_least(1e-12).dim(Dimension::TEMPERATURE).doc("ideal_gas only: temperature at which the conductivity is the value given [K] (F-1729, ADR 1786)"),
+        )
+        .field(
             "reference_pressure",
             Schema::float(101325.0)
                 .at_least(1e-12)

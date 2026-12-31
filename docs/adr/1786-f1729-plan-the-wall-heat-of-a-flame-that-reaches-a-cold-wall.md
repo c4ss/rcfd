@@ -108,7 +108,7 @@ A gas without species has it already, through `fluid.viscosity_model = "sutherla
 
 **D2.** The law holds for a gas with species and without. An exponent without `fluid.conductivity` is refused at the key, since the conductivity then comes from the viscosity; so are `real_gas` and a gas of constant density.
 
-**D3.** The exponent is the user's. For air the page names 0.7, with which the scope above was measured; Sutherland's law for the viscosity of air at a constant Prandtl number rises between 300 and 2250 K as `T^0.65` on average (ln of 3.70 over ln of 7.5). Viscosity and the diffusion of species do not follow it: they have keys of their own.
+**D3.** The exponent is the user's. For air the page names 0.7, with which the scope above was measured; Sutherland's law for the viscosity of air at a constant Prandtl number rises between 300 and 2250 K as `T^0.63` on average (by a factor of 3.57 over a temperature ratio of 7.5). Viscosity and the diffusion of species do not follow it: they have keys of their own.
 
 | Row | Check | Limit | Source of the limit | Estimate | Kind |
 |---|---|---|---|---|---|

@@ -444,6 +444,12 @@ label = "Fluid model"
 help = "Constant density, or a gas whose density changes with pressure and temperature."
 see = "case-schema.md#fluid-variable-density-solver-ideal-gas-and-real-gas-f-050-f-061-adr-0005-adr-0007"
 
+[keys."fluid.conductivity_exponent"]
+advanced = "Matters where the gas is several times hotter in one place than in another; the default is a constant conductivity."
+
+[keys."fluid.conductivity_t_ref"]
+advanced = "Read only with fluid.conductivity_exponent."
+
 [keys."fluid.species_convection"]
 advanced = "Numerics of a gas made of several species; the default keeps the mass fractions between 0 and 1."
 

@@ -130,6 +130,8 @@ const FLUID_DEFAULT_FLOATS: [(&str, f64); 10] = [
     ("fluid.sutherland_s", 110.5),
     ("fluid.prandtl", 0.71),
     ("fluid.conductivity", 0.0),
+    ("fluid.conductivity_exponent", 0.0),
+    ("fluid.conductivity_t_ref", 300.0),
     ("fluid.reference_pressure", 101325.0),
     ("fluid.relax_density", 1.0),
     ("fluid.inner_tolerance", 1e-8),
@@ -336,6 +338,18 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             unsupported(get_b(case, &p), &p, "a user-function momentum source or viscosity");
         }
     }
+    let exponent = "fluid.conductivity_exponent";
+    if get_f(case, exponent) > 0.0 {
+        if real_gas(case) {
+            out.push(diag(exponent, "needs fluid.density = \"ideal_gas\""));
+        }
+        if get_f(case, "fluid.conductivity") <= 0.0 {
+            out.push(diag(
+                exponent,
+                "needs fluid.conductivity: without it the conductivity is mu cp / Pr and follows the viscosity",
+            ));
+        }
+    }
     let low_mach = get_s(case, "fluid.mode") == "low_mach";
     for n in &names {
         let b = format!("boundaries.{n}");
@@ -468,6 +482,15 @@ impl VdState {
                 _ => mu_ref * cp / pr,
             };
             (Property::Constant(mu_ref), Property::Constant(k))
+        };
+        // F-1729, ADR 1786
+        let k = match (k, get_f(case, "fluid.conductivity_exponent")) {
+            (Property::Constant(reference), exponent) if exponent > 0.0 => Property::Power {
+                reference,
+                t_ref: get_f(case, "fluid.conductivity_t_ref"),
+                exponent,
+            },
+            _ => k,
         };
         let coupling = if get_s(case, "solver.algorithm") == "simple" {
             Coupling::Simple

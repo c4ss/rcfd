@@ -72,6 +72,15 @@ pub enum Property {
         /// Sutherland constant (K).
         s: f64,
     },
+    /// Power law `reference (T/t_ref)^exponent` (F-1729, ADR 1786).
+    Power {
+        /// Value at `t_ref`.
+        reference: f64,
+        /// Reference temperature (K).
+        t_ref: f64,
+        /// Exponent.
+        exponent: f64,
+    },
 }
 
 impl Property {
@@ -80,6 +89,11 @@ impl Property {
         match *self {
             Property::Constant(v) => v,
             Property::Sutherland { reference, t_ref, s } => reference * (t / t_ref).powf(1.5) * (t_ref + s) / (t + s),
+            Property::Power {
+                reference,
+                t_ref,
+                exponent,
+            } => reference * (t / t_ref).powf(exponent),
         }
     }
 }
