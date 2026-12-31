@@ -385,6 +385,15 @@ const MEASURED: [f64; 2] = [1.0, 1.5];
 const MEASURED_CONDENSED: [f64; 2] = [0.6, 1.0];
 /// The unknowns of the largest of these runs.
 const MEASURED_TO: usize = 78_000;
+/// What the system library of Linux keeps of the memory that an iteration of a contact gives back, over the bytes of a
+/// factor: measured in one case (ADR 1764, addendum 2). Windows takes it back.
+const KEPT: f64 = if cfg!(target_os = "linux") { 0.4 } else { 0.0 };
+/// Where the runs of the range were measured.
+const WHERE: &str = if cfg!(target_os = "linux") {
+    "on Windows, and two small ones on Linux"
+} else {
+    "on Windows"
+};
 /// ADR 1764 D4.
 const TWICE: &str =
     "the temperature changes the stiffness, and the sections are tightened at the reference temperature";
@@ -587,6 +596,9 @@ impl Cost {
                 }
                 SolidAnalysis::Modal(_) => c.push(m.eigen("the modes")),
             }
+        }
+        if setup.bodies.as_ref().is_some_and(|b| !b.contacts.is_empty()) {
+            dense += (KEPT * c.largest().map_or(0, |f| f.bytes) as f64) as u64;
         }
         let largest = c.factorisations.iter().map(|f| f.held as u64 * f.bytes + f.matrices);
         let matrices = 16 * 2 * m.a.col.len() as u64;
@@ -1034,7 +1046,7 @@ pub fn ended(held: u64, limit: u64) -> String {
 /// The range of [`Cost::memory_range`] in words.
 fn measured(least: u64, most: u64) -> String {
     format!(
-        "measured runs of this kind on Windows, up to {MEASURED_TO} unknowns, took {} to {} for such an estimate",
+        "measured runs of this kind, {WHERE}, up to {MEASURED_TO} unknowns, took {} to {} for such an estimate",
         gb(least),
         gb(most)
     )

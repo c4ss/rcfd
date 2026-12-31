@@ -77,3 +77,12 @@ So a run with `condense` needs less than it is told and one without needs more. 
 - **D6, the limit.** `--max-memory` refuses a start only when the low end of the range is above the limit too. Where the estimate is above it and the low end is not, the run starts with a warning that has all numbers, and ends itself before it passes the limit (ADR 1750 D3). `--check` gives the same warning and exit code 0. Without a range the refusal is as before, and nothing changes without `--max-memory`.
 - **Check E is changed by D6:** just below the low end exit 9 before the start; just below the estimate the warning and no refusal; just above the estimate neither. Written before a run of it.
 - **Check G, the range holds.** The peak of each run of the test of A lies in the range that its check told. Kind: validation. The values above were known when it was written; the Linux ones were 1.91 and 1.94 without `condense`, 0.89 and 0.94 with, and the first two miss A as well. Their cause is being looked for.
+
+## Addendum 2, 2026-12-31: what Linux keeps
+
+The two runs of the test of A on Linux missed the limit without `condense`: 1.89 to 1.94 times the estimate, limit 1.5, over several hosted runs. The rules and the limit stay.
+
+- **The cause.** The run gives the memory of a factor back after each iteration, and the system library of Linux keeps much of it, since a factor and its fronts were thousands of pieces. The same run with the setting `MALLOC_MMAP_THRESHOLD_` = 131072 of that library, which gives larger pieces back at once, had 632 MB instead of 810 MB.
+- **D7, fewer pieces.** The values of a supernodal factor lie in one block of memory, and its fronts, one after the other, in a second. The arithmetic and its order are the same, so every bit stays; the recorded bits of `sa_supernodal_f624_bits` on Windows are the check. Hosted run 52996492937: 763 MB in the test and 705 MB in a second run of the same case; 617 MB with that setting.
+- **D8, the rest is in the estimate.** What is still kept, 88 to 146 MB beside a factor of about 0.33 GB, is 0.27 to 0.44 of a factor. On Linux an estimate with contacts has 0.4 of a factor more, with and without `condense`. By the runs above the ratios become about 1.2 to 1.35 and, with `condense`, about 0.7. **This rests on one case of one size,** and the text says that two small runs were on Linux. On Windows nothing changes.
+- A setting from outside was not taken: it would have to be given to every run by hand. A change of the library's settings from inside needs `unsafe` code.
