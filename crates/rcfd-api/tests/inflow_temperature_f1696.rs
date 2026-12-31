@@ -47,9 +47,8 @@ fn o7_the_key_is_refused_where_it_means_nothing() {
             "[mesh]\ngenerator = \"box_2d\"\n[fluid]\n{fluid}\n[energy]\nenabled = true\n[solver]\nalgorithm = \"simplec\"\n\
              [boundaries.xmin]\n{open}\ntemperature_inflow_only = true\n"
         );
-        let all = Simulation::new(&Case::parse_toml(&text).unwrap())
-            .err()
-            .unwrap_or_default();
+        let made = Case::parse_toml(&text).and_then(|case| Simulation::new(&case).map(|_| ()));
+        let all = made.err().unwrap_or_default();
         all.iter().any(|d| d.path == "boundaries.xmin.temperature_inflow_only")
     };
     let gas = "density = \"ideal_gas\"";
