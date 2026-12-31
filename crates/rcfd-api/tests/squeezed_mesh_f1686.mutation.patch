@@ -1,14 +1,16 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test squeezed_mesh_f1686 m1_the_guard_keeps_its_message
 diff --git a/crates/rcfd-api/src/runctl.rs b/crates/rcfd-api/src/runctl.rs
-index 44f72c0a5..2255f341b 100644
+index 44f72c0a5..412d6ce4f 100644
 --- a/crates/rcfd-api/src/runctl.rs
 +++ b/crates/rcfd-api/src/runctl.rs
-@@ -663,7 +663,7 @@ pub fn drive(
+@@ -663,7 +663,9 @@ pub fn drive(
          }
          if !step.res_u.is_finite() || !step.res_p.is_finite() {
              // F-1686, ADR 1770 D1: whatever ended the step, such as an error of the moving mesh, is said
 -            let why = lock_sim(sim).failure().map(String::from);
-+            let why = Some(lock_sim(sim)).filter(|g| g.diverged()).and_then(|g| g.failure().map(String::from));
++            let why = Some(lock_sim(sim))
++                .filter(|g| g.diverged())
++                .and_then(|g| g.failure().map(String::from));
              let why = why.unwrap_or_else(|| "residuals are not finite".into());
              break finish("diverged", exit::DIVERGED, why);
          }
