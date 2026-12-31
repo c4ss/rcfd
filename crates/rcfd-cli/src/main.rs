@@ -97,6 +97,9 @@ COMMANDS:
                                --facts prints the case facts and run-time plan, --refine 2 the Refine x2 edits (JSON);
                                --inputs [--case-dir <dir>] lists every file the case reads with its fnv64 hash and
                                size (exit 3 when one is missing), what a run on a site uploads
+                               --motion [--poses <n>] moves a stretched mesh through its whole prescribed motion without
+                               the flow, with each smoothing method, and prints what the worst cell has left (exit 4
+                               when a cell would be pressed flat)
     study <case> [--out dir] [--parallel n] [--resume] [--max-new-points n] [--no-fields] [--list] [--json] [--set path=value]
                                parametric study from the `study` section: one run per design point, table.csv/table.json
     map <case> --axis path=v1,v2,... [--axis path=start:stop:count]... [--out dir] [--cold] [--stop-on-failure] [--no-retry] [--serpentine] [--max-steps n] [--warm-start flow|extended] [--json] [--set path=value]
