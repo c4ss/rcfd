@@ -5,6 +5,7 @@
 
 use super::*;
 use rcfd_core::cancel;
+use rcfd_fem::layout::mould::{Mould, Sweeps};
 use rcfd_fem::layout::{spread_force, Grid, Keep, Layout, LoadCase, Options, Outcome, Problem, Round, State};
 use rcfd_io::vtk::{fe_vtu_string, FeArray, FeCellBlock, VTK_HEXAHEDRON};
 use rcfd_mesh::octree::SurfaceIndex;
@@ -138,6 +139,24 @@ pub fn layout_schema() -> Schema {
             "moment",
             Schema::list(Schema::float(0.0).unit("N m")).doc("A moment besides (3 numbers in N m); empty = none"),
         );
+    let mould = Schema::object()
+        .doc("A mould that must leave the part: no undercut, and walls with a draft")
+        .field(
+            "direction",
+            Schema::list(Schema::float(0.0)).doc("The way it opens, along an axis of the block (3 numbers, required)"),
+        )
+        .field(
+            "sides",
+            Schema::int(2)
+                .range(1.0, 2.0)
+                .doc("2: a half leaves each way; 1: one tool leaves along direction, and the back is flat"),
+        )
+        .field(
+            "draft",
+            Schema::float(2.0)
+                .range(0.0, 30.0)
+                .doc("The smallest slope of the walls against the direction, degrees"),
+        );
     let table = Schema::object()
         .doc("A part cut out of the block of the mesh: the material stays where it carries the loads")
         .field(
@@ -174,7 +193,8 @@ pub fn layout_schema() -> Schema {
             "empty",
             Schema::named(place_schema("Cells that stay empty"))
                 .doc("Places that stay empty, also where they are full"),
-        );
+        )
+        .field("mould", mould);
     Schema::object()
         .doc("The layout of a solid case file (F-1663, ADR 1745)")
         .field(TABLE, table)
@@ -200,6 +220,19 @@ fn three(v: &Value, key: &str) -> Vec3 {
     } else {
         [0.0; 3]
     }
+}
+
+/// The mould of `[layout.mould]`; `None` if its direction is not along an axis.
+fn mould_of(v: &Value) -> Option<Mould> {
+    let along = floats(v, "direction");
+    let axis = along.iter().position(|&x| x != 0.0)?;
+    let one = along.iter().filter(|&&x| x != 0.0).count() == 1;
+    (along.len() == 3 && one && along[axis].is_finite()).then(|| Mould {
+        axis,
+        up: along[axis] > 0.0,
+        two_sided: v["sides"].as_u64() != Some(1),
+        draft: f64_at(v, "draft"),
+    })
 }
 
 impl SolidCase {
@@ -314,6 +347,10 @@ impl SolidCase {
             if three(f, "force") == [0.0; 3] && three(f, "moment") == [0.0; 3] {
                 out.push(diag(t, &key("force"), "neither a force nor a moment"));
             }
+        }
+        if self.given("layout.mould") && mould_of(&v["mould"]).is_none() {
+            let m = "required: 3 numbers of which one is not 0: the mould opens along an axis of the block";
+            out.push(diag(t, "layout.mould.direction", m));
         }
         out.extend(self.layout_case_errors(v, &d));
         for kind in ["full", "empty"] {
@@ -539,8 +576,17 @@ impl SolidCase {
             volume_share: f64_at(v, "volume_share"),
             smallest_wall: wall,
         };
+        let mould = if self.given("layout.mould") {
+            mould_of(&v["mould"])
+        } else {
+            None
+        };
+        if let Some(m) = mould {
+            Sweeps::new(&problem.grid, m).map_err(|e| one("layout.mould.draft", e.to_string()))?;
+        }
         let options = Options {
             rounds: v["rounds"].as_u64().unwrap_or(80) as usize,
+            mould,
             ..Options::default()
         };
         let layout = Layout::new(problem, options).map_err(|e| one(TABLE, e.to_string()))?;
@@ -634,6 +680,16 @@ fn mark(layout: &Layout) -> String {
         o.skin,
     ];
     numbers.iter().for_each(|x| add(x.to_bits()));
+    if let Some(m) = o.mould {
+        [
+            m.axis as u64,
+            u64::from(m.up),
+            u64::from(m.two_sided),
+            m.draft.to_bits(),
+        ]
+        .into_iter()
+        .for_each(&mut add);
+    }
     format!("{hash:016x}")
 }
 
@@ -860,6 +916,31 @@ fn report(setup: &SolidSetup, own: &LayoutSetup, state: &State, end: &Outcome, s
         "ended": if stopped { "stopped" } else { "rounds" },
         "history": state.history.iter().map(round_value).collect::<Vec<_>>(),
     });
+    if let (Some(m), Some(left)) = (own.layout.options().mould, end.moulded) {
+        let mut direction = [0.0; 3];
+        direction[m.axis] = if m.up { 1.0 } else { -1.0 };
+        layout["mould"] = json!({
+            "direction": direction,
+            "sides": if m.two_sided { 2 } else { 1 },
+            "draft": m.draft,
+            "undercut_cells": left.undercut_cells,
+            "area_without_draft": left.area_without_draft,
+        });
+        if left.undercut_cells > 0 {
+            warnings.push(format!(
+                "layout.mould: {} empty cells lie where the mould cannot leave them, because layout.empty asks for them. They \
+                 need a pin, a slide or a drill.",
+                left.undercut_cells
+            ));
+        }
+        if left.area_without_draft > 0.0 {
+            warnings.push(format!(
+                "layout.mould: {:.3e} m^2 of the walls lie on the sides of the block and have no draft. Make the block larger, \
+                 so that there is free space around the part.",
+                left.area_without_draft
+            ));
+        }
+    }
     if own.density > 0.0 {
         layout["mass"] = json!(volume * own.density);
     }

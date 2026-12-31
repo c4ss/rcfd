@@ -87,3 +87,10 @@ Planted fault MU1: the transpose leaves out the way across the pull (M3); G1 mus
 A direction that is not along an axis of the block. More than two parts of a mould: slides and cores. A parting surface that must be flat: here it may step. The radii and the feeding of a casting. That the draft asked is the right one for a metal and a process: the number is the user's.
 
 Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation): two sides as the default, because it asks less of the part, and 2 degrees as the default draft.
+
+## Amendment 1, 2026-12-31, before any run
+
+- G1 and G2 take their differences with a step of 1e-5 and not 1e-4. The step of the mould rounds the larger of two values over 1e-3 (M4), and a difference is only good if its step is small against that. The limit stays.
+- The block of G1 asks for a volume share of 0.7 and not 0.4: it is very small, and M9 would refuse it. The share has no part in the slopes.
+- D1 and D2 use a block of 45 x 45 x 65 cells, so that 64 steps lie between the first and the last layer.
+- K1 is checked in two ways: the filtered field and the densities against the filter and the projection alone, and by the test files of ADR 1745, which stay as they are and must pass.

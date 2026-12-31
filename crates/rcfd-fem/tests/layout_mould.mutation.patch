@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_mould g1_g2_slopes_with_a_mould_against_differences
+diff --git a/crates/rcfd-fem/src/layout/mould.rs b/crates/rcfd-fem/src/layout/mould.rs
+--- a/crates/rcfd-fem/src/layout/mould.rs
++++ b/crates/rcfd-fem/src/layout/mould.rs
+@@ -233,7 +233,7 @@
+             let gives = |from: usize, to: usize, axis: usize| {
+                 let (up, slopes) = handed[from];
+                 if slopes[axis].1 == to {
+-                    up * slopes[axis].0
++                    up * slopes[axis].0.min(0.0)
+                 } else {
+                     0.0
+                 }

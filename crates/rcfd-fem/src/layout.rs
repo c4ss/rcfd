@@ -6,9 +6,10 @@
 //! without its skin is made small while the part has the volume asked for, so a wall that would vanish with its skin does not
 //! pay. The method is that of Lazarov, Wang and Sigmund (2016, doi 10.1007/s00419-015-1106-4, equations 41 to 43) with the
 //! volume on the part itself; the stiffness law, the projection and the update are equations 1 to 11 of Ferrari and Sigmund
-//! (arXiv 2005.05436).
+//! (arXiv 2005.05436). With a mould the filtered field goes through one more step ([`mould`], F-1664, ADR 1746).
 
 pub mod filter;
+pub mod mould;
 pub mod multigrid;
 
 use crate::error::{FemError, Result};
@@ -16,6 +17,7 @@ use crate::hex8x::element_stiffness;
 use crate::material::isotropic_elasticity;
 use crate::mesh::SolidFormulation;
 use filter::{project, project_slope, radius_of_wall, Filter};
+use mould::{Mould, Moulded, Sweeps, Swept};
 use multigrid::{dot, Multigrid};
 use rayon::prelude::*;
 use rcfd_core::vec3::{cross, sub, Vec3};
@@ -200,6 +202,8 @@ pub struct Options {
     pub sharpest: f64,
     /// The damped steps before and after each coarser level of the solver.
     pub steps: usize,
+    /// The mould that must leave the part; `None`: none.
+    pub mould: Option<Mould>,
 }
 
 impl Default for Options {
@@ -210,6 +214,7 @@ impl Default for Options {
             radius: None,
             sharpest: 32.0,
             steps: 1,
+            mould: None,
         }
     }
 }
@@ -274,7 +279,7 @@ pub struct Round {
 /// The densities that belong to the numbers of the cells.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Densities {
-    /// The filtered field.
+    /// The filtered field, after the step of the mould if there is one.
     pub filtered: Vec<f64>,
     /// The part.
     pub part: Vec<f64>,
@@ -315,6 +320,8 @@ pub struct Outcome {
     pub connected: Vec<bool>,
     /// `4 rho (1 - rho)`, the mean over the design cells: 0 with only full and empty cells.
     pub half_density: f64,
+    /// What the mould leaves open; `None` without one.
+    pub moulded: Option<Moulded>,
 }
 
 /// A problem that is ready to run.
@@ -325,6 +332,8 @@ pub struct Layout {
     filter: Filter,
     /// The filter of the rounds before the projection sharpens: the outside of the block is left out of every sum.
     early: Filter,
+    /// The sweeps of the mould.
+    mould: Option<Sweeps>,
     /// The stiffness of a full cell.
     matrix: Vec<f64>,
     /// The volume asked for, in cells.
@@ -406,14 +415,28 @@ impl Layout {
         let corners = Grid::CORNERS.map(|c| [0, 1, 2].map(|a| c[a] as f64 * g.cell[a]));
         let elasticity = isotropic_elasticity(problem.youngs_modulus, problem.poisson_ratio);
         let matrix = element_stiffness(SolidFormulation::Incompatible, &corners, &elasticity)?;
-        Ok(Layout {
+        let mould = options.mould.map(|m| Sweeps::new(&g, m)).transpose()?;
+        let layout = Layout {
             matrix: matrix.values().to_vec(),
             problem,
             options,
             filter,
             early,
+            mould,
             volume,
-        })
+        };
+        if layout.mould.is_some() {
+            // the full places alone, with what the mould must fill at them (ADR 1746 M9)
+            let least = layout.densities(&vec![0.0; cells], options.sharpest).part;
+            let least = least.iter().sum::<f64>();
+            if least >= volume {
+                return Err(failed(format!(
+                    "the full places, the loaded cells and what the mould must fill at them are {least:.0} cells, and the \
+                     volume share allows {volume:.0}"
+                )));
+            }
+        }
+        Ok(layout)
     }
 
     /// The problem, with the cells at the loads kept full.
@@ -462,6 +485,11 @@ impl Layout {
 
     /// The densities of the numbers `x` of the cells.
     pub fn densities(&self, x: &[f64], sharpness: f64) -> Densities {
+        self.densities_and_sweeps(x, sharpness).0
+    }
+
+    /// The densities, and with a mould the field before its step and its sweeps.
+    fn densities_and_sweeps(&self, x: &[f64], sharpness: f64) -> (Densities, Option<(Vec<f64>, Swept)>) {
         let keep = &self.problem.keep;
         let given: Vec<f64> = x
             .iter()
@@ -472,7 +500,18 @@ impl Layout {
                 Keep::Empty => 0.0,
             })
             .collect();
-        let filtered = self.filter_of(sharpness).apply(&given);
+        let mut filtered = self.filter_of(sharpness).apply(&given);
+        let mut swept = None;
+        if let Some(sweeps) = &self.mould {
+            filtered.iter_mut().zip(keep).for_each(|(y, k)| match k {
+                Keep::Design => {}
+                Keep::Full => *y = 1.0,
+                Keep::Empty => *y = 0.0,
+            });
+            let all = sweeps.sweep_all(&filtered);
+            let field = sweeps.field(&all);
+            swept = Some((std::mem::replace(&mut filtered, field), all));
+        }
         let at = |threshold: f64| {
             filtered
                 .par_iter()
@@ -484,11 +523,12 @@ impl Layout {
                 })
                 .collect()
         };
-        Densities {
+        let densities = Densities {
             part: at(PART),
             thin: at(self.options.skin),
             filtered,
-        }
+        };
+        (densities, swept)
     }
 
     /// The stiffness of the block with the densities `rho`.
@@ -510,7 +550,7 @@ impl Layout {
         displacements: &mut [Vec<f64>],
         tolerance: f64,
     ) -> Result<Evaluation> {
-        let rho = self.densities(x, stage.sharpness);
+        let (rho, swept) = self.densities_and_sweeps(x, stage.sharpness);
         let stiffness = self.stiffness(&rho.thin, stage.penalty)?;
         let (g, keep) = (&self.problem.grid, &self.problem.keep);
         let mut compliance = 0.0;
@@ -534,6 +574,7 @@ impl Layout {
                     _ => 0.0,
                 })
                 .collect();
+            let of_filtered = self.before_mould(of_filtered, swept.as_ref());
             let mut s = self.filter_of(stage.sharpness).apply_transposed(&of_filtered);
             s.iter_mut().zip(keep).for_each(|(s, k)| {
                 if *k != Keep::Design {
@@ -551,6 +592,21 @@ impl Layout {
             volume_slope: slope(PART, &|_| 1.0),
             iterations,
         })
+    }
+
+    /// The slopes in the field before the step of the mould from those after it.
+    fn before_mould(&self, slopes: Vec<f64>, swept: Option<&(Vec<f64>, Swept)>) -> Vec<f64> {
+        let (Some(sweeps), Some((before, all))) = (&self.mould, swept) else {
+            return slopes;
+        };
+        let mut slopes = sweeps.transposed(before, all, &slopes);
+        // full and empty places stand still
+        slopes.iter_mut().zip(&self.problem.keep).for_each(|(s, k)| {
+            if *k != Keep::Design {
+                *s = 0.0;
+            }
+        });
+        slopes
     }
 
     /// `u . K u` of a full cell.
@@ -652,6 +708,7 @@ impl Layout {
             volume_share: densities.part.iter().sum::<f64>() / (keep.len() as f64 - count(Keep::Empty)),
             connected: self.connected(&densities.part),
             half_density: half / count(Keep::Design),
+            moulded: (self.mould.as_ref()).map(|m| m.left(&self.problem.grid, &densities.part)),
             densities,
         })
     }
@@ -677,10 +734,12 @@ impl Layout {
     pub fn bytes(&self) -> Result<usize> {
         let stiffness = self.stiffness(&vec![1.0; self.problem.keep.len()], 1.0)?;
         let per_case = 2 * 8 * self.problem.held.len();
+        // the field before the step, the sweeps, and their slopes with the shares
+        let mould = if self.mould.is_some() { 8 * 8 } else { 0 };
         Ok(stiffness.bytes()
             + self.filter.bytes()
             + self.early.bytes()
-            + 12 * 8 * self.problem.keep.len()
+            + (12 * 8 + mould) * self.problem.keep.len()
             + self.problem.cases.len() * per_case)
     }
 

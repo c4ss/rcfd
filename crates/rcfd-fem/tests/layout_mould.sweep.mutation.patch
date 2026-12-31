@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_mould u1_no_undercut_whatever_the_numbers_are
+diff --git a/crates/rcfd-fem/src/layout/mould.rs b/crates/rcfd-fem/src/layout/mould.rs
+--- a/crates/rcfd-fem/src/layout/mould.rs
++++ b/crates/rcfd-fem/src/layout/mould.rs
+@@ -84,7 +84,7 @@
+     /// The ways of the sweeps: whether each begins at the greatest coordinate.
+     fn ways(&self) -> Vec<bool> {
+         match self.mould.two_sided {
+-            true => vec![true, false],
++            true => vec![true, true],
+             false => vec![self.mould.up],
+         }
+     }

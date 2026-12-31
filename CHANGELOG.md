@@ -70,6 +70,8 @@ the Python functions, output formats or default numerical results; a patch versi
 * `[cut_out]` in the solid case file: a small piece of a part on a fine mesh takes the displacements of a finished run on its cut faces,
   and with `[temperature] cut_out = true` its temperature. The report compares the stress of both runs at the cut and lists what the
   cut-out leaves out. See "A cut-out of a finished run" in [docs/solid-case-file.md](docs/solid-case-file.md).
+* `[layout.mould]` in the solid case file: the part that `[layout]` finds can leave a mould. Give the direction in which it opens,
+  one or two sides and the smallest draft (F-1664, ADR 1746).
 * `[layout]` in the solid case file: a part is cut out of a block by its loads. Give the block, where it is held, the load cases with
   their weights, the share of the volume, the smallest wall, and places that stay full or empty; the run leaves the material where it
   makes the part stiffest. It says the expected time and memory first and a line for each round, and a stopped run can go on. The
