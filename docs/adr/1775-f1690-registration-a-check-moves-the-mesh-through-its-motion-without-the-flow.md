@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-31, before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1690-check-motion](briefs/f1690-check-motion.md). Rules: `docs/process/agent-rules.md`, version 10. Branch `f1690-check-motion` on top of `f1688-displacement-solve` ([ADR 1772](1772-f1688-registration-the-displacement-of-a-stretched-mesh-is-solved-until-its-cells-stand-still.md)).
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1690-check-motion.md` ([the brief](briefs/f1690-check-motion.md)). Rules: `docs/process/agent-rules.md`, version 10. Branch `f1690-check-motion` on top of `f1688-displacement-solve` ([ADR 1772](1772-f1688-registration-the-displacement-of-a-stretched-mesh-is-solved-until-its-cells-stand-still.md)).
 
 Size (agent): done; 0; 0; 1; 40000
 

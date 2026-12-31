@@ -6,7 +6,7 @@ ADR: 1775
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2026-12-31
-Size (lead): not given; -; -; -; 26629
+Size (lead): not given; -; -; -; 23513
 
 The lead gave this work by message. The agent put it on record here, so that the registration has a brief to cite.
 
