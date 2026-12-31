@@ -117,3 +117,35 @@ No limit of a check is changed. The design changed where the trials showed a fau
 - **D9** does not notice when the content of a file that a table names, other than the mesh, has changed. The documentation says so.
 
 What the trials gave, on Windows with the program and not with the tests, is an expectation and not a result: E1 5.03, E2 3.07, E3 1.996; T1 0.87; F1 1.64; F2 1.063; L2 0.8 to the last digits; L3 0.5004; L4 1e-13.
+
+## Results 1 (2026-12-31, hosted: Windows 52896329109, Linux 52896332234, code of commit 3c7ea6438)
+
+68 test files, those of this item and the existing ones near it. **Every check of this record except K1 holds on both systems.** The values are those of Windows.
+
+| Check | Value | Limit |
+| --- | --- | --- |
+| E1 | 5.027 (0.5 %) | 5 within 5 % |
+| E2 | 3.073 (2.4 %) | 3 within 5 % |
+| E3 | 1.996 (0.2 %) | 2 within 5 % |
+| T1 | 0.874 | below 0.95 |
+| T2 | 0.503 | below 1 |
+| L1 | 0.2 within 1e-15 | at most 0.2, reached |
+| L2 | 0.8000000000000123 | 0.8 to 0.88 |
+| L3 | 0.50039 | 0.5 to 0.55 |
+| L4 | 3e-15 | 1e-9 |
+| F1 | 1.636 | at least 1.5 |
+| F2 | 1.063 | at most 1.08 |
+| M1 | equal | 1e-9 |
+| L5, G1, Q1, C1, R1 to R3, B1, S1 to S3, P1, X1 | hold | |
+
+The ellipse ends after 26 rounds as `no_better`, at 3.4 % from even and not at the 2 % of the default. No check asks for that.
+
+**Both planted faults are caught at their own assertion** (Windows): the surface that moves the other way at E2, the radius that is not looked at at L3.
+
+**K1, existing tests, unedited:** Windows 278 passed and 1 failed, Linux 271 passed and 8 failed. None of the nine comes from this change:
+
+- All eight test files print their digests. Each digest is the same as in the runs of the base without this change on the same system (b1300e28d, Windows 52885384944, Linux 52885396224).
+- Windows, `solid_nl_transient_f1144` D1: two of 68 digests, both of cases with `cg`. The test hashes the error stream too, and `cg` writes lines about its progress there since F-1632. New values need the maintainer.
+- Linux: the same one, and seven whose bytes were recorded on Windows. All eight are on the list of tests that the gate on Linux leaves out (docs/investigations/f1311-linux-gate/skip-list.tsv).
+
+**Decision:** partial until the whole test list has run in the pull request.
