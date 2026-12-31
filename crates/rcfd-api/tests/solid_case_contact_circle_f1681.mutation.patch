@@ -2,7 +2,7 @@
 diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
 --- a/crates/rcfd-fem/src/contact.rs
 +++ b/crates/rcfd-fem/src/contact.rs
-@@ -2335,7 +2335,7 @@ impl ContactSet {
+@@ -2428,7 +2428,7 @@
              let pressure = |i: usize| evals[i].force / p.areas[i];
              let most = (0..evals.len())
                  .filter(|&i| evals[i].force > 0.0)

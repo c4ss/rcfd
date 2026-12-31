@@ -743,13 +743,7 @@ impl BodiesSetup {
 
     /// The text of a library error, with the names of the contacts in the place of their numbers.
     pub(super) fn told(&self, e: &FemError) -> String {
-        let mut text = e.to_string();
-        for (k, (name, _)) in self.contacts.iter().enumerate() {
-            for end in [":", ","] {
-                text = text.replace(&format!("pair {k}{end}"), &format!("contact '{name}'{end}"));
-            }
-        }
-        text
+        progress::named(e.to_string(), &self.names())
     }
 
     /// Adds the entry `ties` of the report; nothing without one.

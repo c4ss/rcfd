@@ -105,6 +105,16 @@ pub(super) fn note(text: &str) {
     };
 }
 
+/// `text` of the library with the `names` of the contacts in the place of their numbers.
+pub(super) fn named(mut text: String, names: &[String]) -> String {
+    for (k, name) in names.iter().enumerate() {
+        for end in [":", ","] {
+            text = text.replace(&format!("pair {k}{end}"), &format!("contact '{name}'{end}"));
+        }
+    }
+    text
+}
+
 /// The last iteration of a solve: the displacement and what changed.
 type State = (Vec<f64>, Vec<Change>);
 
@@ -121,7 +131,7 @@ pub(super) fn told<T>(
     let kept = last.clone();
     let names = names.to_vec();
     let stage = stage.map(str::to_string);
-    let of_note = stage.clone();
+    let (of_note, names_of_note) = (stage.clone(), names.clone());
     let sink = SINK.with(|s| s.borrow().clone());
     let watch = move |i: &watch::Iteration| {
         *kept.borrow_mut() = Some((i.displacement.to_vec(), i.changes.to_vec()));
@@ -133,6 +143,7 @@ pub(super) fn told<T>(
     let note = move |text: &str| {
         if let Some(sink) = &sink {
             let of = of_note.as_ref().map_or(String::new(), |s| format!(", {s}"));
+            let text = named(text.to_string(), &names_of_note);
             let mut value = json!({ "note": text });
             if let Some(s) = &of_note {
                 value["stage"] = json!(s);

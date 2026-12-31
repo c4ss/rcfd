@@ -63,13 +63,17 @@ M1 changes with this: its case is now solved, so the message is read in the log.
 
 ### Is the answer the same?
 
-Without friction and with the faces given there is one lowest energy, so one answer. The faces are not given: each point takes one of the other surface.
+Without friction and with the faces given there is one lowest energy, so one answer. The faces are not given: each point takes one of the other surface, and near a border of two it can take either.
 
-- **On eleven joints that solve today** one load step and ten end with the same closed points. The pressures differ by at most 3e-5 of the largest, and with a tighter `tolerance` by 3e-8, except one joint that keeps 1e-5. With friction 0.15, where the way matters, three joints differ by up to 2e-4.
+- **On twelve joints that solve today in one load step** ten end with the same closed points.
+  - In nine the pressures differ by at most 3e-5 of the largest. That is the tolerance: with a tighter one, tried on three of them, 3e-8 is left; on two more 2e-6 and 1.3e-5 are left.
+  - In one, no solve began again, and still they differ by 7e-4: one point was held at a border with ten steps.
+  - In two, a solve with ten steps ends in an error today and began again; they differ by 5e-5 and 3e-3.
+  - With friction 0.15, where the way matters, three joints differ by up to 2e-4.
 - **The second try forced on the same joints** ends within 2e-6 of the plain solve.
-- **On the fifteen that fail today** the closed points of one step and of ten are the same too. In nine of them the pressures differ by at most 1e-4. In the others by up to 5e-3, and in all of these but one, one of the two solves had held two or three points to a face where another was as near. It can be either of the two, also the plain one. In the last, no face was held in the end, and still there are two answers 3e-4 apart.
+- **On the fifteen that fail today** the closed points of one step and of ten are the same too. In ten of them the pressures differ by at most 1e-4. In the others by up to 5e-3, and in all of these but one, one of the two solves had held two or three points to a face where another was as near. It can be either of the two, also the plain one. In the last, no face was held in the end, and still there are two answers 3e-4 apart.
 
-So near a border of two faces there are several states in balance. That holds for the plain solve as well (ADR 1720). The report names the points held after a second try; it cannot see a second answer that no hold led to.
+So near a border of two faces there are several states in balance. That holds for the plain solve as well (ADR 1720), whose report stays silent of it, since it keeps its bytes. After a second try the report always says when faces were held, also when no point would take another face at the end. It cannot see a second answer that no hold led to.
 
 ### Checks of part 2
 
