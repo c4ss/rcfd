@@ -62,3 +62,12 @@ New file `crates/rcfd-api/tests/solid_case_section_on_flat_face_f1692.rs`. The m
 For the lead: roadmap entries
 
 - F-1692: the proposal is `docs/roadmap/proposals/1777-F-1692.json`, written with the code.
+
+## Amendment 1 (2026-12-31, before any run of the checks)
+
+Reading for the test file showed that a case with `[preloads]` takes neither `[solver]` nor `[linear_constraints]` (`NOT_WITH_CONTACTS` in `solid_case/bodies.rs`): such a case has a factor of its own. No limit changes.
+
+- **D1:** in a case file the rule serves `[flat_faces]`. A linear row of another origin is taken by the library function alone.
+- **D2 of the checks** compared `cg` with `direct`, which no case can ask for. It becomes: a case with `[solver] method = "cg"` beside a flat face and a preload is refused as before, by the check and the run with the same words.
+- **D3 of the checks** runs in the library: the model of the built case with the oblique flat face, against the same model with one linear row for each node and the displacement found as its value. G asks the library for the linear rows too.
+- **D5 and H, both methods.** `force` is null with `node_to_surface` too, where tied nodes on the face follow nodes off it. H has two pairs of tied blocks with cells that do not match, each with both methods, under a load and a given force: both blocks end at the face; and one block ends there while the other goes on. The force told, by `force` or else by `force_with_ties`, is held against the balance of the whole body, the load and the sum of the constraint forces, within 1e-9 of the load. The held run of H falls away.

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_section_on_flat_face_f1692 a_b_the_free_plane_with_contact
+diff --git a/crates/rcfd-api/src/solid_case/flat_faces.rs b/crates/rcfd-api/src/solid_case/flat_faces.rs
+--- a/crates/rcfd-api/src/solid_case/flat_faces.rs
++++ b/crates/rcfd-api/src/solid_case/flat_faces.rs
+@@ -461,7 +461,7 @@
+                 std::array::from_fn(|c| dofs.equation(n, c).map_or(0.0, |e| values[e]))
+             };
+             // ADR 1777 D4: the second nodes of a section follow the first ones
+-            let motion = f.motion.clone().and_then(|m| carried(m, model));
++            let motion = f.motion.clone();
+             let found = motion.as_ref().zip(reactions).map(|(motion, r)| {
+                 let work = motion.iter().map(|(&n, m)| dot(at(r, n), *m));
+                 f.force + work.sum::<f64>()

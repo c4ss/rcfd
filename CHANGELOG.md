@@ -105,6 +105,9 @@ the Python functions, output formats or default numerical results; a patch versi
   direction, free or under a total force, while its nodes move freely across it. It is the end of a slice out of a long part or a row,
   which until now took two runs and an interpolation. It works in static cases, in the states of `[fatigue.states]` and in modes, with
   heat, ties, contacts and preloads. The report gives the displacement and the force.
+* A bolt cut in half by a symmetry plane that may grow: a section of `[preloads]` takes nodes of a `[flat_faces]` whose direction lies in
+  the plane of the section. Beside a tie the report says why the force on a flat face is null (`force_why`) and gives it together with
+  that of the tie (`force_with_ties`).
 * `[solver] method = "cg"` in the solid case file now also takes flat faces, ties, linear constraints, rigid sets and supports,
   with every preconditioner. Until now such a case passed `--check` and stopped at the solve. A flat face or a rigid set
   takes hardly more memory than the same nodes held. `--check` now refuses whatever the run refuses for its solver.

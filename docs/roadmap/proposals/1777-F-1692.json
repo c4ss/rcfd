@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1777",
+  "item": "F-1692",
+  "base": "6f82806f38a3b85141a5562dbe21860a13d541be",
+  "status": "partial",
+  "note": "ADR 1777, 2026-12-31, partial: a section of a preload takes the nodes of a flat face whose direction lies in its plane, so a bolt cut in half goes with a symmetry plane that may grow; beside a tie the report says why the force on a flat face is null and gives it together with the tie's.",
+  "gap": "The pull request has not yet run the whole list. A tie or a cyclic constraint at a section stays refused.",
+  "follow_ups": []
+}

@@ -2811,7 +2811,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     mesh_order::add_to_report(&mut r, setup);
     let faces = match outcome {
         SolidOutcome::Static { result, .. } => {
-            let solved = (result.dofs(), result.displacement_values(), result.reactions());
+            let solved = (model, result.displacement_values(), result.reactions());
             flat_faces::report(&setup.flat_faces, Some(solved))
         }
         SolidOutcome::Modal(_) => flat_faces::report(&setup.flat_faces, None),

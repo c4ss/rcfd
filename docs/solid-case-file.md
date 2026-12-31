@@ -1690,12 +1690,13 @@ force = 1.0e4                   # N
 - **What must hold the pieces.** While the section is open, each piece needs a tie, a constraint or a contact that is closed at the
   start; else the case is refused by the name of the body. Give a head that should just touch a small `interference`: it does not
   change the preload.
-- **Half a bolt**: on a model cut by a symmetry plane, `force` is that of the part in the model.
+- **Half a bolt**: on a model cut by a symmetry plane, `force` is that of the part in the model. The plane may be held, or grow as one
+  of [`[flat_faces]`](#a-face-that-stays-flat-and-moves-freely) that holds the plates and the half bolt together (F-1692).
 - **The report** has `preloads`: per name the `preload` found after tightening (N), the `force` under the loads of the case (N), the
   `shortening` of the body (m), and the number of `faces` and the `area` of the section (m^2). All other results are those under load.
 - **The `.vtu`** and the node count of the report have the nodes of each section twice, the copies behind all other nodes.
-- **Refused:** what `[contacts]` refuses, and a section that shares nodes with a tie, a nodal force, another section or a constraint
-  along the normal.
+- **Refused:** what `[contacts]` refuses, and a section that shares nodes with a tie, a nodal force, another section, or a constraint or
+  a flat face that is not across the normal. The message has the angle between the direction of the face and the plane of the section.
 
 Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, creep and settling.
 
@@ -1864,12 +1865,15 @@ force = 0.0                     # N, the total force along the direction; 0 = fr
 - **On half or a quarter of a part** `force` is that of the part in the model.
 - **The report** has `flat_faces`, in the entry of each state with `[fatigue.states]`: per name `displacement` (m, along the direction),
   `given_force` and `force` (N). `force` is measured from the solution and equals `given_force` to rounding. It is `null` where a
-  tie does not let it be told from the force of the tie, as with `method = "mortar"` between meshes that do not match at the face.
+  tie makes nodes of the face follow nodes off it, so that it can not be told from the force of the tie: often with
+  `method = "mortar"`, the default, between meshes that do not match, and with either method where one of the tied bodies goes on
+  behind the face. `force_why` then says so, and `force_with_ties` has both together: it equals `given_force` too when nothing else
+  holds the face (F-1692, [ADR 1777](adr/1777-f1692-registration-a-preload-section-through-a-flat-face.md)).
 - **It goes with** static cases, `[fatigue.states]` and, without a `force`, `[analysis] type = "modal"`; with `[temperature]`, `[bodies]`,
   `[ties]`, `[contacts]`, `[preloads]`, `[linear_constraints]` and `[supports]` where these are taken.
 - **The solver** may be `direct` or `cg` with any preconditioner. With `cg` the case takes hardly more memory than with the face held.
 - **Refused:** every other analysis, the tables `[temperature]` refuses, `[rigid_sets]`, a face that a constraint or another flat face
-  already holds along its direction, and a section of a preload through its nodes.
+  already holds along its direction, and a section of a preload through its nodes whose plane does not hold the direction.
 
 Not covered: a face that may also turn, two cuts that move against each other, and large displacements. The slice is kept straight; the
 bending moment that takes is not in the report.

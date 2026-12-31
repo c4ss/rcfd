@@ -417,7 +417,8 @@ pub(super) fn analysis(analysis: SolidAnalysis, faces: &[FlatFace]) -> SolidAnal
 pub(super) type Solved<'a> = (&'a SolidModel, &'a [f64], Option<&'a [f64]>);
 
 /// Why the force of a face is not told apart (ADR 1777 D5).
-const WITH_TIES: &str = "a tie makes nodes of the face follow nodes off it, so the force on the face can not be told from what \
+const WITH_TIES: &str =
+    "a tie makes nodes of the face follow nodes off it, so the force on the face can not be told from what \
                          the tie hands over; force_with_ties has both";
 const NO_MOTION: &str = "the constraints together leave the face no motion along its direction";
 const NO_FORCES: &str = "the solve gives no forces of the constraints";
@@ -428,7 +429,10 @@ fn allowed(f: &FlatFace, model: &SolidModel) -> Option<Vec<f64>> {
     let (rows, dofs) = (t.t(), model.dof_map());
     let first = |c: usize| dofs.equation(f.first, c);
     let of = (0..3).filter(|&c| f.direction[c] != 0.0).filter_map(first);
-    let mut free: Vec<usize> = of.flat_map(|e| &rows.col[rows.row_ptr[e]..rows.row_ptr[e + 1]]).copied().collect();
+    let mut free: Vec<usize> = of
+        .flat_map(|e| &rows.col[rows.row_ptr[e]..rows.row_ptr[e + 1]])
+        .copied()
+        .collect();
     free.sort_unstable();
     free.dedup();
     free.into_iter().find_map(|j| {
@@ -436,7 +440,9 @@ fn allowed(f: &FlatFace, model: &SolidModel) -> Option<Vec<f64>> {
         q[j] = 1.0;
         let mut v = vec![0.0; t.n_unknowns()];
         rows.matvec(&q, &mut v);
-        let along = (0..3).map(|c| first(c).map_or(0.0, |e| f.direction[c] * v[e])).sum::<f64>();
+        let along = (0..3)
+            .map(|c| first(c).map_or(0.0, |e| f.direction[c] * v[e]))
+            .sum::<f64>();
         (along.abs() > HELD).then(|| v.iter().map(|x| x / along).collect())
     })
 }
