@@ -159,3 +159,20 @@ Two more decisions where F-1666 (ADR 1748) meets the others:
 | X2 `[cut_out]` with `[flat_faces]` | refused at the table | yes | refusal |
 
 By hand: with `s = sigma_f (2N)^b`, the amplitude `a = f q / 2` and the mean `m = p + f q / 2`, `a / (1 - m / R) = s` gives `f = s (1 - p / R) / (q / 2 (1 + s / R))`.
+
+## Addendum 4, 2026-12-31: hosted results, and what was merged after them
+
+Both runs are of commit b1300e28d with 660 test files, those that touch a solid case.
+
+- **Linux**: 2825 tests, 77 failed. All 77 stand on the list of tests that Linux skips (`docs/investigations/f1311-linux-gate/skip-list.tsv`), which a selected run does not apply.
+- **Windows**: one failed, D1 of `rcfd-mcp/solid_nl_transient_f1144`. The ten joint tests hold on both.
+
+**The one on Windows.** D1 hashes what `rcfd solid` prints, stderr too. Since F-1632 (ADR 1713 D10) a solve with `cg` says its preconditioner and iterations there, so the text of `cantilever_tet10_amg` and `cantilever_tet10_amg_1e8` has new lines. The reports of the tool for both have their recorded checksums. With the lines that begin with `cg: ` taken out, the text of the program has the recorded ones again: 0x50d441ae32c1630d and 0x571b7d8583da5903. So no number changed. With the lines they are 0x559d8b187f545a27 and 0xb9cc412033ad96ed. The test is not edited here; that needs the maintainer's word.
+
+The 660 files did not name `rcfd-runner/no_window_scan`, which was red at that commit (ADR 1713, amendment 7).
+
+Merged afterwards: the results of F-1643, F-1656 and F-1658 (documents), the repair of ADR 1713 amendment 7, F-1668 (ADR 1750) and F-1671 (ADR 1753). One decision where F-1668 meets F-1661:
+
+- **T9.** A run that its memory limit ends keeps the last state that `--checkpoint` saved, and its message says so. The exit code 9 stands beside 7 of the stop file.
+
+A shorter run on both systems covers these: the files of F-1632, F-1661, F-1668 and F-1671, the joint tests, the other tests of `cg` for solids, and the tests that scan the source.
