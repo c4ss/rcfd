@@ -125,3 +125,16 @@ If the 85 degrees of L3 cannot be held at the rim, that is reported before anyth
 A further condition: at least ten points lie on the plane. A strip of two or three faces that bends has half of its points on one plane as well.
 
 Rows: P1 gets a case with 40 of the 441 points off, each by 1e-4 of the size; P2 gets the plane with seven digits also turned in space and moved by three times its size, and a strip of two quadrilaterals bent by five degrees. It also gets a floor that is plane over 8 of its 21 columns and then rises as a circle of radius 30 times its size: the sphere's cap is silent already by the ten points, so M3 needs this row.
+
+## Amendment 2 (2026-12-31, before the code of part 1 and before any run with it)
+
+**The 85 degrees at the rim, by hand.** The angle of a side face is that between the line from its cell's centre to its own centre and the plane's normal. For a right triangle with the legs `a` (off the rim) and `b` (along it) its tangent is `(b/6)/(a/3)`: 52 degrees for the pipe (0.049 and 0.125), 27 for equal legs. What adds to it is the lean of the column in the plane, and that comes only from a wall that is not square to the plane; pipe, bend and step are square to it. At 45 degrees between wall and plane the sum is still below 85 for triangles of that shape. So nothing speaks against D3; the runs decide, with L3 as it is.
+
+**Four places where the rows and the design did not fit each other:**
+
+1. *L5, bend.* The heights may grow by at most half the edge from point to point (F-1523). `inner` is 0.160 high and `outer` 0.099, so the points of `inner` in the first rows beside `outer` are lower: by hand 0.099, 0.124, 0.148, and full from the fourth row of 17. The limit is now: `outer` 100 percent, `inner` at least 75 percent (by hand 13 of 16 rows, 81 percent, less for the areas), and every point of `inner` that is lower is named by the report.
+2. *D6, D7.* A point that two stacks share has a stack that neither asked for. It counts as full when it has that common stack, and the report names it with a reason of its own: "shares its points with the layers of another group". L6 leaves out the faces with such a point.
+3. *D4.* What is kept along an edge between two planes, and averaged inside one, is the displacement and not the place. In exact numbers that is the same; in floating point a point that does not move keeps its bits, and the coordinate square to the plane too. The means are iterated until a sweep changes nothing above 1e-7 of the largest displacement; whether a triangle turns over is then checked exactly on what came out.
+4. *D1, size field.* The size at a place is that of the brought cell with the nearest centroid, also where another cell holds the place: one search in place of two, and the same within a cell.
+
+Also refused with the cause: a brought mesh with a periodic pair, whose two sides would no longer match.
