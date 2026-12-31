@@ -1,0 +1,98 @@
+# ADR 1789: F-1733 registration: where along a duct the total pressure is lost
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1733 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1733-total-pressure-along-a-line.md` ([the brief](briefs/f1733-total-pressure-along-a-line.md)). Rules: [agent-rules.md](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 10. Base: b4656dda6 of the main branch.
+
+Size (agent): done; 0; 0; 1; 250000
+
+## What is missing
+
+A user wants to see where in a bent duct the total pressure is lost, from a run that has ended. Today that needs a script of their own. It weights with the speed in slabs along x, and such a slab does not lie across a duct that bends.
+
+What is there already:
+
+| Piece | What it does | What it lacks here |
+|---|---|---|
+| `sample_field` and `rcfd project sample` with `line: {from, to, n, mean: "plane"}` (ADR 1682 D5) | on a straight line, sections of the connected part, with flow out and back and a mass weighted mean | a line that bends, total pressure, reconstruction, another run |
+| `rcfd_post::section` | the connected part of a plane cut that is nearest to a place | says nothing when the place is not on that part |
+| `postprocessing.derived = ["total_pressure"]` | `p_total` for each cell | must be in the case before the run |
+| `rcfd post derive --kind slice` | a picture | numbers |
+| `solution.vtu` | every run writes it, with `U`, `p` and for a gas `T` | rcfd has no reader for it |
+
+## Decisions
+
+**D1, the form.** No new tool and no new command.
+
+- `sample_field` and `rcfd project sample`: `line: {points: [[x, y, z], ...], n, mean: "flow", against: <run>}` with the field `p_total`. The run need not store that field.
+- `rcfd post <results folder> --along <JSON or file>`, for a folder without a project, with `--cuts n`, `--against <folder>`, `--case <file>`, `--against-case <file>`, `--format text|json|csv`, `--json` for `--format json`, and `--out`. Without `--along` the command stays as it is.
+- The description of the tool is not changed here: the list is near its limit and has a golden record. The addendum gives the words that would be added and their size.
+
+**D2, the line.** Through the points goes a smooth curve: on each piece a cubic, with a direction at each inner point from its two chords, each weighted with the length of the other. At equal steps on a circle that is the tangent. At the ends the direction is that of the first chord, mirrored from the next point's. Two points, or points on a straight line, give the straight line. The cuts stand at equal steps along the length of the curve, square to it. `n` is 2 to 50, 20 when it is left out. The first and last cut lie 1e-6 of the length inside the ends, since a plane on the end face of a mesh has no cell on one side.
+
+**D3, the duct.** Of a plane's cut only the connected part that holds the place on the line counts; `parts` says how many there are. When the place lies on none of them, by more than 1e-6 of the size of the mesh, the cut has no values and says why. The nearest part is not taken: it can be another duct.
+
+**D4, ducts that join.** Where two ducts are one space, the cut goes through both, as one part, and its flow is that of both. Before the join each has its own cuts, so the flow steps there. That step is no error, and the spread of the flow counts it. The answer gives the area of each cut, which steps too. Whoever wants the spread of one branch ends the line before the join.
+
+**D5, the weight.** `q = rho u . n dA`, with its sign, `n` along the line. `p_total` of a cut is `sum(q p_total) / sum(q)`. Given are `mass_flow` (net), `out`, `back` and `back_share`, the smaller of the two over the larger. The mean is null when the net flow is below 1e-12 of `out + back`. A `back_share` above 1 percent gives a note: the mean then stands for less than the whole exchange. If the net flow runs against the line, a note says so.
+
+**D6, the measure of error.** `flow`: mean, least, greatest, and `spread`, the greatest less the least over the size of the mean. The velocity is that of the cells, not the solver's face flows, which the file does not have. So the spread holds the error of the cut as well as that of the run. For a run in time a note says that the flow may differ from cut to cut.
+
+**D7, total pressure** by the density setting of the case the run was made with:
+
+| Setting | Static pressure | Total pressure |
+|---|---|---|
+| constant density | `rho p`, `rho` = `physics.rho` | `p + rho u^2 / 2` |
+| `fluid.density = "ideal_gas"` | `p_abs` | `p (1 + (gamma - 1)/2 M^2)^(gamma/(gamma - 1))`, `M^2 = u^2 / (gamma R T)`, density `p / (R T)`, or the stored `rho` |
+| `solver.algorithm = "compressible"` | `p` | the same, with `compressible.gamma` and `compressible.gas_constant` |
+
+These are the formulas of `derived.rs`. Refused with a sentence: `real_gas`, a multiphase run, a run in a rotating frame (its velocity is relative), an overset mesh (its cells lie over each other), a folder whose case is not known, and a file that lacks a field that is needed. With gravity in the case a note says that `p_total` changes with height too.
+
+**D8, where the numbers come from.** `output/solution.vtu` of the run, its last state; the case is the run's own snapshot with its settings, or `--case`. A reader for the volume files that rcfd writes is added to `rcfd-io`. `snapshot`, `step`, `time` and `history` do not go with `mean: "flow"`.
+
+**D9, two runs.** Both are cut at the same places of the same line. Given for each cut: `p_total`, `lost` (the first cut's less this one's) and both as this run less the other. The meshes may differ. Two runs with different density settings are compared all the same, and a note says so.
+
+**D10, cell values or reconstruction.** Both are built. On the cases A and B, on hexahedra, tetrahedra and polyhedra, the errors of flow and total pressure are compared at the finer mesh. Linear reconstruction (least squares gradients of `u`, `p`, `T`, three points for each triangle) becomes the way when the largest of its errors is no greater than the largest of the cell values. The other way is not offered to users.
+
+## Checks
+
+New files `duct_line_f1733.rs` in `rcfd-post` (A to G), `vtu_volume_f1733.rs` in `rcfd-io` (H), `duct_line_f1733.rs` in `rcfd-cli` (I, J, N) and in `rcfd-mcp` (K, L, M). In A to F the fields are formulas at the cell centres. The walls are 32 cells apart, 16 for the coarser mesh. The height of a channel is `H`, its mean speed `U`.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A1 straight channel, parabola, pressure falling evenly: flow through each of 10 cuts against `U H`, on hexahedra, tetrahedra, polyhedra | 1e-3 relative | tolerance table, closed form of the continuum | 5e-4 (`h^2 / 2H^2`) | 2 | code verification |
+| A2 the same: total pressure against `p + 27/35 rho U^2` | 1e-3 of the fall over the channel, taken as `20 rho U^2 / 2` | the same row | 1e-4 | 10 | code verification |
+| A3 order of A1 from 16 to 32 cells, hexahedra | 1.5 or more | tolerance table, observed order | 2 | 0.5 | solution verification |
+| B1 bend of 90 degrees, radius 1 to 2, `u = C/r`, line of 5 points on the middle radius: flow against `C ln 2` for unit width | 1e-3 relative | closed form of the continuum | 8e-4 | 1.2 | code verification |
+| B2 the same: total pressure `P0 - k angle` | 1e-3 of the fall over the bend, taken as `2 rho (C/r1)^2` | the same | 5e-4 | 2 | code verification |
+| C bend of 270 degrees: a cut meets the duct twice; `parts` 2, the flow of B1 and its sign | as B1 | the same | 8e-4 | 1.2 | code verification |
+| D two ducts with a wall between them that ends half way, speed 1 everywhere: flow of one duct before, of both and the wall's gap after | 1e-9 relative | tolerance table, closed form exact for the discrete problem | 1e-13 | 1e4 | code verification |
+| E speed from `-U/4` to `3U/4` across: `out`, `back`, `back_share` 1/9, the note | 1e-3 of `out` | closed form | 3e-4 | 3 | code verification |
+| F gas in the bend of B with one total pressure and temperature, Mach 0.6 at the inner wall: `p_total` | 1e-3 relative | closed form of the continuum | 2e-4 | 5 | code verification |
+| G the place off the mesh, a plane with no cells, a wrong line: no value and a sentence | each | D3 | each | exact | code verification |
+| H the file of a mesh of each kind read back: points and fields equal, volumes and face areas | equal; 1e-12 relative | tolerance table, two routes | 1e-15 | 1e3 | code verification |
+| I a laminar channel solved by rcfd, 40 x 16 cells, developed inlet: spread of the flow; loss between two cuts against `12 mu U L / H^2` | 1e-3; 1 percent | closed form; the error `1/(2 n^2)` = 2e-3 of the mesh and as much of the cut | 1e-4; 4e-3 | 2.5 | solution verification |
+| J two runs, different meshes and known falls: the difference of `lost` | 1e-3 of the fall | as A2 | 1e-4 | 10 | code verification |
+| K `sample_field` and `rcfd project sample` give the numbers of `rcfd post --along` | equal | D1 | equal | exact | code verification |
+| L each refusal of D7 and D8 | each | D7 | each | exact | code verification |
+| M the list of tools and every existing test, unedited | equal; 0 failed | rule 3 | 0 | exact | unchanged default output |
+| N a sudden enlargement solved by rcfd: loss, against Borda and Carnot's `rho (U1 - U2)^2 / 2` | none, a report | the formula holds for even, turbulent flow | - | - | solution verification |
+
+Planted fault, committed as a patch: all cuts take the direction of the first one, the mistake of slabs along x. B1 must fail.
+
+A mesh of tetrahedra may miss A1: the estimate is that of hexahedra. A miss is reported with its number and the limit stays.
+
+## Decision rule
+
+**done** when A to M hold in a hosted run and the planted fault is caught; **partial** otherwise.
+
+## Not covered
+
+- A Studio screen for the row of cuts.
+- A thin wall between two ducts whose two sides have the same points: in the file they are one face, so both ducts are one part.
+- A mesh whose parts meet without common points, as at a sliding interface: a cut that crosses it may be taken as two parts.
+- Snapshots in time, the solver's own face flows, and the turbulent energy, which is not in `p_total`.
+
+## Open questions for the maintainer
+
+1. Shall the description of `sample_field` name `mean: "flow"`? (a) Yes, with the words of the addendum and the golden record of the list; (b) no, only the documentation has it. Recommended: (a) when the size of the list allows it.
