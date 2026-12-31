@@ -369,6 +369,76 @@ advanced = "The ideal-gas solver only."
 label = "Expressions"
 help = "Named formulas that boundaries and reports can use."
 
+[keys."flame"]
+label = "Flame"
+help = "A premixed flame that starts at a spark and burns through the gas."
+see = "case-schema.md#flame-a-premixed-flame-started-by-a-spark-f-1682-adr-1766"
+
+[keys."flame.model"]
+label = "Flame model"
+help = "Switches the flame on. The gas must be made up of species."
+
+[keys."flame.speed"]
+label = "Flame speed"
+help = "How fast the front travels into the fresh gas, at the reference pressure and temperature."
+
+[keys."flame.burnt"]
+label = "Burnt gas"
+help = "Where the composition of the burnt gas comes from: chemical equilibrium or your own shares."
+
+[keys."flame.cells"]
+label = "Cells across the front"
+help = "The front is made this many cells thick. Below 3 it does not hold its speed."
+advanced = "The default suits every mesh."
+
+[keys."flame.thickness"]
+label = "Front thickness"
+help = "A fixed thickness of the front instead of one that follows the mesh."
+advanced = "The default suits every mesh."
+
+[keys."flame.pressure_exponent"]
+label = "Pressure exponent"
+help = "How the flame speed changes with pressure."
+
+[keys."flame.temperature_exponent"]
+label = "Temperature exponent"
+help = "How the flame speed changes with the temperature of the fresh gas."
+
+[keys."flame.reference_pressure"]
+label = "Reference pressure"
+help = "The pressure at which the flame speed holds; 0 takes the start."
+advanced = "The start state is the usual reference."
+
+[keys."flame.reference_temperature"]
+label = "Reference temperature"
+help = "The fresh gas temperature at which the flame speed holds; 0 takes the start."
+advanced = "The start state is the usual reference."
+
+[keys."flame.sparks"]
+label = "Sparks"
+help = "Where and when the gas is lit."
+
+[keys."flame.sparks.*"]
+label = "Spark"
+help = "A small ball of burnt gas that starts the flame."
+
+[keys."flame.sparks.*.position"]
+label = "Position"
+help = "The middle of the spark."
+
+[keys."flame.sparks.*.radius"]
+label = "Radius"
+help = "The size of the ball; at least a few cells."
+
+[keys."flame.sparks.*.time"]
+label = "Time"
+help = "When the spark starts."
+
+[keys."flame.sparks.*.duration"]
+label = "Duration"
+help = "How long the ball takes to form; 0 takes the time the flame needs for it."
+advanced = "The default follows from the flame speed."
+
 [keys."fluid"]
 label = "Fluid model"
 help = "Constant density, or a gas whose density changes with pressure and temperature."
