@@ -54,3 +54,7 @@ For the lead: roadmap entries
 - **U1 and U2 have another mesh.** They were first written with a box of 10-node cells. There the program before this change refused none of the 40 cases, so they showed nothing: the negative control U4 did its work. The bar is now a quarter of a ring of 20-node cells, as in A2 of ADR 1794, free across, with the same tables, temperatures and limits.
 - **The program on these cases.** Before the change it refused 6 of 20 at the last entry and 15 of 20 at the first (U4). After it, none; the stress differs from the closed form by at most 8.3e-15 at the last entry and 4.8e-15 at the first (limit 1e-10). 0.001 K beyond either end is refused as before.
 - T1 to T5 have not run yet.
+
+## Amendment 2 (2026-12-31, the hosted run)
+
+Hosted run 53037158908 (Windows, f5db3c1b9, 17 test files by name) is green: 92 tests passed, with T1 to T5 and U1 to U3 among them. The run keeps no values of tests that pass, so only "within the limit" is known from it. The planted faults and Linux are not in this run.
