@@ -39,6 +39,7 @@ pub mod cases;
 mod create;
 pub mod derive;
 pub mod design;
+pub mod duct_line;
 pub mod estimate;
 mod evaluation_runs;
 pub mod examples;
