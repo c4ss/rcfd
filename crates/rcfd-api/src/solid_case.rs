@@ -2506,6 +2506,9 @@ fn solve_setup(mut setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
             modal_analysis(&setup.model, o).map_err(|e| vec![diag(&setup.text, "analysis", e.to_string())])?,
         ),
     };
+    if let SolidOutcome::Static { result, .. } = &outcome {
+        bodies::press_ties(&mut setup, result)?;
+    }
     let report = report_json(&setup, &outcome).map_err(|e| vec![diag(&setup.text, "output.report", e)])?;
     Ok(SolidRun {
         setup,

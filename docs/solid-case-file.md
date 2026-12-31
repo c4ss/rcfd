@@ -70,7 +70,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
-| `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
+| `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size), `interference` (length, default 0) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
 | `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200) |
 
@@ -1147,6 +1147,16 @@ interference = 2.0e-5          # m
   surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one: their facets are flat, so two meshes of
   one cylinder of radius `r` lie up to `h^2/(8 r)` apart, `h` the larger facet around the axis (radius 5 mm, facets of 2 mm: 0.1 mm).
   Give a little more than that.
+- **A tie with an `interference`** (F-1737, [ADR 1793](adr/1793-f1737-registration-a-tie-takes-an-interference.md)) is for a joint
+  that surely stays closed, as a ring pressed into its seat. The two surfaces are joined, but pushed apart along the normal of the
+  first by the overlap; in a round fit this is the difference of the radii, not of the diameters. One linear solve is enough. The
+  distance of the drawn surfaces does not count. Along the surface nothing slides: with heat the joint holds a shear that a real fit
+  would let go. The report of the tie then has `normal_force`, `mean_pressure`, `largest_pressure`, `smallest_pressure` and
+  `tension_share`, the share of the area where the surfaces are pulled and not pressed; the `.vtu` has the point array
+  `tie_pressure`. Above a share of 0.02 a warning says so: the joint would open there, and a contact is needed. The first surface
+  must not go round an edge. In a ring in a ring the mean pressure and the hoop stress were less than 1 % off the closed form on
+  every mesh tried. `tie_pressure` at a single node was 2 % off on curved cells, 14 % on flat facets, and more on facets that do not
+  match, most of all with heat or with `node_to_surface`: use `mortar`, and take the mean for a design value.
 - **Contacts** carry pressure, and along the surface what [`friction`](#friction-and-the-stages-of-a-loading) allows: nothing
   without the key. The gap is that of the meshes, with `gap` added or `interference` taken off. The displacements are small ones. Name the finer surface first; results
   stand on it. `penalty` changes the number of solves, not the answer: the solve goes on until the overlap is below `tolerance`.

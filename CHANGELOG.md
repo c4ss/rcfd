@@ -48,6 +48,8 @@ the Python functions, output formats or default numerical results; a patch versi
   [docs/solid-case-file.md](docs/solid-case-file.md).
 * Friction in these contacts: `friction` is one coefficient of Coulomb friction, and `[contact_solver] stages` gives the order of the
   loads. The report names the friction force, the share that slides and the largest slip.
+* `[ties.<name>]` takes an `interference`, as `[contacts.<name>]` does: a press fit that stays closed in one linear solve. The report
+  gives the pressure in the joint and warns when part of it is pulled, where a contact is needed.
 * `rcfd solid` writes every iteration of a contact solve to its error stream. A solve that finds no solution says which test failed
   and where, and writes its last state.
 * Fatigue of a hot part: a state of `[fatigue.states]` can name `temperature`, and `[temperature.materials.<name>]` takes the
