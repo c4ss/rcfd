@@ -60,6 +60,12 @@ export function loadPatchSurface(store: StoreRef, options?: DataOptions): Promis
   return b ? b.surface(store, options) : Promise.resolve(noBridge());
 }
 
+/** F-1581: that surface at one snapshot of a run whose mesh moves (route local). */
+export function loadPatchSurfaceAt(store: StoreRef, snapshot: number, options?: DataOptions): Promise<DataReply<PatchSurfaceData>> {
+  const b = window.studioMeshPreview as typeof window.studioMeshPreview | undefined;
+  return b ? b.surfaceAt(store, snapshot, options) : Promise.resolve(noBridge());
+}
+
 /** ADR 0738: a derived picture of one snapshot made by the engine (`rcfd post derive`, route local), as GLB bytes. */
 export function loadDerived(store: StoreRef, snapshot: number, args: DeriveArgs, options?: DataOptions): Promise<DataReply<DerivedData>> {
   // ADR 0738: its own bridge over the same data port (window.studioDerived)

@@ -1,0 +1,18 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test mesh_window_f1596 m6_each_stage_says_what_is_known_and_no_more
+diff --git a/crates/rcfd-workspace/src/windows/mesh.rs b/crates/rcfd-workspace/src/windows/mesh.rs
+index b401ea735..b373cc9fd 100644
+--- a/crates/rcfd-workspace/src/windows/mesh.rs
++++ b/crates/rcfd-workspace/src/windows/mesh.rs
+@@ -468,7 +468,11 @@ impl Workspace {
+             mesh["stages"] = making::STAGES
+                 .iter()
+                 .map(|s| {
+-                    let v = &m["stages"][*s];
++                    let mut v = m["stages"][*s].clone();
++                    if v["state"] == "now" {
++                        v["state"] = json!("done");
++                    }
++                    let v = &v;
+                     json!({"stage": s, "state": v["state"], "since": v.get("since"), "says": stage_words(s, v, read)})
+                 })
+                 .collect();

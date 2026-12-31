@@ -19,7 +19,7 @@ pub const MAX_HISTORY: usize = 2000;
 /// The values of all histories of an answer, when the caller names no number.
 const HISTORY_VALUES: usize = 600;
 /// Meshes and pictures kept in memory.
-const KEPT: usize = 64;
+pub(super) const KEPT: usize = 64;
 
 /// The stored values of one cell: the mesh's hash, and step and value of each snapshot from the first.
 type Series = (u64, Vec<(u64, f64)>);
@@ -29,13 +29,25 @@ type Series = (u64, Vec<(u64, f64)>);
 pub(crate) struct Live {
     meshes: BTreeMap<String, (u64, Arc<Mesh>)>,
     /// By scene run and object: the snapshot and `draw`.
-    drawn: BTreeMap<String, (usize, Value)>,
-    /// By run, field and cell.
-    series: BTreeMap<(String, String, usize), Series>,
+    pub(super) drawn: BTreeMap<String, (usize, Value)>,
+    /// By run, field, cell and the connectivity the cell's number belongs to (0 for a mesh at rest).
+    series: BTreeMap<(String, String, usize, u64), Series>,
+    /// By the mesh's hash: its connectivity.
+    joined: BTreeMap<u64, u64>,
+    /// F-1596: the meshes of scenes, by the path a scene names.
+    pub(super) kept: BTreeMap<String, Arc<mesh::Kept>>,
+    /// F-1596: what a surface says of itself, by its hash.
+    pub(super) surfaces: BTreeMap<String, Value>,
+    /// F-1596: by window, run and scene: the scene of a mesh gone on to a run, its first picture and the words.
+    pub(super) begun: BTreeMap<String, (Value, Value, String)>,
+    /// F-1596: the camera of a window opened before its first picture.
+    pub(super) views: BTreeMap<String, Value>,
+    /// By run: the lines of its residuals (F-1532).
+    pub(super) lines: BTreeMap<String, chart::Lines>,
 }
 
 /// `map` with `key`, emptied first when it has grown too long.
-fn keep<K: Ord, V>(map: &mut BTreeMap<K, V>, most: usize, key: K, value: V) {
+pub(super) fn keep<K: Ord, V>(map: &mut BTreeMap<K, V>, most: usize, key: K, value: V) {
     if map.len() >= most && !map.contains_key(&key) {
         map.clear();
     }
@@ -44,6 +56,24 @@ fn keep<K: Ord, V>(map: &mut BTreeMap<K, V>, most: usize, key: K, value: V) {
 
 fn said(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+/// Where a probe stands: its point, its cell and, when the mesh moves, the connectivity the cell's number belongs to.
+type Place = (V3, usize, Option<u64>);
+
+/// Writes `place` into the probe `p`.
+fn put(p: &mut Map<String, Value>, (q, c, joined): Place) {
+    p.remove("connectivity");
+    p.insert("point".into(), json!(q));
+    p.insert("cell".into(), json!(c));
+    if let Some(j) = joined {
+        p.insert("connectivity".into(), json!(format!("{j:016x}")));
+    }
+}
+
+/// Why a point of a moving mesh has no course over time (F-1581, ADR 1667 D3).
+fn no_course(run: &str) -> String {
+    format!("the mesh of {run} moves, so another cell is at this point at every time: a course is given for a probe on a patch")
 }
 
 /// The stored values of `field` (or `speed`) of snapshot `i` in `cells`.
@@ -101,18 +131,30 @@ fn face_of(mesh: &Mesh, patch: &str, dir: Option<V3>, near: Option<V3>) -> Optio
 }
 
 impl Workspace {
-    /// The mesh of `run` as its store has it.
-    pub(super) fn stored_mesh(&self, run: &str, r: &mut Reader) -> Result<Arc<Mesh>, String> {
-        let hash = r.mesh_hash();
+    /// The mesh of `run` at snapshot `i` as its store has it.
+    pub(super) fn stored_mesh(&self, run: &str, r: &mut Reader, i: usize) -> Result<Arc<Mesh>, String> {
+        let hash = r.mesh_hash_at(i).map_err(said)?;
         let lock = || self.live.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((h, m)) = lock().meshes.get(run) {
             if *h == hash {
                 return Ok(m.clone());
             }
         }
-        let m = Arc::new(r.mesh().map_err(said)?);
+        let m = Arc::new(r.mesh_at(i).map_err(said)?);
         keep(&mut lock().meshes, 4, run.to_string(), (hash, m.clone()));
         Ok(m)
+    }
+
+    /// What the cell numbers of `run` at snapshot `i` belong to, for a mesh that moves (F-1581, ADR 1667 amendment 2).
+    fn joined(&self, r: &mut Reader, i: usize, m: &Mesh) -> Result<u64, String> {
+        let hash = r.mesh_hash_at(i).map_err(said)?;
+        let lock = || self.live.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(j) = lock().joined.get(&hash) {
+            return Ok(*j);
+        }
+        let j = rcfd_tsstore::connectivity(m);
+        keep(&mut lock().joined, KEPT, hash, j);
+        Ok(j)
     }
 
     /// The snapshot of `run` that is shown at `m` (F-1423): the clock's own, or the nearest in time or step; `None` when it has none.
@@ -170,6 +212,9 @@ impl Workspace {
             .collect();
         for (name, o) in windows {
             let open = is(o, "open");
+            if let Some(c) = chart::chart_of(o).filter(|_| open).cloned() {
+                o.insert("chart".into(), self.chart_now(&c, None));
+            }
             if open {
                 let scene = o["scene"].clone();
                 for (n, d) in o.get_mut("draw").and_then(Value::as_object_mut).into_iter().flatten() {
@@ -222,6 +267,36 @@ impl Workspace {
         v
     }
 
+    /// Where a probe of a run whose mesh moves stands at snapshot `i`: its point and cell, and for a
+    /// probe on a patch the connectivity that the cell's number belongs to (F-1581, ADR 1667 D3 and amendment 2). On a patch
+    /// it goes with its cell; elsewhere it stays at its point, in whatever cell is there then.
+    fn stands_at(&self, run: &str, r: &mut Reader, i: usize, p: &Value) -> Result<(V3, usize, Option<u64>), String> {
+        let m = self.stored_mesh(run, r, i)?;
+        let Some(patch) = p["patch"].as_str() else {
+            let q = point(p.get("point")).ok_or("has no point")?;
+            let c = cell_at(&m, q).ok_or_else(|| format!("the mesh of {run} has left this point at the time shown"))?;
+            return Ok((q, c, None));
+        };
+        let c = p["cell"].as_u64().ok_or("has no cell")? as usize;
+        let placed = p["connectivity"].as_str().ok_or_else(|| {
+            format!("the mesh of {run} moves and the probe does not say in which mesh it was placed: place it again")
+        })?;
+        let joined = self.joined(r, i, &m)?;
+        if placed != format!("{joined:016x}") {
+            return Err(format!(
+                "the cells of {run} are joined otherwise at the time shown than where the probe was placed, so its cell is not known there"
+            ));
+        }
+        let was = point(p.get("point")).unwrap_or_default();
+        let far = |f: usize| norm(sub(m.face_centres()[f], was));
+        let faces = m.patch(patch).ok_or("names no patch of the mesh")?.faces();
+        let f = faces
+            .filter(|&f| m.owner()[f] == c)
+            .min_by(|&a, &b| far(a).total_cmp(&far(b)))
+            .ok_or("its cell is no longer at the patch")?;
+        Ok((m.face_centres()[f], c, Some(joined)))
+    }
+
     /// What a probe says at snapshot `i` of its run: `{run, unit, snapshot, snapshots, step, time, state, value}` and with
     /// `history` (at most how many, and whether the clock follows live) its values so far; or `error`.
     pub(super) fn probe_now(
@@ -240,16 +315,27 @@ impl Workspace {
             let mut r = Reader::open(&dir).map_err(|e| format!("the fields of {id} do not read: {e}"))?;
             let n = r.snapshots().len();
             let i = i.filter(|i| *i < n).ok_or(format!("{id} has stored no snapshot"))?;
+            let moved = r.moves().then(|| self.stands_at(id, &mut r, i, p)).transpose()?;
+            let cell = moved.map_or(cell, |m| m.1);
             let unit = unit_at(&mut r, i, field)?;
             let value = cell_values(&mut r, i, field, &[cell])?[0];
             let s = r.snapshots()[i];
             let mut v = json!({"run": id, "unit": unit, "snapshot": i, "snapshots": n, "step": s.step, "time": s.time,
                 "state": self.state_of(id), "value": value});
+            if let Some((q, c, _)) = moved {
+                v["point"] = json!(q);
+                v["cell"] = json!(c);
+            }
             if let Some((most, live)) = history {
+                let joined = match moved {
+                    None => None,
+                    Some((_, _, None)) => return Err(no_course(id)),
+                    Some((_, _, Some(joined))) => Some((i, joined)),
+                };
                 // of all there is, wherever the clock stands; live it ends where the clock is, also when the run has stored
                 // one more since the clock was read
                 let last = if live { i } else { n - 1 };
-                v["history"] = self.history(id, &mut r, last, field, cell, most)?;
+                v["history"] = self.history(id, &mut r, last, field, (cell, joined), most)?;
             }
             Ok(v)
         };
@@ -265,25 +351,37 @@ impl Workspace {
     }
 
     /// The value of `cell` at each snapshot up to `last`: `{x: "time" or "step", step, time, value, of}`, at most `most`,
-    /// then the first, the last and every bucket's least and greatest.
+    /// then the first, the last and every bucket's least and greatest. For a mesh that moves, `cell` has a snapshot with its
+    /// connectivity: a course over another one is refused.
     fn history(
         &self,
         run: &str,
         r: &mut Reader,
         last: usize,
         field: &str,
-        cell: usize,
+        (cell, joined): (usize, Option<(usize, u64)>),
         most: usize,
     ) -> Result<Value, String> {
-        let key = (run.to_string(), field.to_string(), cell);
+        let key = (run.to_string(), field.to_string(), cell, joined.map_or(0, |j| j.1));
         let hash = r.mesh_hash();
         let lock = || self.live.lock().unwrap_or_else(|e| e.into_inner());
         let steps: Vec<u64> = r.snapshots().iter().map(|s| s.step).collect();
-        let mut all = match lock().series.get(&key) {
-            // the same store, only longer
-            Some((h, v)) if *h == hash && v.len() <= steps.len() && v.iter().zip(&steps).all(|(a, s)| a.0 == *s) => {
-                v.clone()
+        // the same store, only longer
+        let same =
+            |(h, v): &Series| *h == hash && v.len() <= steps.len() && v.iter().zip(&steps).all(|(a, s)| a.0 == *s);
+        if let Some((own, _)) = joined {
+            // what is kept was looked at when it was read
+            let known = lock().series.get(&key).filter(|s| same(s)).map_or(0, |s| s.1.len());
+            for (i, step) in steps.iter().enumerate().take(last + 1).skip(known) {
+                if !r.same_connectivity(own, i).map_err(said)? {
+                    return Err(format!(
+                        "the cells of {run} are joined otherwise at step {step}, so a cell number means another cell there and the probe has no course over time"
+                    ));
+                }
             }
+        }
+        let mut all = match lock().series.get(&key) {
+            Some(s) if same(s) => s.1.clone(),
             _ => Vec::new(),
         };
         let had = all.len();
@@ -360,6 +458,11 @@ impl Workspace {
             }
             let name = window_arg(args)?;
             let o = self.window_of(&self.window_files()?, &name)?;
+            if let Some(c) = chart::chart_of(&o) {
+                // the three residuals and the watched values, so that an answer without max_points keeps its size
+                let n = 3 + c["watch"].as_array().map_or(4, Vec::len);
+                return Ok(json!({"window": name, "chart": self.chart_now(c, most(n)?)}));
+            }
             let of = o
                 .get("curve")
                 .and_then(|c| c["of"].as_str())
@@ -398,6 +501,14 @@ impl Workspace {
         };
         let id = run.as_str().unwrap_or_default();
         let i = derive::snapshot_index(&st.reader, args)?;
+        if st.reader.moves() {
+            if history {
+                return Err(err(VALIDATION, no_course(id)));
+            }
+            st.mesh = self
+                .stored_mesh(id, &mut st.reader, i)
+                .map_err(|e| err(INTERNAL, format!("run {id}: {e}")))?;
+        }
         let have = cell_field_names(&st);
         let field = match given("field").and_then(Value::as_str) {
             Some(f) if have.iter().any(|h| h == f) => f.to_string(),
@@ -466,7 +577,9 @@ impl Workspace {
                 v["nearest"] = json!(nearest_inside(&st.mesh, *p).map(|n| n.0));
             }
             if let (Some(c), Some(most)) = (c, most) {
-                v["history"] = self.history(id, &mut st.reader, i, &field, *c, most).map_err(read)?;
+                v["history"] = self
+                    .history(id, &mut st.reader, i, &field, (*c, None), most)
+                    .map_err(read)?;
             }
             samples.push(v);
         }
@@ -479,14 +592,22 @@ impl Workspace {
         )
     }
 
-    /// Where probe `name`, asked as `p`, stands in the scene of `scene_run`: `point` and `cell`, or an issue.
-    fn stand(
-        &self,
-        scene_run: Option<&Value>,
-        name: &str,
-        p: &Map<String, Value>,
-        out: &mut Issues,
-    ) -> Option<(V3, usize)> {
+    /// The store of `run`, with the mesh of the snapshot shown when its mesh moves.
+    fn stored_as_shown(&self, run: &Value, key: &str, out: &mut Issues) -> Option<Stored> {
+        let st = self.stored_at(run, key, None, out)?;
+        match run
+            .as_str()
+            .filter(|_| st.reader.moves())
+            .and_then(|id| self.shown_now(id).0)
+        {
+            Some(i) => self.stored_at(run, key, Some(i), out),
+            None => Some(st),
+        }
+    }
+
+    /// Where probe `name`, asked as `p`, stands in the scene of `scene_run`: `point` and `cell`, and when the mesh moves
+    /// `connectivity`, what the cell's number belongs to; or an issue.
+    fn stand(&self, scene_run: Option<&Value>, name: &str, p: &Map<String, Value>, out: &mut Issues) -> Option<Place> {
         let k = |s: &str| format!("probes.{name}.{s}");
         let before = out.len();
         let Some(run) = p.get("run").or(scene_run) else {
@@ -498,7 +619,7 @@ impl Workspace {
             );
             return None;
         };
-        let st = self.stored_at(run, &k("run"), None, out)?;
+        let st = self.stored_as_shown(run, &k("run"), out)?;
         let have = cell_field_names(&st);
         if !p
             .get("field")
@@ -571,7 +692,8 @@ impl Workspace {
             );
             None
         };
-        place.filter(|_| out.len() == before)
+        let (q, c) = place.filter(|_| out.len() == before)?;
+        Some((q, c, st.reader.moves().then(|| rcfd_tsstore::connectivity(&st.mesh))))
     }
 
     /// The probes of `file` after its scene was replaced: those without a run of their own are placed again in the scene's
@@ -579,6 +701,22 @@ impl Workspace {
     pub(super) fn place_again(&self, file: &mut Map<String, Value>) -> Map<String, Value> {
         let run = file["scene"].get("run").cloned();
         let mut gone = Map::new();
+        if file["scene"].get("mesh").is_some() {
+            // ADR 1681 A7: a window of a mesh has no probes
+            for (n, _) in file
+                .remove("probes")
+                .as_ref()
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+            {
+                gone.insert(
+                    n.clone(),
+                    json!("the window shows a mesh, and a probe reads a field of a run"),
+                );
+            }
+            return gone;
+        }
         let Some(probes) = file.get_mut("probes").and_then(Value::as_object_mut) else {
             return gone;
         };
@@ -589,9 +727,10 @@ impl Workspace {
             };
             let mut out = Issues::new();
             match self.stand(run.as_ref(), &n, &p, &mut out) {
-                Some((q, c)) => {
-                    probes[&n]["point"] = json!(q);
-                    probes[&n]["cell"] = json!(c);
+                Some(place) => {
+                    if let Some(p) = probes[&n].as_object_mut() {
+                        put(p, place);
+                    }
                 }
                 None => {
                     probes.remove(&n);
@@ -618,7 +757,7 @@ impl Workspace {
             refused(&i)
         };
         let id = run.as_str().unwrap_or_default();
-        let st = self.stored_at(run, "run", None, &mut Issues::new());
+        let st = self.stored_as_shown(run, "run", &mut Issues::new());
         let point = st
             .ok_or_else(|| no(format!("{id} does not read"), None))?
             .mesh
@@ -733,6 +872,22 @@ impl Workspace {
                 );
                 return Err(err(REFUSED, m));
             }
+            if let Some(of) = file["scene"].get("mesh") {
+                // ADR 1681 A7
+                let now = self.as_shown(&window, &file);
+                let run = match now.get("mesh").and_then(|m| m["run"].as_str()) {
+                    Some(r) => format!("; open a window with run {r}, which it shows now, for a probe"),
+                    None => String::new(),
+                };
+                let m = format!("window '{window}' shows the mesh {of}, and a probe reads a field of a run{run}");
+                return Err(err(REFUSED, m));
+            }
+            if chart::chart_of(&file).is_some() {
+                let m = format!(
+                    "window '{window}' shows a chart, and a probe stands in a scene of objects: name that window"
+                );
+                return Err(err(REFUSED, m));
+            }
             let mut probes = file
                 .get("probes")
                 .and_then(Value::as_object)
@@ -782,11 +937,10 @@ impl Workspace {
                 answer["did"] = json!("removed");
             } else {
                 let scene_run = file["scene"].get("run").cloned();
-                let Some((q, c)) = self.stand(scene_run.as_ref(), &name, &p, &mut out) else {
+                let Some((q, c, joined)) = self.stand(scene_run.as_ref(), &name, &p, &mut out) else {
                     return Err(refused(&out));
                 };
-                p.insert("point".into(), json!(q));
-                p.insert("cell".into(), json!(c));
+                put(&mut p, (q, c, joined));
                 let run = p.get("run").cloned().or(scene_run).unwrap_or(Value::Null);
                 if is(&p, "monitor") {
                     let field = p["field"].as_str().unwrap_or_default();
@@ -839,6 +993,10 @@ impl Workspace {
             answer["curve"] =
                 json!({"window": c, "did": opened["did"], "place": opened["place"], "path": opened["path"]});
             answer["open"] = opened["open"].clone();
+        }
+        // ADR 1625 D4: the probe is written; the open window it stands in is shown if a Studio can be started
+        if answer["shown"] == true && answer["studios"] == 0 {
+            answer["studios"] = json!(self.studio_if_possible());
         }
         Ok(answer)
     }
