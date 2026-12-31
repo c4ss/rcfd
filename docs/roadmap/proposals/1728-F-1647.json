@@ -2,19 +2,9 @@
   "form": 1,
   "adr": "1728",
   "item": "F-1647",
-  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
   "status": "partial",
   "note": "ADR 1728, 2026-12-28, partial: solver.flow_abs_tol sets the floors of the pressure and the momentum solves as a part of the flow; with 1e-10 boxes of 1, 0.1 and 0.01 mm at 1 mm/s equal their likeness of 1 m to 3e-11 in time and converge in the same 89 iterations. A steady run that the floor keeps from converging says so. Off by default.",
-  "gap": "Every check holds, but amendment 1 changed what the notice names after the first run, so the lead decides on done. The committed mutation has not run yet. Variable density and VOF with the key are built and not measured.",
-  "follow_ups": [
-    {
-      "title": "The floors of the energy and turbulence solves in small flows",
-      "deps": [
-        "F-1647"
-      ],
-      "phase": 9,
-      "key": "energy-turbulence-floors",
-      "acceptance": "Every limit not stated here is registered in the ADR before the run. The absolute floors of the energy, scalar and turbulence solves (1e-14 and 1e-300 now) are measured in boxes and channels of 1, 0.1 and 0.01 mm against the same scaled flow of 1 m, with heat and with k-omega SST. Where one ends a solve too early, solver.flow_abs_tol scales it too, and the small case equals the large one within the limits of ADR 1728 Q1 and Q2. Without the key every result keeps its bits. A planted fault is caught."
-    }
-  ]
+  "gap": "Every check holds, but amendment 1 changed what the notice names after the first run, so the lead decides on done. The committed mutation has not run yet. Variable density and VOF with the key are built and not measured. The floors of the energy and turbulence solves are F-1648.",
+  "follow_ups": []
 }
