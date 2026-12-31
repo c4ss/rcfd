@@ -87,3 +87,54 @@ One choice for a whole solve would give away what the product and the vector loo
 **Measurement 1b**, with the part `sweeps` of the same program: 100 iterations with all on one thread, with only the sweeps on one thread, and as the solver does today, on a sheet of 316², boxes of 46³ and 60³ and the tetrahedra of 105,456 and 235,824 cells, each with its cells as made, in Cuthill-McKee order and scattered, at 2 and 4 threads. Two jobs on each system, so that other processors may be seen.
 
 **How the limit of 3a will be chosen, fixed now.** "Tiles pay" means: today's solve takes at most 0.95 of the one with the sweeps on one thread, in the median of the jobs; "tiles lose" means at least 1.05. First a limit on the expected gain is sought, then one on the width of the bands, that keeps tiles wherever they pay and refuses them wherever they lose, midway between the nearest two patterns. If neither does, no fixed rule is used: the solver then times both ways at the start of a solve and keeps the faster one, which the equal bits allow. The limits of the checks of 3a and 3b are registered after 1b and before their run.
+
+## Results of 1b (2026-12-31)
+
+Runs 53021558317 (Ubuntu 24.04) and 53021601362 (Windows), two jobs each, on four kinds of processor: AMD EPYC 7763 and 9V45, Intel Xeon 6975P-C and 6973P-C. All bits are equal. Time of 100 iterations with the sweeps in tiles over the time with the sweeps on one thread, for the patterns that take tiles today:
+
+| Pattern | Threads | Levels in a band | Expected gain | Median of the jobs | Range |
+|---|---|---|---|---|---|
+| tetrahedra 34, Cuthill-McKee | 2 | 1 | 1.56 | 1.56 | 1.29 to 1.93 |
+| tetrahedra 34, as made | 4 | 1 | 1.78 | 1.50 | 1.41 to 1.70 |
+| tetrahedra 26, as made | 4 | 1 | 1.79 | 1.59 | 1.54 to 1.70 |
+| tetrahedra 26, scattered | 2 | 1 | 2.00 | 1.42 | 1.37 to 1.60 |
+| tetrahedra 34, scattered | 2 | 1 | 2.08 | 1.24 | 1.18 to 1.32 |
+| tetrahedra 26, scattered | 4 | 1 | 2.29 | 1.60 | 1.55 to 1.62 |
+| boxes 60, scattered | 4 | 1 | 2.67 | 1.49 | 1.41 to 1.73 |
+| tetrahedra 34, scattered | 4 | 1 | 2.67 | 1.42 | 1.27 to 1.68 |
+| tetrahedra 26, Cuthill-McKee | 4 | 2 | 1.88 | 1.67 | 1.57 to 1.78 |
+| tetrahedra 34, Cuthill-McKee | 4 | 2 | 1.91 | 1.68 | 1.50 to 1.87 |
+| boxes 60, scattered | 2 | 2 | 2.00 | 1.27 | 1.16 to 1.34 |
+| boxes 46, as made | 4 | 4 | 4.57 | 0.89 | 0.81 to 1.03 |
+| boxes 60, as made | 4 | 8 | 4.13 | 0.86 | 0.79 to 0.97 |
+| boxes 46, as made | 2 | 16 | 2.15 | 0.99 | 0.87 to 1.10 |
+| sheet 316, as made | 4 | 16 | 3.83 | 0.74 | 0.69 to 0.93 |
+| boxes 60, as made | 2 | 32 | 2.15 | 0.91 | 0.85 to 0.98 |
+| sheet 316, as made | 2 | 64 | 2.00 | 0.86 | 0.79 to 1.03 |
+
+- **The expected gain does not separate them**: tiles lose at 2.67 and pay at 2.00.
+- **The width of the bands does**: every pattern with 1 or 2 levels loses, 1.24 to 1.68 in the median; none with 4 or more does. By the rule of amendment 1 the limit is midway: **tiles from 3 levels in a band on**.
+- By the same calculation (not measured) the sheets and boxes as made keep bands of 4 levels and more with 8, 16 and 32 threads, so they keep their tiles there.
+
+## Amendment 2 (2026-12-31): the code of step 3 and the limits of its checks, before any run of them
+
+- **3a**: `LEAST_WIDTH = 3` in `wave.rs`, asked by the sweeps of `Ic0` only. It holds for every solve with `Ic0`, the pressure included, since 1b measured the solver and not the displacement. The sweeps of `Ilu0` and of the multigrid have not been measured and stay as they are.
+- **3b**: `vecops::alone` keeps the vector loops of a solve on the calling thread. `smooth` uses it where the products stay there too, below 99,000 faces. It is not a pool of one thread, since the signal that cancels a request belongs to the calling thread.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K1 | 3a | 4 threads: `Ic0` on 105,456 tetrahedra has no tiles while the products use the pool; boxes of 46³ have both | exact | 1b | exact | exact | code verification |
+| K2 | same bits | points of the displacement at 2 and 4 threads against 1, 48,000 and 105,456 tetrahedra, `laplacian` and `inverse_volume` 1 | 0 values differ | ADR 1473 | 0 | exact | code verification |
+| K3 | 3b | `alone` holds for its thread only, also nested, and ends with its call, also by a panic | exact | the text above | exact | exact | code verification |
+| K4 | bits of before | digests of `whole` and `sweeps` against those of steps 1 and 1b on the same system | equal | runs above | equal | exact | unchanged default output |
+| T1 | never slower | `whole`: 2 and 4 threads over 1, each of the three sizes | `<= 1.05` | ADR 1473, A2 | 0.70 to 1.00 | 1.05 | unchanged default output |
+| T2 | gain | `whole`: 4 threads over 1, 105,456 and 235,824 cells | `<= 0.90` | steps 1 and 1b: 0.71 to 0.80 | 0.80 | 1.12 | unchanged default output |
+| T3 | every pattern | `sweeps`: as the solver does over sweeps on one thread, each pattern of 1b at 2 and 4 threads | `<= 1.05` | 1b | 1.00 | 1.05 | unchanged default output |
+| R1 | unchanged | unedited: the tests of ADR 1473, ADR 0943, the moving step (F-1594) and the smoothing; `baseline_hashes` in the pull request's check | pass | rule 3 | pass | exact | unchanged default output |
+| Q | rules | rustfmt, clippy, `process_report.py --check`, links, all mutation patches apply | clean | rules 7, 9 | clean | exact | code verification |
+
+T1 to T3: two jobs on each system, three rounds of `whole` with the order of the threads reversed, two of `sweeps`; the median of a job's rounds, then the median of the four jobs. The range is given too.
+
+Planted faults: tiles from 1 level on (caught by K1); an inner `alone` ends the outer one (caught by K3).
+
+**Not covered**: tetrahedra with more than 4 threads. By the calculation they have bands of 1 or 2 levels at 8 threads and get 4 at 16 or 32, where they would take tiles again; whether those pay is not known.
