@@ -178,7 +178,13 @@ pub struct Least {
 impl Patch {
     /// The surface of `tris`.
     pub fn new(tris: Vec<[usize; 3]>) -> Patch {
-        let nodes: Vec<usize> = tris.iter().flatten().copied().collect::<BTreeSet<_>>().into_iter().collect();
+        let nodes: Vec<usize> = tris
+            .iter()
+            .flatten()
+            .copied()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
         let at = |n: usize| nodes.binary_search(&n).unwrap_or(0);
         let mut near = vec![BTreeSet::new(); nodes.len()];
         for t in &tris {
@@ -247,7 +253,10 @@ impl Patch {
         for t in &self.tris {
             let double = norm(area_vector(points, t)) * 2.0;
             if double <= 0.0 {
-                return Err(Error::Mesh(format!("a triangle of the surface at point {} has no area", t[0])));
+                return Err(Error::Mesh(format!(
+                    "a triangle of the surface at point {} has no area",
+                    t[0]
+                )));
             }
             for k in 0..3 {
                 let (o, a, b) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
@@ -260,7 +269,13 @@ impl Patch {
             }
         }
         let n = self.nodes.len();
-        let b = (0..n).map(|i| if still[i] { [0.0; 3] } else { [areas[i] * source[i], 0.0, 0.0] });
+        let b = (0..n).map(|i| {
+            if still[i] {
+                [0.0; 3]
+            } else {
+                [areas[i] * source[i], 0.0, 0.0]
+            }
+        });
         let x = solve(&diagonal, b.collect(), |p, q| {
             for i in 0..n {
                 q[i] = scale(p[i], diagonal[i]);
@@ -309,7 +324,9 @@ impl Patch {
             let way = scale(normal, -1.0);
             let hit = |i: usize| {
                 let own = skin[i].contains(&node);
-                (!own).then(|| ray_triangle(points[node], way, corners(i), least)).flatten()
+                (!own)
+                    .then(|| ray_triangle(points[node], way, corners(i), least))
+                    .flatten()
             };
             let (t, i) = tree.first_hit(points[node], way, hit)?;
             (dot(unit(area_vector(points, &skin[i])), way) >= facing).then_some(t)

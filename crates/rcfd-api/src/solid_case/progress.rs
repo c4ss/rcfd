@@ -86,6 +86,13 @@ fn solves(said: &Said) -> SolveLine {
     SolveLine { text, value }
 }
 
+/// Gives a line to the sink of this thread, if there is one.
+pub(super) fn say(text: String, value: Value) {
+    if let Some(sink) = SINK.with(|s| s.borrow().clone()) {
+        (sink.borrow_mut())(&SolveLine { text, value });
+    }
+}
+
 /// A line of the run that belongs to no solve; nothing without a sink, or while the sink itself speaks.
 pub(super) fn note(text: &str) {
     let sink = SINK.with(|s| s.borrow().clone());
