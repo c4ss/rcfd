@@ -170,8 +170,8 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
   run is active, and it is never refused for its size. A `mem_mb` given with the run is booked instead.
 - `rcfd project estimate` and a budget of time use the same numbers.
 
-As an example, a part of 49 thousand Tet10 nodes has 148 thousand equations. A real factor of it takes about 3.5 GB and four minutes, a
-complex one 7 GB and more than 20 minutes.
+As an example, a bar of Tet10 with 93 x 23 x 23 nodes has about 147 thousand equations. A real factor of it takes about 1.8 GB, a complex
+one about 3.5 GB.
 
 What the numbers do not hold:
 

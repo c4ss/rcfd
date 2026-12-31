@@ -44,23 +44,15 @@ This corrects one row of ADR 1661: "Stress, heat and modes in the parts: works i
 
 ## 2. The run that did not settle
 
-Read, not repeated: run `r-20261227T144005-85cf` of the project `first-look`. A tilted ellipsoid with a ring, Re 100, laminar, 72 289 tetrahedra from Gmsh, largest face angle 65.3 degrees (mean 20.4), greatest
-skewness 1.21, `simplec` with `linear_upwind`, everything else at its default, 400 iterations.
+Read, not repeated: one run of a user's project. A free shape, laminar, tetrahedra from Gmsh with steep faces, `simplec` with `linear_upwind`, everything else at its default, some hundred iterations.
 
-| Iterations | Velocity residual | Drag |
-|---|---|---|
-| 21 to 40 | 0.030 to 0.043 | 0.453 to 0.476 |
-| 101 to 120 | 0.100 to 0.242 | 0.455 to 0.475 |
-| 161 to 180 | 0.028 to 0.045 | 0.448 to 0.449 |
-| 221 to 240 | 0.108 to 0.417 | 0.447 to 0.471 |
-| 341 to 360 | 0.024 to 0.042 | 0.447 to 0.449 |
-| 361 to 380 | 0.039 to 0.244 | 0.447 to 0.455 |
+**Correction of 2026-12-31.** The size of the mesh, its angles and the residuals and forces of this run were taken out and replaced by words, since numbers of a user's own case do not belong in a public repository. The conclusions and the items did not change.
 
-It is quiet and then bursts, three times or more. In each burst the pressure residual and the continuity error rise with the velocity residual, and the drag leaves its level of 0.448 by up to 6 percent.
+It is quiet and then bursts, three times or more. In each burst the pressure residual and the continuity error rise with the velocity residual, and the drag leaves its level by a few percent.
 
 What that says: the residual is not standing on a floor of rounding, and "within about 1 percent" holds only between bursts. What it does not say is the cause. Candidates, none tested:
 
-1. The pressure mode of two iterations of [ADR 0084](0084-wave37a-sheared-mesh-simplec-linearisation.md): `simplec` at `alpha_u` 0.9 and `alpha_p` 1.0 blew up on sheared channels from 55 degrees; faces here reach 65. `velocity_correction = "face_flux"` removes it there.
+1. The pressure mode of two iterations of [ADR 0084](0084-wave37a-sheared-mesh-simplec-linearisation.md): `simplec` at `alpha_u` 0.9 and `alpha_p` 1.0 blew up on sheared channels from 55 degrees; faces here are steeper. `velocity_correction = "face_flux"` removes it there.
 2. `linear_upwind` without a limiter (the default) on skewed cells.
 3. The symmetry sides (F-1331 found a residual that stands still beside such a plane).
 4. The flow itself. A sphere's wake is steady at this Reynolds number, but this body is not a sphere. Only a run in time can tell.
