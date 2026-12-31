@@ -4,12 +4,15 @@
 use super::states_contact::StatePath;
 use super::*;
 use rcfd_fem::assemble::pattern;
+use rcfd_fem::conduction::Conduction;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
 use rcfd_fem::contact::fields::closed_entries;
 use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_fem::nonlinear::add_triplets;
+use rcfd_fem::solve::{node_blocks, CgPreconditioner, IcOrdering};
+use rcfd_linalg::precond::ic_fill_count;
 use rcfd_linalg::skyline::rcm_envelope;
-use rcfd_linalg::sparse_chol::{FrontWork, SupernodalAnalysis};
+use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, FrontWork, SupernodalAnalysis};
 
 /// The memory of a run beside its matrices, bytes: the base of the runner's rule.
 const BASE: u64 = 64 << 20;
@@ -88,6 +91,21 @@ pub struct Factorisation {
     pub note: Option<&'static str>,
 }
 
+/// The preconditioner of a solve by conjugate gradients (amendment 6).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Preconditioned {
+    /// Its name in the case file.
+    pub name: &'static str,
+    /// Rows of the matrix.
+    pub unknowns: usize,
+    /// Entries of an incomplete factor below the diagonal; 0 for the others.
+    pub entries: usize,
+    /// The most memory of the solve, bytes: the matrices, the preconditioner while it is made, the vectors.
+    pub bytes: u64,
+    /// Whether the preconditioner is in `bytes`.
+    pub counted: bool,
+}
+
 /// The cost of a case (D1, D2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cost {
@@ -95,10 +113,16 @@ pub struct Cost {
     pub factorisations: Vec<Factorisation>,
     /// A solve by iteration is part of the analysis: it has no factor.
     pub iterative: bool,
+    /// What that solve holds.
+    pub preconditioned: Option<Preconditioned>,
+    /// The factor of a conduction solved before; made once, or in every step with a conductivity over temperature.
+    pub conduction: Option<Factorisation>,
     /// The pattern is not that of the solver.
     pub approximate: bool,
     /// The most memory at once, bytes.
     pub memory_bytes: u64,
+    /// The conduction takes the most memory.
+    conduction_most: bool,
     /// What makes the largest factorisation smaller, for this case.
     help: Option<&'static str>,
 }
@@ -125,6 +149,8 @@ impl Time {
 /// The pattern of the free equations of a model, with the counts made of it so far.
 struct Matrix {
     a: CsrMatrix,
+    /// Where the rows of each node start.
+    blocks: Vec<usize>,
     /// Two coupled copies of the matrix stand for the real one: a sector at an index between the ends (D2).
     pair: bool,
     envelope: Option<(usize, f64)>,
@@ -148,16 +174,21 @@ impl Matrix {
                 value: 0.0,
             }));
         }
-        let a = if uses_transformation(model) {
+        let (a, blocks) = if uses_transformation(model) {
             k.val.fill(1.0);
             let t = transformation(model, &extra).ok()?;
-            t.reduce(&k, &vec![0.0; t.n_unknowns()]).ok()?.0
+            let a = t.reduce(&k, &vec![0.0; t.n_unknowns()]).ok()?.0;
+            let rows = (0..=a.n).collect();
+            (a, rows)
         } else {
             let fixed = prescribed_equations(model, &extra).ok()?;
-            eliminate(&k, &vec![0.0; k.n], &fixed).ok()?.matrix
+            let system = eliminate(&k, &vec![0.0; k.n], &fixed).ok()?;
+            let blocks = node_blocks(system.free(), &dofs);
+            (system.matrix, blocks)
         };
         Some(Matrix {
             a,
+            blocks,
             pair: false,
             envelope: None,
         })
@@ -211,6 +242,38 @@ impl Matrix {
         }
     }
 
+    /// The solve by conjugate gradients with `p` (amendment 6).
+    fn preconditioned(&self, p: &CgPreconditioner) -> Preconditioned {
+        let (n, nz) = (self.a.n as u64, self.a.col.len() as u64);
+        let count = |level, rcm| ic_fill_count(&self.a, &self.blocks, level, rcm);
+        let (name, entries, made, counted) = match p {
+            CgPreconditioner::BlockJacobi => ("block_jacobi", 0, 24 * n, true),
+            CgPreconditioner::IncompleteCholesky(_) => {
+                let entries = count(0, false).entries;
+                ("ic0", entries, 24 * entries as u64, true)
+            }
+            CgPreconditioner::IncompleteCholeskyFill { level, ordering, .. } => {
+                let rcm = *ordering == IcOrdering::NodeReverseCuthillMcKee;
+                let c = count(*level, rcm);
+                // the list of the columns grows beside that with the levels; then the values before and after
+                let mut made = (8 * c.entries + 16 * c.room).max(24 * c.entries) as u64;
+                if rcm {
+                    // the permuted matrix, and its entries as a list with the room to sort them
+                    made = (16 * nz + made).max(40 * nz);
+                }
+                ("ic_fill", c.entries, made, true)
+            }
+            _ => ("amg", 0, 0, false),
+        };
+        Preconditioned {
+            name,
+            unknowns: self.a.n,
+            entries,
+            bytes: 2 * 16 * nz + VECTORS * 8 * n + made,
+            counted,
+        }
+    }
+
     /// The solve for eigenvalues: the shifted matrix and the Sturm count, both held at the end, more when a shift or a
     /// count is refused.
     fn eigen(&mut self, what: &'static str) -> Factorisation {
@@ -218,6 +281,43 @@ impl Matrix {
     }
 }
 
+/// The vectors of the unknowns that a solve by conjugate gradients holds.
+const VECTORS: u64 = 12;
+
+/// The nodes and the elements of a mesh, bytes.
+fn mesh_bytes(model: &SolidModel) -> u64 {
+    let mesh = model.mesh();
+    let of: usize = (0..mesh.n_elements()).map(|e| mesh.element_nodes(e).len()).sum();
+    (24 * mesh.nodes().len() + 8 * of) as u64
+}
+
+/// The factorisation of a conduction (amendment 6). `None` when it cannot be prepared; the run then says why.
+fn conduction(heat: &Conduction, mesh: &SolidMesh) -> Option<Factorisation> {
+    let (a, free, summed) = heat.pattern(mesh).ok()?;
+    let points: Vec<Vec3> = free.iter().map(|&n| mesh.nodes()[n]).collect();
+    let s = SupernodalAnalysis::with_order(&a, nested_dissection_order_with_points(&a, &points)).ok()?;
+    let bytes = (s.storage_bytes() + s.peak_front_bytes(8)) as u64;
+    // the list of the element entries with the room to sort it, before there is a factor
+    let list = 36 * summed as u64;
+    Some(Factorisation {
+        what: "the conduction",
+        kind: Kind::Supernodal,
+        unknowns: a.n,
+        entries: s.factor_entries(),
+        operations: s.operations(),
+        times: heat.is_linear().then_some(1),
+        held: 1,
+        bytes,
+        matrices: (16 * a.col.len() as u64).max(list.saturating_sub(bytes)),
+        fronts: Some(s.front_work()),
+        usual: None,
+        note: (!heat.is_linear()).then_some(EACH_STEP),
+    })
+}
+
+const EACH_STEP: &str = "made in every step of the conduction";
+const LESS_FILL: &str =
+    "[solver] fill_level = 0 or preconditioner = \"block_jacobi\" needs less memory and more iterations";
 const ABOVE: &str = "above the first natural frequency a complex factor is made in its place, with twice the memory";
 const STEPS: &str = "the time of the steps is not counted";
 const CG: &str = "[solver] method = \"cg\" makes no factor";
@@ -239,6 +339,9 @@ impl Cost {
         let mut c = Cost {
             factorisations: Vec::new(),
             iterative: false,
+            preconditioned: None,
+            conduction: None,
+            conduction_most: false,
             approximate: false,
             memory_bytes: 0,
             help: None,
@@ -314,7 +417,9 @@ impl Cost {
             match &setup.analysis {
                 SolidAnalysis::Static(o) => {
                     c.solve(&mut m, "the stiffness", o);
-                    c.help = (!uses_transformation(&setup.model)).then_some(CG);
+                    if !c.iterative {
+                        c.help = (!uses_transformation(&setup.model)).then_some(CG);
+                    }
                 }
                 SolidAnalysis::Modal(_) => c.push(m.eigen("the modes")),
             }
@@ -322,6 +427,16 @@ impl Cost {
         let largest = c.factorisations.iter().map(|f| f.held as u64 * f.bytes + f.matrices);
         let matrices = 16 * 2 * m.a.col.len() as u64;
         c.memory_bytes = BASE + dense + largest.max().unwrap_or(0).max(matrices);
+        if let Some(p) = &c.preconditioned {
+            c.memory_bytes = c.memory_bytes.max(BASE + mesh_bytes(&setup.model) + p.bytes);
+        }
+        if let Some(heat) = setup.temperature.as_ref().and_then(|t| t.heat.as_ref()) {
+            let f = conduction(heat, setup.model.mesh())?;
+            let most = BASE + mesh_bytes(&setup.model) + f.bytes + f.matrices;
+            c.conduction_most = most > c.memory_bytes;
+            c.memory_bytes = c.memory_bytes.max(most);
+            c.conduction = Some(f);
+        }
         Some(c)
     }
 
@@ -334,7 +449,16 @@ impl Cost {
         match o.solver {
             StaticSolver::Direct => self.push(m.factor(what, Kind::Envelope, Some(1), 1, [2, 0])),
             StaticSolver::SupernodalDirect => self.push(m.factor(what, Kind::Supernodal, Some(1), 1, [2, 0])),
-            _ => self.iterative = true,
+            _ => {
+                self.iterative = true;
+                self.help = Some(LESS_FILL);
+                if let StaticSolver::PreconditionedCg { preconditioner, .. } = &o.solver {
+                    self.preconditioned = Some(m.preconditioned(preconditioner));
+                    if self.preconditioned.as_ref().is_some_and(|p| p.entries == 0) {
+                        self.help = None;
+                    }
+                }
+            }
         }
     }
 
@@ -420,7 +544,9 @@ impl Cost {
             }
             Part2Analysis::FatigueStates { states, solver, .. } => {
                 self.solve(m, "the states", solver);
-                self.help = states.iter().all(|s| !uses_transformation(&s.model)).then_some(CG);
+                if !self.iterative {
+                    self.help = states.iter().all(|s| !uses_transformation(&s.model)).then_some(CG);
+                }
             }
             Part2Analysis::Coriolis { options, sector, .. } => {
                 m.pair = *sector;
@@ -449,7 +575,7 @@ impl Cost {
         if self.iterative {
             return Time::Unknown(longest, "the number of iterations of cg is not known before".into());
         }
-        let mut sum = 0.0;
+        let mut sum = self.conduction.as_ref().map_or(0.0, seconds);
         for (f, s) in self.factorisations.iter().zip(&each) {
             match f.times {
                 Some(_) if f.note == Some(STEPS) => return Time::Unknown(longest, STEPS.into()),
@@ -477,16 +603,24 @@ impl Cost {
     /// One sentence when `free` bytes are less than the case needs (D6).
     pub fn warning(&self, free: Option<u64>) -> Option<String> {
         let free = free.filter(|&f| f < self.memory_bytes)?;
-        let what = match self.largest() {
+        let first = self.conduction.as_ref().filter(|_| self.conduction_most);
+        let what = match first.or(self.largest()) {
             Some(f) => format!(
                 "the largest factorisation is that of {} with {} unknowns, {} a factor",
                 f.what,
                 f.unknowns,
                 gb(f.bytes)
             ),
-            None => "the matrix alone takes that".into(),
+            None => match &self.preconditioned {
+                Some(p) if p.entries > 0 => format!(
+                    "the preconditioner {} has {} entries beside a matrix of {} unknowns",
+                    p.name, p.entries, p.unknowns
+                ),
+                _ => "the matrix alone takes that".into(),
+            },
         };
-        let help = self.help.map(|h| format!("{h}; ")).unwrap_or_default();
+        let help = self.help.filter(|_| !self.conduction_most);
+        let help = help.map(|h| format!("{h}; ")).unwrap_or_default();
         Some(format!(
             "this run needs about {} of memory and {} are free: {what}; {help}a coarser mesh needs less",
             gb(self.memory_bytes),
@@ -521,7 +655,17 @@ impl Cost {
             v["approximate"] = json!(true);
         }
         if self.iterative {
-            v["iterative"] = json!("cg makes no factor: the matrices alone are counted, its preconditioner is not");
+            v["iterative"] = json!(match &self.preconditioned {
+                Some(p) if p.counted => "cg makes no factor: the matrices and its preconditioner are counted",
+                _ => "cg makes no factor: the matrices alone are counted, its preconditioner is not",
+            });
+        }
+        if let Some(p) = &self.preconditioned {
+            v["preconditioner"] = json!({"name": p.name, "unknowns": p.unknowns, "entries": p.entries,
+                "bytes": p.bytes, "counted": p.counted});
+        }
+        if let Some(f) = &self.conduction {
+            v["conduction"] = of(f);
         }
         v
     }

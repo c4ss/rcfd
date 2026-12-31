@@ -147,9 +147,20 @@ What the numbers do not hold:
   range of one factorisation is given. The steps of a linear transient run are not counted either.
 - The time of a factorisation comes from a trial of the solver's own loops for 0.3 s, with what else the machine does at that moment.
   Building the matrix and ordering it are not in it.
-- With `cg` there is no factor. The matrices are counted, the preconditioner is not, and the time is not known.
+- With `cg` the time is not known. The memory holds the matrices, the preconditioner while it is made, and the vectors; the entry
+  `preconditioner` names it. Only the levels of `amg` are not counted, and `iterative` then says so.
 - `approximate` is `true` for the harmonic indices of a sector and for superelements.
 - What is free is asked once. Other programs can take memory later.
+
+A conduction (`[temperature.boundaries]`) is solved before the loads. Its memory is counted too, in the entry `conduction`. The estimate is
+the most that the run needs at any moment, not the sum of its parts.
+
+While it runs, a case with a conduction writes a line for each step of it, and `cg` one when it starts, one when its preconditioner is made,
+one for the first iteration, one every 10 s and one at the end. They are on the error stream of `rcfd solid` and in the `log.txt` of a run in
+a project.
+
+The default preconditioner `ic_fill` is most of the memory of `cg`: on a large mesh of Tet10 it takes up to four times what the matrices take while it is made. With
+`fill_level = 0` it needs less, with `preconditioner = "block_jacobi"` next to nothing, both for more iterations.
 
 To need less: `[solver] method = "cg"` for a static case, `[fatigue.states]` with `cg` for fatigue, `[nonlinear] factor = "supernodal"`,
 or a coarser mesh.

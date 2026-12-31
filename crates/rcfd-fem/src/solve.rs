@@ -11,6 +11,7 @@ use crate::error::{FemError, Result};
 use crate::loads::{nodal_load_vector, NodalForceAt};
 use crate::model::DofMap;
 use crate::model::{SolidModel, SolidResult, SolverStats};
+use crate::progress::{say, Said, Telling};
 use rcfd_core::cancel::{point, Aside};
 use rcfd_linalg::precond::{BlockJacobi, IcBreakdown, IcOptions, IncompleteCholesky, PrecondError};
 use rcfd_linalg::skyline::{SkylineError, SkylineLdlt};
@@ -557,6 +558,8 @@ fn preconditioned_cg(
         tolerance,
         max_iterations,
     });
+    say(|| Said::Start { unknowns: a.n });
+    let mut entries = None;
     let m: Box<dyn Preconditioner + Send> = match preconditioner {
         CgPreconditioner::BlockJacobi => {
             Box::new(
@@ -587,6 +590,7 @@ fn preconditioned_cg(
                     ic.breakdowns().len()
                 );
             }
+            entries = Some(ic.fill_entries());
             Box::new(ic)
         }
         CgPreconditioner::IncompleteCholeskyFill {
@@ -630,6 +634,7 @@ fn preconditioned_cg(
                     ic.breakdowns().len()
                 );
             }
+            entries = Some(ic.fill_entries());
             match order {
                 Some(o) => Box::new(Permuted::new(o, ic)),
                 None => Box::new(ic),
@@ -653,7 +658,13 @@ fn preconditioned_cg(
     };
     // a multigrid of a large model takes long to free (ADR 1416 amendment 3)
     let m = Aside::new(m);
-    let target = tolerance * norm2(b);
+    say(|| Said::Preconditioner {
+        solver: report.solver.clone(),
+        entries,
+        shift: report.shift,
+    });
+    let load = norm2(b);
+    let target = tolerance * load;
     let mut x = vec![0.0; b.len()];
     let mut used = 0;
     let mut r = vec![0.0; b.len()];
@@ -664,12 +675,12 @@ fn preconditioned_cg(
             max_iter: max_iterations - used,
         };
         let s = if report.restarts == 0 {
-            cg(a, b, &mut x, &**m, &control)
+            cg(a, b, &mut x, &Telling::new(&**m, load, used), &control)
         } else {
             // ADR 0282 amendment 2 (D5'): a restart is a step of iterative refinement; the correction of the true
             // residual `r` is iterated from zero, so its roundings are those of the correction, and `x` is rounded once.
             let mut delta = vec![0.0; b.len()];
-            let s = cg(a, &r, &mut delta, &**m, &control);
+            let s = cg(a, &r, &mut delta, &Telling::new(&**m, load, used), &control);
             for (xi, di) in x.iter_mut().zip(&delta) {
                 *xi += di;
             }
@@ -685,6 +696,11 @@ fn preconditioned_cg(
         a.residual(b, &x, &mut r);
         let true_res = norm2(&r);
         if true_res <= target {
+            say(|| Said::Iteration {
+                iteration: used,
+                residual: if load > 0.0 { true_res / load } else { 0.0 },
+                last: true,
+            });
             m.leave();
             return Ok((x, used));
         }

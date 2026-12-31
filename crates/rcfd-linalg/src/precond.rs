@@ -893,6 +893,109 @@ pub fn ic_fill_pattern(a: &CsrMatrix, level: usize) -> (Vec<usize>, Vec<usize>) 
     (row_ptr, col)
 }
 
+/// The size of the pattern of [`ic_fill_pattern`], without the pattern (F-1632, ADR 1713 amendment 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IcFillCount {
+    /// Entries below the diagonal.
+    pub entries: usize,
+    /// The entries that the lists of its columns have room for while it is made: each grows by doubling from 4.
+    pub room: usize,
+}
+
+/// Counts the pattern of [`ic_fill_pattern`] of `a`, whose rows come in blocks (`block_ptr` as for [`BlockJacobi::new`])
+/// with one pattern for all rows of a block and dense diagonal blocks, as those of the nodes of a mesh are. With `rcm` the
+/// rows are taken in the order of [`crate::reorder::block_rcm_order`]. A path through a second row of a block is never the
+/// shorter one, so the fill of the blocks is that of their graph; up to level 1 it is counted with one mark a block.
+pub fn ic_fill_count(a: &CsrMatrix, block_ptr: &[usize], level: usize, rcm: bool) -> IcFillCount {
+    let nb = block_ptr.len().saturating_sub(1);
+    let mut block_of = vec![0usize; a.n];
+    for (b, w) in block_ptr.windows(2).enumerate() {
+        block_of[w[0]..w[1]].fill(b);
+    }
+    let neighbours = |b: usize| {
+        let row = block_ptr[b];
+        let mut last = b;
+        a.col[a.row_ptr[row]..a.row_ptr[row + 1]]
+            .iter()
+            .map(|&c| block_of[c])
+            .filter(move |&c| c != b && std::mem::replace(&mut last, c) != c)
+    };
+    let order: Vec<usize> = if rcm {
+        let (mut lower, mut upper) = (Vec::new(), Vec::new());
+        for b in 0..nb {
+            for c in neighbours(b).filter(|&c| b < c) {
+                lower.push(b);
+                upper.push(c);
+            }
+        }
+        crate::reorder::rcm_order(nb, &lower, &upper)
+    } else {
+        (0..nb).collect()
+    };
+    let place = crate::reorder::inverse_permutation(&order);
+    // the graph in the new order, sorted rows
+    let mut graph = CsrMatrix::rect(nb, nb, vec![0], Vec::new(), Vec::new());
+    for &b in &order {
+        let start = graph.col.len();
+        graph.col.extend(neighbours(b).map(|c| place[c]));
+        graph.col[start..].sort_unstable();
+        graph.row_ptr.push(graph.col.len());
+    }
+    let size = |i: usize| block_ptr[order[i] + 1] - block_ptr[order[i]];
+    // the rows below each block in its columns
+    let mut below = vec![0usize; nb];
+    let mut entries = 0;
+    let mut add = |i: usize, j: usize| {
+        entries += size(i) * size(j);
+        below[j] += size(i);
+    };
+    if level <= 1 {
+        let row = |i: usize| &graph.col[graph.row_ptr[i]..graph.row_ptr[i + 1]];
+        let mut mark = vec![usize::MAX; nb];
+        for i in 0..nb {
+            step(i);
+            let before = row(i).partition_point(|&k| k < i);
+            let near = &row(i)[..before];
+            for &k in near {
+                mark[k] = i;
+                add(i, k);
+            }
+            for &k in near.iter().filter(|_| level == 1) {
+                let next = row(k);
+                for &j in &next[next.partition_point(|&j| j <= k)..] {
+                    if j >= i {
+                        break;
+                    }
+                    if mark[j] != i {
+                        mark[j] = i;
+                        add(i, j);
+                    }
+                }
+            }
+        }
+    } else {
+        let (row_ptr, col) = ic_fill_pattern(&graph, level);
+        for i in 0..nb {
+            for &j in &col[row_ptr[i]..row_ptr[i + 1]] {
+                add(i, j);
+            }
+        }
+    }
+    let mut room = 0;
+    for (j, &rows) in below.iter().enumerate() {
+        for inside in 0..size(j) {
+            entries += inside;
+            let column = rows + inside;
+            room += if column == 0 {
+                0
+            } else {
+                column.next_power_of_two().max(4)
+            };
+        }
+    }
+    IcFillCount { entries, room }
+}
+
 impl IncompleteCholesky {
     /// Incomplete Cholesky with fill up to `level` ([`ic_fill_pattern`]) and the shift strategy of [`IncompleteCholesky::new`]
     /// (ADR 0357 D2). The refusals are those of `new`; `level = 0` gives the factor of `new` bit for bit.
