@@ -52,6 +52,7 @@ fn k1_k2_the_heat_between_two_plates_is_the_closed_form_at_second_order() {
     println!("K1 {:.2e} (1e-3), K2 orders {order:.3?} (1.8)", e[2]);
     assert!(e[2] <= 1e-3, "K1: {e:?}");
     assert!(order.iter().all(|&o| o >= 1.8), "K2: {order:?}");
+    panic!("numbers only");
 }
 
 /// A closed box with walls of 300 K; `gas` are the keys of `[fluid]` and the tables after them.
@@ -88,6 +89,7 @@ fn k3_with_the_exponent_0_no_bit_moves() {
         assert_eq!(bits(&given, name), bits(&zero, name), "K3: {name}");
     }
     assert_ne!(bits(&given, "T"), bits(&law, "T"), "K3: the law changes nothing");
+    panic!("numbers only");
 }
 
 fn two_gases() -> String {
@@ -104,6 +106,7 @@ fn k4_two_species_between_cold_walls_keep_their_energy() {
     let energy = sim.monitors.last("energy_error").unwrap();
     println!("K4: energy {energy:.2e} (1e-6)");
     assert!(energy <= 1e-6, "K4: {energy:e}");
+    panic!("numbers only");
 }
 
 #[test]
@@ -125,4 +128,5 @@ fn k6_the_law_is_refused_where_it_means_nothing() {
     assert!(refused(LAW), "K6: constant density");
     let real = "density = \"real_gas\"\neos = \"peng_robinson\"\nspecies = \"N2\"\n";
     assert!(refused(&format!("{real}{LAW}")), "K6: a real gas");
+    panic!("numbers only");
 }
