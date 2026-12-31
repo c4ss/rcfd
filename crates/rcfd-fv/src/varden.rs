@@ -1950,7 +1950,7 @@ mod tests {
         let rho_b: Vec<f64> = (geom.n_internal..geom.mesh.n_faces())
             .map(|f| solver.rho[geom.mesh.owner()[f]])
             .collect();
-        for (limiter, inside) in [(None, false), (Some(Limiter::BarthJespersen), true)] {
+        for (limiter, inside) in [(None, false), (Some(Limiter::BarthJespersenPoints), true)] {
             solver.settings.linear_upwind_limiter = limiter;
             for q in [1.0, -1.0] {
                 let faces = solver.density_faces(&vec![q; geom.mesh.n_faces()], &rho_b);

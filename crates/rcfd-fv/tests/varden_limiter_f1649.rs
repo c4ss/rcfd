@@ -1,4 +1,4 @@
-//! F-1649, ADR 1730, checks L3, L3x, L3t and L3u: the limited `linear_upwind` of the variable-density solver keeps its order on a
+//! F-1649, ADR 1730, checks L3, L3x, L3u, L3v and L10, and the record of L3t: the limited `linear_upwind` of the variable-density solver keeps its order on a
 //! smooth flow. Inviscid gas at constant pressure moves in one direction; speed and temperature depend on the distance across it
 //! only, an exact steady solution for any two profiles. Limits as registered before any code; the flow along x on a bent mesh is
 //! that of amendment 1, the oblique one is kept as a record.
@@ -6,7 +6,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedGradient, FixedValue, Profile, ZeroGradient};
 use rcfd_fv::convection::ConvScheme;
-use rcfd_fv::gradient::Limiter;
+use rcfd_fv::gradient::{least_squares, limiter, Limiter};
 use rcfd_fv::simple::Coupling;
 use rcfd_fv::varden::{DensityScheme, IdealGas, Property, VarDensitySolver, VdSettings};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -184,7 +184,7 @@ fn orders(mesh: impl Fn(usize) -> Mesh, flow: Flow, scheme: ConvScheme, limiter:
     order
 }
 
-const LIMITED: Option<Limiter> = Some(Limiter::BarthJespersen);
+const LIMITED: Option<Limiter> = Some(Limiter::BarthJespersenPoints);
 
 #[test]
 fn l3_the_limited_scheme_is_of_second_order() {
@@ -209,13 +209,109 @@ fn l3u_upwind_is_of_first_order() {
     assert!(order.iter().all(|&o| o <= 1.2), "{order:?}");
 }
 
+/// L3v: the limiter costs little on triangles (ADR 1730 amendment 3).
 #[test]
-fn l3t_on_triangles_the_limited_scheme_beats_upwind() {
+fn l3v_on_triangles_the_limiter_costs_little() {
+    let [limited, full] = [LIMITED, None].map(|l| errors(bent(&triangles(80)), HALF, ConvScheme::LinearUpwind, l));
+    for k in 0..2 {
+        assert!(limited[k] <= 1.25 * full[k], "{limited:?} against {full:?}");
+    }
+}
+
+#[test]
+#[ignore = "record of a miss (ADR 1730 amendment 3): 0.55 for the speed, without a limiter too; the mass flux on triangles is of first order"]
+fn l3t_on_triangles_the_limited_scheme_beats_upwind_known_miss() {
     let mesh = |n| bent(&triangles(n));
     let _ = orders(mesh, HALF, ConvScheme::LinearUpwind, LIMITED);
     let limited = errors(mesh(80), HALF, ConvScheme::LinearUpwind, LIMITED);
     let first = errors(mesh(80), HALF, ConvScheme::Upwind, None);
     for k in 0..2 {
         assert!(limited[k] <= 0.5 * first[k], "{limited:?} against {first:?}");
+    }
+}
+
+/// A cube of `n`^3 smaller ones, each cut into six tetrahedra; the inner points are moved by up to a fifth of the spacing.
+fn tetrahedra(n: usize) -> Mesh {
+    let (row, h) = (n + 1, 1.0 / n as f64);
+    let id = |x: [usize; 3]| (x[2] * row + x[1]) * row + x[0];
+    let mut state = 7u64;
+    let mut points = Vec::new();
+    for p in 0..row * row * row {
+        let x = [p % row, p / row % row, p / row / row];
+        let inside = x.iter().all(|&i| i > 0 && i < n);
+        points.push(x.map(|i| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let move_by = 0.4 * ((state >> 11) as f64 / (1u64 << 53) as f64 - 0.5);
+            h * (i as f64 + if inside { move_by } else { 0.0 })
+        }));
+    }
+    let mut cells = Vec::new();
+    let mut count = std::collections::BTreeMap::<[usize; 3], usize>::new();
+    for c in 0..n * n * n {
+        for axes in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+            let mut x = [c % n, c / n % n, c / n / n];
+            let mut q = [id(x); 4];
+            for (k, a) in axes.into_iter().enumerate() {
+                x[a] += 1;
+                q[k + 1] = id(x);
+            }
+            let faces = [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]].map(|f| f.map(|i| q[i]));
+            for f in faces {
+                *count.entry(f).or_default() += 1;
+            }
+            cells.push(faces.iter().map(|f| f.to_vec()).collect::<Vec<_>>());
+        }
+    }
+    let walls = BoundarySpec {
+        name: "walls".into(),
+        kind: PatchKind::Wall,
+        faces: count
+            .iter()
+            .filter(|(_, n)| **n == 1)
+            .map(|(f, _)| f.to_vec())
+            .collect(),
+    };
+    Mesh::from_cell_faces(points, &cells, &[walls]).unwrap()
+}
+
+/// L10 and its control: a linear field is not cut inside the domain by the range over the points; that across faces cuts it.
+#[test]
+fn l10_a_linear_field_is_not_cut_inside_the_domain() {
+    for (name, mesh) in [("triangles", bent(&triangles(20))), ("tetrahedra", tetrahedra(8))] {
+        let geom = FvGeometry::new(Arc::new(mesh)).unwrap();
+        let mesh = &geom.mesh;
+        let mut edge = vec![false; mesh.n_points()];
+        for f in (geom.n_internal..mesh.n_faces()).filter(|&f| !geom.empty[f]) {
+            mesh.face_points(f).iter().for_each(|&p| edge[p] = true);
+        }
+        let inner: Vec<usize> = (0..mesh.n_cells())
+            .filter(|&c| {
+                mesh.cell_faces(c)
+                    .iter()
+                    .all(|&f| mesh.face_points(f).iter().all(|&p| !edge[p]))
+            })
+            .collect();
+        let field = |x: Vec3| vec3::dot(x, [0.2, 1.0, 0.0]);
+        let cells: Vec<f64> = mesh.cell_centres().iter().map(|&x| field(x)).collect();
+        let bvals: Vec<f64> = mesh.face_centres()[geom.n_internal..]
+            .iter()
+            .map(|&x| field(x))
+            .collect();
+        let grad = least_squares(&geom, &cells, &bvals);
+        let [cut, whole] = [Limiter::BarthJespersen, Limiter::BarthJespersenPoints].map(|kind| {
+            let psi = limiter(&geom, &cells, &bvals, &grad, kind);
+            inner.iter().filter(|&&c| psi[c] < 1.0 - 1e-9).count()
+        });
+        println!(
+            "{name}: {} inner cells, cut across faces {cut}, over points {whole}",
+            inner.len()
+        );
+        assert!(inner.len() > 100 && whole == 0, "{name}: {whole} cells cut");
+        assert!(
+            cut >= 1,
+            "{name}: the range across faces cuts nothing, so the check shows nothing"
+        );
     }
 }

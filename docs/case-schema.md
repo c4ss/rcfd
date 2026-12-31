@@ -4567,7 +4567,10 @@ the face extrapolation `u_U + grad(u)_U . (x_f - x_U)`, so the face value stays 
 and neighbour values (boundary values included). The explicit non-orthogonal correction of the momentum Laplacian keeps
 the unlimited gradient. Turbulence, scalar and energy equations are not limited at constant density.
 
-With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. It is needed on
+With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
+takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and
+tetrahedra is not cut. There it costs nothing against the unlimited scheme (1.00 of its error in the speed, 1.10 in the temperature),
+while `"tvd_minmod"` is close to first order (0.9 and 0.7 of the error of `"upwind"`). The speed itself is of first order on triangles with every scheme. It is needed on
 very flat cells: there the unlimited scheme can end a run as diverged, with a mesh at rest too. The warning SV323 names such a mesh.
 
 Measured (ADR 0081):
