@@ -1348,7 +1348,7 @@ impl VarDensitySolver {
             let flow: f64 = edge.map(|f| self.phi[f] * h0(f)).sum();
             let came = net(&|f| self.phi[f] * h0(f));
             let heat = |p: &rcfd_mesh::Patch| self.heat_flow_out(&p.name).unwrap_or(0.0);
-            let heat: f64 = g.mesh.patches().iter().map(heat).sum();
+            let heat = g.mesh.patches().iter().map(heat).sum::<f64>() + self.slanted_heat(&coeffs);
             // the old density of a moving cell holds its old volume already (`advance_moving`), the pressure does not
             let vol = g.mesh.cell_volumes();
             let vol_old = self.moving.as_ref().map_or(vol, |m| &m.vol_old);
@@ -1362,6 +1362,28 @@ impl VarDensitySolver {
             [change + dt * (flow + heat + self.wall_power()), -dt * came]
         });
         StepRest { mass, mass_in, energy }
+    }
+
+    /// The part of the heat through the boundary that comes from the slant of the cells there, as the energy equation has it: its
+    /// diffusion with the gradient of the cells less that without. The sum over all cells leaves the boundary only (ADR 1780).
+    fn slanted_heat(&self, coeffs: &[FaceCoeffs]) -> f64 {
+        if !self.settings.energy_convection.needs_gradient() {
+            return 0.0;
+        }
+        let g = &self.geom;
+        let own = g.mesh.owner();
+        let cells = &self.h.values;
+        let bvals: Vec<f64> = (0..coeffs.len())
+            .map(|i| coeffs[i].value(cells[own[g.n_internal + i]]))
+            .collect();
+        let grad = least_squares(g, cells, &bvals);
+        let t = self.face_values(&self.t.values, &self.t.boundary_values(g));
+        let gamma: Vec<f64> = t
+            .iter()
+            .map(|&t| self.settings.k.at(t) / self.settings.gas.cp)
+            .collect();
+        let into = |grad: Option<&[Vec3]>| laplacian(g, &gamma, coeffs, grad).residual(cells).iter().sum::<f64>();
+        into(None) - into(Some(&grad))
     }
 
     /// One energy sweep (total enthalpy or temperature); returns the normalised residual.

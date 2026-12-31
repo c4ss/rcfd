@@ -106,15 +106,25 @@ fn m3_m8_a_sound_run_is_not_blamed() {
 
 #[test]
 fn m4_the_energy_of_a_closed_box_with_a_moving_wall_and_warm_walls() {
+    warm_box("M4", "convection = \"upwind\"\n");
+}
+
+#[test]
+fn m9_the_slant_of_the_cells_at_warm_walls_is_in_the_balance() {
+    warm_box("M9", "convection = \"linear_upwind\"\n");
+}
+
+fn warm_box(name: &str, convection: &str) {
     let warm = "velocity = \"fixed\"\ntemperature = \"fixed\"\ntemperature_value = 400.0\n";
     let s = Setting {
         open: warm.into(),
         piston: warm,
+        convection,
         ..Setting::trial(300.0, FIXED)
     };
-    let told = run("M4", &s);
-    assert!(told.energy.unwrap() <= 1e-5 && told.mass <= 1e-5, "M4");
-    assert!(told.kinds.is_empty(), "M4");
+    let told = run(name, &s);
+    assert!(told.energy.unwrap() <= 1e-5 && told.mass <= 1e-5, "{name}");
+    assert!(told.kinds.is_empty(), "{name}");
 }
 
 #[test]
