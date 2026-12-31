@@ -69,6 +69,9 @@ impl VarDensitySolver {
         if vec3::norm(self.settings.gravity) > 0.0 {
             return refuse("the variable-density solver has no gravity on a moving mesh");
         }
+        if self.closure.is_some() {
+            return refuse("the variable-density solver has no turbulence model on a moving mesh yet");
+        }
         if !(dt > 0.0 && dt.is_finite()) {
             return Err(mismatch("solver.dt", "the time step must be positive"));
         }
