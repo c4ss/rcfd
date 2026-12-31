@@ -112,6 +112,31 @@
 .sc-clock > .rc-confirm {
   flex-basis: 100%;
 }
+/* F-1599: the simulated time, to be read at a glance, on a line of its own. */
+.sc-now {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-md);
+  margin: 0;
+  font-size: var(--type-body-size);
+}
+.sc-now-main {
+  font-size: var(--type-headline-size);
+  font-weight: var(--type-headline-weight);
+}
+.sc-now-of {
+  font-size: var(--type-title-size);
+}
+.sc-goto {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.sc-goto .ui-input {
+  width: calc(3 * var(--space-xxl));
+}
 /* ADR 1556: the words that gave a control back, until the person has answered. */
 .sc-taken {
   flex: none;
@@ -145,4 +170,101 @@
   /* whole pixels, as the clock */
   height: calc-size(auto, round(up, size, 1px));
   box-sizing: border-box;
+}
+/* F-1596: the stages of a mesh and the engine's sentences, and the patches with their colours. */
+.sc-making {
+  flex: none;
+  max-height: 25%;
+  padding: var(--space-sm) var(--space-lg);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-top: var(--line-rule);
+  font-size: var(--type-label-size);
+  /* whole pixels, as the clock */
+  height: calc-size(auto, round(up, size, 1px));
+  box-sizing: border-box;
+}
+.sc-making > ol,
+.sc-patches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-hair) var(--space-lg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sc-making > p {
+  margin: 0;
+}
+.sc-making li[data-state='waiting'] {
+  color: var(--role-text-2);
+}
+.sc-making li[data-state='now'] {
+  font-weight: var(--font-weight-medium);
+}
+.sc-note {
+  flex: none;
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  border-top: var(--line-rule);
+  font-size: var(--type-label-size);
+}
+.sc-legends > .sc-patches {
+  padding: var(--space-sm) var(--space-lg);
+  font-size: var(--type-label-size);
+}
+.sc-patches > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.sc-swatch {
+  flex: none;
+  width: var(--space-md);
+  height: var(--space-md);
+  border: var(--line-hair);
+}
+/* F-1532: the window of a chart: the state in a sentence, the plots, and the part of the axis that is drawn over. */
+.sc-says {
+  flex: none;
+  max-height: 35%;
+  overflow: auto;
+  /* room for the pin */
+  padding: var(--space-lg) calc(2 * var(--space-xxl)) var(--space-sm) var(--space-lg);
+  border-bottom: var(--line-rule);
+}
+.sc-says > p {
+  margin: 0;
+}
+.sc-unusual {
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+  font-weight: var(--font-weight-bold);
+}
+.sc-zoom {
+  position: relative;
+  touch-action: none;
+}
+.sc-zoom:focus-visible {
+  outline: var(--focus-width) solid var(--role-focus-ring);
+  outline-offset: var(--focus-offset-inset);
+}
+.sc-zoom .plot-area {
+  cursor: crosshair;
+}
+.sc-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  border-left: var(--line-rule);
+  border-right: var(--line-rule);
+  pointer-events: none;
+}
+.sc-stop:not(:empty) {
+  flex: none;
+  padding: var(--space-sm) var(--space-lg);
+  border-top: var(--line-rule);
 }

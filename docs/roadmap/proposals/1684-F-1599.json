@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1684",
+  "item": "F-1599",
+  "base": "81d4a5fcc9b809982f74750a069558e9f1eca572",
+  "status": "done",
+  "note": "ADR 1684, 2026-12-27, done if the hosted checks of its pull request pass: every window of a scene, of curves and of the progress of a run shows the simulated time as its main number, in one unit for the run (s, ms or µs, by its end), with the end when the case names one and the step small beside it. A steady run says so, with its iteration and limit, and that no time passes in it; a run whose kind is not known says that. While a run in time computes, the time that a minute brings and the time left are said where there is a basis. The clock takes a time and goes to the nearest stored moment, and curves over time are labelled in the same unit. The end is read from the run's own case and settings through the engine; no answer of a tool and no stored file changed.",
+  "follow_ups": []
+}
