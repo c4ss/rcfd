@@ -3,7 +3,8 @@
     "project": {
       "type": "stdio",
       "command": "rcfd-mcp",
-      "args": ["--project", "${CLAUDE_PROJECT_DIR}", "--root", "${CLAUDE_PROJECT_DIR}"]
+      "args": ["--project", "${CLAUDE_PROJECT_DIR}", "--root", "${CLAUDE_PROJECT_DIR}"],
+      "env": { "RCFD_MCP_WAIT": "1" }
     }
   }
 }

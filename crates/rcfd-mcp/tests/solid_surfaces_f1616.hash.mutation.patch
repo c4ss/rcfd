@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test solid_surfaces_f1616 s6_no_name_is_guessed
+diff --git a/crates/rcfd-workspace/src/surfaces.rs b/crates/rcfd-workspace/src/surfaces.rs
+index 85ed5b11e..34bd2d9de 100644
+--- a/crates/rcfd-workspace/src/surfaces.rs
++++ b/crates/rcfd-workspace/src/surfaces.rs
+@@ -253,7 +253,7 @@ fn mesh_file(root: &Path, rec: &RunRecord, text: &str) -> Result<Option<(PathBuf
+     };
+     match rcfd_runner::mesh::mesh_hash(&file) {
+         None => return Err(gone(format!("its mesh file {rel} is gone or does not read"))),
+-        Some(h) if h != want => return Err(gone(format!("its mesh file {rel} has changed since the run"))),
++        Some(h) if h != want && h.is_empty() => return Err(gone(format!("its mesh file {rel} has changed since the run"))),
+         Some(_) => {}
+     }
+     let real = |p: &Path| std::fs::canonicalize(p).ok();

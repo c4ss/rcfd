@@ -44,6 +44,7 @@ export function deriveArgs(d: Readonly<Record<string, unknown>>): DeriveArgs {
     ...(seeds?.rake ? { rake: seeds.rake } : {}),
     ...(d['whole'] === true ? { whole: true } : {}),
     ...(d['edges'] === true ? { edges: true } : {}),
+    ...(typeof d['patch'] === 'string' ? { patch: d['patch'] } : {}),
   };
 }
 
@@ -146,7 +147,8 @@ export async function loadPart(folder: string, o: DrawnObject): Promise<Part> {
   }
   const info: Promise<StoreInfo> = must(openStore(store));
   const shape = async (): Promise<Omit<Part, 'at'>> => {
-    if (o.show === 'surface') {
+    // a surface with `derive` is no patch of the store: the engine makes it, as it does a cut (F-1616, ADR 1699 D5)
+    if (o.show === 'surface' && !o.derive) {
       const moves = (await info).moves === true;
       const byPatch = o.patches !== undefined && o.field === PATCH;
       const [s, f, e] = await Promise.all([
@@ -166,7 +168,7 @@ export async function loadPart(folder: string, o: DrawnObject): Promise<Part> {
       return { kind: 'lines', positions: l.positions, scalars: l.scalars, count: l.lines, edges: null };
     }
     const t = isoOf(glb);
-    return { kind: 'triangles', positions: t.positions, scalars: t.values, count: t.triangles, edges: o.edges ? edgesOf(glb) : null };
+    return { kind: 'triangles', positions: t.positions, scalars: o.field === null ? null : t.values, count: t.triangles, edges: o.edges ? edgesOf(glb) : null };
   };
   const [s, i] = await Promise.all([shape(), info]);
   const at = i.snapshots[o.snapshot];

@@ -1,9 +1,11 @@
-// F-1521 (ADR 1625): the Studio as screens only, `rcfd-studio --screens <PROJECT_DIR>`: no main window, only the windows
-// of the project that Claude has opened. This is the rule of its end (D3): with no open screen for GRACE_MS it leaves, so
+// F-1521 (ADR 1625): the Studio as screens only, `rcfd-studio <PROJECT_DIR>` (or with --screens, as a tool starts it): no
+// main window, only the windows of the project that Claude has opened. This is the rule of its end (D3): with no open screen for GRACE_MS it leaves, so
 // no process stays behind that nobody can see. Runs go on without it (G7), and the next open_window starts it again.
 //
 // Before it ends it closes the project, so that it no longer counts as an open Studio, and only then asks once more for
 // open windows: a tool that wrote one at the last moment had counted on this Studio.
+//
+// A person who starts it with nothing open sees a small window that says how Claude opens one (F-1546, addendum 3, G2).
 //
 // No Electron import: the unit tests drive it with fakes.
 import type { ProjectState } from '../shared/project.js';
@@ -17,6 +19,17 @@ const SWITCH = '--screens';
 
 /** Whether the command line asks for screens only. The folder is projectArgument's (src/main/project/argv.ts). */
 export const screensOnly = (argv: readonly string[]): boolean => argv.includes(SWITCH);
+
+const PAGES = '--pages';
+
+/**
+ * Whether this start shows the windows of the project and nothing else (ADR 1625, addendum 2, E1): always with the
+ * switch, and for a project folder unless the pages are asked for. Without a folder there is no project to show.
+ */
+export const showsScreens = (argv: readonly string[], folder: string | null): boolean => screensOnly(argv) || (folder !== null && !argv.includes(PAGES));
+
+/** Whether this start shows the small window alone (addendum 3, G1): nothing is asked for. */
+export const showsSmall = (argv: readonly string[], folder: string | null): boolean => folder === null && !screensOnly(argv) && !argv.includes(PAGES);
 
 /** What rcfd-mcp says when another Studio shows the windows of the project (crates/rcfd-workspace/src/view.rs). */
 const SHOWN_ALREADY = /shows the windows of this project already/;
@@ -35,6 +48,8 @@ export interface ScreensDeps {
   reconnect(): Promise<void>;
   /** null: not known. */
   list(): Promise<Listed | null>;
+  /** The small window, for a start by a person. */
+  readonly small?: { show(): void; hide(): void };
   /** Called once: the program ends, with why when it could not do its work. */
   end(failure: string | null): void;
   /** Milliseconds of a clock that only goes on. */
@@ -50,6 +65,8 @@ export class ScreensLife {
   /** The open windows, as last read. */
   private open = 0;
   private over = false;
+  /** The small window: not asked for yet, the engine is asked whether a window is open, it stands, it is over. */
+  private small: 'none' | 'asked' | 'up' | 'done' = 'none';
 
   constructor(
     private readonly deps: ScreensDeps,
@@ -70,8 +87,39 @@ export class ScreensLife {
     this.retrying = false;
     // a failed read says nothing about which are open
     if (!sceneWindows?.error) this.open = (sceneWindows?.windows ?? []).filter((w) => w.open && !w.error).length;
-    if (this.open > 0) this.stay();
-    else this.timer ??= setTimeout(() => void this.leave(), this.graceMs);
+    if (this.open > 0) {
+      this.stay();
+      this.smallGone();
+    } else if (this.deps.small && this.small === 'none') void this.nothingOpen();
+    else if (this.small === 'none' || this.small === 'done') this.timer ??= setTimeout(() => void this.leave(), this.graceMs);
+  }
+
+  /** The person closed the small window: there is nothing left to see. */
+  smallClosed(): void {
+    if (this.over || this.small !== 'up') return;
+    this.small = 'done';
+    void this.leave();
+  }
+
+  /** The view says nothing of the windows before its first reading, so the engine is asked. */
+  private async nothingOpen(): Promise<void> {
+    this.small = 'asked';
+    const l = await this.deps.list();
+    if (this.over || this.small !== 'asked') return;
+    if (l && l.open > 0) {
+      // the view will bring it; if it does not, the time of grace ends the program
+      this.small = 'done';
+      this.timer ??= setTimeout(() => void this.leave(), this.graceMs);
+      return;
+    }
+    this.small = 'up';
+    this.deps.small?.show();
+  }
+
+  private smallGone(): void {
+    const up = this.small === 'up';
+    this.small = 'done';
+    if (up) this.deps.small?.hide();
   }
 
   private stay(): void {
@@ -103,6 +151,7 @@ export class ScreensLife {
     if (this.over) return;
     this.over = true;
     this.stay();
+    this.smallGone();
     this.deps.end(failure);
   }
 }

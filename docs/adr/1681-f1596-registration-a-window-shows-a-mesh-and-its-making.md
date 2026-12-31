@@ -120,7 +120,7 @@ rcfd project mesh-making <dir> <mesh> --end <done|failed> [--reason <text>]
 
 **A6. The quality stage (D5)** costs a pass over the mesh. `build_mesh` and `import_mesh` make it only when an open window shows this mesh, and say `not made` otherwise. Neither the answer nor its time changes for anyone who has no such window.
 
-**A7. Probes in a window of a mesh** are refused also after it has gone on to a run; the refusal names the run, and a window of that run takes them.
+**A7. Probes in a window of a mesh** are refused also after it has gone on to a run; the refusal names the run, and a window of that run takes them. (F-1597 changed this: D8 of [ADR 1682](1682-f1597-registration-the-person-sees-and-follows-what-claude-reads.md).)
 
 | Id | What | Limit | Source | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
