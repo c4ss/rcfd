@@ -978,7 +978,7 @@ impl VarDensitySolver {
                         w * self.rho[o] + (1.0 - w) * self.rho[n]
                     }
                     // unlimited, the density at a face beside a cold wall or a jump of composition can become negative
-                    DensityScheme::LinearUpwind if self.several_species() => {
+                    DensityScheme::LinearUpwind if !self.geom.empty.is_empty() => {
                         let scheme = ConvScheme::Tvd(TvdLimiter::VanLeer);
                         face_value(g, f, up == o, scheme, &self.rho, grad.as_deref())
                     }
@@ -1698,7 +1698,7 @@ impl VarDensitySolver {
         // the inner iterations diverge. With several species the flux is therefore `rho_ho` times the volumetric flux at once, and
         // `rho_ho` takes the side of the last iteration (ADR 1693 amendment 4). The converged flux is the same.
         let v_prev: Vec<f64> = self.vflux.clone();
-        let several = self.several_species();
+        let several = !self.geom.empty.is_empty();
         let rho_ho = self.density_faces(if several { &v_prev } else { &q }, &rho_b);
         let rho_lin = if several {
             rho_ho.clone()
