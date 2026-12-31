@@ -114,3 +114,27 @@ The cause, by reading: at a side with a given pressure the solver takes the volu
 F-1649 is **not done**. Run 52286487733 gave numbers for Windows only and was cancelled on Linux. Met there: L1, L1m (at most 1.3e-13), L2 (C1 0.363 percent, C2 2.7e-15 at most, C3 2.0482 for 2.0445), L3t (0.35 and 0.02 of the error of `upwind`), L3u, L4, L5 and L6, and the tests of the solver that ran beside them. L3t and L3u are to be met again on the bent mesh.
 
 Open: run 52292743067 has the set-ups of amendment 1 on both systems, `clippy`, `baseline_hashes` and the four planted faults. Its results are not in yet, and nothing here is judged without them.
+
+## Amendment 2, 2026-12-31: L3t missed, a fault of the limiter on triangles; before the code of the repair and before its run
+
+**Run 52292743067** (Linux and Windows, set-ups of amendment 1): every row is met and every planted fault caught, except **L3t**. On the bent triangles with 80 cells a side the limited scheme has 0.95 of the error of `upwind` for the speed and 0.42 for the temperature; the limit is 0.5. Its order is 0.98 and 1.05. On squares it is 2.00 and 2.40.
+
+**The cause.** Two calculations, both outside the tests.
+
+1. The exact profile was put on the mesh and the limiter factor worked out by hand (a script, no solver). The factor bounds a face value by the range of the cell and its neighbours *across faces*. A triangle has three of them, and on a bent mesh they need not lie on both sides of the cell in the direction of the gradient. So 8 to 12 percent of the cells are cut although the profile has no extremum, and that share does not fall with the mesh. The error of the face values is then of first order, 5.2e-5 at 80 cells where the unlimited scheme has 5.7e-6. If the range takes in every cell that shares a **point** with the cell, only cells at the edge are cut (1.3 percent at 80 cells, falling with the cell size) and the error is that of the unlimited scheme.
+2. The program was run on the same meshes. At 40 cells the error of speed and temperature against `upwind` is 0.28 and 0.10 without a limiter, 0.74 and 0.44 with it, and 0.89 and 0.71 with `tvd_minmod`.
+
+So the check can hold and the scheme is at fault. A tetrahedron has four neighbours across faces and is worse off in the same way.
+
+**D1a, the repair.** A new `Limiter::BarthJespersenPoints`: the factor of Barth and Jespersen with the range over all cells, and all given boundary values, that touch a point of the cell. A linear field is then not cut inside the domain on any mesh whose cells around each point surround it. The variable-density solver uses it for `solver.linear_upwind_limiter = "barth_jespersen"`; the key had no meaning there before, so no result of a released version changes. The constant-density solvers keep the range across faces, bit for bit.
+
+**What could go wrong.** A wider range is a weaker bound. On very flat cells the runs must still go through. So L1, L1m, L1s and L2 are made again, the sweep of addendum 1 included, with the limits they have. L4 holds for the new factor on its row of cells. L3, L3x, L3t and L3u are made again with their limits.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L10 | a linear field on bent triangles and on tetrahedra with moved points: factor of the new limiter in every cell that touches no edge of the domain | 1 less 1e-9 | exact by the derivation | 1 | exact | code verification |
+| L10c | control: the range across faces cuts some of these cells on both meshes | at least 1 | cause 1 | 8 percent | | code verification |
+
+**Planted fault M5:** the variable-density solver takes the range across faces; L3t must fail.
+
+**Decision rule.** As registered. If a flat drum ends early with the wider range, D1a is taken back, L3t stays a recorded miss, and the item is partial.
