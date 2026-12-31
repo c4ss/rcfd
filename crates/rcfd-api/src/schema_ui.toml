@@ -434,6 +434,11 @@ label = "Start velocity z formula"
 help = "A formula of x, y, z for the start velocity in z."
 advanced = "A varying start from a formula; a uniform start is the usual one."
 
+[keys."iteration_means"]
+label = "Means over iterations"
+help = "Averages reports and fields over the iterations of a steady run that keeps cycling. Not a time average."
+see = "case-schema.md#iteration_means-f-1622-adr-1703"
+
 [keys."linear_solver"]
 see = "case-schema.md#wave-22-linear_solver-f-101-adr-0038"
 
@@ -883,6 +888,12 @@ help = "One named number the run computes."
 label = "Reference area"
 help = "The area that turns a force into a coefficient."
 
+[keys."reports.*.angular_momentum"]
+label = "Angular momentum"
+help = "The axis the turning of the gas is measured about, and the speed it is compared with."
+advanced = "Angular momentum reports only."
+see = "case-schema.md#angular-momentum-reportsnangular_momentum-f-1499-adr-1624"
+
 [keys."reports.*.component"]
 label = "Force part"
 help = "Which part of the force to report: total, pressure only or viscous only."
@@ -906,12 +917,24 @@ help = "The field to average, integrate or probe, such as p or T."
 [keys."reports.*.l_ref"]
 advanced = "Moment reports only."
 
+[keys."reports.*.opening"]
+label = "Opening"
+help = "Reference values of the discharge coefficient and the flow coefficient of an opening."
+advanced = "Discharge and flow coefficient reports only."
+see = "case-schema.md#flow-through-an-opening-reportsnopening-f-1499-adr-1624"
+
 [keys."reports.*.origin"]
 advanced = "Moment reports only."
 
 [keys."reports.*.patch"]
 label = "Boundary"
 help = "The boundary the report measures, for forces, flow rates and heat flows."
+
+[keys."reports.*.region"]
+label = "Region"
+help = "The part of the volume the report takes: a box, a cylinder or a cell zone. Without it the report takes every cell."
+advanced = "Volume mean, mass mean and angular momentum reports only."
+see = "case-schema.md#reports-over-a-part-of-the-volume-reportsnregion-f-1605-adr-1690"
 
 [keys."reports.*.scalar"]
 advanced = "Scalar reports only."
@@ -1051,6 +1074,10 @@ advanced = "Makes a result independent of the order of the nodes in the mesh fil
 see = "case-schema.md#limited-linear-upwind-extrapolation-solverlinear_upwind_limiter"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
+[keys."solver.linear_upwind_gradient"]
+see = "case-schema.md#neighbours-of-the-linear-upwind-gradient-solverlinear_upwind_gradient-f-1570-adr-1670"
+advanced = "Only for a mesh of tetrahedra, where it takes away one cause of a run that does not settle; the default keeps earlier results."
+
 [keys."solver.max_courant"]
 label = "Courant target"
 help = "Adapts the time step to keep the Courant number near this. 0 keeps the step fixed."
@@ -1115,6 +1142,9 @@ advanced = "Only for a time-dependent run with periodic faces; the default keeps
 see = "case-schema.md#least-squares-velocity-gradient-on-periodic-faces-solverperiodic_gradient"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
+[keys."solver.oblique_symmetry"]
+see = "case-schema.md#symmetry-planes-at-any-angle-solveroblique_symmetry-f-1333-adr-1406"
+
 [keys."solver.periodic_partner"]
 see = "case-schema.md#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318"
 advanced = "A variant of the transient loop; needed on a sector with few outer iterations or a light solved rotor."
@@ -1178,6 +1208,10 @@ see = "case-schema.md#simplec-with-a-body-force-against-a-wall-solversimplec_wal
 
 [keys."solver.steady_divergence_guard"]
 see = "case-schema.md#divergence-guard-of-the-steady-solvers-solversteady_divergence_guard"
+advanced = "A safety check of the solver; its default already watches for trouble."
+
+[keys."solver.value_range_guard"]
+see = "case-schema.md#values-that-explode-but-stay-finite-solvervalue_range_guard"
 advanced = "A safety check of the solver; its default already watches for trouble."
 
 [keys."solver.steps_per_period"]
@@ -1336,6 +1370,9 @@ advanced = "A model variant or wall treatment; the default is the standard form.
 
 [keys."turbulence.stop_on_runaway"]
 advanced = "Switch it off only to look at a run whose turbulence quantities ran away; its numbers are not a solution."
+
+[keys."turbulence.time_fallback"]
+advanced = "Keeps k and omega above zero in a bdf2 run; the default is every earlier result."
 
 [keys."turbulence.variant"]
 label = "k-epsilon variant"

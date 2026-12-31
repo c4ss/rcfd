@@ -107,3 +107,33 @@ F-1554 ([ADR 1662](1662-f1554-registration-several-walls-each-with-its-own-motio
 | C4 | A closed box, both ends pushed in by laws of their own (0.2 of the length evenly, 0.15 by a cosine) in 50 steps, both modes: `p V^gamma` at every step | 2 percent | acc. (F-230) | 0.3 percent, the formula of C1 | 6 | code verification |
 | C4 | The same run: mass in each step | 1e-12 | acc. | 1e-14 | 100 | code verification |
 | C4 | The same run: place of both ends against their laws, over the length | 1e-9 | tol. closed form, exact for the discrete problem | 1e-15 | 1e6 | code verification |
+
+## Addendum 1, 2026-12-28: the closed cylinder breaks off on Linux
+
+C1, C2 and C3 are met on Windows and **missed on Linux**, in both modes. On Linux the solver stops with "diverged (non-finite inner iteration)" in the first half of the run, while the gas is pushed together. The limits stay and no test is skipped.
+
+| | Linux | Windows |
+|---|---|---|
+| Cells that the mesh generator makes of the same cylinder | 575 | 589 |
+| `compressible` | diverges at 0.040 s of 0.1 s | C1 3.6e-3 (limit 2e-2), C2 2.1e-15 (1e-12), C3 2.0482 for 2.0445 (2e-2) |
+| `low_mach` | diverges at 0.041 s of 0.1 s | C1 3.6e-3, C2 3.1e-15, C3 2.0482 for 2.0445 |
+
+Runs: 52262718830, Linux at 4b0ade3cd and Windows at 560d9aacf; 52261192922, Linux at 560d9aacf with the same two times. So the repair of ADR 1671, amendment 1, which lies between the two commits, is not the cause. The checks of the pull request run on Windows and do not show the failure.
+
+**The cause**, found after these runs, stands in amendment 2: the default convection scheme on very flat tetrahedra. It is the mesh and not the system that decides. The closed box of C4 is met on Linux in both modes (1.1e-3), and so are the tests of `varden_moving_f1504.rs`.
+
+## Amendment 2 (2026-12-28, before its run)
+
+C1 to C3 met on Windows and missed on Linux: the run ends at 0.040 s (compressible) and 0.041 s (low Mach) of 0.1 s. The mesher gives another mesh there, 575 cells instead of 589. The cause is that of V8 in amendment 9 of ADR 1673 (a branch of its own): the default scheme `linear_upwind` has no limiter, and on very flat tetrahedra its lagged part makes the inner iterations grow. It needs no moving mesh.
+
+The case of C1 to C3 takes `solver.convection = "upwind"`. Limits, steps and motion stay. It must be met on Linux and on Windows. That this cures the Linux mesh of this case as well is what the run shows; before it, it is inferred from V8 and from three meshes at rest.
+
+**Runs 52268799506 and 52271764957.** Met on both systems and in both modes.
+
+| Check | Limit | Linux, 575 cells | Windows, 589 cells |
+|---|---|---|---|
+| C1 | 2 percent | 0.363 percent | 0.363 percent |
+| C2 | 1e-12 | 2.4e-15 at most | 2.6e-15 at most |
+| C3 | 2 percent of 2.0445 | 2.0482 | 2.0482 |
+
+The weakness of the default scheme itself is not cured by this. It is F-1649.

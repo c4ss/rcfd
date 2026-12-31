@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test uneven_steps_f1655 r4_a_density_that_falls_along_the_channel_low_mach
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1422,7 +1422,7 @@ impl VarDensitySolver {
+                 }
+                 if let Some(q) = self.moving.as_ref().and_then(|mv| mv.shift.as_ref()) {
+                     // `c1` is `-1/dt`: the moving step is implicit Euler
+-                    q.add_to(&mut m, vol, k, -1.0 / c1);
++                    let _ = (q, c1);
+                 }
+             }
+             m.relax(s.alpha_u, &cells);

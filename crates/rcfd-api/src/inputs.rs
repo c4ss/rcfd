@@ -7,7 +7,7 @@
 //! Each is resolved as its reader resolves it: an absolute path as it is, a relative one against the case's
 //! `base_dir`. A key that is empty is not an input. Nothing is read here.
 
-use crate::case::Case;
+use crate::case::{Case, Diagnostic};
 use std::path::{Path, PathBuf};
 
 /// One file (or folder) a case reads.
@@ -62,6 +62,27 @@ pub fn case_inputs(case: &Case) -> Vec<CaseInput> {
             Some(CaseInput { key, file, path })
         })
         .collect()
+}
+
+/// F-1603 (ADR 1688): the files outside the sandbox of `before` that the settings of `after` name and those of `before` did not,
+/// each at its key; none without a sandbox. For a case changed by the parameters, conditions or overrides of a study.
+pub fn brought_in(before: &Case, after: &Case) -> Vec<Diagnostic> {
+    let Some(root) = &before.sandbox else {
+        return Vec::new();
+    };
+    rcfd_runner::files::brought_in(root, &before.base_dir, &before.tree.to_json(), &after.tree.to_json())
+        .into_iter()
+        .map(located)
+        .collect()
+}
+
+/// A refused file as a diagnostic at its key.
+pub fn located(r: rcfd_runner::files::Refused) -> Diagnostic {
+    Diagnostic {
+        path: r.key,
+        line: None,
+        message: r.message,
+    }
 }
 
 #[cfg(test)]

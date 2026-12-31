@@ -142,9 +142,11 @@ COMMANDS:
     post derive <store dir> --kind iso|streamlines|slice|cut_surface --out <file.glb> [--field f] [--level v]
         [--colour-by f] [--rake x0,y0,z0,x1,y1,z1,n | --seeds <json>] [--direction forward|backward|both]
         [--max-steps n] [--max-length l] [--min-speed s] [--step-fraction f] [--axis x|y|z --at v [--keep below|above]]
-        [--vectors] [--snapshot i | --step s | --time t]
+        [--vectors] [--whole] [--edges] [--patch <patch>] [--snapshot i | --step s | --time t]
                                a derived picture of a stored field (runs/<id>/fields) as a GLB in metres, the file of the
                                project tool derive_picture (ADR 0738); prints its reply as JSON
+                               also --kind edges: the sides of the faces, of one --patch when given; a slice takes
+                               --whole (whole cells) and --edges (their sides)
     serve [--addr <host:port>] [--root <dir>] [--stdio] [--cosim <case>] [--ui] [--journal-dir <dir>]
         [--allow-unauthenticated-remote]
                                start the solver service (JSON-RPC 2.0, newline-delimited); it has no authentication,
@@ -212,6 +214,8 @@ COMMANDS:
                                family surface: a closed STL, OBJ or glTF file (--param file=, unit=, size= in m) (JSON)
     project migrate-case <dir> <case> [--name <name>] [--reason <text>]
                                a new case on a built mesh file from a case with a mesh generator, comments kept (JSON)
+    project mesh-making <dir> <mesh> (--stage <stage> --state <state> [--surface <file.stl>] | --end <done|failed>) ...
+                               for a script that makes a mesh: what it is doing, shown in the windows of that mesh (JSON)
     project window-open <dir> <window> [--scene <json|file>] [--place <place>] [--reason <text>]
                                open, bring back or reuse a named Studio window with one scene (JSON)
     project window-change <dir> <window> (--object <name> (--set <json|file> | --remove) | --camera <json|file> | --place <place>)
@@ -872,6 +876,10 @@ fn cmd_run(args: &[String]) -> u8 {
     // F-1315, ADR 1387: the last line of a run whose residuals have grown
     if let Some(g) = sim.residual_growth().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", g.message(true));
+    }
+    // F-1652, ADR 1733: the last line of a run whose last values are outside every sensible range
+    if let Some(r) = sim.value_out_of_range().filter(|_| outcome.state != "diverged") {
+        eprintln!("warning: {}", r.message());
     }
     // F-1340, ADR 1415: and of a run whose turbulence quantities ran away
     if let Some(r) = sim.turbulence_runaway().filter(|_| outcome.state != "diverged") {

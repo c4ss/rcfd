@@ -61,6 +61,26 @@ pub fn interpolate(temperatures: &[f64], values: &[f64], t: f64) -> Result<f64> 
     Ok(on_segment(temperatures, values, i, t))
 }
 
+/// The smallest interpolated value on the way from the temperature `a` to `b`, ends included, and the temperature where it
+/// lies, of equal ones the hottest (F-1640, ADR 1721 D4). Refuses as [`interpolate`].
+pub fn smallest_between(temperatures: &[f64], values: &[f64], a: f64, b: f64) -> Result<(f64, f64)> {
+    // each end on its own: the smaller or larger of a NaN and a number is the number
+    let ends = [
+        (interpolate(temperatures, values, a)?, a),
+        (interpolate(temperatures, values, b)?, b),
+    ];
+    let [start, mut least] = if a <= b { ends } else { [ends[1], ends[0]] };
+    let (lo, hi) = (start.1, least.1);
+    let inside = temperatures.iter().zip(values).rev();
+    let inside = inside.filter(|(t, _)| **t > lo && **t < hi).map(|(t, v)| (*v, *t));
+    for x in inside.chain([start]) {
+        if x.0 < least.0 {
+            least = x;
+        }
+    }
+    Ok(least)
+}
+
 /// The integral of the interpolated `values` from `from` to `to` (signed): the trapezoid on each segment piece, exact for
 /// the piecewise-linear function. Both ends must lie inside the table.
 pub fn integrate(temperatures: &[f64], values: &[f64], from: f64, to: f64) -> Result<f64> {

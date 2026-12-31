@@ -100,6 +100,22 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
 * Not done: sliver exudation or optimisation with guarantees (the quality pass is heuristic), boundary layers on the
   tetrahedral mesh, size fields inside the volume beyond a uniform `size`. Polyhedral dual conversion is in `polydual` (F-102).
 
+## Prism layers around any closed surface (`rcfd_mesh::boundary_layers`, F-1523, ADR 1627, part 1)
+
+`tetrahedralize_with_layers` meshes the inside of a closed surface with prism layers of a given first height, growth and count
+on the regions you name, and tetrahedra elsewhere, joined face to face. It is library only so far. All regions of one connected
+shell get layers or none: a body in a box can have them while the box has none, but not one side of the box alone.
+
+- The wall keeps its shape, area and region names.
+- Where there is no room (a narrow gap, a concave corner) the growth gives way first, down to 1; then all heights shrink
+  together, the first one too. The count stays.
+- At an edge sharper than about 40 degrees the layers stop, because each point has one direction. Over the row of wall triangles
+  beside such a point one cell is as high as all layers; thin cells there would break the limit of 85 degrees at the wall.
+- The report gives for every region the area with the full layers, the smallest and largest heights, and for each reason the
+  number of points and the place with the lowest layers.
+
+[ADR 1627](adr/1627-f1523-registration-prism-layers-around-any-closed-surface.md) has the method, its sources and the limits.
+
 ## Sweep, thin-volume and multizone hex meshing (F-235, ADR 0047)
 
 `rcfd_mesh::sweep` sweeps a quad base mesh with named boundary edge groups along `Path::Line`, `Path::Revolve` (closed when
@@ -644,6 +660,25 @@ several faces can be split afterwards with `define_region`. With `verify` the me
 
 There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted, and no sizes inside the volume. The time grows with the square of
 the number of triangles; the checked meshes have a few thousand cells.
+
+### STEP and IGES files (F-1534, ADR 1639)
+
+`file` may also be a CAD file: `.step`, `.stp`, `.igs`, `.iges`. It is turned into triangles by **Gmsh**, a program of its own under the GPL that you install from
+<https://gmsh.info>; rcfd does not contain or download it. rcfd starts the program that `RCFD_GMSH` names by its absolute path or, if that is not set, the first `gmsh` in `PATH`. A program in
+the project folder is never started, and on Windows it must be an `.exe`. No argument of a call chooses it. Without Gmsh, export the shape as STL from the CAD program.
+
+```
+rcfd project build-mesh <dir> duct --family surface --param file=duct.step --param size=0.01
+```
+
+- Leave `unit` out: the file states it, and the reply names it in `surface.unit`. Check `surface.bounds` all the same.
+- The triangles have edges of at most `size`, and on a curve half the angle of `curvature_angle`. Each CAD face becomes a patch `face_1`, `face_2`, ...
+- The recipe holds the hash of the CAD file and Gmsh's version. `verify` converts again and says in `converter` whether the version is the same.
+- On Windows, Gmsh from the zip file of gmsh.info has a `gmsh.exe`; the one from `pip` has none and is refused.
+- Prefer STEP. The faces of an IGES file often do not join, above all curved ones, and such a file is refused as open.
+- A coarse mesh of a curved part can end after a minute with "Steiner point budget exhausted". That comes from the mesher of the volume, not from the file: try another `size` or `curvature_angle`.
+- A conversion ends after 600 s; `RCFD_GMSH_TIMEOUT_S` sets another limit. The memory that Gmsh takes is not limited.
+- A file that is no STEP or IGES file by its content, or that refers to other files, is refused before Gmsh starts. That is no protection from a file made to break Gmsh's reader: use files whose origin you trust.
 
 ## Where to go next
 

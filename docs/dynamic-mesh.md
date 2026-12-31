@@ -456,6 +456,7 @@ and the cross-diffusion source, which is divided by omega, becomes 1e10 there. U
 on both and with `piso` on the sector. It starts in a cell at the outer wall: k falls to its lower limit there, and the production of omega, which divides the production of the law of the wall by the eddy viscosity of that cell, then multiplies omega by up to 6 in every sweep.
 On that mesh implicit Euler, a quarter of the time step, or `wall_omega = "low_re"` kept omega in its range. `low_re` needs `y+` near 1. **A finer mesh did not help**: with 2 and 4 times the cells it ran away at the same time step, and at a time step made smaller in step with the cells.
 The run says so at the first step outside; look for `turbulence_runaway`.
+Two opt-in keys take out the two causes found: `turbulence.wall_omega_production = "bounded"` (ADR 1616) and `turbulence.time_fallback = "euler"` (ADR 1619). With both, omega stayed in range on these cases and on every finer mesh tried.
 
 ## A sliding rotor whose walls deform (F-1043, ADR 1290, ADR 1291; F-1044, ADR 1294)
 
@@ -709,10 +710,27 @@ a file agree to `1e-12`, whatever the displacement (ADR 1297).
   `t = 1`, three outer iterations, `rhie_chow_step_consistent`) the time error falls by 5.04 when the step is halved;
   with BDF2 but the two-level walls by 3.04, with implicit Euler by 2.97.
 
+## Steps of uneven length
+
+With implicit Euler the fluid beside a moving wall takes the wall's mean speed over the step, because the volume must fit the
+way of the wall. Two such speeds are `(h1 + h2)/2` apart in time, but the scheme divides their difference by `h2`. So the
+pressure that belongs to the acceleration of a wall is `(h1 + h2)/(2 h2)` times too large in a step `h2` after a step `h1`:
+1.5 times in a last step cut to half, 0.92 times while the steps grow by 1.2 each. Smaller steps do not help. The velocities
+are right, and walls of steady speed and steps of one length have no error (F-1655,
+[ADR 1736](adr/1736-f1655-registration-the-pressure-on-a-moving-wall-in-a-step-of-another-length.md)).
+
+`dynamic_mesh.uneven_steps = "corrected"` takes the error out of the pressure, the forces and so the motion of a body that
+the flow drives. It solves one more equation like that of the pressure in each such step. The default `"plain"` keeps every
+earlier result; a run then says once, in a warning of the kind `uneven_steps`, how large the false part is. The key acts with
+`piso` and `pimple`, with `fluid.density = "ideal_gas"` or `"real_gas"`, and with `[mesh.overset]`. The explicit compressible
+solver has no such error. On `[mesh.sliding]` the key is refused: its steps are equal but for a last one cut at `end_time`.
+In the library, `set_uneven_steps` of the three solvers chooses it; BDF2 does not read it.
+
 ## Case tree
 
 The section is `dynamic_mesh`; keys, defaults and unset values are in `docs/case-schema.md`. Static errors are located at the
-key; incompatible sections are reported at `dynamic_mesh.enabled`.
+key; incompatible sections are reported at `dynamic_mesh.enabled`. How the time-series field store keeps a moving mesh is in
+[run control](run-control.md#field-store-adr-0124) (F-1580, ADR 1666).
 
 The force, moment and force-coefficient reports take, on the following and resting walls, the face pressure of
 `sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, which the driver keeps; the run
@@ -734,6 +752,11 @@ a `velocity = "symmetry"` side beside a moving end.
 - In a closed volume the pressure level follows from the mass, which a moving wall does not change. The gas gets the work of the
   wall: `VarDensitySolver::wall_work` holds the work it gives to the walls in a step.
 - If the mesh pushes through a wall that the case does not name as moving, the run stops and names the patch.
+- On meshes with very flat tetrahedra set `solver.linear_upwind_limiter = "barth_jespersen"`, or `solver.convection = "tvd_minmod"`,
+  or `"upwind"` (first order). The default `linear_upwind` without a limiter can end the run there as diverged, also with a mesh
+  at rest. The warning SV323 names such a mesh at the start
+  ([ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)). It looks at the start mesh only; one that becomes
+  flat on the way is named by the message of the divergence.
 - In the library: `VarDensitySolver::advance_moving` with a step of `rcfd_fv::ale::move_mesh`.
 
 ## Layering and compressible ALE (F-230, ADR 0090; case tree F-259, ADR 0191)

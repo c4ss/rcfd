@@ -211,6 +211,7 @@ option is listed under its command.
 - `rcfd project estimate`
 - `rcfd project hash`
 - `rcfd project init`
+- `rcfd project mesh-making`
 - `rcfd project migrate-case`
 - `rcfd project refuse`
 - `rcfd project release`
@@ -236,6 +237,7 @@ option is listed under its command.
 - `rcfd sample`
 - `rcfd schema`
 - `rcfd serve`
+- `rcfd shape`
 - `rcfd site check`
 - `rcfd site list`
 - `rcfd solid`
@@ -289,6 +291,7 @@ The commands with options:
 - `rcfd project empty-trash`
 - `rcfd project estimate`
 - `rcfd project init`
+- `rcfd project mesh-making`
 - `rcfd project migrate-case`
 - `rcfd project restore`
 - `rcfd project sample`
@@ -308,6 +311,7 @@ The commands with options:
 - `rcfd sample`
 - `rcfd schema`
 - `rcfd serve`
+- `rcfd shape`
 - `rcfd site check`
 - `rcfd site list`
 - `rcfd solid`
@@ -345,6 +349,7 @@ The sections:
 - `expressions`
 - `fluid`
 - `initial`
+- `iteration_means`
 - `limits`
 - `linear_solver`
 - `mesh`

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1640",
+  "item": "F-126",
+  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "status": "partial",
+  "note": "ADR 1640, 2026-12-27, partial: the passage mesh of the compressor case is deleted with its builder, so the run needs a mesh from a surface or a file.",
+  "gap": "The public case (NASA Low-Speed Centrifugal Compressor, ADR 1106) is not run. Its passage mesh is deleted with its builder (F-1193, ADR 1640) and has to come from a surface or a file; on the old one hub and shroud did not pass the MRF revolution check (frame flux 2.66e-4 and 1.35e-3, limit 1e-6). Missing for the run: MRF on a bladed passage; ADR 1108's compressible mixed-out state and rothalpy in the solver (F-1206); reports of energy-averaged total pressure and blade torque."
+}

@@ -62,6 +62,7 @@ pub mod nl_incompatible;
 pub mod nl_transient;
 pub mod nonlinear;
 pub mod nonlinear_md;
+pub mod preload;
 pub mod quadrature;
 pub mod random;
 pub mod recover;

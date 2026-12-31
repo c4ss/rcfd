@@ -901,6 +901,7 @@
     {"path": "tables", "case": "flow", "reason": "tables and profiles, data that other keys use"},
     {"path": "reports", "case": "flow", "reason": "outputs"},
     {"path": "convergence", "case": "flow", "reason": "run control"},
+    {"path": "iteration_means", "case": "flow", "reason": "outputs: means of reports and fields over the iterations of a steady run"},
     {"path": "output", "case": "flow", "reason": "outputs"},
     {"path": "decomposition", "case": "flow", "reason": "partitioning for parallel runs"},
     {"path": "linear_solver", "case": "flow", "reason": "numerics of the linear solver and its device"},

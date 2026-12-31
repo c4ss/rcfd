@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test screens_f1521 k8_four_callers_at_once_start_one_studio
+diff --git a/crates/rcfd-workspace/src/studio.rs b/crates/rcfd-workspace/src/studio.rs
+index 81f764783..8b8a46f5b 100644
+--- a/crates/rcfd-workspace/src/studio.rs
++++ b/crates/rcfd-workspace/src/studio.rs
+@@ -75,9 +75,7 @@ impl Drop for Note {
+ 
+ /// Whether a start is under way: its note is there and not older than a start may take.
+ fn under_way(note: &Path) -> bool {
+-    std::fs::metadata(note)
+-        .and_then(|m| m.modified())
+-        .is_ok_and(|t| t.elapsed().map_or(true, |age| age <= START_WAIT))
++    note.as_os_str().is_empty()
+ }
+ 
+ impl Workspace {

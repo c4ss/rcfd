@@ -390,21 +390,13 @@ impl Case {
             .ok()
             .and_then(|v| v.as_str().map(String::from))
             .unwrap_or_default();
-        // ADR 0124: the field store reads the run; it cannot follow a moving mesh or a steady run's time
+        // ADR 0124: the field store reads the run; a steady run has no time to store by
         let num = |p: &str| self.tree.get(p).ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
         let store_dt = num("output.store_time_interval");
         if store_dt > 0.0 && matches!(alg.as_str(), "simple" | "simplec" | "coupled") {
             err(
                 "output.store_time_interval",
                 format!("a steady run (solver.algorithm = \"{alg}\") has no simulated time; use output.store_interval"),
-            );
-        }
-        if (store_dt > 0.0 || num("output.store_interval") > 0.0)
-            && self.tree.get("dynamic_mesh.enabled").ok().and_then(|v| v.as_bool()) == Some(true)
-        {
-            err(
-                "output.store_interval",
-                "the field store keeps the mesh once and does not support dynamic_mesh.enabled".into(),
             );
         }
         if matches!(alg.as_str(), "piso" | "pimple") {
@@ -550,6 +542,7 @@ impl Case {
         out.extend(crate::central_opt::check(self));
         out.extend(crate::periodic_ddt_opt::check(self));
         out.extend(crate::periodic_scheme_opt::check(self));
+        out.extend(crate::upwind_gradient_opt::check(self));
         out.extend(crate::numbering_opt::check(self));
         out.extend(crate::component_opt::check(self));
         out.extend(crate::symmetry_opt::check(self));
@@ -564,6 +557,7 @@ impl Case {
         out.extend(crate::registers::check(self));
         out.extend(crate::init::check(self));
         out.extend(crate::sources::check(self));
+        out.extend(crate::frame_change::check(self));
         out.extend(crate::lumped::check(self));
         out.extend(crate::radiation::check(self));
         out.extend(crate::scalars::check(self));
@@ -577,6 +571,7 @@ impl Case {
         out.extend(crate::mixing_run::check(self));
         out.extend(crate::properties::check(self));
         out.extend(crate::stats::check(self));
+        out.extend(crate::iteration_means::check(self));
         out.extend(crate::stats::check_output(self));
         out.extend(crate::decomp::check(self));
         out.extend(crate::linsolver::check(self));
@@ -590,6 +585,8 @@ impl Case {
         out.extend(crate::mesh_interfaces::check(self));
         out.extend(crate::mesh_exclude::check(self));
         out.extend(crate::motions::check(self));
+        out.extend(crate::opening::check(self));
+        out.extend(crate::region_report::check(self));
         out
     }
 }
@@ -760,50 +757,7 @@ pub(crate) fn sandbox_contains(root: &Path, base: &Path, file: &str) -> std::res
 /// judged by its nearest existing folder. Links count where they lead; a UNC, device or other verbatim prefix is refused by
 /// name, without opening it, unless `root` lies on the same share.
 pub(crate) fn outside_sandbox(root: &Path, base: &Path, file: &str) -> Option<String> {
-    use std::path::{Component, Prefix};
-    let root = match root.canonicalize() {
-        Ok(r) => r,
-        Err(e) => return Some(format!("the sandbox root {} cannot be resolved: {e}", root.display())),
-    };
-    let refused = || Some(format!("file '{file}' is outside the sandbox"));
-    let share = |p: &Path| match p.components().next() {
-        Some(Component::Prefix(x)) => match x.kind() {
-            Prefix::UNC(s, d) | Prefix::VerbatimUNC(s, d) => Some((s.to_ascii_lowercase(), d.to_ascii_lowercase())),
-            Prefix::DeviceNS(_) | Prefix::Verbatim(_) => Some(Default::default()),
-            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => None,
-        },
-        _ => None,
-    };
-    let given = share(Path::new(file));
-    if given.is_some() && given != share(&root) {
-        return refused();
-    }
-    let base = if base.as_os_str().is_empty() {
-        Path::new(".")
-    } else {
-        base
-    };
-    // as the reader opens it; a missing file by name, up to its nearest existing folder
-    let found = base.join(file).canonicalize().ok().or_else(|| {
-        let mut path = std::path::PathBuf::new();
-        for c in base.canonicalize().ok()?.join(file).components() {
-            match c {
-                // F-1297 (ADR 1374 D4): as the system takes it; a link that leads nowhere has no parent
-                Component::ParentDir => match rcfd_project::paths::parent(&path) {
-                    Some(p) => path = p,
-                    None if path.file_name().is_some() => return None,
-                    None => {}
-                },
-                Component::CurDir => {}
-                c => path.push(c),
-            }
-        }
-        path.ancestors().find_map(|p| p.canonicalize().ok())
-    });
-    match found {
-        Some(p) if p.starts_with(&root) => None,
-        _ => refused(),
-    }
+    rcfd_project::paths::outside(root, base, file)
 }
 
 /// F-1297 (ADR 1374), M1: a file that is not there is judged in the folder where the system looks for it.

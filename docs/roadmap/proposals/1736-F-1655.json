@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1736",
+  "item": "F-1655",
+  "base": "a37d384dc6fa41ca72f39706ab353d75f3551bf7",
+  "status": "partial",
+  "note": "ADR 1736, 2026-12-31, partial: in an implicit step h2 after a step h1 the pressure of a wall's acceleration was (h1 + h2)/(2 h2) times too large, 1.5 times in a last step cut to half. dynamic_mesh.uneven_steps = \"corrected\" takes that out for constant density, gas in both modes and [mesh.overset]: 1.002 for constant density and low_mach, 1.047 at worst in compressible mode (limit 1.05), 0.25 percent at worst over a run with a Courant target. Off by default; a run without it says once how large the false part is. It costs 22 to 23 percent more time where nearly every step is uneven. Runs 52909762343 and 52909764993.",
+  "gap": "The default keeps the false part, so a user has to set the key; changing it is a question to the maintainer. In the two hosted runs six of seven planted faults were caught; the seventh has a sharper check since, shown by a program of its own only. Sliding meshes with a last step cut at end_time keep the false part. A change of mesh in the variable-density solver comes with F-1509.",
+  "follow_ups": [
+    {
+      "key": "bdf2-first-steps",
+      "title": "BDF2 on a moving mesh: the right wall pressure in the steps after its Euler first step",
+      "deps": [
+        "F-1655"
+      ],
+      "acceptance": "On the channel of ADR 1736 with a wall that accelerates from rest the pressure of the second and third BDF2 step is that of the closed form within 5 percent (2.01 and 0.75 times it today). The order in time of ADR 379 stays, and runs with implicit Euler keep their bits."
+    }
+  ]
+}

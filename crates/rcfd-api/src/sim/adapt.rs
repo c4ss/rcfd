@@ -247,7 +247,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if !case.tree.names("udf").unwrap_or_default().is_empty() {
         out.push(refused("udf", "a user function"));
     }
-    let options: [(bool, &str, &str); 10] = [
+    let options: [(bool, &str, &str); 11] = [
         (
             vec3::norm(get_v(case, "physics.body_force", [0.0; 3])) > 0.0,
             "physics.body_force",
@@ -262,6 +262,11 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             get_s(case, "solver.linear_upwind_limiter") != "none",
             "solver.linear_upwind_limiter",
             "a linear-upwind limiter",
+        ),
+        (
+            crate::upwind_gradient_opt::on(case),
+            crate::upwind_gradient_opt::KEY,
+            "the point-neighbour gradient of linear_upwind",
         ),
         (
             get_s(case, "solver.periodic_gradient") == "partner_cell",
@@ -744,6 +749,7 @@ impl Simulation {
         }
         self.done = true;
         self.converged = summary.converged;
+        self.watch_finite(&mut summary);
         self.last = Some(summary);
         summary
     }

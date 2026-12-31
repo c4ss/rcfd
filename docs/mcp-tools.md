@@ -330,7 +330,7 @@ the client asks for every call.
 | `hash_project_file` | read | `path`, `kind` (`file` or `folder`), `hash`, `bytes`, `files`: a file is `fnv64:` of its bytes, a folder (an OpenFOAM mesh) `fnv64:` over the sorted lines `<relative path>\0<file hash>\n` of every file below it, the rule of `run.json` `mesh_hash` (the runner fills `mesh` and `mesh_hash` at submit for a case with `mesh.source = "file"`); symbolic links refused; at most 4 GiB and 100 000 files (1003 names the limit); 1004 outside the project, 1202 missing; the same from the command line: `rcfd project hash <path>` ([ADR 0734](adr/0734-f828-proposal-run-records-launch-argv-build-id-time-unit-rerun-and-mesh-hash.md)) |
 | `edit_case` | write_files | `path`, `written`, `valid`, `form` (`minimal`: the changed lines edited in place, comments kept; an edit that cannot be placed in the file's own lines, such as a value written over several lines, is refused with 1003 and nothing is written), `old_hash`, `new_hash`, `values` {setting: stored value}; arguments `path` (.toml or .json), `base_hash`, `set` {setting: value}, `dry_run`; when `set` holds a `mesh.*` setting the edited mesh is built and checked before anything is written (a refused mesh file 1004, a mesh that cannot be built 1003 with located `data.diagnostics`) and the result has `mesh` {`ok`, `report`, `patches`, `patches_total`} as `check_case_mesh`; a mesh that builds but fails the check is written with `mesh.ok` false ([ADR 0187](adr/0187-adr-0173-amendment-3-f272-registration-mesh-set-up-from-the-mcp-server.md) M7, Q2) |
 | `write_note` | write_files | `path`, `created`, `old_hash`, `new_hash`; under `notes/` only; no `base_hash` means "create, the file must not exist" |
-| `new_case` | write_files | `path`, `hash` (the `base_hash` for `edit_case`), `bytes`, `from` (`example <source>`, `template <name>`, `toml`, `settings` or `copy <path>`), `data_files` [{`path`, `written`}]; arguments `name` (letters, digits, `-`, `_`; not taken in `cases/` in any letter case, else 1004) and exactly one of `example` (a shipped example of the repository's `cases/`, written byte for byte with the data files it reads), `template`, `toml`, `settings` (written as `cases/<name>.json`) or `copy` (a project case, byte for byte); the case is validated before anything is written (1003 with located `data.diagnostics`) and no file is ever replaced ([ADR 0186](adr/0186-adr-0173-amendment-2-f271-registration-new-simulations-from-the-mcp-server.md) G3) |
+| `new_case` | write_files | `path`, `hash` (the `base_hash` for `edit_case`), `bytes`, `from` (`example <source>`, `template <name>`, `toml`, `settings` or `copy <path>`), `data_files` [{`path`, `written`}]; arguments `name` (letters, digits, `-`, `_`; not taken in `cases/` in any letter case, else 1004) and exactly one of `example` (a shipped example of the repository's `cases/`, written byte for byte with the data files it reads), `template`, `toml`, `settings` (written as `cases/<name>.json`) or `copy` (a project case, byte for byte); a `toml` text or a copy with `materials` is a solid case ([ADR 1695](adr/1695-f1608-registration-new-case-makes-a-solid-case.md)), checked as `validate_case` does, and the answer then has `kind` `solid`; the case is validated before anything is written (1003 with located `data.diagnostics`) and no file is ever replaced ([ADR 0186](adr/0186-adr-0173-amendment-2-f271-registration-new-simulations-from-the-mcp-server.md) G3) |
 | `check_case_mesh` | read | `case`, `mesh` {`source` `generator` with `generator`, or `file` with `file`}, `ok`, `report` (the quality report `rcfd check-mesh --json` prints), `patches` [{`name`, `faces`, `kind`}] (the names `boundaries.*` must use), `patches_total`; argument `case` (.toml or .json). The case's `mesh.file` must resolve inside the project (else 1004, located at `mesh.file`); a mesh that cannot be built is 1003 with located `data.diagnostics`. Over the size budget patches are dropped from the end, then the report's `poor_list` (`poor_list_omitted`) |
 | `preview_mesh` | read | an image block (PNG) and the text {`case`, `measure`, `min`, `max`, `non_finite`, `range`, `cells`, `cells_drawn`, `axis`, `slice`, `width`, `height`, `png_bytes`, `reduced_from`?}; arguments `case`, `measure` (`non_orthogonality`, the default: the largest of the cell's faces, degrees; `skewness`, the largest of its faces; `aspect_ratio`), `width` (64-4096, default 640), `axis` (`x`, `y`, `z`) and `slice` (default: the middle of the thinnest direction, the plane `render_field` draws); colours run from the measure's ideal value (0, or 1 for the aspect ratio) to its largest value (ideal + 1 when the mesh is within 1e-9 of ideal); an image over the budget is drawn again at half the width, down to 64 pixels ([ADR 0187](adr/0187-adr-0173-amendment-3-f272-registration-mesh-set-up-from-the-mcp-server.md) M4, Q4, Q5) |
 | `import_mesh` | write_files | `source`, `path` (`meshes/<name>`), `copied`, `format` (`gmsh`, `fluent` or `openfoam`), `files` [{`path`, `bytes`, `hash`, `written`}], `cells`, `faces`, `internal_faces`, `points`, `patches`, `patches_total`, `zones` [{`name`, `kind`, `size`}], `zones_total`, `bounds` {`min`, `max`}, `notes`, `mesh_file` (the `mesh.file` of a case directly in `cases/`); arguments `path` (a Gmsh or Fluent `.msh`/`.cas` file, or an OpenFOAM folder: its `polyMesh` subfolder or itself) and `name` (default the source's name; letters, digits, `-`, `_`, `.`; a file keeps its extension). Read with the readers a case's mesh build uses before anything is written (1003 when none reads it); never replaces a file (the same bytes already there: `copied` false; other bytes or a name differing only in letter case: 1004); one `mesh_imported` journal line when it wrote a file. Optional `length_unit` (`m`, `cm`, `mm`, `in` or `unknown`, default `unknown`; F-1024, ADR 0990): with the mesh it writes `meshes/<name>.import.json` holding the unit, the source's hash, the region inventory of `inspect_mesh` and the import warnings, and the result gains `length_unit`, `sidecar`, `sidecar_written`, `warnings_total` and `warnings` (codes `no_physical_groups`, `msh2_untagged_elements`, `dropped_elements` (Gmsh by type number; Fluent, CGNS and Exodus II by a word for the kind, ADR 1339), `name_in_two_dimensions`, `fallback_name`); `mesh.scale` is not set from the unit and nothing reads the sidecar |
@@ -378,6 +378,15 @@ high] and `opacity`? (above 0 to 1), with by `show`: `surface` {`patch`?}, `cut`
 error is 1003 with `data.errors` [{`key`, `reason`, `possible`?}]: `possible` is the list, or the interval {`above`,
 `below`}, of what would be taken.
 
+A scene with `mesh` in place of `run` ([ADR 1681](adr/1681-f1596-registration-a-window-shows-a-mesh-and-its-making.md),
+F-1596) shows a mesh file `meshes/<name>` or the mesh of a case, also one that is not there yet. Its objects are `surface`
+and `cut` (whole cells), coloured by `patch` (surface only), `non_orthogonality`, `skewness` or `aspect_ratio`; `iso`,
+`streamlines` and probes are refused. `edges` (true for a mesh, false for a run when it is not given; also on the surface
+and the cut of a run) draws the sides of the cells. `list_windows` then has `mesh` {`of`, `showing` (`waiting`, `surface`,
+`mesh` or `run`), `says`, `stages`?, `making`?, `run`?}, and `view` is `{}` until the first picture. The window goes on with
+the first stored snapshot of a later run on that mesh; `follow: false` keeps the mesh. How a script outside rcfd reports its
+stages is in [Mesh import](mesh-import.md).
+
 A probe is kept beside the scene, in `probes` of the window's file, without its value; a window opened by `curve` has
 `curve: {of}` and shows the values over time of all probes of that window. `list_windows` gives `draw` and the values of
 the newest snapshot of each run, so they go on while a run computes; an object that cannot be made from it keeps the last
@@ -422,6 +431,29 @@ Which Studios have the project open: the Studio starts its reading server with `
 while it runs; `show_view` counts the files whose process is alive (`rcfd-mcp`) and removes the others. Nothing of this is
 in the project folder. A Studio that opens the project later shows the last view (`read_view`).
 
+**With no Studio open** ([ADR 1625](adr/1625-f1521-registration-the-studio-as-screens-only.md)), `open_window`, and
+`place_probe` for a window that is or shall be open, start the Studio as screens only (`rcfd-studio --screens
+<PROJECT_DIR>`): the project's open windows, no home. The answer comes when that Studio has the project open, at most 30 s
+later. It ends by itself 10 s after its last window was closed; runs go on without it. Which program is started is never
+part of a call: it is the Studio that the engine is installed in (`<studio>/resources/bin/rcfd-mcp`), or the one that the
+server was started with, `rcfd-mcp --project <dir> --studio <absolute path>`. A program in the project folder is refused,
+and `PATH` is not searched. With no such program, or one that does not open the project, the answer is error 1002 with what
+to do, and no window is written. `show_view` needs a Studio with its main window: beside a Studio of screens only it
+answers 1002 and names `open_window`.
+
+**The progress of a run in a window** ([ADR 1637](adr/1637-f1532-registration-the-screen-that-shows-a-run-while-it-computes.md)):
+`open_window` takes as `scene` also `{version: 1, chart: {of: "progress", run, watch?: [1 to 8 names of watched values]}}`,
+for a run with or without stored fields. The window shows the residuals with their targets and each watched value (without
+`watch` the first four by name) over the iteration or the time, and follows the run while it computes. `list_windows` gives
+such an open window `chart`: `state`, `says` (the state, the step, the time so far and the time left in a sentence),
+`unusual` (sentences of the solver and of `value_states`; empty when there is nothing), `step`, `time`, `elapsed_s`, `left`
+{`seconds`, `to`, `at_most`} or null, `x` {`name`, `unit`}, `plots` [{`name`, `unit`, `log`, `limits` [{`name`, `value`}],
+`series` [{`name`, `x`, `value`}]}] and `left_out` (the names not shown). `sample_field` with `window` and `history: true`
+gives the same chart with the `points` {`x`, `y`, `of`} of each series. The time left takes the mean speed so far to last. It
+is null before ten further steps are recorded, for a run that is not running and for one with several stages; for a steady
+run it is the time to `solver.max_iterations`, so the most it can be. `change_scene` changes only the place of such a
+window, and `place_probe` does not take it (1004). The clock of other windows does not follow it.
+
 A `field` panel with `run` and no `snapshot` shows the run's latest snapshot and, while the run is live, follows its new
 snapshots as they are written ([ADR 1031](adr/1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md),
 F-1008); a `field` panel with `snapshot` keeps that snapshot. A `picture` panel with `run` and no `snapshot` follows in
@@ -434,6 +466,12 @@ file ([ADR 1366](adr/1366-f1100-registration-flow-category-from-the-mesh-files-r
 family `axial_fan_sector`, or a cell zone with the word `rotor` in its name together with a rotational periodic pair,
 which the file holds or the case makes with `mesh.periodic_pairs`; the reason names the zone, the pair and where the pair is from.
 With a free stream such a case had the category external aerodynamics before F-1100, and has internal flow and turbomachinery now.
+
+A file that an entry of `set` names (a mesh, a restart, a table, a mechanism, a user function, a solid case, an output folder, also in a
+stage of a chain) must lie inside the project; otherwise the call is refused with 1004 at that setting before anything is read, written
+or queued. The same holds for `edit_case`, for the conditions, overrides and map points of the design tools, for a rerun, and for
+`rcfd-runner start --set`. `..` and absolute paths are fine when they stay inside; links count where they lead. `rcfd run --set` by hand is
+free ([ADR 1688](adr/1688-f1603-registration-files-named-by-set-stay-inside-the-project.md)).
 
 On Windows the runner that `start_run` starts (and the solvers it starts) also inherit `rcfd-mcp`'s standard input and output
 pipes, because std starts processes with handle inheritance on and the workspace allows no unsafe code. Measured: after the

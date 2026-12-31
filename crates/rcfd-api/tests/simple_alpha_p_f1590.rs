@@ -102,7 +102,14 @@ fn w2_silent_where_nothing_is_known_against_it() {
     let rows = [
         ("alpha_p 0.3", with("alpha_p = 0.3")),
         ("alpha_u 0.7", with("alpha_u = 0.7")),
-        ("frozen", with("frozen_flow = true")),
+        (
+            "frozen",
+            cavity(
+                LID,
+                &format!("{SIMPLE}frozen_flow = true"),
+                "[energy]\nenabled = true\nbuoyancy = false",
+            ),
+        ),
         ("pseudo-time", with("pseudo_mode = \"physical\"\npseudo_dt = 0.1")),
         ("simplec", cavity(LID, "algorithm = \"simplec\"", "")),
         (

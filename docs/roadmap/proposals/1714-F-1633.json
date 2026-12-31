@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1714",
+  "item": "F-1633",
+  "base": "96097d4972933648a80ffda3d9cf6740afd4c8ca",
+  "status": "partial",
+  "note": "ADR 1714, 2026-12-28, partial: the alternating case of [fatigue] without damping is solved with a real factor below the first natural frequency, with the bits of the complex solve and half its memory; [solver] method cg beside mean_loads and alternating_loads is refused with a message that names [fatigue.states].",
+  "gap": "Checks A to D, F and G hold on Windows and the mutation is caught (runs 52203365466, 52230854189). E, the time of the real way over the complex way, needs one hosted run by name. H is open: in 72 older test files only the six tests failed that hold a digest of the schema moved by F-1628. The other existing tests, and Linux, have not run.",
+  "follow_ups": []
+}

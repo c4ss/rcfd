@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1619",
+  "item": "F-1490",
+  "base": "2601a8afbf5e38c08f4523f01c12a4304e2c9483",
+  "status": "done",
+  "note": "ADR 1619, 2026-12-27, done. turbulence.time_fallback = euler takes the implicit Euler step for k and for omega of k-omega SST in each cell whose old levels sum below zero in a bdf2 step; opt-in, the default keeps every bit. The cause is named by a control run: the old levels of omega, and those of k take k to its limit. With the bounded wall production of F-1488 all sixteen refined runs and the four bases stay at or below 0.75 of the explained value; these rows chose the rule, so they are not blind evidence. Five further rows, fixed before they ran, stay in range too, and each leaves it without the key. The local drop to implicit Euler is published; the switch is ours and has no source. The order in time stays 2.0 where the switch never acts. Over a jump it is one: 1.01 (k) and 0.95 (omega) as measured, about 0.9 and 0.8 corrected for the reference. On a coarse step up to 58 % of the cells take the Euler step at once. The run gives one warning at the first such step.",
+  "follow_ups": []
+}

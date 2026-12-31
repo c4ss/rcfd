@@ -183,7 +183,12 @@ impl Fluid for RotorWall {
             StepData::Sliding(_, dpdn) | StepData::Moved { walls: dpdn, .. } => dpdn.clone(),
             _ => return Err("rotor wall: a step other than implicit Euler on the full annulus".into()),
         };
+        let moved = matches!(data, StepData::Moved { .. });
         data.run(&mut self.flow, dt)?;
+        // F-1655, ADR 1736
+        if let Some(w) = self.flow.retimed_walls().filter(|_| moved) {
+            self.wall_dpdn = w.to_vec();
+        }
         self.flow.undiverged().map_err(|e| format!("rotor wall: {e}"))?;
         if !self.flow.u.values.iter().flatten().all(|x| x.is_finite()) {
             return Err("rotor wall: non-finite velocity".into());

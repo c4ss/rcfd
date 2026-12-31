@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test diverged_end_f1650 d_a_limit_at_the_same_step_does_not_hide_it
+diff --git a/crates/rcfd-api/src/runctl.rs b/crates/rcfd-api/src/runctl.rs
+index 302293cd5..9fe4a22ab 100644
+--- a/crates/rcfd-api/src/runctl.rs
++++ b/crates/rcfd-api/src/runctl.rs
+@@ -673,7 +673,7 @@ pub fn drive(
+         }
+         let failed = {
+             let g = lock_sim(sim);
+-            let why = g.failure().filter(|_| step.done).map(String::from);
++            let why = g.failure().filter(|_| step.done && steps == usize::MAX).map(String::from);
+             why.map(|why| (why, g.diverged()))
+         };
+         if let Some((why, diverged)) = failed {

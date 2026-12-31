@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_light_load_f1653 n1_n2_a_solve_that_has_not_converged_says_which_test_failed
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+index 1372b9ff8..a243a669b 100644
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -2535,7 +2535,7 @@ fn linear_solve(
+             // A thin body that moves far, or a contact with almost no load, has more rounding than the tolerance allows: a
+             // residual that falls no more will do up to `ROUNDED`.
+             let more = if residuals[it] > 0.1 * residuals[it - 1] {
+-                o.residual_tolerance.max(friction::ROUNDED)
++                f64::INFINITY
+             } else {
+                 o.residual_tolerance
+             };

@@ -53,6 +53,11 @@ impl Simulation {
                 return self.field_unit(base);
             }
         }
+        if let (Some(m), Some(base)) = (&self.means, name.strip_suffix(crate::iteration_means::SUFFIX)) {
+            if m.fields().iter().any(|n| n == base) {
+                return self.field_unit(base);
+            }
+        }
         if let Some(u) = self.scalars.as_ref().and_then(|s| s.field_unit(name)) {
             return u;
         }

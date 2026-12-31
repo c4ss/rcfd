@@ -39,9 +39,26 @@ interface Shown {
   readonly material: THREE.MeshBasicNodeMaterial | THREE.LineBasicNodeMaterial;
   /** The colour range's uniforms; null for a plain body. */
   readonly field: Material | null;
+  /** F-1596: the sides of its cells, a child of the object, so that they come and go with it. */
+  readonly edges: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicNodeMaterial> | null;
 }
 
-function make(part: Part): Shown {
+/** The object with the sides of its cells; its own faces lie a little behind them. */
+function withEdges(s: Omit<Shown, 'edges'>, at: Part['edges']): Shown {
+  if (!at) return { ...s, edges: null };
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  g.computeBoundingSphere();
+  const m = new THREE.LineBasicNodeMaterial();
+  const ink = raw(palette.ink);
+  m.colorNode = vec3(ink.r, ink.g, ink.b);
+  Object.assign(s.material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const edges = new THREE.LineSegments(g, m);
+  s.object.add(edges);
+  return { ...s, edges };
+}
+
+function make(part: Part): Omit<Shown, 'edges'> {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(part.positions, 3));
   g.setAttribute('scalar', new THREE.BufferAttribute(part.scalars ?? shades(part.positions), 1));
@@ -68,7 +85,7 @@ export class ScenePicture extends SceneCamera {
 
   put(name: string, part: Part, style: Style): void {
     this.drop(name);
-    const s = make(part);
+    const s = withEdges(make(part), part.edges);
     s.object.name = name;
     this.shown.set(name, s);
     this.group.add(s.object);
@@ -84,10 +101,12 @@ export class ScenePicture extends SceneCamera {
       s.field.inv.value = r.invF32;
     }
     const clear = opacity < 1;
-    if (s.material.transparent !== clear) s.material.needsUpdate = true;
-    s.material.transparent = clear;
-    s.material.depthWrite = !clear;
-    s.material.opacity = opacity;
+    for (const m of s.edges ? [s.material, s.edges.material] : [s.material]) {
+      if (m.transparent !== clear) m.needsUpdate = true;
+      m.transparent = clear;
+      m.depthWrite = !clear;
+      m.opacity = opacity;
+    }
     this.onChange();
   }
 
@@ -98,6 +117,8 @@ export class ScenePicture extends SceneCamera {
     this.group.remove(s.object);
     s.object.geometry.dispose();
     s.material.dispose();
+    s.edges?.geometry.dispose();
+    s.edges?.material.dispose();
     this.onChange();
   }
 

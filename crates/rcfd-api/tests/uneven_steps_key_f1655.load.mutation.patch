@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test uneven_steps_key_f1655 r14_a_body_that_falls_against_a_column_of_fluid
+--- a/crates/rcfd-fv/src/fsi.rs
++++ b/crates/rcfd-fv/src/fsi.rs
+@@ -409,7 +409,7 @@ pub fn strong_step_motion(
+             last_walls.clone_from(&walls);
+             out.flow = flow.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
+             if let Some(w) = flow.retimed_walls() {
+-                last_walls = w.to_vec();
++                let _ = w;
+             }
+             if !flow.u.values.iter().flatten().all(|x| x.is_finite()) {
+                 flow.trial_divergence = flow.diverged.clone();
