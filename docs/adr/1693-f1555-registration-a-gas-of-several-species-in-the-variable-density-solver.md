@@ -313,3 +313,15 @@ Until now only the list of the solver refused a turbulence model here. F-1503 ta
 **Open questions for the maintainer.** Two faults of the gas without species stay as they are, because a repair moves bits of today: the side of `p*` in the pressure equation, which loses mass where the flux changes its sign, and the density at a face without a limit. Which hashes and tests each repair moves is measured apart from this pull request.
 
 **For the lead: roadmap entries.** `docs/roadmap/proposals/1693-F-1555.json`: `partial`, with one new item for `fluid.mode = "low_mach"`.
+
+## Amendment 8, 2026-12-31: the heat through a wall on slanted cells, before the code
+
+**Found** in a trial of F-1682 with cold walls on tetrahedra: the monitor `energy_error` reads 2.9e-2 and the run is called not sound, whatever the tolerance. The equation itself is not at fault. A face whose cell centre does not lie straight before it has a second part in its heat flux, from the temperature gradient along the face (`diffusive_flux`). `heat_flow_out` leaves it out, and the balance and the report of the wall heat use `heat_flow_out`. G20 has a mesh of bricks, where that part is zero.
+
+**Change.** For a gas of several species `heat_flow_out` gives the flux of the energy equation. A gas without species keeps its function and its bits: its energy equation has no such part.
+
+| Id | Quantity | Setting | Metric | Threshold | Source | Mesh | Expected | Rationale |
+|---|---|---|---|---|---|---|---|---|
+| G21 | energy of a closed box with cold walls | box 0.05 x 0.02 x 0.02 m, N2 and CO2, 1500 K, walls 400 K, 100 steps of 5e-5 s, inner tolerance 1e-10 | energy at the end + heat lost - start, over the thermal energy of the start; heat lost over the same | 1e-7; above 0.01 | first law | tetrahedra of 5 mm | met | the balance has the flux that the equation has |
+
+**Planted fault:** `heat_flow_out` without the second part; G21 must fail.
