@@ -111,7 +111,7 @@ impl Workspace {
             let case = self.parse_in_cases(text, json).map_err(|d| invalid(&what, d))?;
             return Ok(Read::Flow(Box::new(case)));
         }
-        let checked = self.check_revision(&self.project.root().join(rel), text.as_bytes().to_vec(), &[])?;
+        let checked = self.check_revision(&self.project.root().join(rel), text.as_bytes().to_vec())?;
         if checked.refuses() {
             let (named, data) = checked.found(json!({}));
             return Err(RpcError {

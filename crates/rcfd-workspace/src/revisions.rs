@@ -154,9 +154,22 @@ fn with_input<T>(
 pub(crate) struct Checked {
     rel: String,
     bytes: Vec<u8>,
-    /// The entries it was checked with.
-    set: Vec<String>,
+    report: AsRun,
+}
+
+/// The check of a case with the entries `set` that it was made with (F-1685, ADR 1769).
+#[derive(Debug, Clone)]
+struct AsRun {
     report: Report,
+    set: Vec<String>,
+}
+
+impl std::ops::Deref for AsRun {
+    type Target = Report;
+
+    fn deref(&self) -> &Report {
+        &self.report
+    }
 }
 
 impl Checked {
@@ -209,24 +222,28 @@ impl Workspace {
     /// The check comes first and writes nothing (F-1281, ADR 1370 D6): a cancel during it leaves the folder as it was.
     pub(crate) fn gate(&self, path: &Path, set: &[String], created: Option<&Value>) -> Result<Value, RpcError> {
         self.pass(
-            &self.check_revision(path, atomic::read(path).map_err(perr)?, set)?,
+            &self.check_to_run(path, atomic::read(path).map_err(perr)?, set)?,
             created,
         )
     }
 
-    /// The first half of [`Workspace::gate`]: the check of a case at `path` with the content `bytes`, as a run with
-    /// the entries `set` sees it; writes nothing.
-    pub(crate) fn check_revision(&self, path: &Path, bytes: Vec<u8>, set: &[String]) -> Result<Checked, RpcError> {
+    /// The check of a case at `path` with the content `bytes`; writes nothing.
+    pub(crate) fn check_revision(&self, path: &Path, bytes: Vec<u8>) -> Result<Checked, RpcError> {
+        self.check_to_run(path, bytes, &[])
+    }
+
+    /// The first half of [`Workspace::gate`]: [`Workspace::check_revision`] of the case as a run with the entries `set`
+    /// sees it (F-1685, ADR 1769 D1).
+    pub(crate) fn check_to_run(&self, path: &Path, bytes: Vec<u8>, set: &[String]) -> Result<Checked, RpcError> {
+        let check = |root: &Path, path: &Path, bytes: &[u8], text: &str, is_json| AsRun {
+            report: check_as_run(root, path, bytes, text, is_json, set),
+            set: set.to_vec(),
+        };
         let rel = self.rel(path);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
-        let report = check_as_run(self.project.root(), path, &bytes, text, is_json_text(text), set);
-        Ok(Checked {
-            rel,
-            bytes,
-            set: set.to_vec(),
-            report,
-        })
+        let report = check(self.project.root(), path, &bytes, text, is_json_text(text));
+        Ok(Checked { rel, bytes, report })
     }
 
     /// Where the case `nc`, not yet written, can be checked: its path, or `None` when the check needs a file that writing
@@ -241,15 +258,12 @@ impl Workspace {
     /// The second half of [`Workspace::gate`]: keep the checked bytes as a revision, store the check with it, and pass or
     /// refuse.
     pub(crate) fn pass(&self, checked: &Checked, created: Option<&Value>) -> Result<Value, RpcError> {
-        let Checked {
-            rel,
-            bytes,
-            set,
-            report,
-        } = checked;
+        let Checked { rel, bytes, report } = checked;
+        let record =
+            |root: &Path, rel: &str, hash: &str, report: &AsRun| record_as_run(root, rel, hash, report, &report.set);
         let root = self.project.root();
         let hash = keep(root, bytes).map_err(perr)?;
-        record_as_run(root, rel, &hash, report, set).map_err(perr)?;
+        record(root, rel, &hash, report).map_err(perr)?;
         let (errors, warnings) = (count(report, "error"), count(report, "warning"));
         let summary = json!({"revision": hash, "errors": errors, "warnings": warnings});
         if errors == 0 {

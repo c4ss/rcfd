@@ -523,7 +523,7 @@ impl Workspace {
                     // except where the check reads a data file that this call has yet to write
                     let checked = self
                         .checkable(&nc)
-                        .map(|path| self.check_revision(&path, nc.bytes.clone(), &timed_set(&timing, &set)))
+                        .map(|path| self.check_to_run(&path, nc.bytes.clone(), &timed_set(&timing, &set)))
                         .transpose()?;
                     if self.asks_run(site.as_deref()) && !checked.as_ref().is_some_and(|c| c.refuses()) {
                         admitted = Some(
@@ -579,7 +579,7 @@ impl Workspace {
                                 .unwrap_or_default(),
                             false => None,
                         };
-                        Some(self.check_revision(&path, bytes, &timed_set(&timing, &set))?)
+                        Some(self.check_to_run(&path, bytes, &timed_set(&timing, &set))?)
                     }
                 };
                 let plans = || -> Result<_, RpcError> {
