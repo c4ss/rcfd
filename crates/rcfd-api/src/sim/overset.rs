@@ -211,7 +211,7 @@ pub(crate) fn new_overset(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
     };
     // D3: the library's overset path refuses amg_pressure (an internal choice of the tree, not a key)
     s.settings.amg_pressure = false;
-    let solver = OversetSolver::new(
+    let mut solver = OversetSolver::new(
         s.geom.clone(),
         s.u.clone(),
         s.p.clone(),
@@ -220,6 +220,8 @@ pub(crate) fn new_overset(case: &Case) -> Result<Simulation, Vec<Diagnostic>> {
         Some(OversetCoupling { overset, pose }),
     )
     .map_err(|e| diag(TABLE, e))?;
+    // F-1655, ADR 1736
+    solver.set_uneven_steps(crate::dynmesh::uneven_steps(case));
     sim.overset = Some(OversetRun { solver, motion, walls });
     Ok(sim)
 }
@@ -255,6 +257,11 @@ pub(crate) struct OversetRun {
 }
 
 impl OversetRun {
+    /// The first step with a false wall pressure, once (F-1655, ADR 1736).
+    pub(crate) fn take_false_part(&mut self) -> Option<rcfd_fv::uneven::FalsePart> {
+        self.solver.take_false_part()
+    }
+
     /// One step of the library's overset solver to the pose at `time + dt` (D4); the tree solver `s` then holds its state.
     pub(crate) fn step(&mut self, s: &mut PimpleSolver, dt: f64) -> Result<(StepInfo, OversetInfo), String> {
         let ov = &mut self.solver;

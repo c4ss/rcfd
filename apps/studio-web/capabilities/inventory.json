@@ -836,6 +836,7 @@
     {"id":"case:dynamic_mesh.smoothing.method","kind":"case_key","source":"settings.schema","type":"string","enum":["laplacian","inverse_distance","inverse_volume"]},
     {"id":"case:dynamic_mesh.smoothing.substeps","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:dynamic_mesh.smoothing.tolerance","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:dynamic_mesh.uneven_steps","kind":"case_key","source":"settings.schema","type":"string","enum":["plain","corrected"]},
     {"id":"case:dynamic_mesh.wall_displacement.x","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:dynamic_mesh.wall_displacement.y","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:dynamic_mesh.wall_displacement.z","kind":"case_key","source":"settings.schema","type":"string"},
