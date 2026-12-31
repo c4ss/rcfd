@@ -756,6 +756,9 @@ impl VarDensitySolver {
             .patch(patch)
             .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))?;
         let coeffs = self.t.boundary_coeffs(g);
+        if self.settings.mixture.is_some() {
+            return Ok(self.mixture_heat_out(p));
+        }
         let own = g.mesh.owner();
         let sf = g.mesh.face_area_vectors();
         Ok(-p
