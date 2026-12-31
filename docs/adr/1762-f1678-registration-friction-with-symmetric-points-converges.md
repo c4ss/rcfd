@@ -47,3 +47,13 @@ New test file `crates/rcfd-api/tests/solid_case_friction_points_f1678.rs`.
 Planted fault: the faces are not held at the border. R1 and R2 must fail.
 
 Decision: all met: done. Any miss: not merged.
+
+## Addendum 1, 2026-12-31: more of the trial (before any hosted run)
+
+By hand, without D1 unless it says so:
+
+- **The flat block with 6 cells** meets a border too, in its first solve, and with D1 goes on after one hold. With 4 cells it meets none and takes 178 iterations against 181 without the key.
+- **Smaller load steps** are no way out. The cylinders with four load steps a stage solve, since another state meets no border. The block with eight stands still in the same first solve.
+- **`coupled_friction`** gets through on both: its search follows the residual and not the energy, so it can go over a border and the circle is seen. It is a choice of the library alone and for small meshes.
+- **Several states?** With the nearest faces instead of the held ones the residual of the block's answer is 4.5e-4 to 7.5e-4 instead of 1e-13, for 2 to 8 points. So with the faces that the search would pick this is no solution, as ADR 1720 says of its case; with the held ones it is.
+- **A curved block** on the plate was to be the third pair. It had no result: with one mesh the case was refused, since the block was not held at the start, with another the first load step had a singular matrix with and without the key.
