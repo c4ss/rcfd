@@ -426,3 +426,17 @@ So it is not the wall function, not a tolerance of the linear solvers, and it do
 1e-6 is 1e4 times smaller than the tightest limit, 1 percent. Every judged place lies behind the first tenth: x = 0.2 of 2 on the plate, 80 of 200 in the channel. Each run prints which rule held. If neither does, the rows are missed.
 
 **4. The fourth fault** (cell for wall-face properties) runs again with C4. I still expect that C4 does not catch it.
+
+## Amendment 8 (2026-12-31, before the first run of row F3): the fourth fault needs a row that can see it
+
+**C4 is blind for the fourth fault.** In the second hosted run C4 has its correct setting and meets its limit, and with the fault planted it prints the same Nusselt numbers and friction factors to four digits. The fault is a real one, the row cannot show it: the first cell lies at y+ 0.23 to 0.49, so the gas there has almost the temperature of the wall, and its viscosity and density are almost those of the wall face. The fault acts where the first cell lies outside the sublayer and the wall is much hotter or colder than the gas. No row judged so far has that: C2 has y+ 30, but a wall only slightly warmer than the gas.
+
+**New row F3.** The wall treatment alone, one call on a given state: a uniform flow along a wall, zero mass flux. The gas in the cells has half the absolute temperature of the wall, so twice the density and `0.5^0.7` times the viscosity of the wall face. For `u+` = 4, 12 and 18 the test picks the friction velocity, takes `y+` from Spalding's formula, written out in the test, and sets speed and viscosity to fit.
+
+| Id | Check | Limit | Source | Estimate | Kind |
+|---|---|---|---|---|---|
+| F3 | wall shear from the eddy viscosity of the wall face against `rho_w u_tau^2`, and `y+` | 1e-9 | tol. closed form | 1e-12 | code verification |
+| F3 | wall heat flux from the face diffusivity against `rho_w u_tau / T+`, `T+` integrated in the test by Simpson's rule with 20000 parts | 1e-6 | tol. closed form | 1e-9 | code verification |
+| F3, fault | the fourth fault of F2, committed as a mutation patch: F3 has to fail | caught | rule 16 | shear 0.66, 1.27 and 1.52 times the right one, by the same formula | code verification |
+
+F2 stays as it was judged: the fourth fault is **not caught by C4**.
