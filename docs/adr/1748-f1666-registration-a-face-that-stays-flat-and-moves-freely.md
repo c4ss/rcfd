@@ -74,3 +74,13 @@ New file `crates/rcfd-api/tests/solid_case_flat_face_f1666.rs`. `T` is the heati
 For the lead: roadmap entries
 
 - F-1666: the proposal is `docs/roadmap/proposals/1748-F-1666.json`, written with the code.
+
+## Amendment 1 (2026-12-31, before any run of the checks)
+
+Small runs of the built program with the cases of the table showed three things. No limit changes.
+
+- **D10, across a tie.** The text lets the virtual motion be 0 off the face. A tie between meshes that do not match has nodes near the face that follow nodes on it, so `force` was `null` for two tied bodies that both end on the face, which is a common slice. The motion is now carried on to the nodes that follow. `force` is `null` only if a constraint still does work on it. A `mortar` tie of meshes that do not match does: there a node on the face follows nodes off it. The displacement is found all the same.
+- **D4, the field of a heat solution.** It joins the loads when the case runs, and the stages of a contact find their loads by their place. So the given force is added after it. Check E has its heat from a heat solution and is run with and without `stages` for that reason.
+- **Check H, the bar.** The mode solver wants more unknowns than modes, so the bar has two elements. With `m = omega^2 rho (L/2)^2/(6 E)` its first mode has `m = (sqrt(2) - 1)/(1 + 2 sqrt(2))`.
+
+The two materials of check C are two bodies with a tie of matching meshes, since a box has no element sets.

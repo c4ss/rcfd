@@ -49,6 +49,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[nonlinear]` | `steps` (required), `max_iterations` (20), `residual_tolerance` (1e-10), `energy_tolerance` (1e-10), `max_halvings` (5), `factor` = `envelope` / `supernodal`, `indefinite_tangent` (`false`), `indefinite_retry` (`false`), `formulation` = `full` / `incompatible`, `stabilisation` ([below](#the-nonlinear-static-analysis)); `study` = `static` / `transient`, `step` = `method` / `energy_momentum`, `time_step`, `initial` = `undeformed` / `steady_spin`, `spin_speed`, `spin_origin`, `initial_velocity` ([below](#the-nonlinear-transient-study)) |
 | `[mesh_map]` | `kind` = `polar` / `rotate_z` (required), `angle` (degrees, `rotate_z`), `hex20` (default `false`) ([below](#cyclic-modes-harmonic-response-linear-transient-and-model-data)) |
 | `[linear_constraints.<name>]` | `set` (node set), `direction` (3 numbers), `value` (length, default 0): `n . u = value` at each node |
+| `[flat_faces.<name>]` | `set` (node set, required), `direction` (3 numbers, required), `force` (total, N, default 0 = free): the nodes share one displacement along the direction ([below](#a-face-that-stays-flat-and-moves-freely)) |
 | `[rigid_sets.<name>]` | `set` (node set), `reference` (3 lengths); or `element_set` (an element set made rigid) in the place of `set`, with `reference` optional ([below](#a-rigid-element-set)) |
 | `[supports.<name>]` | `kind` = `spring` (default; `set` a node set, `component`, `stiffness` N/m per node) / `foundation` (`set` a surface set, `stiffness` Pa/m) |
 | `[cyclic]` | `low`, `high` (surface sets, default `ymin`, `ymax`), `axis` (default z), `origin`, `sectors` (required); only with `[cyclic_modal]`, or with `[rotating]` `campbell = "split"` |
@@ -1343,6 +1344,35 @@ force = 1.0e4                   # N
   along the normal.
 
 Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, creep and settling.
+
+## A face that stays flat and moves freely
+
+**`[flat_faces.<name>]`** (F-1666, [ADR 1748](adr/1748-f1666-registration-a-face-that-stays-flat-and-moves-freely.md)) is for the end of
+a slice out of a long part or a row. By symmetry the cut stays flat, but the slice may grow, by heat for example. The nodes of the set
+share one unknown displacement along the direction and move freely across it.
+
+```text
+[flat_faces.cut]
+set = "xmax"                    # a node set
+direction = [1.0, 0.0, 0.0]     # of any length
+force = 0.0                     # N, the total force along the direction; 0 = free
+```
+
+- **Hold the other end** with a constraint across the cut, as on a symmetry plane. The flat face holds the part against no motion along
+  the direction.
+- **The force** acts in every state of `[fatigue.states]` and in every stage of a contact, not while a preload is tightened. For a
+  different force in each state put a load of `[loads]`, a `surface_force` for example, on the same face: it adds to `force`.
+- **On half or a quarter of a part** `force` is that of the part in the model.
+- **The report** has `flat_faces`, in the entry of each state with `[fatigue.states]`: per name `displacement` (m, along the direction),
+  `given_force` and `force` (N). `force` is measured from the solution and equals `given_force` to rounding. It is `null` where a
+  tie does not let it be told from the force of the tie, as with `method = "mortar"` between meshes that do not match at the face.
+- **It goes with** static cases, `[fatigue.states]` and, without a `force`, `[analysis] type = "modal"`; with `[temperature]`, `[bodies]`,
+  `[ties]`, `[contacts]`, `[preloads]`, `[linear_constraints]` and `[supports]` where these are taken.
+- **Refused:** every other analysis, the tables `[temperature]` refuses, `[rigid_sets]`, a face that a constraint or another flat face
+  already holds along its direction, and a section of a preload through its nodes.
+
+Not covered: a face that may also turn, two cuts that move against each other, and large displacements. The slice is kept straight; the
+bending moment that takes is not in the report.
 
 ## Mass, centre of mass and inertia of element sets
 

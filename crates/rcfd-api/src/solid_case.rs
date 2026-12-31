@@ -72,6 +72,8 @@
 //! F-1575 (ADR 1669): `[temperature]` is a temperature field as a load of the static analysis, given or from the case's own
 //! steady heat solution, with tables of the materials over temperature ([`temperature_schema`]).
 //!
+//! F-1666 (ADR 1748): `[flat_faces.<name>]` keeps a face flat while it moves freely along a direction ([`flat_faces_schema`]).
+//!
 //! F-1640 (ADR 1721): a state of `[fatigue.states]` takes that field, with strengths over temperature ([`Strengths`]).
 
 use crate::case::{collect_errors, locate_line, Diagnostic};
@@ -165,6 +167,8 @@ mod progress;
 pub use progress::{watching, write_last_state, SolveLine};
 mod preloads;
 pub use preloads::PreloadSetup;
+mod flat_faces;
+pub use flat_faces::{flat_faces_schema, FlatFace};
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";
@@ -649,6 +653,8 @@ pub struct SolidCase {
     temperature: Option<Value>,
     /// F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]`; `None` without one of them.
     bodies: Option<Value>,
+    /// F-1666 (ADR 1748): the entries of `[flat_faces]` with units read; `None` without it.
+    flat_faces: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -707,6 +713,8 @@ pub struct SolidSetup {
     pub temperature: Option<TemperatureSetup>,
     /// The ties and contacts of `[bodies]`, `[ties]` and `[contacts]` (ADR 1677); `None` without one of the tables.
     pub bodies: Option<BodiesSetup>,
+    /// The faces of `[flat_faces]` (ADR 1748); empty without the table.
+    pub flat_faces: Vec<FlatFace>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     /// The element set and the name of every material table (ADR 1747 D6).
@@ -924,8 +932,11 @@ impl SolidCase {
         // F-1054 (ADR 1581): `[mode_stress]` likewise, first.
         // F-1575 (ADR 1669): `[temperature]` before it.
         // F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]` before that.
-        let (without_bo, bo) = bodies::split(&raw);
-        let rest = without_bo.as_ref().unwrap_or(&raw);
+        // F-1666 (ADR 1748): `[flat_faces]` first.
+        let (without_ff, ff) = flat_faces::split(&raw);
+        let rest = without_ff.as_ref().unwrap_or(&raw);
+        let (without_bo, bo) = bodies::split(rest);
+        let rest = without_bo.as_ref().unwrap_or(rest);
         let (without_te, te) = temperature::split(rest);
         let rest = without_te.as_ref().unwrap_or(rest);
         let (without_ms, ms) = mode_stress::split(rest);
@@ -979,6 +990,9 @@ impl SolidCase {
         }
         if let Some(bo) = &bo {
             collect_errors(&bodies_schema(), bo, "", &mut errs);
+        }
+        if let Some(ff) = &ff {
+            collect_errors(&flat_faces_schema(), ff, "", &mut errs);
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
@@ -1035,6 +1049,14 @@ impl SolidCase {
             ),
             None => None,
         };
+        let flat_faces = match &ff {
+            Some(v) => {
+                let v = SettingsTree::from_json(flat_faces_schema(), v)
+                    .map_err(|e| vec![diag(text, "flat_faces", e.to_string())])?;
+                Some(v.to_json()["flat_faces"].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -1048,6 +1070,7 @@ impl SolidCase {
             mode_stress,
             temperature,
             bodies,
+            flat_faces,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1057,6 +1080,7 @@ impl SolidCase {
         errs.extend(case.mode_stress_errors());
         errs.extend(case.temperature_errors());
         errs.extend(case.bodies_errors());
+        errs.extend(case.flat_faces_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -2052,13 +2076,16 @@ impl SolidCase {
         let mode_stress = self.mode_stress_setup(&model)?;
         let temperature = self.temperature_setup(&mut model)?;
         let own = model.constraints().len();
+        let mut flat_faces = self.flat_faces_setup(&mut model)?;
         let bodies = self.bodies_setup(&mut model)?;
+        flat_faces::carry_motions(&mut flat_faces, &model);
         states_contact::prepare(&mut time_random, &model.constraints()[own..], bodies.as_ref())
+            .and_then(|()| flat_faces::prepare(&mut time_random, &flat_faces))
             .map_err(|e| vec![diag(t, "fatigue.states", e.to_string())])?;
         let o = &d["output"];
         Ok(SolidSetup {
             model,
-            analysis: bodies::analysis(self.analysis(), bodies.as_ref()),
+            analysis: flat_faces::analysis(bodies::analysis(self.analysis(), bodies.as_ref()), &flat_faces),
             constraint_sets,
             title: str_at(&d, "title").to_string(),
             vtu: str_at(o, "vtu").to_string(),
@@ -2079,6 +2106,7 @@ impl SolidCase {
             mode_stress,
             temperature,
             bodies,
+            flat_faces,
             ply_request: self.ply_request(),
             material_names: self.material_names(),
             text: self.text.clone(),
@@ -2503,6 +2531,7 @@ fn solve_setup(mut setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
         return Err(vec![d]);
     }
     temperature::solve_heat(&mut setup)?;
+    flat_faces::add_forces(&mut setup)?;
     let contact = bodies::solve_contacts(&mut setup)?;
     let outcome = match &setup.analysis {
         SolidAnalysis::Static(o) => {
@@ -2552,6 +2581,16 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     shell_sections::add_to_report(&mut r, setup);
     temperature::add_to_report(&mut r, setup);
     bodies::add_to_report(&mut r, setup);
+    let faces = match outcome {
+        SolidOutcome::Static { result, .. } => {
+            let solved = (result.dofs(), result.displacement_values(), result.reactions());
+            flat_faces::report(&setup.flat_faces, Some(solved))
+        }
+        SolidOutcome::Modal(_) => flat_faces::report(&setup.flat_faces, None),
+    };
+    if let Some(v) = faces {
+        r.insert("flat_faces".into(), v);
+    }
     match outcome {
         SolidOutcome::Static { result, report } => {
             r.insert("analysis".into(), json!("static"));
@@ -7483,7 +7522,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
             };
             fatigue_states::report(
                 &mut r,
-                model,
+                (model, &setup.flat_faces),
                 states,
                 (result, deciding),
                 hot,

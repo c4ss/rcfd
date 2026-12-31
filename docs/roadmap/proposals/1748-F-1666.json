@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1748",
+  "item": "F-1666",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "partial",
+  "note": "ADR 1748, 2026-12-31, partial until its checks have run: [flat_faces.<name>] gives a node set one shared displacement along a direction, free or under a total force, while its nodes move freely across it. It works in static cases, in the states of [fatigue.states] and in modes, with heat, ties, contacts and preloads; other analyses are refused by name. The report gives the displacement and the force, measured from the solution.",
+  "gap": "Every check A to K and the three planted faults still have to run; they are registered. Not covered: a face that may turn, two cuts that move against each other, large displacements, the bending moment the face carries, rigid sets beside it, and the measured force where a mortar tie of meshes that do not match ends on the face.",
+  "follow_ups": []
+}

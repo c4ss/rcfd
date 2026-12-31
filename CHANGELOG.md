@@ -48,6 +48,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* A face that stays flat and moves freely: `[flat_faces.<name>]` in the solid case file gives a node set one shared displacement along a
+  direction, free or under a total force, while its nodes move freely across it. It is the end of a slice out of a long part or a row,
+  which until now took two runs and an interpolation. It works in static cases, in the states of `[fatigue.states]` and in modes, with
+  heat, ties, contacts and preloads. The report gives the displacement and the force.
 * `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
   It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
   place and counts the nodes where they differ. The default is as before.
