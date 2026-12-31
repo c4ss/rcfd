@@ -99,3 +99,9 @@ Existing tests that go through the changed code: in `rcfd-post` `w26c_catalogue`
 > F-1740 is not in the roadmap yet. Title: "Slopes of a cell field beside tetrahedra whose neighbours lie in one plane". Status: done, once the hosted run of H is clean.
 
 > Note: ADR 1796, 2026-12-31, done: cells whose face neighbours are spread less than 0.01 in some main direction are fitted to all cells that share a point with them, without a slope in a direction that those do not carry either. A linear field comes out exactly in every cell of tetrahedra, polyhedra and hexahedra, and all other cells keep every bit. Used by cell_gradients, by the transfer of a field to another mesh and by node_values. No command or picture showed the values without bound; a restart on another mesh was clipped there.
+
+## Addendum 2: the hosted run (2026-12-31)
+
+H holds as far as run: hosted run 53039082920 (Linux, at 03e20583e), 19 test files by name, 122 tests passed, 0 failed, 14 ignored; no existing test is edited. A to G passed there too. The planted fault was run as a program on a desktop: A fails, and so do B to G. The rest of the suite, the ignored tests and Windows have not run, among them most of the fan tests that restart on another mesh. F-1740 is **done** by the decision rule.
+
+Size, actual: done; 0; 0; 0; about 200000.
