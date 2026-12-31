@@ -3904,6 +3904,12 @@ impl Simulation {
         self.failure.as_deref()
     }
 
+    /// Whether the run ended because its moving mesh was pressed flat (F-1739, ADR 1795 D1).
+    pub fn mesh_squeezed(&self) -> bool {
+        let why = self.failure.as_deref().unwrap_or_default();
+        self.dynmesh.as_ref().is_some_and(|dm| dm.pressed_flat(why))
+    }
+
     /// Whether the PIMPLE/PISO divergence guard (ADR 0067), the steady divergence guard (ADR 0077) or
     /// `turbulence.stop_on_runaway` (ADR 1425) stopped the run.
     pub fn diverged(&self) -> bool {
@@ -5959,7 +5965,7 @@ impl Simulation {
         self.landing_warnings.extend(dm.look(&self.geom.mesh, step.time));
         let Some(why) = self.failure.as_mut() else { return };
         if broke || why.starts_with(crate::dynmesh::FAILURE) {
-            if let Some(note) = dm.squeeze_note() {
+            if let Some(note) = dm.squeeze_note(dm.pressed_flat(why)) {
                 *why = format!("{why}; {note}");
                 self.stop_reason = Some(why.clone());
             }

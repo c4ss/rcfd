@@ -212,6 +212,9 @@ pub struct RunStatus {
     /// Solver exit code (from its finish event or the process).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
+    /// What ended a failed run, where the solver says it: `mesh_squeezed` for a moving mesh that was pressed flat (F-1739, ADR 1795).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_kind: Option<String>,
 }
 
 impl RunStatus {
@@ -225,6 +228,7 @@ impl RunStatus {
             updated: crate::time::now(),
             reason: None,
             exit_code: None,
+            end_kind: None,
         }
     }
 }

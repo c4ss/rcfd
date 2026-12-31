@@ -1220,6 +1220,7 @@ impl<S: RunStore> Runner<S> {
         st.time = a.time;
         st.reason = Some(reason.clone());
         st.exit_code = fin_code.or(code);
+        st.end_kind = fin.and_then(|f| f["end_kind"].as_str()).map(String::from);
         let last = read_last_line(&dir.join("residuals.jsonl")).and_then(|l| serde_json::from_str::<Value>(&l).ok());
         // `reports` is additive (ADR 0135 amendment 3); the other keys are as before
         let reports = report_values(&dir.join(extra::OUTPUT).join("monitors.json"), last.as_ref());
@@ -1901,6 +1902,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    // ADR 1795 (F-1739): the kind of the end in status.json
+    mod f1739;
     // ADR 0742 (F-262): the order of the final writes of a run
     mod f262;
 }
