@@ -87,10 +87,6 @@ the Python functions, output formats or default numerical results; a patch versi
 * Fatigue where two materials meet: `[fatigue]` and `[fatigue.states]` refused a node that joins cells of different materials, so a part
   with an insert got no result. Each material at such a node now has its own stress and its own strengths, the node shows the lower
   safety, and the report names the material.
-* Fatigue of a hot part: a state of `[fatigue.states]` can name `temperature`, and `[temperature.materials.<name>]` takes the
-  fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
-  with the smallest values in the report. See "Fatigue and yield of a hot part" in
-  [docs/solid-case-file.md](docs/solid-case-file.md).
 * A memory limit for solid runs: `rcfd solid <case> --max-memory 12GB`, and `--max-mem-mb` for `rcfd-runner start` and `rerun`. A run
   that is estimated to need more does not start, and a running one ends itself before it holds more. Both end with exit code 9 and a
   message with both numbers.
