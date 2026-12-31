@@ -111,3 +111,51 @@ Runs 52862956133 (Windows) and 52862959639 (Linux). All checks with a limit were
 - **X1, the reader:** the test put its bad word into the stress array, which was not asked for and is therefore not read. The test failed for that reason. The word now stands among the points.
 - **X2, a nonlinear finished run** was refused because its case file lacked `steps`, not because it was nonlinear. The file is now complete, and the test asks for the right reason.
 - **X1** also has `[fatigue.states]`, `[reduction]`, and a node outside that a wider `distance` allows, whose displacement goes on linearly. These were written after the first results were known.
+
+## Addendum 1: results, 2026-12-31
+
+Runs 52868644166 (Windows) and 52868647465 (Linux), with the tests of amendment 3. One value stands for both where they agree to the digits shown; else Windows first.
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| R1 write and read | equal bits | equal | yes |
+| S1 same cells, stress, worst of the four kinds | 2.6e-14, 2.3e-14 | 1e-8 | yes |
+| S2 difference of D7 | 2.3e-14, 2.1e-14 | 1e-8 | yes |
+| E1 linear field, worst of 16 pairs | 7.0e-16 | 1e-10 | yes |
+| E2 quadratic field from Tet10; Hex20 | 7.6e-16; 1.0e-15 | 1e-10 | yes |
+| N1 the same from Tet4 | 1.40e-2 | above 1e-3 | yes |
+| E3 linear field, nodes outside, worst of 16 pairs | 7.0e-16 | 1e-10 | yes |
+| H1 peak of the cut-out against the fine plate | 1.00e-2 | 2e-2 | yes |
+| H2 peak of the coarse plate against it | 5.20e-2 | above 4e-2 | yes |
+| H3 time over that of the fine plate | 0.121, 0.089 (first runs 0.135, 0.107) | 0.25 | yes |
+| H4 difference of D7, cut at 4 radii | 3.46e-2, no warning | 0.1 | yes |
+| N2 difference of D7, cut at 1.1 radii | 2.05e-1, warning given | above 0.1 | yes |
+| C1 ring of a press fit, stress | 3.2e-14, 3.0e-14 | 1e-8 | yes |
+| C2 distance to the displacement of the ring; of the shaft | 1.4e-20 m; 2.0e-5 m | 1e-12 m; above 1e-6 m | yes |
+| C3 mean pressure of half the fit | 1.24e-3 | 1e-2 | yes |
+| T1 hot block that is held | 6.0e-16 | 1e-8 | yes |
+| F1 sum of the forces | 6.4e-14, 3.0e-14 | 1e-9 | yes |
+| X1 refusals and warnings; path outside the project | all | all | yes |
+| X2 what was left out | as written | equal | yes |
+| K1 existing tests | 11 test files of the solid case and its sandbox: 0 failed (runs 52862956133, 52862959639). All others run in the pull request | 0 failed | so far |
+
+Peaks of H: fine 3.0908e8 Pa, cut-out 3.0599e8 Pa, coarse 2.9303e8 Pa.
+
+What the numbers say beyond the limits:
+
+- H1 is 1.0 % off, twice the estimate. The cells at the hole are the same, so this comes from the coarse plate's displacements at 4 radii.
+- N2: with the cut at 1.1 radii the peak was still only 1.7 % off (3.0390e8 Pa), although the warning came. The warning looks at the cut and not at the peak. It is a sign, as D7 says.
+- In H, N2, S and C1 no node of a cut face lay outside the finished mesh. Nodes outside are tested by E3, and in a whole case by X1 on flat faces. No case here has a cut that ends on a coarsely meshed round surface.
+- H3 was estimated at 0.23 in amendment 2 from the number of rings. It is lower; the cause was not looked into.
+
+Planted faults, each alone in a hosted build (Linux): MU1 failed E1 with 7e-2 to 9e-2 (run 52870924602). MU2 failed C2 with 2.0e-5 m from the ring and 0 from the shaft, and C1 and C3 with it (run 52872113232). An earlier run of MU2 ended at clippy, before any test; the patch was written anew with the same effect.
+
+By the decision above: all met, so the item is **done**, on condition that the other existing tests pass in the pull request.
+
+Size (actual): done; 1; 0; 1; 300000
+
+**For the lead: roadmap entries**
+
+> F-1659: done, ADR 1741. `[cut_out]` in the solid case file: a piece of a part on a finer mesh takes the displacements of a finished static run on its cut faces, and its temperature. The proposal is `docs/roadmap/proposals/1741-F-1659.json`.
+
+> F-1659 is not in the roadmap yet; the proposal can be checked only after the items of ADR 1738 are entered.
