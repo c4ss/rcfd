@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_covered_f1699 o2
+diff --git a/crates/rcfd-fem/src/contact/covered.rs b/crates/rcfd-fem/src/contact/covered.rs
+--- a/crates/rcfd-fem/src/contact/covered.rs
++++ b/crates/rcfd-fem/src/contact/covered.rs
+@@ -57,7 +57,7 @@
+         return Some((affine, face_shape_functions(3, affine).ok()?.0, det));
+     }
+     let mut at = affine.map(|c| (2.0 * c - 1.0).clamp(-1.0, 1.0));
+-    for _ in 0..30 {
++    for _ in 0..0 {
+         let (n, d) = face_shape_functions(4, at).ok()?;
+         let sum = |w: &dyn Fn(usize) -> f64| [0, 1].map(|c| (0..4).map(|k| w(k) * own[k][c]).sum::<f64>());
+         let off = sub2(p, sum(&|k| n[k]));

@@ -92,6 +92,8 @@ pub(super) struct ContactFields {
     pub(super) pressure: Vec<f64>,
     gap: Vec<f64>,
     pub(super) status: Vec<f64>,
+    /// The share of the area of a node that lies opposite, where a contact cuts its faces (F-1699); 0 off its first surface.
+    pub(super) covered: Option<Vec<f64>>,
     pub(super) contacts: Value,
     pub(super) steps: Value,
     friction: Option<FrictionFields>,
@@ -859,6 +861,7 @@ impl BodiesSetup {
             one("contact_gap", &s.gap),
             one("contact_status", &s.status),
         ]);
+        arrays.extend(s.covered.iter().map(|c| one("contact_covered", c)));
         arrays.extend(s.friction.iter().flat_map(FrictionFields::arrays));
         arrays
     }
@@ -1094,17 +1097,19 @@ pub(super) fn contact_fields(
     let pressures = set.nodal_pressures(&solved.nodes)?;
     let n = model.mesh().nodes().len();
     let (mut pressure, mut gap, mut status) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
+    let mut covers: Option<Vec<f64>> = None;
     let mut contacts = Map::new();
     let small = bodies.options.small_sliding;
-    let slid = ContactSet::new(model, pairs, &bodies.options.clone().small_sliding(true))?
-        .beside()
-        .slid(solved.result.displacement_values(), &solved.nodes)?;
+    let slid =
+        ContactSet::beside(model, pairs, &bodies.options)?.slid(solved.result.displacement_values(), &solved.nodes)?;
     for (k, (name, pair)) in bodies.contacts.iter().enumerate() {
         let of_pair = || solved.nodes.iter().zip(&pressures).filter(|(s, _)| s.pair == k);
         for (s, p) in of_pair() {
             // a node on the first surfaces of two contacts keeps the state that is more closed
+            // nor has one with a sliver opposite a force of its own, but the pressure of its neighbours (F-1699)
             let state = match (s.gap, s.force > 0.0) {
                 (_, true) => 2.0,
+                (None, _) if *p > 0.0 => 2.0,
                 (Some(_), false) => 1.0,
                 (None, false) => 3.0,
             };
@@ -1117,7 +1122,14 @@ pub(super) fn contact_fields(
         let node = at.and_then(|i| of_pair().nth(i)).map(|(s, _)| s.node);
         let known = |x: f64| x.is_finite().then_some(x);
         let normal_force: f64 = of_pair().map(|(s, _)| s.force).sum();
-        let area: f64 = of_pair().map(|(s, _)| s.area).sum();
+        let covered = set.covered(k);
+        for ((s, _), (_, share)) in of_pair().zip(covered.iter().flatten()) {
+            covers.get_or_insert_with(|| vec![0.0; n])[s.node] = *share;
+        }
+        let area: f64 = match &covered {
+            Some(c) => c.iter().map(|(whole, _)| whole).sum(),
+            None => of_pair().map(|(s, _)| s.area).sum(),
+        };
         let closed: f64 = of_pair().filter(|(s, _)| s.force > 0.0).map(|(s, _)| s.area).sum();
         let outline = outline_nodes(model.mesh(), &pair.contactor);
         let inside = of_pair().filter(|(s, _)| !outline.contains(&s.node));
@@ -1141,11 +1153,17 @@ pub(super) fn contact_fields(
         if let (Some(way), Some(entry)) = (slid.get(k), contacts.get_mut(name)) {
             if small {
                 entry["slid"] = json!({"length": way.length, "mean_edge_opposite": way.edge});
+                entry["outline_treated"] = json!(covered.is_some());
+            }
+            if let Some(c) = &covered {
+                entry["covered_area"] = json!(c.iter().map(|(whole, share)| whole * share).sum::<f64>());
+                entry["nodes_with_the_pressure_of_neighbours"] = json!(set.leaning(k));
+                entry["nodes_partly_covered"] = json!(c.iter().filter(|c| c.1 > 0.0 && c.1 < 1.0 - 1e-9).count());
             }
             if let Some((length, place)) = set.left_out(k) {
                 entry["drawn_distance_left_out"] = json!({"largest": length, "place": place});
             }
-            if way.lost > 0 {
+            if way.lost > 0 && covered.is_none() {
                 entry["points_beside_the_other_surface"] = json!({"number": way.lost, "slid": way.lost_by});
             }
         }
@@ -1174,6 +1192,7 @@ pub(super) fn contact_fields(
         pressure,
         gap,
         status,
+        covered: covers,
         steps: steps.collect(),
         contacts: Value::Object(contacts),
         friction,
@@ -1218,6 +1237,14 @@ fn uncertain_places(r: &mut Map<String, Value>, b: &BodiesSetup, s: &ContactFiel
                     100.0 * contact::SMALL_SLIDE
                 ));
             }
+        }
+        if let Some(number) = entry["nodes_partly_covered"].as_u64().filter(|n| *n > 0) {
+            let leaning = &entry["nodes_with_the_pressure_of_neighbours"];
+            said.push(format!(
+                "contacts.{name}: {number} points of the first surface lie beside the other surface with a part of their faces; the \
+                 contact takes the part that lies opposite, and {leaning} of them, with little opposite, take the pressure of their \
+                 neighbours. `contact_covered` in the .vtu shows where"
+            ));
         }
         let beside = &entry["points_beside_the_other_surface"];
         if let (Some(number), Some(by)) = (beside["number"].as_u64(), beside["slid"].as_f64()) {

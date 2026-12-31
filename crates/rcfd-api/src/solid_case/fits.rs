@@ -21,6 +21,10 @@ pub struct JointFit {
     interference: f64,
     /// The contact leaves the gap of the mesh out: `drawn_distance = "ignore"`.
     ignored: bool,
+    /// Whether the contact takes the parts of the first faces that lie opposite (F-1699, ADR 1784).
+    cut: bool,
+    /// Whether it would with cells without nodes on their edges.
+    untreated: bool,
 }
 
 /// The part of the interference that the distance of the drawn meshes may have without a warning (F-1736, ADR 1792).
@@ -36,6 +40,12 @@ fn overhang(o: &Overhang) -> Value {
 
 fn at(x: [f64; 3]) -> String {
     format!("({:.4e}, {:.4e}, {:.4e})", x[0], x[1], x[2])
+}
+
+/// Whether the faces of `surface` have no nodes on their edges.
+fn corners_only(mesh: &SolidMesh, surface: &str) -> bool {
+    let faces = mesh.surface_set(surface).unwrap_or_default();
+    faces.iter().all(|&f| mesh.face_nodes(f).len() <= 4)
 }
 
 impl JointFit {
@@ -119,7 +129,7 @@ impl JointFit {
     pub fn warning(&self) -> Option<String> {
         let o = &self.fit.first;
         let b = &o.beside;
-        if b.nodes == 0 {
+        if b.nodes == 0 || self.cut {
             return None;
         }
         let [first, second] = &self.surfaces;
@@ -128,9 +138,14 @@ impl JointFit {
         } else {
             "They bear nothing, and the pressure near them is not reliable"
         };
+        let untreated = if self.untreated {
+            ". `sliding = \"small\"` does not treat the outline of cells with nodes on their edges, such as ten-node tetrahedra"
+        } else {
+            ""
+        };
         Some(format!(
             "outlines do not match: {} of the {} points of surface '{first}' lie a little beside surface '{second}', by up to \
-             {:.3e} m or {:.2} edges of the faces there, at {}. {what}, though most of their area may lie on it. Give both the \
+             {:.3e} m or {:.2} edges of the faces there, at {}. {what}, though most of their area may lie on it{untreated}. Give both the \
              same outline, or let them differ by half a face or more, or give the surface that ends inside the other first",
             b.nodes,
             o.nodes,
@@ -204,6 +219,8 @@ impl SolidCase {
                 let interference = interferences.get(name).filter(|_| table == "contacts");
                 match surface_fit(setup.model.mesh(), first, second) {
                     Ok(fit) => {
+                        let small = table == "contacts" && bodies.options.small_sliding;
+                        let corners = corners_only(setup.model.mesh(), first);
                         let joint = JointFit {
                             table,
                             name: name.clone(),
@@ -213,6 +230,8 @@ impl SolidCase {
                                 && ["gap", "interference", "table"].iter().any(|k| given(name, k)),
                             interference: interference.copied().unwrap_or(0.0),
                             ignored: table == "contacts" && ignoring(name),
+                            cut: small && corners,
+                            untreated: small && !corners,
                         };
                         said.extend(joint.drawn_warning().map(|m| diag(&self.text, &path, m)));
                         said.extend(joint.warning().map(|m| diag(&self.text, &path, m)));

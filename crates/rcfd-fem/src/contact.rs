@@ -61,6 +61,7 @@ pub mod keep;
 
 pub mod approach;
 pub mod condense;
+mod covered;
 pub mod fields;
 pub mod friction;
 pub mod place;
@@ -652,6 +653,16 @@ struct PairData {
     points: Option<Vec<GaussPoint>>,
     /// ADR 0551 D2: per entry of `nodes`, the points and coefficients `c_ag` of its weighted gap; `None` unless mortar.
     mortar: Option<Vec<Vec<(usize, f64)>>>,
+    /// Of a pair that cuts its faces: what lies opposite each node (F-1699, ADR 1784).
+    cover: Option<covered::Cover>,
+}
+
+/// With small sliding: what stays the same in every state, per pair. The gaps are those of the undeformed model.
+struct Fixed {
+    /// Per entry of the pair.
+    kins: Vec<Option<Kin>>,
+    /// The target face of each contactor point.
+    faces: Vec<Option<usize>>,
 }
 
 /// A contactor point: a node or a Gauss point.
@@ -662,6 +673,7 @@ enum At<'a> {
 }
 
 /// The kinematics of one node against its target at one state.
+#[derive(Clone)]
 struct Kin {
     /// The nodes of the gradient: the contactor node (or the contactor face's nodes), then the face's nodes.
     nodes: Vec<usize>,
@@ -735,6 +747,8 @@ pub struct ContactSet {
     symmetric_points: bool,
     /// Zeros, one per unknown, with [`ContactOptions::small_sliding`]: the state in which the places are looked for.
     unmoved: Option<Vec<f64>>,
+    /// With [`ContactOptions::small_sliding`], from the first evaluation on.
+    fixed: std::cell::OnceCell<Vec<Fixed>>,
     /// [`SEARCHED`], but for a set of [`ContactSet::beside`].
     searched: f64,
     /// The tangential state of the pairs with friction (F-1615); `None` without one.
@@ -750,6 +764,10 @@ const MORTAR_ALPHA: f64 = 0.25;
 /// the mid-edge nodes, the edge `c + i` from corner `i` to corner `i + 1`): `Phi_i = N_i + alpha (N_{c+i} + N_{c+i-1})`,
 /// `Phi_e = (1 - 2 alpha) N_e`, a partition of unity.
 fn mortar_basis(n: &[f64], corners: usize) -> Vec<f64> {
+    if n.len() < 6 {
+        // a face of corners only (F-1699)
+        return n.to_vec();
+    }
     let mut phi = vec![0.0; n.len()];
     for e in corners..n.len() {
         phi[e] = (1.0 - 2.0 * MORTAR_ALPHA) * n[e];
@@ -763,6 +781,9 @@ fn mortar_basis(n: &[f64], corners: usize) -> Vec<f64> {
 /// ADR 0551 D2: the weighted gap of a mortar node from its points' kinematics `pk` and its coefficients; `None` when a
 /// point has no kinematics.
 fn mortar_kin(pk: &[Option<Kin>], coeffs: &[(usize, f64)]) -> Option<Kin> {
+    if coeffs.is_empty() {
+        return None;
+    }
     let mut slot: BTreeMap<usize, usize> = BTreeMap::new();
     let mut nodes = Vec::new();
     for &(g, _) in coeffs {
@@ -841,6 +862,10 @@ impl ContactSet {
                     });
                 }
                 lambda.insert(n.node, n.force / n.area);
+            }
+            if let Some(c) = &p.cover {
+                let bearing: Vec<f64> = p.nodes.iter().map(|v| lambda.get(v).copied().unwrap_or(0.0)).collect();
+                lambda.extend(p.nodes.iter().copied().zip(c.all(&bearing)));
             }
             for g in pts {
                 let corners = if g.nodes.len() == 8 { 4 } else { 3 };
@@ -1458,6 +1483,14 @@ impl ContactSet {
     /// positive and finite, an offset at a node that is not a contactor node or not finite (or on a Gauss-point pair), and a
     /// node without three translations.
     pub fn new(model: &SolidModel, pairs: &[ContactPair], options: &ContactOptions) -> Result<ContactSet> {
+        let mut set = ContactSet::with(model, pairs, options, options.small_sliding)?;
+        (0..set.pairs.len()).for_each(|k| set.leave_out_lost_points(k));
+        Ok(set)
+    }
+
+    /// [`ContactSet::new`]; with `cut` a pair whose first surface has faces of corners only takes the parts of them that lie
+    /// opposite a target surface (F-1699, ADR 1784).
+    fn with(model: &SolidModel, pairs: &[ContactPair], options: &ContactOptions, cut: bool) -> Result<ContactSet> {
         let mesh = model.mesh();
         let dofs = model.dof_map();
         let reference = mesh.nodes().to_vec();
@@ -1713,6 +1746,17 @@ impl ContactSet {
                     });
                 }
             }
+            let (mut areas, mut points, mut mortar): (Vec<f64>, _, _) = (areas, points, mortar);
+            let mut cover = None;
+            if let (true, false, Target::Surface(set)) = (cut, by_points, &p.target) {
+                let opposite = surface_faces(model, set)?;
+                let parts = covered::points(&reference, &contactor, &opposite, options.search_distance);
+                let (covered, lists, said) =
+                    covered::entries(&nodes, &areas, covered::outline(&nodes, &contactor), &parts);
+                (areas, cover) = (covered, Some(said));
+                points = Some(parts.into_iter().map(|q| q.0).collect());
+                mortar = Some(lists);
+            }
             let eps = areas.iter().map(|a| p.penalty * a).collect();
             out.push(PairData {
                 target,
@@ -1725,6 +1769,7 @@ impl ContactSet {
                 ignore_drawn: p.ignore_drawn,
                 points,
                 mortar,
+                cover,
             });
         }
         let multipliers = out.iter().map(|p| vec![0.0; p.nodes.len()]).collect();
@@ -1739,12 +1784,91 @@ impl ContactSet {
             max_cycles: options.max_cycles,
             multipliers: RefCell::new(multipliers),
             history: RefCell::new(History::default()),
+            fixed: std::cell::OnceCell::new(),
             held: RefCell::new(Vec::new()),
             fallback: options.curvature_fallback,
             symmetric_points: options.symmetric_points,
             unmoved: options.small_sliding.then(|| vec![0.0; model.dof_map().n_equations()]),
             searched: SEARCHED,
         })
+    }
+
+    /// Leaves out the points of a pair that cuts its faces for which the search finds no face, as can be at an outline of faces
+    /// that lean against each other.
+    fn leave_out_lost_points(&mut self, k: usize) {
+        let p = &self.pairs[k];
+        let (Some(points), Some(cover), Some(unmoved)) = (&p.points, &p.cover, &self.unmoved) else {
+            return;
+        };
+        let grid = self.grid(p, unmoved);
+        let found = |g: &GaussPoint| {
+            self.kin_at(p, unmoved, At::Point(g), grid.as_ref(), None, false)
+                .is_some()
+        };
+        let kept: Vec<(GaussPoint, f64)> = points
+            .iter()
+            .zip(&cover.pieces)
+            .filter(|(g, _)| found(g))
+            .map(|(g, &a)| (g.clone(), a))
+            .collect();
+        if kept.len() == points.len() {
+            return;
+        }
+        let (areas, lists, cover) = covered::entries(&p.nodes, &cover.whole, cover.outline.clone(), &kept);
+        let p = &mut self.pairs[k];
+        for ((e, old), new) in p.eps.iter_mut().zip(&p.areas).zip(&areas) {
+            *e *= new / old;
+        }
+        p.cover = Some(cover);
+        p.areas = areas;
+        p.points = Some(kept.into_iter().map(|q| q.0).collect());
+        p.mortar = Some(lists);
+    }
+
+    /// Per node of the first surface of pair `pair`: its area with all of its faces, m^2, and the share of it that lies opposite
+    /// the target; `None` for a pair that does not cut its faces (F-1699, ADR 1784).
+    pub fn covered(&self, pair: usize) -> Option<Vec<(f64, f64)>> {
+        let c = self.pairs[pair].cover.as_ref()?;
+        Some(c.whole.iter().zip(&c.part).map(|(w, a)| (*w, a / w)).collect())
+    }
+
+    /// How many nodes of pair `pair` take the pressure of their neighbours, since only a sliver of their faces lies opposite.
+    pub fn leaning(&self, pair: usize) -> usize {
+        self.pairs[pair].cover.as_ref().map_or(0, covered::Cover::leaning)
+    }
+
+    /// What stays the same in every state with small sliding.
+    fn fixed(&self, unmoved: &[f64]) -> &[Fixed] {
+        self.fixed.get_or_init(|| {
+            let of = |p: &PairData| {
+                let grid = self.grid(p, unmoved);
+                let at = |at: At| self.kin(p, unmoved, at, grid.as_ref(), None, false);
+                let index = |kins: &[Option<Kin>]| kins.iter().map(|k| k.as_ref().and_then(|k| k.index)).collect();
+                let kins: Vec<Option<Kin>> = match &p.points {
+                    Some(points) => points.iter().map(|g| at(At::Point(g))).collect(),
+                    None => p.nodes.iter().map(|&v| at(At::Node(v))).collect(),
+                };
+                let faces = index(&kins);
+                let kins = match &p.mortar {
+                    Some(lists) => lists
+                        .iter()
+                        .map(|list| mortar_kin(&kins, list).map(covered::trimmed))
+                        .collect(),
+                    None => kins,
+                };
+                Fixed { kins, faces }
+            };
+            self.pairs.iter().map(of).collect()
+        })
+    }
+
+    /// The kinematics `kin` of the undeformed model at the displacement `u`: the place opposite and the normal stay.
+    fn moved(&self, mut kin: Kin, u: &[f64]) -> Kin {
+        for (&v, g) in kin.nodes.iter().zip(kin.grad.chunks_exact(3)) {
+            kin.gap += dot(self.displacement(u, v), [g[0], g[1], g[2]]);
+        }
+        kin.hess = None;
+        kin
     }
 
     /// The multipliers, pair by pair, nodes ascending (N).
@@ -2032,15 +2156,17 @@ impl ContactSet {
         Some(kin)
     }
 
-    /// The same set, which also finds a face for a point that lies beside the target by up to 5 % of a face: with it
+    /// The set of these pairs with [`ContactOptions::small_sliding`], which takes the places at the nodes, not over the parts of
+    /// the faces, and also finds a face for a point that lies beside the target by up to 5 % of a face: with it
     /// [`ContactSet::slid`] counts the points that bear nothing though most of their area lies on the target.
-    pub fn beside(mut self) -> ContactSet {
-        self.searched = BESIDE;
-        self
+    pub fn beside(model: &SolidModel, pairs: &[ContactPair], options: &ContactOptions) -> Result<ContactSet> {
+        let mut set = ContactSet::with(model, pairs, &options.clone().small_sliding(true), false)?;
+        set.searched = BESIDE;
+        Ok(set)
     }
 
     /// How far the points of each pair slid along the opposite surface at `u`, against their places in the undeformed model.
-    /// `nodes` are those of a solve with these pairs, and the set is one with [`ContactOptions::small_sliding`].
+    /// `nodes` are those of a solve with these pairs, and the set is one of [`ContactSet::beside`].
     pub fn slid(&self, u: &[f64], nodes: &[ContactNode]) -> Result<Vec<Slid>> {
         let mut out = Vec::with_capacity(self.pairs.len());
         for (k, (p, states)) in self.pairs.iter().zip(self.evaluate_all(u)?).enumerate() {
@@ -2225,9 +2351,11 @@ impl ContactSet {
         let mut choice = Vec::with_capacity(self.pairs.len());
         let mut out = Vec::with_capacity(self.pairs.len());
         for (k, p) in self.pairs.iter().enumerate() {
-            let grid = self.grid(p, u);
+            let fixed = self.unmoved.as_deref().map(|unmoved| &self.fixed(unmoved)[k]);
+            let grid = if fixed.is_some() { None } else { self.grid(p, u) };
             // ADR 0551 D2: a mortar pair's points first, once each.
             let point_kin: Option<Vec<Option<Kin>>> = match (&p.mortar, &p.points) {
+                _ if fixed.is_some() => None,
                 (Some(_), Some(pts)) => Some(
                     pts.iter()
                         .enumerate()
@@ -2239,6 +2367,10 @@ impl ContactSet {
             let mut v = Vec::with_capacity(p.nodes.len());
             for (i, &node) in p.nodes.iter().enumerate() {
                 let kin = match (&p.mortar, &point_kin) {
+                    _ if fixed.is_some() => {
+                        let kin = fixed.and_then(|f| f.kins[i].clone());
+                        kin.map(|kin| self.moved(kin, u))
+                    }
                     (Some(mc), Some(pk)) => mortar_kin(pk, &mc[i]),
                     _ => {
                         let at = match &p.points {
@@ -2274,9 +2406,10 @@ impl ContactSet {
                 v.push(entry);
             }
             let face = |kn: &Option<Kin>| kn.as_ref().and_then(|kn| kn.index);
-            choice.push(match &point_kin {
-                Some(pk) => pk.iter().map(face).collect(),
-                None => v.iter().map(|e| face(&e.kin)).collect(),
+            choice.push(match (&point_kin, fixed) {
+                (_, Some(f)) => f.faces.clone(),
+                (Some(pk), None) => pk.iter().map(face).collect(),
+                (None, None) => v.iter().map(|e| face(&e.kin)).collect(),
             });
             out.push(v);
         }
@@ -2546,6 +2679,7 @@ impl ContactSet {
         let mut trip = tangent;
         self.friction_force(all, force, trip.as_deref_mut());
         for (p, ev) in self.pairs.iter().zip(all) {
+            let mut sum = covered::Sum::begin(p, trip.as_ref().map_or(0, |t| t.len()));
             for (i, e) in ev.iter().enumerate() {
                 if !e.active {
                     continue;
@@ -2564,6 +2698,7 @@ impl ContactSet {
                     force[er] -= e.force * kn.grad[r];
                 }
                 if let Some(t) = trip.as_deref_mut() {
+                    sum.step(t);
                     let eps = p.eps[i];
                     for r in 0..m {
                         for s in 0..m {
@@ -2580,6 +2715,9 @@ impl ContactSet {
                     }
                 }
             }
+            if let Some(t) = trip.as_deref_mut() {
+                sum.end(t);
+            }
         }
     }
 
@@ -2589,6 +2727,7 @@ impl ContactSet {
         let mut t = Vec::new();
         self.force_and_tangent(all, &mut vec![0.0; self.dofs.n_equations()], Some(&mut t), false, false);
         for (p, ev) in self.pairs.iter().zip(all) {
+            let mut sum = covered::Sum::begin(p, t.len());
             for (i, e) in ev.iter().enumerate().filter(|(_, e)| !e.active) {
                 let Some(kn) = &e.kin else { continue };
                 let eqs: Vec<usize> = kn
@@ -2604,7 +2743,9 @@ impl ContactSet {
                         t.push((row, column, LOOSE * p.eps[i] * a * b));
                     }
                 }
+                sum.step(&mut t);
             }
+            sum.end(&mut t);
         }
         t
     }
