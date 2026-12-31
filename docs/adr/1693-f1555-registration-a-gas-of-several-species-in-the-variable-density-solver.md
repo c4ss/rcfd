@@ -266,3 +266,50 @@ G21 becomes: with one inner iteration for each step the warning comes once, the 
 ## Amendment 7, 2026-12-31: turbulence beside species is refused by name
 
 Until now only the list of the solver refused a turbulence model here. F-1503 takes that row away for `k_omega_sst` (read at 07d81c2b5), and whichever of the two landed second would have let species and turbulence through together without a word: the energy and the species equations of a mixture have no eddy transport. So `turbulence.model` beside species is now refused by the rules of the species themselves, and G12 has a row for `k_omega_sst` that asks for a text naming the species. A trial merge of the two branches clashes in five files, everywhere because both add lines at one place; both sides stay.
+
+## Addendum 1: results, 2026-12-31
+
+**Runs**, all hosted on Windows. The numbers come from a branch that differs from this one only by a `panic` at the end of each test, which prints what a passing test keeps to itself.
+
+| Run | Commit | What |
+|---|---|---|
+| 52962452292 | `main` at b4ba7a6e5 | the six hashes of G7 on the base |
+| 52963699002 | b50c05820 | first run; missed rows in amendment 4 |
+| 52975333416 | 37e674e38 | second run, numbers of all rows; G20 missed (amendment 5) |
+| 52979778927 | e05306fd6 | every test, none changed, with the neighbours below |
+| 52985173953 | 2b23ae86b, amendment 7 | the same on the last commit of the code |
+| 52982417534 | e05306fd6 with the numbers printed | G20, G21 |
+| 52978786096 | the committed patch on f21ca0b58 with amendment 5 | the planted fault |
+| 52981999127 | the gas constant with mole for mass fractions | the second fault |
+
+| Check | Result | Limit | |
+|---|---|---|---|
+| G1 | rho 4.4e-16, cp 3.3e-16, h 3.9e-15, T from h 3.3e-15 | 1e-12 | met |
+| G2 | T 1.4e-10, p 1.6e-10 | 1e-6 | met |
+| G3 | T 6.5e-11, p 8.8e-11 | 1e-6 | met |
+| G4 | G2: mass 8.0e-12, energy 1.4e-10; G3: 3.0e-12, 9.3e-11 | 1e-10; 1e-8 | met with the settings of amendment 4; missed before |
+| G5 | Y 4.6e-15, T 5.9e-14, p 3.3e-14 | 1e-12 | met with steps of 0.1 ms; missed before |
+| G6 | largest of four cases: u/c 8.5e-13, T 6.5e-11, p 4.9e-11, rho 4.1e-11 | 1e-10 | met |
+| G7 | six hashes equal to those of the base | equal | met |
+| G8 | finest 2.55e-4; orders 1.96, 1.98 | 1e-3; 2 within 0.5 | met |
+| G9 | three schemes: T 3.0e-10, p 8.7e-10 at most | 1e-9 | met with the slower swirl of amendment 4, margin small; missed before |
+| G10 | Y from 0 to 1 exactly, sum exact | 1e-10; 1e-14 | met |
+| G11 | 4.2e-9 at most (helium) | 1e-8 | met |
+| G12 | 34 refusals, each at its key | all | met |
+| G19 | outside the project refused, inside read | all | met |
+| G20 | 70 percent of the start energy leaves; mass 8.0e-11, energy 4.0e-11; every step ends | 1e-10; 1e-8 | met with `alpha_u = 0.7`, the mass with a small margin; missed with 0.9 (6.3e-2, 6.1e-2) |
+| G21 | one inner iteration: warned once, mass off by 2.0e-2 and energy by 0.38, "not sound" in status, reason and report; 300: 1.3e-9 and 2.8e-8, none of it | as said | met |
+
+**Neighbours**, green in run 52979778927 and none of them edited: `varden_bits_f1555`, `set_files_f1603`, `case_schema_page`, `variable_density`, `varden_moving_f1504`, `schema_defaults_f834`, `baseline_hashes`; in 52975333416 also `case_hashes_w48u` and `physics_schema`. The pull request runs the rest.
+
+**Faults.** The committed patch, `sum h_k J_k` left out: G9 fails with T 1.07e-1 and p 1.4e-2 (limit 1e-9), as registered; G3, G8 and G11 fail too, G2 does not. The gas constant with mole for mass fractions: G2 fails (density off by 2.3 of its value, T by 0.20, p by 0.63), as registered; G1, G3 and G8 fail too. The third one of the registration, a flux of its own for the balance species, has no effect in these checks: both gases have the same diffusivity there, so its own flux is the difference. It was not run, and no check here would catch that fault with unequal diffusivities.
+
+**Deviations.** Amendments 4 to 7: shorter steps and quicker diffusion in G2 and G3, shorter steps in G5, a slower swirl in G9, G20 and G21 new, turbulence refused by name. No limit changed.
+
+**Not run.** The second pull request, G13 to G18: inlets and outlets with a composition, steady runs, viscosity and conductivity of the mixture. Nothing here was held against a measurement or another program.
+
+**Decision.** The first pull request stands, and the item stays partial.
+
+**Open questions for the maintainer.** Two faults of the gas without species stay as they are, because a repair moves bits of today: the side of `p*` in the pressure equation, which loses mass where the flux changes its sign, and the density at a face without a limit. Which hashes and tests each repair moves is measured apart from this pull request.
+
+**For the lead: roadmap entries.** `docs/roadmap/proposals/1693-F-1555.json`: `partial`, with one new item for `fluid.mode = "low_mach"`.
