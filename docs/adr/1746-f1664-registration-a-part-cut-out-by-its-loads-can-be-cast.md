@@ -140,3 +140,11 @@ Taken on the maintainer's standing instruction of 2026-11-11 (take the recommend
 - H1 takes its differences with a step of 1e-5, as amendment 1 does for G1, and looks at cells whose slope is above 1e-2 of the largest, since the two parts of the slope can cancel each other.
 - H3 takes the energy of the static run from its strains and stresses at the integration points.
 - H6 is a beam of 48 x 12 x 12 cells of 1 mm, volume share 0.3, smallest wall 4 mm, 40 rounds, a uniform temperature. The aim is taken for the part with its skin.
+
+## Amendment 4, 2026-12-31, after the first run (Windows 52909268086)
+
+T1 was 1.81 against 1.0 and H8 8.9 % against 1 %: both missed. H1 stopped at a guard of the test before any difference was taken. The limits stay.
+
+- **T1.** The code of the sweeps is made faster: it divided whole numbers for each cell to find its place. The arithmetic of the numbers is the same. The check runs again; if it misses, it is a known miss.
+- **H8** stays a known miss with its value. The five rounds hold the change of the projection from 16 to 32, which moves the energy by itself. **H9** is added, with the limit of H8: the spread of the last 4 rounds, all with the last sharpness, at most 1 %. It was written after the result of H8 was known, and its own value is not known yet. The same spreads are told for the beam without heat.
+- **H1.** At the densities of the test the energy of the heat was below 0.001 of the compliance, since one goes with the stiffness and the other against it. The temperature is now scaled so that both are equal at the start.

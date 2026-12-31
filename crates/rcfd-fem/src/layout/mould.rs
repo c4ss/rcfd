@@ -95,13 +95,20 @@ impl Sweeps {
         l * self.strides[0] + p % self.n[1] * self.strides[1] + p / self.n[1] * self.strides[2]
     }
 
-    /// The slope of the layer `a` at `p` along an axis across the pull: how much higher the higher neighbour is, in moves of
-    /// the front, and which one it is.
-    fn rise(&self, a: &[f64], p: usize, axis: usize) -> (f64, usize) {
-        let (at, step) = match axis {
-            0 => (p % self.n[1], 1),
-            _ => (p / self.n[1], self.n[1]),
-        };
+    /// The first cell of row `j` of layer `l` of a sweep; the others follow at `strides[1]`.
+    fn row(&self, from_top: bool, l: usize, j: usize) -> usize {
+        self.cell(from_top, l, j * self.n[1])
+    }
+
+    /// The least number of rows that is worth a thread.
+    fn rows(&self) -> usize {
+        1 + 512 / self.n[1]
+    }
+
+    /// How much higher than the layer `a` at `p` its higher neighbour is, `step` before or after, in moves of the front,
+    /// and which one it is; `at` is the place among the `n` along that axis.
+    fn rise(&self, a: &[f64], p: usize, axis: usize, at: usize) -> (f64, usize) {
+        let step = if axis == 0 { 1 } else { self.n[1] };
         let mut best = (0.0, p);
         if at > 0 && a[p - step] - a[p] > best.0 {
             best = (a[p - step] - a[p], p - step);
@@ -112,11 +119,13 @@ impl Sweeps {
         (best.0 * self.moves[axis], best.1)
     }
 
-    /// The layer `a` made wider by the draft, at `p`; the slopes in the two higher neighbours, and those neighbours.
-    fn widened(&self, a: &[f64], p: usize) -> (f64, [(f64, usize); 2]) {
-        let rises = [self.rise(a, p, 0), self.rise(a, p, 1)];
+    /// The layer `a` made wider by the draft, at place `i` of row `j`; the slopes in the two higher neighbours, and those
+    /// neighbours.
+    fn widened(&self, a: &[f64], i: usize, j: usize) -> (f64, [(f64, usize); 2]) {
+        let p = j * self.n[1] + i;
+        let rises = [self.rise(a, p, 0, i), self.rise(a, p, 1, j)];
         let root = (rises[0].0.powi(2) + rises[1].0.powi(2) + FLAT * FLAT).sqrt();
-        let slopes = [0, 1].map(|i| (self.moves[i] * rises[i].0 / root, rises[i].1));
+        let slopes = [0, 1].map(|k| (self.moves[k] * rises[k].0 / root, rises[k].1));
         (a[p] + root - FLAT, slopes)
     }
 
@@ -127,14 +136,14 @@ impl Sweeps {
         for l in 0..self.n[0] {
             let (done, rest) = all.split_at_mut(l * m);
             let above = l.checked_sub(1).map(|k| &done[k * m..]);
-            rest[..m]
-                .par_iter_mut()
-                .with_min_len(256)
-                .enumerate()
-                .for_each(|(p, v)| {
-                    let own = y[self.cell(from_top, l, p)];
-                    *v = above.map_or(own, |a| larger(own, self.widened(a, p).0).0);
-                });
+            let rows = rest[..m].par_chunks_exact_mut(self.n[1]).with_min_len(self.rows());
+            rows.enumerate().for_each(|(j, row)| {
+                let first = self.row(from_top, l, j);
+                for (i, v) in row.iter_mut().enumerate() {
+                    let own = y[first + i * self.strides[1]];
+                    *v = above.map_or(own, |a| larger(own, self.widened(a, i, j).0).0);
+                }
+            });
         }
         all
     }
@@ -149,62 +158,59 @@ impl Sweeps {
     pub fn field(&self, swept: &Swept) -> Vec<f64> {
         let mut out = vec![1.0; self.n.iter().product()];
         for (way, all) in self.ways().into_iter().zip(&swept.0) {
-            for (i, &v) in all.iter().enumerate() {
-                let c = self.at(way, i);
-                out[c] = f64::min(out[c], v);
-            }
+            self.each_row(way, |first, own| {
+                for (i, &v) in all[own..own + self.n[1]].iter().enumerate() {
+                    let o = &mut out[first + i * self.strides[1]];
+                    *o = f64::min(*o, v);
+                }
+            });
         }
         out
     }
 
-    /// The cell of the value `i` of a sweep.
-    fn at(&self, from_top: bool, i: usize) -> usize {
-        let m = self.n[1] * self.n[2];
-        self.cell(from_top, i / m, i % m)
+    /// Calls `f` for each row with its first cell and its first value in a sweep.
+    fn each_row(&self, from_top: bool, mut f: impl FnMut(usize, usize)) {
+        for l in 0..self.n[0] {
+            for j in 0..self.n[2] {
+                f(self.row(from_top, l, j), (l * self.n[2] + j) * self.n[1]);
+            }
+        }
     }
 
     /// The slopes in the filtered field `y` from those in the field of the part.
     pub fn transposed(&self, y: &[f64], swept: &Swept, of_field: &[f64]) -> Vec<f64> {
-        let ways = self.ways();
-        let field = self.field(swept);
-        // a cell belongs to the sweep that gave its value, half to each when both did, and to none above 1
-        let shares: Vec<Vec<f64>> = (0..ways.len())
-            .map(|k| {
-                let m = self.n[1] * self.n[2];
-                let of = |j: usize, c: usize, i: usize| {
-                    if j == k {
-                        swept.0[j][i]
-                    } else {
-                        let (l, p) = (i / m, i % m);
-                        debug_assert_eq!(self.cell(ways[k], l, p), c);
-                        swept.0[j][(self.n[0] - 1 - l) * m + p]
-                    }
-                };
-                (0..y.len())
-                    .into_par_iter()
-                    .map(|i| {
-                        let c = self.at(ways[k], i);
-                        let owners = (0..ways.len()).filter(|&j| of(j, c, i) == field[c]).count();
-                        if of(k, c, i) == field[c] {
-                            of_field[c] / owners as f64
-                        } else {
-                            0.0
-                        }
-                    })
-                    .collect()
-            })
-            .collect();
+        let (ways, m) = (self.ways(), self.n[1] * self.n[2]);
         let backs: Vec<Vec<f64>> = ways
             .par_iter()
-            .zip(&swept.0)
-            .zip(shares)
-            .map(|((&way, all), share)| self.back(y, way, all, share))
+            .enumerate()
+            .map(|(k, &way)| {
+                // a cell belongs to the sweep that gave its value, half to each when both did, and to none above 1
+                let own = &swept.0[k];
+                let mut share = vec![0.0; own.len()];
+                self.each_row(way, |first, at| {
+                    let mirrored = (self.n[0] - 1 - at / m) * m + at % m;
+                    for i in 0..self.n[1] {
+                        let (v, slope) = (own[at + i], of_field[first + i * self.strides[1]]);
+                        let other = swept.0.get(1 - k).map_or(f64::INFINITY, |o| o[mirrored + i]);
+                        share[at + i] = if v > 1.0 || v > other {
+                            0.0
+                        } else if v == other {
+                            0.5 * slope
+                        } else {
+                            slope
+                        };
+                    }
+                });
+                self.back(y, way, own, share)
+            })
             .collect();
         let mut out = vec![0.0; y.len()];
         for (&way, back) in ways.iter().zip(&backs) {
-            for (i, v) in back.iter().enumerate() {
-                out[self.at(way, i)] += v;
-            }
+            self.each_row(way, |first, own| {
+                for (i, v) in back[own..own + self.n[1]].iter().enumerate() {
+                    out[first + i * self.strides[1]] += v;
+                }
+            });
         }
         out
     }
@@ -212,24 +218,24 @@ impl Sweeps {
     /// The transpose of one sweep whose values are `all`; takes the slopes in them and gives those in the filtered field, in
     /// the order of the sweep.
     fn back(&self, y: &[f64], from_top: bool, all: &[f64], mut slope: Vec<f64>) -> Vec<f64> {
-        let m = self.n[1] * self.n[2];
+        let (n, m) = (self.n[1], self.n[1] * self.n[2]);
+        // what each cell of a layer hands to the widened layer above it, and the slopes of that
+        let mut handed = vec![(0.0, [(0.0, 0usize); 2]); m];
         for l in (1..self.n[0]).rev() {
             let above = &all[(l - 1) * m..l * m];
             let (before, own) = slope.split_at_mut(l * m);
-            let own = &mut own[..m];
-            // what each cell of this layer hands to the widened layer above it, and the slopes of that
-            let handed: Vec<(f64, [(f64, usize); 2])> = own
-                .par_iter_mut()
-                .with_min_len(256)
+            let rows = own[..m].par_chunks_exact_mut(n).zip(handed.par_chunks_exact_mut(n));
+            rows.with_min_len(self.rows())
                 .enumerate()
-                .map(|(p, s)| {
-                    let (wide, slopes) = self.widened(above, p);
-                    let (_, [mine, up]) = larger(y[self.cell(from_top, l, p)], wide);
-                    let up = *s * up;
-                    *s *= mine;
-                    (up, slopes)
-                })
-                .collect();
+                .for_each(|(j, (own, handed))| {
+                    let first = self.row(from_top, l, j);
+                    for (i, (s, h)) in own.iter_mut().zip(handed).enumerate() {
+                        let (wide, slopes) = self.widened(above, i, j);
+                        let (_, [mine, up]) = larger(y[first + i * self.strides[1]], wide);
+                        *h = (*s * up, slopes);
+                        *s *= mine;
+                    }
+                });
             let gives = |from: usize, to: usize, axis: usize| {
                 let (up, slopes) = handed[from];
                 if slopes[axis].1 == to {
@@ -238,20 +244,22 @@ impl Sweeps {
                     0.0
                 }
             };
-            let to = &mut before[(l - 1) * m..];
-            to.par_iter_mut().with_min_len(256).enumerate().for_each(|(p, t)| {
-                let (up, slopes) = handed[p];
-                let mut sum = up * (1.0 - slopes[0].0 - slopes[1].0);
-                for (axis, step) in [(0, 1), (1, self.n[1])] {
-                    let at = if axis == 0 { p % self.n[1] } else { p / self.n[1] };
-                    if at > 0 {
-                        sum += gives(p - step, p, axis);
+            let rows = before[(l - 1) * m..].par_chunks_exact_mut(n);
+            rows.with_min_len(self.rows()).enumerate().for_each(|(j, row)| {
+                for (i, t) in row.iter_mut().enumerate() {
+                    let p = j * n + i;
+                    let (up, slopes) = handed[p];
+                    let mut sum = up * (1.0 - slopes[0].0 - slopes[1].0);
+                    for (axis, step, at) in [(0, 1, i), (1, n, j)] {
+                        if at > 0 {
+                            sum += gives(p - step, p, axis);
+                        }
+                        if at + 1 < self.n[1 + axis] {
+                            sum += gives(p + step, p, axis);
+                        }
                     }
-                    if at + 1 < self.n[1 + axis] {
-                        sum += gives(p + step, p, axis);
-                    }
+                    *t += sum;
                 }
-                *t += sum;
             });
         }
         slope
