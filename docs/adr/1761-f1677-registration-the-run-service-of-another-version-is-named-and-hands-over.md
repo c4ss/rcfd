@@ -128,3 +128,33 @@ The lead accepted the rule of D6 and allowed a second pair of runs. The third po
 - A2 is made sharper: with one run at a time, two runs wait behind the one at work. `run.json` has the text that the service's record gives, then `unknown`; after their launch both have the text of their launch record, and no other line of the file differs. A3 therefore names 3 runs.
 - A service of before this item does not write it.
 - Tried by hand first, as the lead allowed: the built programs on a small scratch project, with a service of before this item and with one of this item. The first form of the write put the members of `run.json` in another order; now only the bytes of the one value change.
+
+## Addendum 2: results of the second pair of hosted runs (2026-12-31, commit 9ab442718)
+
+Run 52957713646 on Windows and run 52957716471 on Linux. Every step passed on both.
+
+| Check | Result |
+| --- | --- |
+| A1 | met |
+| A2 | met: `run.json` had the text of the service's record, then `unknown`, and after the launch the text of the launch record; one line of the file differs |
+| A3 | met: the warning names 3 runs and the way out; after the last run had ended, the next `ensure` handed over without a word |
+| A4, A5 | met: the pid stayed over ten calls in turn; `--take-over` was refused with a run at work and done without one |
+| A6, A7 | met |
+| A8 | met: 50 000 of 50 000 steps, launched once, adopted once |
+| A9 | met |
+| B1, B2 | met |
+| C1 | met: 78 Studio unit tests on Windows, 79 on Linux, 0 failed; the reading of the warning of `ensure` is tested on Linux alone |
+| C2 | met for every existing test of the runner crate and for seven test files of the project tools, unedited. The rest runs in the pull request |
+| planted fault | caught in A1 on both |
+
+By hand on Windows, on a scratch project, the same sequence passed with a real service of 2026-12-27, from before this item: named, kept while a run was at work, handed over after, its run adopted by the new service and ended once. As amendment 4 says, that service leaves `unknown` in `run.json`; the launch record names it.
+
+The third point of "Not covered" no longer holds for a service of this item.
+
+**Decision by the rule:** done, when the pull request is green (C2). Size (actual): done; 0; 0; 0; about 500000.
+
+## For the lead: roadmap entries, in place of those above
+
+> Status of F-1677: done.
+
+> ADR 1761, 2026-12-31, done: after an update the run service of the old version is named with its solver in start_run, its dry run, runner_config, rcfd-runner config, ensure and start and in the Studio, with one sentence of warning; it hands over by its clean shutdown when no run is queued, running or paused. Two versions used on purpose have one direction, and rcfd-runner ensure --take-over turns it round. run.json names the version of the service that is alive, or unknown, and from the launch on the version that calculates the run. Runs 52957713646 and 52957716471.
