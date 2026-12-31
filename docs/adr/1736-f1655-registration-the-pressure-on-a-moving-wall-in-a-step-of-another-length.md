@@ -226,3 +226,19 @@ If one of the two misses in `compressible` mode, the rule of amendment 2 for R5 
 | R7 | 0.00925 | 0.00922 | 1.1 of `plain` | met |
 
 The rows of addendum 3 for constant density and overset are the same as before. In R5 sound crosses the channel only 1.7 times in the half step, so its pressure is not that of the closed form to better than some percent.
+
+## Addendum 5: the hosted runs (2026-12-31)
+
+Runs 52909762343 (Windows) and 52909764993 (Ubuntu 24.04), both on the state of addendum 4. R1 to R14 are met on both, R2 and R8 (equal bits) and R11 (hash, text, refusals) for the first time; the numbers are those of addenda 3 and 4. The tests of the solvers and of the cases with a moving mesh pass, and the Studio inventory is what the engine writes.
+
+**Both runs are red, because of one planted fault.** N1 to N5 and N7 are caught; **N6, the load with the old gradient, is not.** R14 passes with it. The gradient acts over the half cell beside the wall only. With ten cells along the channel that is a twentieth of the column, so the fault moves the acceleration by about one percent, and the limit is 5.
+
+**T1.** 15 steps with a Courant target, 101,568 cells, median of three: 10.66 s and 13.04 s on Windows (+22 percent), 8.45 s and 10.41 s on Linux (+23 percent). Nearly every step of this run is uneven. Runs with even steps solve nothing more.
+
+## Amendment 5 (2026-12-31), before its run
+
+| Id | Check | Limit |
+|---|---|---|
+| R14b | R14 with two cells along the channel, so that the half cell is a quarter of the column | 1 within 0.05 |
+
+N6 is set against the test of R14 and R14b. R14 and its limit stay.
