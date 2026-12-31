@@ -15,9 +15,9 @@ fn run(name: &str, text: &str, keep: &Checkpoint) -> Result<serde_json::Value, S
     let file = dir.join(format!("{name}.toml"));
     std::fs::write(&file, text).unwrap();
     match with_checkpoint(keep, || run_solid_case_any(&file, None)) {
-        Ok(CaseRun::Solid(r)) => Ok(r.report.clone()),
-        Ok(_) => panic!("not a plain run"),
-        Err(d) => Err(d.iter().map(|d| d.message.clone()).collect()),
+        Ok(Ok(CaseRun::Solid(r))) => Ok(r.report.clone()),
+        Ok(Ok(_)) => panic!("not a plain run"),
+        Ok(Err(d)) | Err(d) => Err(d.iter().map(|d| d.message.clone()).collect()),
     }
 }
 
