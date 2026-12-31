@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gas_of_species_f1555 g21_the_balance_has_the_wall_heat_of_slanted_cells
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 67e226eaf..4ca4ae295 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -738,7 +738,7 @@ impl VarDensitySolver {
+             .patch(patch)
+             .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))?;
+         let coeffs = self.t.boundary_coeffs(g);
+-        if self.settings.mixture.is_some() {
++        if self.settings.mixture.as_ref().is_some_and(|m| m.species.is_empty()) {
+             return Ok(self.mixture_heat_out(p));
+         }
+         let own = g.mesh.owner();
