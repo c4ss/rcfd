@@ -2818,7 +2818,7 @@ fn scalar_schema(species: bool) -> Schema {
             .field(
                 "remainder",
                 Schema::boolean(false)
-                    .doc("This species is the balance species, closed by difference (default: the last one by name)").hash_omit_default().write_omit_default(),
+                    .doc("This species is the balance species, closed by difference (default: the last one by name)"),
             )
             .field(
                 "initial_expression",
