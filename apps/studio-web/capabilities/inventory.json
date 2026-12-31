@@ -531,6 +531,7 @@
     {"id":"cli:rcfd-runner ensure --log-file","kind":"cli_option","source":"help","parent":"cli:rcfd-runner ensure"},
     {"id":"cli:rcfd-runner ensure --quiet","kind":"cli_option","source":"help","parent":"cli:rcfd-runner ensure"},
     {"id":"cli:rcfd-runner ensure --stdout","kind":"cli_option","source":"help","parent":"cli:rcfd-runner ensure"},
+    {"id":"cli:rcfd-runner ensure --take-over","kind":"cli_option","source":"help","parent":"cli:rcfd-runner ensure"},
     {"id":"cli:rcfd-runner rerun --mem-mb","kind":"cli_option","source":"help","parent":"cli:rcfd-runner rerun"},
     {"id":"cli:rcfd-runner rerun --no-runner","kind":"cli_option","source":"help","parent":"cli:rcfd-runner rerun"},
     {"id":"cli:rcfd-runner rerun --priority","kind":"cli_option","source":"help","parent":"cli:rcfd-runner rerun"},
