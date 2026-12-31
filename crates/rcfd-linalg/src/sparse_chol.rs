@@ -1485,7 +1485,7 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
                     }
                 }
                 None => {
-                    live += bytes * upd.len();
+                    live += std::mem::size_of_val(upd);
                     pending[s] = Some(upd.to_vec());
                 }
             }
