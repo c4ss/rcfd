@@ -427,6 +427,7 @@ pub fn drive(
     let finish = |state: &'static str, code: u8, reason: String| {
         let g = lock_sim(sim);
         RunOutcome {
+            end_kind: (state == "failed" && g.mesh_squeezed()).then_some(MESH_SQUEEZED),
             exit_code: code,
             state,
             iterations: g.iteration(),
@@ -434,7 +435,6 @@ pub fn drive(
             reason,
             elapsed_s: t0.elapsed().as_secs_f64(),
             turbulence_runaway: g.turbulence_runaway().cloned(),
-            end_kind: (state == "failed" && g.mesh_squeezed()).then_some(MESH_SQUEEZED),
         }
     };
     let save = |seq: &mut u64, sink: &mut dyn FnMut(&Value), why: &str| {
