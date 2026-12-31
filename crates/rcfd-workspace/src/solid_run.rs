@@ -19,13 +19,13 @@ use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
 use rcfd_api::runctl::make_event;
 use rcfd_api::solid_case::cost::{ended, Cost, TELL_BYTES};
+use rcfd_api::solid_case::memory;
 use rcfd_api::solid_case::{
     is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, takes_checkpoint, watching,
     with_checkpoint, write_last_state, write_mass_properties, write_whole, Checkpoint, SolidCase, SolidOutcome,
     SolidRun, SolidSetup, SolveLine, AT_FLOOR,
 };
 use rcfd_post::solid_output::solid_fields;
-use rcfd_runner::memory;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;

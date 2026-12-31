@@ -1,12 +1,12 @@
-//! A memory limit of this process (F-1668, ADR 1750): the process looks at the memory it holds and ends itself before it
+//! The free memory of the system (F-1632, ADR 1713 D4), and a memory limit of this process (F-1668, ADR 1750): the process looks at the memory it holds and ends itself before it
 //! passes the limit. Linux tells it in `/proc`. On Windows the standard library cannot ask, so one hidden PowerShell process
 //! is asked for as long as this one lives; it ends with it.
 
-use crate::sys;
+use rcfd_runner::sys;
 use std::io::{BufRead, BufReader, Lines};
 use std::process::{Child, ChildStdout, Stdio};
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::{mpsc, OnceLock};
+use std::time::{Duration, Instant};
 
 /// The time between two looks while more than [`NEAR`] is left, and from then on, milliseconds.
 const PAUSE: [u64; 2] = [50, if cfg!(windows) { 10 } else { 2 }];
@@ -21,6 +21,63 @@ const FIRST: Duration = Duration::from_secs(20);
 /// or a third of the limit, whichever is smaller, for a growth that begins between two looks.
 const AHEAD: u64 = 2;
 const REST: u64 = 400_000_000;
+
+type Asked = Box<dyn Fn() -> Option<u64> + Send + Sync>;
+static STAND_IN: OnceLock<Asked> = OnceLock::new();
+
+/// From now on `f` answers [`free_memory`] in the place of the system: a test sees with it when it is asked. The first call
+/// counts.
+#[doc(hidden)]
+pub fn stand_in(f: impl Fn() -> Option<u64> + Send + Sync + 'static) {
+    let _ = STAND_IN.set(Box::new(f));
+}
+
+/// The free memory of this system, bytes (F-1632, ADR 1713 D4): `MemAvailable` on Linux, one question to PowerShell on
+/// Windows, which takes about half a second. `None` elsewhere and when there is no answer.
+///
+/// Never before the run service is up on the way of a start (ADR 0143, ADR 1713 amendment 8).
+pub fn free_memory() -> Option<u64> {
+    if let Some(f) = STAND_IN.get() {
+        return f();
+    }
+    if cfg!(target_os = "linux") {
+        return mem_available(&std::fs::read_to_string("/proc/meminfo").ok()?);
+    }
+    if !cfg!(windows) {
+        return None;
+    }
+    let (mut cmd, _) = sys::console("powershell", 0);
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = cmd.spawn().ok()?;
+    let t0 = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if t0.elapsed() < Duration::from_secs(5) => std::thread::sleep(Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let out = child.wait_with_output().ok()?;
+    kilobytes(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// `MemAvailable` of a `/proc/meminfo`, bytes.
+fn mem_available(text: &str) -> Option<u64> {
+    let line = text.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
+    kilobytes(line.trim().strip_suffix("kB")?)
+}
+
+fn kilobytes(text: &str) -> Option<u64> {
+    text.trim().parse::<u64>().ok()?.checked_mul(1024)
+}
 
 /// The bytes of a size like `12 GB`: a number above 0 with `GB`, `MB`, `GiB` or `MiB`.
 pub fn size(text: &str) -> Result<u64, String> {

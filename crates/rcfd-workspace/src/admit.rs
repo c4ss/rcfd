@@ -74,7 +74,13 @@ impl Workspace {
     /// The estimate of `p` for this project.
     pub(crate) fn estimate_of(&self, p: &Planned<'_>) -> Estimate {
         let version = self.runs().solver_version();
-        estimate(self.runs(), &self.origin("estimate", None), p, version.as_deref())
+        estimate(
+            self.runs(),
+            &self.origin("estimate", None),
+            p,
+            version.as_deref(),
+            false,
+        )
     }
 
     /// What a run of the case file `rel` with the entries `set` on `threads` threads would cost: `rcfd project estimate`.
@@ -147,7 +153,13 @@ impl Workspace {
         if let Ok(a) = answered(person::lock(root)?)? {
             return Ok(a);
         }
-        let e = estimate(self.runs(), &self.origin("start_run", None), p, version.as_deref());
+        let e = estimate(
+            self.runs(),
+            &self.origin("start_run", None),
+            p,
+            version.as_deref(),
+            true,
+        );
         let held = match answered(person::lock(root)?)? {
             Ok(a) => return Ok(a),
             Err(held) => held,

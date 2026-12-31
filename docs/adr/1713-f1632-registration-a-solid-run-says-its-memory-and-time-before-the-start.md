@@ -416,3 +416,28 @@ Q1 to Q8 hold, so the condition of the merge in amendment 6 is met. Linux and th
 `rcfd-runner/no_window_scan` failed: `free_memory` started PowerShell with `Command::new` and the no-window flag set afterwards. The scan accepts only `sys::console`, which sets the same flag. The start now goes through it; nothing else changed. The runs of this item had not named that test file.
 
 The planted fault of the level (`solid_cost_cg_f1632.level.mutation.patch`) is written with less text around it, so that it still applies when the formula of the memory below it changes. The fault is the same: the levels of the factor are counted as 0. It runs again with F-1671.
+
+## Amendment 8 (2026-12-31, after the first run of pull request 1562, before any run of the changed code): no question to PowerShell on the way of a start
+
+**What was wrong.** [ADR 0143](0143-job48i-native-runner-start-unix-zombies-linux-known-misses.md) decided that no PowerShell and no other shell stands on the way of a start of the run service, and names the tool `start_run` among those that start it. The first form of D4 and D5 broke that: `start_run` of a solid case of 1 GB or more asked PowerShell for the free memory before it started the service, which took about 0.5 s and up to 5 s. With a budget the estimate before the admission did the same. PowerShell did not start the service and had ended before it was started, but it stood before it. Amendment 1 had put the question into `rcfd_runner::sys` and nobody had held that against ADR 0143. **An existing test of ADR 0143 found it:** `native_start_w48i::n4_no_shell_in_the_start_path` forbids the name of a shell in the sources of `rcfd-runner`. It stays as it is.
+
+**What changes:**
+
+- `free_memory` moves to `rcfd_api::solid_case::memory`. The run service does not depend on that crate, so it can not reach it.
+- **`start_run` without a budget** asks after the service is up. The run is submitted by then. The answer has no error: without one, also when PowerShell gives none in 5 s, the reply has `free_memory_bytes` null as D4 says, and the run stands. Memory and time are still worked out before the start, since the trial of the time would else run beside the check that the service makes of the same case.
+- **`start_run` with a budget** does not ask, neither when the run is let through nor when the person is asked. For a case of 1 GB or more the estimate then has `free_memory_why`: "not asked before a start; solid_check or rcfd project estimate tells it". It has no warning. The solver itself still warns at its start (D6).
+- `rcfd project estimate`, `solid_check` and `rcfd solid --check` start no service and ask as before.
+
+**What it costs.** Asked after the start, the free memory can already be lower by what the service's check of the case holds at that moment. It is then told too low, never too high.
+
+**New check, limits before any run.** New file `crates/rcfd-mcp/tests/solid_start_asks_later_f1632.rs`. A stand-in answers in the place of the system, gives no number, and notes at each question whether the service holds its lock.
+
+| Check | Limit | Limit from | Kind |
+| --- | --- | --- | --- |
+| R1 `start_run` of a case of 2 GB without a budget | asked once, with the service up; the reply has the run, and an estimate without a number for the free memory | ADR 0143; D4 | code verification |
+| R2 the same with a budget that is too small | not asked | ADR 0143 | code verification |
+| R3 the same with a budget that lets it through | not asked; the run is there; `free_memory_why` names the tool | ADR 0143 | code verification |
+| R4 `solid_check` of the case | asked once | D5 | code verification |
+| G and H, and `n4_no_shell_in_the_start_path` unedited | as registered | | |
+
+**Planted fault:** the reply asks before the service is started. R1 must fail.

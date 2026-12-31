@@ -10,11 +10,11 @@ use rcfd_api::cancel;
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
 use rcfd_api::solid_case::cost::{ended, say, Cost};
+use rcfd_api::solid_case::memory::{size, watch};
 use rcfd_api::solid_case::{
     run_solid_case_any, run_solid_case_late, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint,
     SolidAnalysis, SolidCase, SolidSetup, SolveLine,
 };
-use rcfd_runner::memory::{size, watch};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::Duration;

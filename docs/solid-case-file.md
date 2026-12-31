@@ -170,6 +170,8 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
 - `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
   when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
   `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- `start_run` asks for the free memory only once the run service is up. In a project with a budget it does not ask; the estimate then says so
+  in `free_memory_why` and names what tells it: `solid_check` or `rcfd project estimate`.
 - A run that needs more memory than is free says so on its error stream before the solve, and goes on. In a project the line is in the
   run's `log.txt`.
 - In a project the runner books this memory. A run that needs more than the whole budget books the whole budget: it starts when no other
@@ -1798,6 +1800,9 @@ A static case with `[contacts]` can save the state of its solve and go on from i
   answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
   iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.
 - A file of another mesh, material, constraint, tie or contact, of other loads or another `steps` is refused and says which.
+  Other loads are refused without friction too: a solve that starts from the answer to another load can end in another state of
+  equilibrium ([ADR 1752](adr/1752-f1670-registration-a-contact-solve-that-starts-from-a-neighbouring-load.md)). Loads of one part
+  that belong together go into one case as `[fatigue.states]`: with `condense` they share the condensed bodies.
 
 The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases
 refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with

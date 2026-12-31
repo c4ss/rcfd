@@ -80,3 +80,11 @@ Runs 52908447138 (Linux) and 52908426828 (Windows). Check B failed on both: its 
 - **B, one case more:** two faces that share an edge where one is oblique, on the same tied bodies. With the first form of this change, which only put all nodes that follow others last, this case was still refused.
 
 A small program ran these before the next hosted run: the three cases of B, two oblique faces with an edge, another oblique direction, and two of them with meshes that do not match. In each, the displacement and stress with every preconditioner of B lie within 1.1e-8 of the direct solve (limit 1e-6), and in the direct solves the force, where it is not `null`, is the given one to 1e-6 N.
+
+## Results 1 (2026-12-31)
+
+**After amendment 2,** at bce93e23f: runs 52919413528 (Windows) and 52919416450 (Linux) by name, the whole of `solid_case_cg_equations_f1674` and of `solid_case_flat_face_f1666`. All 16 tests passed on both systems, so B holds with its three cases, and A, C, C2, D, E, F and F2 hold too. The slowest is C and D, 82 s and 102 s. These runs keep no output of a test that passes, so no values are given for them.
+
+**Before it,** at 149fe6115: runs 52908426828 and 52908447138, 68 test binaries. Only B failed on Windows. On Linux B failed, and two tests that are in the list of known differences of ADR 1311. G and H, which are in the library, passed there and their code has not changed since. The largest difference from the direct solve in A was 2.3e-9 (limit 1e-6). The three planted faults were caught there at their own assertions; they were not run again after amendment 2, and their patches still apply.
+
+**Check I is open:** after amendment 2 only the two binaries above have run. The pull request runs the whole list.

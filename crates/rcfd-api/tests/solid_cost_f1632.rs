@@ -237,7 +237,7 @@ fn f_the_warning() {
 
 #[test]
 fn g_the_free_memory_of_this_system() {
-    let free = rcfd_runner::sys::free_memory();
+    let free = rcfd_api::solid_case::memory::free_memory();
     println!("free: {free:?}");
     if cfg!(target_os = "linux") {
         let text = std::fs::read_to_string("/proc/meminfo").unwrap();

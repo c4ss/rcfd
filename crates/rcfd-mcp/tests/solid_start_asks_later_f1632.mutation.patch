@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test solid_start_asks_later_f1632 r_a_start_asks_for_the_free_memory_only_when_the_service_is_up
+diff --git a/crates/rcfd-workspace/src/runs.rs b/crates/rcfd-workspace/src/runs.rs
+index fbb68dd14..07ea29a0a 100644
+--- a/crates/rcfd-workspace/src/runs.rs
++++ b/crates/rcfd-workspace/src/runs.rs
+@@ -762,7 +762,7 @@ impl Workspace {
+             let text = std::str::from_utf8(bytes).ok()?;
+             let solid = rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir).ok()?;
+             let cost = Cost::of(&solid.build().ok()?)?;
+-            Some((cost.reply_without_free()?, cost))
++            Some((cost.reply()?, cost))
+         };
+         let estimate = admitted.is_none().then(estimate).flatten();
+         let (id, cost) = self.submit_admitted(admitted, Some(path), reason.clone(), |runs| {

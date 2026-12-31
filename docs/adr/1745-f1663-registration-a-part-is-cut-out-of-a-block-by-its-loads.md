@@ -303,6 +303,15 @@ Commit a62a051d5: the branch with F-1662, F-1663 and F-1669, before F-1672, F-16
 - **Linux:** 234 passed, 4 failed: J2 and three files of hashes recorded on Windows (`sa_contact_f601_default_bits`, `sa_contact_f615_default_bits`, `sa_contact_project_f604_default_bits`), which stand in the list of tests that do not hold on Linux (`docs/investigations/f1311-linux-gate/skip-list.tsv`).
 - **The planted fault of F-1669** at its new lines, after the merge of F-1672: caught by the same test as before, `l5_a_further_load_through_one_handle` (run 52913091194). `l7_a_further_load_with_friction` fails too.
 
+## Addendum 4, 2026-12-31: results of the joint checks, whole branch
+
+Commit d1cf17f74, 79 test files: F-1662, F-1663 (first part), F-1664, F-1669, F-1672, F-1667, F-1649, F-1673 and F-1674 together.
+
+- **J1 to J4 are met on both systems.** J2 ran to its end this time: under 1 GB the direct solve is refused with exit 9 and the layout of the same block runs; under 100 MB the layout ends with exit 9 and writes nothing.
+- **Windows** (run 52924152675): 291 passed, 0 failed, 56 ignored.
+- **Linux** (run 52924155759): 288 passed, 3 failed, 57 ignored. The three are the hashes recorded on Windows of addendum 3.
+- `solid_nl_transient_f1144` was left out of both runs; its recorded values wait for the maintainer.
+
 ## Amendment 5, 2026-12-31: registration of the second part, the smooth surface, before any code of it
 
 PR 1531 (F-1571) is in main. The limits S1 to S3 stand as they were written. Branch `solid-layout-surface`, on `solid-trial-8` d1cf17f74.
