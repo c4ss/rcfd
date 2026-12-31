@@ -38,6 +38,9 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* **The coupled solver on meshes one cell deep.** With `solver.algorithm = "coupled"`, `solver.coupled_schur = "row_sum"` lets a flow
+  settle that diverges today in cells taller than about 1.34 times their length at a large viscosity. The converged flow is the
+  same, the number of iterations changes. The default, `"diagonal"`, keeps every bit.
 * A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
   `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
   and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in

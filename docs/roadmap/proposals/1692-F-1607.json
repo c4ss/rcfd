@@ -2,10 +2,9 @@
   "form": 1,
   "adr": "1692",
   "item": "F-1607",
-  "base": "94df1923ee2cb2c0fa3440a9c6e3788ebcd27870",
-  "status": "partial",
-  "note": "ADR 1692, 2026-12-27, partial: with solver.coupled_schur = row_sum the coupled solver settles on one row of tall cells: 16 of 16 new boxes within 1.2e-11 m/s (limit 1e-8), 14 of which blow up without it. Its flow is that of SIMPLE within 6e-10 on one row, in a cavity at Re 400 and in a channel with a given, frozen eddy viscosity. The coupled solver takes no turbulence model, so no turbulent flow is validated. The default keeps its bits. R9, the boxes of F-1602 themselves, has not run.",
-  "gap": "R9 of ADR 1692 has not run: the 14 boxes of F-1602 that blow up, with solver.coupled_schur = row_sum and without it, limit 1e-8 m/s. Windows has not run either.",
+  "base": "a37d384dc6fa41ca72f39706ab353d75f3551bf7",
+  "status": "done",
+  "note": "ADR 1692, 2026-12-31, done: with solver.coupled_schur = row_sum the coupled solver settles on one row of tall cells: 30 of 30 boxes within 3.5e-11 m/s (limit 1e-8), 28 of which blow up without it, the 14 of F-1602 among them. Its flow is that of SIMPLE within 6e-10 on one row, in a cavity at Re 400 and in a channel with a given, frozen eddy viscosity. The coupled solver takes no turbulence model, so no turbulent flow is validated. The default keeps its bits.",
   "follow_ups": [
     {
       "title": "The warning of the coupled solver about an unsolved mass balance names solver.coupled_schur",

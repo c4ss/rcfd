@@ -1,6 +1,6 @@
 # ADR 1692: F-1607 registration: the row sum in the preconditioner of the coupled solver
 
-Status: **PARTIAL 2026-12-27**: R0 to R8 hold (addendum 1), R9 of amendment 1 has not run; registered on the same day, written before any code of F-1607 and before any run of its checks. Results go in addenda at the end; nothing above them is changed after a run.
+Status: **DONE 2026-12-31**: R0 to R8 hold (addendum 1), and so does R9 of amendment 1 (addendum 2); registered on the same day, written before any code of F-1607 and before any run of its checks. Results go in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1607-coupled-schur.md` ([the brief](briefs/f1607-coupled-schur.md)). Rules: `docs/process/agent-rules.md`, version 10. It carries out the draft in addendum 2 of [ADR 1687](1687-f1602-registration-why-an-open-mass-balance-grows-on-one-row-of-cells.md).
 
@@ -192,3 +192,39 @@ The limit is that of R2 and comes from the table, not from a result. A reference
 - How much the segregated solver still moves at its end, for B, C and D: the largest `max_du` of its last 10 iterations.
 
 **Run.** With the pull request: one on Linux and one on Windows, after the lead has read this. The other rows of the table run again with it, because they are in the same test file.
+
+## Addendum 2 (2026-12-31): R9 holds, on main and on both systems
+
+The branch was brought onto main (`a37d384dc`), where `solver.residual_norm = "speed"` of F-1487 had come to stand at the same place; both refusals stay. [Run 52914611557](https://github.com/c4ss/rcfd/actions/runs/52914611557) on ubuntu-24.04 and [run 52914666441](https://github.com/c4ss/rcfd/actions/runs/52914666441) on windows-latest, both green in every step. The numbers are those of Linux; the farthest box with the key is 3.5e-11 m/s away on Windows too.
+
+| `alpha_u` | `a` | Cells | `nu` | Reference moves, m/s | Without the key, m/s away | With the key, m/s away | `abs(x)` with the key | Rate seen |
+|---|---|---|---|---|---|---|---|---|
+| 0.9 | 1.45 | 20 | 1e5 | 1.0e-11 | 3.7e78 | **1.6e-12** | 0.24 | 0.20 |
+| 0.9 | 1.45 | 50 | 1e5 | 1.0e-10 | 3.5e78 | **8.6e-12** | 0.24 | 0.20 |
+| 0.9 | 1.7 | 20 | 1e5 | 6.3e-12 | 2.5e78 | **2.6e-12** | 0.32 | 0.28 |
+| 0.9 | 1.7 | 50 | 1e5 | 7.9e-11 | 4.3e78 | **1.9e-11** | 0.32 | 0.27 |
+| 0.5 | 1.95 | 20 | 1e5 | 5.8e-12 | 2.9e72 | **3.1e-12** | 0.38 | 0.41 |
+| 0.5 | 1.95 | 50 | 1e5 | 6.4e-11 | 2.4e78 | **3.5e-11** | 0.38 | 0.41 |
+| 0.5 | 2.6 | 20 | 1e5 | 5.0e-12 | 1.1e78 | **1.3e-12** | 0.36 | 0.41 |
+| 0.5 | 2.6 | 50 | 1e5 | 3.9e-11 | 1.9e78 | **1.1e-11** | 0.36 | 0.41 |
+| 0.9 | 3.5 | 10 | 1005 | 3.5e-13 | 7.8e77 | **1.2e-13** | 0.61 | 0.50 |
+| 0.9 | 6 | 14 | 552 | 3.7e-13 | 8.7e77 | **3.5e-14** | 0.73 | 0.68 |
+| 0.9 | 2.75 | 20 | 218.1 | 2.3e-12 | 2.5e78 | **4.8e-13** | 0.52 | 0.48 |
+| 0.9 | 4.5 | 28 | 234.6 | 1.9e-12 | 2.6e78 | **9.0e-13** | 0.68 | 0.50 |
+| 0.9 | 2.2 | 20 | 122.4 | 2.7e-12 | 1.6e78 | **2.1e-13** | 0.43 | 0.39 |
+| 0.9 | 1.7 | 12 | 142.2 | 2.4e-12 | 5.9e47 | **3.7e-13** | 0.32 | 0.28 |
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| R9 | 14 of 14 settle with the key, the farthest 3.5e-11 m/s away; without it 14 of 14 blow up; all 14 references stand | all; 1e-8 m/s; 1e-3 m/s | yes |
+| R0 to R3, R5, R6 | as in addendum 1 | as there | yes |
+| R7 | the coupled tests, the tests of schema, registry and case hashes, and `baseline_hashes`, unedited | pass | yes |
+| Mutation | R2 and R9 both fail | caught | yes |
+
+R4 needs a copy with another default and was not run again.
+
+**The settling rate.** With `alpha_u` 0.9 the error falls at least as fast as `abs(x)` says, in all boxes of A and of R9: the rate is 0.73 to 0.97 of it. With `alpha_u` 0.5 it is up to 13 % above it (0.41 against 0.36). So `abs(x)` of the closed form is not the rate itself with the key, and not a bound of the rate seen over so few iterations.
+
+**The segregated solver at its end.** In the last 10 iterations it moves by at most 9.9e-13 m/s in B and 2.8e-12 m/s in the cavity of C, where it ran to its cap; both lie far below the limit of R3.
+
+**Decision by the rule and amendment 1:** R0 to R7 and R9 hold and the mutation is caught, so F-1607 is **done**. The default is unchanged.
