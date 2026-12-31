@@ -64,3 +64,21 @@ The hot front of O6 uses `upwind`, as the duct of ADR 1780 does; `linear_upwind`
 ## Amendment 3, 2026-12-31: the first hosted run
 
 Run 53005596559. Every earlier test in it passes unedited, `baseline_hashes` among them (O8 for the ten files that ran). Met: O3 (1.6019 of the mass, wanted 1.6), O4 (1.9e-9, 2.1e-9), O5 (one change; none at rest), O6 (1.7e-8, 1.5e-8, 300.0 K at the opening), O9 (1.0e-8, 1.0e-8). **Not read:** O1, O2 and O7, by faults of the test. O1 and O2 stopped because a step used up its 200 inner iterations; the test asked for the tolerance of 1e-10 in every step. It now asks for a change below 1e-8 at the end of a step and prints it. O7 took the diagnostic of the case reader for a panic. The limits of the rows stay.
+
+## Addendum, 2026-12-31: results
+
+Hosted run 53012230384, on a branch with F-1682 and F-1695 as well.
+
+| Row | Result | Limit |
+|---|---|---|
+| O1 gas only leaves | every bit | every bit |
+| O2 gas only comes in | 4.1e-13 | 1e-7 |
+| O3 mass after one cycle | 1.6019 | 1.6, 0.5 % |
+| O4 mass; energy | 1.9e-9; 2.1e-9 | 1e-8; 1e-7 |
+| O5 changes of a face | one; none at rest | 2; 0 |
+| O6 mass; energy | 1.7e-8; 1.5e-8 | 1e-6; 1e-5 |
+| O7 refusals | each | each |
+| O8 earlier cases in the run | unedited, pass | pass |
+| O9 mass | 1.0e-8 | 1e-6 |
+
+All rows are met. **Planted fault** (the two states of a face exchanged), run 53028404119: O3 to O5 fail, as they must; O1 and O2 fail too.
