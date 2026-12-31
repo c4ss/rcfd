@@ -2,10 +2,10 @@
   "form": 1,
   "adr": "1646",
   "item": "F-1503",
-  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "base": "7ac6dd579090a202586c1474985490206afec327",
   "status": "partial",
-  "note": "ADR 1646, 2026-12-27, partial: the library and the solver meet their limits (A1, B1, B2, B3, B5, D1 to D4, H1, M1, M2; M1 in its third run and not blind); no heated plate or channel has run and no case file can ask for it yet. SST turbulence in the variable-density solver: Menter 2003 on density-weighted averages, its own terms under compression, heat and species through turbulent Prandtl and Schmidt numbers.",
-  "gap": "Rows A2, B4, C1 to C5 and R of ADR 1646, the keys and refusals, and all other tests for unchanged results. The observed order of the pressure in M2 falls with the mesh (1.81, 1.76, 1.69; limit 1.5).",
+  "note": "ADR 1646, 2026-12-31, partial: SST turbulence in the variable-density solver, now from a case file (turbulence.model = k_omega_sst with fluid.density = ideal_gas, both modes, steady and in time): Menter 2003 on density-weighted averages, its own terms under compression, heat and species through turbulent Prandtl and Schmidt numbers. The library, the solver and the case file meet their limits (A1, B1, B2, B3, B5, D1 to D4, H1, K1 to K4, M1, M2, R; M1 in its third run and not blind, K3 in its second run with a repaired case, K4 not blind); no heated plate or channel has run. A steady run with a mass flow inlet, which diverged on main, settles.",
+  "gap": "Rows A2 and C1 to C5 of ADR 1646 (friction and heat transfer of a heated plate and channel) and the full gate for unchanged results. The observed order of the pressure in M2 falls with the mesh (1.81, 1.76, 1.69; limit 1.5): shown to come from the two-point viscous flux at the side x = 0; at the other sides the cause is not known. Moving meshes are refused.",
   "follow_ups": [
     {
       "title": "The full stress in the momentum equation of the constant-density and the variable-density solver with turbulence",

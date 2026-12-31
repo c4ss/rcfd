@@ -328,3 +328,21 @@ Not blind: local trial runs of this duct settled with the repair, with equal res
 | the rest | 1.37 | 1.68 | 1.82 |
 
 The first part goes to 1 and the rest rises towards 2, so the cause holds as it was written beforehand: the two-point viscous flux at a side of given, curved velocity. The order over all cells therefore goes on falling towards 1.5 on finer meshes. **One thing was not foreseen:** the cells at the other sides fall too, to 1.32. The table before the run explained only the side `x = 0`, and this group leaves the four columns beside it out. Its cause is not known. The error there is a tenth of that in the first cells.
+
+## Results with the case file (2026-12-31)
+
+Run 52979257436, `ubuntu-24.04`, release build; hashes on Windows. The rows of the library and the solver are those of run 52972489309; between the two runs the solver changed only in the first flux of a steady mass flow inlet. No registered limit was missed or changed.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| A1, B1, B2, B3, B5, D1 to D4, H1, M1, M2, on main 7ac6dd579 | A1 1.0e-9; B1 1.93e-4; B3 4.99e-4; B5 2.00e-4; D2 1.2e-10; H1 1.0e-15; M2 orders u 1.99, v 2.01, p 1.69, T 1.98, k 2.06, omega 1.97 | as registered | yes |
+| B4 | `k/k0` 4.70, 0.60 of the linear theory | reported | |
+| K1 | `nut` 7.8e-11, `ux` 1.8e-11, the others below | `<= 1e-8` | yes |
+| K2 | balance 5.0e-14 | `<= 1e-8` | yes |
+| K2 key | equal bits; 0.79 of the wall heat with 1.8 | equal bits; `< 0.95` | yes |
+| K3 | as written, in all four cases | as written | yes, in the second run with a repaired case (amendment 5) |
+| K4 | 4.9e-12 laminar, 4.8e-12 with SST | `<= 1e-8` | yes, not blind |
+| R | 17 of 17 refusals and the one at constant density | as written | yes |
+| U | `baseline_hashes`, `varden_ideal_hash`, `varden_limits`, `varden_transient` and 24 test files of `rcfd-api` on the paths this item touches, all unedited | equal bits | yes for these; the full gate has not run |
+
+**Still open:** A2 (friction and velocity of a heated plate), C1 to C5 (heat transfer against correlations), and the cause of the falling pressure order at the other sides in M2. So the item stays partial. **The heat transfer of this model in real flows is not proven yet.**
