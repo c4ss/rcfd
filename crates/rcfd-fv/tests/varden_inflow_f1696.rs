@@ -29,7 +29,7 @@ enum Open {
 
 /// The duct of 20 boxes with gas of 900 K; the end `xmax` has the velocity that [`step`] gives.
 fn duct(open: Open) -> VarDensitySolver {
-    let mesh = box_mesh([20, 1, 1], [L, 0.01, 0.01], [Grading::uniform(); 3]).unwrap();
+    let mesh = box_mesh([20, 1, 1], [L, 0.01, 0.01], [Grading::Uniform; 3]).unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
     let gas = IdealGas {
         r: R,
