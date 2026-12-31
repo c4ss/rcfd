@@ -1298,7 +1298,8 @@ temperature = 350.0
   the `.vtu`, in K. With `quadratic = true` the mid-edge nodes are nodes too.
 - **Tables:** linear between the entries. A column that is not given keeps the value of `[materials.<name>]`. `expansion` is the
   local (tangent) coefficient: the strain is its integral from `reference`, which is not the mean coefficient most data sheets
-  list. A temperature outside a table is refused. `conductivity = [45.0]` or `expansion = [1.2e-5]` without `temperatures` is
+  list. A temperature outside a table is refused; `--check` finds this for `reference` and `uniform`, and the run for every
+  other field. `conductivity = [45.0]` or `expansion = [1.2e-5]` without `temperatures` is
   constant; the second stands for `expansion` of `[materials.<name>]`, so give one of the two.
 - **The heat solution** is steady. A boundary has a `temperature`, a `flux` (W/m^2 into the body) or a film. A surface without a
   boundary passes no heat. Every material needs a `conductivity`, and every separate part a given temperature, a film, or a

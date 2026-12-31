@@ -46,6 +46,9 @@ the Python functions, output formats or default numerical results; a patch versi
   your budget, the run starts at once; otherwise it asks as before. Eigenvalue, nonlinear and `cg` runs still ask, since their time
   is not known. To be asked for every run, set a smaller budget.
 
+* **`rcfd solid --check` refuses a temperature outside a table** of `[temperature.materials.<name>]` where the file says it: `uniform`,
+  and `reference` for a table with `expansion`. Until now only the run did. The error names `[temperature]` and its line.
+
 ### Added
 
 * `gap` and `interference` of a contact in the solid case file take an expression of the place, also about an axis, and `table` reads them

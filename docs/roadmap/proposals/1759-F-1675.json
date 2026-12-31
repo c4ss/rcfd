@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1759",
+  "item": "F-1675",
+  "base": "8e5f822ea0a9c0bf7d1916fbee3fd6ad3e2009a4",
+  "status": "partial",
+  "note": "ADR 1759, 2026-12-31, partial: tables of a material over a temperature that the case calculates go with flat faces, linear constraints, supports, rigid sets, ties, preloads, contacts and fatigue states, with direct and cg; --check says a reference or a uniform temperature outside a table.",
+  "gap": "The pull request has not yet run the whole list. A field that is not uniform and leaves a table at some places is found by the run, not by --check.",
+  "follow_ups": []
+}
