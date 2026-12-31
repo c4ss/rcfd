@@ -62,6 +62,11 @@ the Python functions, output formats or default numerical results; a patch versi
   It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
   place and counts the nodes where they differ. The default is as before.
 
+### Fixed
+
+* A steady run with `inlet = "mass_flow"` and a density that varies diverged in its first iterations. It now settles on the same
+  flow as a run with the matching velocity (F-1503, ADR 1646).
+
 ## 0.1.0 - not yet released
 
 The first release. Everything in it is new.
