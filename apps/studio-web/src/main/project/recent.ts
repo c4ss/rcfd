@@ -51,7 +51,10 @@ export const formatRecent = (list: readonly StoredRecent[]): string =>
   JSON.stringify({ format: FORMAT, version: 1, projects: list.map((r) => ({ path: r.path, opened: r.opened })) }, null, 2) + '\n';
 
 export class RecentStore {
-  constructor(private readonly file: string) {}
+  constructor(
+    private readonly file: string,
+    private readonly pid: number = process.pid,
+  ) {}
 
   async load(): Promise<StoredRecent[]> {
     try {
@@ -64,7 +67,7 @@ export class RecentStore {
   /** Written whole to a temporary file and renamed over the old one. */
   async save(list: readonly StoredRecent[]): Promise<void> {
     await mkdir(path.dirname(this.file), { recursive: true });
-    const tmp = `${this.file}.${process.pid}.tmp`;
+    const tmp = `${this.file}.${this.pid}.tmp`;
     await writeFile(tmp, formatRecent(list));
     await rename(tmp, this.file);
   }

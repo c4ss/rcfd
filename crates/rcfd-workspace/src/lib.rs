@@ -62,6 +62,7 @@ pub mod series;
 pub mod set_feature;
 pub mod solid_run;
 pub mod studio;
+pub mod surfaces;
 pub mod templates;
 pub mod trash;
 mod unread;
@@ -211,7 +212,8 @@ pub struct Workspace {
     max_cells: usize,
     /// The Studio program a tool may start (F-1521, ADR 1625 D5).
     studio: Option<PathBuf>,
-    /// The server only reads the project: no picture of a mesh is made or removed (F-1596, ADR 1681 R1).
+    /// The server only reads the project: no picture of a mesh is made or removed (F-1596, ADR 1681 R1), and nothing of what
+    /// is read is kept (F-1597, ADR 1682 D2).
     read_only: bool,
 }
 

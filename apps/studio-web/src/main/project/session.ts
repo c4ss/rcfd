@@ -321,6 +321,8 @@ export class ProjectSession {
   private windowsReadAt = 0;
   /** A run has grown while the windows waited for one another. */
   private windowsAgain = false;
+  /** F-1597: the engine has told of a reading, so it also gives them with the windows. */
+  private readings = false;
   /** The next snapshot of a replay. */
   private tick: NodeJS.Timeout | null = null;
   /** F-1599: where the runs shown will end. */
@@ -417,12 +419,15 @@ export class ProjectSession {
       const fresh: ChangeEntry[] = [];
       // F-1422: the runs that have stored more fields
       const grown = new Set<string>();
+      // F-1597 (ADR 1682 D4): something was read at a place
+      let read = false;
       let dropped = 0;
       for (let i = 0; i < 10; i++) {
         const r = (await server.call('read_feed', { since: this.cursor, limit: 200 })) as Record<string, unknown>;
         const seen = this.deps.now();
         for (const e of (r['entries'] as unknown[] | undefined) ?? []) fresh.push(changeEntry(e, seen));
         for (const run of (r['grown'] as string[] | undefined) ?? []) grown.add(run);
+        if (typeof r['readings'] === 'number') read = this.readings = true;
         dropped += num(r['dropped']);
         // `next` is the number of the last entry returned (null when none); `cursor` the feed's latest
         const next = r['next'];
@@ -436,7 +441,8 @@ export class ProjectSession {
         break;
       }
       // F-1596 (ADR 1681 D5): a window of a mesh is read each time, since no entry says that a stage has ended
-      if (watchesMesh(this.view.sceneWindows?.windows ?? []) && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) {
+      const listed = this.view.sceneWindows?.windows ?? [];
+      if ((watchesMesh(listed) || (read && listed.some((w) => w.open))) && !fresh.some((e) => e.kind.startsWith(WINDOW_ENTRY))) {
         await this.readWindows();
         grown.clear();
       }
@@ -577,7 +583,7 @@ export class ProjectSession {
     const name = opened?.path?.split('/').pop()?.replace(/\.json$/, '');
     const raised: SceneWindows['raised'] = opened && name ? { n: opened.n, name } : (before?.raised ?? null);
     try {
-      const r = (await server.call('list_windows')) as Record<string, unknown>;
+      const r = (await server.call('list_windows', this.readings ? { readings: true } : undefined)) as Record<string, unknown>;
       const at = performance.now();
       if (this.closed || server !== this.server) return null;
       const state = r['stage'] as StageState | undefined;
