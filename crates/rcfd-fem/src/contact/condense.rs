@@ -3,11 +3,12 @@
 //! With these unknowns `c` eliminated last, `K_ii = L D L^T` and `S = K_cc - K_ci K_ii^-1 K_ic` are made once. The linear
 //! system of an iteration with the contact entries `C` is then `(S + C) x_c = r_c - K_ci K_ii^-1 r_i` and one
 //! back-substitution. The dense factor of an earlier iteration serves as the preconditioner of conjugate gradients while few
-//! points change (D3).
+//! points change (D3), with a change of low rank where more do (F-1669, ADR 1751).
 
 use super::*;
 use rcfd_linalg::sparse_chol::{
-    packed_place, packed_times, CondensedAnalysis, CondensedLdlt, PackedLdlt, SupernodalAnalysis,
+    packed_place, packed_times, CondensedAnalysis, CondensedLdlt, PackedLdlt, SupernodalAnalysis, UnitColumns,
+    UpdatedLdlt,
 };
 use std::cell::Cell;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -58,12 +59,30 @@ impl Condensation {
 /// The condensed bodies of the last solve, for the next with the same matrix and contact nodes (D6). Clones share them. It
 /// holds no choice, so any two are equal.
 #[derive(Debug, Clone, Default)]
-pub struct KeptBodies(Arc<Mutex<Option<Arc<Bodies>>>>);
+pub struct KeptBodies(Arc<Mutex<Option<Kept>>>);
 
 impl PartialEq for KeptBodies {
     fn eq(&self, _: &KeptBodies) -> bool {
         true
     }
+}
+
+/// What the last solve leaves for the next one with the same bodies (ADR 1751 D4).
+#[derive(Debug)]
+struct Kept {
+    bodies: Arc<Bodies>,
+    factor: Option<Factored>,
+}
+
+/// The contact entries at the contact unknowns, row at least column, in order, each place once.
+type Entries = Vec<(usize, usize, f64)>;
+
+/// The dense factor of `S + C` with its `C`.
+#[derive(Debug)]
+struct Factored {
+    of: Entries,
+    factor: PackedLdlt,
+    units: UnitColumns,
 }
 
 #[derive(Debug)]
@@ -90,11 +109,14 @@ pub struct Work {
     pub dense_factors: usize,
     /// Steps of conjugate gradients.
     pub steps: usize,
+    /// Changes of low rank of a dense factor.
+    pub updates: usize,
 }
 
 thread_local! {
     static WORK: Cell<Work> = const { Cell::new(Work {
         seconds: 0.0, condensing: 0.0, solves: 0, sparse_factors: 0, condensations: 0, dense_factors: 0, steps: 0,
+        updates: 0,
     }) };
 }
 
@@ -116,6 +138,15 @@ const ITERATIONS: f64 = 10.0;
 const DENSE_FACTORS: f64 = 4.0;
 /// Conjugate gradients stop at this share of the right-hand side.
 const SETTLED: f64 = 1e-12;
+/// The most steps: together they cost about as much as a dense factor.
+const STEPS: usize = 60;
+/// A row counts as changed from this share of the largest contact entry on.
+const CHANGED: f64 = 1e-4;
+/// Up to so many changed rows the steps alone do.
+const FEW: usize = 60;
+/// With more than a quarter of the rows changed: the most steps, and after how many it shows whether they will do.
+const TRIED: usize = 30;
+const JUDGED: usize = 8;
 
 /// The place of a full unknown among the contact unknowns, with its share: through the ties, or itself.
 type Places = Vec<Vec<(usize, f64)>>;
@@ -124,8 +155,9 @@ type Places = Vec<Vec<(usize, f64)>>;
 pub(super) struct Condensed {
     bodies: Arc<Bodies>,
     places: Places,
-    /// The factor of `S + C` of an earlier iteration.
-    earlier: Option<PackedLdlt>,
+    /// The factor of `S + C` of an earlier iteration, or of the solve before.
+    earlier: Option<Factored>,
+    home: KeptBodies,
     pub(super) told: Condensation,
 }
 
@@ -224,12 +256,12 @@ pub(super) fn condensed(
         );
     }
     let kept_bodies = &options.kept_bodies.0;
-    let last = kept_bodies.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let last = kept_bodies.lock().unwrap_or_else(PoisonError::into_inner).take();
     let same = |b: &Arc<Bodies>| {
         let (a, b) = (&b.matrix, &matrix);
         a.row_ptr == b.row_ptr && a.col == b.col && a.val.iter().zip(&b.val).all(|(x, y)| x.to_bits() == y.to_bits())
     };
-    let bodies = match last.filter(|b| b.kept == kept && same(b)) {
+    let last = match last.filter(|k| k.bodies.kept == kept && same(&k.bodies)) {
         Some(b) => {
             told.reused = true;
             watch::note(&format!(
@@ -277,11 +309,18 @@ pub(super) fn condensed(
                 w.seconds += seconds;
             });
             watch::note(&format!("bodies condensed in {seconds:.1} s"));
-            let b = Arc::new(Bodies { matrix, kept, factor });
-            *kept_bodies.lock().unwrap_or_else(PoisonError::into_inner) = Some(b.clone());
-            b
+            Kept {
+                bodies: Arc::new(Bodies { matrix, kept, factor }),
+                factor: None,
+            }
         }
     };
+    let bodies = last.bodies;
+    // the bodies stay for the next solve even if this one fails
+    *kept_bodies.lock().unwrap_or_else(PoisonError::into_inner) = Some(Kept {
+        bodies: bodies.clone(),
+        factor: None,
+    });
     let mut places = of;
     places.iter_mut().flatten().for_each(|e| {
         // an unknown away from the contacts gets a place that no entry may use
@@ -290,12 +329,55 @@ pub(super) fn condensed(
     Ok(Ok(Condensed {
         bodies,
         places,
-        earlier: None,
+        earlier: last.factor,
+        home: options.kept_bodies.clone(),
         told,
     }))
 }
 
 impl Condensed {
+    /// Leaves the factor to the next solve with these bodies.
+    pub(super) fn leave(self) -> Condensation {
+        *self.home.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Kept {
+            bodies: self.bodies,
+            factor: self.earlier,
+        });
+        self.told
+    }
+
+    /// `contact`, of the full unknowns, at the contact unknowns.
+    fn entries(&self, contact: &[(usize, usize, f64)]) -> Entries {
+        let m = self.bodies.kept.len();
+        let mut rows = vec![Vec::new(); m];
+        for &(r, c, v) in contact {
+            for &(i, ti) in &self.places[r] {
+                for &(j, tj) in &self.places[c] {
+                    if i >= j {
+                        rows[i].push((j, ti * v * tj));
+                    }
+                }
+            }
+        }
+        // equal places are added up in the order they came
+        let (mut sums, mut there) = (vec![0.0; m], vec![false; m]);
+        let mut all = Vec::new();
+        for (i, row) in rows.into_iter().enumerate() {
+            let mut places = Vec::new();
+            for (j, v) in row {
+                if !std::mem::replace(&mut there[j], true) {
+                    places.push(j);
+                }
+                sums[j] += v;
+            }
+            places.sort_unstable();
+            for j in places {
+                all.push((i, j, std::mem::take(&mut sums[j])));
+                there[j] = false;
+            }
+        }
+        all
+    }
+
     /// The solution of the reduced system with the contact entries `contact` (of the full unknowns) for `rhs`.
     pub(super) fn solve(
         &mut self,
@@ -303,20 +385,33 @@ impl Condensed {
         rhs: &[f64],
     ) -> std::result::Result<Vec<f64>, SkylineError> {
         let m = self.bodies.kept.len();
-        let mut a = self.bodies.factor.schur().to_vec();
-        for &(r, c, v) in contact {
-            for &(i, ti) in &self.places[r] {
-                for &(j, tj) in &self.places[c] {
-                    if i >= j {
-                        a[packed_place(i, j, m)] += ti * v * tj;
-                    }
+        let c = self.entries(contact);
+        let (g, inner) = self.bodies.factor.condense(rhs);
+        let schur = self.bodies.factor.schur();
+        let times = |x: &[f64]| {
+            let mut y = packed_times(schur, x);
+            for &(i, j, v) in &c {
+                y[i] += v * x[j];
+                if i != j {
+                    y[j] += v * x[i];
                 }
             }
-        }
-        let (g, inner) = self.bodies.factor.condense(rhs);
+            y
+        };
         let mut x = None;
-        if let Some(l) = &self.earlier {
-            let (steps, found) = gradients(&a, l, &g, 10.max(m / 20));
+        if let Some(l) = &mut self.earlier {
+            let (rows, change) = changed(&l.of, &c, m);
+            let (steps, found) = if rows.len() <= FEW {
+                gradients(times, |r| l.factor.solve(r), &g, STEPS)
+            } else if rows.len() <= m / 4 {
+                count(|w| w.updates += 1);
+                match UpdatedLdlt::new(&l.factor, &mut l.units, &rows, change) {
+                    Some(near) => gradients(times, |r| near.solve(r), &g, STEPS),
+                    None => (0, None),
+                }
+            } else {
+                gradients(times, |r| l.factor.solve(r), &g, TRIED)
+            };
             self.told.steps += steps;
             count(|w| w.steps += steps);
             x = found;
@@ -327,9 +422,15 @@ impl Condensed {
                 self.earlier = None;
                 self.told.dense_factors += 1;
                 count(|w| w.dense_factors += 1);
+                let mut a = schur.to_vec();
+                c.iter().for_each(|&(i, j, v)| a[packed_place(i, j, m)] += v);
                 let l = PackedLdlt::factor(m, a)?;
                 let x = l.solve(&g);
-                self.earlier = Some(l);
+                self.earlier = Some(Factored {
+                    of: c,
+                    factor: l,
+                    units: UnitColumns::default(),
+                });
                 x
             }
         };
@@ -337,24 +438,70 @@ impl Condensed {
     }
 }
 
-/// Conjugate gradients on the packed `a` with the factor of a matrix near it: the steps taken, and the solution unless it
-/// takes more than `most` or a direction has no positive curvature.
-fn gradients(a: &[f64], near: &PackedLdlt, b: &[f64], most: usize) -> (usize, Option<Vec<f64>>) {
+/// The rows of the `m` in which `now` differs from `then` by more than [`CHANGED`] of the largest entry, in order, and by
+/// rows the difference at them. More than `m / 4` rows come without the difference (ADR 1751 D1).
+fn changed(then: &Entries, now: &Entries, m: usize) -> (Vec<usize>, Vec<f64>) {
+    let mut change: Entries = Vec::new();
+    let (mut a, mut b) = (then.iter().peekable(), now.iter().peekable());
+    loop {
+        let place = |e: Option<&&(usize, usize, f64)>| e.map_or((usize::MAX, 0), |e| (e.0, e.1));
+        let (p, q) = (place(a.peek()), place(b.peek()));
+        let (i, j) = p.min(q);
+        if i == usize::MAX {
+            break;
+        }
+        let old = if p <= q { a.next().map_or(0.0, |e| e.2) } else { 0.0 };
+        let new = if q <= p { b.next().map_or(0.0, |e| e.2) } else { 0.0 };
+        change.push((i, j, new - old));
+    }
+    let largest = then.iter().chain(now).fold(0.0f64, |s, e| s.max(e.2.abs()));
+    let mut at = vec![usize::MAX; m];
+    for &(i, j, _) in change.iter().filter(|e| e.2.abs() > CHANGED * largest) {
+        (at[i], at[j]) = (0, 0);
+    }
+    let rows: Vec<usize> = (0..m).filter(|&i| at[i] == 0).collect();
+    let d = rows.len();
+    if d > m / 4 {
+        return (rows, Vec::new());
+    }
+    rows.iter().enumerate().for_each(|(k, &i)| at[i] = k);
+    let mut dense = vec![0.0; d * d];
+    for (i, j, v) in change {
+        if at[i] < d && at[j] < d {
+            dense[at[i] * d + at[j]] = v;
+            dense[at[j] * d + at[i]] = v;
+        }
+    }
+    (rows, dense)
+}
+
+/// Conjugate gradients on the matrix of `times` with the inverse `near` of a matrix near it: the steps taken, and the
+/// solution unless it takes more than `most` or a direction has no positive curvature. With few steps
+/// allowed they end at once when the first [`JUDGED`] show that they will not do (ADR 1751, amendment 2).
+fn gradients(
+    times: impl Fn(&[f64]) -> Vec<f64>,
+    near: impl Fn(&[f64]) -> Vec<f64>,
+    b: &[f64],
+    most: usize,
+) -> (usize, Option<Vec<f64>>) {
     let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f64>();
-    let goal = SETTLED * dot(b, b).sqrt();
+    let first = dot(b, b).sqrt();
+    let goal = SETTLED * first;
     let mut x = vec![0.0; b.len()];
     let mut r = b.to_vec();
-    let mut z = near.solve(&r);
+    let mut z = near(&r);
     let mut p = z.clone();
     let mut rz = dot(&r, &z);
     for step in 0..=most {
-        if dot(&r, &r).sqrt() <= goal {
+        let left = dot(&r, &r).sqrt();
+        if left <= goal {
             return (step, Some(x));
         }
-        if step == most {
-            break;
+        let fallen = (left / first).ln() * most as f64 / JUDGED as f64;
+        if step == most || (most == TRIED && step == JUDGED && fallen > SETTLED.ln()) {
+            return (step, None);
         }
-        let q = packed_times(a, &p);
+        let q = times(&p);
         let curvature = dot(&p, &q);
         if !(curvature > 0.0 && curvature.is_finite() && rz > 0.0) {
             return (step, None);
@@ -362,7 +509,7 @@ fn gradients(a: &[f64], near: &PackedLdlt, b: &[f64], most: usize) -> (usize, Op
         let alpha = rz / curvature;
         x.iter_mut().zip(&p).for_each(|(x, p)| *x += alpha * p);
         r.iter_mut().zip(&q).for_each(|(r, q)| *r -= alpha * q);
-        z = near.solve(&r);
+        z = near(&r);
         let next = dot(&r, &z);
         let beta = next / rz;
         rz = next;

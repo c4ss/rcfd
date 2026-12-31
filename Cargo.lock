@@ -241,6 +241,7 @@ dependencies = [
 name = "rcfd-api"
 version = "0.1.0"
 dependencies = [
+ "rayon",
  "rcfd-core",
  "rcfd-dist",
  "rcfd-fem",
