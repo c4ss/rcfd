@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2026-12-31, written before any code of F-1671 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1671-cg-less-memory](briefs/f1671-cg-less-memory.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: 73d5f01d5, the branch of F-1668. Scope: ADR 1738.
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1671-cg-less-memory](briefs/f1671-cg-less-memory.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: 10b0302cb, the branch of F-1668. Scope: ADR 1738.
 
 Size (agent): done; 0; 0; 0; 160000
 
