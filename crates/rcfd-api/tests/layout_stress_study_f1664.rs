@@ -14,6 +14,15 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const MM: f64 = 1.0e-3;
+
+/// A line that is there also if the test reaches its time limit: the test harness holds back what `println!` writes.
+macro_rules! say {
+    ($($t:tt)*) => {{
+        use std::io::Write;
+        let _ = writeln!(std::io::stderr(), $($t)*);
+    }};
+}
+
 const STEEL: &str = "[materials.steel]\nyoungs_modulus = \"200 GPa\"\npoisson_ratio = 0.3\n";
 const LAYOUT: &str = "[layout]\nvolume_share = 0.4\nsmallest_wall = \"4 mm\"\nrounds = 60\n";
 
@@ -69,7 +78,7 @@ fn judge(dir: &Path, name: &str, text: &str, held: &str) -> (f64, f64, f64) {
     stress.sort_by(|a, b| b.0.total_cmp(&a.0));
     let (peak, at) = stress[0];
     let most = stress[stress.len() / 1000].0;
-    println!(
+    say!(
         "P {name}: J {j:.4e} J, peak {:.2} MPa at {:.2?} mm, 0.1 % above {:.2} MPa, {} nodes, {:.0} s",
         peak / 1e6,
         mesh.nodes()[at].map(|x| x / MM),
@@ -106,14 +115,14 @@ fn study(name: &str, block: &str, held: &str, force: &str) {
         panic!("not a layout");
     };
     let l = &r.report["layout"];
-    println!(
+    say!(
         "P {name}: layout J {:.4e} J, volume {:.4e} m^3, surface {} triangles, {:.0} s",
         l["weighted_compliance"].as_f64().unwrap(),
         l["volume"].as_f64().unwrap(),
         l["surface"]["triangles"],
         clock.elapsed().as_secs_f64()
     );
-    println!("P {name}: {}", r.report["warnings"]);
+    say!("P {name}: {}", r.report["warnings"]);
 
     mesh_of(&dir, 1.0, "coarse.rcfdmesh");
     mesh_of(&dir, 0.7, "fine.rcfdmesh");
@@ -124,7 +133,7 @@ fn study(name: &str, block: &str, held: &str, force: &str) {
         held,
     );
     let fine = judge(&dir, "p1-fine", &on_mesh("fine.rcfdmesh", held, force, "p1-fine"), held);
-    println!(
+    say!(
         "P {name}: P1 noise {:.3} of the peak, {:.3} of the 0.1 % stress",
         (coarse.1 / fine.1 - 1.0).abs(),
         (coarse.2 / fine.2 - 1.0).abs()
@@ -140,7 +149,7 @@ fn study(name: &str, block: &str, held: &str, force: &str) {
     match run_solid_case_any(&file, None) {
         Ok(CaseRun::Growth(g)) => {
             let g = &g.report["growth"];
-            println!(
+            say!(
                 "P {name}: P2 ended {} after {:.0} s, volume {}, move {}",
                 g["ended"],
                 clock.elapsed().as_secs_f64(),
@@ -153,7 +162,7 @@ fn study(name: &str, block: &str, held: &str, force: &str) {
                 &on_mesh("growth.rcfdmesh", held, force, "p2-grown"),
                 held,
             );
-            println!(
+            say!(
                 "P {name}: P2 peak over that of P1 {:.3}, 0.1 % stress {:.3}, J {:.3}",
                 after.1 / coarse.1,
                 after.2 / coarse.2,
@@ -161,7 +170,7 @@ fn study(name: &str, block: &str, held: &str, force: &str) {
             );
         }
         Ok(_) => panic!("not a growing surface"),
-        Err(d) => println!("P {name}: P2 refused: {d:?}"),
+        Err(d) => say!("P {name}: P2 refused: {d:?}"),
     }
 }
 
