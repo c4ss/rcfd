@@ -1565,6 +1565,11 @@ interference = 2.0e-5          # m
   open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. With
   `open_start` its load brings it to touch ([below](#a-body-that-starts-without-touching)). Without
   friction a ring on a shaft still turns and slides, so it needs constraints for both.
+- **The time of a check** (F-1732, [ADR 1788](adr/1788-f1732-registration-the-check-before-a-run-takes-seconds.md)). A check with contacts
+  also orders the unknowns, to say what memory and time the run needs. With 87,846 nodes, 14,641 of them on the first surface of a contact, it takes
+  about 22 s on a desktop machine, where it took 60 s before. The gain is only there where the search of the contacts dominates:
+  many points on the surfaces, or a tie whose `tolerance` is many faces wide. In a case with thick bodies and few contact points most
+  of the time is the ordering, and little changes.
 - **How the surfaces lie to each other** (F-1694, [ADR 1779](adr/1779-f1694-registration-the-check-says-how-contact-surfaces-lie-to-each-other.md)).
   `rcfd solid <case> --check` prints a line for each contact and each tie: the smallest and the largest gap of the meshes with their
   places (below 0 an overlap; `gap` and `interference` are not in it), the largest and the mean angle from parallel, and how many
