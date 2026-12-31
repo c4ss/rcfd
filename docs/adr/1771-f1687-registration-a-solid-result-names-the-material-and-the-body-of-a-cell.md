@@ -92,3 +92,7 @@ Planted fault, committed as a patch: every material is judged with the strengths
 ## Open questions for the maintainer
 
 1. Shall cases with `[shell_sections]` get the same arrays and entries? It changes recorded digests of `crates/rcfd-api/tests/solid_case_ply_results_default_bits_f1041.rs` and a comparison of bytes in `crates/rcfd-api/tests/solid_case_shell_sections_f1040.rs`. (a) Yes, with new digests; (b) no, they stay as they are; the report lists the sections, but no cell array has them. Recommended: (a), as an item of its own, since a layup has several materials in one cell and needs its own rule.
+
+## Addendum 1, 2026-12-31: a change of the cases of F and G, before any hosted run
+
+`[bodies]` is refused beside `[fatigue]` on the base, which the registration missed. So F and G run on two bars in one mesh that share no node, with the same stresses, strengths, closed forms and limits. That is one case for each material, and none for a body with strengths. The largest stress of each body is checked with a static case in D, by the same limit of 1e-9. The code fills the entries of a body and of a material by the same function.
