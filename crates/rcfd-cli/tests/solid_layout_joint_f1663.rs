@@ -78,7 +78,10 @@ fn j1_a_layout_with_a_memory_limit_is_stopped_and_continued() {
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     for name in ["layout.state", "result.vtu"] {
         let read = |out: &str| std::fs::read(dir.join(out).join(name)).unwrap();
-        assert!(!read("whole").is_empty() && read("whole") == read("second"), "J1 {name}");
+        assert!(
+            !read("whole").is_empty() && read("whole") == read("second"),
+            "J1 {name}"
+        );
         println!("J1 {name}: equal bytes");
     }
 }
@@ -95,12 +98,19 @@ fn j2_the_memory_of_a_layout_is_that_of_its_own_solver() {
         (o.status.code(), text(&o))
     };
     let (code, said) = check("", "1GB");
-    assert!(code == Some(9) && said.contains("does not start"), "a direct solve: {said}");
+    assert!(
+        code == Some(9) && said.contains("does not start"),
+        "a direct solve: {said}"
+    );
     let (code, said) = check(LAYOUT, "1GB");
     assert_eq!(code, Some(0), "{said}");
-    let o = solid(&dir, &block(divisions, LAYOUT), &["--max-memory", "100MB", "--out", "none"])
-        .output()
-        .unwrap();
+    let o = solid(
+        &dir,
+        &block(divisions, LAYOUT),
+        &["--max-memory", "100MB", "--out", "none"],
+    )
+    .output()
+    .unwrap();
     println!("J2 100MB: {:?} {}", o.status.code(), text(&o).trim());
     assert_eq!(o.status.code(), Some(9), "{}", text(&o));
     assert!(!dir.join("none").exists());
@@ -116,7 +126,10 @@ fn refused(dir: &Path, case: &str) -> String {
 }
 
 fn at(said: &str, key: &str, why: &str) {
-    assert!(said.lines().any(|l| l.contains(key) && l.contains(why)), "{key}: {said}");
+    assert!(
+        said.lines().any(|l| l.contains(key) && l.contains(why)),
+        "{key}: {said}"
+    );
 }
 
 #[test]
