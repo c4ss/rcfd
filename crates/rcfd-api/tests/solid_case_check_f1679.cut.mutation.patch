@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_check_f1679 e_what_the_run_refuses_the_check_refuses
+diff --git a/crates/rcfd-api/src/solid_case/before.rs b/crates/rcfd-api/src/solid_case/before.rs
+index baf8d1307..b0e453290 100644
+--- a/crates/rcfd-api/src/solid_case/before.rs
++++ b/crates/rcfd-api/src/solid_case/before.rs
+@@ -77,6 +77,6 @@ fn equations(setup: &SolidSetup) -> rcfd_fem::Result<()> {
+     }
+     let sections: Vec<_> = sections.iter().map(|p| p.preload.section.clone()).collect();
+     let cut = CutModel::new(&setup.model, &sections)?;
+-    ask(&cut.tightening(), &[])?;
+-    ask(&cut.locked(&vec![0.0; sections.len()]), &[])
++    let _ = (&ask, &cut);
++    Ok(())
+ }

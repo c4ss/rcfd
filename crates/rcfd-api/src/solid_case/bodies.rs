@@ -20,9 +20,10 @@ use rcfd_fem::contact::condense::Condense;
 use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
-use rcfd_fem::preload::{self, CutModel};
-use rcfd_fem::tie::{add_tie, assemble_parts, TieMethod, TieOptions};
+use rcfd_fem::preload::{self, CutModel, Section};
+use rcfd_fem::tie::{add_tie, assemble_parts, tie_pressure, TieMethod, TieOptions};
 use rcfd_io::vtk::FeArray;
+use std::collections::BTreeMap;
 
 /// The tables of this module.
 const TABLES: [&str; 5] = ["bodies", "contact_solver", "contacts", "preloads", "ties"];
@@ -51,6 +52,9 @@ pub struct BodiesSetup {
     pub options: ContactOptions,
     /// What the report says of the ties; empty without one.
     ties: Map<String, Value>,
+    /// The ties with an interference, and the pressure in them at each node once the case is solved.
+    pressed: Vec<PressedTie>,
+    tie_pressure: Vec<f64>,
     /// The preloads by name, in ascending order of the names (ADR 1697).
     pub preloads: Vec<PreloadSetup>,
     /// What each contact has of a gap by the place, in the order of `contacts` (ADR 1742); `None` for a length.
@@ -66,6 +70,19 @@ pub struct BodiesSetup {
     /// The result of the contact solve; `None` before it and without a contact.
     solved: Option<ContactFields>,
 }
+
+/// A tie with an interference (F-1737, ADR 1793).
+#[derive(Debug, Clone, PartialEq)]
+struct PressedTie {
+    name: String,
+    /// The first surface set.
+    first: String,
+    /// The direction of the interference at each node of it.
+    normals: BTreeMap<usize, [f64; 3]>,
+}
+
+/// The share of the area of a tie under tension above which the report warns that the joint would open (ADR 1793 D6).
+const TENSION_SHARE: f64 = 0.02;
 
 /// The result of a contact solve at the nodes, and what the report says of it.
 #[derive(Debug, Clone, PartialEq)]
@@ -126,6 +143,12 @@ pub fn bodies_schema() -> Schema {
             "tolerance",
             metres()
                 .doc("The largest distance between the surfaces; absent = 0.05 of the mean face size of the second"),
+        )
+        .field(
+            "interference",
+            super::opt_in(metres().doc(
+                "Overlap of the two parts along the normal, as in a press fit that stays closed; the drawn distance does not count",
+            )),
         );
     let contact = Schema::object()
         .doc("Two surfaces that may touch")
@@ -433,6 +456,13 @@ impl SolidCase {
             }
         }
         out.extend(self.place_errors(v));
+        for name in sorted_names(&v["ties"]) {
+            let x = f64_at(&v["ties"][&name], "interference");
+            if !(x >= 0.0 && x.is_finite()) {
+                let m = format!("{x}: must not be negative");
+                out.push(diag(t, &format!("ties.{name}.interference"), m));
+            }
+        }
         if self.given("contacts") {
             out.extend(self.not_with("contacts"));
             out.extend(self.stage_errors(&v["contact_solver"]));
@@ -485,6 +515,7 @@ impl SolidCase {
             return Err(errs);
         }
         let mut ties = Map::new();
+        let mut pressed = Vec::new();
         for name in sorted_names(&v["ties"]) {
             let tie = &v["ties"][&name];
             let sets = strings(tie, "surfaces");
@@ -495,9 +526,19 @@ impl SolidCase {
             if self.given(&format!("ties.{name}.tolerance")) {
                 options = options.tolerance(f64_at(tie, "tolerance"));
             }
+            let overlap = f64_at(tie, "interference");
+            options = options.interference(overlap);
             match add_tie(model, &sets[0], &sets[1], &options) {
                 Ok(r) => {
-                    let said = json!({"rows": r.constraints.len(), "largest_distance": r.max_distance()});
+                    let mut said = json!({"rows": r.constraints.len(), "largest_distance": r.max_distance()});
+                    if overlap > 0.0 {
+                        said["interference"] = json!(overlap);
+                        pressed.push(PressedTie {
+                            name: name.clone(),
+                            first: sets[0].clone(),
+                            normals: r.normals,
+                        });
+                    }
                     ties.insert(name, said);
                 }
                 Err(e) => errs.push(diag(t, &format!("ties.{name}"), e.to_string())),
@@ -511,6 +552,8 @@ impl SolidCase {
             contacts,
             options,
             ties,
+            pressed,
+            tie_pressure: Vec::new(),
             preloads: Vec::new(),
             given_gaps: Vec::new(),
             open_start: v["contact_solver"]["open_start"] == true,
@@ -536,13 +579,7 @@ impl SolidCase {
         setup.preloads = self.preload_sections(&v["preloads"], model.mesh())?;
         if !setup.preloads.is_empty() {
             // ADR 1697: while the sections are tightened their two sides move apart
-            let mut sections = Vec::new();
-            for p in &setup.preloads {
-                sections.push(p.preload.section.clone());
-                // each with those before it, so that the refusal is at the table of the one it is about
-                CutModel::new(model, &sections)
-                    .map_err(|e| vec![diag(t, &format!("preloads.{}", p.name), e.to_string())])?;
-            }
+            let sections = setup.sections_on(t, model)?;
             let refused = |e: FemError| vec![at_table(t, "preloads", e.to_string())];
             let free = CutModel::new(model, &sections).map_err(refused)?.tightening();
             self.refuse_loose(
@@ -729,6 +766,18 @@ impl BodiesSetup {
         self.contacts.iter().map(|(_, p)| p.clone()).collect()
     }
 
+    /// The sections of `[preloads]`, or the refusal of the first one that `model` can not be cut at, at its table.
+    pub(super) fn sections_on(&self, text: &str, model: &SolidModel) -> Result<Vec<Section>, Vec<Diagnostic>> {
+        let mut sections = Vec::new();
+        for p in &self.preloads {
+            sections.push(p.preload.section.clone());
+            // each with those before it, so that the refusal is at the table of the one it is about
+            CutModel::new(model, &sections)
+                .map_err(|e| vec![diag(text, &format!("preloads.{}", p.name), e.to_string())])?;
+        }
+        Ok(sections)
+    }
+
     /// The table to blame for an error of the solve.
     pub(super) fn table(&self) -> &'static str {
         match (self.contacts.is_empty(), self.ties.is_empty()) {
@@ -757,21 +806,25 @@ impl BodiesSetup {
         }
     }
 
-    /// The point arrays of the contact solve; none before it.
+    /// The point arrays of the contact solve and of the ties with an interference; none before the solve.
     pub(super) fn arrays(&self) -> Vec<FeArray<'_>> {
-        let Some(s) = &self.solved else {
-            return Vec::new();
-        };
         let one = |name, values| FeArray {
             name,
             components: 1,
             values,
         };
-        let mut arrays = vec![
+        let mut arrays = Vec::new();
+        if !self.tie_pressure.is_empty() {
+            arrays.push(one("tie_pressure", &self.tie_pressure));
+        }
+        let Some(s) = &self.solved else {
+            return arrays;
+        };
+        arrays.extend([
             one("contact_pressure", &s.pressure),
             one("contact_gap", &s.gap),
             one("contact_status", &s.status),
-        ];
+        ]);
         arrays.extend(s.friction.iter().flat_map(FrictionFields::arrays));
         arrays
     }
@@ -859,6 +912,40 @@ fn open_start_report(model: &SolidModel, way: &Approach, until: Until) -> Value 
     said
 }
 
+/// The pressure in the ties with an interference, from the static `result` (ADR 1793 D5, D6); nothing without one.
+pub(super) fn press_ties(setup: &mut SolidSetup, result: &SolidResult) -> Result<(), Vec<Diagnostic>> {
+    let Some(bodies) = setup.bodies.as_mut() else {
+        return Ok(());
+    };
+    for tie in &bodies.pressed {
+        let p = tie_pressure(&setup.model, result, &tie.first, &tie.normals)
+            .map_err(|e| vec![diag(&setup.text, &format!("ties.{}", tie.name), e.to_string())])?;
+        bodies.tie_pressure.resize(setup.model.mesh().nodes().len(), 0.0);
+        for &(node, x) in &p.nodes {
+            // a node on two such ties keeps the larger pull or push
+            if x.abs() > bodies.tie_pressure[node].abs() {
+                bodies.tie_pressure[node] = x;
+            }
+        }
+        let (largest, at) = max_by_index(p.nodes.iter().map(|n| n.1));
+        let (smallest, low) = max_by_index(p.nodes.iter().map(|n| -n.1));
+        let node = |i: Option<usize>| i.map(|i| p.nodes[i].0);
+        let said = [
+            ("normal_force", json!(p.force)),
+            ("mean_pressure", json!(p.force / p.area)),
+            ("largest_pressure", json!(largest)),
+            ("largest_pressure_node", json!(node(at))),
+            ("smallest_pressure", json!(-smallest)),
+            ("smallest_pressure_node", json!(node(low))),
+            ("tension_share", json!(p.tension_share)),
+        ];
+        for (key, value) in said {
+            bodies.ties[&tie.name][key] = value;
+        }
+    }
+    Ok(())
+}
+
 /// What the report says of a contact solve.
 fn contact_report(result: &SolidResult, bodies: &BodiesSetup) -> SolveReport {
     let stats = result.stats();
@@ -910,10 +997,18 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
             false => 0.0,
         };
         let mut untils = [Until::Held(load), Until::Touching].into_iter();
+        // ADR 1764 D4
+        let again = cost::condensed_again(setup);
+        let say_again = |until| {
+            if let (Until::Touching, Some(why)) = (until, &again) {
+                progress::note(&format!("contact, under load: {why}"));
+            }
+        };
         let run = |m: &SolidModel, f: &[NodalForceAt]| {
             progress::told(&names, parts.next(), m, || match (&bodies.stages, tightened.take()) {
                 (None, _) => {
                     let until = untils.next().unwrap_or(Until::Touching);
+                    say_again(until);
                     bodies.solve(m, &[], f, &pairs, until, &mut opened)
                 }
                 // ADR 1698: the tightening is a stage of its own, and the loads go on from its end
@@ -1041,6 +1136,19 @@ pub(super) fn contact_fields(
 pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     let Some(b) = &setup.bodies else { return };
     b.add_ties(r);
+    for tie in &b.pressed {
+        let share = f64_at(&b.ties[&tie.name], "tension_share");
+        if share > TENSION_SHARE {
+            let m = format!(
+                "ties.{}: {:.3} of its area is under tension: the joint would open there, which a tie does not show; use \
+                 [contacts.<name>] with the same interference. This share can be wrong where the cells of the two surfaces do not \
+                 match, most of all on round surfaces with heat, and with node_to_surface: the pressure at single nodes is not \
+                 reliable there, judge mean_pressure",
+                tie.name, share
+            );
+            super::shell_sections::warn(r, m);
+        }
+    }
     if !b.preloads.is_empty() {
         let states: Vec<_> = b.preloads.iter().filter_map(|p| p.state).collect();
         r.insert("preloads".into(), super::preloads::report(&b.preloads, &states));

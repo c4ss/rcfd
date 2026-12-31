@@ -48,12 +48,22 @@ the Python functions, output formats or default numerical results; a patch versi
 
 * **`rcfd solid --check` refuses a temperature outside a table** of `[temperature.materials.<name>]` where the file says it: `uniform`,
   and `reference` for a table with `expansion`. Until now only the run did. The error names `[temperature]` and its line.
+* A heat contact (`[temperature.contacts.<name>]`) joins a point that lies beyond the edge of the second surface with the nearest
+  point of that edge. Until now it could be a place a little aside, and the distance was then given too large: a contact could be
+  refused though it was within its tolerance. Contacts whose points all lie over the second surface keep every bit.
 
 ### Added
 
 * `rcfd shape` also gives the least inner radius and, with `--round`, the axis, diameter and roundness of a round region by height. It
   takes a solid case with `--result`, so that the shape after deformation is measured. The tool `inspect_mesh` gives the same report
   with the argument `shape`. See [docs/shape-report.md](docs/shape-report.md).
+* `tolerance` in `[temperature.contacts.<name>]` of a solid case says how far apart the two surfaces may be, for a joint drawn with a
+  gap. The message for surfaces that are too far apart says how many points, how far and where.
+* `rcfd solid --check` and `solid_check` now find what a run with `[ties]`, `[contacts]`, `[preloads]` or `[temperature]` was only
+  refused for after its start: a heat contact with a gap or a shared node, a node with two given temperatures, a part without any, an
+  element with two materials or none, and ties that depend on each other. All of them are said at once.
+* `rcfd solid --check` and `solid_check` say the memory of every case with contacts or preloads, also of a small one, and how often
+  `condense` condenses the bodies. Where the memory cannot be known they say why.
 * `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows
   without being made again. A study can vary the numbers. Where a move would spoil a cell it is spread over more cells first; if that
   does not help, the message names the cell, its place and the largest share of the move that still works. See "A surface shaped by a
@@ -83,6 +93,8 @@ the Python functions, output formats or default numerical results; a patch versi
   loads. The report names the friction force, the share that slides and the largest slip.
 * A load step with friction needs hardly more iterations on a fine mesh than on a coarse one. The answers and the tolerances stay.
   A state saved by `--checkpoint` before this change is refused by `--continue-from`.
+* `[ties.<name>]` takes an `interference`, as `[contacts.<name>]` does: a press fit that stays closed in one linear solve. The report
+  gives the pressure in the joint and warns when part of it is pulled, where a contact is needed.
 * `rcfd solid` writes every iteration of a contact solve to its error stream. A solve that finds no solution says which test failed
   and where, and writes its last state.
 * `[cut_out]` in the solid case file: a small piece of a part on a fine mesh takes the displacements of a finished run on its cut faces,
@@ -107,6 +119,9 @@ the Python functions, output formats or default numerical results; a patch versi
   direction, free or under a total force, while its nodes move freely across it. It is the end of a slice out of a long part or a row,
   which until now took two runs and an interpolation. It works in static cases, in the states of `[fatigue.states]` and in modes, with
   heat, ties, contacts and preloads. The report gives the displacement and the force.
+* A bolt cut in half by a symmetry plane that may grow: a section of `[preloads]` takes nodes of a `[flat_faces]` whose direction lies in
+  the plane of the section. Beside a tie the report says why the force on a flat face is null (`force_why`) and gives it together with
+  that of the tie (`force_with_ties`).
 * `[solver] method = "cg"` in the solid case file now also takes flat faces, ties, linear constraints, rigid sets and supports,
   with every preconditioner. Until now such a case passed `--check` and stopped at the solve. A flat face or a rigid set
   takes hardly more memory than the same nodes held. `--check` now refuses whatever the run refuses for its solver.

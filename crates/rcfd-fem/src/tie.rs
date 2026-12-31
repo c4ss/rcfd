@@ -15,6 +15,9 @@
 //!
 //! A slave node farther than the tolerance from every master face is refused ([`FemError::TieGap`]).
 //!
+//! With [`TieOptions::interference`] the two surfaces are joined but pushed apart by an overlap along the normal, as in a press
+//! fit that stays closed: `u_s - u_m = -d n` (F-1737, ADR 1793). [`tie_pressure`] gives what the joint then carries.
+//!
 //! Joints ([`beam_to_solid`], [`shell_to_solid`]): a node with six unknowns follows the least-squares rigid motion of a set
 //! of solid nodes (unit weights; ADR 0456 arithmetic 4), with the rows in solved form; for a set on one line (the column
 //! of a shell node) the rotation about the line stays free. [`beam_to_solid_with`] and [`shell_to_solid_with`] (ADR 0460,
@@ -29,6 +32,9 @@ use crate::model::{Constraint, LinearTerm, SolidModel};
 use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
+
+mod interference;
+pub use interference::{tie_pressure, TiePressure, NORMAL_ANGLE, TENSION_NOISE};
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -60,6 +66,9 @@ pub struct TieOptions {
     pub method: TieMethod,
     /// The absolute gap tolerance, m; `None`: [`GAP_FACTOR`] times the mean master face size.
     pub tolerance: Option<f64>,
+    /// How far the two parts overlap along the normal of the slave surface, m; 0: the surfaces are joined as they lie (ADR
+    /// 1793). The distance of the drawn surfaces does not count.
+    pub interference: f64,
 }
 
 impl TieOptions {
@@ -68,11 +77,17 @@ impl TieOptions {
         TieOptions {
             method,
             tolerance: None,
+            interference: 0.0,
         }
     }
     /// The same with an absolute tolerance.
     pub fn tolerance(mut self, tolerance: f64) -> TieOptions {
         self.tolerance = Some(tolerance);
+        self
+    }
+    /// The same with an interference (ADR 1793).
+    pub fn interference(mut self, interference: f64) -> TieOptions {
+        self.interference = interference;
         self
     }
 }
@@ -106,6 +121,8 @@ pub struct TieReport {
     pub face_size: f64,
     /// The number of terms of all rows (the fill of the transformation).
     pub terms: usize,
+    /// The direction of the interference at each slave node; empty without one (ADR 1793 D2).
+    pub normals: BTreeMap<usize, Vec3>,
 }
 
 impl TieReport {
@@ -232,6 +249,60 @@ impl Face {
         Ok((uv, distance(x, p), inside))
     }
 
+    /// The nearest point of the face, its edges included: face coordinates and distance. As [`Face::project`] when the closest
+    /// point of the surface is inside. That clamps the coordinates otherwise, which is not the nearest point of the edge.
+    fn nearest(&self, p: Vec3) -> Result<([f64; 2], f64)> {
+        let (uv, d, inside) = self.project(p)?;
+        let mut best = (uv, d);
+        if inside {
+            return Ok(best);
+        }
+        let corners: &[[f64; 2]] = if self.is_triangle() {
+            &[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]
+        } else {
+            &[[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+        };
+        for (k, a) in corners.iter().enumerate() {
+            let b = corners[(k + 1) % corners.len()];
+            let at = |t: f64| [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+            // x(t) - p = c0 + c1 t + c2 t^2 on the edge
+            let [x0, xm, x1] = [self.eval(at(0.0))?.0, self.eval(at(0.5))?.0, self.eval(at(1.0))?.0];
+            let c0 = sub(x0, p);
+            let c1 = [0, 1, 2].map(|i| 4.0 * xm[i] - 3.0 * x0[i] - x1[i]);
+            let c2 = [0, 1, 2].map(|i| 2.0 * (x0[i] + x1[i]) - 4.0 * xm[i]);
+            // half the slope of the squared distance; a minimum lies where it changes from below 0 to above
+            let slope = |t: f64| {
+                let of = |i: usize| (c0[i] + t * (c1[i] + t * c2[i])) * (c1[i] + 2.0 * t * c2[i]);
+                of(0) + of(1) + of(2)
+            };
+            let mut found = vec![0.0, 1.0];
+            const PARTS: usize = 16;
+            for part in 0..PARTS {
+                let [mut lo, mut hi] = [part, part + 1].map(|i| i as f64 / PARTS as f64);
+                if !(slope(lo) < 0.0 && slope(hi) >= 0.0) {
+                    continue;
+                }
+                for _ in 0..52 {
+                    let mid = 0.5 * (lo + hi);
+                    if slope(mid) < 0.0 {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                found.push(hi);
+            }
+            for t in found {
+                let uv = at(t);
+                let d = distance(self.eval(uv)?.0, p);
+                if d < best.1 {
+                    best = (uv, d);
+                }
+            }
+        }
+        Ok(best)
+    }
+
     fn bbox(&self) -> (Vec3, Vec3) {
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
@@ -345,9 +416,54 @@ pub(crate) struct FacingPoint {
     pub(crate) weight: f64,
 }
 
-/// The points of the face rule on `first`, each with the nearest point of `second`. Refuses surfaces that share a node and
-/// a point farther from `second` than [`GAP_FACTOR`] times its mean face size.
-pub(crate) fn facing_points(mesh: &SolidMesh, first: &str, second: &str) -> Result<Vec<FacingPoint>> {
+/// A surface with points farther from another than a tolerance (F-1679, ADR 1763).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Apart {
+    /// The surface whose points are looked at, and the other.
+    pub surfaces: [String; 2],
+    /// The number of points, and of those that are too far.
+    pub points: [usize; 2],
+    /// The farthest point and its distance to the other surface, m.
+    pub worst: (Vec3, f64),
+    /// The tolerance, m.
+    pub tolerance: f64,
+    /// The mean face size of the other surface, m, when the tolerance is [`GAP_FACTOR`] times that; `None` for a given one.
+    pub face_size: Option<f64>,
+}
+
+impl std::fmt::Display for Apart {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let ([first, second], [points, far], (at, distance)) = (&self.surfaces, self.points, self.worst);
+        let tolerance = self.tolerance;
+        write!(
+            f,
+            "{far} of the {points} points of surface '{first}' lie too far from surface '{second}'; the worst is {at:?}: it \
+             is farther than {tolerance:e} m from it, at {distance:e} m. "
+        )?;
+        match self.face_size {
+            Some(size) => write!(
+                f,
+                "That tolerance is {GAP_FACTOR} of the mean face size of '{second}', {size:e} m; the key `tolerance` gives \
+                 another"
+            )?,
+            None => write!(f, "That is the key `tolerance`")?,
+        }
+        write!(
+            f,
+            ". Points beyond the edge of the second surface are not left out: give the smaller surface first"
+        )
+    }
+}
+
+/// The points of the face rule on `first`, each with the nearest point of `second`, or how far the two are apart when a
+/// point is farther than `tolerance` (absent: [`GAP_FACTOR`] times the mean face size of `second`). Refuses surfaces that
+/// share a node.
+pub(crate) fn facing_points(
+    mesh: &SolidMesh,
+    first: &str,
+    second: &str,
+    tolerance: Option<f64>,
+) -> Result<std::result::Result<Vec<FacingPoint>, Apart>> {
     let faces = faces_of(mesh, first, &|x| x)?;
     let others = faces_of(mesh, second, &|x| x)?;
     let nodes: BTreeSet<usize> = others.iter().flat_map(|f| f.nodes.iter().copied()).collect();
@@ -356,29 +472,32 @@ pub(crate) fn facing_points(mesh: &SolidMesh, first: &str, second: &str) -> Resu
             "node {p} is on both surfaces '{first}' and '{second}'"
         )));
     }
+    if let Some(t) = tolerance.filter(|t| !(*t > 0.0 && t.is_finite())) {
+        return Err(tie_error(format!("tolerance {t:e}: must be above 0 and finite")));
+    }
     let mut size = 0.0;
     for f in &others {
         size += norm(f.area_vector()?).sqrt();
     }
     let size = size / others.len() as f64;
-    let tolerance = GAP_FACTOR * size;
-    let buckets = Buckets::new(&others, size, tolerance);
+    let within = tolerance.unwrap_or(GAP_FACTOR * size);
+    let buckets = Buckets::new(&others, size.max(within), within);
     let terms = |f: &Face, n: Vec<f64>| f.nodes.iter().copied().zip(n).collect();
     let mut out = Vec::new();
+    let mut far: Vec<Vec3> = Vec::new();
     for f in &faces {
         for (uv, w) in crate::loads::face_rule(f.n())? {
             let (x, xu, xv, n) = f.eval(uv)?;
             let mut best: Option<(f64, usize, [f64; 2])> = None;
             for &k in buckets.near(x) {
-                let (at, d, _) = others[k].project(x)?;
+                let (at, d) = others[k].nearest(x)?;
                 if best.map_or(true, |b| d < b.0) {
                     best = Some((d, k, at));
                 }
             }
-            let Some((_, k, at)) = best.filter(|b| b.0 <= tolerance) else {
-                return Err(tie_error(format!(
-                    "the point {x:?} of surface '{first}' is farther than {tolerance:e} m from surface '{second}'"
-                )));
+            let Some((_, k, at)) = best.filter(|b| b.0 <= within) else {
+                far.push(x);
+                continue;
             };
             out.push(FacingPoint {
                 first: terms(f, n),
@@ -387,7 +506,37 @@ pub(crate) fn facing_points(mesh: &SolidMesh, first: &str, second: &str) -> Resu
             });
         }
     }
-    Ok(out)
+    if far.is_empty() {
+        return Ok(Ok(out));
+    }
+    let mut worst = (far[0], 0.0);
+    for &x in &far {
+        let d = distance_to(&others, x)?;
+        if d > worst.1 {
+            worst = (x, d);
+        }
+    }
+    Ok(Err(Apart {
+        surfaces: [first.to_string(), second.to_string()],
+        points: [out.len() + far.len(), far.len()],
+        worst,
+        tolerance: within,
+        face_size: tolerance.is_none().then_some(size),
+    }))
+}
+
+/// The distance of `x` to the nearest of `faces`.
+fn distance_to(faces: &[Face], x: Vec3) -> Result<f64> {
+    let mut best = f64::INFINITY;
+    for f in faces {
+        let (lo, hi) = f.bbox();
+        let out = [0, 1, 2].map(|i| (lo[i] - x[i]).max(x[i] - hi[i]).max(0.0));
+        // a curved face goes a little beyond the box of its nodes
+        if norm(out) - 0.25 * distance(lo, hi) < best {
+            best = best.min(f.nearest(x)?.1);
+        }
+    }
+    Ok(best)
 }
 
 // ------------------------------------------------------------------------------------------------------------ weights
@@ -807,6 +956,18 @@ pub(crate) fn prescribed_pairs(model: &SolidModel) -> BTreeSet<(usize, usize)> {
 /// ([`FemError::TieGap`]) and a node on both surfaces.
 pub fn tie(model: &SolidModel, slave: &str, master: &str, options: &TieOptions) -> Result<TieReport> {
     let prescribed = prescribed_pairs(model);
+    let overlap = options.interference;
+    if !(overlap >= 0.0 && overlap.is_finite()) {
+        return Err(FemError::InvalidValue {
+            key: "interference",
+            reason: format!("tie interference {overlap} must not be negative"),
+        });
+    }
+    let normals = if overlap > 0.0 {
+        interference::normals(model.mesh(), slave, &prescribed)?
+    } else {
+        BTreeMap::new()
+    };
     let w = weights(
         model.mesh(),
         slave,
@@ -833,7 +994,9 @@ pub fn tie(model: &SolidModel, slave: &str, master: &str, options: &TieOptions) 
             t.push(LinearTerm::new(a, *c, -coef));
         }
         terms += t.len();
-        constraints.push(Constraint::linear(t, 0.0));
+        // ADR 1793 D1: no share of the held components, whose part of the normal is 0
+        let value = normals.get(s).map_or(0.0, |n| -overlap * n[*c]);
+        constraints.push(Constraint::linear(t, value));
     }
     Ok(TieReport {
         constraints,
@@ -842,6 +1005,7 @@ pub fn tie(model: &SolidModel, slave: &str, master: &str, options: &TieOptions) 
         tolerance: w.tolerance,
         face_size: w.face_size,
         terms,
+        normals,
     })
 }
 

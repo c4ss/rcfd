@@ -323,7 +323,6 @@ pub(super) fn report(
     let names = |pair: [usize; 2]| pair.map(|i| states[i].name.as_str());
     r.insert("analysis".into(), json!("fatigue"));
     r.insert("frequency_hz".into(), json!(field.frequency_hz));
-    let dofs = model.dof_map();
     let entry = |s: &SolvedState| {
         let largest = largest_displacement(model, &s.displacement);
         let mut v = json!({"name": s.name, "loads": s.loads, "displacement": largest});
@@ -332,7 +331,7 @@ pub(super) fn report(
             v["iterations"] = json!(st.iterations());
             v["relative_residual"] = json!(st.relative_residual());
         }
-        let solved = (&dofs, &s.displacement[..], s.reactions.as_deref());
+        let solved = (model, &s.displacement[..], s.reactions.as_deref());
         if let Some(f) = flat_faces::report(faces, Some(solved)) {
             v["flat_faces"] = f;
         }

@@ -74,7 +74,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out) ([below](#a-cut-out-of-a-finished-run)) |
 | `[layout]` | `volume_share` (required), `smallest_wall` (length, at least 3 cells, required), `rounds` (default 80, 10 to 1000), `continue_from` (the `layout.state` of a stopped run), `heat_weight` (with `[temperature]`); `cases.<name>` (`loads` = names of `[loads]` and `layout.forces`, `weight`, default 1), `forces.<name>` (`set` = a node set, `force`, `at`, `moment`), `full.<name>` and `empty.<name>` (`by` = `box`, `cylinder`, `radius_band` or `surface_file` with their keys, `outside`), `mould` (`direction`, required; `sides` 1 or 2, default 2; `draft` in degrees, default 2, 0 to 30) ([below](#a-part-cut-out-of-a-block-by-its-loads)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
-| `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
+| `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size), `interference` (length, default 0) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
 | `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
@@ -197,6 +197,16 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
 - `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
   when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
   `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- A case with `[contacts]` or `[preloads]` gets it at every size, a small one without a time (F-1680,
+  [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
+- With `[contacts]`, `memory_range_bytes` says how much runs of this kind, measured on Windows, took for such an estimate: 0.6 to 1.0 times it with
+  `condense = "on"`, 1.0 to 1.5 times it without. The largest of these runs had 78000 unknowns; a larger one can lie outside, with
+  `condense` rather below. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+- Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
+  warning, and the limit still ends it.
+- With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the
+  stiffness from one solve to the next. With `[preloads]` and a table of `youngs_modulus` or `poisson_ratio` that is twice, since the
+  sections are tightened at the reference temperature. It costs time and no memory: the first is dropped before the second is made.
 - `start_run` asks for the free memory only once the run service is up. In a project with a budget it does not ask; the estimate then says so
   in `free_memory_why` and names what tells it: `solid_check` or `rcfd project estimate`.
 - A run that needs more memory than is free says so on its error stream before the solve, and goes on. In a project the line is in the
@@ -231,7 +241,8 @@ The default preconditioner `ic_fill` is most of the memory of `cg`: on a large m
 
 **A limit for the memory** (F-1668, [ADR 1750](adr/1750-f1668-registration-a-memory-limit-for-a-solid-run.md)):
 `rcfd solid <case> --max-memory 12GB` (or `MB`, `GiB`, `MiB`). The run does not start when its estimate is above the limit, and the
-message has both numbers; `--check` says the same. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
+message has both numbers; `--check` says the same. With a
+`memory_range_bytes` it is refused only when the low end is above the limit too; otherwise it starts with a warning. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
 it holds more than the limit. Give it 0.6 GB more than the run needs, since a run that grows fast is ended that much earlier. Both give exit code 9. A run that ended itself keeps nothing of its solve
 but the last state that `--checkpoint` saved, from which `--continue-from` goes on.
 
@@ -1334,6 +1345,12 @@ temperature = 350.0
 - **`[temperature.contacts.<name>]`** with `surfaces = ["a", "b"]` and `resistance` (m^2 K/W) passes heat between two surfaces that
   lie on each other and share no node. Their nodes need not meet; name the finer surface first. It joins the heat alone: the
   parts are not joined mechanically and need their own constraints.
+  - `tolerance` (m) says how far apart the surfaces may be, for a joint drawn with a gap. Without it, that is 0.05 of the mean face
+    size of the second surface. The gap has no thermal resistance of its own; put it into `resistance`.
+  - Every point of the first surface takes the nearest point of the second. The second may be larger: what the first does not
+    cover passes no heat. A first surface that goes beyond the second is refused, so give the smaller surface first, or a
+    surface set of the part that lies opposite. A larger `tolerance` is no way around that: heat would pass at the edge.
+  - A message names how many points are too far apart, the largest distance and its place, for all contacts at once.
 - **The report** has `temperature`: `reference`, the smallest and the largest value with their nodes, and for a heat solution
   `heat`: the heat into the body in W per boundary, across each contact from the first surface to the second, `heat_in`, `heat_out`,
   their `relative_difference`, and the number of solves. The `.vtu` has the point array `temperature`.
@@ -1549,6 +1566,16 @@ interference = 2.0e-5          # m
   `element_order = "file"` gives them curved edges: their facets are flat, so two meshes of
   one cylinder of radius `r` lie up to `h^2/(8 r)` apart, `h` the larger facet around the axis (radius 5 mm, facets of 2 mm: 0.1 mm).
   Give a little more than that.
+- **A tie with an `interference`** (F-1737, [ADR 1793](adr/1793-f1737-registration-a-tie-takes-an-interference.md)) is for a joint
+  that surely stays closed, as a ring pressed into its seat. The two surfaces are joined, but pushed apart along the normal of the
+  first by the overlap; in a round fit this is the difference of the radii, not of the diameters. One linear solve is enough. The
+  distance of the drawn surfaces does not count. Along the surface nothing slides: with heat the joint holds a shear that a real fit
+  would let go. The report of the tie then has `normal_force`, `mean_pressure`, `largest_pressure`, `smallest_pressure` and
+  `tension_share`, the share of the area where the surfaces are pulled and not pressed; the `.vtu` has the point array
+  `tie_pressure`. Above a share of 0.02 a warning says so: the joint would open there, and a contact is needed; it also says where the share can be wrong. The first surface
+  must not go round an edge. In a ring in a ring the mean pressure and the hoop stress were less than 1 % off the closed form on
+  every mesh tried. `tie_pressure` at a single node was 2 % off on curved cells, 14 % on flat facets, and more on facets that do not
+  match, most of all with heat or with `node_to_surface`: use `mortar`, and take the mean for a design value.
 - **Contacts** carry pressure, and along the surface what [`friction`](#friction-and-the-stages-of-a-loading) allows: nothing
   without the key. The gap is that of the meshes, with `gap` added or `interference` taken off. The displacements are small ones. Name the finer surface first; results
   stand on it. `penalty` changes the number of solves, not the answer: the solve goes on until the overlap is below `tolerance`.
@@ -1707,18 +1734,21 @@ force = 1.0e4                   # N
 - **Two solves.** First all sections are tightened together, each to its force, without the loads of the case and at the reference
   temperature; an `interference` acts already. Then each section is locked at the length found, and the loads act. The force in
   the body now follows from the stiffness of the parts, and it changes with the load.
+  A `value` of `[constraints]` other than 0 is held at 0 in the first solve. So a plane held at the growth that a run with
+  `[flat_faces]` found does not give the same bolt force to the last digit: the flat face moved while the bolts were tightened.
 - **The section** is a plane, or with `surface` a named surface between elements of the body, as a physical surface inside a volume
   of a `.msh` file. The plane need not follow the mesh: the faces nearest to it are taken, and the choice does not change the
   result. It must cut the body once, into two pieces. The force acts along the normal, so give the plane the direction of the bolt.
 - **What must hold the pieces.** While the section is open, each piece needs a tie, a constraint or a contact that is closed at the
   start; else the case is refused by the name of the body. Give a head that should just touch a small `interference`: it does not
   change the preload.
-- **Half a bolt**: on a model cut by a symmetry plane, `force` is that of the part in the model.
+- **Half a bolt**: on a model cut by a symmetry plane, `force` is that of the part in the model. The plane may be held, or grow as one
+  of [`[flat_faces]`](#a-face-that-stays-flat-and-moves-freely) that holds the plates and the half bolt together (F-1692).
 - **The report** has `preloads`: per name the `preload` found after tightening (N), the `force` under the loads of the case (N), the
   `shortening` of the body (m), and the number of `faces` and the `area` of the section (m^2). All other results are those under load.
 - **The `.vtu`** and the node count of the report have the nodes of each section twice, the copies behind all other nodes.
-- **Refused:** what `[contacts]` refuses, and a section that shares nodes with a tie, a nodal force, another section or a constraint
-  along the normal.
+- **Refused:** what `[contacts]` refuses, and a section that shares nodes with a tie, a nodal force, another section, or a constraint or
+  a flat face that is not across the normal. The message has the angle between the direction of the face and the plane of the section.
 
 Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, creep and settling.
 
@@ -1887,12 +1917,15 @@ force = 0.0                     # N, the total force along the direction; 0 = fr
 - **On half or a quarter of a part** `force` is that of the part in the model.
 - **The report** has `flat_faces`, in the entry of each state with `[fatigue.states]`: per name `displacement` (m, along the direction),
   `given_force` and `force` (N). `force` is measured from the solution and equals `given_force` to rounding. It is `null` where a
-  tie does not let it be told from the force of the tie, as with `method = "mortar"` between meshes that do not match at the face.
+  tie makes nodes of the face follow nodes off it, so that it can not be told from the force of the tie: often with
+  `method = "mortar"`, the default, between meshes that do not match, and with either method where one of the tied bodies goes on
+  behind the face. `force_why` then says so, and `force_with_ties` has both together: it equals `given_force` too when nothing else
+  holds the face (F-1692, [ADR 1777](adr/1777-f1692-registration-a-preload-section-through-a-flat-face.md)).
 - **It goes with** static cases, `[fatigue.states]` and, without a `force`, `[analysis] type = "modal"`; with `[temperature]`, `[bodies]`,
   `[ties]`, `[contacts]`, `[preloads]`, `[linear_constraints]` and `[supports]` where these are taken.
 - **The solver** may be `direct` or `cg` with any preconditioner. With `cg` the case takes hardly more memory than with the face held.
 - **Refused:** every other analysis, the tables `[temperature]` refuses, `[rigid_sets]`, a face that a constraint or another flat face
-  already holds along its direction, and a section of a preload through its nodes.
+  already holds along its direction, and a section of a preload through its nodes whose plane does not hold the direction.
 
 Not covered: a face that may also turn, two cuts that move against each other, and large displacements. The slice is kept straight; the
 bending moment that takes is not in the report.
