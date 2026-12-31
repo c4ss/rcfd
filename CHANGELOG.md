@@ -49,6 +49,11 @@ the Python functions, output formats or default numerical results; a patch versi
 * `[cut_out]` in the solid case file: a small piece of a part on a fine mesh takes the displacements of a finished run on its cut faces,
   and with `[temperature] cut_out = true` its temperature. The report compares the stress of both runs at the cut and lists what the
   cut-out leaves out. See "A cut-out of a finished run" in [docs/solid-case-file.md](docs/solid-case-file.md).
+* `[layout]` in the solid case file: a part is cut out of a block by its loads. Give the block, where it is held, the load cases with
+  their weights, the share of the volume, the smallest wall, and places that stay full or empty; the run leaves the material where it
+  makes the part stiffest. It says the expected time and memory first and a line for each round, and a stopped run can go on. The
+  result is the start of a design: stress is not looked at. See "A part cut out of a block by its loads" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
 * Fatigue of a hot part: a state of `[fatigue.states]` can name `temperature`, and `[temperature.materials.<name>]` takes the
   fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
   with the smallest values in the report. See "Fatigue and yield of a hot part" in

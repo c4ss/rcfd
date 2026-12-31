@@ -70,6 +70,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out) ([below](#a-cut-out-of-a-finished-run)) |
+| `[layout]` | `volume_share` (required), `smallest_wall` (length, at least 3 cells, required), `rounds` (default 80, 10 to 1000), `continue_from` (the `layout.state` of a stopped run); `cases.<name>` (`loads` = names of `[loads]` and `layout.forces`, `weight`, default 1), `forces.<name>` (`set` = a node set, `force`, `at`, `moment`), `full.<name>` and `empty.<name>` (`by` = `box`, `cylinder`, `radius_band` or `surface_file` with their keys, `outside`) ([below](#a-part-cut-out-of-a-block-by-its-loads)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
@@ -1156,6 +1157,92 @@ cut_out = true
 
 Not covered: finished runs with prisms, shells or large rotations, and several load states in one case. The table has a schema of its
 own (`cut_out_schema`).
+
+## A part cut out of a block by its loads
+
+Give a block, where it is held, the loads and how much material may stay. `[layout]` finds where the material carries most, so that
+the part is as stiff as it can be for its volume (F-1663,
+[ADR 1745](adr/1745-f1663-registration-a-part-is-cut-out-of-a-block-by-its-loads.md)). The result is the start of a design and not a
+finished part: stress, buckling, fatigue and contact are not looked at.
+
+```toml
+[mesh]                              # a box of hex8, the default
+lengths = ["96 mm", "48 mm", "48 mm"]
+divisions = [48, 24, 24]
+
+[node_sets.seat]                    # the nodes on the inside of a bearing seat
+by = "cylinder"
+origin = [0.08, 0.0, 0.024]
+axis = [0, 1, 0]
+radius = "9 mm"
+
+[materials.steel]
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+density = 7850.0
+
+[constraints.wall]
+set = "xmin"
+components = ["x", "y", "z"]
+
+[layout]
+volume_share = 0.3
+smallest_wall = "7 mm"
+
+[layout.forces.pull]
+set = "seat"
+force = ["2 kN", 0.0, 0.0]
+
+[layout.forces.press]
+set = "seat"
+force = [0.0, 0.0, "-5 kN"]
+
+[layout.cases.one]                  # loads that act together
+loads = ["pull"]
+
+[layout.cases.two]
+loads = ["press"]
+weight = 2.0
+
+[layout.full.ring]
+by = "cylinder"
+origin = [0.08, 0.0, 0.024]
+axis = [0, 1, 0]
+radius = "13 mm"
+
+[layout.empty.shaft]
+by = "cylinder"
+origin = [0.08, 0.0, 0.024]
+axis = [0, 1, 0]
+radius = "8 mm"
+```
+
+- **The block** may be larger than the part. Where the part must not be, give `[layout.empty.<name>]`; where it must be, such as a
+  seat or a flange, `[layout.full.<name>]`. A cell belongs to a place if its centre is in it, and empty wins over full. A place can be
+  a closed surface: `by = "surface_file"` with `file` (`.stl` or `.obj`) and `unit`; `outside = true` takes the cells that are not in
+  the shape. The cells at a loaded node always stay full.
+- **`volume_share`** is the volume of the part over that of the block without its empty places. The full places count.
+- **Loads** are those of `[loads]`, or total forces on a node set, which act through `at` (default: the middle of the nodes) with a
+  `moment` if you give one. Loads that never act at the same time belong in cases of their own. Without `[layout.cases]` all loads
+  act together. What is made small is the sum over the cases of `weight` times compliance, the work of the loads in J. A case with
+  small forces has a small compliance: raise its `weight` if it matters.
+- **`smallest_wall`** also keeps the result from depending on the mesh. It needs 3 cells or more, so it sets the size of the cells.
+  The longest edge of a cell may be twice the shortest.
+- **Time.** The first line of the run says how many cells and unknowns there are, about how long it takes and how much memory. A line
+  for each round has the compliance, the volume, the largest change of a cell and the time left.
+- **Stopping.** `layout.state` holds the last round. A run in a project that is stopped ends after its round and writes all files; the
+  report says so. `continue_from` goes on from the state, with the same numbers as a run that was not stopped. The mesh, places,
+  loads, material and `rounds` must be the same.
+- **Files.** The `.vtu` has the `density` of each cell, 1 for material and 0 for none, and `density_without_skin`, the same with
+  every surface moved inwards. Show the cells above `half_density` of the report to see the part.
+- **The report** has `layout`: for each case the compliance of the part and that of the full block, the volume and its share, the
+  mass if the material has a `density`, and the history of the rounds.
+- **Refused:** other meshes than a box of `hex8`, more than one material or one that is not elastic, prescribed displacements other
+  than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]` and
+  `[output]`.
+
+Not covered yet: the smooth surface of the part as a file, a direction in which a mould opens, heat, and limits on stress. The table
+has a schema of its own (`layout_schema`).
 
 ## Several bodies, ties and contact
 

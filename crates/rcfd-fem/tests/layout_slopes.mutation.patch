@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_slopes slopes_of_compliance_and_volume_against_differences
+diff --git a/crates/rcfd-fem/src/layout.rs b/crates/rcfd-fem/src/layout.rs
+--- a/crates/rcfd-fem/src/layout.rs
++++ b/crates/rcfd-fem/src/layout.rs
+@@ -488,7 +488,7 @@
+             let of_filtered: Vec<f64> = (0..x.len())
+                 .into_par_iter()
+                 .map(|c| match keep[c] {
+-                    Keep::Design => project_slope(rho.filtered[c], threshold, stage.sharpness) * by_density(c),
++                    Keep::Design => project_slope(rho.filtered[c], threshold, stage.sharpness).powi(0) * by_density(c),
+                     _ => 0.0,
+                 })
+                 .collect();

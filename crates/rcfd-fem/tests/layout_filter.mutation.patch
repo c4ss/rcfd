@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_filter w2_the_smallest_wall
+diff --git a/crates/rcfd-fem/src/layout/filter.rs b/crates/rcfd-fem/src/layout/filter.rs
+--- a/crates/rcfd-fem/src/layout/filter.rs
++++ b/crates/rcfd-fem/src/layout/filter.rs
+@@ -162,7 +162,7 @@
+     let mut outside = false;
+     for a in sides {
+         outside = true;
+-        if !goes_on(cell, 2 * a + usize::from(to[a] > 0)) {
++        if !goes_on(cell, 2 * a + usize::from(to[a] > 0)) && a > 2 {
+             return true;
+         }
+     }
