@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_press_fit_f1736 p3
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_press_fit_f1736 p3_the_outline
 diff --git a/crates/rcfd-api/src/solid_case/bodies.rs b/crates/rcfd-api/src/solid_case/bodies.rs
 --- a/crates/rcfd-api/src/solid_case/bodies.rs
 +++ b/crates/rcfd-api/src/solid_case/bodies.rs
