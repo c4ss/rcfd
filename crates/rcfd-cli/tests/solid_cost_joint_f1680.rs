@@ -238,3 +238,44 @@ fn e_the_limit_beside_the_estimate() {
     assert_eq!(o.status.code(), Some(0), "{}{}", said(&o.stdout), said(&o.stderr));
     assert!(!said(&o.stderr).contains("it may fit"));
 }
+
+/// Diagnosis only, not for main: the peak over the estimate for other kinds and sizes than those of A.
+#[test]
+fn z_other_kinds_and_sizes() {
+    let mut out = Vec::new();
+    for (cells, size) in [
+        ("tet4", [20, 8, 12]),
+        ("tet4", [36, 12, 20]),
+        ("tet10", [8, 4, 5]),
+        ("tet10", [10, 8, 9]),
+        ("tet10", [18, 5, 9]),
+    ] {
+        for (kind, more) in [
+            ("contact", CONTACT.to_string() + PUSH),
+            ("all", CONTACT.to_string() + PUSH + SCREW + &heat(STIFFNESS)),
+        ] {
+            for (way, condense) in [("plain", ""), ("condensed", CONDENSE)] {
+                let name = format!("{cells} {size:?} {kind} {way}");
+                let file = file("z", &(boxes(cells, size) + &more + condense));
+                let told = check(&file)["estimate"].clone();
+                let (Some(estimate), Some(unknowns)) = (
+                    told["memory_bytes"].as_u64(),
+                    told["factorisations"][0]["unknowns"].as_u64(),
+                ) else {
+                    println!("Z {name}: no estimate, {told}");
+                    continue;
+                };
+                let most = std::panic::catch_unwind(|| peak(&file).0).unwrap_or(0);
+                let ratio = most as f64 / estimate as f64;
+                println!(
+                    "Z {name}: {unknowns} unknowns, estimate {} MB, peak {} MB, {ratio:.3}, told {}",
+                    estimate / 1_000_000,
+                    most / 1_000_000,
+                    told["memory_range_bytes"]
+                );
+                out.push(ratio);
+            }
+        }
+    }
+    panic!("only the output is wanted: {out:.3?}");
+}
