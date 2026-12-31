@@ -1,0 +1,44 @@
+# ADR 1770: F-1686 registration: a run that ends on a squeezed mesh says so, and warns long before
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1686 and before any run of its checks.** Results go in addenda at the end.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1685-start-checks](briefs/f1685-start-checks.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: 1533e37b8 of the main branch.
+
+Size (agent): done; 0; 0; 0; 250000
+
+## What is wrong, from the source and one recorded run
+
+A poppet valve on 26 693 tetrahedra opens by an entry of `[dynamic_mesh.wall_motions]`, with the variable-density solver. The run ended after step 58 as `diverged` (exit 6), "residuals are not finite". The monitor `worst_cell_ratio` was 0.0238 then, and the guard of [ADR 1662](1662-f1554-registration-several-walls-each-with-its-own-motion.md) stops at 0.01. So it looked as if the solver had broken down before the guard.
+
+The record says something else. The ratio falls by 0.024 in each step, so the mesh of step 59 would have been at about 0. The last event repeats step 58 with the time unchanged and without residuals, which is what the simulation returns when the *mesh* step gives an error. The error is kept as `failure()`. But `drive` asks for it only if `diverged()` is true, which it is not for an error of the mesh. It then writes "residuals are not finite".
+
+**So, as far as can be read, the guard did its work and its message was lost.** Check H1 runs the case with the corrected message to prove or refute it.
+
+## Design
+
+- **D1, no message is lost.** When a step has no finite residuals, `drive` takes `failure()` whenever there is one. The state `diverged` and the code 6 stay.
+- **D2, the squeeze in the message.** When a run on a stretched mesh ends in a breakdown, or by an error of the mesh, and its worst cell is below the level of D3, the message also says: cell, place, nearest moving wall, share of its first size, and the way out. The guard's own message has the first four already and gets only the way out. The way out names `dynamic_mesh.smoothing.method` `inverse_distance` or `inverse_volume` with `exponent` when `laplacian` is in use, and more room or less way otherwise. It promises nothing: another smoothing moves the end of the travel and may not take it away.
+- **D3, the warning.** One warning event per run, at the first step whose worst cell is below **0.2** of its first size, with the same facts. Reason for 0.2: a cell squeezed to a fifth is five times as steep as it was made, and at a steady approach to 0 a fifth of the way is still left, twenty times the distance between the guard and 0. It is a notice level and not a limit of accuracy.
+- **D4, where it is measured.** On every mesh stretched by smoothing, with the measure of ADR 1662, also for one motion, a body and a solved motion. Rigid motion, layering and remeshing are left out: they do not squeeze cells or make new ones. The monitors and the guard stay with `wall_motions` alone, as ADR 1662 left them. Nothing of it enters the solution.
+
+## Checks
+
+`crates/rcfd-api/tests/squeezed_mesh_f1686.rs`, small boxes, through `runctl::drive`:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| M1 two walls close a box of gas, variable-density solver: the reason is the guard's text with cell, wall and way out | met | D1, D2 | met | exact | code verification |
+| M2 a flow that breaks down on a box squeezed to 0.15: the reason has the solver's text, then cell, place, wall, share and way out | met | D2 | met | exact | code verification |
+| M3 the same breakdown on the unsqueezed box: no word of the mesh | met | D2 | met | exact | unchanged default output |
+| M4 the warning comes once, at the first step below 0.2, for `wall_motions` and for one motion; a box squeezed to 0.3 gives none | met | D3, D4 | met | exact | code verification |
+| M5 with `inverse_distance` set, the way out does not name it | met | D2 | met | exact | code verification |
+
+H1, by hand with the built program, the valve above: the end message is that of the guard, and the warning comes before step 55. Recorded, not a test.
+
+C1: the existing tests of moving meshes pass unedited, in the pull request.
+
+Mutation: `squeezed_mesh_f1686.mutation.patch`: `drive` asks `diverged()` again. M1 must fail.
+
+## Decision rule
+
+**done** when M1 to M5 hold on a hosted run, C1 holds in the pull request, and the mutation is caught. Otherwise partial, with the row named. If H1 shows that the solver did break down by itself, that is said here in an addendum, and D2 covers it.
