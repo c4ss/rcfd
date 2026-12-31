@@ -44,6 +44,10 @@ A duct of 8 x 2 x 2 even cells whose end wall comes in.
 
 Planted fault: after a change of mesh the check goes on from the first one (caught by M3).
 
+## Amendment 2 (2026-12-31), after the first Linux run
+
+Run 52996185333 (Ubuntu 24.04), cancelled by the agent after the test steps. M1 (4.7e-15), M2 (0.382392 both ways), M4, M5 and M6 are met. **M3 did not test anything**: a compressible run cannot change its mesh, so its case was refused. M3 now takes the same duct with `pimple` and an ideal gas; check and limit stay. The program gave the closed form for this case on the agent's machine (0.597 at the end).
+
 ## Questions for the maintainer
 
 1. **The description of `check_case_mesh`** should end with: "For a case with a prescribed stretched mesh, motion says how far its cells are squeezed on the way with each smoothing method." It changes one entry of the golden `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` and adds about 130 bytes to the tool list, whose limit is that of [ADR 1599](1599-f1463-registration-the-tool-list-stays-small.md). Recommended: yes.
