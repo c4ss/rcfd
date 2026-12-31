@@ -19,7 +19,7 @@ impl Simulation {
             (Engine::VarDensity(_) | Engine::Compressible(_), "mach") => Some(NONE),
             (Engine::VarDensity(_) | Engine::Compressible(_), "T") => Some("K"),
             // F-1555, ADR 1693: a mass fraction of the gas
-            (Engine::VarDensity(v), n) if v.species().any(|(s, _)| s == n) => Some(NONE),
+            (Engine::VarDensity(v), n) if v.species_names().contains(&n) => Some(NONE),
             _ => None,
         };
         if own.is_some() {

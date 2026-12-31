@@ -2120,6 +2120,72 @@ remainder = true
   a `source` of a species, fixed values or gradients of a species on a patch, moving and sliding meshes, mixing planes, periodic
   boundaries, `limits.scalar`.
 
+## `flame`: a premixed flame started by a spark (F-1682, ADR 1766)
+
+With a gas of several species (the section above), `flame.model = "progress_variable"` turns fresh gas into burnt gas in a front that
+travels at a given speed. The run gives the pressure in a closed vessel over time. The mesh is at rest.
+
+```toml
+[flame]
+model = "progress_variable"
+speed = 0.4
+pressure_exponent = -0.3
+temperature_exponent = 1.8
+
+[flame.sparks.one]
+position = [0.0, 0.0, 0.0]
+radius = 0.004
+time = 0.0
+```
+
+* The fresh gas is `species.<name>.initial`, one composition everywhere, at `initial.temperature`. `flame.burnt` gives the burnt gas:
+  `equilibrium_volume` (default: the equilibrium of the start state at constant volume and energy, right for a closed vessel),
+  `equilibrium_pressure`, or `given` with `species.<name>.burnt`. The equilibrium knows only the species of the case, so list those of
+  the hot gas too (for example CO, H2, OH, O, H, NO) with `initial = 0`. The burnt gas has one composition for the whole run; its
+  temperature follows from the energy equation.
+* `flame.speed` is the speed relative to the fresh gas; it varies as `speed (p/p_ref)^a (T/T_ref)^b` with `pressure_exponent`,
+  `temperature_exponent`, `reference_pressure` and `reference_temperature` (0 = the start). `T` is the temperature of fresh gas that
+  has been compressed without heat loss from the start to the pressure of the moment. It is an input: the solver does not compute it, and
+  turbulence does not change it. In a turbulent vessel give the turbulent speed.
+* The front is as thick as the mesh needs, not as thick as the real flame: `flame.cells` cells (5) between the tangents, or
+  `flame.thickness` in metres. With fewer than 3 cells the run gives the warning `flame_too_thin`. The whole burning rate is scaled so that
+  the front burns `density x speed x area`, also where it is curved and while it runs into a wall.
+* A spark (`flame.sparks.<name>`) forms a ball of burnt gas of `radius` round `position` from `time` on, over
+  `duration` (0 = the time the flame needs for that radius). It adds no energy beyond that of the gas it burns. It holds the burnt gas of a
+  sharp ball of that radius, whatever the thickness of the front. The ball should be larger than half the thickness of
+  the front, otherwise there is the warning `spark_too_small`.
+* **Choose the thickness of the front against the vessel.** A ball lit in the middle of a closed sphere (radius 50 mm, 1 m/s, spark ball of
+  5 mm) against a thin flame, time from the spark to 10 percent of the pressure rise and time from 10 to 90 percent:
+
+  | Mesh | cells across the front | front over radius | to 10 % | 10 to 90 % |
+  |---|---|---|---|---|
+  | 20 cells along the radius | 3 | 0.15 | +1.3 % | -0.7 % |
+  | 40 | 5 | 0.125 | +1.0 % | -0.4 % |
+  | 80 | 5 | 0.06 | +0.7 % | -0.3 % |
+  | tetrahedra of 5 mm | 5 | 0.25 | +0.7 % | +2.6 % |
+  | tetrahedra of 5 mm | 3 | 0.15 | -1.3 % | +2.1 % |
+  | tetrahedra of 3.3 mm | 5 | 0.16 | -0.2 % | +0.4 % |
+  | tetrahedra of 3.3 mm | 3 | 0.10 | -1.4 % | +0.2 % |
+  | tetrahedra of 2.5 mm | 5 | 0.12 | +0.1 % | 0.0 % |
+
+  The end pressure is right to 0.02 percent in all of them. Two flames that meet inside the gas have no such correction: there the last gas
+  burns too slowly, by about the thickness of the front over the speed.
+* **Time of a calculation.** It goes about equally into velocity, pressure and energy; the flame carries one composition, however many
+  species are listed. **Take `fluid.inner_tolerance = 1e-6`** in place of 1e-8: it saves inner iterations and moves the end pressure by less
+  than 0.02 percent. What a step leaves of the energy goes into the next one, so `energy_error` does not grow with the number of steps. It is
+  a few times the tolerance: on the 5 mm tetrahedra above 4e-6 at 1e-6 and up to 4e-5 at 1e-5, with walls of 300 K as without. On other vessels 1e-5 can pass the limit
+  of 1e-4, and the run then says "not sound"; its message names the setting. `solver.momentum_rel_tol` and `solver.pressure_rel_tol` of 1e-2
+  save another fifth. The step may let the front pass 0.3 of a cell.
+* A wall of given temperature takes heat from the gas. The flame does not go out near it: there is no quenching. The hot
+  gas is cooled in a layer much thinner than a cell of a usual mesh, and there is no wall function: **the wall heat depends on the mesh.** On the
+  eighth of a sphere above with walls of 300 K it was 2.8 J with cells of 5 mm, 3.7 J with 3.3 mm and 4.4 J with 2.5 mm. Layers of flat cells at the wall are
+  needed for it. `energy_error` does not show this: it says that the heat is counted, not that it is right.
+* The time step should let the front pass less than one cell; it travels at about `speed` times the ratio of the densities. The warning
+  `flame_step` says when it does not.
+* Fields `burnt` (mass share of burnt gas) and every species; monitors `flame_pressure` [Pa] (mean over the vessel),
+  `flame_burnt_share`, `flame_area` [m^2], `flame_speed` [m/s].
+* Everything refused for a gas of several species is refused here too, also moving meshes, inlets and outlets.
+
 ## `scalars`, `species` and `properties` (F-053)
 
 `scalars.<name>` and `species.<name>` transport extra variables on the flow flux of a steady run (`simple`, `simplec`,

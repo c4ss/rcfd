@@ -30,10 +30,12 @@ use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
+mod flame;
 mod inflow;
 mod moving;
 mod species;
 
+pub use flame::{Flame, FlameInfo, FlameSettings, FreshGas, Spark, BURNT, FRESH};
 use species::At;
 pub use species::{GasMixture, GasSpecies, SpeciesDiffusion, ThermoRange};
 
@@ -214,6 +216,8 @@ pub struct VdSettings {
     /// A gas of several species (F-1555, ADR 1693): it replaces the gas constant and the heat capacity of `gas`. The solver is then
     /// made with [`VarDensitySolver::with_species`]. `None` by default.
     pub mixture: Option<GasMixture>,
+    /// A premixed flame (F-1682, ADR 1766): [`mixture`](Self::mixture) is then burnt and fresh gas. `None` by default.
+    pub flame: Option<FlameSettings>,
     /// Dynamic viscosity (Pa s).
     pub mu: Property,
     /// Thermal conductivity (W/m/K).
@@ -282,6 +286,7 @@ impl VdSettings {
             gas,
             real: None,
             mixture: None,
+            flame: None,
             mu,
             k,
             gravity: [0.0; 3],
@@ -368,7 +373,11 @@ pub struct VarDensitySolver {
     pub rho_ref: f64,
     /// Iteration diagnostics.
     pub history: Vec<VdInfo>,
+    /// The flame of [`VdSettings::flame`].
+    pub flame: Option<Flame>,
     h: ScalarField,
+    /// What the last step left of the energy equation of a mixture in each cell: J between two steps, W within one; empty without.
+    energy_rest: Vec<f64>,
     iteration: usize,
     body_ratio: Vec<f64>,
     /// Volumetric flux of the previous iterate (deferred high-order density correction, transonic term).
@@ -516,7 +525,9 @@ impl VarDensitySolver {
             mass,
             rho_ref,
             history: Vec::new(),
+            flame: None,
             h,
+            energy_rest: Vec::new(),
             iteration: 0,
             body_ratio: Vec::new(),
             vflux: Vec::new(),
@@ -547,6 +558,12 @@ impl VarDensitySolver {
         }
         if sol.settings.mixture.is_some() {
             sol.check_closed()?;
+        }
+        if let Some(why) = sol.check_flame() {
+            return Err(mismatch("flame", why));
+        }
+        if let (Some(f), Some(m)) = (&sol.settings.flame, &sol.settings.mixture) {
+            sol.flame = Some(Flame::new(&sol.geom, m, f.clone()));
         }
         let pbc = sol.effective_pbc();
         let rho_b = sol.boundary_density(&pbc, &sol.p.values.clone());
@@ -1271,6 +1288,10 @@ impl VarDensitySolver {
             }
             _ => (1.0 / dt, -1.0 / dt, 0.0),
         });
+        self.energy_rest.iter_mut().for_each(|r| *r /= dt);
+        if let Some(f) = &mut self.flame {
+            f.begin_step(self.time, self.time + dt, &self.y[BURNT].values);
+        }
         self.inflow.new_step();
         let max_of = |v: &[f64]| v.iter().cloned().fold(0.0, f64::max);
         let mut inner = 0;
@@ -1316,6 +1337,7 @@ impl VarDensitySolver {
                 break;
             }
         }
+        self.keep_energy_rest(dt, change < tr.tol);
         self.rest = self.step_rest(dt);
         self.note_free_inflow();
         let snap = self.snapshot();
