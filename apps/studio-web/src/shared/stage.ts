@@ -65,6 +65,8 @@ export interface StageState {
   readonly held: { readonly clock?: Hold; readonly selection?: Hold; readonly camera?: Readonly<Record<string, Hold & { readonly back?: boolean }>>; readonly window?: Readonly<Record<string, Hold>> };
   readonly selection?: StagePlace;
   readonly taken?: readonly Taken[];
+  /** F-1597 (ADR 1682 D7): the person has switched it off that the windows go to what is read; no entry means on. */
+  readonly follow?: false;
 }
 
 /** The stage as the project session last read it: state number `n`; the windows show it once `shown` has come to it. */
@@ -88,10 +90,15 @@ export type StageCommand =
   | { readonly what: 'select'; readonly object: string; readonly at: readonly [number, number, number] }
   | { readonly what: 'take'; readonly control: 'camera' | 'window' }
   | { readonly what: 'give'; readonly control: 'camera' | 'all' }
+  /** F-1597: the windows go to what is read, or not. */
+  | { readonly what: 'follow'; readonly on: boolean }
+  /** F-1597: a place that was read becomes a probe; `run` is null where it is the scene's. */
+  | { readonly what: 'probe'; readonly probe: string; readonly at: readonly [number, number, number]; readonly field: string; readonly run: string | null }
   /** The answer to an entry of `taken`: read, or its controls are the person's again. */
   | { readonly what: 'seen' | 'back'; readonly id: number };
 
 const whole = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const isPoint = (v: unknown): boolean => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
 const isRun = (v: unknown): v is string => typeof v === 'string' && RUN_ID.test(v);
 
 const SHAPES: Readonly<Record<StageCommand['what'], Readonly<Record<string, (v: unknown) => boolean>>>> = {
@@ -99,9 +106,11 @@ const SHAPES: Readonly<Record<StageCommand['what'], Readonly<Record<string, (v: 
   seek: { run: isRun, snapshot: whole },
   play: { run: isRun, rate: (v) => typeof v === 'number' && v > 0 && v <= 1000, loop: (v) => typeof v === 'boolean' },
   live: { run: isRun },
-  select: { object: (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(v), at: (v) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x)) },
+  select: { object: (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(v), at: isPoint },
   take: { control: (v) => v === 'camera' || v === 'window' },
   give: { control: (v) => v === 'camera' || v === 'all' },
+  follow: { on: (v) => typeof v === 'boolean' },
+  probe: { probe: (v) => typeof v === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(v), at: isPoint, field: (v) => typeof v === 'string' && /^[A-Za-z_][\w.:-]{0,63}$/.test(v), run: (v) => v === null || isRun(v) },
   seen: { id: whole },
   back: { id: whole },
 };
@@ -127,6 +136,10 @@ export function stageArgv(folder: string, name: string, c: Exclude<StageCommand,
       return play('--run', c.run, '--speed', String(c.rate), '--loop', c.loop ? 'on' : 'off');
     case 'live':
       return play('--run', c.run, '--do', 'live');
+    case 'follow':
+      return ['window-follow', folder, c.on ? '--on' : '--off'];
+    case 'probe':
+      return ['window-probe', folder, name, c.probe, '--set', JSON.stringify({ at: c.at, field: c.field, ...(c.run === null ? {} : { run: c.run }) }), '--reason', 'pinned by the person in the window'];
     case 'seen':
     case 'back':
       return ['window-answer', folder, String(c.id), `--${c.what}`];

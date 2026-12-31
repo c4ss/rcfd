@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test readings_f1597 g9_the_part_nearest_to_the_place_and_a_ring
+diff --git a/crates/rcfd-post/src/section.rs b/crates/rcfd-post/src/section.rs
+index 05ef29c4a..c9b47e39f 100644
+--- a/crates/rcfd-post/src/section.rs
++++ b/crates/rcfd-post/src/section.rs
+@@ -173,7 +173,7 @@ pub fn section(mesh: &Mesh, place: Vec3, normal: Vec3) -> Result<Option<Section>
+     let mut surface = Surface::default();
+     let mut own = Vec::new();
+     let mut new: HashMap<usize, usize> = HashMap::new();
+-    for (i, t) in cut.tris.iter().enumerate().filter(|(i, _)| part[*i] == nearest.1) {
++    for (i, t) in cut.tris.iter().enumerate().filter(|(i, _)| *i < part.len()) {
+         let tri = t.map(|v| {
+             *new.entry(v).or_insert_with(|| {
+                 surface.points.push(cut.points[v]);

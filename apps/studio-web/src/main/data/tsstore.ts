@@ -10,6 +10,10 @@
 //              DATA  one block of one field (raw little-endian, or byte-shuffled then deflated)
 //              SNAP  JSON directory of one snapshot: step, time, fields (unit, location, block offsets)
 //              FOOT  JSON index of all snapshots (written by `Writer::finish` only)
+//              MOVE  as MESH, the first mesh of a run whose mesh moves (F-1580, ADR 1666): each SNAP directory then has
+//                    mesh: {at: offset of its mesh frame, hash, points?: the points as f64, three a point}
+//              NEXT  u64 mesh_hash | u64 n_cells | u64 n_points | u64 raw length | the mesh, filled up to a whole number
+//                    of words, byte-shuffled by eights, then deflated
 //   trailer  u64 FOOT offset | "RTSE" | u64 fnv64(previous 12 bytes)                       20 bytes
 //
 // What the Rust reader does, this one does: the header, every frame head it reads, the payload checksum of every SNAP,
@@ -92,10 +96,18 @@ export interface StoreFieldInfo {
   readonly blocks: readonly number[];
 }
 
+/** F-1580: the mesh of one snapshot of a store whose mesh moves. */
+interface MeshAt {
+  readonly at: number;
+  readonly hash: string;
+  readonly points: StoreFieldInfo | null;
+}
+
 interface SnapDir {
   readonly step: number;
   readonly time: number;
   readonly fields: readonly StoreFieldInfo[];
+  readonly mesh: MeshAt | null;
 }
 
 export interface SnapInfo {
@@ -110,6 +122,8 @@ interface MeshPrefix {
   readonly hash: string;
   readonly nCells: number;
   readonly nPoints: number;
+  /** F-1581: the first frame is `MOVE`: every snapshot has a mesh of its own. */
+  readonly moves: boolean;
 }
 
 export type IndexSource = { readonly kind: 'footer' } | { readonly kind: 'scanned'; readonly reason: string; readonly tailBytes: number };
@@ -138,7 +152,7 @@ function parseDir(text: string, where: string): SnapDir {
   if (!isCount(v['step'])) fail('step is not an unsigned integer');
   if (typeof v['time'] !== 'number') fail('time is not a number');
   if (!Array.isArray(v['fields'])) fail('fields is not a list');
-  const fields = (v['fields'] as unknown[]).map((f, i): StoreFieldInfo => {
+  const info = (f: unknown, i: number | string): StoreFieldInfo => {
     if (!isObj(f)) return fail(`field ${i} is not an object`);
     if (typeof f['name'] !== 'string' || typeof f['unit'] !== 'string') fail(`field ${i} has no name or unit`);
     if (f['location'] !== 'cell' && f['location'] !== 'point') fail(`field ${i} has an unknown location`);
@@ -147,8 +161,16 @@ function parseDir(text: string, where: string): SnapDir {
     if (!isCount(f['n']) || !isCount(f['block_values'])) fail(`field ${i} has a bad size`);
     if (!Array.isArray(f['blocks']) || !(f['blocks'] as unknown[]).every(isCount)) fail(`field ${i} has a bad block list`);
     return f as unknown as StoreFieldInfo;
-  });
-  return { step: v['step'] as number, time: v['time'] as number, fields };
+  };
+  const fields = (v['fields'] as unknown[]).map(info);
+  const m = v['mesh'];
+  let mesh: MeshAt | null = null;
+  if (m !== undefined && m !== null) {
+    if (!isObj(m) || !isCount(m['at']) || typeof m['hash'] !== 'string' || !/^[0-9a-f]{16}$/.test(m['hash'])) return fail('mesh is not {at, hash}');
+    const p = m['points'];
+    mesh = { at: m['at'], hash: m['hash'], points: p === undefined || p === null ? null : info(p, 'of the points') };
+  }
+  return { step: v['step'] as number, time: v['time'] as number, fields, mesh };
 }
 
 /** Random-access reader of one `store.rts` (seek-based; holds no field data between calls). */
@@ -205,6 +227,14 @@ export class Store {
   /** The recorded mesh content hash, 16 hexadecimal digits (as `data.open` prints it). */
   get meshHash(): string {
     return this.mesh.hash;
+  }
+  /** F-1581: the mesh moves: a surface, and its hash, are of one snapshot. */
+  get moves(): boolean {
+    return this.mesh.moves;
+  }
+  /** The recorded content hash of the mesh at snapshot `i`. */
+  meshHashAt(i: number): string {
+    return this.mesh.moves ? this.snapDir(i).mesh!.hash : this.mesh.hash;
   }
   get snapshots(): readonly SnapInfo[] {
     return this.snaps;
@@ -297,19 +327,40 @@ export class Store {
   private meshPrefix(): MeshPrefix {
     const h = this.headAt(HEADER_LEN, this.len);
     if (!h) throw bad('the mesh frame is incomplete (the writer stopped before the mesh was written)');
-    if (h.kind !== 'MESH' || h.len < 24) throw bad('the first frame is not a mesh frame');
+    if ((h.kind !== 'MESH' && h.kind !== 'MOVE') || h.len < 24) throw bad('the first frame is not a mesh frame');
     const p = this.read(HEADER_LEN + FRAME_HEAD_LEN, 24);
-    return { end: HEADER_LEN + FRAME_HEAD_LEN + h.len, hash: hex16(p, 0), nCells: u64(p, 8), nPoints: u64(p, 16) };
+    return { end: HEADER_LEN + FRAME_HEAD_LEN + h.len, hash: hex16(p, 0), nCells: u64(p, 8), nPoints: u64(p, 16), moves: h.kind === 'MOVE' };
+  }
+
+  /** F-1581: cells and points of the mesh of a snapshot, with what its directory says of the mesh checked (`sizes_of`). */
+  private sizesOf(d: SnapDir, snapOff: number): { readonly nCells: number; readonly nPoints: number } {
+    if ((d.mesh !== null) !== this.mesh.moves) throw bad(`step ${d.step} and the store disagree on whether the mesh moves`);
+    if (!d.mesh) return this.mesh;
+    let own: { readonly nCells: number; readonly nPoints: number } = this.mesh;
+    if (d.mesh.at !== HEADER_LEN) {
+      const h = d.mesh.at >= this.mesh.end && d.mesh.at < snapOff ? this.headAt(d.mesh.at, this.len) : null;
+      if (!h || h.kind !== 'NEXT' || h.len < 32) throw bad(`step ${d.step} names a mesh that is not there`);
+      const p = this.read(d.mesh.at + FRAME_HEAD_LEN, 24);
+      own = { nCells: u64(p, 8), nPoints: u64(p, 16) };
+    }
+    const f = d.mesh.points;
+    if (f && (f.n !== 3 * own.nPoints || f.precision !== 'f64' || !this.blocksFit(f, snapOff))) throw bad(`the points of step ${d.step} are inconsistent`);
+    return own;
+  }
+
+  private blocksFit(f: StoreFieldInfo, snapOff: number): boolean {
+    return f.block_values > 0 && f.block_values <= MAX_BLOCK_VALUES && f.blocks.length === Math.ceil(f.n / f.block_values) && f.blocks.every((b) => b >= this.mesh.end && b < snapOff);
   }
 
   private checkDir(d: SnapDir, snapOff: number): void {
     if (!Number.isFinite(d.time)) throw bad('snapshot time is not finite');
+    const size = this.sizesOf(d, snapOff);
     d.fields.forEach((f, i) => {
-      const want = f.location === 'cell' ? this.mesh.nCells : this.mesh.nPoints;
+      const want = f.location === 'cell' ? size.nCells : size.nPoints;
       if (f.n !== want || f.block_values === 0 || f.block_values > MAX_BLOCK_VALUES) {
         throw bad(`field '${f.name}' of step ${d.step} has an inconsistent size`);
       }
-      if (f.blocks.length !== Math.ceil(f.n / f.block_values) || f.blocks.some((b) => b < this.mesh.end || b >= snapOff)) {
+      if (!this.blocksFit(f, snapOff)) {
         throw bad(`field '${f.name}' of step ${d.step} has an inconsistent block list`);
       }
       if (d.fields.slice(0, i).some((g) => g.name === f.name)) throw bad(`field '${f.name}' appears twice in step ${d.step}`);
@@ -338,7 +389,7 @@ export class Store {
         }
         out.snaps.push({ step: d.step, time: d.time, offset: pos, end: next });
         out.committedEnd = next;
-      } else if (h.kind !== 'DATA' && h.kind !== 'FOOT') {
+      } else if (h.kind !== 'DATA' && h.kind !== 'FOOT' && !(h.kind === 'NEXT' && this.mesh.moves)) {
         throw bad(`unexpected ${h.kind} frame at offset ${pos}`);
       }
       pos = next;
@@ -463,7 +514,10 @@ export class Store {
    * `f64` field's bits unchanged; an `f32` field widened, which is exact). The same blocks and checks as `field`.
    */
   field64(i: number, name: string): ArrayBuffer {
-    const f = this.info(i, name);
+    return this.values64(this.info(i, name));
+  }
+
+  private values64(f: StoreFieldInfo): ArrayBuffer {
     const w = f.precision === 'f32' ? 4 : 8;
     const out = new Float64Array(f.n);
     for (let b = 0; b < f.blocks.length; b++) {
@@ -496,7 +550,7 @@ export class Store {
   verifyMesh(): void {
     if (this.meshVerified) return;
     const h = this.headAt(HEADER_LEN, this.len);
-    if (!h || h.kind !== 'MESH') throw bad('the first frame is not a mesh frame');
+    if (!h || h.kind !== (this.mesh.moves ? 'MOVE' : 'MESH')) throw bad('the first frame is not a mesh frame');
     const start = HEADER_LEN + FRAME_HEAD_LEN;
     const p = this.read(start, 24);
     if (hex16(p, 0) !== this.mesh.hash || u64(p, 8) !== this.mesh.nCells || u64(p, 16) !== this.mesh.nPoints) {
@@ -552,16 +606,23 @@ export class Store {
    *
    * F-836: with `withPatches`, also the patch of each triangle (`u32`, its index in the metadata's `patches`, which hold
    * contiguous face ranges `start`, `size`); a boundary face no patch holds is refused.
+   *
+   * F-1581: of a run whose mesh moves, the surface at snapshot `i`.
    */
-  surface(withPatches = false): { points: ArrayBuffer; triangles: ArrayBuffer; cells: ArrayBuffer; patch?: ArrayBuffer } {
-    this.verifyMesh();
-    const frameEnd = this.mesh.end;
-    const base = HEADER_LEN + FRAME_HEAD_LEN + 24;
-    const jl = u64(this.read(base, 8), 0);
+  surface(withPatches = false, i: number | null = null): { points: ArrayBuffer; triangles: ArrayBuffer; cells: ArrayBuffer; patch?: ArrayBuffer } {
+    if (this.mesh.moves && i === null) throw bad('the mesh of this run moves, so its surface is read for one saved time, not for the whole run');
+    const own = this.mesh.moves ? this.snapDir(i!).mesh : null;
+    const next = own && own.at !== HEADER_LEN ? this.nextMesh(own.at) : null;
+    if (!next) this.verifyMesh();
+    const read = (at: number, n: number): Uint8Array => (next ? next.bytes.slice(at, at + n) : this.read(at, n));
+    const frameEnd = next ? next.bytes.length : this.mesh.end;
+    const nCells = next ? next.nCells : this.mesh.nCells;
+    const base = next ? 0 : HEADER_LEN + FRAME_HEAD_LEN + 24;
+    const jl = u64(read(base, 8), 0);
     if (base + 8 + jl > frameEnd) throw bad('truncated mesh section');
     let meta: Record<string, unknown>;
     try {
-      meta = JSON.parse(Buffer.from(this.read(base + 8, jl)).toString('utf8')) as Record<string, unknown>;
+      meta = JSON.parse(Buffer.from(read(base + 8, jl)).toString('utf8')) as Record<string, unknown>;
     } catch (e) {
       throw bad(`mesh metadata: ${(e as Error).message}`);
     }
@@ -572,7 +633,7 @@ export class Store {
     if (!isCount(nPoints) || !isCount(nFaces) || !isCount(nNeighbour) || !isCount(nFacePoints) || nNeighbour > nFaces) {
       throw bad('mesh metadata: bad sizes');
     }
-    if (nPoints >= 0xffffffff || this.mesh.nCells >= 0xffffffff) throw bad('the mesh has more than 2^32 - 1 points or cells');
+    if (nPoints >= 0xffffffff || nCells >= 0xffffffff) throw bad('the mesh has more than 2^32 - 1 points or cells');
     const pointsAt = base + 8 + jl;
     const offsetsAt = pointsAt + 24 * nPoints;
     const facePointsAt = offsetsAt + 8 * (nFaces + 1);
@@ -582,7 +643,7 @@ export class Store {
     const nb = nFaces - first;
     /** the low words of little-endian u64 values (the high words must be zero) */
     const words = (at: number, n: number): Uint32Array => {
-      const w = new Uint32Array(this.read(at, 8 * n).buffer);
+      const w = new Uint32Array(read(at, 8 * n).buffer);
       const out = new Uint32Array(n);
       for (let i = 0; i < n; i++) {
         if (w[2 * i + 1] !== 0) throw bad('index beyond 2^32');
@@ -590,14 +651,15 @@ export class Store {
       }
       return out;
     };
-    const xyz = new Float64Array(this.read(pointsAt, 24 * nPoints).buffer);
+    if (own?.points && own.points.n !== 3 * nPoints) throw bad(`the points of snapshot ${i} are not those of its mesh`);
+    const xyz = new Float64Array(own?.points ? this.values64(own.points) : read(pointsAt, 24 * nPoints).buffer);
     const offsets = words(offsetsAt + 8 * first, nb + 1);
     for (let f = 0; f < nb; f++) if (offsets[f + 1]! < offsets[f]!) throw bad('face offsets are not increasing');
     if (offsets[nb]! > nFacePoints) throw bad('face offsets point past the face points');
     const facePoints = words(facePointsAt + 8 * offsets[0]!, offsets[nb]! - offsets[0]!);
     const owner = words(ownerAt + 8 * first, nb);
     for (let k = 0; k < facePoints.length; k++) if (facePoints[k]! >= nPoints) throw bad('a face names a point that does not exist');
-    for (let k = 0; k < owner.length; k++) if (owner[k]! >= this.mesh.nCells) throw bad('a face names a cell that does not exist');
+    for (let k = 0; k < owner.length; k++) if (owner[k]! >= nCells) throw bad('a face names a cell that does not exist');
     const newId = new Uint32Array(nPoints).fill(0xffffffff);
     let nTri = 0;
     for (let f = 0; f < nb; f++) nTri += Math.max(0, offsets[f + 1]! - offsets[f]! - 2);
@@ -640,6 +702,23 @@ export class Store {
       points[3 * i + 2] = xyz[3 * u + 2]!;
     }
     return { points: points.buffer, triangles: triangles.buffer, cells: cells.buffer, ...(patchOf ? { patch: patchOf.buffer } : {}) };
+  }
+
+  /** F-1581: the mesh bytes of the `NEXT` frame at `at` (`next_mesh`). */
+  private nextMesh(at: number): { readonly bytes: Uint8Array; readonly nCells: number } {
+    const p = this.payloadAt(at, this.len, 'NEXT', Number.MAX_SAFE_INTEGER);
+    const n = u64(p, 24);
+    // deflate makes at most 1032 bytes of one: a longer mesh cannot be in there
+    if (n > 1032 * p.length) throw bad('a mesh frame declares more bytes than it can hold');
+    const words = Math.ceil(n / 8);
+    let s: Buffer;
+    try {
+      s = zlib.inflateRawSync(p.subarray(32), { maxOutputLength: 8 * words });
+    } catch (e) {
+      throw bad(`deflate block: ${(e as Error).message}`);
+    }
+    if (s.length !== 8 * words) throw bad('deflate block has the wrong length');
+    return { bytes: unshuffle(s, words, 8).subarray(0, n), nCells: u64(p, 8) };
   }
 }
 

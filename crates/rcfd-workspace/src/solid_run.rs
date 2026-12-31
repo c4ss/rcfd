@@ -18,12 +18,12 @@ use rcfd_api::cancel::{self, Token};
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
 use rcfd_api::runctl::make_event;
-use rcfd_api::solid_case::cost::{ended, Cost, TELL_BYTES};
+use rcfd_api::solid_case::cost::{counting, ended, Cost, TELL_BYTES};
 use rcfd_api::solid_case::memory;
 use rcfd_api::solid_case::{
-    is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, takes_checkpoint, watching,
-    with_checkpoint, write_last_state, write_mass_properties, write_whole, Checkpoint, SolidCase, SolidOutcome,
-    SolidRun, SolidSetup, SolveLine, AT_FLOOR,
+    cell_labels, is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, takes_checkpoint, watching,
+    with_checkpoint, with_labels, write_last_state, write_mass_properties, write_whole, Checkpoint, SolidCase,
+    SolidOutcome, SolidRun, SolidSetup, SolveLine, AT_FLOOR,
 };
 use rcfd_post::solid_output::solid_fields;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
@@ -145,7 +145,8 @@ fn load(a: &Args) -> Result<SolidCase, Vec<Diagnostic>> {
         .clone()
         .or_else(|| case.parent().map(Path::to_path_buf))
         .unwrap_or_default();
-    SolidCase::parse_toml_in(&text, &dir)
+    // the look at the joints comes after the refusal by the estimate (ADR 1779, amendment 1)
+    SolidCase::parse_toml_in(&text, &dir).map(SolidCase::fits_later)
 }
 
 /// The status stream: one JSON line per event, appended.
@@ -196,6 +197,7 @@ fn lock(s: &Mutex<Stream>) -> MutexGuard<'_, Stream> {
 /// Ends this process before it holds more than the limit of `a`, if it has one (ADR 1750 D3): `last` says it.
 fn hold_limit(a: &Args, last: impl FnOnce(&str) + Send + 'static) -> Result<(), String> {
     let Some(limit) = a.max_memory else { return Ok(()) };
+    counting(true);
     let end = move |held| last(&ended(held, limit));
     let lost = || eprintln!("warning: the memory of this run is no longer watched; it goes on without its limit");
     memory::watch(limit, end, lost).map_err(|m| format!("--max-memory: {m}"))
@@ -227,10 +229,15 @@ pub fn main_args(args: &[String]) -> i32 {
         let mut code = EXIT_INVALID;
         let line = match (a.refused.first(), load(&a).and_then(|c| c.build().map(|s| (c, s)))) {
             (Some(r), _) => refused(&format!("{r}: a solid case file takes no {r}")),
-            (None, Ok((_, s))) => {
+            (None, Ok((c, mut s))) => {
                 let mut v = json!({"ok": true, "cells": s.model.mesh().n_elements()});
                 // ADR 1713 D7: the runner books it
                 let cost = Cost::of(&s);
+                let refusal = over(&a, cost.as_ref());
+                if refusal.is_none() {
+                    counting(false);
+                    c.joint_fits(&mut s);
+                }
                 let mut warnings = s.mesh_warning_texts();
                 warnings.extend(close(&a, cost.as_ref()));
                 if !warnings.is_empty() {
@@ -239,7 +246,7 @@ pub fn main_args(args: &[String]) -> i32 {
                 if let Some(m) = cost.as_ref().map(|c| c.memory_bytes).filter(|&m| m >= TELL_BYTES) {
                     v["mem_mb"] = json!(m.div_ceil(1 << 20));
                 }
-                if let Some(m) = over(&a, cost.as_ref()) {
+                if let Some(m) = refusal {
                     v = refused(&m);
                     code = MEMORY_LIMIT.into();
                 }
@@ -365,8 +372,8 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     if a.keep.from.is_some() {
         takes_checkpoint(&setup, "--continue-from").map_err(|d| invalid(vec![d]))?;
     }
-    let left_out = mesh_warnings(&setup);
-    ask_memory(a, &setup)?;
+    let mut setup = setup;
+    let left_out = ask_memory(a, &case, &mut setup)?;
     let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
     let mut reason = format!("{what} analysis of the solid case done");
@@ -388,29 +395,28 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     })
 }
 
-/// What the mesh of the case leaves out of its file (F-1651, ADR 1732 D4), said before the solve; the report has it too.
-fn mesh_warnings(setup: &SolidSetup) -> Vec<String> {
-    let left_out = setup.mesh_warning_texts();
-    for w in &left_out {
-        eprintln!("warning: {w}");
-    }
-    left_out
-}
-
 /// Before the solve: a run above its memory limit is refused (ADR 1750 D2), one that needs more than is free says so in a line
-/// (ADR 1713 D6).
-fn ask_memory(a: &Args, setup: &SolidSetup) -> Result<(), (i32, String)> {
+/// (ADR 1713 D6). What the mesh of the case leaves out of its file (F-1651, ADR 1732 D4) and how the surfaces of its joints lie
+/// to each other (ADR 1779), the second after the refusal, is said here and returned; the report has it too.
+fn ask_memory(a: &Args, case: &SolidCase, setup: &mut SolidSetup) -> Result<Vec<String>, (i32, String)> {
+    let of_file = setup.mesh_warnings.len();
+    let tell = |texts: &[String]| texts.iter().for_each(|w| eprintln!("warning: {w}"));
+    tell(&setup.mesh_warning_texts());
     let cost = Cost::of(setup);
     if let Some(m) = over(a, cost.as_ref()) {
         return Err((MEMORY_LIMIT.into(), m));
     }
+    counting(false);
+    case.joint_fits(setup);
+    let said = setup.mesh_warning_texts();
+    tell(&said[of_file..]);
     if let Some(w) = close(a, cost.as_ref()) {
         eprintln!("warning: {w}");
     }
     if let Some(w) = cost.and_then(|c| c.warning(c.free_memory())) {
         eprintln!("warning: {w}");
     }
-    Ok(())
+    Ok(said)
 }
 
 /// Why the run of `a` may not start under its memory limit (ADR 1750 D2).
@@ -456,9 +462,8 @@ fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Res
 }
 
 /// The case as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
-fn solve_as_is(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
-    let of_mesh = mesh_warnings(&setup);
-    ask_memory(a, &setup)?;
+fn solve_as_is(a: &Args, case: &SolidCase, mut setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
+    let of_mesh = ask_memory(a, case, &mut setup)?;
     let vtu = setup.vtu.clone();
     let mut r = run(setup).map_err(|mut d| {
         // ADR 1720 D4: the last state of a contact solve without a solution, under a name that says so
@@ -533,6 +538,7 @@ pub fn write_outputs(r: &mut SolidRun, dir: &Path) -> Result<(), String> {
             SolidOutcome::Static { result, .. } => static_vtu_string(&r.setup, result),
             SolidOutcome::Modal(m) => modal_vtu_string(&r.setup.model, m),
         }
+        .and_then(|text| with_labels(&r.setup, text))
         .map_err(|e| format!("output.vtu: {e}"))?;
         write_whole(&p, &text).map_err(|e| format!("output.vtu: {}: {e}", p.display()))?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
@@ -595,44 +601,13 @@ fn element_kind_corners(mesh: &rcfd_fem::SolidMesh, e: usize) -> usize {
 }
 
 /// ADR 0840 D3: the FE mesh of `r` as a finite-volume mesh: one cell per element, its faces the kind's local faces by
-/// their corner nodes, its points the corner nodes in node order.
+/// their corner nodes, its points the corner nodes in node order; its outer faces by the surface sets (ADR 1699).
 pub fn cell_mesh(r: &SolidRun) -> Result<rcfd_mesh::Mesh, String> {
-    let mesh = r.setup.model.mesh();
-    let n = mesh.nodes().len();
-    let mut used = vec![false; n];
-    for e in 0..mesh.n_elements() {
-        for &a in &mesh.element_nodes(e)[..element_kind_corners(mesh, e)] {
-            used[a] = true;
-        }
-    }
-    let mut map = vec![usize::MAX; n];
-    let mut points = Vec::new();
-    for a in 0..n {
-        if used[a] {
-            map[a] = points.len();
-            points.push(mesh.nodes()[a]);
-        }
-    }
-    let mut cells = Vec::with_capacity(mesh.n_elements());
-    for e in 0..mesh.n_elements() {
-        let kind = mesh.element_kind(e);
-        let nodes = mesh.element_nodes(e);
-        let corners = kind.face_corners();
-        if corners == 0 {
-            return Err(format!("element {e} is a {} (not a volume element)", kind.name()));
-        }
-        cells.push(
-            kind.faces()
-                .iter()
-                .map(|f| f[..corners].iter().map(|&l| map[nodes[l]]).collect())
-                .collect::<Vec<Vec<usize>>>(),
-        );
-    }
-    rcfd_mesh::Mesh::from_cell_faces(points, &cells, &[]).map_err(|e| e.to_string())
+    crate::surfaces::named_mesh(r.setup.model.mesh())
 }
 
 /// The field store of a static result `r` at `dir`: the mesh of [`cell_mesh`], one snapshot (step 1, time 0) of the cell
-/// fields of [`cell_fields`], f64 (ADR 0840 D2).
+/// fields of [`cell_fields`], f64 (ADR 0840 D2), then the numbers of `cell_labels` (ADR 1771).
 pub fn store_fields(r: &SolidRun, dir: &Path) -> Result<(), String> {
     let Some(values) = cell_fields(r)? else {
         return Ok(());
@@ -644,6 +619,12 @@ pub fn store_fields(r: &SolidRun, dir: &Path) -> Result<(), String> {
         for (name, v) in FIELDS.iter().zip(&values) {
             let unit = if name.starts_with('u') { "m" } else { "Pa" };
             snap.field(name, unit, Location::Cell, v, Precision::F64)
+                .map_err(|e| e.to_string())?;
+        }
+        // ADR 1771 D8: the numbers of the material, the body and the element set
+        for l in cell_labels(&r.setup) {
+            let v: Vec<f64> = l.values.iter().map(|&k| f64::from(k)).collect();
+            snap.field(&l.name, "1", Location::Cell, &v, Precision::F64)
                 .map_err(|e| e.to_string())?;
         }
         snap.commit().map_err(|e| e.to_string())?;

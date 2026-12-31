@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1733",
   "item": "F-1652",
-  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "partial",
   "note": "ADR 1733, 2026-12-28, partial until the pull request has run every test: a variable-density, free-surface or compressible run whose speed, temperature, density or mass error is above 1000 times what start, boundary values and physics explain gives one warning, and says so in the reason and in value_range of the finish event if its last step is still outside. solver.value_range_guard = stop ends it as diverged with exit code 6; off does not look. The default changes neither results nor states nor hashes.",
   "gap": "By default state and exit code stay, so a caller that looks only at them does not see it: a limit can miss a drive such as a momentum or heat source, so ending by default is the maintainer's choice; the good runs of 57 test files stay below 10 of the 1000. Values that run away below the limit, low temperatures and densities, and a case whose reference is zero are not found.",

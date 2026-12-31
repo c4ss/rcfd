@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test mesh_window_f1596 m3_edges_are_the_sides_of_the_faces_each_once_and_no_diagonal
+diff --git a/crates/rcfd-post/src/picture.rs b/crates/rcfd-post/src/picture.rs
+index bd952b327..727d5b2b7 100644
+--- a/crates/rcfd-post/src/picture.rs
++++ b/crates/rcfd-post/src/picture.rs
+@@ -470,6 +470,9 @@ pub fn face_sides(mesh: &Mesh, faces: impl IntoIterator<Item = usize>) -> Vec<[u
+             let (a, b) = (c[k], c[(k + 1) % c.len()]);
+             all.push([a.min(b), a.max(b)]);
+         }
++        for k in 2..c.len().saturating_sub(1) {
++            all.push([c[0].min(c[k]), c[0].max(c[k])]);
++        }
+     }
+     all.sort_unstable();
+     all.dedup();

@@ -1,0 +1,23 @@
+/* The small window where there is nothing to show (F-1546). Tokens only (tests/unit/tokens.spec.ts). */
+.sm {
+  height: 100vh;
+  overflow: auto;
+  padding: var(--space-xxl);
+  background: var(--role-ground);
+  font-size: var(--type-title-sm-size);
+}
+.sm h1 {
+  margin: 0;
+  font-size: var(--type-display-size);
+  font-weight: var(--type-display-weight);
+  overflow-wrap: anywhere;
+}
+.sm p {
+  margin: var(--space-xl) 0 0;
+}
+.sm blockquote {
+  margin: var(--space-lg) 0 0;
+  padding: var(--space-lg);
+  background: var(--role-viewport);
+  font-weight: var(--font-weight-bold);
+}

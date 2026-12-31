@@ -6,10 +6,17 @@ import { LinePlot, PLOT_INSET, type Backend } from './linePlot.js';
 import { Extent, linearAxis, logAxis, type Axis } from './range.js';
 import type { SeriesData } from './series.js';
 import type { LineStyle } from './style.js';
+import { fmtGlanceTick } from '../../shared/glance.js';
 import { SlotGlance, SlotTick } from '../ui/slots.js';
 
 /** The text of tick `i`: on a linear axis its slot, on a log axis the decade the axis wrote (1e-6). */
-function TickText({ axis, i }: { axis: Axis; i: number }) {
+function TickText({ axis, i, per }: { axis: Axis; i: number; per?: number | undefined }) {
+  if (per !== undefined && axis.step !== undefined)
+    return (
+      <span className="gl-tick" data-glance="" data-value={axis.ticks[i]}>
+        {fmtGlanceTick(axis.ticks[i]! * per, axis.step * per)}
+      </span>
+    );
   return axis.step === undefined ? <SlotGlance>{axis.labels[i]}</SlotGlance> : <SlotTick value={axis.ticks[i]!} step={axis.step} />;
 }
 
@@ -31,6 +38,8 @@ export interface PlotFrameProps {
   readonly xAxis?: Axis;
   /** F-810: the abscissa of the cursor (the scrubber's step), drawn as a line across the plot; null or absent: none. */
   readonly cursor?: number | null;
+  /** F-1599: the ticks of the abscissa are labelled times this (ms for s: 1000); everything else stays in its own unit. */
+  readonly xPer?: number | undefined;
 }
 
 export interface Drawn {
@@ -45,7 +54,7 @@ type RendererState = { kind: 'starting' } | { kind: 'ready'; backend: Backend } 
 
 const pct = (v: number, a: Axis) => ((v - a.lo) / (a.hi - a.lo)) * 100;
 
-export function PlotFrame({ series, version, log, xCaption, height, children, xAxis, cursor = null }: PlotFrameProps) {
+export function PlotFrame({ series, version, log, xCaption, height, children, xAxis, cursor = null, xPer }: PlotFrameProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<LinePlot | null>(null);
@@ -150,7 +159,7 @@ export function PlotFrame({ series, version, log, xCaption, height, children, xA
         <div className="plot-ticks-inner" style={{ left: inset.left, right: inset.right }} data-words="data">
           {shown?.x.ticks.map((t, i) => (
             <span key={t} className="plot-xtick" style={{ left: `${pct(t, shown.x)}%` }}>
-              <TickText axis={shown.x} i={i} />
+              <TickText axis={shown.x} i={i} per={xPer} />
             </span>
           ))}
         </div>

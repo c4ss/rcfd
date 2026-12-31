@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test readings_f1597 g4_a_reading_that_cannot_be_kept_gives_the_same_values
+diff --git a/crates/rcfd-workspace/src/windows/readings.rs b/crates/rcfd-workspace/src/windows/readings.rs
+index f3beb5a13..f2c9c97f9 100644
+--- a/crates/rcfd-workspace/src/windows/readings.rs
++++ b/crates/rcfd-workspace/src/windows/readings.rs
+@@ -276,7 +276,7 @@ impl Workspace {
+         }
+         out.insert("windows".into(), json!(windows));
+         // a project that never had a window has nobody who looks
+-        if self.root().join(DIR).is_dir() && (self.read_only || self.record(by, reason, extra, v).is_err()) {
++        if self.root().join(DIR).is_dir() && self.record(by, reason, extra, v).is_err() {
+             out.insert("kept".into(), json!(false));
+         }
+         Value::Object(out)

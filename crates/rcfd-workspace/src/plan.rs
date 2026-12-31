@@ -118,8 +118,8 @@ impl Plan {
             return plan;
         }
         if get("dynamic_mesh.enabled").as_bool() == Some(true) {
-            plan.note = Some("no field store: the store does not support dynamic_mesh.enabled".into());
-            return plan;
+            // F-1581: the estimate counts no points of a moving mesh, so none is given
+            plan.cells = None;
         }
         let steady = matches!(algorithm.as_str(), "simple" | "simplec" | "coupled");
         let compressible_steady = algorithm == "compressible" && get("compressible.mode").as_str() == Some("steady");

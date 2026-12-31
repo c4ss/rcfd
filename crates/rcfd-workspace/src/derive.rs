@@ -14,11 +14,12 @@
 //! component, a level outside the field's range; 1004 over the limits ([`MAX_TRIANGLES`], [`MAX_SEEDS`],
 //! [`MAX_STEPS`]); -32602 a bad argument.
 
+use crate::surfaces::{faces, faces_or_all, recall};
 use crate::{err, RpcError, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
 use rcfd_mesh::Mesh;
 use rcfd_post::picture::{
-    add_triangles, clip_segments, clip_surface, mesh_layers, slice, store_surface, vector_components, vector_glyphs,
-    Cut, GlbBuilder, Triangles,
+    add_lines, add_triangles, clip_segments, clip_surface, face_sides, fan, mesh_layers, section_lines, side_points,
+    slice, store_surface, vector_components, vector_glyphs, whole_cells, Cut, GlbBuilder, Triangles,
 };
 use rcfd_post::streamlines::{patch_seeds, rake, trace, Directions, TraceOptions};
 use rcfd_tsstore::{Location, Pick, Reader};
@@ -26,6 +27,15 @@ use serde_json::{json, Map, Value};
 
 /// The kinds of picture.
 pub const KINDS: [&str; 4] = ["iso", "streamlines", "slice", "cut_surface"];
+/// Two more kinds that `rcfd post derive` makes for the windows and `derive_picture` does not offer (F-1596, ADR 1681): the
+/// edges of a surface, and the surface that a script handed over.
+pub const EDGES: &str = "edges";
+/// See [`EDGES`].
+pub const SURFACE: &str = "surface";
+/// One more of them (F-1616, ADR 1699 D5): the faces of a surface by its name, as triangles.
+pub const PATCH: &str = "patch";
+/// Most edges a picture may have (ADR 1681 D4).
+pub const MAX_EDGES: usize = 2_000_000;
 /// Most triangles a picture may have (ADR 0738 Q7 (a)).
 pub const MAX_TRIANGLES: usize = 2_000_000;
 /// Most seeds of a streamline picture.
@@ -249,25 +259,37 @@ fn too_many(n: usize, what: &str) -> Result<(), RpcError> {
 
 /// The picture the arguments ask for, of snapshot `i` of the store (see the module comment).
 pub fn derive(r: &mut Reader, i: usize, args: &Value) -> Result<Derived, RpcError> {
+    derive_of(None, r, i, args)
+}
+
+/// [`derive`] of the store of the run in folder `run`, whose surfaces then have the names of [`crate::surfaces::recall`].
+fn derive_of(run: Option<&std::path::Path>, r: &mut Reader, i: usize, args: &Value) -> Result<Derived, RpcError> {
     if !args.is_object() {
         return Err(params("the arguments must be an object"));
     }
     let kind = text(args, "kind")?.ok_or_else(|| params("missing 'kind' (iso, streamlines, slice or cut_surface)"))?;
-    if !KINDS.contains(&kind) {
+    if !KINDS.contains(&kind) && kind != EDGES && kind != PATCH {
         return Err(params(format!(
             "kind '{kind}' is not one of iso, streamlines, slice, cut_surface"
         )));
     }
-    let mesh = r.mesh().map_err(Store::ts)?;
+    let mut mesh = r.mesh_at(i).map_err(Store::ts)?;
+    if let (Some(run), Some(name), true) = (run, args["patch"].as_str(), [EDGES, PATCH].contains(&kind)) {
+        if faces(&mesh, name).is_none() {
+            recall(run, &mut mesh).map_err(|e| err(NOT_FOUND, format!("no surface '{name}': {}", e.why)))?;
+        }
+    }
     let n_cells = mesh.n_cells();
     let snap = &r.snapshots()[i];
     let snapshot = json!({"index": i, "step": snap.step, "time": snap.time});
-    let mesh_hash = format!("{:016x}", r.mesh_hash());
+    let mesh_hash = format!("{:016x}", r.mesh_hash_at(i).map_err(Store::ts)?);
     let mut st = Store { r, i, n_cells };
     let (b, mut summary) = match kind {
         "iso" => iso(&mesh, &mut st, args)?,
         "streamlines" => streamlines(&mesh, &mut st, args)?,
         "slice" => slice_kind(&mesh, &mut st, args)?,
+        EDGES => edges_kind(&mesh, args)?,
+        PATCH => patch_kind(&mesh, &mut st, args)?,
         _ => cut_surface(&mesh, &mut st, args)?,
     };
     summary["kind"] = json!(kind);
@@ -455,11 +477,26 @@ fn slice_kind(mesh: &Mesh, st: &mut Store, args: &Value) -> Result<(GlbBuilder, 
     let axis = axis_arg(args)?.ok_or_else(|| params("slice needs 'axis' (x, y or z)"))?;
     let at = num(args, "at")?.ok_or_else(|| params("slice needs 'at', the plane's coordinate (m)"))?;
     let v = st.field(name)?;
-    let t = slice(mesh, axis, at).map_err(|e| err(VALIDATION, e.to_string()))?;
+    // F-1596 (ADR 1681 D3): the whole cells at the plane, in place of the section through them
+    let whole = yes(args, "whole").then(|| whole_cells(mesh, axis, at));
+    let t = match &whole {
+        Some(faces) => fan(mesh, faces),
+        None => slice(mesh, axis, at).map_err(|e| err(VALIDATION, e.to_string()))?,
+    };
     too_many(t.len(), "slice")?;
     let vals = cell_values(&t, &v);
     let mut b = GlbBuilder::new();
     add_triangles(&mut b, &t, Some(&vals), Value::Null);
+    let edges = yes(args, "edges").then(|| {
+        let lines = match &whole {
+            Some(faces) => side_points(mesh, &face_sides(mesh, faces.iter().map(|x| x.0))),
+            None => section_lines(mesh, axis, at),
+        };
+        if lines.len() <= MAX_EDGES {
+            add_lines(&mut b, &lines, json!({"edges": true}));
+        }
+        lines.len()
+    });
     let mut vectors = 0;
     if args.get("vectors").and_then(Value::as_bool).unwrap_or(false) && !t.is_empty() {
         let u = st.velocity()?;
@@ -484,12 +521,68 @@ fn slice_kind(mesh: &Mesh, st: &mut Store, args: &Value) -> Result<(GlbBuilder, 
         );
         vectors = t.len();
     }
-    let summary = json!({
+    let mut summary = json!({
         "field": name, "axis": AXES[axis], "at": at, "triangles": t.len(), "points": vectors,
         "bounds": bounds(t.corners.iter().copied()), "range": range(vals.iter().copied()),
         "stats": {"cells_cut": t.cells.iter().collect::<std::collections::BTreeSet<_>>().len()},
     });
+    if let Some(n) = edges {
+        summary["edges"] = json!(n);
+    }
     Ok((b, summary))
+}
+
+/// The edges of the faces of the outer surface, or of one patch, and nothing else (F-1596, ADR 1681 D4): the Studio draws them
+/// over the surface, which it reads itself.
+fn edges_kind(mesh: &Mesh, args: &Value) -> Result<(GlbBuilder, Value), RpcError> {
+    let sides =
+        surface_sides(mesh, text(args, "patch")?).ok_or_else(|| err(NOT_FOUND, "the mesh has no such patch"))?;
+    if sides.len() > MAX_EDGES {
+        return Err(err(
+            REFUSED,
+            format!("{} edges, over the limit of {MAX_EDGES}", sides.len()),
+        ));
+    }
+    let lines = side_points(mesh, &sides);
+    let mut b = GlbBuilder::new();
+    add_lines(&mut b, &lines, json!({"edges": true}));
+    let ends = lines.iter().flat_map(|l| [[l[0], l[1], l[2]], [l[3], l[4], l[5]]]);
+    Ok((b, json!({"edges": lines.len(), "bounds": bounds(ends)})))
+}
+
+/// The sides of the faces of patch `patch`, of the whole outer surface without one; `None` for no such patch.
+pub(crate) fn surface_sides(mesh: &Mesh, patch: Option<&str>) -> Option<Vec<[usize; 2]>> {
+    Some(face_sides(mesh, faces_or_all(mesh, patch)?))
+}
+
+/// The faces of the surface `patch` with the value of `field` in their cells, and the sides of their cells with `edges`
+/// (F-1616, ADR 1699 D5).
+fn patch_kind(mesh: &Mesh, st: &mut Store, args: &Value) -> Result<(GlbBuilder, Value), RpcError> {
+    let name = text(args, "patch")?.ok_or_else(|| params("patch needs 'patch'"))?;
+    let own = faces(mesh, name).ok_or_else(|| err(NOT_FOUND, "the mesh has no such patch"))?;
+    let with_cell: Vec<(usize, usize)> = own.iter().map(|&f| (f, mesh.owner()[f])).collect();
+    let t = fan(mesh, &with_cell);
+    too_many(t.len(), "surface")?;
+    let field = text(args, "field")?;
+    let values = field.map(|f| st.field(f)).transpose()?.map(|v| cell_values(&t, &v));
+    let mut b = GlbBuilder::new();
+    add_triangles(&mut b, &t, values.as_deref(), Value::Null);
+    let mut summary = json!({
+        "patch": name, "field": field, "triangles": t.len(), "bounds": bounds(t.corners.iter().copied()),
+        "range": values.as_ref().map_or(Value::Null, |v| range(v.iter().copied())),
+    });
+    if yes(args, "edges") {
+        let lines = side_points(mesh, &face_sides(mesh, own));
+        if lines.len() <= MAX_EDGES {
+            add_lines(&mut b, &lines, json!({"edges": true}));
+        }
+        summary["edges"] = json!(lines.len());
+    }
+    Ok((b, summary))
+}
+
+fn yes(args: &Value, k: &str) -> bool {
+    args.get(k) == Some(&Value::Bool(true))
 }
 
 fn cut_surface(mesh: &Mesh, st: &mut Store, args: &Value) -> Result<(GlbBuilder, Value), RpcError> {
@@ -646,7 +739,11 @@ impl crate::Workspace {
 
 /// The picture of the field store in `dir` (`runs/<id>/fields`), the snapshot the arguments ask for (`rcfd post derive`).
 pub fn derive_dir(dir: &std::path::Path, args: &Value) -> Result<Derived, RpcError> {
+    if args["kind"] == SURFACE {
+        return crate::making::surface_picture(dir);
+    }
     let mut r = Reader::open(dir).map_err(|e| err(NOT_FOUND, format!("{}: {e}", dir.display())))?;
     let i = snapshot_index(&r, args)?;
-    derive(&mut r, i, args)
+    let at = std::path::absolute(dir).ok();
+    derive_of(at.as_deref().and_then(std::path::Path::parent), &mut r, i, args)
 }

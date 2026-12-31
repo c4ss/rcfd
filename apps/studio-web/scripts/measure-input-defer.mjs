@@ -76,7 +76,7 @@ async function withStudio(side, listed, body) {
     app = await electron.launch({
       chromiumSandbox: true,
       executablePath: executable,
-      args: [...(process.env.RCFD_TEST_ELECTRON_ARGS ?? '').split(' ').filter(Boolean), `--disable-features=${off}`],
+      args: [...(process.env.RCFD_TEST_ELECTRON_ARGS ?? '').split(' ').filter(Boolean), `--disable-features=${off}`, '--pages'],
       env: { ...env, RCFD_STUDIO_MCP: path.join(bin, exe('rcfd-mcp')), RCFD_STUDIO_RECENT: path.join(dir, 'recent.json'), RCFD_STUDIO_STATE_DIR: path.join(dir, 'state'), RCFD_SITES_FILE: path.join(dir, 'no-sites.toml'), RCFD_STUDIO_CLAUDE: path.join(dir, 'no-claude') },
     });
     const page = await app.firstWindow();

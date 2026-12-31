@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1672",
   "item": "F-1590",
-  "base": "66b30280fb7e4e72999dec8edd11b7147d6eb5b5",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "done",
   "note": "ADR 1672, 2026-12-27, done on condition that the checks of its pull request pass with the approved edit of rules_w19c.rs: the warning SV319 names solver.alpha_p when algorithm = simple runs at the defaults (alpha_p 1, alpha_u 0.9 or more) and a flow has to develop; every such case on record ran away. It gives the pair 0.7 and 0.3 to try, or simplec. Silent for frozen flow, pseudo-time, variable density and a start that is already the flow. No default changes.",
   "follow_ups": []

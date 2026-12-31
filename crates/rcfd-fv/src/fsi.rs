@@ -408,6 +408,9 @@ pub fn strong_step_motion(
             out.mesh_flux = st.mesh_flux.clone();
             last_walls.clone_from(&walls);
             out.flow = flow.step_ale_with_walls(dt, st.geom, st.mesh_flux, walls)?;
+            if let Some(w) = flow.retimed_walls() {
+                last_walls = w.to_vec();
+            }
             if !flow.u.values.iter().flatten().all(|x| x.is_finite()) {
                 flow.trial_divergence = flow.diverged.clone();
                 return Err("strong coupling: non-finite velocity".into());

@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1701",
   "item": "F-1620",
-  "base": "54ba3abd07b04154b7f6d6c8e8cc40ad5d5ee283",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "partial",
   "note": "ADR 1701, 2026-12-27, partial. A run in time that starts from the restart file of a steady run (--restart-from) now takes the old time level of the temperature from the file; before, its first step pulled the temperature back towards the initial field of the case. Scalars or a temperature that the file lacks are named in the report and in one warning, --continue-from names the right option, and the guide has a section on the way from a steady run into time.",
   "gap": "The heavy check has not run: a cylinder at Re 100, started from a steady run, has to reach the known period. A restart file does not record the fluid, so a start with another one gives no message. Steady Spalart-Allmaras runs write no restart file.",

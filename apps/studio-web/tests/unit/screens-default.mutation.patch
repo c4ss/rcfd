@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/screens-default.spec.ts --project=unit --grep S1
+diff --git a/apps/studio-web/src/main/screens.ts b/apps/studio-web/src/main/screens.ts
+index e2ea8f69e..ad98d92cf 100644
+--- a/apps/studio-web/src/main/screens.ts
++++ b/apps/studio-web/src/main/screens.ts
+@@ -26,7 +26,7 @@ const PAGES = '--pages';
+  * Whether this start shows the windows of the project and nothing else (ADR 1625, addendum 2, E1): always with the
+  * switch, and for a project folder unless the pages are asked for. Without a folder there is no project to show.
+  */
+-export const showsScreens = (argv: readonly string[], folder: string | null): boolean => screensOnly(argv) || (folder !== null && !argv.includes(PAGES));
++export const showsScreens = (argv: readonly string[], folder: string | null): boolean => screensOnly(argv) || folder !== null;
+ 
+ /** Whether this start shows the small window alone (addendum 3, G1): nothing is asked for. */
+ export const showsSmall = (argv: readonly string[], folder: string | null): boolean => folder === null && !screensOnly(argv) && !argv.includes(PAGES);

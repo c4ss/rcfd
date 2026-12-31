@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1695",
   "item": "F-1608",
-  "base": "94df1923ee2cb2c0fa3440a9c6e3788ebcd27870",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "done",
   "note": "ADR 1695, 2026-12-27, done: new_case with toml or copy writes a solid case into cases/, checked as validate_case does, and start_run with new_case runs it as a project run; template, example and settings stay flow only.",
   "follow_ups": []

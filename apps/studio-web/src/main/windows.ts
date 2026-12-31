@@ -32,14 +32,21 @@ export interface SceneWindowsDeps {
   follows?(name: string): boolean;
 }
 
-/** The rectangle of a place in the work area (ADR 1533 D6): half its width, and never higher than wide. */
-export function placeRect(place: string, area: Rect): Rect {
+/** How far one step moves a window, so that the one below can be seen and taken hold of. */
+export const STEP_PX = 32;
+
+/**
+ * The rectangle of a place in the work area (ADR 1533 D6): half its width, and never higher than wide. `step`: that many
+ * steps to the inside, off the windows of the other Studios there (F-1595, ADR 1680 A3).
+ */
+export function placeRect(place: string, area: Rect, step = 0): Rect {
   const width = Math.floor(area.width / 2);
   const full = place === 'left' || place === 'right';
   const height = Math.min(width, full ? area.height : Math.floor(area.height / 2));
+  const [right, down] = [Math.min(step * STEP_PX, area.width - width), Math.min(step * STEP_PX, area.height - height)];
   return {
-    x: place === 'left' || place.endsWith('-left') ? area.x : area.x + area.width - width,
-    y: place.startsWith('bottom') ? area.y + area.height - height : area.y,
+    x: place === 'left' || place.endsWith('-left') ? area.x + right : area.x + area.width - width - right,
+    y: place.startsWith('bottom') ? area.y + area.height - height - down : area.y + down,
     width,
     height,
   };

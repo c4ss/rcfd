@@ -13,12 +13,15 @@ import path from 'node:path';
 const root = process.argv.find((a) => a.startsWith('--profile-root='))?.slice('--profile-root='.length) ?? '';
 let launches = 0;
 
-/** The Chromium arguments of one launch: a fresh profile folder under --profile-root, else none (the user's profile). */
+/**
+ * The arguments of one launch: the pages, which every measurement needs (ADR 1625, addendum 3, G4), and a fresh profile
+ * folder under --profile-root, else none (the user's profile).
+ */
 export function profileArgs() {
-  if (!root) return [];
+  if (!root) return ['--pages'];
   const dir = path.join(path.resolve(root), `launch-${++launches}`);
   mkdirSync(dir, { recursive: true });
-  return [`--user-data-dir=${dir}`];
+  return ['--pages', `--user-data-dir=${dir}`];
 }
 
 /** For the script's JSON: which profile its launches used. */

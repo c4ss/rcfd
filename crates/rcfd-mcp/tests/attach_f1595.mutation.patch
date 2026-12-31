@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test attach_f1595 p3_a_folder_outside_the_root_is_not_opened
+diff --git a/crates/rcfd-mcp/src/waiting.rs b/crates/rcfd-mcp/src/waiting.rs
+index f8dd9576f..c97c80f7c 100644
+--- a/crates/rcfd-mcp/src/waiting.rs
++++ b/crates/rcfd-mcp/src/waiting.rs
+@@ -65,7 +65,8 @@ impl WaitingServer {
+         if elsewhere(&asked) && !elsewhere(&self.folder) && !elsewhere(root) {
+             return None;
+         }
+-        let there = asked.canonicalize().ok()?;
++        asked.canonicalize().ok()?;
++        let there = root.join(path);
+         (there.starts_with(root) && there.join(MANIFEST).is_file()).then_some(there)
+     }
+ 

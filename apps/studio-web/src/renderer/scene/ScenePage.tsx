@@ -5,30 +5,34 @@
 // computes the state brings its newest snapshot, and picture and values follow. A window of curves is ./CurvePage.tsx.
 // F-1423 (ADR 1552): the page reads what the windows' clock stands at, and shows it with the other windows (./Clock.tsx); the
 // camera is the person's from their first touch until they give it back.
+// F-1597 (ADR 1682): what is read at a place shows here, and the view goes to it (./Readings.tsx).
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three/webgpu';
 import { Grip, gripState } from '../../shared/grip.js';
 import type { ProjectState } from '../../shared/project.js';
 import type { StagePlace } from '../../shared/stage.js';
-import type { DrawnObject, SceneProbe } from '../../shared/windows.js';
+import { viewOf, type DrawnObject, type SceneProbe } from '../../shared/windows.js';
 import { cameraAttributes } from '../field/camera.js';
 import { lutBytes } from '../field/colormap.js';
 import { attachControls } from '../field/controls.js';
 import { FieldCanvas, finished } from '../field/FieldCanvas.js';
 import { Legend } from '../field/Legend.js';
 import { watchProjectState } from '../project/door.js';
-import { legendTick } from '../provenance/index.js';
+import { legendTick, meshTick } from '../provenance/index.js';
 import { IconButton } from '../ui/index.js';
 import { prefersReducedMotion } from '../ui/motion.js';
 import { SlotException } from '../ui/slots.js';
 import { GLIDE_MS } from './camera.js';
 import { ClockBar, FollowClaude, TakenBack, useShown } from './Clock.js';
+import { ChartPage } from './ChartPage.js';
 import { CurvePage } from './CurvePage.js';
-import { loadPart, partKey, type Part } from './load.js';
+import { loadPart, partKey, rangeOf, type Part } from './load.js';
 import { spread } from './marks.js';
+import { MeshStrip, PatchLegend } from './MeshStrip.js';
 import { ScenePicture, type Style } from './picture.js';
 import { ProbeValue, RunMarks, usePin } from './Probe.js';
+import { placesOf, ReadList, ReadMarks, useReads, useShapes } from './Readings.js';
 import '../field/field.css';
 import './scene.css';
 
@@ -100,7 +104,7 @@ interface Want {
 const asProbe = (p: StagePlace): SceneProbe => ({ ...p, field: p.field ?? '', cell: p.cell ?? 0, value: p.value ?? null });
 const placeName = (p: StagePlace): string => (p.extreme ? `${p.extreme} ${p.field}` : (p.probe ?? p.object ?? p.field ?? ''));
 
-/** The page of a window: its scene, or the curves of another window's probes. */
+/** The page of a window: its scene, the curves of another window's probes, or a chart. */
 export default function WindowPage({ name }: { readonly name: string }) {
   const [state, setState] = useState<ProjectState | null>(null);
   useEffect(() => watchProjectState(setState), []);
@@ -109,6 +113,7 @@ export default function WindowPage({ name }: { readonly name: string }) {
   }, [name]);
   const win = state?.project?.sceneWindows?.windows.find((w) => w.name === name);
   if (win?.curve) return <CurvePage win={win} project={state?.project ?? null} />;
+  if (win?.chart) return <ChartPage win={win} project={state?.project ?? null} />;
   return <ScenePage name={name} state={state} />;
 }
 
@@ -149,7 +154,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
     wants.current = new Map(
       Object.entries(draw!).map(([n, o]) => {
         const key = partKey(o);
-        const style: Style = { range: o.range, opacity: scene?.objects[n]?.opacity ?? 1 };
+        const style: Style = { range: rangeOf(o), opacity: scene?.objects[n]?.opacity ?? 1 };
         const have = before.get(n);
         // a failed read is asked again when the scene changes
         if (have?.key === key && !(have.got && 'error' in have.got)) {
@@ -202,11 +207,21 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
     if (done.current === null && read > 0) put();
   }, [read, put]);
 
+  // the camera is the person's from the first touch
+  const hold = stage?.held.camera?.[name];
+  const camera = useMemo(() => new Grip(() => send({ what: 'take', control: 'camera' }), bump), [send]);
+  const back = () => void camera.give(() => send({ what: 'give', control: 'camera' }));
+  const reads = useReads({ win, shown: shown.win, stage, picture, ready: Object.keys(seen).length > 0, folder, send, giveCamera: back });
+  const shapes = useShapes(picture, reads.marks);
+  const drawShapes = shapes.draw;
+
   // the marks of the probes follow the camera
   const probes = shown.win?.probes ?? NO_PROBES;
   const chosen = shown.stage?.selection?.window === name ? shown.stage.selection : null;
   const spot = place.at ?? chosen?.point ?? null;
-  const held = useRef<readonly [typeof probes, typeof spot]>([probes, spot]);
+  const readPlaces = placesOf(reads.marks);
+  const readText = JSON.stringify([...readPlaces]);
+  const held = useRef<readonly [typeof probes, typeof spot, typeof readPlaces]>([probes, spot, readPlaces]);
   const marks = useRef<HTMLDivElement>(null);
   const mark = useCallback(() => {
     const all = marks.current;
@@ -214,29 +229,30 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
     if (!all || !el) return;
     const each = [...all.children].flatMap((c) => {
       const m = c as HTMLElement;
-      const [probes, spot] = held.current;
-      const p = 'place' in m.dataset ? spot : probes[m.dataset['probe']!]?.point;
+      const [probes, spot, reads] = held.current;
+      const p = 'place' in m.dataset ? spot : 'read' in m.dataset ? reads.get(m.dataset['read']!) : probes[m.dataset['probe']!]?.point;
       const on = p ? picture.onto2d(p) : null;
       m.hidden = on === null;
       return on ? [{ dot: m.children[0] as HTMLElement, label: m.children[1] as HTMLElement, x: ((1 + on[0]) / 2) * el.clientWidth, y: ((1 - on[1]) / 2) * el.clientHeight }] : [];
     });
-    const boxes = each.map(({ label, x, y }) => ({ x: x + LABEL_OFF, y: y - label.offsetHeight / 2, w: label.offsetWidth, h: label.offsetHeight }));
+    for (const { dot, x, y } of each) dot.style.translate = `${x}px ${y}px`;
+    // a place of many has no label
+    const named = each.filter(({ label }) => label.offsetWidth > 0);
+    const boxes = named.map(({ label, x, y }) => ({ x: x + LABEL_OFF, y: y - label.offsetHeight / 2, w: label.offsetWidth, h: label.offsetHeight }));
     const free = spread(boxes, el.clientWidth, el.clientHeight);
-    each.forEach(({ dot, label, x, y }, i) => {
-      dot.style.translate = `${x}px ${y}px`;
+    named.forEach(({ label }, i) => {
       label.style.translate = `${free[i]!.x}px ${free[i]!.y}px`;
     });
-  }, [picture]);
+    drawShapes(el.clientWidth, el.clientHeight);
+  }, [picture, drawShapes]);
   useLayoutEffect(() => {
-    held.current = [probes, spot];
+    held.current = [probes, spot, readPlaces];
     mark();
-  }, [probes, spot, mark]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the places are new whenever their text is
+  }, [probes, spot, readText, mark]);
 
-  // the camera is the person's from the first touch
-  const hold = stage?.held.camera?.[name];
-  const camera = useMemo(() => new Grip(() => send({ what: 'take', control: 'camera' }), bump), [send]);
-  const back = () => void camera.give(() => send({ what: 'give', control: 'camera' }));
-  const view = win?.view;
+  // a window of a mesh has no camera until its first picture
+  const view = viewOf(win);
   const viewText = JSON.stringify(view ?? null);
   // taken back from a request (ADR 1556 D5): the camera as the person had it
   const backSince = hold?.back ? hold.since : null;
@@ -246,7 +262,10 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
   useLayoutEffect(() => {
     const follows = camera.follows(gripState(stage, 'camera', name));
     if (viewText === 'null') return;
-    if (follows || !picture.placed) picture.go(JSON.parse(viewText) as NonNullable<typeof view>, prefersReducedMotion() ? 0 : GLIDE_MS);
+    const engines = JSON.parse(viewText) as NonNullable<typeof view>;
+    if (!picture.placed) picture.go(engines, 0);
+    reads.settle(viewText, !follows);
+    if (follows) picture.go(reads.aim(viewText) ?? engines, prefersReducedMotion() ? 0 : GLIDE_MS);
   });
 
   // the camera's state on the frame, for readers and tests, whether or not the window can draw
@@ -256,6 +275,8 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
       Object.assign(el.dataset, cameraAttributes(picture.camera, picture.moved));
       // the attributes above have six digits; these have all
       el.dataset['gliding'] = String(picture.gliding);
+      el.dataset['faded'] = picture.faded.join(' ');
+      el.dataset['lit'] = String(picture.isLit);
       el.dataset['view'] = JSON.stringify({ eye: picture.camera.eye, target: picture.camera.pivot });
       setMoved(picture.moved);
       mark();
@@ -289,6 +310,8 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
     ...Object.entries(probes).flatMap(([n, p]) => (p.error ? [`${n}: ${p.error}`] : [])),
   ];
   const coloured = Object.entries(seen).flatMap(([n, s]) => ('part' in s && s.o.field !== null && s.o.range ? [{ n, o: s.o, range: s.o.range, field: s.o.field, at: s.part.at }] : []));
+  const patched = Object.entries(seen).flatMap(([n, s]) => ('part' in s && s.o.patches ? [{ n, o: s.o }] : []));
+  const over = Object.entries(shown.win?.draw ?? {}).flatMap(([n, o]) => (o.edges_over === undefined ? [] : [`${n}: ${o.edges_over} edges are too many to draw; its faces are shown without them`]));
   return (
     <main className="sc" data-window={name}>
       <h1 className="sr-only">{name}</h1>
@@ -304,7 +327,10 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
           if (e.target === e.currentTarget && !e.ctrlKey && !e.altKey && !e.metaKey && picture.key(e.key)) {
             e.preventDefault();
             if (picture.moved) camera.touch();
-            else back();
+            else {
+              reads.leave();
+              back();
+            }
           }
         }}
         // a plain click selects the place under it; a drag does not
@@ -325,6 +351,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
             <OnCanvas picture={picture} drawn={drawn} />
           </FieldCanvas>
         </Drawing>
+        {shapes.layer}
         <div className="sc-probes" ref={marks}>
           {Object.entries(probes).map(([n, p]) => (
             <div key={n} data-probe={n} data-field={p.field} data-cell={p.cell} data-snapshot={p.snapshot}>
@@ -335,6 +362,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
               </span>
             </div>
           ))}
+          <ReadMarks reads={reads} probes={probes} project={project} stage={shown.stage} />
           {spot && (
             <div data-place="" data-field={place.at ? undefined : chosen?.field} data-cell={place.at ? undefined : chosen?.cell} data-snapshot={place.at ? undefined : chosen?.snapshot}>
               <i className="sc-dot sc-dot--place" />
@@ -355,7 +383,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
               icon="reset-view"
               label="Reset view"
               onPress={() => {
-                picture.reset();
+                if (!reads.leave()) picture.reset();
                 back();
               }}
             />
@@ -364,11 +392,22 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
           {toggle}
         </div>
       </div>
+      {shown.win?.mesh && <MeshStrip mesh={shown.win.mesh} />}
+      {over.map((t) => (
+        <p key={t} className="sc-note">
+          {t}
+        </p>
+      ))}
+      <ReadList reads={reads} project={project} stage={shown.stage} />
       <RunMarks win={shown.win} states={project?.sceneWindows?.states} />
       <TakenBack stage={stage} send={send} />
-      <ClockBar shown={shown.stage} stage={stage} project={project} hand={clock} />
-      {coloured.length > 0 && (
+      {/* a window of a mesh has no time until it shows a run: the clock would be another window's */}
+      {(shown.win?.mesh === undefined || shown.win.mesh.showing === 'run') && <ClockBar shown={shown.stage} stage={stage} project={project} hand={clock} />}
+      {coloured.length + patched.length > 0 && (
         <div className="sc-legends">
+          {patched.map(({ n, o }) => (
+            <PatchLegend key={n} n={n} o={o} lut={lut} />
+          ))}
           {coloured.map(({ n, o, range, field, at }) => (
             <div key={n} data-object={n} data-field={field} data-lo={range[0]} data-hi={range[1]}>
               <Legend
@@ -379,10 +418,14 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
                 hi={range[1]}
                 provenance={{
                   prefix: `scene-${n}`,
-                  of: (t) => ({
-                    kind: 'number',
-                    source: legendTick({ ...t, run: o.run, quantity: field, unit: o.unit ?? '', range: { kind: 'scene', asked: 'range' in (scene?.objects[n] ?? {}) }, snapshot: o.snapshot, of: at.of, step: at.step, time: at.time }),
-                  }),
+                  of: (t) => {
+                    const asked = 'range' in (scene?.objects[n] ?? {});
+                    if (o.mesh !== undefined) return { kind: 'project', source: meshTick({ ...t, mesh: o.mesh, quantity: field, unit: o.unit ?? '', asked, folder: folder ?? '', engine: project?.engine ?? null }) };
+                    return {
+                      kind: 'number',
+                      source: legendTick({ ...t, run: o.run ?? '', quantity: field, unit: o.unit ?? '', range: { kind: 'scene', asked }, snapshot: o.snapshot, of: at.of, step: at.step, time: at.time }),
+                    };
+                  },
                 }}
               />
             </div>

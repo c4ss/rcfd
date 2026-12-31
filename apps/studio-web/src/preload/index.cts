@@ -64,6 +64,7 @@ import type {
   DataWireResult,
   DEFAULT_DATA_TIMEOUT_MS as DefaultDataTimeout,
   MeshPreviewBridge,
+  PatchSurfaceData,
   SurfaceValuesBridge,
 } from '../shared/data.js';
 import type { CASE_PORT_CHANNEL as CaseChannel, CaseBridge, CasePortMessage, CaseReply, CaseRequest } from '../shared/case.js';
@@ -569,17 +570,19 @@ const surfaceValues: SurfaceValuesBridge = {
 contextBridge.exposeInMainWorld('studioSurfaceValues', surfaceValues);
 
 // F-836 (ADR 0732): the mesh preview's surface with the patch of each triangle (src/main/data/worker.ts), same data port
+const patchSurface = (r: DataReply<DataWireResult>): DataReply<PatchSurfaceData> => {
+  if (!r.ok) return r;
+  const x = r.result;
+  if (x.kind !== 'patchSurface') return unexpected(x.kind);
+  return {
+    ok: true,
+    result: { points: new Float32Array(x.points), triangles: new Uint32Array(x.triangles), cells: new Uint32Array(x.cells), patch: new Uint32Array(x.patch), meshHash: x.meshHash },
+  };
+};
 const meshPreview: MeshPreviewBridge = {
-  surface: async (store, options) => {
-    const r = await sendData({ op: 'patchSurface', id: nextDataId++, store, ...dataCommon(options) });
-    if (!r.ok) return r;
-    const x = r.result;
-    if (x.kind !== 'patchSurface') return unexpected(x.kind);
-    return {
-      ok: true,
-      result: { points: new Float32Array(x.points), triangles: new Uint32Array(x.triangles), cells: new Uint32Array(x.cells), patch: new Uint32Array(x.patch), meshHash: x.meshHash },
-    };
-  },
+  surface: async (store, options) => patchSurface(await sendData({ op: 'patchSurface', id: nextDataId++, store, ...dataCommon(options) })),
+  // F-1581: at one snapshot of a run whose mesh moves
+  surfaceAt: async (store, snapshot, options) => patchSurface(await sendData({ op: 'patchSurfaceAt', id: nextDataId++, store, snapshot, ...dataCommon(options) })),
 };
 
 contextBridge.exposeInMainWorld('studioMeshPreview', meshPreview);

@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/screens-f1521.spec.ts --project=unit --grep K6
+diff --git a/apps/studio-web/src/main/screens.ts b/apps/studio-web/src/main/screens.ts
+index 1f9f821a0..9ebf3de3b 100644
+--- a/apps/studio-web/src/main/screens.ts
++++ b/apps/studio-web/src/main/screens.ts
+@@ -94,7 +94,7 @@ export class ScreensLife {
+     await this.deps.close();
+     const l = await this.deps.list();
+     if (this.over) return;
+-    if (!l || l.open === 0 || l.studios > 0) return this.finish(null);
++    if (l !== undefined) return this.finish(null);
+     this.leaving = false;
+     await this.deps.open();
+   }

@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1731",
   "item": "F-1650",
-  "base": "30110e43e4413e8016370863565591a372e5d9be",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "partial",
   "note": "ADR 1731, 2026-12-28, partial until the pull request has run every test: a run whose last step failed ends as diverged with exit code 6, whatever its solver is. Before, a variable-density run in time that broke down while its last velocity and pressure residuals were finite ended as finished, 0, a steady one as not_converged, 5, and a run whose temperature or scalar was not finite as finished or converged, 0. A solver's own reason that is no steady state now sets the failure and the mark of divergence in Simulation, the fields and the residuals of temperature and scalars are looked at after every step, and the driver looks at a failed step before a step limit, a stop or a time limit. The runner, the finish event, the service, studies and the MCP tools take it from there.",
   "gap": "A run that blows up and stays finite is not found with variable density, free surface or the compressible solver: they have no guard of a limit as the constant-density solvers have. A steady low-Mach case with a continuity error of 1e17 ends as not_converged, 5; one in time would end as finished, 0.",

@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1690",
   "item": "F-1605",
-  "base": "23be629356a643108ce193627537ad86feb4cfc2",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "done",
   "note": "ADR 1690, 2026-12-27, done: the reports volume_average, mass_average (new) and angular_momentum take a part of the volume with the table [reports.<n>.region]: a box, a cylinder or a cell zone. A cell on the edge counts with the part of its volume inside, exact in volume and of second order in the mean of a linear field. A box and a cylinder stand still on a moving mesh; a region without a cell is refused before the run; the reports are drawn during the run and can stop it. Not covered: minimum, maximum and integral over a region, species, a region that moves.",
   "follow_ups": []

@@ -364,6 +364,16 @@ impl Workspace {
                 }
                 (None, None) => (None, n_snaps - 1, n_snaps - 1, 0.0, false),
             };
+        if interpolated && r.moves() {
+            let (a, b) = (r.snapshots()[lower].time, r.snapshots()[upper].time);
+            return Err(RpcError {
+                code: VALIDATION,
+                message: format!(
+                    "the mesh of run {id} moves, so there is no value between two saved times; take one of them"
+                ),
+                data: Some(json!({"times": [a, b]})),
+            });
+        }
         let info = self.check_field(&mut r, lower, &id, &field)?;
         let values = match values {
             Some(v) => v,
@@ -384,6 +394,7 @@ impl Workspace {
             info,
             snapshot,
             interpolated,
+            index: lower,
             step,
         })
     }
@@ -418,7 +429,7 @@ impl Workspace {
         let vols = if cell {
             let m = s
                 .reader
-                .mesh()
+                .mesh_at(s.index)
                 .map_err(|e| err(INTERNAL, format!("runs/{}/fields: {e}", s.id)))?;
             Some(m.cell_volumes().to_vec()).filter(|v| v.len() == s.values.len())
         } else {
@@ -455,7 +466,7 @@ impl Workspace {
         }
         let mesh = s
             .reader
-            .mesh()
+            .mesh_at(s.index)
             .map_err(|e| err(INTERNAL, format!("runs/{}/fields: {e}", s.id)))?;
         let width = u64_arg(args, "width").unwrap_or(640).clamp(64, 4096) as usize;
         let opt = RenderOptions {
@@ -634,6 +645,10 @@ impl Workspace {
         if !grown.is_empty() {
             v["grown"] = json!(grown);
         }
+        // F-1597: what was read at a place is no entry either; `list_windows` has it
+        if let Some(n) = f.take_reading() {
+            v["readings"] = json!(n);
+        }
         Ok(v)
     }
 
@@ -702,6 +717,8 @@ struct Sampled {
     info: rcfd_tsstore::FieldInfo,
     snapshot: Value,
     interpolated: bool,
+    /// The snapshot, the lower one of two.
+    index: usize,
     step: u64,
 }
 

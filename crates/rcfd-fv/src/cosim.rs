@@ -1038,6 +1038,9 @@ impl Fluid for FlowWall {
             }
         };
         self.last_step = Some(self.accelerated_step(dt, step.geom, step.mesh_flux, walls)?);
+        if let Some(w) = self.flow.retimed_walls() {
+            self.wall_dpdn = w.to_vec();
+        }
         if !self.flow.u.values.iter().flatten().all(|x| x.is_finite()) {
             return Err("flow wall: non-finite velocity".into());
         }

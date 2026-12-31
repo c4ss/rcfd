@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/simtime-f1599.spec.ts --project=unit --grep "T2:"
+diff --git a/apps/studio-web/src/renderer/scene/simtime.ts b/apps/studio-web/src/renderer/scene/simtime.ts
+index c12e0b653..d06343e6c 100644
+--- a/apps/studio-web/src/renderer/scene/simtime.ts
++++ b/apps/studio-web/src/renderer/scene/simtime.ts
+@@ -43,7 +43,7 @@ export interface SimTime {
+ export function simTime(project: ProjectView | null, run: string | undefined, axis: string | undefined, time: number | null): SimTime {
+   const row = project === null || run === undefined ? null : (runRows(project.runs.items.filter((r) => r.id === run), project.runDetails, project.runDetailErrors)[0] ?? null);
+   const end = (run === undefined ? undefined : project?.sceneWindows?.ends?.[run]) ?? {};
+-  return { kind: kindOf(axis, time, row), unit: unitOf(end.time ?? Math.max(row?.time ?? 0, time ?? 0)), end, row };
++  return { kind: kindOf(axis, time, row), unit: unitOf(time ?? 0), end, row };
+ }
+ 
+ export interface TimeWords {

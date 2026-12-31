@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1626",
   "item": "F-1522",
-  "base": "22f532716969c38748f24b0ae49ceea02a6a23e7",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "done",
   "note": "ADR 1626, 2026-12-27, done: a plan for the complete removal of the mesh builders in three stages (no way in, no shape families, no code), with a scripted inventory (7 911 of 11 624 tests use a builder), the gaps of flexible meshes, twelve groups of test edits for one yes each, and five questions.",
   "follow_ups": [

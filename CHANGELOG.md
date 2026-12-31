@@ -54,11 +54,18 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
+  turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
+  file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
+  [docs/meshing.md](docs/meshing.md).
 * `tolerance` in `[temperature.contacts.<name>]` of a solid case says how far apart the two surfaces may be, for a joint drawn with a
   gap. The message for surfaces that are too far apart says how many points, how far and where.
 * `rcfd solid --check` and `solid_check` now find what a run with `[ties]`, `[contacts]`, `[preloads]` or `[temperature]` was only
   refused for after its start: a heat contact with a gap or a shared node, a node with two given temperatures, a part without any, an
   element with two materials or none, and ties that depend on each other. All of them are said at once.
+* `rcfd solid --check` and `solid_check` say for each contact and each tie how the two surfaces lie to each other in the mesh: the
+  smallest and the largest gap or overlap with the place, how far from parallel they are, and how far one goes beyond the outline
+  of the other. Points of the first surface with nothing opposite are a warning, also in the report of the run.
 * `rcfd solid --check` and `solid_check` say the memory of every case with contacts or preloads, also of a small one, and how often
   `condense` condenses the bodies. Where the memory cannot be known they say why.
 * `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows
@@ -74,6 +81,14 @@ the Python functions, output formats or default numerical results; a patch versi
   where its stress is high" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[contact_solver] symmetric_points = true` in the solid case file steadies the contact pressure at single nodes where the faces of two
   bodies of 10-node tetrahedra do not match: on a press fit the worst node was 0.65 % off in place of 8 %. The default stays as it is.
+* The report of a solid case has for each contact the `area`, the `mean_pressure` over that whole area, the `closed_area_share` and the
+  largest pressure off the outline, and `rcfd solid` prints them. A press fit whose two meshes do not match on a round surface gets a
+  warning, since its pressure can be wrong by a multiple. `drawn_distance = "ignore"` in `[contacts.<name>]`, with `sliding = "small"`,
+  leaves the distance of the two meshes out, so that such a fit has the interference given and no more.
+* `[contact_solver] sliding = "small"` in the solid case file keeps for every contact point the place opposite of the undeformed model.
+  Without friction a joint then has one answer, whatever the number of load steps. The default can lose points at an edge where the
+  outlines nearly match; the report now warns of them. A contact solve without friction that goes round in a circle begins again by
+  itself with shorter steps. See [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[stress_error]` in the solid case file says how far the stress can be trusted: the likely error at every node, and a warning when the
   largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.
   With `[fatigue]` also for the smallest safety factor. See "How far the stress can be trusted" in
@@ -106,6 +121,9 @@ the Python functions, output formats or default numerical results; a patch versi
   fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
   with the smallest values in the report. See "Fatigue and yield of a hot part" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
+* The result of a solid case with several materials or bodies says which material, body and element set each cell has: whole numbers in
+  the `.vtu` with their names in the same file, and the same numbers in the report. The report has the largest stress and the smallest
+  safeties of each material and body, and the values of the whole part name their material. A case with one material keeps every byte.
 * A face that stays flat and moves freely: `[flat_faces.<name>]` in the solid case file gives a node set one shared displacement along a
   direction, free or under a total force, while its nodes move freely across it. It is the end of a slice out of a long part or a row,
   which until now took two runs and an interpolation. It works in static cases, in the states of `[fatigue.states]` and in modes, with
@@ -143,7 +161,7 @@ the Python functions, output formats or default numerical results; a patch versi
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 1328 roadmap items, 850 are done, 314 partly done and 164 not started; a partly done item works for some
+comes with no warranty. Of the 1473 roadmap items, 880 are done, 334 partly done and 259 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
 ### Fixed

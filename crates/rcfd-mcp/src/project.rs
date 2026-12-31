@@ -592,7 +592,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         // ADR 1533 (F-1421): named windows, each with one scene; before the trash, since tests on main fix the end of the list
         Tool {
             name: "open_window",
-            description: "Open a named window of the Studio with a scene: named objects in one 3D picture. A new window needs scene; a closed one comes back with its scene and camera without it; an open one is reused, and a scene given takes the place of its scene. At most four windows are open at a time (1004 names them). scene is {version: 1, run: a run that stores fields, objects: {<name>: object, 1 to 16}, camera?}. An object is {show, run?: its own run in place of the scene's, field?: what colours it, range?: [low, high], opacity?: above 0 to 1} with, by show: surface {patch?: one patch, default the whole outer surface; without field a plain body}, cut {field, axis: x, y or z, at: the plane's coordinate (m)}, iso {of: the field, level: its value, field?: another field for the colour}, streamlines {seeds?: 1 to 1000, default 10; coloured by speed}. camera is {frame?: [object names], default all, from?: the side the eye is on: three-quarter (default), x, -x, y, -y, z, -z, above, below, upstream, downstream, upstream-above, downstream-above} or {eye: [x, y, z], target: [x, y, z], up?}; the engine works it out and returns it as view. The last stored snapshot is shown. A wrong scene is refused (1003) with every key, the reason and what is possible in data.errors, and nothing changes. With no Studio open, error 1002 says so.",
+            description: "Open a named window of the Studio with a scene: named objects in one 3D picture. A new window needs scene; a closed one comes back with its scene and camera without it; an open one is reused, and a scene given takes the place of its scene. At most four windows are open at a time (1004 names them). scene is {version: 1, run: a run that stores fields, objects: {<name>: object, 1 to 16}, camera?}. An object is {show, run?: its own run in place of the scene's, field?: what colours it, range?: [low, high], opacity?: above 0 to 1} with, by show: surface {patch?: one patch, default the whole outer surface; without field a plain body}, cut {field, axis: x, y or z, at: the plane's coordinate (m)}, iso {of: the field, level: its value, field?: another field for the colour}, streamlines {seeds?: 1 to 1000, default 10; coloured by speed}. camera is {frame?: [object names], default all, from?: the side the eye is on: three-quarter (default), x, -x, y, -y, z, -z, above, below, upstream, downstream, upstream-above, downstream-above} or {eye: [x, y, z], target: [x, y, z], up?}; the engine works it out and returns it as view. The last stored snapshot is shown. In place of run, mesh: a mesh file of the project or a case shows the mesh itself, surface and cut coloured by patch, non_orthogonality, skewness or aspect_ratio; the window follows the mesh while it is made and then a run on it. edges: true on a surface or cut draws the cells' edges. To watch a run while it computes, scene is {version: 1, chart: {of: progress, run, watch?: [1 to 8 names of watched values]}}: its residuals and watched values as live curves, with the state, the time so far and the time left; list_windows returns the same in words (chart.says, chart.unusual). A wrong scene is refused (1003) with every key, the reason and what is possible in data.errors, and nothing changes. With no Studio open, error 1002 says so.",
             access: Access::WriteFiles,
             schema: || {
                 obj(
@@ -664,7 +664,7 @@ pub(crate) fn tools() -> Vec<Tool> {
         },
         Tool {
             name: "sample_field",
-            description: "The stored values of a field of a run at places (points, at most 200) or along a line ({from, to, n}): for each the value, the cell that holds it and, on a line, the distance s; with the unit, the snapshot, its step and time, and the run's state. The value is the cell's stored value, not interpolated. A place outside the mesh has cell and value null and the nearest place inside. Default the last snapshot; else snapshot (index), step or time (the nearest). With window instead of run, field and place: the probes of that window (place_probe) by name. history: true adds the values at every snapshot up to that one, thinned to max_points for each place (least and greatest kept).",
+            description: "The stored values of a field of a run at places (points, at most 200) or along a line ({from, to, n}): for each the value, the cell that holds it and, on a line, the distance s; with the unit, the snapshot, its step and time, and the run's state. The value is the cell's stored value, not interpolated. A place outside the mesh has cell and value null and the nearest place inside. Default the last snapshot; else snapshot (index), step or time (the nearest). With window instead of run, field and place: the probes of that window (place_probe) by name. history: true adds the values at every snapshot up to that one, thinned to max_points for each place (least and greatest kept). line with mean: \"plane\" gives for each place the section square to the line, {patch: name} as line a whole patch: area, area and mass weighted mean, rms, least, greatest, flow out and back. windows names those that show the reading, with reason (a few plain words why); none open: [].",
             access: Access::Read,
             schema: || {
                 obj(
@@ -678,7 +678,8 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "time": {"type": "number", "description": "snapshot by simulated time (nearest)"},
                         "window": window_schema(),
                         "history": {"type": "boolean", "description": "also the values over time, at most 16 places"},
-                        "max_points": {"type": "integer", "minimum": 4, "maximum": rcfd_workspace::windows::probes::MAX_HISTORY}
+                        "max_points": {"type": "integer", "minimum": 4, "maximum": rcfd_workspace::windows::probes::MAX_HISTORY},
+                        "reason": {"type": "string"}
                     }),
                     &[],
                 )
@@ -908,9 +909,21 @@ impl ProjectTools {
         self
     }
 
+    /// The Studio program the window tools may start (`rcfd-mcp --studio`, ADR 1625 D5), or why it may not be started.
+    pub fn with_studio(mut self, program: PathBuf) -> Result<Self, String> {
+        self.ws = self.ws.with_studio(program)?;
+        Ok(self)
+    }
+
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); none without this call.
     pub fn with_max_cells(mut self, max_cells: usize) -> Self {
         self.ws = self.ws.with_max_cells(max_cells);
+        self
+    }
+
+    /// Only read the project (`rcfd-mcp --read-only`, ADR 1681 R1).
+    pub fn with_read_only(mut self, read_only: bool) -> Self {
+        self.ws = self.ws.with_read_only(read_only);
         self
     }
 

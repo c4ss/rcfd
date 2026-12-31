@@ -278,6 +278,11 @@ impl<'a> Hot<'a> {
         }))
     }
 
+    /// The yield strength of a place in a state and the temperature it holds at; `None` without one (ADR 1771 D5).
+    pub(super) fn yield_strength(&self, place: usize, state: usize) -> Result<Option<(f64, f64)>, FemError> {
+        Ok(self.strengths(place, [state, state])?[YIELD])
+    }
+
     /// The strengths of the materials at a place, `None` for one without a table.
     fn materials(&self, place: usize) -> impl Iterator<Item = Option<&Material>> {
         let entries = self.places.entries(place).iter();

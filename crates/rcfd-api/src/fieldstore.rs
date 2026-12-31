@@ -2,7 +2,8 @@
 //! `output.store_time_interval` (simulated seconds) above 0 and an output directory, [`crate::runctl::drive`] writes
 //! the cell fields `output.store_fields` (default ux, uy, uz, p) to `<out_dir>/fields/` (`rcfd_tsstore`), plus the
 //! final state when the run ends, in `output.store_precision` (f64 bit-exact by default, f32 opt-in, ADR 0133). Off by default; when off nothing here runs. The hook only reads the solver, so a
-//! run with the store on takes the same steps as one with it off.
+//! run with the store on takes the same steps as one with it off. A run whose mesh moves stores the mesh of each saved time
+//! too (F-1580, ADR 1666).
 
 use crate::sim::Simulation;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer, STORE_FILE, UNKNOWN_UNIT};
@@ -105,11 +106,15 @@ impl Hook {
             _ => Precision::F64,
         };
         let mesh = &sim.geom.mesh;
+        // F-1580 (ADR 1666 D1): the runs that replace `sim.geom` as they step
+        let moves = crate::dynmesh::enabled(&sim.case)
+            || crate::sim::has_mesh_sliding(&sim.case)
+            || crate::sim::has_mesh_overset(&sim.case);
         let exists = dir.join(STORE_FILE).exists();
         let w = if exists && sim.iteration() > 0 {
             // a continued run adds to the store of the run it continues
             let w = Writer::open_append(dir, WriteOptions::default()).map_err(|e| e.to_string())?;
-            if w.mesh_hash() != mesh.content_hash() {
+            if w.moves() != moves || (!moves && w.mesh_hash() != mesh.content_hash()) {
                 return Err(format!("{} holds a different mesh", dir.display()));
             }
             if w.snapshots().last().is_some_and(|s| s.step >= sim.iteration() as u64) {
@@ -125,7 +130,8 @@ impl Hook {
                 std::fs::remove_file(dir.join(STORE_FILE)).map_err(|e| e.to_string())?;
                 let _ = std::fs::remove_file(dir.join(rcfd_tsstore::INDEX_FILE));
             }
-            Writer::create(dir, mesh, WriteOptions::default()).map_err(|e| e.to_string())?
+            let create = if moves { Writer::create_moving } else { Writer::create };
+            create(dir, mesh, WriteOptions::default()).map_err(|e| e.to_string())?
         };
         Ok(Hook {
             w,
@@ -140,7 +146,11 @@ impl Hook {
     }
 
     fn write(&mut self, sim: &Simulation, step: u64, time: f64) -> Result<(), String> {
+        let moves = self.w.moves();
         let mut s = self.w.snapshot(step, time).map_err(|e| e.to_string())?;
+        if moves {
+            s.mesh(&sim.geom.mesh).map_err(|e| e.to_string())?;
+        }
         for n in &self.names {
             let v = sim.field(n).map_err(|e| e.to_string())?;
             s.field(n, unit_of(n), Location::Cell, &v, self.precision)

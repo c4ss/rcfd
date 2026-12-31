@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1639",
+  "item": "F-1534",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
+  "status": "partial",
+  "note": "ADR 1639, 2026-12-31, partial: build_mesh with the family surface takes STEP and IGES files through the Gmsh that the user has installed; the unit comes from the file, the recipe names Gmsh's version, and no call chooses the program.",
+  "gap": "The pull request has not yet run the whole list. The pipe of check G2 gives no mesh at size 0.02: the volume mesher ends in 'Steiner point budget exhausted' at some sizes of a coarse curved part, also from STL. IGES files with curved faces mostly do not close and are refused. Real Gmsh was tried by hand on Windows only.",
+  "follow_ups": []
+}

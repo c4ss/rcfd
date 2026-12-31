@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test uneven_steps_key_f1655 r12_the_false_part_is_told_once
+--- a/crates/rcfd-fv/src/uneven.rs
++++ b/crates/rcfd-fv/src/uneven.rs
+@@ -122,7 +122,7 @@ impl StepWatch {
+         }
+         if self.mode == UnevenSteps::Plain {
+             let part = (last.dt - dt) / (2.0 * dt);
+-            if !self.any_told && part.abs() > TOLD && change > ACCELERATED * largest {
++            if part.abs() > TOLD && change > ACCELERATED * largest {
+                 self.any_told = true;
+                 self.told = Some(FalsePart {
+                     time: time + dt,

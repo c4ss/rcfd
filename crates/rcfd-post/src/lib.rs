@@ -25,6 +25,7 @@ pub mod remap;
 pub mod render;
 pub mod rotor;
 pub mod rotordyn;
+pub mod section;
 pub mod solid_acoustic;
 pub mod solid_aerodamp;
 pub mod solid_coupling;

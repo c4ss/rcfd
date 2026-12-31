@@ -23,7 +23,7 @@ export type WorkerTask =
   | { readonly id: number; readonly op: 'field'; readonly dir: string; readonly snapshot: number; readonly field: string }
   | { readonly id: number; readonly op: 'surface'; readonly dir: string }
   | { readonly id: number; readonly op: 'surfaceField'; readonly dir: string; readonly snapshot: number; readonly field: string }
-  | { readonly id: number; readonly op: 'patchSurface'; readonly dir: string }
+  | { readonly id: number; readonly op: 'patchSurface'; readonly dir: string; readonly snapshot?: number }
   | {
       readonly id: number;
       readonly op: 'difference';
@@ -57,6 +57,8 @@ interface Open {
   readonly birth: number;
   /** F-819b: the owner cell of each triangle of this store's surface, once the surface was made. */
   cells: Uint32Array | null;
+  /** F-1581: the snapshot whose surface that is, when the mesh moves. */
+  cellsAt: number | null;
 }
 
 const open = new Map<string, Open>();
@@ -104,7 +106,7 @@ function openFor(dir: string): Open {
   }
   if (!o) {
     const store = new Store(dir);
-    o = { store, ino: st.ino, birth: st.birthtimeMs, cells: null };
+    o = { store, ino: st.ino, birth: st.birthtimeMs, cells: null, cellsAt: null };
     while (open.size >= MAX_OPEN) closeOne(open.keys().next().value as string);
   } else open.delete(dir);
   open.set(dir, o); // most recently used last
@@ -113,7 +115,8 @@ function openFor(dir: string): Open {
 }
 
 /** F-819b: the surface's owner cells of an open store, kept (a copy: the surface's own arrays go to the renderer). */
-function keepCells(o: Open, cells: ArrayBuffer): void {
+function keepCells(o: Open, cells: ArrayBuffer, at: number | null = null): void {
+  o.cellsAt = at;
   o.cells = new Uint32Array(cells.slice(0));
 }
 
@@ -133,6 +136,7 @@ function info(s: Store, p: string): StoreInfo {
     index: s.indexSource.kind,
     // store.rts names no length unit (ADR 0738 Q5); the engine's replies do
     lengthUnit: null,
+    ...(s.moves ? { moves: true as const } : {}),
   };
 }
 
@@ -144,6 +148,7 @@ function info(s: Store, p: string): StoreInfo {
 class Refusal extends Error {}
 
 function differenceOf(a: Store, i: number, b: Store, j: number, field: string): ArrayBuffer {
+  if (a.moves || b.moves) throw new Refusal('no difference: the mesh of a run moves, so its cells stand elsewhere at every time');
   const mesh = meshMatch(a, b);
   if (!mesh.ok) throw new Refusal(`no difference: ${mesh.reason}`);
   const fa = a.fields(i).find((f) => f.name === field);
@@ -172,11 +177,12 @@ function run(t: WorkerTask): { result: WorkerResult; transfer: ArrayBuffer[] } {
     case 'patchSurface': {
       // F-836: the surface with the patch of each triangle (the mesh preview's colours)
       const o = openFor(t.dir);
-      const s = o.store.surface(true);
-      keepCells(o, s.cells);
+      const at = o.store.moves ? (t.snapshot ?? null) : null;
+      const s = o.store.surface(true, at);
+      keepCells(o, s.cells, at);
       const patch = s.patch!;
       return {
-        result: { kind: 'patchSurface', points: s.points, triangles: s.triangles, cells: s.cells, patch, meshHash: o.store.meshHash },
+        result: { kind: 'patchSurface', points: s.points, triangles: s.triangles, cells: s.cells, patch, meshHash: at === null ? o.store.meshHash : o.store.meshHashAt(at) },
         transfer: [s.points, s.triangles, s.cells, patch],
       };
     }
@@ -185,9 +191,10 @@ function run(t: WorkerTask): { result: WorkerResult; transfer: ArrayBuffer[] } {
       if (o.store.fieldInfo(t.snapshot, t.field).location !== 'cell') {
         throw new StoreError(`field '${t.field}' is a point field; the surface's values are the values of its triangles' cells`);
       }
-      if (!o.cells) keepCells(o, o.store.surface().cells);
+      const at = o.store.moves ? t.snapshot : null;
+      if (!o.cells || o.cellsAt !== at) keepCells(o, o.store.surface(false, at).cells, at);
       const values = gatherSurface(o.cells!, new Float32Array(o.store.field(t.snapshot, t.field))).buffer;
-      return { result: { kind: 'surfaceField', snapshot: t.snapshot, field: t.field, meshHash: o.store.meshHash, values }, transfer: [values] };
+      return { result: { kind: 'surfaceField', snapshot: t.snapshot, field: t.field, meshHash: o.store.meshHashAt(t.snapshot), values }, transfer: [values] };
     }
     case 'difference': {
       const values = differenceOf(storeFor(t.dir), t.snapshot, storeFor(t.otherDir), t.otherSnapshot, t.field);

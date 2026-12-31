@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/simtime-f1599.spec.ts --project=unit --grep "T5:"
+diff --git a/apps/studio-web/src/renderer/scene/simtime.ts b/apps/studio-web/src/renderer/scene/simtime.ts
+index c12e0b653..c42b1ed63 100644
+--- a/apps/studio-web/src/renderer/scene/simtime.ts
++++ b/apps/studio-web/src/renderer/scene/simtime.ts
+@@ -77,7 +77,7 @@ export class Pace {
+   /** The run's status as read: its simulated time and when the runner wrote it, ms. */
+   take(run: string | undefined, state: string | undefined, time: number | null, at: number): void {
+     const last = this.notes.at(-1);
+-    if (run !== this.run || state !== 'running' || time === null || !Number.isFinite(at) || (last && time < last.time)) this.notes = [];
++    if (run !== this.run || time === null || !Number.isFinite(at) || (last && time < last.time)) this.notes = [];
+     this.run = run;
+     if (state !== 'running' || time === null || !Number.isFinite(at)) return;
+     if (this.notes.length > 0 && at <= last!.at) return;

@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/progress-f1532.spec.ts --project=unit --grep L10
+diff --git a/apps/studio-web/src/main/project/session.ts b/apps/studio-web/src/main/project/session.ts
+index b1f5e5c1a..efe24c475 100644
+--- a/apps/studio-web/src/main/project/session.ts
++++ b/apps/studio-web/src/main/project/session.ts
+@@ -435,7 +435,6 @@ export class ProjectSession {
+       if (server !== this.server || this.closed) return;
+       if (!this.view.liveness.live) this.set({ liveness: { live: true, since: this.deps.now() } });
+       // F-1532 (ADR 1637 D6): the feed does not name a run for a further step, so its progress is looked at again
+-      for (const run of this.progressDue()) grown.add(run);
+       // F-1422 (ADR 1543 D5): an open window shows a run that has stored more, or whose state has changed
+       for (const e of fresh) if (e.kind === 'run_state' && e.run) grown.add(e.run);
+       const shown = shownRuns(this.view.sceneWindows?.windows ?? []);

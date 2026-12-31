@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1734",
   "item": "F-1653",
-  "base": "4f52ac82e6feab8ddbf79ae45e8e14f6f628af4e",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "partial",
   "note": "ADR 1734, 2026-12-30, partial: a contact solve with almost no load is accepted at its last iteration when its residual is no more than what rounding of the stiffness and the gaps leaves, falls no more and is at most 1e-8; the error of a solve that does not converge names each test that failed, its limit and what rounding may leave.",
   "gap": "Checks L1, L2, N1 and N2 and the tests of contact, rounding, friction, bodies, preload and joint hold on Linux and Windows (runs 52848721618, 52848796125), and both planted faults are caught (run 52853725795). Open in E1: the other existing tests of solid cases have not run with this change.",

@@ -35,6 +35,7 @@ use rcfd_fv::motion_mesh::{
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sixdof::{quat_from_axis_angle, quat_matrix, Body, BodySpec, BodyState, Integrator, Rotation};
 use rcfd_fv::smoothing::{PatchClass, SmoothingMethod};
+use rcfd_fv::uneven::{FalsePart, UnevenSteps};
 use rcfd_fv::varden::{StepInfo as VdStepInfo, VarDensitySolver};
 use rcfd_fv::FvGeometry;
 use rcfd_io::native_mesh::{mesh_differences, LayerStackRecord};
@@ -544,6 +545,14 @@ pub fn schema() -> Schema {
                         .doc("Stable step of a moving compressible run: absolute = from |u.n| + c (default, ADR 0191 W4); mesh_speed = from |u.n - w_n| + c with the normal mesh speed w_n of the last step (ADR 0207 M1, M2; the absolute step on the first step and on the step after a layer event)"),
                 ),
         )
+        // F-1655, ADR 1736: left out of the hash and the text at its default
+        .field(
+            "uneven_steps",
+            Schema::enumeration(UNEVEN_DEFAULT, &["plain", "corrected"])
+                .hash_omit_default()
+                .write_omit_default()
+                .doc("What a step does that is longer or shorter than the one before, beside a wall that speeds up or slows down (F-1655, ADR 1736). plain (default, every earlier result): the pressure of the wall's acceleration is (h1 + h2)/(2 h2) times too large in a step h2 after a step h1, however small the steps are; the velocities are right, and a run says it once in a warning. corrected: the pressure and the forces are right, for one more pressure-like solve in such a step. Steps of one length and steady walls: no difference. With piso / pimple, fluid.density = ideal_gas or real_gas and [mesh.overset]; not with solver.algorithm = compressible, which has no such error, and not with [mesh.sliding]"),
+        )
         // F-1070, ADR 1258: left out of the hash and the text while empty; the table is absent unless written
         .field(
             "region_motion",
@@ -936,6 +945,29 @@ fn check_shared_points(mesh: &Mesh, walls: &[(String, Vec<String>)]) -> Result<(
 
 /// Static checks of the `dynamic_mesh` section.
 pub fn check(case: &Case) -> Vec<Diagnostic> {
+    let mut out = check_tables(case);
+    // F-1655, ADR 1736: where no code reads the key
+    if uneven_steps(case) == UnevenSteps::Corrected {
+        for (on, why) in [
+            (
+                crate::comp::enabled(case),
+                "belongs to the implicit solvers; the explicit steps of solver.algorithm = \"compressible\" have no such error",
+            ),
+            (
+                crate::sim::has_mesh_sliding(case),
+                "is not available with [mesh.sliding]; its steps are equal but for a last step cut at end_time, so let end_time be a whole number of steps",
+            ),
+        ] {
+            if on {
+                out.push(d(UNEVEN, format!("uneven_steps = \"corrected\" {why}")));
+            }
+        }
+    }
+    out
+}
+
+/// The checks of the tables that move or change the mesh.
+fn check_tables(case: &Case) -> Vec<Diagnostic> {
     // F-342, ADR 0262 D5: the static checks of [mesh.adapt] (empty without the table), with the other mesh-changing tables
     let mut out = crate::sim::adapt_check(case);
     // F-303, ADR 0637 D5: the static checks of [mesh.sliding] (empty without the table)
@@ -2027,6 +2059,12 @@ impl DynMesh {
             Drive::Body(b) => step_explicit(b.as_mut(), &mut self.tech, s, dt),
             Drive::Solved(m, history) => history.step(m.as_mut(), &mut self.tech, s, dt),
         }
+        .inspect(|_| {
+            // F-1655, ADR 1736: the reports take the gradients that the step used
+            if let Some(w) = s.retimed_walls() {
+                self.tech.wall_dpdn = w.to_vec();
+            }
+        })
     }
 
     /// Advance the variable-density solver one step with the mesh moved to its position at the end of the step (F-1504, ADR 1663).
@@ -2204,6 +2242,33 @@ fn strong_solved(
     .inspect(|_| m.accept());
     tech.wall_dpdn = wall_dpdn;
     step
+}
+
+/// The key of F-1655 (ADR 1736).
+const UNEVEN: &str = "dynamic_mesh.uneven_steps";
+
+/// Its default, the one place that says it.
+const UNEVEN_DEFAULT: &str = "plain";
+
+/// What the case asks a step of another length to do (F-1655, ADR 1736).
+pub(crate) fn uneven_steps(case: &Case) -> UnevenSteps {
+    match get_s(case, UNEVEN).as_str() {
+        "corrected" => UnevenSteps::Corrected,
+        _ => UnevenSteps::Plain,
+    }
+}
+
+/// The warning of a run whose step has a false part (F-1655, ADR 1736).
+pub(crate) fn uneven_warning(p: &FalsePart) -> serde_json::Value {
+    serde_json::json!({
+        "message": format!(
+            "{UNEVEN}: the step to t = {:.6e} s is {:.4e} s long after one of {:.4e} s; the pressure that belongs to the \
+             acceleration of a moving wall is off by {:+.1} % in it, and so are the forces; later steps of uneven length have \
+             the same error by their own lengths. {UNEVEN} = \"corrected\" takes it out",
+            p.time, p.dt, p.dt_old, 100.0 * p.part
+        ),
+        "kind": "uneven_steps", "time": p.time, "dt": p.dt, "dt_old": p.dt_old, "false_part": p.part,
+    })
 }
 
 /// Wrap a run-time failure into the message the run reports.

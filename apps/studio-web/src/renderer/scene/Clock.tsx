@@ -11,6 +11,8 @@ import { Button, IconButton, Select, Slider, Toggle } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { SlotException, SlotGlance } from '../ui/slots.js';
 import { Hand } from './hand.js';
+import { momentWords, simTime } from './simtime.js';
+import { GoToTime, TimeNow, useMoments, usePace } from './TimeNow.js';
 
 /** Where the person has put the clock. */
 export interface ClockAt {
@@ -104,13 +106,42 @@ export function TakenBack({ stage, send }: { readonly stage: Stage | undefined; 
   );
 }
 
+/** Stop, with its question, for a run that can be stopped: in the clock and in a chart (F-1532). */
+export function StopRun({ run, project }: { readonly run: string; readonly project: ProjectView | null }) {
+  const [asking, setAsking] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  const stoppable = project !== null && runActionAvailability('project.stop_run', { run }, project).available && project.runs.items.some((r) => r.id === run);
+  const words = asking && project ? runActionConfirmation('project.stop_run', { run }, project) : null;
+  return (
+    <>
+      {stoppable && (
+        <Button icon="close" onPress={() => setAsking(true)}>
+          Stop…
+        </Button>
+      )}
+      {refused !== null && <SlotException text={refused} />}
+      {words && (
+        <Confirm
+          words={words}
+          onKeep={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            void runAction('project.stop_run', { run }).then((r) => setRefused(r.ok ? null : r.failure.problem));
+          }}
+        />
+      )}
+    </>
+  );
+}
+
 export function ClockBar({ shown, stage, project, hand }: { readonly shown: Stage | undefined; readonly stage: Stage | undefined; readonly project: ProjectView | null; readonly hand: Hand<ClockAt> }) {
   const [rate, setRate] = useState<number | null>(null);
   const [loop, setLoop] = useState<boolean | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
   const c = shown?.clock;
   const { run, snapshots } = c ?? {};
+  const sim = simTime(project, run, c?.x, c?.time ?? null);
+  const pace = usePace(sim);
+  const moments = useMoments(project, run, snapshots);
   if (!c || run === undefined || snapshots === undefined || c.snapshot === undefined) return null;
   const at: ClockAt = hand.at ?? { snapshot: c.snapshot, mode: c.mode };
   const playing = at.mode === 'playing';
@@ -120,28 +151,26 @@ export function ClockBar({ shown, stage, project, hand }: { readonly shown: Stag
   const round = (claudes ? null : loop) ?? c.loop ?? false;
   const seek = (snapshot: number) => hand.touch({ what: 'seek', run, snapshot }, { snapshot, mode: 'held' });
   const play = (r: number, l: boolean) => hand.touch({ what: 'play', run, rate: r, loop: l }, { snapshot: at.snapshot, mode: 'playing' });
-  const say = (m: { readonly time: number; readonly step: number }) => (c.x === 'time' ? `t = ${fmtGlance(m.time)} s` : `it ${m.step}`);
   const own = at.snapshot === c.snapshot && c.step !== undefined && c.time !== undefined;
-  const asked = c.asked?.time !== undefined ? `t = ${fmtGlance(c.asked.time)} s` : `it ${c.asked?.step}`;
-  const view = project;
-  const stoppable = view !== null && runActionAvailability('project.stop_run', { run }, view).available && view.runs.items.some((r) => r.id === run);
-  const words = asking && view ? runActionConfirmation('project.stop_run', { run }, view) : null;
+  // while the slider is dragged, the moment under it
+  const now = own ? { time: c.time!, step: c.step! } : moments?.[at.snapshot];
   const rates = [...new Set([...SPEEDS, speed])].sort((a, b) => a - b);
   return (
     <div className="sc-clock" role="group" aria-label="Time" data-mode={at.mode} data-snapshot={at.snapshot} data-of={snapshots} data-run={run} data-time={own ? c.time : undefined} data-step={own ? c.step : undefined} data-hand={hand.at !== null}>
+      {now && <TimeNow sim={sim} time={now.time} step={now.step} pace={pace} />}
       {/* a pause is at what the person sees */}
       <IconButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} onPress={() => (playing ? seek(at.snapshot) : play(speed, round))} />
       <Slider label="Snapshot" className="sc-slider" minValue={1} maxValue={Math.max(1, snapshots)} step={1} value={at.snapshot + 1} onChange={(v) => seek(v - 1)} isDisabled={snapshots < 2} />
       <span className="sc-time">
-        {own && <SlotGlance>{say({ time: c.time!, step: c.step! })}</SlotGlance>}
         {own && c.between && (
           <span className="sc-between" data-between={c.between.map((b) => b.snapshot).join()}>
             <SlotGlance>
-              {asked} is between {c.between.map(say).join(' and ')}
+              {momentWords(sim, c.asked ?? {})} is between {c.between.map((b) => momentWords(sim, b)).join(' and ')}
             </SlotGlance>
           </span>
         )}
       </span>
+      {sim.kind === 'time' && moments !== null && <GoToTime sim={sim} moments={moments} at={at.snapshot} go={seek} />}
       <Select
         aria-label="Snapshots a second"
         options={rates.map((r) => ({ id: String(r), label: `${fmtGlance(r)}/s`, glance: true }))}
@@ -163,22 +192,8 @@ export function ClockBar({ shown, stage, project, hand }: { readonly shown: Stag
       <Toggle isSelected={at.mode === 'live'} onChange={(on) => (on ? hand.touch({ what: 'live', run }, { snapshot: snapshots - 1, mode: 'live' }) : seek(at.snapshot))}>
         Live
       </Toggle>
-      {stoppable && (
-        <Button icon="close" onPress={() => setAsking(true)}>
-          Stop…
-        </Button>
-      )}
-      {(refused ?? hand.refused) !== null && <SlotException text={(refused ?? hand.refused)!} />}
-      {words && (
-        <Confirm
-          words={words}
-          onKeep={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false);
-            void runAction('project.stop_run', { run }).then((r) => setRefused(r.ok ? null : (r.failure.problem)));
-          }}
-        />
-      )}
+      {hand.refused !== null && <SlotException text={hand.refused} />}
+      <StopRun run={run} project={project} />
     </div>
   );
 }

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test progress_f1532 l3_l4_the_time_so_far_and_the_time_left
+diff --git a/crates/rcfd-workspace/src/windows/chart.rs b/crates/rcfd-workspace/src/windows/chart.rs
+index 025326c7c..abb73b186 100644
+--- a/crates/rcfd-workspace/src/windows/chart.rs
++++ b/crates/rcfd-workspace/src/windows/chart.rs
+@@ -167,7 +167,7 @@ fn computed(events: &[Value], until: &str) -> (Option<f64>, usize) {
+         }
+     }
+     paused += since.map_or(0.0, |s| end.max(start) - s);
+-    (Some(((end - start - paused) / 1e3).max(0.0)), starts.len())
++    (Some(((end - start - 0.0 * paused) / 1e3).max(0.0)), starts.len())
+ }
+ 
+ /// D3: the time left after `elapsed` seconds if the mean speed so far lasts: `{seconds, to, at_most}`.

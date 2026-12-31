@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test cad_surface_f1534 h1_a_hostile_file_never_reaches_gmsh
+diff --git a/crates/rcfd-workspace/src/build/cad.rs b/crates/rcfd-workspace/src/build/cad.rs
+index 3dc54dd21..88d53a210 100644
+--- a/crates/rcfd-workspace/src/build/cad.rs
++++ b/crates/rcfd-workspace/src/build/cad.rs
+@@ -55,8 +55,8 @@ pub(super) fn bytes(path: &Path) -> Result<Vec<u8>, String> {
+ pub(super) fn read(root: &Path, kind: &str, bytes: &[u8], size: f64, angle: f64) -> Result<Converted, String> {
+     let iges = is_iges(kind);
+     let unit = match iges {
+-        true => iges_unit(bytes)?,
+-        false => step_unit(bytes)?,
++        true => iges_unit(bytes).unwrap_or_default(),
++        false => step_unit(bytes).unwrap_or_default(),
+     };
+     let gmsh = program(root)?;
+     let limit = time_limit()?;

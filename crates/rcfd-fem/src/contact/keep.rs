@@ -16,14 +16,18 @@ pub(super) trait Stored: Sized {
     fn get(from: &mut &[u8]) -> Option<Self>;
 }
 
+/// The fields after the semicolon are not written and get their defaults: [`Added`] has them.
 macro_rules! stored {
-    ($t:ty { $($f:ident),* $(,)? }) => {
+    ($t:ty { $($f:ident),* $(,)? $(; $($later:ident),*)? }) => {
         impl $crate::contact::keep::Stored for $t {
             fn put(&self, out: &mut Vec<u8>) {
                 $( $crate::contact::keep::Stored::put(&self.$f, out); )*
             }
             fn get(from: &mut &[u8]) -> Option<Self> {
-                Some(Self { $( $f: $crate::contact::keep::Stored::get(from)?, )* })
+                Some(Self {
+                    $( $f: $crate::contact::keep::Stored::get(from)?, )*
+                    $($( $later: Default::default(), )*)?
+                })
             }
         }
     };
@@ -178,7 +182,8 @@ stored!(NewtonSolve {
     penetration,
     convex_iterations,
     step_lengths,
-    rounding
+    rounding;
+    other_faces
 });
 stored!(ContactStep {
     step,
@@ -219,6 +224,7 @@ pub(super) struct InNewton {
     /// The energies of the first and of the last correction, and what rounding leaves of the residual.
     pub(super) numbers: [f64; 3],
     pub(super) convex: usize,
+    pub(super) step_lengths: Vec<f64>,
     /// The record of the solve ([`History`]).
     pub(super) sets: Vec<Vec<bool>>,
     pub(super) events: usize,
@@ -235,7 +241,8 @@ stored!(InNewton {
     sets,
     events,
     faces,
-    last
+    last;
+    step_lengths
 });
 
 /// Where [`linear_solve`] goes on from, and whom it tells its state.
@@ -339,6 +346,8 @@ impl Prints {
         let (model, end) = (stages[0].model, &ends[0]);
         let held: Vec<usize> = end.fixed.iter().map(|f| f.0).collect();
         let tied = end.ties.as_ref().map(|t| (t.t(), t.independent()));
+        // the default says nothing, as before there was a choice, so that a state of a program before F-1681 fits
+        let sliding = o.small_sliding.then_some("small sliding");
         let solver = (
             (
                 o.penetration_tolerance,
@@ -361,7 +370,10 @@ impl Prints {
             mesh: print(model.mesh()),
             materials: print(&model.materials()),
             constraints: print(&(held, tied)),
-            contacts: print(&(pairs, solver)),
+            contacts: match sliding {
+                Some(small) => print(&(pairs, solver, small)),
+                None => print(&(pairs, solver)),
+            },
             loads: print(&(loads, steps, start)),
             friction: pairs.iter().any(|p| p.friction > 0.0),
         }
@@ -375,7 +387,7 @@ impl Prints {
             (self.constraints != other.constraints, "another constraint or tie"),
             (
                 self.contacts != other.contacts,
-                "another contact (its surfaces, penalty, gap, friction, tolerance or search distance)",
+                "another contact (its surfaces, penalty, gap, friction, tolerance, search distance or `sliding`)",
             ),
         ]
         .into_iter()
@@ -429,18 +441,66 @@ impl PartialEq for Keep {
     }
 }
 
+/// What a state of form 4 has beside that of form 3, for one solve (F-1681, ADR 1765 amendment 3).
+struct Added {
+    /// [`NewtonSolve::other_faces`] of every solve in order.
+    other_faces: Vec<Option<(usize, f64)>>,
+    /// [`InNewton::step_lengths`] of the solve that was not at its end.
+    step_lengths: Vec<f64>,
+}
+stored!(Added {
+    other_faces,
+    step_lengths
+});
+
+impl KeptSolve {
+    fn added(&self) -> Added {
+        let inside = self.inside.iter().flat_map(|i| &i.solves);
+        let solves = self.steps.iter().flat_map(|s| &s.solves).chain(inside);
+        Added {
+            other_faces: solves.map(|s| s.other_faces).collect(),
+            step_lengths: self
+                .inside
+                .as_ref()
+                .map_or(Vec::new(), |i| i.newton.step_lengths.clone()),
+        }
+    }
+
+    /// Puts back what [`KeptSolve::added`] gave; `None` where the numbers do not fit.
+    fn add(&mut self, added: Added) -> Option<()> {
+        let mut faces = added.other_faces.into_iter();
+        for step in &mut self.steps {
+            for solve in &mut Arc::make_mut(step).solves {
+                solve.other_faces = faces.next()?;
+            }
+        }
+        if let Some(i) = &mut self.inside {
+            for solve in &mut i.solves {
+                solve.other_faces = faces.next()?;
+            }
+            i.newton.step_lengths = added.step_lengths;
+        }
+        faces.next().is_none().then_some(())
+    }
+}
+
 /// The first bytes of a state, with the number of its form.
-const FIRST: &[u8] = b"rcfd solid checkpoint 3\n";
+const FIRST: &[u8] = b"rcfd solid checkpoint 4\n";
+/// Those of the form before, which is read as well: it ends where [`Added`] begins.
+const BEFORE: &[u8] = b"rcfd solid checkpoint 3\n";
 
 fn bytes_of<'a>(solves: impl Iterator<Item = &'a KeptSolve>) -> Vec<u8> {
     let mut body = Vec::new();
+    let mut added = Vec::new();
     let mut n = 0u64;
     n.put(&mut body);
     for s in solves {
         s.put(&mut body);
+        added.push(s.added());
         n += 1;
     }
     body[..8].copy_from_slice(&n.to_le_bytes());
+    added.put(&mut body);
     let mut out = FIRST.to_vec();
     body.len().put(&mut out);
     let sum = fnv64(&body);
@@ -451,9 +511,14 @@ fn bytes_of<'a>(solves: impl Iterator<Item = &'a KeptSolve>) -> Vec<u8> {
 
 /// The solves in `bytes`, or why they can not be read (D7).
 fn solves_in(bytes: &[u8]) -> std::result::Result<VecDeque<KeptSolve>, String> {
-    let Some(mut rest) = bytes.strip_prefix(FIRST) else {
+    let before = bytes.strip_prefix(BEFORE);
+    let Some(mut rest) = bytes.strip_prefix(FIRST).or(before) else {
         return Err(if FIRST.starts_with(bytes) {
             "it is not whole".to_string()
+        } else if bytes.starts_with(b"rcfd solid checkpoint ") {
+            "it is no checkpoint of a solid run that this version reads, but of a much older or a newer one: go on with the program \
+             that wrote it, or start the case anew without it"
+                .to_string()
         } else {
             "it is no checkpoint of a solid run of this version".to_string()
         });
@@ -468,10 +533,18 @@ fn solves_in(bytes: &[u8]) -> std::result::Result<VecDeque<KeptSolve>, String> {
     if u64::get(&mut sum) != Some(fnv64(body)) {
         return Err("its checksum is wrong, so it was changed or damaged".to_string());
     }
-    Vec::get(&mut body)
-        .filter(|_| body.is_empty())
-        .map(VecDeque::from)
-        .ok_or_else(|| "its content can not be read".to_string())
+    let mut read = || {
+        let mut solves: Vec<KeptSolve> = Vec::get(&mut body)?;
+        if before.is_none() {
+            let added: Vec<Added> = Vec::get(&mut body)?;
+            if added.len() != solves.len() {
+                return None;
+            }
+            solves.iter_mut().zip(added).try_for_each(|(s, a)| s.add(a))?;
+        }
+        body.is_empty().then(|| VecDeque::from(solves))
+    };
+    read().ok_or_else(|| "its content can not be read".to_string())
 }
 
 impl Keep {

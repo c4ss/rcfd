@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_contact_sliding_f1681 u2
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -1683,7 +1683,7 @@
+             held: RefCell::new(Vec::new()),
+             fallback: options.curvature_fallback,
+             symmetric_points: options.symmetric_points,
+-            unmoved: options.small_sliding.then(|| vec![0.0; model.dof_map().n_equations()]),
++            unmoved: None,
+             searched: SEARCHED,
+         })
+     }

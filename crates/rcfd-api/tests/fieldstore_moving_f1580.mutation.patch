@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test fieldstore_moving_f1580 p1_
+diff --git a/crates/rcfd-tsstore/src/lib.rs b/crates/rcfd-tsstore/src/lib.rs
+index 972d578e1..26ae29a6e 100644
+--- a/crates/rcfd-tsstore/src/lib.rs
++++ b/crates/rcfd-tsstore/src/lib.rs
+@@ -897,6 +897,9 @@ impl SnapshotWriter<'_> {
+         if self.dir.mesh.is_some() || !self.dir.fields.is_empty() {
+             return bad("the mesh of a snapshot is said once, before its fields");
+         }
++        let _ = mesh;
++        let first = Reader::open(&self.w.dir)?.first_mesh()?;
++        let mesh = &first;
+         let now = connectivity(mesh);
+         let (at, points) = match self.w.joins {
+             Some((j, at)) if j == now => {

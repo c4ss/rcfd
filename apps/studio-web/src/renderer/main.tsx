@@ -8,6 +8,8 @@
 //   #/dev/plots        the residual and monitor plots of a service session (F-811), loaded on demand
 //   #/dev/field?...    the field viewport on a store (F-808, dev/FieldDev.tsx; npm run field), loaded on demand
 //   #/window/<name>    the window of a scene (F-1421, ADR 1533), opened by the main process; loaded on demand
+//   #/small[/<name>]   the small window where there is nothing to show (F-1546, ADR 1625 addendum 3), opened by the main
+//                      process; <name>: the open project's
 //   #/case[/...]       the case editor (F-812): open, edit, check and save a case file of the project; loaded on demand
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -22,7 +24,7 @@ import { ProjectHome } from './project/ProjectHome';
 import { PaletteHost } from './commands/PaletteHost';
 // F-837: save or discard before a close that would lose case changes (the window's close request included)
 import { CloseGuardHost } from './case/closeGuard';
-import { WINDOW_HASH } from '../shared/windows';
+import { SMALL_HASH, WINDOW_HASH } from '../shared/windows';
 // F-818: the theme setting, drawn as soon as the main process answers (tokens.css follows the system until then)
 import { initTheme } from './theme/theme';
 // F-890 (G21): the GPU context of 2D canvases, created when the page is first idle and not when the legend first draws
@@ -46,6 +48,7 @@ const CASE_HASH = '#/case';
 const STUDIO_SETTINGS_HASH = '#/studio-settings';
 const StudioSettingsPage = lazy(() => import('./studio-settings/StudioSettingsPage'));
 const ScenePage = lazy(() => import('./scene/ScenePage'));
+const SmallPage = lazy(() => import('./small/SmallPage'));
 const CaseEditorPage = lazy(() => import('./case/CaseEditorPage'));
 
 // React Aria's usePress adds a one-rule <style> element unless an element with this id exists; the Content Security
@@ -113,25 +116,32 @@ function Root() {
 
 // F-1421: the window of a scene is that scene alone: no palette, no plots, and nothing to save before a close
 const scene = location.hash.startsWith(WINDOW_HASH) ? location.hash.slice(WINDOW_HASH.length) : null;
+// F-1546: so is the small window
+const small = location.hash === SMALL_HASH || location.hash.startsWith(`${SMALL_HASH}/`) ? decodeURIComponent(location.hash.slice(SMALL_HASH.length + 1)) : null;
+const alone = scene !== null || small !== null;
 
 // F-1364 (G21): the shaders of the plots' lines, made while the page is idle and not when the workspace opens. Asked for
 // in a task of its own, so that it comes after the canvas context below, which must find the graphics process idle.
-if (scene === null) setTimeout(() => requestIdleCallback(() => void import('./plots/ahead').then((m) => m.makePlotShadersAhead()), { timeout: 2000 }));
+if (!alone) setTimeout(() => requestIdleCallback(() => void import('./plots/ahead').then((m) => m.makePlotShadersAhead()), { timeout: 2000 }));
 
 const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no #root element');
 
 createRoot(root).render(
   <StrictMode>
-    {scene === null ? (
-      <Root />
-    ) : (
+    {!alone && <Root />}
+    {scene !== null && (
       <Suspense fallback={null}>
         <ScenePage name={scene} />
       </Suspense>
     )}
-    {scene === null && <PaletteHost />}
-    {scene === null && <CloseGuardHost />}
+    {small !== null && (
+      <Suspense fallback={null}>
+        <SmallPage project={small} />
+      </Suspense>
+    )}
+    {!alone && <PaletteHost />}
+    {!alone && <CloseGuardHost />}
   </StrictMode>,
 );
 

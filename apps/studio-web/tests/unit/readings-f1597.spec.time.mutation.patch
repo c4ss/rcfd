@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/readings-f1597.spec.ts --project=unit --grep G15
+diff --git a/apps/studio-web/src/renderer/scene/reads.ts b/apps/studio-web/src/renderer/scene/reads.ts
+index 5b710ab1a..9eb1cb308 100644
+--- a/apps/studio-web/src/renderer/scene/reads.ts
++++ b/apps/studio-web/src/renderer/scene/reads.ts
+@@ -48,7 +48,7 @@ export function placeNote(r: Reading, s: ReadingSample): string | null {
+ /** When it was read; `shown` is the snapshot of its run that the window shows. */
+ export function whenWords(r: Reading, sim: Pick<SimTime, 'kind' | 'unit'>, shown: number | undefined): string {
+   const at = momentWords(sim, r);
+-  if (shown !== undefined && shown !== r.snapshot) return `read at ${at}`;
++  if (shown !== undefined && shown !== r.snapshot && r.n < 0) return `read at ${at}`;
+   return sim.kind === 'time' ? `at ${at}` : at;
+ }
+ 

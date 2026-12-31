@@ -33,6 +33,8 @@ use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod fit;
+pub use fit::{surface_fit, Overhang, SurfaceFit};
 mod interference;
 pub use interference::{tie_pressure, TiePressure, NORMAL_ANGLE, TENSION_NOISE};
 

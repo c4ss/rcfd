@@ -14,6 +14,7 @@ pub mod edit_hook;
 pub mod policy;
 pub mod project;
 mod solid;
+pub mod waiting;
 
 use policy::{Access, Policy, ToolCall};
 use rcfd_api::requests::{self, Requests};
@@ -746,7 +747,12 @@ impl McpServer {
     /// `execute` (ADR 0196 B). Without this call the tool list and every answer are those of a server without a project.
     pub fn with_project(mut self, project: project::ProjectTools) -> Self {
         // ADR 1448 D3: the project tools have the server's cell limit
-        self.project = Some(project.with_max_cells(self.svc.config().max_cells));
+        let read_only = matches!(self.policy.approval, policy::Approval::ReadOnly);
+        self.project = Some(
+            project
+                .with_max_cells(self.svc.config().max_cells)
+                .with_read_only(read_only),
+        );
         self
     }
 
@@ -843,7 +849,12 @@ impl McpServer {
         };
         let empty = json!({});
         let args = if args.is_null() { &empty } else { args };
-        validate_args(&(tool.schema)(), args, "arguments").map_err(|m| RpcError {
+        // the Studio's own argument (ADR 1682 D4): it stands in docs/mcp-tools.md and not in the tool list
+        let mut listed = args.clone();
+        if name == "list_windows" {
+            listed.as_object_mut().map(|a| a.remove("readings"));
+        }
+        validate_args(&(tool.schema)(), &listed, "arguments").map_err(|m| RpcError {
             code: -32602,
             message: format!("invalid arguments for {name}: {m}"),
             data: None,
@@ -893,6 +904,10 @@ impl McpServer {
         // what runs on the project's runner is counted by its runs
         if let Some(ws) = own.filter(|_| released && !PROJECT_EXECUTE.contains(&name)) {
             ws.count_tool(name, t0.elapsed().as_secs_f64());
+        }
+        // ADR 1681 R2: what this call may have changed is drawn by who may write, so that a server that only reads shows it
+        if let Some(ws) = ws.filter(|_| tool.access != Access::Read && out["isError"] != true) {
+            ws.draw_windows();
         }
         Ok(out)
     }

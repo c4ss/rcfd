@@ -56,7 +56,7 @@ async function load() {
 function start(report) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    const child = spawn(executable, [], {
+    const child = spawn(executable, ['--pages'], {
       stdio: 'ignore',
       env: { ...process.env, RCFD_STUDIO_STARTUP_REPORT: report },
     });

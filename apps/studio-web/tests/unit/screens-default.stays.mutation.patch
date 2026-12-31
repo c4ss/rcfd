@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/screens-default.spec.ts --project=unit --grep S7
+diff --git a/apps/studio-web/src/main/screens.ts b/apps/studio-web/src/main/screens.ts
+index e2ea8f69e..340c8eba5 100644
+--- a/apps/studio-web/src/main/screens.ts
++++ b/apps/studio-web/src/main/screens.ts
+@@ -119,7 +119,7 @@ export class ScreensLife {
+   private smallGone(): void {
+     const up = this.small === 'up';
+     this.small = 'done';
+-    if (up) this.deps.small?.hide();
++    if (up && this.over) this.deps.small?.hide();
+   }
+ 
+   private stay(): void {

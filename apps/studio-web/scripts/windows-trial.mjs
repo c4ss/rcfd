@@ -385,7 +385,7 @@ async function main() {
   await compute(folder, studioApp.bin);
   console.log(`\nThe project: ${folder}`);
   if (!flags.has('no-open')) {
-    spawn(studioApp.executable, [folder], { detached: true, stdio: 'ignore' }).unref();
+    spawn(studioApp.executable, ['--pages', folder], { detached: true, stdio: 'ignore' }).unref();
     console.log('The Studio is starting on it.');
   }
   console.log(`Now start Claude Code in another terminal, without a shell or file tools, so that it has only the project's tools:

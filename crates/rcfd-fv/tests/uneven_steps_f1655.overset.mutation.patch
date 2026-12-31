@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test uneven_steps_f1655 r10_a_cylinder_on_its_own_mesh
+--- a/crates/rcfd-fv/src/overset.rs
++++ b/crates/rcfd-fv/src/overset.rs
+@@ -2027,7 +2027,7 @@ impl OversetSolver {
+                         let mut m = add_ddt(TimeScheme::ImplicitEuler, m, &vol, dt, &History::new(u_old_k.clone()));
+                         ale.fix_ddt(&mut m, &vol, &u_old_k, dt);
+                         if let Some(q) = &ale.shift {
+-                            q.add_to(&mut m, &vol, k, dt);
++                            let _ = (q, k);
+                         }
+                         m
+                     }
