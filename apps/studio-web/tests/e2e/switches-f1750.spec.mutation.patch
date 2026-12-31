@@ -1,0 +1,11 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/switches-f1750.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/scene/Probe.tsx b/apps/studio-web/src/renderer/scene/Probe.tsx
+--- a/apps/studio-web/src/renderer/scene/Probe.tsx
++++ b/apps/studio-web/src/renderer/scene/Probe.tsx
+@@ -66,5 +66,5 @@
+ /** The person's pin of window `name`, and what the engine said when it refused. */
+ export function usePin(name: string, pinned: boolean) {
+   const pin = useAsked(pinned, (on) => pinWindow(name, on));
+-  return { refused: pin.refused, toggle: <IconToggle icon="pin" label="Keep this window open" isSelected={pin.on} onChange={() => pin.press()} /> };
++  return { refused: pin.refused, toggle: <IconToggle icon="pin" label="Keep this window open" isSelected={pinned} onChange={(on) => void pinWindow(name, on)} /> };
+ }
