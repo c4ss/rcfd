@@ -329,3 +329,55 @@ Same machine and cases, the changed estimate, one ladder.
 - The memory told for these cases is now that of the matrix with the contact.
 
 **Still open:** P4 with its planted fault, P5, P6 and P7 with theirs, and C and D have not run. They need a hosted run. All times are from one machine.
+
+## Amendment 6 (2026-12-31, before the code): the peak of a whole run with `cg`, and with a heat conduction before it
+
+**The complaint.** A static case with a conduction solve and `cg`, 557 thousand nodes and 358 thousand Tet10, was told "about 4.2 GB". The process took 17.9 GB at its peak and 11.4 GB for most of its 1323 s. Two such runs side by side nearly used up the memory of the computer. The log said nothing between the start and the end.
+
+**What the memory record of that run shows.** It has a sample about every 4 s. K, its free part and the fields come to 4.2 GB, which is all that D2 counted.
+
+| Part of the run | Working set | What is held |
+| --- | --- | --- |
+| each step of the conduction, two of them | up to 4.9 GB, 0.14 GB after it | the list of element entries, then the supernodal factor |
+| assembly and elimination | up to 4.2 GB | K and its free part |
+| pattern of the preconditioner | 4.2 GB to 17.9 GB | the two matrices, the column list, and a second list with a level per entry |
+| its numbers | 11.4 GB to 14.7 GB | the two matrices, columns, the values before and after |
+| iterations | 11.4 GB | the two matrices, columns, values |
+
+With `ic_fill` at level 1 the factor has several times the entries of the matrix. The plateau says 0.44e9 entries here, against 0.065e9 below the diagonal of the matrix.
+
+**D2 is extended.** The memory of a static solve is the largest of these, plus the 64 MB of the base, the mesh and twelve vectors of the unknowns. With nz the entries of the free matrix, both matrices together are 32 nz bytes, and L are the entries of the factor.
+
+- `ic_fill`: while the pattern is made, 32 nz + 8 L + 16 C, where C is L with the entries of each column rounded up to the power of two that its list grows to (4 at least). With `ordering = "node_rcm"` the permuted matrix is a third one of 16 nz, and its making takes 32 nz + 40 nz.
+- `ic0`: 32 nz + 24 times the entries below the diagonal.
+- `block_jacobi`: 32 nz + 24 bytes per unknown.
+- `amg` in its three forms: the levels are not counted, and the reply says so by name. This is the one case that stays too low.
+
+**How L is counted.** All unknowns of a node have the same neighbours, so the count goes over the graph of the nodes with the unknowns of each as a weight. At levels 0 and 1 it needs one mark per node and no list. Above that the pattern is made on the graph, a ninth of its real size. The count takes the order that the solver takes.
+
+**The conduction.** Its matrix has one unknown per node without a given temperature. The estimate makes its pattern, with the contacts and films, and the symbolic phase of its factor in the order of the solve. Its memory is the larger of the list of entries with the room to sort it (36 bytes per element entry) and matrix, factor and largest fronts. It stands in the reply as an entry `conduction` of its own. Its time is that of one factorisation and is added to a known time; with a conductivity over temperature it is made several times, which the range of a factor of two has to hold, since a scalar factor is small beside the one of the stiffness.
+
+**D6, the warning.** For `cg` it names the preconditioner with its entries and says that `fill_level = 0` or `preconditioner = "block_jacobi"` needs less memory and more iterations.
+
+**D10, new: lines while it runs.** The conduction says each step with its largest change. A solve with `cg` says its unknowns before the preconditioner is made, then the preconditioner with its entries and shift, then the iteration and the relative residual at the first one, whenever 10 s have passed since the last line, and at the end. They go where the lines of a contact solve go: to stderr with `rcfd solid`, to the log and the status stream with a project run.
+
+Checks, new file `crates/rcfd-api/tests/solid_cost_cg_f1632.rs`; the cases are blocks of Tet10 of its own.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| Q1 entries L, for levels 0, 1 and 2, natural order and `node_rcm`, against `fill_entries` of the factor really made; the mesh has nodes with one, two and all components held | equal | the count above | equal | exact | code verification |
+| Q2 C against the lists' room counted from the real pattern | equal | the count above | equal | exact | code verification |
+| Q3 the pattern of the conduction with a film, a given temperature and a contact, and its factor: unknowns, entries and bytes | equal | the solve itself | equal | exact | code verification |
+| Q4 C anew: peak working set of `rcfd solid` over the estimate, conduction with a table and `cg` with its defaults, two blocks of about 40 000 and 120 000 nodes | 0.5 to 1.5 | check C | 0.85 to 1.05 | 1.4 | validation |
+| Q5 the same two blocks with `block_jacobi` | 0.5 to 1.5 | check C | 0.8 to 1.2 | 1.25 | validation |
+| Q6 the estimate for the larger block | at most 10 s | check E | 5 s | 2 | code verification |
+| Q7 the lines of D10 for a small case: every step of the conduction, the preconditioner once, the first and the last iteration; the iterations told at the end are those of the report | met | D10 | met | exact | code verification |
+| Q8 displacement and temperature with and without a listener | bit for bit equal | D10 only reads | equal | exact | unchanged default output |
+
+Q4 and Q5 are run with the built program on the development machine, Windows, one at a time. The case of the complaint is only checked, not run: its estimate over the recorded 17.9 GB is reported, without a limit.
+
+**Planted faults**, each a patch: the factor is counted at level 0 whatever the case says (Q1 must fail); the conduction is left out of the memory (Q3 must fail).
+
+Q1 to Q8 are conditions of the merge. The branch stands on F-1656, whose contacts share the function that counts.
+
+**What could make the solver itself smaller,** seen while reading, not part of this: the indices of the matrices and the factor are 8 bytes wide, where 4 are enough below 4e9 unknowns; that is 4 of 16 bytes per entry, about 2.8 GB of the 11.4 GB above. The list with the levels, 16 bytes per entry plus the room it grows into, could hold 4 bytes at level 1, or none with the count of this amendment made twice; the peak would then be that of the numbers, 14.7 GB instead of 17.9 GB. The values before the factorisation are held beside those after it, 8 bytes per entry, 3.4 GB. K itself is needed again only for the reactions, 2.1 GB. For the lead: a follow-up without a number.
