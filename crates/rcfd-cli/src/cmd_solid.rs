@@ -359,6 +359,7 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
     // F-1651 (ADR 1732 D4)
     let left_out = setup.mesh_warning_texts();
+    let joints = setup.joints().to_vec();
     // D1 step 2: --check solves nothing and writes nothing
     let cost = Cost::counted(&setup);
     drop(setup);
@@ -378,6 +379,10 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             if let Some(e) = estimate {
                 v["estimate"] = e;
             }
+            // ADR 1779
+            for j in &joints {
+                v[j.table][&j.name] = j.json();
+            }
             let warnings: Vec<_> = left_out.iter().chain(&close).collect();
             if !warnings.is_empty() {
                 v["warnings"] = json!(warnings);
@@ -385,6 +390,9 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             println!("{v}");
         } else {
             println!("{path}: ok ({analysis}, {nodes} nodes, {elements} elements)");
+            for j in &joints {
+                println!("{}", j.line());
+            }
             for w in &left_out {
                 eprintln!("warning: {w}");
             }

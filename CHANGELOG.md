@@ -63,6 +63,9 @@ the Python functions, output formats or default numerical results; a patch versi
 * `rcfd solid --check` and `solid_check` now find what a run with `[ties]`, `[contacts]`, `[preloads]` or `[temperature]` was only
   refused for after its start: a heat contact with a gap or a shared node, a node with two given temperatures, a part without any, an
   element with two materials or none, and ties that depend on each other. All of them are said at once.
+* `rcfd solid --check` and `solid_check` say for each contact and each tie how the two surfaces lie to each other in the mesh: the
+  smallest and the largest gap or overlap with the place, how far from parallel they are, and how far one goes beyond the outline
+  of the other. Points of the first surface with nothing opposite are a warning, also in the report of the run.
 * `rcfd solid --check` and `solid_check` say the memory of every case with contacts or preloads, also of a small one, and how often
   `condense` condenses the bodies. Where the memory cannot be known they say why.
 * `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows

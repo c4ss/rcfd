@@ -178,6 +178,9 @@ mod layout;
 pub use layout::{layout_schema, LayoutRun, LayoutSetup};
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
+// F-1694 (ADR 1779)
+mod fits;
+pub use fits::JointFit;
 mod by_material;
 pub use by_material::{cell_labels, with_labels};
 mod progress;
@@ -1929,6 +1932,7 @@ impl SolidCase {
         if let Some(first) = first {
             setup.growth = self.growth_setup(first, &setup)?;
         }
+        self.joint_fits(&mut setup, &mut said);
         setup.mesh_warnings = said;
         Ok(setup)
     }

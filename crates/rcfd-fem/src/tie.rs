@@ -30,6 +30,9 @@ use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod fit;
+pub use fit::{surface_fit, Overhang, SurfaceFit};
+
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
 

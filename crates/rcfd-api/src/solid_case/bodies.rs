@@ -63,6 +63,8 @@ pub struct BodiesSetup {
     pub(super) path: StatePath,
     /// What the solves of those states found; `None` before them and in any other case.
     pub(super) found: Option<FoundStates>,
+    /// How the surfaces of the contacts and ties lie to each other in the mesh (ADR 1779).
+    pub(super) fits: Vec<JointFit>,
     /// The result of the contact solve; `None` before it and without a contact.
     solved: Option<ContactFields>,
 }
@@ -532,6 +534,7 @@ impl SolidCase {
             stages: None,
             path: self.state_path(&v["contact_solver"]),
             found: None,
+            fits: Vec::new(),
             solved: None,
         };
         self.place_gaps(&v["contacts"], model, &mut setup)?;

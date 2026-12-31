@@ -1564,6 +1564,16 @@ interference = 2.0e-5          # m
   open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. With
   `open_start` its load brings it to touch ([below](#a-body-that-starts-without-touching)). Without
   friction a ring on a shaft still turns and slides, so it needs constraints for both.
+- **How the surfaces lie to each other** (F-1694, [ADR 1779](adr/1779-f1694-registration-the-check-says-how-contact-surfaces-lie-to-each-other.md)).
+  `rcfd solid <case> --check` prints a line for each contact and each tie: the smallest and the largest gap of the meshes with their
+  places (below 0 an overlap; `gap` and `interference` are not in it), the largest and the mean angle from parallel, and how many
+  points of each surface lie beyond the outline of the other, with the largest overhang in metres and in mean edges of the faces
+  there. `--json` and the tool `solid_check` have it as `contacts` and `ties`, each by name.
+  - A point of the **first** surface beyond the outline of the second has nothing opposite and bears nothing; the points beside
+    it bear too much. `outlines do not match` in the `warnings` of the check, the run and its report says it. The surface that ends inside
+    the other goes first; surfaces that should end at the same line need the same outline in both meshes.
+  - A second surface that is larger is no fault: its number is in the line, without a warning.
+  - This is the undeformed mesh. Points that slide beyond the edge under load are told after the run, with another number.
 - **The report** has `ties` (rows, largest distance) and `contacts`: per contact the `force` on its first surface (N, a vector), the
   `normal_force`, the largest pressure with its node, the smallest and the largest gap, the number of `closed_nodes` and the penalty;
   `contact_steps` has the solves of each load step. `reactions` of a constraint that shares nodes with a tie hold the force of the
