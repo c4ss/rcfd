@@ -881,6 +881,11 @@ fn cmd_run(args: &[String]) -> u8 {
     if let Some(r) = sim.turbulence_runaway().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", r.message());
     }
+    // F-1623, ADR 1704 and F-1644, ADR 1725, F-1646, ADR 1727: and of a run that is not right in time
+    let not_right = (outcome.state != "diverged").then(|| sim.time_notices());
+    for l in not_right.into_iter().flatten() {
+        eprintln!("warning: {}", l.message);
+    }
     // F-1350, ADR 1426: and of a run that has not settled, with one outlet pressure behind its rotor
     if let Some(f) = sim.rotor_outlet().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", f.message());

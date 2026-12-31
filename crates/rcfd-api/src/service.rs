@@ -1937,6 +1937,7 @@ impl Service {
             taken += 1;
             self.record(s, &step);
             self.say_time_fallback(s, sim, step.index);
+            self.say_lagging(s, sim, step.index);
             let grown = lock(sim)
                 .residual_growth()
                 .filter(|g| g.found_at == step.index)
@@ -2022,6 +2023,15 @@ impl Service {
         }
     }
 
+    /// F-1623, ADR 1704 D7 and F-1644, ADR 1725 D4, F-1646, ADR 1727 D4: said once, as `runctl::drive` does.
+    fn say_lagging(&self, s: &Session, sim: &Mutex<Simulation>, step: usize) {
+        let all = lock(sim).time_notices();
+        for l in all.into_iter().filter(|l| l.first_step == step) {
+            lock(&s.inner).log.push_back(format!("warning: {}", l.message));
+            self.events.emit(&s.id, "warning", l.warning());
+        }
+    }
+
     fn run_step(&self, p: &Value) -> Rpc {
         let s = self.session(p)?;
         self.require_idle(&s)?;
@@ -2051,6 +2061,7 @@ impl Service {
             };
             self.record(&s, &step);
             self.say_time_fallback(&s, &sim, step.index);
+            self.say_lagging(&s, &sim, step.index);
         }
         let (done, ended, converged, runaway) = {
             let g = lock(&sim);

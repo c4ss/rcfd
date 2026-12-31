@@ -1395,6 +1395,20 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   is `initial.pressure` when positive, else this value), `fluid.density_scheme` (`upwind` | `central` |
   `linear_upwind`), `fluid.relax_density`, `fluid.hydrostatic_init` (start from the hydrostatic state of
   `physics.gravity`).
+* `fluid.convective_diagonal` (F-1623, ADR 1704): `net` (default) or `kept`. In a cell that gas enters through a boundary with
+  zero-gradient velocity, or that loses more gas than it gets, `net` takes the convective part off the diagonal of the momentum and
+  energy equations. At the viscosity of air next to nothing is left, and the run can diverge within a few iterations. This happens
+  behind a sudden widening whose flow comes back in through the outlet, and with `linear_upwind` from a start that does not balance
+  the mass. `kept` moves both terms to the right-hand side with the previous value. A steady result with gas coming back in can differ
+  a little between the two, because it depends on the diagonal. In time (`pimple`) `kept` holds a cell that takes gas in back until
+  the inner iterations have caught up: they need about as many as the flow Courant number `u dt / dx` of that cell. With fewer the run
+  stays bounded and is **wrong in time**, and says so ([run control](run-control.md)); take shorter steps or more `fluid.inner_iterations`. It does not help a start that is far from balance
+  otherwise, such as gas at rest with a pressure step at the outlet. With `simplec` and a boundary of fixed pressure set
+  `solver.simplec_boundary_compensation = true` too: without it the converged flow depends strongly on this diagonal.
+* `fluid.pressure_upwind` (F-1624, ADR 1705; compressible mode, no effect in low_mach): `predicted` (default) or `flux`. With
+  `predicted` the pressure equation can take the old pressure of a face from the other side than its matrix does. A run then
+  converges with a small mass error between two neighbouring cells, below 1e-3 of the inlet speed in the cases measured; the
+  total balances. `flux` closes every cell.
 * Real gas (`fluid.density = "real_gas"`, ADR 0007): the same solver with a cubic equation of state. Keys: `fluid.eos`
   (`peng_robinson` default | `redlich_kwong`) and `fluid.species` (`N2`, `O2`, `AR`, `CO2`, `CH4`, `H2`, `H2O`; the
   critical temperature, pressure, acentric factor and molar mass come from a built-in table). Or leave `species` empty and
@@ -1423,7 +1437,11 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (a second-order scheme, Euler
   first step; what a run reaches: "Order in time" below), including the density time derivative in continuity, momentum and energy. Each time step runs
   SIMPLE-inner iterations until the largest of `|dP|/max P`, `|dT|/max T` and `|du|/max(sound speed)` between two
-  inner iterations falls below `fluid.inner_tolerance` (1e-8), at most `fluid.inner_iterations` (30, >= 1). Fixed time
+  inner iterations falls below `fluid.inner_tolerance` (1e-8), at most `fluid.inner_iterations` (30, >= 1). The shorter the step, the tighter
+  the tolerance has to be: in a Couette flow of air that warms by 0.8 K the default 1e-8 left the rise 0.006 % short at steps of
+  5e-3 s, 0.06 % at 5e-4 s and **0.87 % at 5e-5 s**, where 1e-9 left 0.08 %. So with a step ten times shorter set a tolerance ten times
+  smaller: about half a percent of the change of one step over the temperature (0.03 K at 300 K: 5e-7; 3e-4 K: 5e-9). A run that leaves more than 1 %
+  [says so](run-control.md) and names the tolerance (ADR 1725). Fixed time
   steps only (`solver.max_courant` > 0 is an error); the relaxation factors `solver.alpha_u`, `solver.alpha_p`,
   `energy.relax` apply to the inner iterations (ADR 0009 registers `alpha_p = 1`, `energy.relax = 1` for its tests).
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.
@@ -1762,7 +1780,7 @@ jumps.
 
 ### SIMPLEC boundary compensation (ADR 0102) and `solver.simplec_boundary_compensation`
 
-`solver.simplec_boundary_compensation` (bool, default `false`; steady incompressible solver only, a located error with any
+`solver.simplec_boundary_compensation` (bool, default `false`; steady solver of constant density and, since F-1623 (ADR 1704), the steady variable-density solver; a located error with any
 non-steady algorithm, no effect with `simple`): SIMPLEC adds the flux compensation `(rAtU - rAU)_f snGrad(p_old) |S|` on
 internal faces only. With the key it is also added on every boundary face whose flux the pressure sets (fixed-pressure faces,
 lagged-pressure catalogue conditions such as `vent`, and periodic seam faces), with the same boundary forms the corrected flux
@@ -1998,7 +2016,7 @@ Keys:
 * `solver.alpha_u` is the implicit momentum relaxation (0.95 to 0.98 work on the cavity, where SIMPLEC is limited to about
   0.95). There is no pressure relaxation.
 * `solver.pressure_rel_tol` and `solver.pressure_max_iter` control the Krylov solve (defaults 1e-3, 400).
-* `solver.pressure_abs_tol` controls the absolute residual floor.
+* `solver.pressure_abs_tol` controls the absolute residual floor. It has to fit the size of the flow; a run in time says when it does not ([run-control.md](run-control.md), ADR 1727).
 
 **A mesh one cell deep** (F-1482, [ADR 1608](adr/1608-f1482-registration-the-coupled-solver-on-a-mesh-one-cell-deep.md)). The linear
 solve stops when one norm over the momentum and the continuity equations has fallen by `pressure_rel_tol`. On one row of cells with a
@@ -3253,6 +3271,10 @@ channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`u
 **SV312** (warning, `solver`, at `boundaries.<patch>.sponge_form`; ADR 1452) needs the case only: a `matched` sponge layer of the compressible solver on a patch that turns with `dynamic_mesh.rotation_angle_expression` (`deformation = "rigid"`, or `smoothing` with
 the patch in `moving_patches`). The matched layer keeps the normal it has at the start, so after a turn it is no longer matched. The fix sets `plain`. An angle that is a plain number gives no warning.
 
+**SV322** (warning, `solver`, at `fluid.inner_tolerance`; [ADR 1725](adr/1725-f1644-registration-a-gas-run-in-time-with-a-loose-inner-tolerance-says-so.md)) needs the case only: a gas run in time (`pimple`) whose
+`fluid.inner_tolerance` times the number of steps `solver.end_time / solver.dt` is above 0.01. Each step may leave that part of the temperature and of the speed of sound undone, so the values in time can be wrong by more than 1 %
+however much the gas changes. The fix sets a power of ten that passes. Most flows change by less and need less; [the run itself](run-control.md) says so when that is so.
+
 **SV318** (warning, `solver`, at `boundaries.<patch>.loss_coefficient`; [ADR 1609](adr/1609-f1477-registration-why-a-strong-vent-fails-with-simplec.md)) needs the case only: a `vent` with `loss_coefficient` K above `3 / solver.alpha_u`
 (3.33 at the default) in a `simplec` case with `pseudo_mode = "off"`. Every face of a vent takes its pressure from the velocity of its own cell, lagged with the weight 0.5; above the limit neighbouring rows of cells can overshoot in
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
@@ -4368,6 +4390,23 @@ porous_pressure_gradient = true
 * `false` (default) keeps every earlier result bit for bit. The warning SV314 speaks where the estimate is above 5 %.
 * Not available (located errors): `coupled`, `compressible`, `fractional_step`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, `[dynamic_mesh]`, `[cosim]`, `[components]`, `[mixing_plane]`, sources other
   than `porous` and `mrf`, `pressure_interpolation = "body_force_weighted"`, `consistent_correctors` and `rhie_chow.step_consistent`.
+
+## The floor of the linear solves as a part of the flow (`solver.flow_abs_tol`, F-1647, ADR 1728)
+
+A linear solve ends when its residual has fallen by its relative tolerance, or is below an absolute floor. The built-in floors (1e-14 for the pressure, 1e-12 to 1e-14 for the momentum)
+do not know the size of the flow: in a box of 0.1 mm at 1 mm/s they end the solves almost at once. With
+
+```toml
+[solver]
+flow_abs_tol = 1e-10
+```
+
+the floors are this part of the flow through the cells (pressure), and of the momentum that it carries, computed anew before every time step or iteration. A small flow is then
+solved as its large likeness is. Use it below about 1 mm or 1 mm/s, or when a run names it.
+
+* Range 0 to 1e-4; 0 (default) leaves the built-in floors. If `solver.pressure_abs_tol` is set too, the smaller of the two holds for the pressure.
+* `simple`, `simplec`, `piso`, `pimple` and the fractional step, also with variable density and VOF. Not with `coupled`, the compressible solver or `mesh.overset` (located errors).
+* The floors of the energy, scalar and turbulence solves stay as they are.
 
 ## Outer iterations by a tolerance (`solver.outer_tolerance`, F-692, ADR 1388)
 

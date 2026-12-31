@@ -253,3 +253,9 @@ Own program on Windows with the set-up of the test, built once as it is and once
 | 2 (R14b) | 0.6675 | 1.0002 | **0.9094** |
 
 R14b is met, and with N6 it misses its limit of 0.05, so the test fails as it should. No hosted run has done this yet: the one run per system for this item was used before. The check of planted faults in the pull request does it.
+
+## Amendment 6 (2026-12-31): the variable-density half of R9, before its code and before its run
+
+Batch 43 gives the variable-density solver a change of mesh (F-1509). Its change keeps the length of the last step and tells the solver that the faces are new. A mesh may have several separate spaces there, so the one number `s` of amendment 4 is found for each closed space from its own walls and its own volume; with one space nothing changes.
+
+R9 is run for this solver as registered: limit 1 within 0.05, `plain` above 1.25, low Mach and compressible. The set-up is the gas channel of R4 with uniform density, 20 x 4 cells, changed to 4 x 20 cells after ten steps of 0.01 s, then one step of 0.006 s. Both meshes have the same number of boundary faces. New planted fault **N8**: the change of mesh does not say that the faces are new. R9 must fail.
