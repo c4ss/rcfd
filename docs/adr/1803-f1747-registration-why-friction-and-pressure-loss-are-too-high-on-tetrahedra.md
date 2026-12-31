@@ -106,3 +106,14 @@ By hand, no limit set: a turbulent channel on the free mesh without layers, two 
 ## Amendment 2, 2026-12-31: two more refusals, before the first run of the code
 
 K2 also refuses `[mesh.sliding]` and solids: neither was tried.
+
+## Amendment 3, 2026-12-31: with the other keys that are used on tetrahedra, before the first run of the code
+
+`solver.velocity_correction = "face_flux"` (ADR 0084) corrects the cell velocity with the difference of two face fluxes, the one of the new pressure and the one of the old. By reading, K1 stands in both and cancels, so nothing is counted twice, and at rest the difference is zero. Two rows check it, both on the free mesh with `face_centre`:
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+|---|---|---|---|---|---|
+| V7 | `velocity_correction` `"face_flux"` against `"gradient"`: relative difference of the loss | 1e-6 | both have the same solution at rest; the runs stop at 1e-9 | 1e-8 | code verification |
+| V8 | `face_flux`, `linear_upwind_gradient = "point_neighbours"`, `linear_upwind_limiter = "none"`, `alpha_u = 0.8`: loss, friction | 2e-2, 3e-2 | those of V1 | 5e-3, 1.5e-2 | code verification |
+
+**A turbulent pair that is thrown away.** k-omega SST on a free mesh, 20 cells, no layers, `linear_upwind` with its default gradient: after 3000 iterations the velocity residual stood at 7e-2 without the change and 1e-1 with it, with a cross-speed of 65 and 119 in one cell at a mean speed near 23. Neither is a solution. The pair is repeated with `point_neighbours` (ADR 1670).

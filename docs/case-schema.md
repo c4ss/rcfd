@@ -4588,6 +4588,30 @@ Measured (ADR 0081):
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
 
+## Point of the face velocity (`solver.face_velocity`, F-1747, ADR 1803)
+
+The mass flux through a face needs the velocity on the face. The solver interpolates it between the two cells.
+
+- `centre_line` (default): the value where the line between the two cell centres meets the face. On tetrahedra that point lies beside
+  the centre of the face. The solver then sees sources and sinks that are not there, and removes them with small flows across the
+  cells, whose friction adds to the loss.
+- `face_centre`: the value at the centre of the face, reached with the gradient of the velocity. It costs three gradients in each iteration.
+
+Laminar flow between two plates, `simplec`, `linear_upwind`, 8 and 16 cells across, pressure loss against the closed form
+([ADR 1803](adr/1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md)):
+
+| mesh | `centre_line` | `face_centre` |
+|---|---|---|
+| free mesh of tetrahedra | +6.3 and +6.6 percent | -0.5 and -0.3 percent |
+| bricks split into tetrahedra | +6.2 and +5.8 percent | +1.9 and +1.4 percent |
+
+With `centre_line` a finer mesh does not take the error away. On bricks that are not skewed both values give the same result.
+
+The key is for the steady solver of constant density (`simple`, `simplec`), with or without a turbulence model. It is an error
+with `coupled`, `piso`, `pimple`, `compressible`, variable density, VOF, `solver.frozen_flow`, `mesh.overset`, `mesh.adapt`, `mesh.sliding`,
+solids, a source of type `mrf` and components of type `fan` or `porous_jump`, because it was not tried there. Faces of periodic pairs keep
+`centre_line`. `"upwind"`, `"central"` and `"blended"` leave out a part of the friction on such meshes; this key does not add it.
+
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 
 `linear_upwind` carries a cell value to the face with the gradient of the cell, fitted to neighbouring cells.
