@@ -206,3 +206,37 @@ V1 to V12 keep their limits, unedited. **Planted fault, a second patch**: a node
 ### How the numbers become readable
 
 `gate_test.py --skip-pattern <regex>` runs each test with its output shown and writes the matching lines of passing tests into the last column of `times.tsv`, which is in the artifact. `gate.yml` has no input for it. After 1534 is in main: a branch made for the run only, never merged, whose `gate.yml` passes `--skip-pattern "^(V|C|S|J|T|B|F|L|N|X)[0-9]"`, and one selected run on it for each system with the tests of F-1571 and F-1575. V11 prints no number; its test is not edited here.
+
+## Addendum 2, 2026-12-31: results of both parts, with their numbers
+
+Runs with the printed values shown, on a branch made for the run only (3a2efcc99: this branch at f6aaf005a together with another item, F-1663): 52931279697 (Windows) and 52932368858 (Linux). 68 tests of this item and of its neighbours: 61 passed, none failed, 7 were ignored before and still are. The numbers of the two systems are equal to 1.2e-8 or better, but for the times.
+
+| Id | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| V1 shell | 4.99867 of 5; 14.99675 of 15; places 0.58 and 1.25 mm from the line of centres | 1 percent; 6 mm | yes |
+| V2 gap of two spheres | 2.00351 of 2 | 1 percent | yes |
+| V3 frustum | draft 1.49920 of 1.5 degrees; one way 1255.74 of 1255.74 | 0.01 degrees; 1 percent | yes |
+| V4 stepped plate | 4 of 4; 10.000000009 of 10; ratio 2.500000002 | 1 percent | yes |
+| V5 area and volume, moved | 2.7e-14 and 1.9e-15 of the value | 1e-9 | yes |
+| V6 ball where two walls meet | 11.71560 of 11.71573 | 1 percent | yes |
+| V7 least way in the frustum | 37.40068 of 37.39985; without the rule 0.25 | 1 percent; below 1 | yes |
+| V8 undercut of a channel | 3120 of 3120; one tool 5120 of 5120 | 1 percent | yes |
+| V9 moved and turned | the same to 2e-14 | 1 percent | yes |
+| V10 to V12 formats, refusals | as registered; volume of the cube 1000 to 7e-16 | | yes |
+| V13 inner radius of 3: 3, 12, 12 uneven facets | 3; 3 - 7e-14; 3 - 6e-14; place on the arc | 2 percent | yes |
+| V14 inner radius of the hollow of 40 | 40 - 1e-11 | 2 percent | yes |
+| V15 sharp corner, two facets, chamfer | radius 0; lengths 40, 40, 80 | 0; 1e-9 | yes |
+| V16 bore with harmonics | roundness 0.144670 of 0.144767 (0.07 percent) in all five bands; diameter 40.00017; axis 3.2e-7 degrees and 7.5e-5 mm off | 1 percent; 1 percent; 0.01 degrees and mm | yes |
+| V17 the same moved and turned | equal to V16 within 1e-9 | 1 percent | yes |
+| V18 roundness of a deformed solid | 0.144670 of 0.144767 | 1 percent | yes |
+| V19 growth of a ring under pressure | at most 3.1e-5 of the growth off the displacement of the nodes | 1 percent | yes |
+| V20, V21 the tool | equal to the command; everything that leads out is refused, on Linux the symbolic link too | equal; 1004 or a named key | yes |
+| V22 neighbours | 0 failed; the tool list has 98 124 bytes | 0; 99 200 | yes |
+| V23 the search | 74 251 queries equal to the bit | equal | yes |
+| V24 facets per query at 5 120 and 20 480 facets | new 1 021 and 1 062, old 3 819 and 12 798: growth 1.04, a twelfth of the old | below 3; a quarter | yes |
+| V25 time of V2 | 71 s on Windows, 54 s on Linux (519 and 441 before) | 120 s | yes |
+
+- **V15 with two facets** also gives another radius, 74.9, at the ends of the arc. It is above 3, as amendment 4 asks, and it says little about the part: the report shows a radius there only because two facets are not enough for one.
+- **V25:** the time per facet is 0.45 ms at 5 120 facets and 0.72 ms at 20 480 on Linux, 0.65 and 1.21 ms on Windows. So it still grows, by 1.6 to 1.8 for four times the facets, though the facets measured in a query hardly do. The rest was not looked at.
+- **Q of part one** was answered by pull request 1534, which is in main.
+- **Planted faults** (FAULTS)
