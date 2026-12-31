@@ -136,6 +136,14 @@ Size: small, one pull request after F-1632.
 - With `--max-memory`, or the same limit in the settings of a project run, a run does not start when its estimate is above the limit. A running one ends itself before it passes it, with a message and an exit code of its own, on Windows and on Linux.
 - Together with F-1661 it can save its state before it ends. That is not part of this item.
 
+### F-1670, ADR 1752: when a contact solve may start from the answer to a neighbouring load
+
+Size: small, one pull request after F-1661. Closed by its study.
+
+- A design loop solves one part under loads that differ little, so a start from the answer before seemed to save time. An earlier plan judged such a start by the spread that the overlap tolerance leaves between two fresh solves. That is withdrawn: it would have accepted another state without noticing.
+- The answer is proven not to depend on the start only for contact with a rigid plane without friction, and no case file has one. Between two bodies one contact point near the border of two faces is enough for two states of equilibrium. Both meet every tolerance, and only a fresh solve tells them apart.
+- So no start is offered, and the item closes with that answer. The refusal of other loads gives the reason and names the way that is left: loads as states of one case, which share the condensed bodies.
+
 ### F-1671, ADR 1753: a solid case with cg needs less memory
 
 Size: small, one pull request after F-1668.
@@ -166,4 +174,4 @@ No limit changes. What the complaints add goes into their registrations by amend
 
 For the lead: roadmap entries
 
-- New items F-1657 to F-1666, F-1668, F-1671 and F-1672, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
+- New items F-1657 to F-1666, F-1668 and F-1670 to F-1672, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
