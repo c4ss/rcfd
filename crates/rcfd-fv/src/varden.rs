@@ -299,6 +299,8 @@ pub struct VdSettings {
     /// Component-consistent diagonal (ADR 0010): where the component diagonals differ (a symmetry plane puts its
     /// Dirichlet term on the normal component only) the H operator of component `k` gets `(a_P - a_k) u_k`, with `a_P`
     /// the mean of the component diagonals. Off by default (earlier results stay bit-identical).
+    /// **A case file has it on** (`solver.component_diagonal`): switch it on in a solver built by hand too, or a symmetry plane
+    /// beside sheared flow brakes that flow like a wall.
     pub component_diag_correction: bool,
     /// Pressure coupling with each velocity component's own diagonal, `rAU_k = V / a_kk`, in place of the mean of the three
     /// (F-1228, ADR 1479; ADR 1196 for VOF). Needed where the diagonals differ much: a layer that is thin between two symmetry

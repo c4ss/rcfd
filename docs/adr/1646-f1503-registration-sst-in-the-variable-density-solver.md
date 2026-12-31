@@ -347,6 +347,42 @@ Run 52979257436, `ubuntu-24.04`, release build; hashes on Windows. The rows of t
 
 **Still open:** A2 (friction and velocity of a heated plate), C1 to C5 (heat transfer against correlations), and the cause of the falling pressure order at the other sides in M2. So the item stays partial. **The heat transfer of this model in real flows is not proven yet.**
 
+## Amendment 6 (2026-12-31, with the plate and the channel, before any run of A2 and C1 to C5)
+
+The lead gave the word for these runs: two hosted runs at most. The table leaves some choices open, and they are fixed here. No limit changes. The tests are `varden_sst_heat_f1503.rs`.
+
+- **All runs** stop by the rule of this record: ten changes below 1e-9 of the largest value, within 20000 iterations. A run that does not get there is a miss of its rows; its numbers are printed all the same. SIMPLEC, `linear_upwind`, velocity relaxed by 0.8, k and omega by 0.6.
+- **Gas:** Pr 0.71 and Pr_t 0.9 everywhere. In C1 to C5 viscosity and conductivity follow Sutherland's law of air from 300 K. In A2 both are constant, so that only the density differs from the incompressible run.
+- **Plate:** mesh, speed, length and free stream of `flat_plate_sst.rs`, heated from its leading edge. A2 judges the largest relative difference of the friction over the wall faces, and the largest difference of the velocity over the free stream speed in the column nearest to `x = 0.97`.
+- **C2:** 140 by 60 cells, the first cell centre at y+ 30 at the end of the plate, 30 layers growing by 1.1. y+ is therefore higher at the three places that are judged, and it is printed.
+- **C3, the coarse mesh:** 70 by 55 cells, first cell twice as high, 35 layers growing by 1.21.
+- **C1 and C2** use Eq. 6.102 for the friction inside Eq. 6.111, not the friction of the run. The friction of the run is printed.
+- **Channel:** height 1 from the wall to the symmetry plane, so the hydraulic diameter is 4 and the length 200. The first cell centre lies at y+ 0.5. The gas enters with a uniform speed, 4 percent turbulence and an eddy viscosity of 10 times the laminar one. The Nusselt and Reynolds numbers use the local mean temperature, weighted with the mass flow, and the mean mass flux of the section.
+- **C5** takes the exponent 0.23 of Eq. 7.47 for heating and for cooling, as p. 371 prints it.
+- **F2, fourth fault:** properties of the cell in place of those of the wall face, in friction and in heat, judged with C4. I expect that C4 does **not** catch it: the first cell lies at y+ 0.5, where the two temperatures are close, and the limit is 20 percent. It will be named either way.
+
+**Known beforehand:** nothing of these rows has been run, not even on a coarse mesh. The estimates of the table stand.
+
+## Results of hosted run 52985495594 (2026-12-31), Linux: A2 and C1 to C5, first run
+
+| Row | Result | Limit | Holds |
+|---|---|---|---|
+| A2 | friction off by 0.37 percent, speed by 0.09 percent | 1 % | yes |
+| C1 | Stanton number 6.8, 5.1 and 3.9 percent below Eq. 6.111 | 11 % | **miss**: inside the limit, but the run did not settle. The temperature kept changing by 6e-10 to 1.3e-9 per iteration, the rule asks for 1e-9 |
+| C2 | 0.9, 0.5 and 0.9 percent above Eq. 6.111, y+ 34 to 30 | 11 % | yes |
+| C3 | still running when this was written | reported | |
+| C4 | Nusselt number 63 percent above the formula at Tw/T_in 1.05, 74 to 81 percent at 2 | 20 % | **miss** |
+| C5 | friction factor 2.14 and 2.22 to 2.26 times Eq. 7.42 | reported | |
+| F2, fourth fault | cannot be judged, because C4 fails without the fault too; the two runs print the same numbers to three digits, so C4 would very probably not see it | caught or named | **not caught** |
+
+**Why C4 misses: a setting of the test.** The upper boundary of the channel is a symmetry plane. `VdSettings` averages the momentum diagonal of the three directions unless `component_diag_correction` is on, and beside such a plane that brakes the flow like a wall. [ADR 0074](0074-wave34c-symmetry-and-sst-convergence.md) (part A) and the case schema say so. A case file has the correction on by default (`solver.component_diagonal = "corrected"`); my test sets the solver up directly and leaves it off. I overlooked it.
+
+**What supports that, and what does not yet.** The same model equations, solved on the same wall mesh in one dimension by a script of its own, give 1.05 times the friction factor and, with an even wall heat flux, 1.15 times the Nusselt number. Marched from the inlet of the test they give the same friction from 120 half heights on. So neither the model nor the entrance explains the factor of 2. **That the setting explains all of it is a conclusion from reading; no run has shown it.**
+
+The plates have the same plane, far above the wall layer. A2 compares two solvers with the same setting. C1 and C2 may shift a little with the setting on.
+
+**Why C1 does not settle** is not known.
+
 ## Note on the merge with F-1509 and F-1623 (2026-12-31)
 
 **Inner loop.** ADR 1704 (D5a, D6a) judges velocity and temperature also by what `fluid.convective_diagonal = "kept"` holds back. k and omega need no such measure: their sweep always takes the whole mass balance out of the diagonal, with either value of the key, so that part is zero. Their production does stand on the right side with the value of the sweep before. A script without space (constant shear, loss by diffusion, one Euler step, F2 = 1) says what that costs: when the change of a sweep is below the tolerance, k and omega are at most one tolerance away from the end, for `omega dt` from 0.1 to 1000. What grows is the number of sweeps, about 25 at `omega dt` = 10 and 156 at 100 for a tolerance of 1e-8. The default allows 30, and such a step is then counted as not converged. This was not measured in a flow.
