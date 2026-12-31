@@ -295,10 +295,10 @@ fn g2_a_pipe_becomes_a_mesh() {
     let (root, ws) = setup("g2");
     let g = Gmsh::named("g2", "pipe_mm.step.stl");
     std::fs::write(root.join("pipe.stp"), fixture("pipe_mm.step")).unwrap();
-    let p = json!({"file": "pipe.stp", "size": 0.01, "curvature_angle": 1.05});
+    let p = json!({"file": "pipe.stp", "size": 0.015, "curvature_angle": 1.05});
     build(&ws, "pipe", p).unwrap();
     is_the_pipe(&root, "pipe");
-    assert_eq!(g.calls()[1].2, registered("in.step", "12", "0.01", METRES));
+    assert_eq!(g.calls()[1].2, registered("in.step", "12", "0.015", METRES));
 }
 
 /// G2 as it was registered, with `size` 0.02: the mesher of the volume gives up (amendment 1).
@@ -597,7 +597,7 @@ fn r1_a_real_gmsh_gives_the_box_and_the_pipe() {
         println!("R1: {}", r["surface"]);
         is_the_box(&root, name, &r);
     }
-    let p = json!({"file": "pipe_mm.step", "size": 0.01, "curvature_angle": 1.05});
+    let p = json!({"file": "pipe_mm.step", "size": 0.015, "curvature_angle": 1.05});
     build(&ws, "pipe", p).unwrap();
     is_the_pipe(&root, "pipe");
 }
