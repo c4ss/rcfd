@@ -12,6 +12,7 @@ pub mod filter;
 pub mod heat;
 pub mod mould;
 pub mod multigrid;
+mod stress;
 pub mod surface;
 
 use crate::error::{FemError, Result};
@@ -306,6 +307,10 @@ pub struct Evaluation {
     pub heat: f64,
     /// Its slope, never below 0 but for the rounding; empty without heat.
     pub heat_slope: Vec<f64>,
+    /// The norm of the stresses, Pa, and its term in the sum that is made small, J; 0 without one.
+    pub stress: [f64; 2],
+    /// The slope of the term; empty without one.
+    pub stress_slope: Vec<f64>,
     /// The iterations of all solves.
     pub iterations: usize,
 }
@@ -346,6 +351,8 @@ pub struct Layout {
     mould: Option<Sweeps>,
     /// The given temperature.
     heat: Option<HeatCells>,
+    /// The stress in the aim.
+    stress: Option<stress::Term>,
     /// The stiffness of a full cell.
     matrix: Vec<f64>,
     /// The volume asked for, in cells.
@@ -436,6 +443,7 @@ impl Layout {
             early,
             mould,
             heat: None,
+            stress: None,
             volume,
         };
         if layout.mould.is_some() {
@@ -459,14 +467,31 @@ impl Layout {
         Ok(self)
     }
 
+    /// The same block with the stress in its aim: `J / J_0 + weight * S / S_0`, both over their values on the even start (ADR 1746,
+    /// amendment 8). A study; no case file has it.
+    pub fn with_stress(mut self, weight: f64) -> Result<Layout> {
+        self.stress = Some(stress::Term { weight, scale: 1.0 });
+        let mut start = self.start();
+        let e = self.evaluate(
+            &start.x,
+            self.options.stage(0),
+            &mut start.displacements,
+            ROUND_TOLERANCE,
+        )?;
+        let scale = (e.compliance + e.heat) / e.stress[0];
+        self.stress = Some(stress::Term { weight, scale });
+        Ok(self)
+    }
+
     /// The given temperature.
     pub fn heat(&self) -> Option<&Heat> {
         self.heat.as_ref().map(|h| &h.heat)
     }
 
-    /// The number of solves of a round: one for each load case and one for the heat.
+    /// The number of solves of a round: one for each load case, one for the heat, and one more for each case for the stress.
     pub fn solves(&self) -> usize {
-        self.problem.cases.len() + usize::from(self.heat.is_some())
+        let cases = self.problem.cases.len();
+        cases + usize::from(self.heat.is_some()) + if self.stress.is_some() { cases } else { 0 }
     }
 
     /// The problem, with the cells at the loads kept full.
@@ -649,6 +674,36 @@ impl Layout {
                 })
                 .collect();
         }
+        let mut stress = [0.0; 2];
+        let mut stressed = Vec::new();
+        if let Some(term) = self.stress {
+            let cells = stress::Cells {
+                grid: g,
+                keep,
+                shear_modulus: 0.5 * self.problem.youngs_modulus / (1.0 + self.problem.poisson_ratio),
+                rho: &rho.thin,
+            };
+            let cases = self.problem.cases.len();
+            let (of_cases, others) = displacements.split_at_mut(self.solves() - cases);
+            let of_cases = &of_cases[..cases];
+            let powers: Vec<Vec<f64>> = of_cases.iter().map(|u| cells.powers(u)).collect();
+            let (size, outer) = stress::norm(powers.iter().map(|p| cells.sum(p)).sum());
+            let factor = term.weight * term.scale;
+            stress = [size, factor * size];
+            stressed = vec![0.0; x.len()];
+            for ((u, other), powers) in of_cases.iter().zip(others).zip(&powers) {
+                let load = cells.by_displacement(u, outer);
+                iterations += stiffness.solve(&load, other, tolerance)?.iterations;
+                let other = &*other;
+                stressed.par_iter_mut().enumerate().for_each(|(c, s)| {
+                    if keep[c] == Keep::Design {
+                        let stiffer = stage.penalty * rho.thin[c].powf(stage.penalty - 1.0) * (1.0 - LEAST_STIFFNESS);
+                        let work = self.cell_work(&g.nodes_of(c), other, u);
+                        *s += factor * (cells.by_density(c, powers, outer) - stiffer * work);
+                    }
+                });
+            }
+        }
         let slope = |threshold: f64, by_density: &(dyn Fn(usize) -> f64 + Sync)| {
             let of_filtered: Vec<f64> = (0..x.len())
                 .into_par_iter()
@@ -681,6 +736,11 @@ impl Layout {
             volume_slope: slope(PART, &|_| 1.0),
             heat: heat_energy,
             heat_slope,
+            stress,
+            stress_slope: match stressed.is_empty() {
+                true => Vec::new(),
+                false => slope(self.options.skin, &|c| stressed[c]),
+            },
             iterations,
         })
     }
@@ -702,12 +762,15 @@ impl Layout {
 
     /// `u . K u` of a full cell.
     fn cell_energy(&self, nodes: &[usize; 8], u: &[f64]) -> f64 {
-        let mut own = [0.0; 24];
-        for (a, &node) in nodes.iter().enumerate() {
-            own[3 * a..3 * a + 3].copy_from_slice(&u[3 * node..3 * node + 3]);
-        }
-        let rows = self.matrix.chunks_exact(24).zip(&own);
-        rows.map(|(row, v)| v * row.iter().zip(&own).map(|(k, u)| k * u).sum::<f64>())
+        self.cell_work(nodes, u, u)
+    }
+
+    /// `v . K u` of a full cell.
+    fn cell_work(&self, nodes: &[usize; 8], v: &[f64], u: &[f64]) -> f64 {
+        let own = |u: &[f64]| -> [f64; 24] { std::array::from_fn(|i| u[3 * nodes[i / 3] + i % 3]) };
+        let (v, u) = (own(v), own(u));
+        let rows = self.matrix.chunks_exact(24).zip(&v);
+        rows.map(|(row, v)| v * row.iter().zip(&u).map(|(k, u)| k * u).sum::<f64>())
             .sum()
     }
 
@@ -719,7 +782,7 @@ impl Layout {
         let design = self.problem.keep.iter().filter(|&&k| k == Keep::Design).count();
         let change = x.iter().zip(&state.x).map(|(a, b)| (a - b).abs()).sum::<f64>() / design as f64;
         let round = Round {
-            compliance: e.compliance + e.heat,
+            compliance: e.compliance + e.heat + e.stress[1],
             volume: volume / self.volume,
             change,
             iterations: e.iterations,
@@ -737,13 +800,17 @@ impl Layout {
         let keep = &self.problem.keep;
         let largest = e.volume_slope.iter().fold(0.0f64, |m, &v| m.max(v));
         let over_volume = |v: f64, c: usize| v.max(0.0) / e.volume_slope[c].max(1e-9 * largest);
-        let gain: Vec<f64> = (0..x.len()).map(|c| over_volume(-e.compliance_slope[c], c)).collect();
-        let loss: Vec<f64> = e
-            .heat_slope
-            .iter()
-            .enumerate()
-            .map(|(c, &v)| over_volume(v, c))
+        // the stress adds to the gain where its slope is negative and to the loss where it is positive
+        let part = |slopes: &[f64], c: usize, sign: f64| slopes.get(c).map_or(0.0, |s| (sign * s).max(0.0));
+        let gain: Vec<f64> = (0..x.len())
+            .map(|c| over_volume(-e.compliance_slope[c] + part(&e.stress_slope, c, -1.0), c))
             .collect();
+        let loss: Vec<f64> = match e.heat_slope.is_empty() && e.stress_slope.is_empty() {
+            true => Vec::new(),
+            false => (0..x.len())
+                .map(|c| over_volume(part(&e.heat_slope, c, 1.0) + part(&e.stress_slope, c, 1.0), c))
+                .collect(),
+        };
         let at = |price: f64| -> (Vec<f64>, f64) {
             let new: Vec<f64> = (0..x.len())
                 .into_par_iter()

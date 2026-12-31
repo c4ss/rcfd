@@ -1,15 +1,18 @@
-//! F-1664 (ADR 1746, amendment 7): the study of a stress limit, steps P1 and P2. A layout, the static run on a mesh of its
+//! F-1664 (ADR 1746, amendment 7): the study of a stress limit, steps P1 to P3. A layout, the static run on a mesh of its
 //! smooth surface, and `[growth]` on that surface. It prints numbers for the rules of the study and holds nothing.
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidOutcome};
 use rcfd_fem::builders::upgrade_to_tet10;
 use rcfd_fem::convert::from_tet_mesh;
+use rcfd_fem::layout::{Grid, Keep, Layout, LoadCase, Options, Problem};
 use rcfd_io::named_surface;
 use rcfd_io::native_mesh::{write_file, NativeMesh};
+use rcfd_mesh::surface::TriSurface;
 use rcfd_mesh::surface_remesh::{remesh, SizeField};
 use rcfd_mesh::surface_volume::VolumeOptions;
 use rcfd_mesh::tetmesh::tetrahedralize;
 use rcfd_post::solid_output::solid_fields;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -92,13 +95,15 @@ fn judge(dir: &Path, name: &str, text: &str, held: &str) -> (f64, f64, f64) {
 /// A mesh of Tet10 of the surface file, with edges of `edge` cells.
 fn mesh_of(dir: &Path, edge: f64, name: &str) {
     let read = named_surface::read_file(dir.join("part.stl")).unwrap().unwrap();
+    mesh_surface(dir, &read.surface, &read.patch_names(), edge, name);
+}
+
+fn mesh_surface(dir: &Path, surface: &TriSurface, names: &BTreeMap<u32, String>, edge: f64, name: &str) {
     // as `build_mesh` does it
     let opt = VolumeOptions::new(SizeField::Uniform(edge * MM));
-    let (surface, _) = remesh(&read.surface, &opt.size, &opt.remesh).unwrap();
+    let (surface, _) = remesh(surface, &opt.size, &opt.remesh).unwrap();
     let tets = tetrahedralize(&surface, &opt.tet).unwrap();
-    let solid = upgrade_to_tet10(&from_tet_mesh(&tets, &read.patch_names()).unwrap())
-        .unwrap()
-        .0;
+    let solid = upgrade_to_tet10(&from_tet_mesh(&tets, names).unwrap()).unwrap().0;
     let file = NativeMesh {
         solid: Some(solid),
         ..NativeMesh::default()
@@ -240,4 +245,130 @@ axis = [0, 0, 1]
 radius = "4.5 mm"
 "#;
     study("bolt", block, "hold", "[0.0, \"-1 kN\", 0.0]");
+}
+
+/// A part of P1 for the library, places in mm.
+struct Part {
+    n: [usize; 3],
+    empty: fn([f64; 3]) -> bool,
+    held: fn([f64; 3]) -> bool,
+    loaded: fn([f64; 3]) -> bool,
+}
+
+/// P3: the part with the stress in its aim, with the weights 0, 0.3 and 1.
+fn with_stress(name: &str, part: &Part) {
+    let dir = scratch(&format!("{name}-p3"));
+    let grid = Grid {
+        n: part.n,
+        cell: [MM; 3],
+        origin: [0.0; 3],
+    };
+    let rule = |p: [f64; 3]| match (part.empty)(p.map(|x| x / MM)) {
+        true => Keep::Empty,
+        false => Keep::Design,
+    };
+    let nodes = |has: fn([f64; 3]) -> bool| -> Vec<usize> {
+        (0..grid.nodes())
+            .filter(|&n| has(grid.node_place(n).map(|x| x / MM)))
+            .collect()
+    };
+    let sets = [
+        ("hold".to_string(), nodes(part.held)),
+        ("load".to_string(), nodes(part.loaded)),
+    ];
+    let mut held = vec![false; 3 * grid.nodes()];
+    sets[0].1.iter().for_each(|&n| held[3 * n..3 * n + 3].fill(true));
+    // as the case file spreads it: over the area of the nodes of the patch
+    let mut force = vec![0.0; 3 * grid.nodes()];
+    let share = |n: usize| {
+        let at = grid.node_place(n);
+        let ends = |a: usize| {
+            sets[1].1.iter().any(|&m| grid.node_place(m)[a] < at[a] - 0.1 * MM) as u8
+                + sets[1].1.iter().any(|&m| grid.node_place(m)[a] > at[a] + 0.1 * MM) as u8
+        };
+        0.25 * f64::from(ends(1)) * f64::from(ends(2))
+    };
+    let whole: f64 = sets[1].1.iter().map(|&n| share(n)).sum();
+    sets[1]
+        .1
+        .iter()
+        .for_each(|&n| force[3 * n + 1] = -1000.0 * share(n) / whole);
+    let problem = Problem {
+        grid,
+        keep: (0..grid.cells()).map(|c| rule(grid.centre(c))).collect(),
+        held,
+        cases: vec![LoadCase { weight: 1.0, force }],
+        youngs_modulus: 200.0e9,
+        poisson_ratio: 0.3,
+        volume_share: 0.4,
+        smallest_wall: 4.0 * MM,
+    };
+    let options = Options {
+        rounds: 60,
+        ..Options::default()
+    };
+    let mut first: Option<[(f64, f64, f64); 2]> = None;
+    for weight in [0.0, 0.3, 1.0] {
+        let clock = Instant::now();
+        let mut layout = Layout::new(problem.clone(), options).unwrap();
+        if weight > 0.0 {
+            layout = layout.with_stress(weight).unwrap();
+        }
+        let mut state = layout.start();
+        for _ in 0..60 {
+            layout.round(&mut state).unwrap();
+        }
+        let end = layout.finish(&state).unwrap();
+        let s = layout.surface(&end.densities, &sets, Some(&rule)).unwrap();
+        say!(
+            "P {name} w {weight}: layout J {:.4e} J, share {:.4}, half {:.3}, change {:.1e}, carried {:?}, volume {:.4e} m^3, {:.0} s",
+            end.part[0],
+            end.volume_share,
+            end.half_density,
+            state.history[59].change,
+            end.connected,
+            s.volume,
+            clock.elapsed().as_secs_f64()
+        );
+        let names: BTreeMap<u32, String> = (0u32..).zip(s.regions.iter().cloned()).collect();
+        let runs = [(1.0, "coarse"), (0.7, "fine")].map(|(edge, which)| {
+            let mesh = format!("w{weight}-{which}");
+            mesh_surface(&dir, &s.surface, &names, edge, &format!("{mesh}.rcfdmesh"));
+            let text = on_mesh(&format!("{mesh}.rcfdmesh"), "hold", "[0.0, \"-1 kN\", 0.0]", &mesh);
+            judge(&dir, &format!("{name} w {weight} {which}"), &text, "hold")
+        });
+        let base = *first.get_or_insert(runs);
+        for (which, (run, base)) in ["coarse", "fine"].into_iter().zip(runs.iter().zip(&base)) {
+            say!(
+                "P {name} w {weight} {which}: over w 0: peak {:.3}, 0.1 % stress {:.3}, J {:.3}",
+                run.1 / base.1,
+                run.2 / base.2,
+                run.0 / base.0
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "a study of ADR 1746 amendment 7, run by hand"]
+fn p3_an_l_shaped_bracket() {
+    let part = Part {
+        n: [48, 48, 8],
+        empty: |p| p[0] >= 20.0 && p[1] >= 20.0,
+        held: |p| p[1] > 47.9 && p[0] < 20.1,
+        loaded: |p| p[0] > 47.9 && p[1] > 11.9 && p[1] < 16.1,
+    };
+    with_stress("bracket", &part);
+}
+
+#[test]
+#[ignore = "a study of ADR 1746 amendment 7, run by hand"]
+fn p3_a_bracket_on_a_bolt() {
+    let part = Part {
+        n: [48, 24, 8],
+        empty: |p| (p[0] - 10.0).hypot(p[1] - 12.0) <= 4.5,
+        held: |p| (4.0..=5.2).contains(&(p[0] - 10.0).hypot(p[1] - 12.0)),
+        loaded: |p| p[0] > 47.9 && p[1] > 9.9 && p[1] < 14.1,
+    };
+    with_stress("bolt", &part);
 }

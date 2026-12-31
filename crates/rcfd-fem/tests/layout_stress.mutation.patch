@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_stress p3_slopes_with_the_stress_against_differences
+# MP (ADR 1746, amendment 8): the part of the slope by the second solve is left out.
+--- a/crates/rcfd-fem/src/layout.rs
++++ b/crates/rcfd-fem/src/layout.rs
+@@ -699,7 +699,7 @@
+                     if keep[c] == Keep::Design {
+                         let stiffer = stage.penalty * rho.thin[c].powf(stage.penalty - 1.0) * (1.0 - LEAST_STIFFNESS);
+                         let work = self.cell_work(&g.nodes_of(c), other, u);
+-                        *s += factor * (cells.by_density(c, powers, outer) - stiffer * work);
++                        *s += factor * (cells.by_density(c, powers, outer) - 0.0 * stiffer * work);
+                     }
+                 });
+             }
