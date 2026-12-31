@@ -66,12 +66,16 @@ impl JointFit {
             }
             None => s += "no point of the first surface lies opposite the second",
         }
-        if let Some((angle, place)) = f.angle {
-            s += &format!(
-                "; up to {angle:.3} degrees from parallel at {}, {:.3} in the mean",
-                at(place),
-                f.mean_angle
-            );
+        match f.angle {
+            Some((angle, _)) if angle < 5e-4 => s += "; parallel",
+            Some((angle, place)) => {
+                s += &format!(
+                    "; up to {angle:.3} degrees from parallel at {}, {:.3} in the mean",
+                    at(place),
+                    f.mean_angle
+                )
+            }
+            None => {}
         }
         let both = [("first", "second", &f.first), ("second", "first", &f.second)];
         for (own, other, o) in both.into_iter().filter(|b| b.2.beyond > 0) {

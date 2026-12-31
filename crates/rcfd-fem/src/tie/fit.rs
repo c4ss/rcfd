@@ -116,14 +116,16 @@ impl Surface {
             }
         }
         let outline: BTreeSet<_> = count.into_iter().filter(|&(_, n)| n == 1).map(|(e, _)| e).collect();
-        // a curved face goes a little beyond the box of its nodes
+        // a curved face is the one through its corners plus, for each edge, the offset of its middle node from the middle of
+        // the edge times a function; those functions are not below 0 and add up to 2 at most
         let around = |f: &Face| {
             let (lo, hi) = f.bbox();
-            let more = if f.n() == f.corners() {
-                0.0
-            } else {
-                0.25 * distance(lo, hi)
+            let c = f.corners();
+            let off = |a: usize| {
+                let (p, q) = (f.x[a - c], f.x[(a - c + 1) % c]);
+                distance(f.x[a], [0, 1, 2].map(|i| 0.5 * (p[i] + q[i])))
             };
+            let more = 2.0 * (c..f.n()).map(off).fold(0.0, f64::max);
             (lo.map(|x| x - more), hi.map(|x| x + more))
         };
         let mut s = Surface {

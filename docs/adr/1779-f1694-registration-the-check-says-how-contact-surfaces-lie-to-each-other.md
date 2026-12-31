@@ -58,3 +58,17 @@ New files `crates/rcfd-fem/tests/surface_fit_f1694.rs` (F1 to F7) and `crates/rc
 For the lead: roadmap entries
 
 - F-1694: the proposal is `docs/roadmap/proposals/1779-F-1694.json`, written with the code.
+
+## Addendum 1, 2026-12-31: before any run of the tests
+
+By hand, with the built program on Windows. The numbers of the checks come from the hosted run.
+
+- **Two boxes** with cells of 0.1 by 0.05 m, the upper one shifted by 0.1 m: 3 of the 12 edge points and 3 of all 15 beyond, by 0.1 m or 1.33 mean edges of the face, as counted by hand; the same sentence in the check, on the error stream of the run and in its report. Shifted by 0.24 m with cells of 10-node tetrahedra: 25 of 45, as counted. By 0.0005 m, equal outlines, and equal outlines with other cells: no warning.
+- **The time** for 100 489 nodes on each side, 6 to a face, shifted by 2.5 cells and with other cells: 2.9 s. A first form took 9.6 to 10.6 s on a busy machine. It put a margin of a quarter of its size around each curved face; the margin is now twice the largest offset of a middle node, which holds the face.
+- **A mortar tie** whose first surface goes beyond the second is refused by the tie before this check looks at it, as before. So the warning concerns ties by nodes, and mortar ties whose points go over by little.
+
+### What changed against the design
+
+- `validate_case` has the warning as `MG009`, with the rule `surface_fit`.
+- An angle below 0.0005 degrees is printed as "parallel"; `--json` has the number.
+- In `--json` and `solid_check` the keys of a joint are `mesh_gap`, `angle_from_parallel`, `first_over_second` and `second_over_first`.
