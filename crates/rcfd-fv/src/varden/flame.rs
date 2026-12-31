@@ -85,7 +85,7 @@ pub struct FreshGas {
 
 impl FreshGas {
     /// Steps of the table in `ln p`, from `p0 exp(-SPAN)` to `p0 exp(SPAN)`.
-    const N: usize = 2000;
+    const N: usize = 4000;
     const SPAN: f64 = 6.0;
 
     /// The table through the start state.
@@ -147,6 +147,54 @@ fn volume_share(c: f64, sigma: f64) -> f64 {
     sigma * c / (1.0 + (sigma - 1.0) * c)
 }
 
+/// Place of the middle of the front (`b = 1/2`) of a spark, over its radius, for every `L` over the radius: the ball with the smooth
+/// front holds as much burnt gas as a sharp ball of the radius. Without this a ball of `L = 0.6 R` holds five times as much.
+struct BallTable {
+    /// Middle of the front over the radius at `L/R = k STEP`.
+    middle: Vec<f64>,
+}
+
+impl BallTable {
+    const STEP: f64 = 0.02;
+    const N: usize = 500;
+
+    /// The table in 1, 2 or 3 dimensions.
+    fn new(dims: i32) -> Self {
+        // volume over that of the sharp ball, by Simpson's rule up to where the front has faded
+        let volume = |l: f64, m: f64| {
+            let n = 400;
+            let end = m.max(0.0) + 40.0 * l;
+            let f = |x: f64| f64::from(dims) * x.powi(dims - 1) / (1.0 + ((x - m) / l).exp());
+            let h = end / n as f64;
+            let sum = |odd: usize| (odd..n).step_by(2).map(|i| f(i as f64 * h)).sum::<f64>();
+            h / 3.0 * (f(0.0) + f(end) + 4.0 * sum(1) + 2.0 * sum(2))
+        };
+        let of = |k: usize| {
+            let l = Self::STEP * k as f64;
+            let (mut lo, mut hi) = (-60.0 * l, 1.5);
+            for _ in 0..60 {
+                let m = 0.5 * (lo + hi);
+                if volume(l, m) > 1.0 {
+                    hi = m;
+                } else {
+                    lo = m;
+                }
+            }
+            0.5 * (lo + hi)
+        };
+        BallTable {
+            middle: std::iter::once(1.0).chain((1..=Self::N).map(of)).collect(),
+        }
+    }
+
+    /// The middle of the front of a ball of `radius` for the length `l`.
+    fn middle(&self, radius: f64, l: f64) -> f64 {
+        let x = (l / radius / Self::STEP).min(Self::N as f64 - 1e-9);
+        let (i, w) = (x as usize, x.fract());
+        radius * (self.middle[i] + w * (self.middle[i + 1] - self.middle[i]))
+    }
+}
+
 /// The flame of a solver.
 #[derive(Debug, Clone)]
 pub struct Flame {
@@ -168,11 +216,11 @@ pub struct Flame {
     pub info: FlameInfo,
 }
 
-/// Size of the cells: the larger of the cube root of the volume and the volume over the smallest face; in 2D without the depth.
+/// Size of the cells: the larger of the cube root of the volume and twice the largest distance from the centre of a cell to the
+/// centre of one of its faces; in 2D without the depth.
 fn cell_sizes(g: &FvGeometry) -> Vec<f64> {
     let m = &g.mesh;
-    let area = m.face_area_vectors();
-    let vol = m.cell_volumes();
+    let (vol, x, xf) = (m.cell_volumes(), m.cell_centres(), m.face_centres());
     let dims = g.active.iter().filter(|a| **a).count().max(1);
     // extent of the mesh along the directions that are not solved
     let mut depth = 1.0;
@@ -184,8 +232,34 @@ fn cell_sizes(g: &FvGeometry) -> Vec<f64> {
     (0..g.n_cells())
         .map(|c| {
             let faces = m.cell_faces(c).iter().filter(|&&f| !g.empty[f]);
-            let least = faces.map(|&f| vec3::norm(area[f])).fold(f64::MAX, f64::min);
-            (vol[c] / least).max((vol[c] / depth).powf(1.0 / dims as f64))
+            let far = faces.map(|&f| vec3::norm(vec3::sub(xf[f], x[c]))).fold(0.0, f64::max);
+            (2.0 * far).max((vol[c] / depth).powf(1.0 / dims as f64))
+        })
+        .collect()
+}
+
+/// Unit normals of the front: the gradient, summed twice over the neighbours. The gradient of a cell scatters on a mesh that is not
+/// regular; its part along a smooth normal does not add that scatter to the surface.
+fn normals(g: &FvGeometry, grad: &[Vec3]) -> Vec<Vec3> {
+    let vol = g.mesh.cell_volumes();
+    let (own, nei) = (g.mesh.owner(), g.mesh.neighbour());
+    let mut v: Vec<Vec3> = grad.iter().zip(vol).map(|(g, v)| vec3::scale(*g, *v)).collect();
+    for _ in 0..2 {
+        let mut sum = v.clone();
+        for f in 0..g.n_internal {
+            sum[own[f]] = vec3::add(sum[own[f]], v[nei[f]]);
+            sum[nei[f]] = vec3::add(sum[nei[f]], v[own[f]]);
+        }
+        v = sum;
+    }
+    v.iter()
+        .map(|v| {
+            let size = vec3::norm(*v);
+            if size > 0.0 {
+                vec3::scale(*v, 1.0 / size)
+            } else {
+                *v
+            }
         })
         .collect()
 }
@@ -213,6 +287,8 @@ impl Flame {
             }
         }
         let sigma = fresh.at(settings.start[0]).2;
+        let dims = g.active.iter().filter(|a| **a).count().max(1);
+        let table = BallTable::new(dims as i32);
         let balls = settings
             .sparks
             .iter()
@@ -223,7 +299,10 @@ impl Flame {
                         // in 2D the ball is a disc: the depth of the mesh does not count
                         let d = vec3::sub(x[c], s.position);
                         let r = vec3::norm([0, 1, 2].map(|k| if g.active[k] { d[k] } else { 0.0 }));
-                        let c_of = mass_share(1.0 / (1.0 + ((r - s.radius) / length[c]).exp()), sigma);
+                        let c_of = mass_share(
+                            1.0 / (1.0 + ((r - table.middle(s.radius, length[c])) / length[c]).exp()),
+                            sigma,
+                        );
                         (c_of > 1e-4).then_some((c, c_of))
                     })
                     .collect()
@@ -325,6 +404,7 @@ impl VarDensitySolver {
         let own = g.mesh.owner();
         let edge: Vec<f64> = (g.n_internal..g.mesh.n_faces()).map(|f| b[own[f]]).collect();
         let grad = green_gauss(g, &b, &edge, 0);
+        let normal = normals(g, &grad);
         let (mut area, mut wanted, mut speed, mut shape, mut courant) = (0.0, 0.0, 0.0, 0.0, 0.0_f64);
         // the source for f = 1 and its slope, per volume
         let mut w = vec![(0.0, 0.0); n];
@@ -333,7 +413,7 @@ impl VarDensitySolver {
             let k = 2.0 * m / flame.length[i];
             let x = c[i].clamp(0.0, 1.0);
             w[i] = (k * x * x * (1.0 - x), k * x * (2.0 - 3.0 * x));
-            let slope = vec3::norm(grad[i]);
+            let slope = vec3::dot(grad[i], normal[i]);
             let a = slope * vol[i];
             area += a;
             wanted += m * a;
@@ -343,8 +423,20 @@ impl VarDensitySolver {
                 courant = courant.max(sigma * s * flame.step / flame.size[i]);
             }
         }
+        // the part of the front that a wall holds back, until 98 percent of the volume there is burnt
+        let sf = g.mesh.face_area_vectors();
+        for f in (g.n_internal..g.mesh.n_faces()).filter(|&f| !g.empty[f]) {
+            let i = own[f];
+            // the front moves against the gradient; below 0.2 the angle is one of the mesh
+            let size = vec3::norm(sf[f]);
+            let head_on = ((-vec3::dot(normal[i], sf[f]) / size - 0.2) / 0.8).max(0.0);
+            let a = b[i] * ((1.0 - b[i]) / 0.02).clamp(0.0, 1.0) * head_on * size;
+            area += a;
+            wanted += state[i].0 * a;
+            speed += state[i].2 * a;
+        }
         let factor = if shape > 0.0 {
-            (wanted / shape).clamp(0.8, 20.0)
+            (wanted / shape).clamp(0.8, 100.0)
         } else {
             1.0
         };

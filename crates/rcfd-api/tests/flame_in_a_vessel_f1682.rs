@@ -321,13 +321,13 @@ fn tetrahedra(n: [usize; 3], l: [f64; 3]) -> Mesh {
     Mesh::from_cell_faces(points, &cells, &[wall]).unwrap()
 }
 
-/// A slender cone of a ball of the radius `r`, from 0.5 percent of the radius on, `n` cells long.
+/// A cone of a ball of the radius `r`, 0.2 of the radius wide, from 1 percent of the radius on, `n` cells long (amendment 3).
 fn cone(n: usize, r: f64) -> Mesh {
-    let hole = 0.005 * r;
+    let hole = 0.01 * r;
     let b = box_mesh([n, 1, 1], [r - hole, 1.0, 1.0], [Grading::Uniform; 3]).unwrap();
     warp(&b, |[x, y, z]| {
         let s = x + hole;
-        [s, s * 0.02 * (y - 0.5), s * 0.02 * (z - 0.5)]
+        [s, s * 0.2 * (y - 0.5), s * 0.2 * (z - 0.5)]
     })
     .unwrap()
 }
@@ -350,7 +350,7 @@ fn closed_box(gas: &Gas, wall: &str, tolerance: f64) -> (Vessel, f64) {
 #[test]
 fn v1_v2_v3_c1_a_closed_vessel_burns_out_and_keeps_everything() {
     let gas = Gas::new();
-    let (v, want) = closed_box(&gas, STICK, 1e-10);
+    let (v, want) = closed_box(&gas, STICK, 1e-11);
     let mut sim = v.start(&gas);
     let s0 = sums(&sim, &gas);
     let per_mass = gas.m.h_mass(T0, &gas.fresh) - gas.m.h_mass(T0, &gas.end.y);
@@ -405,7 +405,7 @@ fn v1_v2_v3_c1_a_closed_vessel_burns_out_and_keeps_everything() {
 fn w1_walls_of_given_temperature_take_the_heat_that_leaves() {
     let gas = Gas::new();
     let wall = format!("{STICK}\ntemperature = \"fixed\"\ntemperature_value = 400.0");
-    let (v, want) = closed_box(&gas, &wall, 1e-10);
+    let (v, want) = closed_box(&gas, &wall, 1e-11);
     let reports: String = ["xmin", "xmax", "ymin", "ymax"]
         .iter()
         .map(|w| format!("[reports.q_{w}]\ntype = \"heat_flow\"\npatch = \"{w}\"\n"))
@@ -561,7 +561,7 @@ fn ball(
     h: f64,
     flame: &str,
     power: [f64; 2],
-) -> [f64; 3] {
+) -> [f64; 4] {
     let folder = Folder::new(name, mesh);
     let v = Vessel {
         mesh: folder.text(),
@@ -607,7 +607,13 @@ fn ball(
         .zip(&want)
         .filter(|(_, w)| **w <= rise(0.9))
         .map(|(p, w)| (p - w) / gas.end.p);
-    let out = [have / due - 1.0, worst(error), p[p.len() - 1] / gas.end.p - 1.0];
+    let between = |v: &[f64]| passes(&t, v, rise(0.9)) - passes(&t, v, rise(0.1));
+    let out = [
+        have / due - 1.0,
+        worst(error),
+        p[p.len() - 1] / gas.end.p - 1.0,
+        between(&p) / between(&want) - 1.0,
+    ];
     println!(
         "{name}: {} steps, half the rise at {have:.5e} s, thin flame {due:.5e} s",
         t.len()
@@ -621,8 +627,8 @@ fn ball(
         );
     }
     println!(
-        "  time {:+.3e}, pressure {:.3e}, end pressure {:+.3e}",
-        out[0], out[1], out[2]
+        "  time {:+.3e}, pressure {:.3e}, end pressure {:+.3e}, 10 to 90 percent {:+.3e}",
+        out[0], out[1], out[2], out[3]
     );
     out
 }
@@ -668,6 +674,79 @@ fn b3_a_burning_ball_in_a_sphere_of_tetrahedra() {
     let e = ball(&gas, "B3", &mesh, whole, &names, 0.05 / 22.0, "", [0.0, 0.0]);
     assert!(e[0].abs() <= 0.05, "B3: time {:.3e}", e[0]);
     assert!(e[2].abs() <= 0.01, "B3: end pressure {:.3e}", e[2]);
+    assert!(e[3].abs() <= 0.05, "B3: 10 to 90 percent {:.3e}", e[3]);
+}
+
+/// A ball in the cone with `n` cells along the radius of 0.05 m, from the spark on, against a thin flame that starts at a point: the
+/// error of the time to 10 percent of the rise, of the time from there to 90 percent, and the burnt gas at the end of the spark over
+/// that of a sharp ball, less 1.
+fn from_the_spark(gas: &Gas, n: usize) -> [f64; 3] {
+    let (r, ball, speed) = (0.05, 0.005, 1.0);
+    let h = r / n as f64;
+    let folder = Folder::new(&format!("from_the_spark_{n}"), &cone(n, r));
+    let v = Vessel {
+        mesh: folder.text(),
+        walls: SIDES.iter().map(|w| (*w, SLIP.to_string())).collect(),
+        dt: 0.025 * h / speed,
+        speed,
+        flame: format!("thickness = {:?}", 5.0 * h),
+        spark: ([0.0; 3], ball, 0.0, 0.0),
+        tolerance: 1e-6,
+    };
+    let mut sim = v.start(gas);
+    let whole = 4.0 / 3.0 * PI * r.powi(3);
+    let s0 = sums(&sim, gas);
+    let part = s0.volume / whole;
+    let thin = Thin::new(gas, s0.volume);
+    let area = |v: f64| part * 4.0 * PI * (3.0 * (v / part).max(0.0) / (4.0 * PI)).powf(2.0 / 3.0);
+    // the density ratio at the start: both gases have the same enthalpy
+    let hot = (thin.cp[0] * T0 + thin.form[0] - thin.form[1]) / thin.cp[1];
+    let sigma = thin.r[1] * hot / (thin.r[0] * T0);
+    let lit = ball / (sigma * speed);
+    let sharp = whole * part * (ball / r).powi(3) * P0 / (thin.r[1] * hot);
+    let (mut t, mut p, mut burnt) = (vec![0.0], vec![P0], vec![0.0]);
+    while t.len() < 40 * n && burnt[burnt.len() - 1] < (1.0 - 1e-6) * s0.mass {
+        sim.run(1);
+        let s = sums(&sim, gas);
+        t.push(sim.time());
+        p.push(s.p);
+        burnt.push(s.burnt);
+    }
+    // the thin flame reaches the radius `ball` at the end of the spark
+    let fine: Vec<f64> = (0..4000)
+        .map(|i| lit + (t[t.len() - 1] - lit) * f64::from(i) / 3999.0)
+        .collect();
+    let want: Vec<f64> = thin
+        .burn(&fine, sharp, &area, &|_| speed)
+        .iter()
+        .map(|b| thin.state(*b).0)
+        .collect();
+    let rise = |share: f64| P0 + share * (gas.end.p - P0);
+    let have = [0.1, 0.9].map(|s| passes(&t, &p, rise(s)));
+    let due = [0.1, 0.9].map(|s| passes(&fine, &want, rise(s)));
+    let ends = t.iter().position(|t| *t >= lit * (1.0 - 1e-9)).unwrap();
+    let out = [
+        have[0] / due[0] - 1.0,
+        (have[1] - have[0]) / (due[1] - due[0]) - 1.0,
+        burnt[ends] / sharp - 1.0,
+    ];
+    println!(
+        "{n} cells: 10 % at {:.4e} s (thin {:.4e}, {:+.2e}), 10 to 90 % {:+.2e}, burnt gas of the ball {:+.2e}",
+        have[0], due[0], out[0], out[1], out[2]
+    );
+    out
+}
+
+#[test]
+fn b4_b5_the_time_from_the_spark_is_that_of_a_thin_flame() {
+    let gas = Gas::new();
+    let e = from_the_spark(&gas, 40);
+    let f = from_the_spark(&gas, 160);
+    assert!(
+        e[0].abs() <= 0.03 && e[1].abs() <= 0.05 && e[2].abs() <= 0.1,
+        "B4: {e:?}"
+    );
+    assert!(f[0].abs() <= 0.01 && f[1].abs() <= 0.02, "B5: {f:?}");
 }
 
 // ---- refusals and warnings --------------------------------------------------------------------------------------------

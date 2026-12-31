@@ -2119,10 +2119,11 @@ time = 0.0
   turbulence does not change it. In a turbulent vessel give the turbulent speed.
 * The front is as thick as the mesh needs, not as thick as the real flame: `flame.cells` cells (5) between the tangents, or
   `flame.thickness` in metres. With fewer than 3 cells the run gives the warning `flame_too_thin`. The whole burning rate is scaled so that
-  the front burns `density x speed x area`, also where it is curved.
-* A spark forms a ball of burnt gas of `radius` round `position` from `time` on, over `duration` (0 = the time the flame needs for that
-  radius). It adds no energy beyond that of the gas it burns. The ball should be larger than half the thickness of the front, otherwise
-  there is the warning `spark_too_small`.
+  the front burns `density x speed x area`, also where it is curved and while it runs into a wall.
+* A spark (`flame.sparks.<name>`) forms a ball of burnt gas of `radius` round `position` from `time` on, over `duration` (0 = the time the flame needs for that
+  radius). It adds no energy beyond that of the gas it burns. It holds the
+  burnt gas of a sharp ball of that radius, whatever the thickness of the front. The ball should be larger than half the thickness of
+  the front, otherwise there is the warning `spark_too_small`.
 * A wall of given temperature takes heat from the gas. The flame does not go out near it: there is no quenching.
 * The time step should let the front pass less than one cell; it travels at about `speed` times the ratio of the densities. The warning
   `flame_step` says when it does not.
