@@ -156,7 +156,7 @@ Runs 53026950739 (Ubuntu 24.04; processors EPYC 9V74 and 9V45) and 53026980106 (
 | T1 `<= 1.05` | met: at most 0.96 |
 | T2 `<= 0.90` | met: 0.72 and 0.66. One of the four jobs, on Windows, had 0.901 at 105,456 cells |
 | T3 `<= 1.05` | met: the largest of the 30 medians is 1.013. The boxes of 60 cells a side as made, at 2 threads, had 1.15 in one job and 0.91 in the median; they keep their tiles |
-| R1 | the named tests pass unedited on Windows. On Ubuntu one test outside them failed in the run of the whole of `rcfd-linalg`: `sa_supernodal_f624_bits`, whose bits were recorded on Windows and which is on the list of tests that hold there only (ADR 1143, ADR 1618). `baseline_hashes` is left to the pull request's check |
+| R1 | the named tests pass unedited on Windows. On Ubuntu one test outside them failed in the run of the whole of `rcfd-linalg`: `sa_supernodal_f624_bits`, whose bits were recorded on Windows and which is on the list of tests that hold there only (`docs/investigations/f1311-linux-gate/skip-list.tsv`). It printed the four numbers that [ADR 1618](1618-f1489-registration-a-linear-solve-with-an-infinite-residual-is-not-converged.md) has from the code of main at c9aa5a998. `baseline_hashes` is left to the pull request's check |
 | Q | clippy is clean; the planted faults are caught, those of ADR 1473 and ADR 0943 too |
 
 At 48,000 cells threads gain little: the products and the vector loops stay on one thread there. Step 2 was dropped after step 1, where the set-up cost at most 4.8 percent.
