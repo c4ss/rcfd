@@ -127,3 +127,19 @@ H2: the last one in 16 x 9 x 13, 91,092 unknowns. The section of the preload is 
 The case nearest to the low end is known to be 0.516, so the margin of H is small. A miss is recorded; the range is not changed after it.
 H is a measurement on a throwaway branch, as the twenty runs above were: 15 runs of up to 3.4 GB are too much for every pull request.
 I and J are tests. **Planted fault:** the ten-node range is that of four-node cells; J's test must fail.
+
+## Addendum 4, 2026-12-31: H on Windows, and check I asks the library
+
+Hosted run 53035828902, Windows, code of 72975c89c. The peak over the estimate with `condense`, ten-node cells:
+
+| Divisions | contact alone | heat, preload and a table | two states |
+| --- | --- | --- | --- |
+| 9 x 6 x 9 | 0.581 | 0.620 | 0.612 |
+| 30 x 3 x 5 | 0.812 | 0.894 | 0.810 |
+| 12 x 2 x 12 | 0.771 | 0.833 | 0.783 |
+| 12 x 7 x 10 | 0.545 | 0.560 | 0.551 |
+| H2: 16 x 9 x 13 | 0.584 | 0.613 | 0.588 |
+
+**H holds on Windows,** all twelve in 0.5 to 1.0. Four of them, and two of H2, would have been outside the range of D5. H2, the largest, is not lower than the smaller ones. Linux is still running.
+
+**I failed, and the test was at fault.** With the limit of 104 MB of its case the program ended itself (ADR 1750 D3) while it counted, before there was a refusal: it keeps a third of a low limit free, and counting takes memory too. The exit code was 9 and nothing was started, so a user is refused in either way, but reads the words of a run that ended itself, without the range. On one machine this came every time up to an estimate of 0.84 GB, and in 1 of 12 tries at 1.5 GB, with a limit of half the estimate. Check I now asks the library for the refusal and for the limit it names; what is asked and the limits stay. That a refused case ends with code 9 is held by E.
