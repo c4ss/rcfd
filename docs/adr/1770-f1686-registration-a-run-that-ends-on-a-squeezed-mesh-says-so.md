@@ -53,6 +53,23 @@ The way out names `inverse_volume` with `exponent = 1.0` first and `inverse_dist
 
 M2 and M5 use another breakdown than first written: scalars do not go with a moving mesh, so the speed at an inlet overflows in the solver.
 
+## Addendum 1, 2026-12-31: results, **done**
+
+Hosted, commit 6d214b587: run 52985967862 (Windows) and 52985971752 (Ubuntu 24.04), 85 tests in 20 files each, all passed.
+
+| Check | Result |
+| --- | --- |
+| M1 to M5 | met |
+| H1 | the guard ended the run and not the solver: "dynamic_mesh: step 59, t = 5.900000e-3: cell 23783 at (-5.4972e-3, -1.3822e-2, -9.8370e-3), next to the moving wall 'valve', is down to 1.404e-4 of its first size (the limit is 0.01)". The warning came at step 51, at 0.194, eight steps before the end |
+| C1 | several_wall_motions_f1554, vd_two_walls_f1504, dynamic_mesh, diverged_end_f1650 and value_range_f1652 pass unedited; the full gate is that of the pull request |
+| Mutation | caught: M1 gets "residuals are not finite" again; run 52998443181 (Windows, commit eef5a308b, both faults of this pull request in one tree). An earlier run of them, 52995176425, stopped at the format check and tested nothing. |
+
+In the first pair of hosted runs, 52977925209 and 52977929128, M1 passed, and M2 to M5 did not start, because their case had a scalar (amendment 2). H1 was run before amendment 2, so its message still named the older way out.
+
+A run through the run service has the warning in `log.txt` and `events.jsonl`, and the message with the cell in `status.json`.
+
+**Not proven.** That another smoothing carries this valve to the end of its travel was not tried here. The cost of the measure for a single motion, one pass over the cells in each step, was not timed.
+
 ## For the lead: roadmap entries
 
 > F-1686: A run that ends on a squeezed moving mesh names the cell, the wall and the way out, and warns before

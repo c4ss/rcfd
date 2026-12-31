@@ -67,6 +67,21 @@ Mutation: `start_run_set_f1685.mutation.patch`: the gate gives no entries to the
 - **D1, an entry that does not apply is left out, and the others count.** As registered, one bad entry left the file alone to be checked. In the trial `"set": ["mesh.scale=1", "solver.no_such=1"]` was then refused with RP101, which hides the bad entry and says of the scale what is not so: the fault of this item once more. Now RP101 is silent there, and the refusal names the bad entry. B2 reads: a single entry that does not apply gives the report of the file, and beside a good one the report with the good one.
 - **D4, where the hint of `import_mesh` is made.** The MCP server adds it to the answer of the tool and not the workspace: the existing check C6 of ADR 0990 fixes the members of the workspace's answer, and it stays as it is.
 
+## Addendum 1, 2026-12-31: results, **done**
+
+Hosted, commit 6d214b587: run 52985967862 (Windows) and 52985971752 (Ubuntu 24.04), 85 tests in 20 files each, all passed.
+
+| Check | Result |
+| --- | --- |
+| A1 to A6 | met |
+| B1, B2 as amended, B3 | met |
+| C1 | the twelve existing test files of starts, case writes and mesh imports among the 20 pass unedited; the full gate is that of the pull request |
+| Mutation | caught: A2 fails with RP101, and so do A3 and A4; run 52998443181 (Windows, commit eef5a308b, both faults of this pull request in one tree). An earlier run of them, 52995176425, stopped at the format check and tested nothing. |
+
+The first pair of hosted runs, 52977925209 and 52977929128, missed A5, by a wrong member name in the test, and check C6 of ADR 0990, by the place of the hint (amendment 1).
+
+By hand with the built programs, before amendment 1: the case is refused with RP101, starts with `mesh.scale=1` in `set` and finishes; a mesh file that is not there is refused before the run is queued.
+
 ## For the lead: roadmap entries
 
 > F-1685: The check before a start looks at the case as it will run, and the unit of a mesh is asked for early
