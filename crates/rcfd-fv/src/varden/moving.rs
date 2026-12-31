@@ -12,7 +12,7 @@
 //! The old volumes come in by the old density scaled with `V0/V1`; the pressure term of the energy equation alone names
 //! them. Without a moving step nothing here is entered.
 
-use super::{mismatch, DensityMode, StepInfo, VarDensitySolver};
+use super::{mismatch, At, DensityMode, StepInfo, VarDensitySolver};
 use crate::ale::MeshStep;
 use crate::bc::FaceCoeffs;
 use crate::convection::face_flux;
@@ -68,6 +68,9 @@ impl VarDensitySolver {
         }
         if vec3::norm(self.settings.gravity) > 0.0 {
             return refuse("the variable-density solver has no gravity on a moving mesh");
+        }
+        if self.settings.mixture.is_some() {
+            return refuse("a gas of several species has no moving mesh yet (ADR 1693)");
         }
         if !(dt > 0.0 && dt.is_finite()) {
             return Err(mismatch("solver.dt", "the time step must be positive"));
@@ -173,7 +176,8 @@ impl VarDensitySolver {
         let stiff: Option<Vec<f64>> = (self.settings.mode == DensityMode::Compressible).then(|| {
             let cells = self.p.values.iter().zip(&self.t.values).zip(&self.rho);
             cells
-                .map(|((&p, &t), rho)| 1.0 / (rho * (self.sound_speed_eos(p, t) * dt).powi(2)))
+                .enumerate()
+                .map(|(c, ((&p, &t), rho))| 1.0 / (rho * (self.sound_speed_eos(At::Cell(c), p, t) * dt).powi(2)))
                 .collect()
         });
         let ctl = PressureControls {

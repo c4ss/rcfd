@@ -1439,8 +1439,10 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
   (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
   compressible transient solver diverges from a start that contradicts an imposed end profile (ADR 0009 results).
+* `initial.temperature_expression` (K, an expression of x, y, z evaluated at the cell centres) replaces
+  `initial.temperature` at the start; with this solver only (F-1555, ADR 1693).
 * Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models,
-  `rheology`, `properties`, `scalars`/`species`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
+  `rheology`, `properties`, `scalars`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
   `physics.body_force` (use `physics.gravity`), pseudo-transient modes, periodic meshes, `statistics`,
   `energy.enabled = false`, heat-flux temperature boundaries, stagnation inlets in low_mach mode, `solver.max_courant`
   with pimple, `fluid.inner_*` with a steady algorithm, `energy.viscous_heating` / `energy.heat_source` and any
@@ -2043,6 +2045,130 @@ Known limits:
   (use `central`/`upwind` for verification)
 * next to a prescribed-flux inlet the pressure shows a decaying odd-even mode (ADR 0029 addendum, A3)
 
+## A gas of several species (F-1555, ADR 1693)
+
+With `fluid.density = "ideal_gas"` and `solver.algorithm = "pimple"`, the `species.<name>` of the case make up the gas: density,
+heat capacity, enthalpy and speed of sound of every cell follow from its mass fractions and temperature. The mass fractions are
+transported with the mass flux inside the inner iterations of the time step.
+
+```toml
+[fluid]
+density = "ideal_gas"
+conductivity = 0.05
+thermo = "gases.dat"
+
+[initial]
+temperature_expression = "if(x < 0.05 [m], 300 [K], 600 [K])"
+
+[species.HE]
+initial_expression = "if(x < 0.05 [m], 1, 0)"
+diffusivity = 2e-4
+
+[species.CO2]
+remainder = true
+```
+
+* `fluid.thermo` is a file in CHEMKIN layout with a thermodynamic record for every species; `fluid.thermo_text` is the same as text
+  in the case. The molar mass follows from the elements of the record (H, D, HE, C, N, O, F, NE, S, CL, AR, BR). The file must lie
+  inside the project like every other input file, and a run records it with its inputs. `fluid.gas_constant` and `fluid.gamma` are
+  refused beside species when they differ from their defaults (287.058 and 1.4); written at the default they are not noticed, and
+  not used.
+* `species.<name>`: `initial` or `initial_expression` (dimensionless, over x, y, z), `diffusivity` [m^2/s] or `schmidt`
+  (`D = mu/(rho Sc)`), `relax` and `remainder` as in the next section. One species alone is allowed. The balance species closes the
+  sum; with three or more species it should be the most abundant one, because it also balances the diffusive fluxes.
+* `fluid.species_convection` (`tvd_van_leer`): the scheme of the mass fractions, one of those of `solver.convection`. The limited
+  default keeps them between 0 and 1; nothing is clipped.
+* The energy equation carries the enthalpy of every species, with its enthalpy of formation, also the part that diffusion carries.
+  `fluid.viscosity` and `fluid.conductivity` are the same for every composition; the conductivity must be given.
+* With two species or more the default `fluid.density_scheme = "linear_upwind"` is limited (van Leer), so that the density at a face
+  lies between those of its two cells, also beside a cold wall or a jump of composition.
+* Outside the temperature range of the data the heat capacity of a species is held at the value of the end. The run then gives the
+  warning `species_data_range` once, with species, cell and temperature.
+* Mass and energy are kept only when the inner iterations of a step end. The monitors `mass_error` (largest error of the mass of a species
+  over the whole mass, so far) and `energy_error` (over the thermal energy of the start, with the heat through the walls; `time_scheme =
+  "euler"` only) say how well, and so does `gas_balance` in the status. Above 1e-4 the reason for the end of the run and the report say that the
+  result is not sound. A step that uses up `fluid.inner_iterations` with a change of more than 1e-4 left gives the warning
+  `species_step_open` once.
+* When that happens, set `solver.alpha_u = 0.7` in place of 0.9 first, then a smaller `solver.dt`. It is needed where hot gas lies beside a
+  much colder wall and beside a gas of another molar mass (3000 K, walls of 400 K, 4 and 44 kg/kmol: 0.9 does not end in 300 iterations, 0.7
+  ends in 27), because the gas then flows fast toward the wall.
+* Fields `<name>` (unit `-`), monitors `res_<name>`, reports `scalar_average`.
+* For now the gas stays in a closed vessel: walls and symmetry planes, no inlet and no outlet, on a mesh at rest. Refused with
+  the key: steady algorithms, `fluid.mode = "low_mach"`, `real_gas`, `chemistry.model`, particles, `scalars`, `restart.from`,
+  a `source` of a species, fixed values or gradients of a species on a patch, moving and sliding meshes, mixing planes, periodic
+  boundaries, `limits.scalar`.
+
+## `flame`: a premixed flame started by a spark (F-1682, ADR 1766)
+
+With a gas of several species (the section above), `flame.model = "progress_variable"` turns fresh gas into burnt gas in a front that
+travels at a given speed. The run gives the pressure in a closed vessel over time. The mesh is at rest.
+
+```toml
+[flame]
+model = "progress_variable"
+speed = 0.4
+pressure_exponent = -0.3
+temperature_exponent = 1.8
+
+[flame.sparks.one]
+position = [0.0, 0.0, 0.0]
+radius = 0.004
+time = 0.0
+```
+
+* The fresh gas is `species.<name>.initial`, one composition everywhere, at `initial.temperature`. `flame.burnt` gives the burnt gas:
+  `equilibrium_volume` (default: the equilibrium of the start state at constant volume and energy, right for a closed vessel),
+  `equilibrium_pressure`, or `given` with `species.<name>.burnt`. The equilibrium knows only the species of the case, so list those of
+  the hot gas too (for example CO, H2, OH, O, H, NO) with `initial = 0`. The burnt gas has one composition for the whole run; its
+  temperature follows from the energy equation.
+* `flame.speed` is the speed relative to the fresh gas; it varies as `speed (p/p_ref)^a (T/T_ref)^b` with `pressure_exponent`,
+  `temperature_exponent`, `reference_pressure` and `reference_temperature` (0 = the start). `T` is the temperature of fresh gas that
+  has been compressed without heat loss from the start to the pressure of the moment. It is an input: the solver does not compute it, and
+  turbulence does not change it. In a turbulent vessel give the turbulent speed.
+* The front is as thick as the mesh needs, not as thick as the real flame: `flame.cells` cells (5) between the tangents, or
+  `flame.thickness` in metres. With fewer than 3 cells the run gives the warning `flame_too_thin`. The whole burning rate is scaled so that
+  the front burns `density x speed x area`, also where it is curved and while it runs into a wall.
+* A spark (`flame.sparks.<name>`) forms a ball of burnt gas of `radius` round `position` from `time` on, over
+  `duration` (0 = the time the flame needs for that radius). It adds no energy beyond that of the gas it burns. It holds the burnt gas of a
+  sharp ball of that radius, whatever the thickness of the front. The ball should be larger than half the thickness of
+  the front, otherwise there is the warning `spark_too_small`.
+* **Choose the thickness of the front against the vessel.** A ball lit in the middle of a closed sphere (radius 50 mm, 1 m/s, spark ball of
+  5 mm) against a thin flame, time from the spark to 10 percent of the pressure rise and time from 10 to 90 percent:
+
+  | Mesh | cells across the front | front over radius | to 10 % | 10 to 90 % |
+  |---|---|---|---|---|
+  | 20 cells along the radius | 3 | 0.15 | +1.3 % | -0.7 % |
+  | 40 | 5 | 0.125 | +1.0 % | -0.4 % |
+  | 80 | 5 | 0.06 | +0.7 % | -0.3 % |
+  | tetrahedra of 5 mm | 5 | 0.25 | +0.7 % | +2.6 % |
+  | tetrahedra of 5 mm | 3 | 0.15 | -1.3 % | +2.1 % |
+  | tetrahedra of 3.3 mm | 5 | 0.16 | -0.2 % | +0.4 % |
+  | tetrahedra of 3.3 mm | 3 | 0.10 | -1.4 % | +0.2 % |
+  | tetrahedra of 2.5 mm | 5 | 0.12 | +0.1 % | 0.0 % |
+
+  The end pressure is right to 0.02 percent in all of them. Two flames that meet inside the gas have no such correction: there the last gas
+  burns too slowly, by about the thickness of the front over the speed.
+* **Time of a calculation.** It goes about equally into velocity, pressure and energy; the flame carries one composition, however many
+  species are listed. **Take `fluid.inner_tolerance = 1e-6`** in place of 1e-8: it saves inner iterations and moves the end pressure by less
+  than 0.02 percent. What a step leaves of the energy goes into the next one, so `energy_error` does not grow with the number of steps. It is
+  a few times the tolerance: on the 5 mm tetrahedra above 4e-6 at 1e-6 and up to 4e-5 at 1e-5, with walls of 300 K as without. On other vessels 1e-5 can pass the limit
+  of 1e-4, and the run then says "not sound"; its message names the setting. `solver.momentum_rel_tol` and `solver.pressure_rel_tol` of 1e-2
+  save another fifth. The step may let the front pass 0.3 of a cell.
+* **The heat into a cold wall depends on the mesh, and a real vessel cannot be meshed finely enough for it.** A wall of given temperature
+  takes heat from the gas, but the flame does not go out near it (no quenching), and there is no wall function. The gas cools in a layer
+  about `alpha/S` thick (heat diffusivity over flame speed): some 60 micrometres for a hydrocarbon in air at 1 bar, and less at higher
+  pressure, about as one over the pressure. The heat of the first milliseconds settles only with cells near that length: with 0.4 mm it was
+  a third of what 0.05 mm gave (ADR 1786). On the eighth of a sphere above with walls of 300 K it was 2.8 J with cells of 5 mm, 3.7 J with
+  3.3 mm and 4.4 J with 2.5 mm, still growing. Thin layers at the wall alone do not cure it, because the peak then follows the thickness
+  of the front, and the one constant conductivity takes about 30 percent off on every mesh. `energy_error` does not show this: it says that
+  the heat is counted, not that it is right. Do not take the wall heat, or what follows from it, such as the fall of the pressure after the
+  burn, as a prediction.
+* The time step should let the front pass less than one cell; it travels at about `speed` times the ratio of the densities. The warning
+  `flame_step` says when it does not.
+* Fields `burnt` (mass share of burnt gas) and every species; monitors `flame_pressure` [Pa] (mean over the vessel),
+  `flame_burnt_share`, `flame_area` [m^2], `flame_speed` [m/s].
+* Everything refused for a gas of several species is refused here too, also moving meshes, inlets and outlets.
+
 ## `scalars`, `species` and `properties` (F-053)
 
 `scalars.<name>` and `species.<name>` transport extra variables on the flow flux of a steady run (`simple`, `simplec`,
@@ -2074,7 +2200,7 @@ Every transported species is conserved separately: the net boundary outflow (con
 coefficients as the matrix) vanishes to round-off. The balance species inherits the flow solver's mass imbalance, which
 `solver.pressure_abs_tol` (default tolerance-limited at about 1e-11 of the volume flow) can drive to 1e-16.
 
-Not covered: variable density, mixture-averaged or multicomponent diffusion (a constant diffusivity per species) and reactions
+Not covered here: a gas whose density follows its species (the section above), mixture-averaged or multicomponent diffusion (a constant diffusivity per species) and reactions
 (a first-order sink can be given as a zone source, see "Wave 15A" below).
 
 `properties.viscosity` (dynamic, Pa s), `properties.conductivity` and `properties.specific_heat` each take a `law`:

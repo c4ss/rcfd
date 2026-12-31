@@ -15,7 +15,7 @@
 //! (Rhie-Chow `HbyA` interpolation, density-weighted), velocity and flux correction, energy.
 
 use crate::bc::{FaceCoeffs, FixedGradient, FixedValue, Profile};
-use crate::convection::{convection, face_flux, ConvScheme};
+use crate::convection::{convection, face_flux, face_value, ConvScheme, TvdLimiter};
 use crate::ddt::TimeScheme;
 use crate::diffusion::laplacian;
 use crate::field::{ScalarField, VectorField};
@@ -30,7 +30,13 @@ use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
+mod flame;
 mod moving;
+mod species;
+
+pub use flame::{Flame, FlameInfo, FlameSettings, FreshGas, Spark, BURNT, FRESH};
+use species::At;
+pub use species::{GasMixture, GasSpecies, SpeciesDiffusion, ThermoRange};
 
 /// Role of the pressure in the equation of state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,7 +141,8 @@ pub struct TransientSettings {
     pub scheme: TimeScheme,
     /// Maximum SIMPLE-inner iterations per time step.
     pub max_inner: usize,
-    /// Inner stopping tolerance: the largest of `|dP|/max P`, `|dT|/max T`, `|du|/max a` between two inner iterations.
+    /// Inner stopping tolerance: the largest of `|dP|/max P`, `|dT|/max T`, `|du|/max a` and, with species, `|dY|` between two
+    /// inner iterations.
     pub tol: f64,
 }
 
@@ -178,6 +185,8 @@ struct Level {
     p_th: f64,
     phi: Vec<f64>,
     mass: f64,
+    /// Mass fractions of each species (empty without species).
+    y: Vec<Vec<f64>>,
 }
 
 /// Solver settings.
@@ -192,6 +201,11 @@ pub struct VdSettings {
     /// Real-gas model (ADR 0007). When set it replaces the ideal-gas equation of state and enthalpy; `gas.cp` must
     /// equal its `cp0` (used for the energy diffusivity `k/cp`) and `gas.r` its `R_u/M`. Compressible mode only.
     pub real: Option<RealGas>,
+    /// A gas of several species (F-1555, ADR 1693): it replaces the gas constant and the heat capacity of `gas`. The solver is then
+    /// made with [`VarDensitySolver::with_species`]. `None` by default.
+    pub mixture: Option<GasMixture>,
+    /// A premixed flame (F-1682, ADR 1766): [`mixture`](Self::mixture) is then burnt and fresh gas. `None` by default.
+    pub flame: Option<FlameSettings>,
     /// Dynamic viscosity (Pa s).
     pub mu: Property,
     /// Thermal conductivity (W/m/K).
@@ -259,6 +273,8 @@ impl VdSettings {
             mode: DensityMode::Compressible,
             gas,
             real: None,
+            mixture: None,
+            flame: None,
             mu,
             k,
             gravity: [0.0; 3],
@@ -329,6 +345,10 @@ pub struct VarDensitySolver {
     pub p: ScalarField,
     /// Temperature (carries the user's thermal boundary conditions).
     pub t: ScalarField,
+    /// Mass fractions of [`VdSettings::mixture`], in the order of its species; empty without one.
+    pub y: Vec<ScalarField>,
+    /// Normalised initial residual of each species in the last iteration (0 for the balance species).
+    pub res_y: Vec<f64>,
     /// Cell density.
     pub rho: Vec<f64>,
     /// Mass flux (kg/s, positive out of the owner).
@@ -341,7 +361,11 @@ pub struct VarDensitySolver {
     pub rho_ref: f64,
     /// Iteration diagnostics.
     pub history: Vec<VdInfo>,
+    /// The flame of [`VdSettings::flame`].
+    pub flame: Option<Flame>,
     h: ScalarField,
+    /// What the last step left of the energy equation of a mixture in each cell: J between two steps, W within one; empty without.
+    energy_rest: Vec<f64>,
     iteration: usize,
     body_ratio: Vec<f64>,
     /// Volumetric flux of the previous iterate (deferred high-order density correction, transonic term).
@@ -400,6 +424,21 @@ impl VarDensitySolver {
         t: ScalarField,
         settings: VdSettings,
     ) -> Result<Self> {
+        Self::with_species(geom, u, p, t, settings, Vec::new())
+    }
+
+    /// [`new`](Self::new) for a gas of several species (F-1555, ADR 1693): `y` are the mass fractions of
+    /// [`VdSettings::mixture`] in its order. The balance species is set to `1 - sum` of the others. Compressible mode, transient,
+    /// ideal gas, closed domain.
+    pub fn with_species(
+        geom: Arc<FvGeometry>,
+        u: VectorField,
+        p: ScalarField,
+        t: ScalarField,
+        settings: VdSettings,
+        mut y: Vec<ScalarField>,
+    ) -> Result<Self> {
+        species::prepare(&settings, &geom, &mut y)?;
         let s = &settings;
         if !(s.gas.r > 0.0 && s.gas.cp > s.gas.r) {
             return Err(mismatch("gas", "needs R > 0 and cp > R"));
@@ -445,7 +484,10 @@ impl VarDensitySolver {
         let rho: Vec<f64> = (0..geom.n_cells())
             .map(|c| match &s.real {
                 Some(rg) => rg.rho(p_eos(c), t.values[c]),
-                None => s.gas.rho(p_eos(c), t.values[c]),
+                None => match &s.mixture {
+                    Some(m) => m.gas(t.values[c], |k| y[k].values[c]).rho(p_eos(c), t.values[c]),
+                    None => s.gas.rho(p_eos(c), t.values[c]),
+                },
             })
             .collect();
         let vol = geom.mesh.cell_volumes();
@@ -459,12 +501,16 @@ impl VarDensitySolver {
             u,
             p,
             t,
+            res_y: vec![0.0; y.len()],
+            y,
             rho,
             phi: Vec::new(),
             mass,
             rho_ref,
             history: Vec::new(),
+            flame: None,
             h,
+            energy_rest: Vec::new(),
             iteration: 0,
             body_ratio: Vec::new(),
             vflux: Vec::new(),
@@ -481,12 +527,24 @@ impl VarDensitySolver {
         };
         sol.rec_inv = sol.build_reconstruction();
         sol.h.values = (0..sol.geom.n_cells())
-            .map(|c| sol.h_static(sol.p.values[c], sol.t.values[c]) + 0.5 * vec3::dot(sol.u.values[c], sol.u.values[c]))
+            .map(|c| {
+                sol.h_static(At::Cell(c), sol.p.values[c], sol.t.values[c])
+                    + 0.5 * vec3::dot(sol.u.values[c], sol.u.values[c])
+            })
             .collect();
         for inl in &sol.settings.inlets {
             if sol.geom.mesh.patch(&inl.patch).is_none() {
                 return Err(Error::PathNotFound(format!("patch {}", inl.patch)));
             }
+        }
+        if sol.settings.mixture.is_some() {
+            sol.check_closed()?;
+        }
+        if let Some(why) = sol.check_flame() {
+            return Err(mismatch("flame", why));
+        }
+        if let (Some(f), Some(m)) = (&sol.settings.flame, &sol.settings.mixture) {
+            sol.flame = Some(Flame::new(&sol.geom, m, f.clone()));
         }
         let pbc = sol.effective_pbc();
         let rho_b = sol.boundary_density(&pbc, &sol.p.values.clone());
@@ -612,7 +670,7 @@ impl VarDensitySolver {
             if compressible && !pbc.has_dirichlet() {
                 let (mut num, mut den) = (0.0, 0.0);
                 for c in 0..n {
-                    let psi = self.psi_eos(self.p.values[c], self.t.values[c]);
+                    let psi = self.psi_eos(At::Cell(c), self.p.values[c], self.t.values[c]);
                     num += vol[c] * psi * self.p.values[c];
                     den += vol[c] * psi;
                 }
@@ -623,41 +681,45 @@ impl VarDensitySolver {
             }
             if compressible {
                 for c in 0..n {
-                    self.rho[c] = self.rho_eos(self.p.values[c], self.t.values[c]);
+                    self.rho[c] = self.rho_eos(At::Cell(c), self.p.values[c], self.t.values[c]);
                 }
             }
         }
     }
 
     /// Density from the equation of state (ideal gas or the real-gas model).
-    fn rho_eos(&self, p: f64, t: f64) -> f64 {
+    fn rho_eos(&self, at: At, p: f64, t: f64) -> f64 {
         match &self.settings.real {
             Some(rg) => rg.rho(p, t),
-            None => self.settings.gas.rho(p, t),
+            None => self.gas_at(at, t).rho(p, t),
         }
     }
 
     /// Compressibility `d rho/d p` at fixed temperature.
-    fn psi_eos(&self, p: f64, t: f64) -> f64 {
+    fn psi_eos(&self, at: At, p: f64, t: f64) -> f64 {
         match &self.settings.real {
             Some(rg) => rg.psi(p, t),
-            None => self.settings.gas.psi(t),
+            None => self.gas_at(at, t).psi(t),
         }
     }
 
     /// Speed of sound.
-    fn sound_speed_eos(&self, p: f64, t: f64) -> f64 {
+    fn sound_speed_eos(&self, at: At, p: f64, t: f64) -> f64 {
         match &self.settings.real {
             Some(rg) => rg.sound_speed(p, t),
-            None => self.settings.gas.sound_speed(t),
+            None => self.gas_at(at, t).sound_speed(t),
         }
     }
 
-    /// Static specific enthalpy (J/kg): `cp T`, or `cp0 T` plus the departure for a real gas.
-    fn h_static(&self, p: f64, t: f64) -> f64 {
+    /// Static specific enthalpy (J/kg): `cp T`, `cp0 T` plus the departure for a real gas, `sum Y_k h_k(T)` for a gas
+    /// of several species.
+    fn h_static(&self, at: At, p: f64, t: f64) -> f64 {
         match &self.settings.real {
             Some(rg) => rg.h(p, t),
-            None => self.settings.gas.cp * t,
+            None => match &self.settings.mixture {
+                Some(m) => m.cp_h(t, self.fractions(at)).1,
+                None => self.settings.gas.cp * t,
+            },
         }
     }
 
@@ -693,6 +755,9 @@ impl VarDensitySolver {
             .patch(patch)
             .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))?;
         let coeffs = self.t.boundary_coeffs(g);
+        if self.settings.mixture.is_some() {
+            return Ok(self.mixture_heat_out(p));
+        }
         let own = g.mesh.owner();
         let sf = g.mesh.face_area_vectors();
         Ok(-p
@@ -708,7 +773,9 @@ impl VarDensitySolver {
     /// Mach number of every cell.
     pub fn mach(&self) -> Vec<f64> {
         (0..self.geom.n_cells())
-            .map(|c| vec3::norm(self.u.values[c]) / self.sound_speed_eos(self.p.values[c], self.t.values[c]))
+            .map(|c| {
+                vec3::norm(self.u.values[c]) / self.sound_speed_eos(At::Cell(c), self.p.values[c], self.t.values[c])
+            })
             .collect()
     }
 
@@ -761,6 +828,9 @@ impl VarDensitySolver {
             .patch(patch)
             .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))?
             .faces();
+        if self.settings.mixture.is_some() {
+            return Err(mismatch("species", "a gas of several species has no inlet yet"));
+        }
         let ok = match &values {
             InletValues::Stagnation(v) => {
                 self.settings.inlets.iter().any(|i| i.patch == patch)
@@ -857,7 +927,7 @@ impl VarDensitySolver {
         match self.settings.mode {
             DensityMode::Compressible => {
                 let pb = boundary_values_pbc(g, pbc, p_cells);
-                (0..tb.len()).map(|i| self.rho_eos(pb[i], tb[i])).collect()
+                (0..tb.len()).map(|i| self.rho_eos(At::Edge(i), pb[i], tb[i])).collect()
             }
             DensityMode::LowMach => tb.iter().map(|&t| self.settings.gas.rho(self.p_th, t)).collect(),
         }
@@ -927,6 +997,11 @@ impl VarDensitySolver {
                         let w = g.weights[f];
                         w * self.rho[o] + (1.0 - w) * self.rho[n]
                     }
+                    // unlimited, the density at a face beside a cold wall or a jump of composition can become negative
+                    DensityScheme::LinearUpwind if self.several_species() => {
+                        let scheme = ConvScheme::Tvd(TvdLimiter::VanLeer);
+                        face_value(g, f, up == o, scheme, &self.rho, grad.as_deref())
+                    }
                     DensityScheme::LinearUpwind => {
                         let gr = grad.as_ref().expect("gradient")[up];
                         self.rho[up] + vec3::dot(gr, vec3::sub(mesh.face_centres()[f], mesh.cell_centres()[up]))
@@ -951,7 +1026,7 @@ impl VarDensitySolver {
                 DensityMode::Compressible => self.p.values[c],
                 DensityMode::LowMach => self.p_th,
             };
-            let target = self.rho_eos(pe, self.t.values[c]);
+            let target = self.rho_eos(At::Cell(c), pe, self.t.values[c]);
             self.rho[c] += a * (target - self.rho[c]);
         }
     }
@@ -959,7 +1034,6 @@ impl VarDensitySolver {
     /// Set the energy-field boundary conditions from the thermal conditions on `t`.
     fn update_energy_bcs(&mut self) {
         let g = self.geom.clone();
-        let cp = self.settings.gas.cp;
         let tc = self.t.boundary_coeffs(&g);
         let ub = self.u.boundary_values(&g);
         let own = g.mesh.owner();
@@ -981,9 +1055,9 @@ impl VarDensitySolver {
                         let v = match stagnation {
                             Some(s) => {
                                 let [p0, t0] = self.total_values(s, local);
-                                self.h_static(p0, t0)
+                                self.h_static(At::Edge(i), p0, t0)
                             }
-                            None => self.h_static(pbv[i], tc[i].value(self.t.values[own[f]])) + kin,
+                            None => self.h_static(At::Edge(i), pbv[i], tc[i].value(self.t.values[own[f]])) + kin,
                         };
                         [v, 0.0, 0.0]
                     })
@@ -999,7 +1073,9 @@ impl VarDensitySolver {
                     .faces()
                     .map(|f| {
                         let i = f - g.n_internal;
-                        let mut grad = cp * tc[i].gradient(self.t.values[own[f]]);
+                        let t_c = self.t.values[own[f]];
+                        let cp = self.gas_at(At::Edge(i), tc[i].value(t_c)).cp;
+                        let mut grad = cp * tc[i].gradient(t_c);
                         if k_fix {
                             let uc = self.u.values[own[f]];
                             grad += (0.5 * vec3::dot(ub[i], ub[i]) - 0.5 * vec3::dot(uc, uc)) / g.dn[i];
@@ -1152,6 +1228,7 @@ impl VarDensitySolver {
             p_th: self.p_th,
             phi: self.phi.clone(),
             mass: self.total_mass(),
+            y: self.y.iter().map(|y| y.values.clone()).collect(),
         }
     }
 
@@ -1186,17 +1263,22 @@ impl VarDensitySolver {
             }
             _ => (1.0 / dt, -1.0 / dt, 0.0),
         });
+        self.energy_rest.iter_mut().for_each(|r| *r /= dt);
+        if let Some(f) = &mut self.flame {
+            f.begin_step(self.time, self.time + dt, &self.y[BURNT].values);
+        }
         let max_of = |v: &[f64]| v.iter().cloned().fold(0.0, f64::max);
         let mut inner = 0;
         let mut change = f64::INFINITY;
         let mut last = None;
         while inner < tr.max_inner {
             let (pa0, t0, u0) = (self.absolute_pressure(), self.t.values.clone(), self.u.values.clone());
+            let y0: Vec<Vec<f64>> = self.y.iter().map(|y| y.values.clone()).collect();
             let info = self.iterate();
             inner += 1;
             let pa = self.absolute_pressure();
             let a_max = (0..self.geom.n_cells())
-                .map(|c| self.sound_speed_eos(self.p.values[c], self.t.values[c]))
+                .map(|c| self.sound_speed_eos(At::Cell(c), self.p.values[c], self.t.values[c]))
                 .fold(0.0, f64::max);
             let dp = pa.iter().zip(&pa0).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max) / max_of(&pa);
             let dtemp = self
@@ -1216,11 +1298,20 @@ impl VarDensitySolver {
                 .fold(0.0, f64::max)
                 / a_max;
             change = dp.max(dtemp).max(du);
+            for (y, y0) in self.y.iter().zip(&y0) {
+                change = y
+                    .values
+                    .iter()
+                    .zip(y0)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(change, f64::max);
+            }
             last = Some(info);
             if !change.is_finite() || change < tr.tol {
                 break;
             }
         }
+        self.keep_energy_rest(dt, change < tr.tol);
         let snap = self.snapshot();
         self.levels.insert(0, snap);
         self.levels.truncate(2);
@@ -1238,6 +1329,9 @@ impl VarDensitySolver {
 
     /// One energy sweep (total enthalpy or temperature); returns the normalised residual.
     fn solve_energy(&mut self) -> f64 {
+        if let Some(mix) = self.settings.mixture.clone() {
+            return self.solve_mixture_energy(&mix);
+        }
         let g = self.geom.clone();
         let mesh = &g.mesh;
         let n = g.n_cells();
@@ -1625,8 +1719,17 @@ impl VarDensitySolver {
             }
         }
         // explicit mass flux and compressibility convection
-        let rho_ho = self.density_faces(&q, &rho_b);
-        let rho_lin = self.face_values(&self.rho, &rho_b);
+        // Where gases of different density meet, `rho_ho - rho_lin` is as large as the density itself, and as a deferred part it lets
+        // the inner iterations diverge. With several species the flux is therefore `rho_ho` times the volumetric flux at once, and
+        // `rho_ho` takes the side of the last iteration (ADR 1693 amendment 4). The converged flux is the same.
+        let v_prev: Vec<f64> = self.vflux.clone();
+        let several = self.several_species();
+        let rho_ho = self.density_faces(if several { &v_prev } else { &q }, &rho_b);
+        let rho_lin = if several {
+            rho_ho.clone()
+        } else {
+            self.face_values(&self.rho, &rho_b)
+        };
         let mut m_exp = vec![0.0; mesh.n_faces()];
         let mut m_base = vec![0.0; mesh.n_faces()];
         let mut phid = vec![0.0; mesh.n_faces()];
@@ -1635,7 +1738,6 @@ impl VarDensitySolver {
         let mut p_up_old = vec![0.0; mesh.n_faces()];
         // volumetric flux of the previous iterate: the density change `psi (p' - p*)` multiplies the flux the
         // pressure correction itself produces, so the linearisation uses the current corrected flux, not `HbyA`
-        let v_prev: Vec<f64> = self.vflux.clone();
         for f in 0..mesh.n_faces() {
             if g.empty[f] {
                 continue;
@@ -1650,7 +1752,7 @@ impl VarDensitySolver {
                     // ADR 0009: a prescribed-velocity outflow face gets the same implicit upwind density linearisation as
                     // the interior faces. Lagged, the outflow of a cell with a flow Courant number above one makes the
                     // inner iteration diverge (found by the Couette check T6 with imposed end velocities).
-                    phid[f] = self.psi_eos(p_bvals[i], tb[i]) * vb;
+                    phid[f] = self.psi_eos(At::Edge(i), p_bvals[i], tb[i]) * vb;
                     p_up_old[f] = p_old[mesh.owner()[f]];
                     m_exp[f] -= phid[f] * p_up_old[f];
                 }
@@ -1662,12 +1764,15 @@ impl VarDensitySolver {
             if compressible {
                 if f < n_int {
                     let (o, nb) = (mesh.owner()[f], mesh.neighbour()[f]);
-                    let up = if q[f] >= 0.0 { o } else { nb };
-                    phid[f] = self.psi_eos(p_old[up], self.t.values[up]) * v_prev[f];
+                    // the side that the matrix takes for `phid`. By the sign of `q` the equation misses `phid (p_o - p_nb)` where
+                    // the two signs differ, and the mass of a cell is off by it. A gas of one kind keeps its bits.
+                    let ahead = if several { v_prev[f] } else { q[f] };
+                    let up = if ahead >= 0.0 { o } else { nb };
+                    phid[f] = self.psi_eos(At::Cell(up), p_old[up], self.t.values[up]) * v_prev[f];
                     p_up_old[f] = p_old[up];
                 } else {
                     let i = f - n_int;
-                    phid[f] = self.psi_eos(p_bvals[i], tb[i]) * v_prev[f];
+                    phid[f] = self.psi_eos(At::Edge(i), p_bvals[i], tb[i]) * v_prev[f];
                     p_up_old[f] = p_bvals[i];
                 }
                 m_exp[f] -= phid[f] * p_up_old[f];
@@ -1701,7 +1806,7 @@ impl VarDensitySolver {
             let l2 = (c2 != 0.0).then(|| &levels[1]);
             for c in 0..n {
                 let psi = if compressible {
-                    self.psi_eos(p_old[c], self.t.values[c])
+                    self.psi_eos(At::Cell(c), p_old[c], self.t.values[c])
                 } else {
                     0.0
                 };
@@ -1824,18 +1929,19 @@ impl VarDensitySolver {
                 }
             }
         }
-        // ---- energy and density ------------------------------------------------------------
+        // ---- species, energy and density ------------------------------------------------------------
+        self.solve_species();
         let res_h = self.solve_energy();
         // closed compressible domain: the level comes from the mass, not from the pinned cell
         if compressible && closed {
             let (mut num, mut den) = (0.0, 0.0);
             for c in 0..n {
-                let psi = self.psi_eos(self.p.values[c], self.t.values[c]);
+                let psi = self.psi_eos(At::Cell(c), self.p.values[c], self.t.values[c]);
                 // transient: Newton step on the mass with the actual equation of state (exact for the ideal gas, and
                 // right for a real gas whose density is not proportional to the pressure)
                 num += vol[c]
                     * if coef.is_some() {
-                        self.rho_eos(self.p.values[c], self.t.values[c])
+                        self.rho_eos(At::Cell(c), self.p.values[c], self.t.values[c])
                     } else {
                         psi * self.p.values[c]
                     };

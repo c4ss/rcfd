@@ -3,6 +3,7 @@
 
 use crate::bc_time::{replaces, VdValues};
 use crate::case::{Case, Diagnostic};
+use crate::gas_balance::GasBalance;
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
 use rcfd_core::eos_data::critical_data;
 use rcfd_core::fluids::{CubicEos, CubicKind, R_UNIVERSAL};
@@ -11,8 +12,8 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::realgas::RealGas;
 use rcfd_fv::simple::Coupling;
 use rcfd_fv::varden::{
-    DensityMode, DensityScheme, IdealGas, Property, StagnationInlet, TransientSettings, VarDensitySolver, VdInfo,
-    VdSettings,
+    DensityMode, DensityScheme, IdealGas, Property, StagnationInlet, StepInfo, TransientSettings, VarDensitySolver,
+    VdInfo, VdSettings,
 };
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::PatchKind;
@@ -145,6 +146,8 @@ const FLUID_DEFAULT_STRINGS: [(&str, &str); 4] = [
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let names = case.tree.names("boundaries").unwrap_or_default();
+    out.extend(crate::gas_species::check(case));
+    out.extend(crate::flame::check(case));
     if enabled(case) {
         // the variable-density heat_flow evaluation takes the conductivity from fluid.* and never reads the report key
         // (ADR 0021 D6): a positive value would be silently ignored
@@ -300,7 +303,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         "properties",
         "temperature-dependent properties (use fluid.viscosity_model / fluid.conductivity instead)",
     );
-    unsupported(crate::scalars::enabled(case), "scalars", "passive scalars and species");
+    unsupported(
+        !crate::scalars::section_names(case, "scalars").is_empty(),
+        "scalars",
+        "passive scalars",
+    );
     unsupported(crate::sources::enabled(case), "sources", "momentum sources");
     unsupported(crate::lumped::enabled(case), "components", "lumped components");
     unsupported(crate::radiation::enabled(case), "radiation.model", "radiation");
@@ -382,6 +389,18 @@ pub(crate) struct VdState {
     pub steps: usize,
     /// Boundary values over time (F-1588, ADR 1671).
     values: VdValues,
+    /// The warning that a species left the range of its data was given (F-1555, ADR 1693).
+    told_range: bool,
+    /// The fresh and the burnt gas of a flame (F-1682, ADR 1766).
+    burning: Option<crate::flame::Composition>,
+    /// The warnings of the flame that are still to be given.
+    flame_warnings: Vec<serde_json::Value>,
+    /// The warning that the front passes more than a cell in a step was given.
+    told_step: bool,
+    /// The warning of a step whose inner iterations did not end has been given.
+    told_open: bool,
+    /// What the gas of several species has kept of its mass and energy.
+    pub balance: Option<GasBalance>,
 }
 
 /// Convection scheme of a `solver.convection` name, upwind if unknown.
@@ -550,18 +569,40 @@ impl VdState {
         values
             .set_fields(geom, (&mut u, &mut p, &mut t), 0.0, true)
             .map_err(at_start)?;
+        let gas = crate::gas_species::build(case, geom)?;
+        let at = if gas.is_some() { "species" } else { "fluid" };
+        let (mut y, mut burning) = (Vec::new(), None);
+        if let Some(g) = gas {
+            (s.mixture, y) = (Some(g.mixture), g.y);
+            (s.flame, burning) = g.flame.unzip();
+        }
         let mut solver =
-            VarDensitySolver::new(geom.clone(), u, p, t, s).map_err(|e| vec![diag("fluid", e.to_string())])?;
+            VarDensitySolver::with_species(geom.clone(), u, p, t, s, y).map_err(|e| vec![diag(at, e.to_string())])?;
+        let mut flame_warnings = Vec::new();
+        if let Some(f) = &solver.flame {
+            let lost = crate::flame::outside(case, f);
+            if !lost.is_empty() {
+                return Err(lost);
+            }
+            flame_warnings = crate::flame::warnings(case, f);
+        }
         values.set_inlets(&mut solver, 0.0).map_err(at_start)?;
         if get_b(case, "fluid.hydrostatic_init") {
             solver.initialise_hydrostatic(30);
         }
+        let balance = GasBalance::new(&solver);
         Ok(VdState {
             solver,
             last: None,
             max_du: f64::NAN,
             steps: 0,
             values,
+            told_range: false,
+            burning,
+            flame_warnings,
+            told_step: false,
+            told_open: false,
+            balance,
         })
     }
 
@@ -574,13 +615,114 @@ impl VdState {
         self.values.set(&mut self.solver, t)
     }
 
-    /// Named cell field (`rho`, `T`, `mach`, `p_abs`), if it is one of the variable-density ones.
+    /// The names of [`Self::species`].
+    pub fn species_names(&self) -> Vec<&str> {
+        match &self.burning {
+            None => self.solver.y.iter().map(|y| y.name.as_str()).collect(),
+            Some(b) => {
+                let names = b.names.iter().map(String::as_str);
+                std::iter::once(crate::flame::FIELD).chain(names).collect()
+            }
+        }
+    }
+
+    /// The mass fractions of the gas by species name (F-1555, ADR 1693); empty without species. With a flame (F-1682, ADR 1766) the
+    /// share of burnt gas comes first, and the species follow from it.
+    pub fn species(&self) -> impl Iterator<Item = (&str, Vec<f64>)> {
+        self.species_names().into_iter().enumerate().map(|(i, name)| {
+            let y = &self.solver.y;
+            let values = match &self.burning {
+                None => y[i].values.clone(),
+                Some(_) if i == 0 => y[0].values.clone(),
+                Some(b) => {
+                    let (fresh, burnt) = (b.fresh[i - 1], b.burnt[i - 1]);
+                    y[0].values.iter().map(|c| fresh + c * (burnt - fresh)).collect()
+                }
+            };
+            (name, values)
+        })
+    }
+
+    /// The numbers of the flame after a step, with their units; empty without a flame.
+    pub fn flame_numbers(&self) -> Vec<(&'static str, &'static str, f64)> {
+        let Some(f) = &self.solver.flame else {
+            return Vec::new();
+        };
+        let vol = self.solver.geom.mesh.cell_volumes();
+        let p = &self.solver.p.values;
+        let mean = vol.iter().zip(p).map(|(v, p)| v * p).sum::<f64>() / vol.iter().sum::<f64>();
+        vec![
+            ("flame_pressure", "Pa", mean),
+            (
+                "flame_burnt_share",
+                "",
+                self.solver.species_mass(0) / self.solver.total_mass(),
+            ),
+            ("flame_area", "m^2", f.info.area),
+            ("flame_speed", "m/s", f.info.speed),
+        ]
+    }
+
+    /// The warnings of the flame that have not been given yet.
+    pub fn flame_warnings(&mut self) -> Vec<serde_json::Value> {
+        let mut out = std::mem::take(&mut self.flame_warnings);
+        let passed = self.solver.flame.as_ref().map_or(0.0, |f| f.info.courant);
+        if passed > 1.0 && !self.told_step {
+            self.told_step = true;
+            out.push(crate::flame::step_warning(passed, self.solver.time));
+        }
+        out
+    }
+
+    /// Once in a run: the warning that a species is present at a temperature outside its polynomials (ADR 1693).
+    pub fn range_warning(&mut self) -> Option<serde_json::Value> {
+        if self.told_range {
+            return None;
+        }
+        let (name, cell, t) = self.solver.outside_data()?;
+        self.told_range = true;
+        Some(serde_json::json!({
+            "kind": "species_data_range",
+            "message": format!(
+                "the temperature {t:.1} K of cell {cell} lies outside the thermodynamic data of species '{name}' at time {:.4e} s: its heat \
+                 capacity is held at the value of the end of the data (said once in a run)",
+                self.solver.time
+            ),
+            "species": name, "cell": cell, "temperature": t, "time": self.solver.time,
+        }))
+    }
+
+    /// Once in a run: the warning that a step of a gas of several species ended with the inner iterations far from their end. Mass
+    /// and energy are then not kept (ADR 1693, amendment 5).
+    pub fn open_step_warning(&mut self, step: &StepInfo) -> Option<serde_json::Value> {
+        if self.told_open
+            || self.solver.y.is_empty()
+            || step.converged
+            || !step.change.is_finite()
+            || step.change <= crate::gas_balance::OPEN
+        {
+            return None;
+        }
+        self.told_open = true;
+        Some(serde_json::json!({
+            "kind": "species_step_open",
+            "message": format!(
+                "the step to time {:.4e} s ended after {} inner iterations with a change of {:.1e} left: mass and energy of the species are \
+                 not kept in such a step; use a smaller solver.dt, a solver.alpha_u of 0.7, solver.convection = \"tvd_van_leer\", or more \
+                 fluid.inner_iterations (said once in a run)",
+                step.time, step.inner, step.change
+            ),
+            "inner_iterations": step.inner, "change": step.change, "time": step.time,
+        }))
+    }
+
+    /// Named cell field (`rho`, `T`, `mach`, `p_abs`, the species), if it is one of the variable-density ones.
     pub fn field(&self, name: &str) -> Option<Vec<f64>> {
         Some(match name {
             "rho" => self.solver.rho.clone(),
             "mach" => self.solver.mach(),
             "p_abs" => self.solver.absolute_pressure(),
-            _ => return None,
+            _ => return self.species().find(|(n, _)| *n == name).map(|(_, y)| y),
         })
     }
 }

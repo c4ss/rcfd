@@ -369,10 +369,93 @@ advanced = "The ideal-gas solver only."
 label = "Expressions"
 help = "Named formulas that boundaries and reports can use."
 
+[keys."flame"]
+label = "Flame"
+help = "A premixed flame that starts at a spark and burns through the gas."
+see = "case-schema.md#flame-a-premixed-flame-started-by-a-spark-f-1682-adr-1766"
+
+[keys."flame.model"]
+label = "Flame model"
+help = "Switches the flame on. The gas must be made up of species."
+
+[keys."flame.speed"]
+label = "Flame speed"
+help = "How fast the front travels into the fresh gas, at the reference pressure and temperature."
+
+[keys."flame.burnt"]
+label = "Burnt gas"
+help = "Where the composition of the burnt gas comes from: chemical equilibrium or your own shares."
+
+[keys."flame.cells"]
+label = "Cells across the front"
+help = "The front is made this many cells thick. Below 3 it does not hold its speed."
+advanced = "The default suits every mesh."
+
+[keys."flame.thickness"]
+label = "Front thickness"
+help = "A fixed thickness of the front instead of one that follows the mesh."
+advanced = "The default suits every mesh."
+
+[keys."flame.pressure_exponent"]
+label = "Pressure exponent"
+help = "How the flame speed changes with pressure."
+
+[keys."flame.temperature_exponent"]
+label = "Temperature exponent"
+help = "How the flame speed changes with the temperature of the fresh gas."
+
+[keys."flame.reference_pressure"]
+label = "Reference pressure"
+help = "The pressure at which the flame speed holds; 0 takes the start."
+advanced = "The start state is the usual reference."
+
+[keys."flame.reference_temperature"]
+label = "Reference temperature"
+help = "The fresh gas temperature at which the flame speed holds; 0 takes the start."
+advanced = "The start state is the usual reference."
+
+[keys."flame.sparks"]
+label = "Sparks"
+help = "Where and when the gas is lit."
+
+[keys."flame.sparks.*"]
+label = "Spark"
+help = "A small ball of burnt gas that starts the flame."
+
+[keys."flame.sparks.*.position"]
+label = "Position"
+help = "The middle of the spark."
+
+[keys."flame.sparks.*.radius"]
+label = "Radius"
+help = "The size of the ball; at least a few cells."
+
+[keys."flame.sparks.*.time"]
+label = "Time"
+help = "When the spark starts."
+
+[keys."flame.sparks.*.duration"]
+label = "Duration"
+help = "How long the ball takes to form; 0 takes the time the flame needs for it."
+advanced = "The default follows from the flame speed."
+
 [keys."fluid"]
 label = "Fluid model"
 help = "Constant density, or a gas whose density changes with pressure and temperature."
 see = "case-schema.md#fluid-variable-density-solver-ideal-gas-and-real-gas-f-050-f-061-adr-0005-adr-0007"
+
+[keys."fluid.species_convection"]
+advanced = "Numerics of a gas made of several species; the default keeps the mass fractions between 0 and 1."
+
+[keys."fluid.thermo"]
+label = "Gas data file"
+help = "A CHEMKIN file with heat capacity and enthalpy of every species of the gas."
+advanced = "A gas made of several species only."
+
+[keys."fluid.thermo_text"]
+label = "Gas data"
+help = "The same data typed into the case instead of a file."
+advanced = "A gas made of several species only."
 
 [keys."initial"]
 label = "Start values"
@@ -395,6 +478,11 @@ help = "The pressure the run starts from everywhere."
 [keys."initial.temperature"]
 label = "Start temperature"
 help = "The temperature the run starts from everywhere."
+
+[keys."initial.temperature_expression"]
+label = "Start temperature formula"
+help = "A formula of x, y, z for the start temperature. It replaces the plain value."
+advanced = "A varying start from a formula; a uniform start is the usual one."
 
 [keys."initial.velocity"]
 label = "Start velocity"
@@ -1257,6 +1345,9 @@ help = "What the source does: a porous zone, a rotating frame, a fan disk, and m
 
 [keys."species"]
 see = "case-schema.md#scalars-species-and-properties-f-053"
+
+[keys."species.*.initial_expression"]
+advanced = "A varying start from a formula; a uniform start is the usual one."
 
 [keys."statistics"]
 see = "case-schema.md#statistics-and-output-policy-f-116"
