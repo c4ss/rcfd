@@ -238,6 +238,25 @@ impl Section {
         })
     }
 
+    /// The first node of the section that a linear row binds along the normal, and the angle between what the row binds
+    /// there and the plane of the section, degrees. A row across the normal holds for both sides as soon as it holds for
+    /// one, since they move apart along the normal alone (ADR 1777).
+    fn opened_by(&self, terms: &[LinearTerm]) -> Option<(usize, f64)> {
+        let mut bound: BTreeMap<usize, Vec3> = BTreeMap::new();
+        for t in terms.iter().filter(|t| self.nodes.binary_search(&t.node).is_ok()) {
+            if t.component > 2 {
+                // a rotation has no normal to be across
+                return Some((t.node, 90.0));
+            }
+            bound.entry(t.node).or_default()[t.component] += t.coefficient;
+        }
+        bound.into_iter().find_map(|(node, a)| {
+            let along = dot(a, self.normal).abs();
+            let share = along / norm(a);
+            (along > ALIGNED * norm(a)).then(|| (node, share.min(1.0).asin().to_degrees()))
+        })
+    }
+
     /// The unit normal, from the first side to the second.
     pub fn normal(&self) -> Vec3 {
         self.normal
@@ -290,8 +309,8 @@ pub struct CutModel {
 
 impl CutModel {
     /// Cuts `model` at `sections`. A copy `p` of a node is in every node set its node `q` is in, and has its values of a
-    /// nodal field. Refused: a section that shares a node with another, with a linear constraint, a nodal force or a
-    /// constraint along its normal; any constraint but prescribed displacements and linear ones; elastic supports.
+    /// nodal field. Refused: a section that shares a node with another, with a nodal force, or with a constraint or a
+    /// linear row that is not across its normal; any constraint but prescribed displacements and linear ones; elastic supports.
     pub fn new(model: &SolidModel, sections: &[Section]) -> Result<CutModel> {
         let mesh = model.mesh();
         let mut copy: BTreeMap<usize, usize> = BTreeMap::new();
@@ -320,10 +339,12 @@ impl CutModel {
                     }
                 }
                 Constraint::Linear { terms, .. } => {
-                    if let Some(t) = terms.iter().find(|t| copy.contains_key(&t.node)) {
+                    if let Some((node, angle)) = sections.iter().find_map(|s| s.opened_by(terms)) {
                         return Err(refused(format!(
-                            "node {} is in a linear constraint, as a tie has them: put the section elsewhere",
-                            t.node
+                            "node {node} is in a linear constraint, as a tie has them, whose direction makes {angle:.3} \
+                             degrees with the plane of the section: tightening moves the two sides apart along the normal, so \
+                             a flat face or a linear constraint there must have its direction in that plane; put the section \
+                             elsewhere"
                         )));
                     }
                 }

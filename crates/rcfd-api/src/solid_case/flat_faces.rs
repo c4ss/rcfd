@@ -7,7 +7,7 @@
 
 use super::bodies::at_table;
 use super::*;
-use rcfd_fem::DofMap;
+use rcfd_fem::mpc::transformation;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const TABLE: &str = "flat_faces";
@@ -215,6 +215,11 @@ impl SolidCase {
                 }
             }
         }
+        // ADR 1777 D3: a section takes no node with a force. What is wrong with a section `bodies_setup` says.
+        let preloads = self.bodies.as_ref().map(|b| &b["preloads"]).filter(|p| p.is_object());
+        let sections = preloads.and_then(|p| self.preload_sections(p, model.mesh()).ok());
+        let nodes = sections.iter().flatten().flat_map(|p| p.preload.section.nodes());
+        let cut: BTreeSet<usize> = nodes.copied().collect();
         let held = held_directions(model);
         let on: Vec<BTreeSet<usize>> = faces.iter().map(|f| f.nodes.iter().copied().collect()).collect();
         let directions: Vec<Vec3> = faces.iter().map(|f| f.direction).collect();
@@ -224,7 +229,7 @@ impl SolidCase {
                     .filter(|&j| j != i && on[j].contains(n))
                     .collect::<Vec<_>>()
             };
-            let alone = |n: &&usize| !tied.contains(*n) && others(n).is_empty();
+            let alone = |n: &&usize| !tied.contains(*n) && !cut.contains(*n) && others(n).is_empty();
             f.first = f.nodes.iter().find(alone).copied().unwrap_or(f.nodes[0]);
             let mut motion = BTreeMap::new();
             for n in &f.nodes {
@@ -408,28 +413,68 @@ pub(super) fn analysis(analysis: SolidAnalysis, faces: &[FlatFace]) -> SolidAnal
     }
 }
 
-/// The unknowns, and at each its displacement and the force of the constraints.
-pub(super) type Solved<'a> = (&'a DofMap, &'a [f64], Option<&'a [f64]>);
+/// The solved model, and at each of its unknowns the displacement and the force of the constraints.
+pub(super) type Solved<'a> = (&'a SolidModel, &'a [f64], Option<&'a [f64]>);
 
-/// The entry `flat_faces` of the report (D9) for the displacement and the reactions at the unknowns of `dofs`, or for modes
-/// without them; `None` without a face.
+/// Why the force of a face is not told apart (ADR 1777 D5).
+const WITH_TIES: &str = "a tie makes nodes of the face follow nodes off it, so the force on the face can not be told from what \
+                         the tie hands over; force_with_ties has both";
+const NO_MOTION: &str = "the constraints together leave the face no motion along its direction";
+const NO_FORCES: &str = "the solve gives no forces of the constraints";
+
+/// A motion of 1 along the direction of `f` that all constraints of `model` allow; `None` without one.
+fn allowed(f: &FlatFace, model: &SolidModel) -> Option<Vec<f64>> {
+    let t = transformation(model, &[]).ok()?;
+    let (rows, dofs) = (t.t(), model.dof_map());
+    let first = |c: usize| dofs.equation(f.first, c);
+    let of = (0..3).filter(|&c| f.direction[c] != 0.0).filter_map(first);
+    let mut free: Vec<usize> = of.flat_map(|e| &rows.col[rows.row_ptr[e]..rows.row_ptr[e + 1]]).copied().collect();
+    free.sort_unstable();
+    free.dedup();
+    free.into_iter().find_map(|j| {
+        let mut q = vec![0.0; t.independent().len()];
+        q[j] = 1.0;
+        let mut v = vec![0.0; t.n_unknowns()];
+        rows.matvec(&q, &mut v);
+        let along = (0..3).map(|c| first(c).map_or(0.0, |e| f.direction[c] * v[e])).sum::<f64>();
+        (along.abs() > HELD).then(|| v.iter().map(|x| x / along).collect())
+    })
+}
+
+/// The entry `flat_faces` of the report (D9) for a solved model, or for modes
+/// without it; `None` without a face.
 pub(super) fn report(faces: &[FlatFace], solved: Option<Solved>) -> Option<Value> {
     if faces.is_empty() {
         return None;
     }
     let of = |f: &FlatFace| {
         let mut v = json!({"direction": f.direction, "nodes": f.nodes.len()});
-        if let Some((dofs, u, reactions)) = solved {
+        if let Some((model, u, reactions)) = solved {
+            let dofs = model.dof_map();
             let at = |values: &[f64], n: usize| -> Vec3 {
                 std::array::from_fn(|c| dofs.equation(n, c).map_or(0.0, |e| values[e]))
             };
-            let found = f.motion.as_ref().zip(reactions).map(|(motion, r)| {
+            // ADR 1777 D4: the second nodes of a section follow the first ones
+            let motion = f.motion.clone().and_then(|m| carried(m, model));
+            let found = motion.as_ref().zip(reactions).map(|(motion, r)| {
                 let work = motion.iter().map(|(&n, m)| dot(at(r, n), *m));
                 f.force + work.sum::<f64>()
             });
             v["displacement"] = json!(dot(at(u, f.first), f.direction));
             v["given_force"] = json!(f.force);
             v["force"] = json!(found);
+            if found.is_none() {
+                let all = reactions.map(|r| {
+                    let work = |m: Vec<f64>| r.iter().zip(&m).map(|(a, b)| a * b).sum::<f64>();
+                    allowed(f, model).map(|m| f.force + work(m))
+                });
+                v["force_with_ties"] = json!(all.flatten());
+                v["force_why"] = json!(match all {
+                    None => NO_FORCES,
+                    Some(None) => NO_MOTION,
+                    Some(Some(_)) => WITH_TIES,
+                });
+            }
         }
         (f.name.clone(), v)
     };
