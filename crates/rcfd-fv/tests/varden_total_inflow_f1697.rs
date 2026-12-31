@@ -54,6 +54,15 @@ fn duct(u_end: f64, total: bool, steps: usize) -> VarDensitySolver {
         let step = sol.advance(1e-3).unwrap();
         assert!(step.change.is_finite(), "the run diverged at time {}", step.time);
     }
+    // the largest change may pass over a value that is no number
+    let speeds = sol.u.values.iter().flatten();
+    assert!(sol
+        .t
+        .values
+        .iter()
+        .chain(&sol.p.values)
+        .chain(speeds)
+        .all(|x| x.is_finite()));
     sol
 }
 
