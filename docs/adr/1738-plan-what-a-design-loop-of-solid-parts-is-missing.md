@@ -143,6 +143,14 @@ Size: small, one pull request after F-1668.
 - The run of the complaint held 17.9 GB at its peak and 11.4 GB while it iterated. Most of that is not needed: a list with the level of every entry, indices of 8 bytes, the values before and after the factorisation side by side, and the whole stiffness matrix for the reactions alone.
 - Every result keeps its bits, the time does not grow, and the estimate of F-1632 follows.
 
+### F-1672, ADR 1754: tightening, loads and load states share one condensation
+
+Size: small, one pull request after F-1656 and F-1669.
+
+- With a preload the bodies are condensed twice, for the tightening and for the loads. After F-1669 that is three quarters of the matrix work of a bolted joint of 20 thousand nodes.
+- The two matrices differ in the length of the section alone. When its unknowns are kept beside those of the contacts, one condensation serves both, and the load states too.
+- Where the stiffness or the held unknowns differ, the bodies are condensed again, and the report says why.
+
 ## Amended: the two items already begun
 
 No limit changes. What the complaints add goes into their registrations by amendment before the runs concerned:
@@ -158,4 +166,4 @@ No limit changes. What the complaints add goes into their registrations by amend
 
 For the lead: roadmap entries
 
-- New items F-1657 to F-1666, F-1668 and F-1671, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
+- New items F-1657 to F-1666, F-1668, F-1671 and F-1672, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
