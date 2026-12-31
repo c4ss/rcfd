@@ -54,6 +54,9 @@ the Python functions, output formats or default numerical results; a patch versi
   fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
   with the smallest values in the report. See "Fatigue and yield of a hot part" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
+* The result of a solid case with several materials or bodies says which material, body and element set each cell has: whole numbers in
+  the `.vtu` with their names in the same file, and the same numbers in the report. The report has the largest stress and the smallest
+  safeties of each material and body, and the values of the whole part name their material. A case with one material keeps every byte.
 * `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
   It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
   place and counts the nodes where they differ. The default is as before.
