@@ -16,6 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const LENGTH_UNITS: [&str; 5] = ["m", "cm", "mm", "in", "unknown"];
 /// The unit of an import that names none.
 pub const DEFAULT_LENGTH_UNIT: &str = "unknown";
+/// What `import_mesh` and `new_case` say of a mesh whose unit is not stated (F-1685, ADR 1769 D4).
+pub const UNIT_HINT: &str =
+    "the unit of the mesh's coordinates is not stated, and start_run refuses a case with this mesh \
+    until the case says it: write mesh.scale (1 for metres, 0.001 for millimetres)";
 /// The suffix of a sidecar's file name.
 pub const SIDECAR_SUFFIX: &str = ".import.json";
 

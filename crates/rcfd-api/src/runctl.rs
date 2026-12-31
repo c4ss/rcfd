@@ -662,13 +662,9 @@ pub fn drive(
             break finish("diverged", exit::DIVERGED, why);
         }
         if !step.res_u.is_finite() || !step.res_p.is_finite() {
-            let why = {
-                let g = lock_sim(sim);
-                g.diverged()
-                    .then(|| g.failure().map(String::from))
-                    .flatten()
-                    .unwrap_or_else(|| "residuals are not finite".into())
-            };
+            // F-1686, ADR 1770 D1: whatever ended the step, such as an error of the moving mesh, is said
+            let why = lock_sim(sim).failure().map(String::from);
+            let why = why.unwrap_or_else(|| "residuals are not finite".into());
             break finish("diverged", exit::DIVERGED, why);
         }
         let failed = {

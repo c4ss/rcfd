@@ -37,10 +37,18 @@ fn e1_a_cell_pressed_flat_ends_the_run_with_a_message() {
     let (steps, time) = go(&mut s);
     let why = s.failure().expect("E1: the run ends with a message").to_string();
     println!("E1: {steps} steps to {time:.4} s: {why}");
-    for part in ["dynamic_mesh: step", "cell ", "next to the moving wall 'xmax'", "of its first size"] {
+    for part in [
+        "dynamic_mesh: step",
+        "cell ",
+        "next to the moving wall 'xmax'",
+        "of its first size",
+    ] {
         assert!(why.contains(part), "E1: '{part}' in {why}");
     }
-    assert!(s.worst_cell().is_none(), "E1: a run of one motion records no worst cell");
+    assert!(
+        s.worst_cell().is_none(),
+        "E1: a run of one motion records no worst cell"
+    );
 }
 
 #[test]
