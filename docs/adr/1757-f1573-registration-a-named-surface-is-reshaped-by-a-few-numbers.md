@@ -106,3 +106,13 @@ Run 52914489135 (Windows, 964917e5e with the three planted faults beside it). Th
 - `j2_the_memory_of_a_layout_is_that_of_its_own_solver` (F-1663) also failed in this run, on its limit of memory. It reads a solid case without the table; its cause has not been looked for.
 
 No limit changes.
+
+## Addendum 2 (2026-12-31, second hosted run on Linux)
+
+Run 52920490047 (Linux, 76db1ca8d, by name). All 12 tests of this item passed, D1, D2, W2 and Z1 among them. The run keeps no output of a test that passes, so no values are given. K1 was missed:
+
+- **`l1b`, `l2b` and `l3c` of `feature_toggle_f1115` failed.** This item had added an entry `reshaped_surfaces` to the feature registry, and these tests hold the number of features at 74 (73 names in `l3c`). All 75 could be switched on and off as they should; only the number was wrong. They had failed in the first run too, where addendum 1 does not name them.
+- An existing test is not edited for this, as in ADR 1281. **The entry is taken out;** the registry file is that of the base again. Its list of tables that are not features covers `mesh`. What is lost: `list_features` and `set_feature` do not know the table, and `validate_case` has no rule VC250 for its conflicts. The check of the case refuses those as before, at the key. With the maintainer's word for the three numbers the entry can come back.
+- `j2_the_memory_of_a_layout_is_that_of_its_own_solver` (F-1663) failed again. It does not come from this item and is corrected on another branch.
+
+After this change no test has run yet. No limit changes.
