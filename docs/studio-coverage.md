@@ -347,6 +347,7 @@ The sections:
 - `electric`
 - `energy`
 - `expressions`
+- `flame`
 - `fluid`
 - `initial`
 - `iteration_means`
