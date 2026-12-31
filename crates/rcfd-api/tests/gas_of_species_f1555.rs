@@ -18,8 +18,11 @@ use rcfd_fv::varden::{
 };
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::gen::box_2d;
+use rcfd_mesh::surface::box_surface;
+use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
 use rcfd_reactor::mech::{Mechanism, R_GAS};
 use rcfd_reactor::toy;
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -108,12 +111,28 @@ impl Setup {
     fn solver(
         &self,
         mix: Option<&GasMixture>,
+        s: VdSettings,
+        state: impl Fn([f64; 3]) -> (f64, Vec<f64>),
+    ) -> VarDensitySolver {
+        self.solver_on(self.geom(), mix, s, state)
+    }
+
+    /// The same in the vessel `g`, whose patches are all walls.
+    fn solver_on(
+        &self,
+        g: Arc<FvGeometry>,
+        mix: Option<&GasMixture>,
         mut s: VdSettings,
         state: impl Fn([f64; 3]) -> (f64, Vec<f64>),
     ) -> VarDensitySolver {
-        let g = self.geom();
         let mut u = VectorField::uniform("U", &g, [0.0; 3]);
-        for p in WALLS {
+        for p in g
+            .mesh
+            .patches()
+            .iter()
+            .filter(|p| p.faces().any(|f| !g.empty[f]))
+            .map(|p| &p.name)
+        {
             if self.slip {
                 u.set_bc(&g, p, Box::new(Symmetry)).unwrap();
             } else {
@@ -403,6 +422,39 @@ fn g20_hot_gases_between_cold_walls_lose_the_heat_that_leaves() {
     println!("G20 heat lost {:.3e} of the start energy; {effort}", left / scale);
     println!("G20 mass of a species {:.2e} (1e-10), energy {:.2e} (1e-8)", e[0], e[1]);
     assert!(e[0] <= 1e-10 && e[1] <= 1e-8 && left > 0.01 * scale, "G20: {e:?}");
+}
+
+#[test]
+fn g21_the_balance_has_the_wall_heat_of_slanted_cells() {
+    let mut surface = box_surface([0.0; 3], [0.05, 0.02, 0.02], [10, 4, 4]);
+    surface.tags.fill(0);
+    let options = TetOptions {
+        size: Some(0.005),
+        ..TetOptions::default()
+    };
+    let tets = tetrahedralize(&surface, &options).unwrap();
+    let mesh = tets.to_mesh(&BTreeMap::from([(0, "wall".to_string())])).unwrap();
+    let g = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
+    let m = five();
+    let mix = GasMixture::new(["CO2", "N2"].map(|n| species_of(&m, n, 1e-4)).to_vec());
+    let mut settings = BOX.settings(air());
+    settings.transient.as_mut().unwrap().tol = 1e-10;
+    let mut sol = BOX.solver_on(g.clone(), Some(&mix), settings, |_| (1500.0, vec![0.3, 0.7]));
+    sol.t.set_bc(&g, "wall", Box::new(FixedValue::scalar(400.0))).unwrap();
+    let (start, scale) = (sol.mixture_energy(), thermal_energy(&sol, &mix));
+    let (dt, mut effort, mut lost) = (5e-5, Effort::default(), 0.0);
+    for _ in 0..100 {
+        effort.step(&mut sol, dt);
+        lost += dt * sol.heat_flow_out("wall").unwrap();
+    }
+    let e = (sol.mixture_energy() - start + lost) / scale;
+    println!(
+        "G21 {} cells: heat lost {:.3e}, energy {e:.2e} (1e-7); {effort}",
+        g.n_cells(),
+        lost / scale
+    );
+    assert!(lost > 0.01 * scale, "G21: no heat lost");
+    assert!(e.abs() <= 1e-7, "G21: {e:e}");
 }
 
 #[test]
