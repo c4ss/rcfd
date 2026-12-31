@@ -45,6 +45,9 @@ the Python functions, output formats or default numerical results; a patch versi
 * `build_mesh` with the family `surface` makes a coarse surface finer where it crosses itself, in place of an error about Steiner points
   after a minute. The reply says so in `surface.refined`; if there is still no mesh, the message names the place. An input that
   crosses itself is refused with the place. Surfaces that gave a mesh before give the same one.
+* **The coupled solver on meshes one cell deep.** With `solver.algorithm = "coupled"`, `solver.coupled_schur = "row_sum"` lets a flow
+  settle that diverges today in cells taller than about 1.34 times their length at a large viscosity. The converged flow is the
+  same, the number of iterations changes. The default, `"diagonal"`, keeps every bit.
 * A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
   `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
   and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in
