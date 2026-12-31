@@ -8,7 +8,7 @@ index 40b055f8a..884910fc6 100644
                  }
                  let conducted = diffusive_flux(g, f, k_face[f], &t.cells, &t.bc, &t.grad);
 -                self.phi[f] * (carried + kin) + conducted + diffused
-+                self.phi[f] * (carried + kin) + conducted
++                self.phi[f] * (carried + kin) + conducted + diffused * 0.0
              })
              .collect()
      }
