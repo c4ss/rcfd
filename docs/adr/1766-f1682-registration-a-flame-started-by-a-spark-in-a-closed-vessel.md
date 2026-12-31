@@ -271,3 +271,13 @@ B1, B2, B4 and B5 therefore get a cone 0.05 of the radius wide. The limits stay.
 **P2.** The place of the front is the integral of the mass share of burnt gas over the length. Through the front that share is not the share of the volume, which gives 1 percent on boxes too (P1). On the 50 bricks it comes on top of the 1.1 percent of the speed. The row stays missed there; the test holds that value to 2.5 percent so that it cannot grow unseen. The speed keeps its 2 percent on both meshes, and so does the way on 100 bricks.
 
 **Amendment 4 on the eighth of a sphere** (program, same cases as its table): the energy error at the end is 3.1e-5 with 144 steps and 3.5e-5 with 288 at a tolerance of 1e-5 (before: 7.3e-4 and 2.0e-3), 4.2e-6 and 5.9e-6 at 1e-6, 2.2e-4 and 3.7e-4 at 1e-4. The inner iterations are as many as before.
+
+## Amendment 6, 2026-12-31, before the next run: what is left at 1e-5, and cold walls
+
+**The advice is 1e-6.** In a trial on a closed vessel of tetrahedra the energy error was 1.1e-4 at a tolerance of 1e-5, above the limit, and 2.5e-5 at 3e-6, 1.1e-5 at 1e-6. It is not the sum over the steps: on the eighth of a sphere the error stops growing when the gas is burnt, and half the step does not raise it (amendment 5). What is left is the rest of a single step, which goes into the next. The tolerance stops at the change of one inner iteration; with a slow last part of the iterations the gas is still several times that change away from the end. So the error is a multiple of the tolerance that depends on the case, 3.5 here and 11 there. The page now advises 1e-6.
+
+**Cold walls.** The same sphere with walls of 300 K gave an energy error of 2.9e-2 at 1e-5 and at 1e-6 alike. The cause was the count of the wall heat, not the flame: ADR 1693, amendment 8. The branch has that repair now.
+
+| Id | Quantity | Setting | Metric | Threshold |
+|---|---|---|---|---|
+| E4 | energy error of the run | the eighth of a sphere, walls of 300 K, tolerance 1e-6, from the program, not in a hosted test | largest `energy_error` | 1e-4 |
