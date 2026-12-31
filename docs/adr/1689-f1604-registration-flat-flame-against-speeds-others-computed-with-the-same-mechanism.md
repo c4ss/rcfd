@@ -93,3 +93,43 @@ Only if K1 misses: a second registration that switches our three deviations from
 ## Not covered
 
 Multicomponent transport and thermal diffusion in our solver (B finds that thermal diffusion lowers the speed by about 1 percent); other fuels; higher pressure; any statement on which reaction of the mechanism is wrong.
+
+## Addendum 1 (2026-12-31, before any run): five atmospheres, propane, hydrogen, and what each cause predicts
+
+**Why.** The first run of F-1683 (ADR 1767, amendment 2) gave six speeds of propane, all above the measurement: 3 to 7 percent at 1 atm, 6 to 27 percent at 5 atm. The lead asked for the comparison before pull request 1530 is in main, and for the predictions below. The checks K0 to K3 and their limits stay.
+
+**A reference of our own making.** No published speed at 5 atm that names its transport model was found, and none for this propane mechanism. So Cantera 3.2.0 (Python wheel, BSD 3-Clause) is run on the hosted runner as a finished program; its source is not read. It gets the same mechanism files as rcfd, converted by its own tool. `validation-data/f1604_reference_flames.py` holds the settings. Air is 21 percent O2 and 79 percent N2; propane takes the mixtures of ADR 1767.
+
+**What each cause predicts.** "Same model" is Cantera with mixture-averaged diffusion and no thermal diffusion, as in rcfd.
+
+| Cause | What must be seen |
+|---|---|
+| A. The mechanism | rcfd equals the same model at 1 and 5 atm; both lie above the measurement by the same amount |
+| B. Mixture-averaged instead of multicomponent diffusion | rcfd equals the same model; Cantera with multicomponent diffusion is lower by about the excess. Expected instead: 1 to 2 percent, about the same at 1 and 5 atm, largest for hydrogen |
+| C. No thermal diffusion of light species | rcfd equals the same model; Cantera with thermal diffusion is lower by about the excess. Expected instead: about 1 percent for methane (source B), more for hydrogen, hardly more at 5 atm |
+| D. Grid too coarse at 5 atm | our speed moves by percents when every interval is halved, and more at 5 than at 1 atm. Expected instead: below 0.1 percent at both, because the grid is refined by shares of the profile and not by a length |
+| E. Domain too short | our speed moves when the domain is made three times as long. Expected instead: below 0.1 percent, because the domain is stretched with the thickness |
+| F. Third-body, falloff or pressure tables wrong in rcfd | single reaction rates at a fixed state differ from Cantera; the difference of the speeds grows from 1 to 5 atm; methane with GRI-Mech 3.0 (falloff, no tables) shows it too if it is the falloff, propane alone if it is the tables |
+| G. Our transport properties (dipole left out of the collision integral, term B, induced dipole) | conductivity or diffusivities at a fixed state differ from Cantera; the speeds differ by a similar share at 1 and 5 atm, and rich more than lean |
+
+**Checks added.**
+
+| # | Check | Limit | Source of the limit |
+|---|---|---|---|
+| K4 | rcfd against the same model: methane at 1.0 bar and 300 K (0.8, 1.2, 1.4, 1.45) and at 5 atm and 300 K (0.8, 1.1, 1.3); the six propane flames | 0.45 cm/s each | as K1 |
+| K5 | the same for hydrogen and air, GRI-Mech 3.0, 300 K: 1 atm at 0.6, 1.0 and 2.0, 5 atm at 1.0 | 1.5 percent each | 0.45 cm/s of K1 as a share of the 30 cm/s it was stated for; the speeds are some 200 cm/s |
+| K6 | our run of Cantera against the published Cantera of source B, four ratios | 0.2 cm/s each | text of B: most codes differ by less than 0.2 |
+| K7 | our speed with every interval halved, and halved twice for methane; methane at 0.8 and propane at 0.8, 1 and 5 atm | 0.5 percent from the first halving | a quarter of the smallest excess at 5 atm, rounded down |
+| K8 | our speed with the domain three times as long, the same four flames | 0.2 percent | well below K7 |
+| K9 | net rate of every reaction at 900, 1500 and 2100 K, 1 and 5 atm, every species present in equal amounts, both mechanisms; the difference as a share of the larger of forward and reverse rate | 1e-3 | rounding of the gas constant in cal and of the atmosphere, about 1e-4, with room |
+| K10 | conductivity and mixture diffusivities at the same states | none, reported | the formulas differ knowingly (cause G) |
+
+If K6 fails, our use of Cantera is wrong, and K4 and K5 say nothing until that is found.
+With multicomponent diffusion, and with thermal diffusion added, Cantera is run at: methane 0.8 at 1.0 bar and 5 atm, hydrogen 1.0 at 1 and 5 atm, propane 0.8 at 1 and 5 atm.
+
+**Reading.** The excess of a flame over the measurement is split into: rcfd minus same model (our solver, transport or rates), same model minus the fullest model (what the simplification costs), and the fullest model minus the measurement (mechanism or measurement). Every part is reported for each flame. The cause of the excess at 5 atm is named only where one part holds more than half of it.
+The computed speeds of rcfd at the six propane states and at methane 0.8 and 1.2 were known before the limits were chosen; nothing of Cantera was.
+
+**If our solver is the cause,** the repair goes into F-1683, which is not in main, or into F-1556 while pull request 1530 is open.
+
+**Where.** A branch that exists only for the run, hosted, Ubuntu 24.04. No test run on a local machine.
