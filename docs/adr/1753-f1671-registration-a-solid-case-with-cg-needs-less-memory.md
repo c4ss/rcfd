@@ -1,0 +1,64 @@
+# ADR 1753: F-1671 registration: a solid case with cg needs less memory, with the same bits
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1671 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1671-cg-less-memory](briefs/f1671-cg-less-memory.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: ed488cce5, the branch of F-1668. Scope: ADR 1738.
+
+Size (agent): done; 0; 0; 0; 160000
+
+Read: `precond.rs`, `matrix.rs` and `reorder.rs` of `rcfd-linalg`; `solve.rs`, `constraint.rs` and `mpc.rs` of `rcfd-fem`; `cost.rs` of `rcfd-api`; ADR 1713 with its amendment 6.
+
+## The problem
+
+A static case with heat and `cg` on 557 thousand nodes held 17.9 GB at its peak and 11.4 GB for most of its time. Amendment 6 of ADR 1713 says where that goes. With nz the entries of the matrix of the free unknowns and L the entries of the incomplete factor, bytes:
+
+| Held | Now | Needed |
+| --- | --- | --- |
+| the whole stiffness matrix K, only for the reactions | 16 nz | its rows at the held unknowns |
+| the matrix of the free unknowns | 16 nz | 16 nz |
+| while the pattern of the factor is made: a level for each entry, in lists by column | 16 for each place of the lists, about 1.4 L | none at levels 0 and 1 |
+| columns of the factor | 8 L | 4 L |
+| values before and after the factorisation | 16 L | 8 L |
+
+## Design
+
+- **D1, the pattern at levels 0 and 1.** An entry of level 1 comes from two stored entries, so a list of the stored entries by column is enough, 4 bytes for each entry below the diagonal of the matrix. A row is collected with one mark for each column and sorted. The rows are gone through twice, first to count, so the columns get their room at once. Above level 1 the level is needed: there the lists stay, with 8 bytes an entry instead of 16.
+- **D2, columns of 4 bytes** in the factor. More than 4e9 unknowns are refused by an assertion, as the product of two matrices does; such a factor would not fit any computer.
+- **D3, the factor in place.** The factorisation reads the value of an entry once, just before it writes the result there. So one array serves both. After a breakdown the values are taken from the matrix again.
+- **D4, K is let go before the solve.** Its rows at the prescribed unknowns are kept, which is all that the reactions read. This holds for every solver of the elimination path. The path with linear constraints takes no preconditioned `cg` and stays as it is.
+- **D5, `IncompleteCholesky::new`** is the factor with level 0 and shares the code.
+- **D6, the estimate follows.** With `cg` the memory is the larger of 32 nz (both matrices, while the free one is taken from K) and 16 nz + the vectors + the preconditioner. That is 12 L for `ic_fill` at levels 0 and 1 and for `ic0`, the larger of 12 L and 4 L + 8 C above (C as in ADR 1713: the room of the lists), and unchanged for `block_jacobi`. With `node_rcm` the permuted matrix stays a further 16 nz. The rows of D4 are not counted. A direct solve is told what it was before, which is now 16 nz too much.
+
+**Left out:** the matrix of the free unknowns keeps columns of 8 bytes, since its type is used by every solver: 4 nz, about 0.5 GB of the case above. With `node_rcm`, not the default, the making of the permuted matrix keeps its list of 24 bytes an entry.
+
+## Checks
+
+New files `crates/rcfd-fem/tests/cg_memory_f1671.rs` and `crates/rcfd-cli/tests/solid_cg_memory_f1671.rs`. The cases of M are the two of check Q4 of ADR 1713: blocks of Tet10 with 37 845 and 123 525 nodes, conduction with a table, `cg` with its defaults.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A pattern, pivots, shift, breakdowns and the applied factor against the old algorithm written out in the test: levels 0 to 3, natural order and `node_rcm`, matrices of Tet10 and Hex8, a matrix that breaks down more than once, one whose stored pattern is not symmetric | bit for bit equal | the old code | equal | exact | unchanged default output |
+| B reactions from the kept rows against those from K, with displacements given at some unknowns | bit for bit equal | the old code | equal | exact | unchanged default output |
+| C the files of both cases of M, and of smaller ones with `ic0`, `block_jacobi`, `node_rcm`, level 2 and `amg`: the program before and after | byte for byte equal | the old program | equal | exact | unchanged default output |
+| M1 peak working set after over before, both cases | at most 0.60 | the table above | 0.45 | 1.3 | performance |
+| M2 plateau, the median working set during the iterations, after over before, both cases | at most 0.80 | the table above | 0.66 | 1.2 | performance |
+| M3 peak over the memory told, both cases with `ic_fill` and with `block_jacobi` | 0.5 to 1.5 | check Q4 of ADR 1713 | 0.95 to 1.2 | 1.25 | validation |
+| T time of the whole run after over before, median of 3 pairs for the smaller case and of 2 for the larger, in turn | at most 1.10 | acceptance criterion | 0.95 | 1.15 | performance |
+| H the smaller case of M under `--max-memory 1.2GB` ends well; before it was told 1.3 GB and refused | exit code 0 | F-1668 | met | exact | code verification |
+| K every existing test, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+C, M and T are run with the built programs on the development machine, Windows, one at a time. The big case of the table at the top is only checked, not run: the number it is told is reported, without a limit.
+
+**Planted faults,** a patch each: (1) after a breakdown the values are not taken from the matrix again: A must fail. (2) one prescribed row is left out of what is kept: B must fail.
+
+**Decision rule.** Done when A to K hold, K on every system the pull request runs on, and both faults are caught; partial otherwise. A change of any bit ends the part that makes it.
+
+## Not covered
+
+- The conduction before the solve and the assembly of K, which take the peak once the factor is small enough.
+- `amg`: only D4 helps it.
+- Solves with linear constraints, contacts or preloads.
+
+For the lead: roadmap entries
+
+- F-1671: the proposal is `docs/roadmap/proposals/1753-F-1671.json`, written with the code.
