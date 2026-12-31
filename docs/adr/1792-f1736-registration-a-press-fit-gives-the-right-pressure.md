@@ -148,7 +148,7 @@ The second pair of hosted runs, both of the code at f51df68c2: 53035143022 on Li
 | Q1 ten-node cells | 2.3 %; 0.5 % | the same |
 | three planted faults | each caught | not run |
 
-The test of K1 has 20 % as the limit at 6 cells, cold, where the table has 18 %. The value, 10.8 %, is within both. The branch of F-1699 sets the test to 18 %.
+The logs print limits with one digit, so the 18 % of K1 stands there as `2e-1`.
 
 Part 2 is done, and the key is not refused with friction. Part 1 is partial by its rule, since P3 off the outline misses. The item is partial.
 
