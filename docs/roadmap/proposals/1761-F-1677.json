@@ -4,6 +4,6 @@
   "item": "F-1677",
   "base": "b4ba7a6e567f3a6e1a7e7fd2856639cea50aadc0",
   "status": "done",
-  "note": "): done; 0; 0; 0; about 500000.\n\n## For the lead: roadmap entries, in place of those above\n\n> Status of F-1677: done.\n\n> ADR 1761, 2026-12-31, done: after an update the run service of the old version is named with its solver in start_run, its dry run, runner_config, rcfd-runner config, ensure and start and in the Studio, with one sentence of warning; it hands over by its clean shutdown when no run is queued, running or paused. Two versions used on purpose have one direction, and rcfd-runner ensure --take-over turns it round. run.json names the version of the service that is alive, or unknown, and from the launch on the version that calculates the run. Runs 52957713646 and 52957716471.",
+  "note": "ADR 1761, 2026-12-31, done: after an update the run service of the old version is named with its solver in start_run, its dry run, runner_config, rcfd-runner config, ensure and start and in the Studio, with one sentence of warning; it hands over by its clean shutdown when no run is queued, running or paused. Two versions used on purpose have one direction, and rcfd-runner ensure --take-over turns it round. run.json names the version of the service that is alive, or unknown, and from the launch on the version that calculates the run. Runs 52957713646 and 52957716471.",
   "follow_ups": []
 }
