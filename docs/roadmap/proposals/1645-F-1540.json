@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1645",
   "item": "F-1540",
-  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "done",
   "note": "ADR 1645, 2026-12-27, done: the process report no longer takes the number of a record from 1500 on, in brackets, for the year of a source; every other source it names is unchanged."
 }

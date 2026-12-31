@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1640",
   "item": "F-1535",
-  "base": "346f807b8e61dd2a776f8f6a5c533ff8ac441710",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "done",
   "note": "ADR 1640, 2026-12-27, done: the builders radial_impeller, stacked_blade and valve_axisym, which no program used, are deleted with their 21 tests on the maintainer's word; their records repeat from commit 346f807b8."
 }

@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1618",
   "item": "F-1489",
-  "base": "46b761a972223ccd7d8d3ca3b1693b50abc93f7e",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "done",
   "note": "ADR 1618, 2026-12-27, done: a linear solve whose initial residual is infinite, as at speeds near 1e77 m/s, was reported as converged, and the run stood still as if it had settled. Such a solve now returns at once, marked not converged, with the state as before, and the steady guard ends the run as diverged. With the guard off a run goes on as before. Finite solves are unchanged. Not covered: the pressure solve of SIMPLE, transient runs; the CUDA change was compiled but not run.",
   "follow_ups": [
