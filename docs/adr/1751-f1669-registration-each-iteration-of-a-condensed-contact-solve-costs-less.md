@@ -114,3 +114,52 @@ By the decision rule the displacement is no longer taken over. **D4 keeps the de
 One round with the code of amendment 1 gave, matrix work without condensations, old and new: J20 42.5 and 9.2 s; J5 1.41 and 1.05 s; B5 0.09 and 0.17 s; B20 1.36 and 1.70 s. B5 and B20 would miss L9: more than `m/4` rows change once, and D2 then makes a second factor at once, where F-1643 needs 14 and 27 steps in all with the old one.
 
 So with more than `m/4` rows changed the old factor is tried first, for at most 30 steps. After 8 steps the try ends at once when the fall of the residual so far, carried on at the same rate, would not reach 1e-12 within the 30. It still looks at counts and residuals only, never at a clock. No limit changes. L8 to L12 are run anew with this code, three rounds each.
+
+## Addendum 2 (2026-12-31): the second run of the tests, and L8 to L12 by hand
+
+**The tests,** with the code after amendment 2. Linux: [run 52887028012](https://github.com/c4ss/rcfd/actions/runs/52887028012), L0 to L5 and L7 pass, the tests of F-1643 unedited among them. Its step for `rcfd-fem` is red with six tests, all of them hashes recorded on Windows that stand on the list of tests skipped on Linux. Windows: [run 52887079338](https://github.com/c4ss/rcfd/actions/runs/52887079338), green in every step, the recorded hashes among them.
+
+**The seconds,** by hand on the machine of the project (Windows, 4 threads, other programs at work), three rounds, the programs in turn, the smallest of each. W20 is the second load, 0.75 of the first, through one handle.
+
+| Case | Matrix work without condensations, F-1643, s | New, s | Ratio | Condensations, F-1643 and new, s | Peak, F-1643 and new, MB |
+|---|---|---|---|---|---|
+| J20 | 42.03 | 9.38 | 0.22 | 31.3, 32.3 | 2251, 1400 |
+| J5 | 1.58 | 1.00 | 0.63 | 2.2, 2.1 | 307, 240 |
+| B20 | 1.42 | 1.02 | 0.72 | 9.6, 8.4 | 1164, 1170 |
+| B5 | 0.11 | 0.13 | 1.13 | 0.7, 0.7 | 245, 247 |
+| W20 | 17.87 | 4.39 | 0.25 | none | 1414, 1451 |
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| L0 | pass, the bits recorded on Windows included | pass | yes |
+| L1 | passes 1.2e-15; change of low rank 7.4e-14 | 1e-12; 1e-9 | yes |
+| L2 | W1, B5, P1 in the new test at most 1.8e-14, W1 with friction 5.6e-15; J1, T1, P1, B5, F1 in the tests of F-1643; J5 by hand 1.0e-14 | 1e-8; 1e-6 | yes |
+| L3 | at most 2.9e-13 | 1e-10 | yes |
+| L4 | J5 by hand and W5 in the test: one and four threads, and four twice | equal bits | yes |
+| L5 | W1, W5, B5 at 0.75, 1.25, 0.5 and 0.5 again | 1e-8 | yes, without the start of D4 |
+| L6 | as many iterations as a fresh solve | under 1 | **no**, the start is withdrawn |
+| L7 | passed | 1e-6 | yes |
+| L8 | J20: 0.22 | 0.5 | yes |
+| L9 | J5 0.63, B20 0.72, **B5 1.13** | 1.1 | **no**, B5 by 14 ms |
+| L10 | W20: 0.25 | 0.5 | yes |
+| L11 | 0.62 | 1.05 | yes |
+| Faults | the contact forces taken over: L5 misses in all three cases, up to 1.7e-3; the last row left out: L1 fails; the fault of F-1643: S2 fails | caught | yes |
+
+The committed test of L4 uses W5, the joint without its tightening; J5, as registered, was compared by the files of the program, displacement and `case.vtu`.
+
+**B5** takes one factor and 14 steps in both programs. Where the 14 ms come from has not been looked into.
+
+**L12, each means alone** (a program with switches, not committed), matrix work without condensations in seconds:
+
+| Case | none | steps end at 60 | shared passes | low rank | the factor kept for the next load | all |
+|---|---|---|---|---|---|---|
+| J20 | 37.9 | 25.5 | 31.7 | 13.5 | 39.3 | 8.6 |
+| W20, second load | 16.3 | 12.8 | 13.8 | 6.4 | 19.1 | 4.1 |
+
+"None" is not F-1643 to the letter, since it has the quicker putting together of the contact entries. The change of low rank does most of the work. Keeping the dense factor for the next load shows no gain beyond the noise.
+
+**The fault patch of F-1643** replaced a line that is gone. It now plants the same fault, the old factor alone, at the new line; `solid_case_condensed_f1643.rs` is unedited.
+
+**By the decision rule F-1669 is partial:** L6 and L9 miss.
+
+**What stays.** In J20 the condensations are now 32 of 42 s of matrix work. The tightening and the loads condense separately, though their matrices differ in the few unknowns of the locked section only.
