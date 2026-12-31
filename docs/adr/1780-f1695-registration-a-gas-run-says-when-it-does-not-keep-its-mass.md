@@ -79,3 +79,11 @@ Run 53012230384, on a branch with F-1682 and F-1696 as well. M3 (3.9e-9, 5.4e-9)
 
 - **M1 is missed:** `mass_error` 6.795e-4, by hand 7.496e-4, limit 1e-10. M2 was not reached. Both have the same lost mass, but the solver counted what comes in face by face and the test takes the net flow of the opening. In the program the two agree to four digits up to the first steps that do not converge, and then part steadily by up to 7 percent, as with gas that goes out and in through one opening at once; this is inferred, the faces were not read. Counted face by face such gas makes the error look smaller. **D1 now says: the mass that has come in is the net flow of each patch, where that is inwards; the same for the enthalpy in D2.** The limits stay.
 - **M5, `bdf2`:** the sum by hand gave 5.97e-4, because the test took the weights of implicit Euler. With those of BDF2 (Euler in the first step) the reports of the program give 2.700e-9, the number of the solver. The test now takes the weights of the scheme, and M5 asks for the same agreement as M1, 1e-10.
+
+## Amendment 5, 2026-12-31: a false alarm with `linear_upwind`; before the run of the repair
+
+The duct of tetrahedra with gas of 900 K, `linear_upwind` and a fixed temperature for gas that comes in ends with an `energy_error` of 1.7e-4 and is called not sound, with a mass error of 5e-9. With a tenth of the conductivity it is 2.5e-5, with no fixed temperature 9e-10. With a scheme above first order the energy equation has the slant of the cells at a boundary in its heat flow. The heat of the report, which the balance took, leaves it out. The balance now adds that part, taken from the operator of the equation. The report of the wall heat of a gas without species stays as it is: its numbers are in existing tests. It leaves this part out on slanted cells, and that is a question for the lead.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| M9 | M4 (closed box of tetrahedra, warm walls, one moving) with `linear_upwind`: `energy_error` | 1e-5, as M4 | M4 | 1e-7 | 100 | code verification |
