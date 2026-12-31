@@ -1445,6 +1445,12 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   work as usual. The patch needs `velocity = "zero_gradient"` and no `inlet`. The duct above then has a mass error of 2e-8 after a cycle in
   which hot gas went out and cold gas came in. `k` and `omega` have no such switch: with a turbulence model, gas that comes in through such
   an opening carries the values of the cell behind it or the fixed ones, as the patch says, whichever way it flows.
+* **Gas that comes back in at an opening** needs `backflow_pressure = "total"` (`static`) on the patch, with `velocity = "zero_gradient"`, a
+  fixed pressure and no `inlet` (ideal gas, compressible mode). `pressure_value` is then the total pressure of the gas that comes in, which
+  enters along the normal; where gas leaves it stays the static pressure. With `static` nothing bounds the speed of gas that comes in: a jet
+  feeds itself, and the flow through a bent port swung by 40 percent where it was steady to 0.4 percent with `total` (ADR 1782). On
+  tetrahedra, and in narrow gaps, take `solver.linear_upwind_limiter = "barth_jespersen"` as well with `linear_upwind`: the one does not
+  replace the other.
 * `energy.viscous_heating` (false): viscous heating in the energy equation, the viscous work `div(tau . u)` of the
   total enthalpy in the compressible mode, the dissipation `tau : grad u` in the low_mach mode; `energy.heat_source`
   (W/m3, 0): a uniform volumetric heat source. Both need `fluid.density = "ideal_gas"` (errors otherwise) and work

@@ -379,7 +379,8 @@ pub struct VarDensitySolver {
     inlet_values: Vec<(String, InletValues)>,
     /// Simulation time of the transient run (s).
     pub time: f64,
-    /// Openings whose temperature holds only for gas that comes in ([`Self::set_inflow_temperature`]).
+    /// Openings with a temperature or a total pressure for gas that comes in ([`Self::set_inflow_temperature`],
+    /// [`Self::set_inflow_total_pressure`]).
     inflow: inflow::Inflow,
     /// The balance of the last step ([`Self::advance`]); zero with species, which have their own.
     pub rest: StepRest,
@@ -884,6 +885,7 @@ impl VarDensitySolver {
     fn update_inlets(&mut self) {
         let g = self.geom.clone();
         self.switch_inflow();
+        self.lower_inflow_pressure();
         let (cp, gamma) = (self.settings.gas.cp, self.settings.gas.gamma());
         let own = g.mesh.owner();
         for inl in self.settings.inlets.clone() {
@@ -1315,6 +1317,7 @@ impl VarDensitySolver {
             }
         }
         self.rest = self.step_rest(dt);
+        self.note_free_inflow();
         let snap = self.snapshot();
         self.levels.insert(0, snap);
         self.levels.truncate(2);
@@ -1539,7 +1542,7 @@ impl VarDensitySolver {
             self.reconstruct(&ssf)
         });
         let div_phi = divergence(&g, &self.phi);
-        let mut inlet_u: Vec<(usize, Vec3)> = Vec::new();
+        let mut inlet_u = self.inflow_along_normal(&rho_b);
         for inl in &s.inlets {
             if let Some(patch) = mesh.patch(&inl.patch) {
                 for f in patch.faces() {

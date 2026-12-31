@@ -5144,8 +5144,15 @@ impl Simulation {
                             si.change.is_finite() && l.res_u.is_finite() && l.res_p.is_finite() && l.res_h.is_finite();
                         if !finite {
                             let flat = crate::flat_cells::Steepest::at_risk(&self.case, &v.solver.geom.mesh);
+                            let open = v.solver.free_inflow().map_or(String::new(), |p| {
+                                format!(
+                                    "; gas came in through '{p}' at a fixed static pressure, which does not bound its speed: set \
+                                     boundaries.{p}.backflow_pressure = \"total\", and with solver.convection = \"linear_upwind\" \
+                                     also solver.linear_upwind_limiter = \"barth_jespersen\" (ADR 1782)"
+                                )
+                            });
                             reason_override = Some(format!(
-                                "variable-density solver diverged at time {} (non-finite inner iteration); {}",
+                                "variable-density solver diverged at time {} (non-finite inner iteration); {}{open}",
                                 si.time,
                                 flat.map_or_else(|| "lower solver.dt or the relaxation factors".into(), |s| s.advice())
                             ));

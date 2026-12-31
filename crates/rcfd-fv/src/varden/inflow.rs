@@ -1,8 +1,10 @@
-//! A temperature at an opening that holds only for gas that comes in (F-1696, ADR 1781).
+//! Conditions at an opening that hold only for gas that comes in: a temperature (F-1696, ADR 1781) and a total pressure (F-1697,
+//! ADR 1782).
 
-use super::{mismatch, At, VarDensitySolver};
-use crate::bc::{Bc, Switched, ZeroGradient};
-use rcfd_core::{vec3, Result};
+use super::{mismatch, At, DensityMode, VarDensitySolver};
+use crate::bc::{Bc, FixedValue, Profile, Switched, ZeroGradient};
+use rcfd_core::vec3::{self, Vec3};
+use rcfd_core::Result;
 
 /// Share of `rho c |S|` that the flux against the state of a face must pass before the state changes.
 const HOLD: f64 = 1e-9;
@@ -20,6 +22,10 @@ pub(super) struct Inflow {
     changes: Vec<usize>,
     /// The changes within the time step in progress.
     in_step: Vec<u8>,
+    /// Patches whose pressure is the total pressure of gas that comes in, and the pressure given.
+    total: Vec<(String, Box<dyn Bc>)>,
+    /// The first patch where gas came in at a given static pressure with the velocity of the cell.
+    free: Option<String>,
 }
 
 impl Inflow {
@@ -106,5 +112,95 @@ impl VarDensitySolver {
             let _ = self.t.set_bc(&g, name, Box::new(bc));
         }
         self.inflow = q;
+    }
+
+    /// Let the pressure given on `patch` be the total pressure of the gas that comes in there, which then comes in along the normal.
+    /// Where gas leaves it stays the static pressure. For an ideal gas in the compressible mode and a velocity of zero gradient.
+    pub fn set_inflow_total_pressure(&mut self, patch: &str) -> Result<()> {
+        let Some(i) = self.geom.mesh.patches().iter().position(|p| p.name == patch) else {
+            return Err(mismatch("boundaries", format!("there is no patch '{patch}'")));
+        };
+        if self.settings.mode != DensityMode::Compressible || self.settings.real.is_some() {
+            return Err(mismatch(
+                "boundaries",
+                "a total pressure for gas that comes in needs an ideal gas",
+            ));
+        }
+        self.inflow.total.push((patch.into(), self.p.bc(i).clone_box()));
+        Ok(())
+    }
+
+    /// Set the static pressure of the faces of [`Self::set_inflow_total_pressure`] from the present mass flux.
+    pub(super) fn lower_inflow_pressure(&mut self) {
+        let g = self.geom.clone();
+        let mut total = std::mem::take(&mut self.inflow.total);
+        for (name, given) in &mut total {
+            let Some(at) = g.mesh.patches().iter().position(|p| p.name == *name) else {
+                continue;
+            };
+            // the values of another time were set since the last step
+            if self.p.bc(at).type_name() != "switched" {
+                *given = self.p.bc(at).clone_box();
+            }
+            let _ = self.p.set_bc(&g, name, given.clone_box());
+            let (p0, t) = (self.p.boundary_values(&g), self.t.boundary_values(&g));
+            let faces = g.mesh.patches()[at].faces();
+            let lowered = |f: usize| {
+                let i = f - g.n_internal;
+                let gas = self.gas_at(At::Edge(i), t[i]);
+                let v = vec3::norm(self.inflow_velocity(f, self.rho_eos(At::Edge(i), p0[i], t[i])));
+                [
+                    p0[i] * (t[i] / (t[i] + 0.5 * v * v / gas.cp)).powf(gas.cp / gas.r),
+                    0.0,
+                    0.0,
+                ]
+            };
+            let on = Box::new(FixedValue(Profile::PerFace(faces.clone().map(lowered).collect())));
+            let bc = Switched {
+                mask: vec![true; faces.len()],
+                on,
+                off: Box::new(ZeroGradient),
+            };
+            let _ = self.p.set_bc(&g, name, Box::new(bc));
+        }
+        self.inflow.total = total;
+    }
+
+    /// Velocity along the normal of the gas of density `rho` that comes in through the boundary face `f`; zero where gas leaves.
+    fn inflow_velocity(&self, f: usize, rho: f64) -> Vec3 {
+        let s = self.geom.mesh.face_area_vectors()[f];
+        let flux = self.phi.get(f).copied().unwrap_or(0.0).min(0.0);
+        vec3::scale(s, flux / (rho * vec3::dot(s, s)).max(1e-300))
+    }
+
+    /// The first opening through which gas has come in at a given static pressure with the velocity of the cell. Nothing bounds the
+    /// speed of such gas.
+    pub fn free_inflow(&self) -> Option<&str> {
+        self.inflow.free.as_deref()
+    }
+
+    /// Look for such an opening at the end of a step.
+    pub(super) fn note_free_inflow(&mut self) {
+        if self.inflow.free.is_some() || self.settings.mode != DensityMode::Compressible {
+            return;
+        }
+        let g = &self.geom;
+        let held = |name: &str| {
+            self.inflow.total.iter().any(|(p, _)| p == name) || self.settings.inlets.iter().any(|i| i.patch == name)
+        };
+        let open = |i: usize| self.u.bc(i).type_name() == ZeroGradient.type_name();
+        let mut patches = g.mesh.patches().iter().enumerate();
+        let found = patches.find(|(i, p)| open(*i) && !held(&p.name) && p.faces().any(|f| self.phi[f] < 0.0));
+        self.inflow.free = found.map(|(_, p)| p.name.clone());
+    }
+
+    /// The faces (`f - n_internal`) through which gas comes in under a total pressure, with its velocity.
+    pub(super) fn inflow_along_normal(&self, rho_b: &[f64]) -> Vec<(usize, Vec3)> {
+        let g = &self.geom;
+        let patches = self.inflow.total.iter().filter_map(|(name, _)| g.mesh.patch(name));
+        let faces = patches.flat_map(|p| p.faces()).filter(|&f| self.phi[f] < 0.0);
+        faces
+            .map(|f| (f - g.n_internal, self.inflow_velocity(f, rho_b[f - g.n_internal])))
+            .collect()
     }
 }

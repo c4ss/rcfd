@@ -381,6 +381,26 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 }
             }
         }
+        let total = format!("{b}.backflow_pressure");
+        if get_s(case, &total) == "total" {
+            // F-1697, ADR 1782
+            for (key, want) in [
+                (format!("{b}.velocity"), "zero_gradient"),
+                (format!("{b}.pressure"), "fixed"),
+                (format!("{b}.inlet"), "none"),
+                (format!("{b}.backflow_direction"), "normal"),
+                ("fluid.density".into(), "ideal_gas"),
+                ("fluid.mode".into(), "compressible"),
+            ] {
+                let is = get_s(case, &key);
+                if is != want {
+                    out.push(diag(
+                        &total,
+                        format!("a total pressure for gas that comes in needs {key} = \"{want}\", got \"{is}\""),
+                    ));
+                }
+            }
+        }
         if get_s(case, &format!("{b}.temperature")) == "heat_flux" {
             out.push(diag(
                 &format!("{b}.temperature"),
@@ -591,9 +611,18 @@ impl VdState {
         values.set_inlets(&mut solver, 0.0).map_err(at_start)?;
         for n in case.tree.names("boundaries").unwrap_or_default() {
             let key = format!("boundaries.{n}.temperature_inflow_only");
-            if get_b(case, &key) && geom.mesh.patch(&n).is_some() {
+            if geom.mesh.patch(&n).is_none() {
+                continue;
+            }
+            if get_b(case, &key) {
                 solver
                     .set_inflow_temperature(&n)
+                    .map_err(|e| vec![diag(&key, e.to_string())])?;
+            }
+            let key = format!("boundaries.{n}.backflow_pressure");
+            if get_s(case, &key) == "total" {
+                solver
+                    .set_inflow_total_pressure(&n)
                     .map_err(|e| vec![diag(&key, e.to_string())])?;
             }
         }

@@ -925,7 +925,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "backflow_pressure",
-            Schema::enumeration("static", &["static", "total"]).doc("pressure_outlet: pressure on faces where fluid enters: the set static value, or the value reduced by the dynamic head (total pressure specified)"),
+            Schema::enumeration("static", &["static", "total"]).doc("pressure_outlet: pressure on faces where fluid enters: the set static value, or the value reduced by the dynamic head (total pressure specified). total also works on a patch with velocity = zero_gradient and a fixed pressure of an ideal gas in the compressible mode: gas that comes in there has pressure_value as its total pressure and enters along the normal (F-1697, ADR 1782)"),
         )
         .field(
             "prevent_reverse_flow",

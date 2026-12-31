@@ -31,7 +31,7 @@ help = "One named edge of the mesh and its conditions."
 advanced = "A setting of one catalogue kind (bc_kind) only."
 
 [keys."boundaries.*.backflow_pressure"]
-advanced = "A setting of one catalogue kind (bc_kind) only."
+advanced = "For the catalogue kind pressure_outlet, and for an opening of an ideal gas through which gas also comes in."
 
 [keys."boundaries.*.bc_kind"]
 label = "Condition from the catalogue"
