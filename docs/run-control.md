@@ -80,7 +80,7 @@ also after an interrupted or failed run.
 | 3 | invalid case or settings | |
 | 4 | the mesh failed its quality check | |
 | 5 | steady run stopped at its iteration cap without meeting the tolerances | `not_converged` |
-| 6 | residuals became non-finite, a divergence guard stopped the run (PISO/PIMPLE, ADR 0067; steady, ADR 0077), or its turbulence quantities ran away (below) | `diverged` |
+| 6 | a residual or a field became non-finite, the solver gave up a step that diverged (every solver, F-1650), a divergence guard stopped the run (PISO/PIMPLE, ADR 0067; steady, ADR 0077), or its turbulence quantities ran away (below) | `diverged` |
 | 7 | interrupted through the stop file | `interrupted` |
 | 8 | `--max-elapsed` reached | `time_limit` |
 
@@ -129,7 +129,11 @@ within one launch) and `wall_s`. Events:
   both: `turbulence_range`, below),
   `quantity`, `iteration` (steady) or `step`, `outer`, `stage` (transient), `cell`, `position`, `value`, `limit`, `last_good`
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
-  passes it on as `divergence`. With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
+  passes it on as `divergence`. A run that ended because a step broke down has `kind` `non_finite`; `quantity` and `cell` are
+  `null` where the solver names none, and `value` and `limit` are always `null`. A run that diverged ends so also when a step
+  limit, a time limit or a stop falls on the same step. A run ended by `solver.value_range_guard = "stop"` has `kind`
+  `value_range`; with the default `warn` the event has `value_range` instead, if the last values were outside every sensible
+  range ([the key](case-schema.md#values-that-explode-but-stay-finite-solvervalue_range_guard)). With `solver.corrector_control = "adaptive"` the event also has `correctors` (ADR 0156):
   `mode`, `steps`, `mean`, `max`, `last`, `estimates`, `cap_bound`, `triggered` and `log` (one
   `[step, correctors, rho, cap_bound, triggered]` per estimate). With `solver.outer_tolerance` above 0 it also has
   `outer_iterations` (ADR 1388): `steps`, `mean`, `max` and `at_cap` (steps that ended at the cap).
