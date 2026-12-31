@@ -2451,18 +2451,29 @@ fn factor_cached(
     });
     if !same {
         // F-1680 (ADR 1764): never two factors at a time
-        cache.last = None;
+        let mut old = cache.last.take().map(|(_, l)| l);
+        if std::env::var_os("RCFD_DIAG_REUSE").is_none() {
+            old = None;
+        }
+        let mut same_pattern = true;
         condense::count(|w| w.sparse_factors += 1);
         let l = if factor == DirectFactor::Envelope {
             Factored::Envelope(EnvelopeLu::factor(a)?)
         } else if factor == DirectFactor::SupernodalNestedDissection {
             // ADR 1720 D5: the order and the symbolic phase are those of the last pattern while it stays.
             if !cache.analysis.as_ref().is_some_and(|s| s.matches(a)) {
+                same_pattern = false;
                 cache.analysis = Some(SupernodalAnalysis::nested_dissection(a)?);
             }
-            Factored::Supernodal(SupernodalLdlt::factor_analysed(
+            eprintln!("diagnosis: factor, same pattern {same_pattern}");
+            let old = match old.filter(|_| same_pattern) {
+                Some(Factored::Supernodal(l)) => Some(l),
+                _ => None,
+            };
+            Factored::Supernodal(SupernodalLdlt::factor_into(
                 a,
                 cache.analysis.as_ref().expect("made above"),
+                old,
             )?)
         } else {
             Factored::Sparse(SparseLdlt::factor(a)?)

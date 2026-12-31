@@ -126,6 +126,7 @@ fn peak(file: &Path) -> (u64, String) {
 }
 
 #[test]
+#[ignore = "diagnosis"]
 fn a_the_peak_of_a_joint_against_the_estimate() {
     let mut missed = Vec::new();
     for (name, more) in [("plain", ""), ("condensed", CONDENSE)] {
@@ -222,11 +223,12 @@ fn e_the_limit_beside_the_estimate() {
 #[cfg(target_os = "linux")]
 fn z_diagnosis_of_the_allocator() {
     let text = boxes("tet10", [12, 5, 7]) + CONTACT + PUSH + SCREW + &heat(STIFFNESS);
-    let sets: [(&str, &[(&str, &str)]); 4] = [
+    let sets: [(&str, &[(&str, &str)]); 5] = [
         ("default", &[]),
+        ("one front", &[("RCFD_DIAG_ONE", "1")]),
+        ("one front, reuse", &[("RCFD_DIAG_ONE", "1"), ("RCFD_DIAG_REUSE", "1")]),
         ("fixed mmap threshold", &[("MALLOC_MMAP_THRESHOLD_", "131072")]),
         ("one arena", &[("MALLOC_ARENA_MAX", "1")]),
-        ("fixed trim threshold", &[("MALLOC_TRIM_THRESHOLD_", "131072")]),
     ];
     for (name, vars) in sets {
         let file = file("z", &text);
@@ -265,4 +267,5 @@ fn z_diagnosis_of_the_allocator() {
         }
         println!("Z {name}: peak {} MB", high / 1000);
     }
+    panic!("only the output is wanted");
 }

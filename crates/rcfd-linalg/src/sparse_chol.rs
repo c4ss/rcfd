@@ -1270,7 +1270,7 @@ fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
 ) -> Result<Supernodal<T>, Refusal<T>> {
     let cols = columns_of(&c, T::ZERO);
     let sym = analyse(&c, cols.ptr, cols.idx, c.diag.len());
-    let (values, d, max_front, split_fronts, peak) = numeric(&sym, &c.diag, &cols.val, test, None)?;
+    let (values, d, max_front, split_fronts, peak) = numeric(&sym, &c.diag, &cols.val, test, None, Vec::new())?;
     let Symbolic {
         sn_ptr, col_sn, rows, ..
     } = sym;
@@ -1377,7 +1377,11 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     colval: &[T],
     test: &P,
     mut rest: Option<(usize, &mut [T])>,
+    old: Vec<Vec<T>>,
 ) -> Result<Numeric<T>, Refusal<T>> {
+    let one = std::env::var_os("RCFD_DIAG_ONE").is_some();
+    let mut old = old.into_iter();
+    let mut spare: Vec<T> = Vec::new();
     let n = diag.len();
     let stop = rest.as_ref().map_or(n, |r| r.0);
     let Symbolic {
@@ -1397,6 +1401,10 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     let mut pending: Vec<Option<Vec<T>>> = vec![None; nsn];
     let (mut live, mut peak, mut max_front, mut split_fronts) = (0usize, 0usize, 0usize, 0usize);
     let mut local: Vec<usize> = Vec::new();
+    if one {
+        let most = (0..nsn).map(|s| off(rows[s].len(), rows[s].len())).max();
+        spare.reserve_exact(most.unwrap_or(0));
+    }
     for s in 0..nsn {
         let (f, l) = (sn_ptr[s], sn_ptr[s + 1]);
         point();
@@ -1404,7 +1412,14 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         let r = &rows[s];
         let m = r.len();
         max_front = max_front.max(m);
-        let mut front = vec![T::ZERO; off(m, m)];
+        let mut front = if one {
+            let mut f = std::mem::take(&mut spare);
+            f.clear();
+            f.resize(off(m, m), T::ZERO);
+            f
+        } else {
+            vec![T::ZERO; off(m, m)]
+        };
         live += bytes * front.len();
         peak = peak.max(live);
         // 1. assembly: the entries of C, then the children's update matrices in increasing order
@@ -1449,7 +1464,7 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         live -= bytes * front.len();
         let at = off(ns, m);
         if m > ns {
-            let upd = front.split_off(at);
+            let upd = if one { front[at..].to_vec() } else { front.split_off(at) };
             match rest.as_mut().filter(|_| r[ns] >= stop) {
                 Some((_, left)) => {
                     // the parent is not eliminated: every row of the update is one of the rest
@@ -1467,8 +1482,20 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
                 }
             }
         }
-        front.shrink_to_fit();
-        values.push(front);
+        if one {
+            let kept = &front[..at];
+            values.push(match old.next() {
+                Some(mut v) if v.len() == kept.len() => {
+                    v.copy_from_slice(kept);
+                    v
+                }
+                _ => kept.to_vec(),
+            });
+            spare = front;
+        } else {
+            front.shrink_to_fit();
+            values.push(front);
+        }
     }
     Ok((values, d, max_front, split_fronts, peak))
 }
@@ -1752,6 +1779,16 @@ impl SupernodalLdlt {
     /// # Panics
     /// If `analysis` is not of the pattern of `a` ([`SupernodalAnalysis::matches`]).
     pub fn factor_analysed(a: &CsrMatrix, analysis: &SupernodalAnalysis) -> Result<SupernodalLdlt, SkylineError> {
+        Self::factor_into(a, analysis, None)
+    }
+
+    /// As [`SupernodalLdlt::factor_analysed`], in the memory of `old`.
+    pub fn factor_into(
+        a: &CsrMatrix,
+        analysis: &SupernodalAnalysis,
+        old: Option<SupernodalLdlt>,
+    ) -> Result<SupernodalLdlt, SkylineError> {
+        let old = old.map_or_else(Vec::new, |o| o.f.values);
         validate(a, 1e-12)?;
         assert!(analysis.matches(a), "the analysis of another pattern");
         let diag: Vec<f64> = analysis
@@ -1765,7 +1802,7 @@ impl SupernodalLdlt {
             (dk <= theta || !dk.is_finite()).then_some((theta, 0.0))
         };
         let order = &analysis.order;
-        match numeric(&analysis.sym, &diag, &colval, &test, None) {
+        match numeric(&analysis.sym, &diag, &colval, &test, None, old) {
             Ok((values, d, max_front, split_fronts, peak)) => Ok(SupernodalLdlt {
                 n: a.n,
                 order: order.clone(),
@@ -1999,7 +2036,7 @@ impl CondensedLdlt {
         };
         let rest = Some((stop, &mut schur[..]));
         let (values, d, max_front, split_fronts, peak) =
-            numeric(&sym, &diag, &colval, &positive_pivot, rest).map_err(refused)?;
+            numeric(&sym, &diag, &colval, &positive_pivot, rest, Vec::new()).map_err(refused)?;
         let ns = values.len();
         let Symbolic {
             mut sn_ptr,
