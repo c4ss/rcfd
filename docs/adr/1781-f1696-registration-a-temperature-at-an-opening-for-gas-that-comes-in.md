@@ -51,3 +51,12 @@ Two repairs of the mass flux that F-1555 has for a gas of several species (the l
 | O9 | the hold | O6 with gas of 600 K | `mass_error`, `energy_error`; steps that used up their inner iterations | 1e-6, 1e-5; 0 | trial | 1080 tetrahedra | met | the step that did not end |
 
 The hot front of O6 uses `upwind`, as the duct of ADR 1780 does; `linear_upwind` on this duct is F-1697 (ADR 1782).
+
+## Amendment 2, 2026-12-31: what the hold does when the flow really turns within a step
+
+- **It turns once.** The face changes once. The hold needs two changes, so it does nothing, and the converged step has the state that fits its flux.
+- **It overshoots.** The iterations carry the flux past zero and back, and the face changes twice. It then has the zero gradient until the step ends. If gas leaves at the end of the step, that is the right state. If gas comes in, it carries the temperature of the cell for this one step and not the given one. The next step starts from the flux that was found and gives the face the right state at its first iteration.
+- **What that costs.** The flux and the enthalpy it carries are the same in the balance, so mass and energy are kept. The wrong part is the heat of the gas that came through that face in that one step, `dt * flux * cp * (T_cell - T_given)`. It gets smaller with the step, since the flux of a step in which the flow turns goes with `dt`. No warning says that a face was held; `inflow_changes` in the library counts the changes.
+- **A long step** in which the flow turns and grows large gets the same treatment, with a larger error. The time step must resolve the turn, as for every implicit step.
+
+**The mesh moves in O6 and O9:** the end of the duct goes in and out by 30 mm of its 100 mm, all inner points follow, and the flow at the opening turns with it. The opening itself does not move. An opening that moves is not checked.
