@@ -206,6 +206,21 @@ pub struct Reaction {
     pub dnu: f64,
     /// Forward reaction orders `(species, order)` from `FORD` lines (ADR 1202); empty: the stoichiometric coefficients.
     pub orders: Vec<(usize, f64)>,
+    /// Rates tabulated over pressure from `PLOG` lines (ADR 1767): `ln p` (p in Pa), strictly increasing, and the
+    /// Arrhenius parameters whose sum is the rate there. Empty: the rate is `arr`.
+    pub plog: Vec<(f64, Vec<[f64; 3]>)>,
+}
+
+/// Logarithm of the rate of a `PLOG` table at `ln p`: linear in `ln p` between its pressures, constant outside.
+fn plog_ln_rate(table: &[(f64, Vec<[f64; 3]>)], ln_p: f64, arrh: impl Fn(&[f64; 3]) -> f64) -> f64 {
+    let ln_k = |i: usize| table[i].1.iter().map(&arrh).sum::<f64>().ln();
+    let i = table.partition_point(|x| x.0 <= ln_p);
+    if i == 0 || i == table.len() {
+        return ln_k(i.saturating_sub(1));
+    }
+    let (a, b) = (table[i - 1].0, table[i].0);
+    let (ka, kb) = (ln_k(i - 1), ln_k(i));
+    ka + (kb - ka) * (ln_p - a) / (b - a)
 }
 
 /// A mechanism: elements, species, reactions.
@@ -376,6 +391,7 @@ impl Mechanism {
         let g_rt: Vec<f64> = self.species.iter().map(|s| s.h_rt(t) - s.s_r(t)).collect();
         let ln_t = t.ln();
         let c_ref = P_STD / (R_GAS * t);
+        let ln_p = (R_GAS * t * c.iter().sum::<f64>()).ln();
         for (ir, r) in self.reactions.iter().enumerate() {
             let arrh = |p: &[f64; 3]| p[0] * (p[1] * ln_t - p[2] / t).exp();
             let m = || -> f64 {
@@ -385,6 +401,7 @@ impl Mechanism {
                 }
             };
             let kf = match r.kind {
+                Kind::Elementary if !r.plog.is_empty() => plog_ln_rate(&r.plog, ln_p, arrh).exp(),
                 Kind::Elementary => arrh(&r.arr),
                 Kind::ThreeBody => arrh(&r.arr) * m(),
                 Kind::Falloff => {
@@ -761,6 +778,12 @@ fn build(parts: Parts) -> Result<Mechanism, MechError> {
                 format!("falloff reaction '{}' has no LOW parameters", r.equation),
             );
         }
+        if !r.plog.is_empty() && (r.rev.is_some() || !r.orders.is_empty()) {
+            return merr(
+                r.line,
+                format!("PLOG with REV or FORD is not supported ('{}')", r.equation),
+            );
+        }
     }
     Ok(Mechanism {
         elements,
@@ -889,6 +912,7 @@ fn parse_reaction(
         collider,
         dnu: npr - nre,
         orders: Vec::new(),
+        plog: Vec::new(),
     };
     Ok((r, a))
 }
@@ -968,7 +992,26 @@ fn parse_aux(
                     None => r.orders.push((sk, order)),
                 }
             }
-            "SRI" | "PLOG" | "RORD" | "LT" | "RLT" | "HIGH" | "TDEP" | "EXCI" | "UNITS" | "JAN" | "FIT1" | "XSMI" => {
+            "PLOG" => {
+                if r.kind != Kind::Elementary {
+                    return merr(ln, "PLOG with a third body is not supported");
+                }
+                let [p, a, b, e] = nums()?[..] else {
+                    return merr(ln, "PLOG needs 4 numbers: pressure in atm, A, b, E");
+                };
+                if !(p > 0.0 && p.is_finite() && a > 0.0 && a.is_finite()) {
+                    return merr(ln, "PLOG needs a positive pressure and a positive A");
+                }
+                let order: f64 = r.reactants.iter().map(|x| x.1).sum();
+                let (ln_p, k) = ((p * P_STD).ln(), [convert_a(a, order), b, e * e_scale]);
+                let i = r.plog.partition_point(|x| x.0 < ln_p);
+                match r.plog.get_mut(i) {
+                    Some(x) if x.0 == ln_p => x.1.push(k),
+                    _ => r.plog.insert(i, (ln_p, vec![k])),
+                }
+            }
+            "SRI" | "RORD" | "LT" | "RLT" | "HIGH" | "TDEP" | "EXCI" | "UNITS" | "JAN" | "FIT1" | "XSMI" | "LOWMX"
+            | "LOWSP" | "TROEMX" | "TROESP" => {
                 return merr(ln, format!("auxiliary keyword {key} is not supported"));
             }
             _ => {

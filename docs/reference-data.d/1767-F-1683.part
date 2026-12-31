@@ -1,0 +1,11 @@
+
+## F-1683 rates tabulated over pressure (ADR 1767)
+
+Recorded 2026-12-31 for [ADR 1767](adr/1767-f1683-registration-the-mechanism-reader-takes-rates-tabulated-over-pressure.md).
+
+| Item | Status | Source |
+|---|---|---|
+| Definition of a rate tabulated over pressure | cited | Cantera documentation, "Rate constants", section on P-log, after Gou, Miller, Sun and Ju (2011), which was not read |
+| Speed of propane and air at ratio 0.8, 1.1, 1.3: 29.35, 41.64, 33.28 cm/s at 1 atm and 298 K, 16.33, 25.57, 20.51 at 5 atm and 300 K, with their uncertainty | cited; the uncertainty is the limit | FFCM-2, web.stanford.edu/group/haiwanglab/FFCM2, pages fls_C3H8_2_5, 2_10, 2_14, 6_2, 6_5, 6_7; no licence seen |
+| 22 ignition delays of propane, oxygen and argon, 1235 to 1506 K, 2.25 to 10.42 atm, with their factors | cited | Burcat and others (1971), as listed on the pages ign_C3H8_32_3 to 42_11 of FFCM-2 |
+| Fit of measured speeds of propane and air, 1 atm, 298 K | cited, compared without a limit | Dirrenberger and others, ASME GT2011-46312, equation (1), Table 2 |

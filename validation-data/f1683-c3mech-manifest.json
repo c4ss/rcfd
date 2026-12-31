@@ -1,0 +1,44 @@
+{
+  "format": "rcfd-data-manifest",
+  "version": 1,
+  "description": "The propane mechanism of F-1683 (ADR 1767). Fetch and verify with validation-data/fetch.py --manifest validation-data/f1683-c3mech-manifest.json fetch. Nothing of it is committed.",
+  "datasets": [
+    {
+      "id": "f1683-c3mechcore",
+      "title": "C3MechCore 4.2.0: kinetics (independent-collider form), thermodynamic and transport data for fuels up to C3, 118 species",
+      "case": null,
+      "citation": "Computational Chemistry Consortium (C3), C3MechCore V4.2.0. Y. Murakami, Q.-D. Wang, S. Liu, Y. Zhu, P. Wang, L. Pratali Maffei, R. Langer, T. Faravelli, H. Pitsch, S. J. Klippenstein, J. Bergthorson, G. Bourque, S. W. Wagnon, P. K. Senecal, H. J. Curran, 'C3MechLite: An integrated component library of compact kinetic mechanisms for low-carbon, carbon neutral and zero-carbon fuels', Combustion and Flame 282 (2025) 114410, doi:10.1016/j.combustflame.2025.114410, and its corrigendum, doi:10.1016/j.combustflame.2026.114912. For the ammonia chemistry: S. Girhe, R. Langer, F. Loffredo, H. Pitsch, preprint doi:10.26434/chemrxiv.15011965/v1",
+      "status": "available",
+      "licence": {
+        "spdx": "CC-BY-4.0",
+        "name": "Creative Commons Attribution 4.0 International",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "attribution": "Computational Chemistry Consortium (C3), https://github.com/C3Mech/C3Mech_reduced",
+        "notes": "Licence file of the repository, read 2026-12-31. Release candidate (V4.2.0-rc.3), pinned by commit; its authors write that the model may change before the final release. Used unchanged by crates/rcfd-reactor/tests/f1683_rates_over_pressure.rs."
+      },
+      "files": [
+        {
+          "path": "C3MechCoreV4.2.0_IC.MECH",
+          "url": "https://raw.githubusercontent.com/C3Mech/C3Mech_reduced/4cae7d072ead0a2d9494e5af34f1b83848c79fab/C3MechCore/LEGACY/C3MechCoreV4.2.0_IC.MECH",
+          "retrieved": "2026-12-31",
+          "sha256": "9eb088483bca9ba1a4846f3af74d44ae4f2ac8e42c4c7d645ccc28ec391d4f69",
+          "bytes": 272875
+        },
+        {
+          "path": "C3MechCoreV4.2.0.THERM",
+          "url": "https://raw.githubusercontent.com/C3Mech/C3Mech_reduced/4cae7d072ead0a2d9494e5af34f1b83848c79fab/C3MechCore/C3MechCoreV4.2.0.THERM",
+          "retrieved": "2026-12-31",
+          "sha256": "1fdaea4b9c0aa5b0de4046deb5ce78b2b7fd18bf77fef52cf1c26e10e2a1aa62",
+          "bytes": 48536
+        },
+        {
+          "path": "C3MechCoreV4.2.0.TRAN",
+          "url": "https://raw.githubusercontent.com/C3Mech/C3Mech_reduced/4cae7d072ead0a2d9494e5af34f1b83848c79fab/C3MechCore/C3MechCoreV4.2.0.TRAN",
+          "retrieved": "2026-12-31",
+          "sha256": "b86feb5e604538c3b12a9e1edcefa48ffca37f65450290a5f9a5ce44988e6ec4",
+          "bytes": 18966
+        }
+      ]
+    }
+  ]
+}

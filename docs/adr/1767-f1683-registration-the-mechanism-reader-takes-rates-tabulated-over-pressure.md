@@ -141,3 +141,11 @@ the points come from one laboratory, whose common error does not average out. Th
 ## Open question for the maintainer
 
 May rcfd's propane work rest on C3MechCore 4.2.0 although it is a release candidate? The lead asks once the reader takes it.
+
+## Amendment 1 (2026-12-31, before any run)
+
+- The number of propane ignition pages read on the site of FFCM-2 is 66, not 62.
+- R1 takes its pressures four to a decade from 0.001 to 10000 atm. That holds every pressure of the table, three points between each pair and points up to 100 times beyond both ends.
+- M4 stands in the output of M2 and M3, not in a test of its own.
+- **D8, found while building.** Two more places copy a reaction and would have lost the table without a word: the JSON form of a mechanism and the scaling of a rate for sensitivities. Both now carry it. A mechanism without a table keeps its JSON bytes.
+- **R8**, new: the JSON form reads back equal; a rate scaled by 2 is twice the rate within 1e-12; a mechanism without a table has no such key. Code verification.

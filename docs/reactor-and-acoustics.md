@@ -37,9 +37,14 @@ surface chemistry, no sensitivity analysis.
   THERMO (NASA-7, fixed columns), REACTIONS with `CAL/MOLE` (default), `KCAL/MOLE`, `JOULES/MOLE`, `KJOULES/MOLE`,
   `KELVINS`, `EVOLTS`; third bodies and efficiencies, `(+M)`/`(+X)` falloff with `LOW` and `TROE`, `REV`, `DUPLICATE`.
   `FORD /species order/` sets a forward order of an elementary irreversible reaction, and A's unit then follows the sum
-  of the orders (ADR 1202). `SRI`, `PLOG`, `RORD`, `LT`, `HIGH`, `MOLECULES` are rejected with a line number. No mechanism ships with rcfd;
+  of the orders (ADR 1202). `PLOG /p A b E/` tabulates the rate of a reaction without a third body over pressure (p in atm, ADR 1767):
+  the logarithm of the rate is linear in the logarithm of the pressure, lines at one pressure are summed, and outside the table
+  the nearest pressure holds. Not together with `REV` or `FORD`. `SRI`, `RORD`, `LT`, `HIGH`, `LOWMX`, `LOWSP`, `TROEMX`, `TROESP`,
+  `MOLECULES` are rejected with a line number. No mechanism ships with rcfd;
   `python validation-data/fetch.py fetch gri-mech-30` downloads GRI-Mech 3.0 (licence status: citation requested,
   recorded as unverified in `docs/validation-data.md`).
+  For propane, `python validation-data/fetch.py --manifest validation-data/f1683-c3mech-manifest.json fetch` downloads
+  C3MechCore 4.2.0 (CC BY 4.0, a release candidate; 118 species). Of its files rcfd reads the `_IC` one.
 * `reactor.type`: `constant_pressure`, `constant_volume` (need `end_time`), `plug_flow` (needs `length`, `velocity`),
   `flame` (needs `mechanism.transport`, see "Flat premixed flame"),
   `psr` (needs `residence_time`; optional `inlet_temperature`, default `temperature`, and `blowout`), `equilibrium`

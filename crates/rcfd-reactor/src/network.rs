@@ -14,8 +14,8 @@ pub struct Sensitivity {
     pub coefficient: f64,
 }
 
-/// Multiply the pre-exponential factor of reaction `r` by `factor` (the low-pressure limit of a falloff reaction and an
-/// explicit reverse expression are scaled as well, so the whole rate scales).
+/// Multiply the pre-exponential factor of reaction `r` by `factor` (the low-pressure limit of a falloff reaction, an
+/// explicit reverse expression and rates tabulated over pressure are scaled as well, so the whole rate scales).
 pub fn scale_reaction(mech: &mut Mechanism, r: usize, factor: f64) {
     let rx = &mut mech.reactions[r];
     rx.arr[0] *= factor;
@@ -24,6 +24,9 @@ pub fn scale_reaction(mech: &mut Mechanism, r: usize, factor: f64) {
     }
     if let Some(v) = rx.rev.as_mut() {
         v[0] *= factor;
+    }
+    for k in rx.plog.iter_mut().flat_map(|x| x.1.iter_mut()) {
+        k[0] *= factor;
     }
 }
 
