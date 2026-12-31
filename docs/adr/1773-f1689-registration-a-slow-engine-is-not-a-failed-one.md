@@ -97,3 +97,30 @@ R12 and the correction were written before R12 has run. **Done** now needs R12 t
 | 52980494421 | gate branch with two faults | Linux | M1 caught: R1 read 819 316 bytes. The entry written as before F-1689: R12 lost 20 of 40 Studios |
 
 The last line shows the cause that addendum 1 only inferred. That fault is committed too, as M3 beside the test of R12. Open: R6 to R11, M2, and R12 on Windows; they run in the pull request.
+
+## Addendum 3 (2026-12-31): D8 made the windows slower on Windows, and row R13
+
+The pull request's checks at commit 66884c084 (runs 52982542249 and 52982542210) met R6 to R10 on Linux, R7 to R10 and R12 on Windows (R6 is not for Windows), and caught M1, M2 and M3. The Studio job on Windows failed in three of three tries, at one or both of two existing tests: C9 of `clock-f1423.spec.ts` (the other window showed one more picture of the replay after the person's touch, 166 and 208 ms, limit 100) and W7 of `moving-window-f1581.spec.ts` (no edge where the wall is).
+
+Cause: F-1689. D8 looked at the registry of the Studios a second time in every answer of `list_windows` and of the calls that write a window. On Windows each look runs `tasklist` for every Studio. The Studio asks `list_windows` for each picture of a replay and each new state, so all of them came later.
+
+- C9: the state read before the touch was still on its way when the touch came.
+- W7: `place_probe` leaves a reading at the wall's last place. When the window's first picture is that of the last snapshot, the place is in sight and the camera stays. When `seek` comes before the first picture, the body hides the place and the view goes to it, as ADR 1682 has it. The recorded pages show this: the body faint, the camera on its way from x = 0.5 m to the reading at x = 0.2 m.
+
+Repair: an answer looks once and takes both the number and the note from it. The answers are the same.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R13 | looks at the registry in one `list_windows` | 1 | as before F-1689 | 1 | exact | code verification |
+
+Run 53002850752, Windows, each side on a machine of its own, both files repeated (run-only branch, no test changed):
+
+| Side | W7 failed | C9 failed | The other window at the chosen place (ms) |
+|---|---|---|---|
+| before the repair, 66884c084 | 20 of 40 | 7 of 10 | 306 to 375 |
+| after it, 9df4b162f | 0 of 40 | 0 of 10 | 251 to 309 |
+| main, 37767d9ea | 2 of 40 | 0 of 10 | 176 to 206 |
+
+R13 met, and with the second look planted again it fails (2 looks). The machine of main was faster (537 s for the engine's build against 890 s), and seven full runs of branches without F-1689 have 203 to 274 ms; so the table does not show whether anything of the difference to main is left. In the code one look is left, as on main.
+
+W7 can still fail without F-1689 (2 of 40 on main, and run 52297925752), since which of the two comes first is not decided by the test. That is for an item of its own. R11 is open until the pull request's checks have passed with the repair.
