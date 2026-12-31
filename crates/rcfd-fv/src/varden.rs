@@ -1364,18 +1364,20 @@ impl VarDensitySolver {
         // diffusivity k/cp at faces
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
-        let mut gamma: Vec<f64> = tf.iter().map(|&t| s.k.at(t) / s.gas.cp).collect();
-        if let Some(e) = &self.eddy {
-            for (g, t) in gamma.iter_mut().zip(&e.heat_faces) {
-                *g += t;
-            }
-        }
+        let gamma: Vec<f64> = tf.iter().map(|&t| s.k.at(t) / s.gas.cp).collect();
         let limited = self.limited(
             s.energy_convection == ConvScheme::LinearUpwind,
             &cells,
             &bvals,
             grad.as_deref(),
         );
+        // the eddy part of the heat diffusivity
+        let mut gamma = gamma;
+        if let Some(e) = &self.eddy {
+            for (g, t) in gamma.iter_mut().zip(&e.heat_faces) {
+                *g += t;
+            }
+        }
         let mut m = convection(
             &g,
             &self.phi,
@@ -1567,6 +1569,11 @@ impl VarDensitySolver {
             for c in 0..n {
                 m.a.diag[c] -= div_phi[c];
             }
+            if let Some(src) = &self.sources {
+                for (b, (q, v)) in m.b.iter_mut().zip(src.momentum.iter().zip(vol)) {
+                    *b += q[k] * v;
+                }
+            }
             if let Some((_c0, c1, c2)) = coef {
                 // V [c1 rho^n (u^n - u) + c2 rho^(n-1) (u^(n-1) - u)]: the accumulation with the continuity error removed
                 let l1 = &levels[0];
@@ -1579,11 +1586,6 @@ impl VarDensitySolver {
                 if let Some(q) = self.moving.as_ref().and_then(|mv| mv.shift.as_ref()) {
                     // `c1` is `-1/dt`: the moving step is implicit Euler
                     q.add_to(&mut m, vol, k, -1.0 / c1);
-                }
-            }
-            if let Some(src) = &self.sources {
-                for (b, (q, v)) in m.b.iter_mut().zip(src.momentum.iter().zip(vol)) {
-                    *b += q[k] * v;
                 }
             }
             m.relax(s.alpha_u, &cells);
