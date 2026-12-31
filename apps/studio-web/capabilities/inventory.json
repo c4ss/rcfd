@@ -616,6 +616,7 @@
     {"id":"case:boundaries.*.target_mass_flow","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:boundaries.*.temperature","kind":"case_key","source":"settings.schema","type":"string","enum":["zero_gradient","fixed","heat_flux","convection"]},
     {"id":"case:boundaries.*.temperature_expression","kind":"case_key","source":"settings.schema","type":"string"},
+    {"id":"case:boundaries.*.temperature_inflow_only","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:boundaries.*.temperature_udf","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:boundaries.*.temperature_value","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:boundaries.*.total_pressure_expression","kind":"case_key","source":"settings.schema","type":"string"},
