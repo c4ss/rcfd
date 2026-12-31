@@ -6,7 +6,9 @@
 //! (default) or by CG with Jacobi, and the reactions `K u - f`. A pivot `d_i <= 1e-10 a_ii` of the direct solve is refused
 //! as a singular stiffness (a mechanism the constraint check cannot see; ADR 0275 arithmetic 4).
 
-use crate::constraint::{check_rigid_body_motions, prescribed_equations, reactions, reduce, Prescribed};
+use crate::constraint::{
+    check_rigid_body_motions, prescribed_equations, prescribed_rows, reactions, reduce, Prescribed,
+};
 use crate::error::{FemError, Result};
 use crate::loads::{nodal_load_vector, NodalForceAt};
 use crate::model::DofMap;
@@ -320,8 +322,10 @@ fn static_report(
     let f = nodal_load_vector(model, forces)?;
     let fixed = prescribed_equations(model, prescribed)?;
     check_rigid_body_motions(model, &fixed)?;
-    let k = crate::assemble::stiffness_with_materials(model, options.threads)?;
+    let mut k = crate::assemble::stiffness_with_materials(model, options.threads)?;
     let sys = reduce(&k, &f, &fixed)?;
+    // the whole matrix goes before the solve
+    k = prescribed_rows(&k, &fixed);
     let nf = sys.free().len();
     let mut report = SolveReport {
         solver: solver_name(&options.solver).to_string(),

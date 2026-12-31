@@ -251,13 +251,14 @@ impl Matrix {
             CgPreconditioner::BlockJacobi => ("block_jacobi", 0, 24 * n, true),
             CgPreconditioner::IncompleteCholesky(_) => {
                 let entries = count(0, false).entries;
-                ("ic0", entries, 24 * entries as u64, true)
+                ("ic0", entries, 12 * entries as u64, true)
             }
             CgPreconditioner::IncompleteCholeskyFill { level, ordering, .. } => {
                 let rcm = *ordering == IcOrdering::NodeReverseCuthillMcKee;
                 let c = count(*level, rcm);
-                // the list of the columns grows beside that with the levels; then the values before and after
-                let mut made = (8 * c.entries + 16 * c.room).max(24 * c.entries) as u64;
+                // above level 1 the lists with the levels beside the columns; then columns and values (F-1671, ADR 1753 D6)
+                let lists = if *level > 1 { 8 * c.room } else { 0 };
+                let mut made = (4 * c.entries + lists).max(12 * c.entries) as u64;
                 if rcm {
                     // the permuted matrix, and its entries as a list with the room to sort them
                     made = (16 * nz + made).max(40 * nz);
@@ -270,7 +271,8 @@ impl Matrix {
             name,
             unknowns: self.a.n,
             entries,
-            bytes: 2 * 16 * nz + VECTORS * 8 * n + made,
+            // the whole matrix goes once the free one is taken from it
+            bytes: (32 * nz).max(16 * nz + VECTORS * 8 * n + made),
             counted,
         }
     }

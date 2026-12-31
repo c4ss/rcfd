@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1753",
+  "item": "F-1671",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "partial",
+  "note": "ADR 1753, 2026-12-31, partial: a static solid case with cg holds the whole stiffness matrix no longer than needed, makes its incomplete factor without a list of levels and in place, and keeps its columns in 4 bytes; results keep every bit and the estimate of the memory follows.",
+  "gap": "Peak 0.41 to 0.43 and time 0.96 to 0.97 of before on two Tet10 cases (Windows). 144 tests passed hosted on Windows and Linux, planted faults caught (Windows); that field files keep their bits is shown on Windows only. The assembly sets the peak with block_jacobi, which does not fall. The matrix of the free unknowns keeps columns of 8 bytes. Solves with linear constraints, contacts or preloads are unchanged, and a direct solve is told more memory than it needs now.",
+  "follow_ups": []
+}

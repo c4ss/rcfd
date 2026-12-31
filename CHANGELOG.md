@@ -94,6 +94,7 @@ the Python functions, output formats or default numerical results; a patch versi
 * A memory limit for solid runs: `rcfd solid <case> --max-memory 12GB`, and `--max-mem-mb` for `rcfd-runner start` and `rerun`. A run
   that is estimated to need more does not start, and a running one ends itself before it holds more. Both end with exit code 9 and a
   message with both numbers.
+* A static solid case with `cg` and its default preconditioner needs less than half the memory at its peak, with the same results.
 * `rcfd solid --check`, `solid_check` and `start_run` say how much memory and time a large solid case needs, and a run that needs more
   memory than is free warns before it solves. With `cg` the preconditioner is counted, and a heat conduction before the solve too.
   A conduction and a solve with `cg` now write lines while they run. See "Memory and time" in

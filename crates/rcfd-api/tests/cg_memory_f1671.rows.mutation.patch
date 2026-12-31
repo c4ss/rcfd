@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test cg_memory_f1671 b_the_reactions_have_the_bits_they_had
+diff --git a/crates/rcfd-fem/src/constraint.rs b/crates/rcfd-fem/src/constraint.rs
+--- a/crates/rcfd-fem/src/constraint.rs
++++ b/crates/rcfd-fem/src/constraint.rs
+@@ -429,7 +429,7 @@
+     let (mut col, mut val) = (Vec::new(), Vec::new());
+     let mut held = prescribed.iter().map(|p| p.0).peekable();
+     for i in 0..k.n {
+-        if held.next_if_eq(&i).is_some() {
++        if held.next_if_eq(&i).is_some() && i > 0 {
+             let row = k.row_ptr[i]..k.row_ptr[i + 1];
+             col.extend_from_slice(&k.col[row.clone()]);
+             val.extend_from_slice(&k.val[row]);
