@@ -174,7 +174,8 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
   [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
 - With `[contacts]`, `memory_range_bytes` says how much runs of this kind, measured on Windows, took for such an estimate: 0.6 to 1.0 times it with
   `condense = "on"`, 1.0 to 1.5 times it without. The largest of these runs had 78000 unknowns; a larger one can lie outside, with
-  `condense` rather below. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+  `condense` rather below. On Linux the estimate has 0.4 of a factor more, which the system library there keeps in use; that and
+  the range are measured in two small runs only. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
 - Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
   warning, and the limit still ends it.
 - With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the
