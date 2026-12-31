@@ -72,7 +72,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[damage]` | with `[fatigue.states]`: `blocks.<name>` (`states`, `cycles`, `factors`, `uniform_temperature` or `temperature_file`), `below_endurance` = `same_slope` / `no_damage` (required with an endurance limit), `allowed_sum` (default 1) ([below](#damage-summed-over-blocks-of-different-loads)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `fatigue_exponent`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out) ([below](#a-cut-out-of-a-finished-run)) |
-| `[layout]` | `volume_share` (required), `smallest_wall` (length, at least 3 cells, required), `rounds` (default 80, 10 to 1000), `continue_from` (the `layout.state` of a stopped run); `cases.<name>` (`loads` = names of `[loads]` and `layout.forces`, `weight`, default 1), `forces.<name>` (`set` = a node set, `force`, `at`, `moment`), `full.<name>` and `empty.<name>` (`by` = `box`, `cylinder`, `radius_band` or `surface_file` with their keys, `outside`), `mould` (`direction`, required; `sides` 1 or 2, default 2; `draft` in degrees, default 2, 0 to 30) ([below](#a-part-cut-out-of-a-block-by-its-loads)) |
+| `[layout]` | `volume_share` (required), `smallest_wall` (length, at least 3 cells, required), `rounds` (default 80, 10 to 1000), `continue_from` (the `layout.state` of a stopped run), `heat_weight` (with `[temperature]`); `cases.<name>` (`loads` = names of `[loads]` and `layout.forces`, `weight`, default 1), `forces.<name>` (`set` = a node set, `force`, `at`, `moment`), `full.<name>` and `empty.<name>` (`by` = `box`, `cylinder`, `radius_band` or `surface_file` with their keys, `outside`), `mould` (`direction`, required; `sides` 1 or 2, default 2; `draft` in degrees, default 2, 0 to 30) ([below](#a-part-cut-out-of-a-block-by-its-loads)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
@@ -1447,15 +1447,21 @@ radius = "8 mm"
   it: they need a pin, a slide or a drill. It also has `mould.area_without_draft`, the walls on the sides of the block, which are cut
   off there: make the block larger to get rid of them. A layer may move a wall by half a cell at most, so a large draft needs cells
   that are flatter along `direction`. Such a part is less stiff than one without a mould.
+- **A hot part** (F-1664, the same record): with `[temperature]`, `reference` and `uniform` or `file`, and the `expansion` of the
+  material, the stress that the heat makes counts too. What is made small is then the compliance plus `heat_weight` times twice the
+  elastic energy of the heat; not given, `heat_weight` is the sum of the weights of the cases. The forces ask for more material and
+  the heat for less, so the part can become lighter than `volume_share`: the report warns of it. `layout.heat` has the energy of the
+  heat for the part and for the full block. The temperature is given and does not change with the part, so `boundaries` and
+  `cut_out` are refused, and so are material values over temperature. A small energy does not say that the largest stress is small.
 - **`carried`** in the report says for each case whether the part reaches from its loads to its supports. If it does not, there is a
   warning, and the compliance means nothing. A small `volume_share` with a large `smallest_wall` can cause it.
 - **Near a load, a bolt hole or a support that covers a part of a side**, a wall along the edge of the block can be thinner than
   `smallest_wall`, down to half of it.
 - **Refused:** other meshes than a box of `hex8`, more than one material or one that is not elastic, prescribed displacements other
-  than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]` and
-  `[output]`.
+  than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]`,
+  `[temperature]` and `[output]`.
 
-Not covered yet: the smooth surface of the part as a file, heat, limits on stress, and a mould of more than two parts. The table
+Not covered yet: the smooth surface of the part as a file, limits on stress, and a mould of more than two parts. The table
 has a schema of its own (`layout_schema`).
 
 ## Several bodies, ties and contact

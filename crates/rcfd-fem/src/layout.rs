@@ -9,6 +9,7 @@
 //! (arXiv 2005.05436). With a mould the filtered field goes through one more step ([`mould`], F-1664, ADR 1746).
 
 pub mod filter;
+pub mod heat;
 pub mod mould;
 pub mod multigrid;
 
@@ -17,6 +18,7 @@ use crate::hex8x::element_stiffness;
 use crate::material::isotropic_elasticity;
 use crate::mesh::SolidFormulation;
 use filter::{project, project_slope, radius_of_wall, Filter};
+use heat::{Heat, HeatCells, HeatEnergy};
 use mould::{Mould, Moulded, Sweeps, Swept};
 use multigrid::{dot, Multigrid};
 use rayon::prelude::*;
@@ -257,7 +259,7 @@ pub struct State {
     pub round: usize,
     /// The number of each cell; that of a cell which is not designed has no meaning.
     pub x: Vec<f64>,
-    /// The last displacements of each load case.
+    /// The last displacements of each load case, and after them those of the heat.
     pub displacements: Vec<Vec<f64>>,
     /// What each round gave.
     pub history: Vec<Round>,
@@ -266,7 +268,8 @@ pub struct State {
 /// What a round gave.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Round {
-    /// The weighted compliance of the part without its skin before the update, J.
+    /// What is made small, for the part without its skin before the update, J: the weighted compliance, and with heat its
+    /// weighted energy.
     pub compliance: f64,
     /// The volume of the part after the update, over that asked for.
     pub volume: f64,
@@ -298,6 +301,10 @@ pub struct Evaluation {
     pub compliance_slope: Vec<f64>,
     /// The slope of the volume.
     pub volume_slope: Vec<f64>,
+    /// The weighted energy of the heat (ADR 1746 T2), J; 0 without heat.
+    pub heat: f64,
+    /// Its slope, never below 0 but for the rounding; empty without heat.
+    pub heat_slope: Vec<f64>,
     /// The iterations of all solves.
     pub iterations: usize,
 }
@@ -322,6 +329,8 @@ pub struct Outcome {
     pub half_density: f64,
     /// What the mould leaves open; `None` without one.
     pub moulded: Option<Moulded>,
+    /// The energy of the heat; `None` without it.
+    pub heat: Option<HeatEnergy>,
 }
 
 /// A problem that is ready to run.
@@ -334,6 +343,8 @@ pub struct Layout {
     early: Filter,
     /// The sweeps of the mould.
     mould: Option<Sweeps>,
+    /// The given temperature.
+    heat: Option<HeatCells>,
     /// The stiffness of a full cell.
     matrix: Vec<f64>,
     /// The volume asked for, in cells.
@@ -423,6 +434,7 @@ impl Layout {
             filter,
             early,
             mould,
+            heat: None,
             volume,
         };
         if layout.mould.is_some() {
@@ -437,6 +449,23 @@ impl Layout {
             }
         }
         Ok(layout)
+    }
+
+    /// The same block with a given temperature (ADR 1746, amendment 2).
+    pub fn with_heat(mut self, heat: Heat) -> Result<Layout> {
+        let p = &self.problem;
+        self.heat = Some(HeatCells::new(&p.grid, p.youngs_modulus, p.poisson_ratio, heat)?);
+        Ok(self)
+    }
+
+    /// The given temperature.
+    pub fn heat(&self) -> Option<&Heat> {
+        self.heat.as_ref().map(|h| &h.heat)
+    }
+
+    /// The number of solves of a round: one for each load case and one for the heat.
+    pub fn solves(&self) -> usize {
+        self.problem.cases.len() + usize::from(self.heat.is_some())
     }
 
     /// The problem, with the cells at the loads kept full.
@@ -478,7 +507,7 @@ impl Layout {
         State {
             round: 0,
             x: vec![0.5 * (low + high); self.problem.keep.len()],
-            displacements: vec![vec![0.0; self.problem.held.len()]; self.problem.cases.len()],
+            displacements: vec![vec![0.0; self.problem.held.len()]; self.solves()],
             history: Vec::new(),
         }
     }
@@ -533,12 +562,40 @@ impl Layout {
 
     /// The stiffness of the block with the densities `rho`.
     pub fn stiffness(&self, rho: &[f64], penalty: f64) -> Result<Multigrid> {
+        let (grid, held) = (&self.problem.grid, &self.problem.held);
+        let factor = self.factors(rho, penalty);
+        Multigrid::new(grid, &self.matrix, factor, held, self.options.steps)
+    }
+
+    /// The stiffness of each cell over that of a full one.
+    fn factors(&self, rho: &[f64], penalty: f64) -> Vec<f64> {
         let factor = rho.iter().zip(&self.problem.keep).map(|(&r, k)| match k {
             Keep::Empty => 0.0,
             _ => LEAST_STIFFNESS + r.powf(penalty) * (1.0 - LEAST_STIFFNESS),
         });
-        let (grid, held) = (&self.problem.grid, &self.problem.held);
-        Multigrid::new(grid, &self.matrix, factor.collect(), held, self.options.steps)
+        factor.collect()
+    }
+
+    /// The load of the heat on the nodes with the densities `rho`; `None` without heat.
+    pub fn heat_load(&self, rho: &[f64], penalty: f64) -> Option<Vec<f64>> {
+        let heat = self.heat.as_ref()?;
+        Some(heat.load(&self.problem.grid, &self.factors(rho, penalty)))
+    }
+
+    /// Twice the elastic energy of the heat in cells of these densities, and the iterations of the solve, which starts from
+    /// `v` and leaves its displacements there.
+    fn heat_energy(
+        &self,
+        heat: &HeatCells,
+        stiffness: &Multigrid,
+        factor: &[f64],
+        v: &mut [f64],
+        tolerance: f64,
+    ) -> Result<(f64, usize)> {
+        let load = heat.load(&self.problem.grid, factor);
+        let iterations = stiffness.solve(&load, v, tolerance)?.iterations;
+        let held = factor.iter().zip(&heat.held).map(|(k, e)| k * e).sum::<f64>();
+        Ok((held - dot(&load, v), iterations))
     }
 
     /// The compliance and the volume of the numbers `x` with their slopes; the solves start from `displacements` and leave
@@ -550,13 +607,18 @@ impl Layout {
         displacements: &mut [Vec<f64>],
         tolerance: f64,
     ) -> Result<Evaluation> {
+        if displacements.len() != self.solves() {
+            return Err(failed(
+                "a round needs displacements for each load case and for the heat",
+            ));
+        }
         let (rho, swept) = self.densities_and_sweeps(x, stage.sharpness);
         let stiffness = self.stiffness(&rho.thin, stage.penalty)?;
         let (g, keep) = (&self.problem.grid, &self.problem.keep);
         let mut compliance = 0.0;
         let mut iterations = 0;
         let mut energy = vec![0.0; x.len()];
-        for (case, u) in self.problem.cases.iter().zip(displacements) {
+        for (case, u) in self.problem.cases.iter().zip(displacements.iter_mut()) {
             iterations += stiffness.solve(&case.force, u, tolerance)?.iterations;
             compliance += case.weight * dot(&case.force, u);
             let u = &*u;
@@ -565,6 +627,26 @@ impl Layout {
                     *e += case.weight * self.cell_energy(&g.nodes_of(c), u);
                 }
             });
+        }
+        let mut heat_energy = 0.0;
+        let mut heated = Vec::new();
+        if let (Some(heat), Some(v)) = (&self.heat, displacements.get_mut(self.problem.cases.len())) {
+            let factor = self.factors(&rho.thin, stage.penalty);
+            let (own, more) = self.heat_energy(heat, &stiffness, &factor, v, tolerance)?;
+            iterations += more;
+            heat_energy = heat.heat.weight * own;
+            let v = &*v;
+            let of_cell = |c: usize| {
+                let nodes = g.nodes_of(c);
+                heat.held[c] - heat.twice_work(&nodes, v) + self.cell_energy(&nodes, v)
+            };
+            heated = (0..x.len())
+                .into_par_iter()
+                .map(|c| match keep[c] {
+                    Keep::Design => heat.heat.weight * of_cell(c),
+                    _ => 0.0,
+                })
+                .collect();
         }
         let slope = |threshold: f64, by_density: &(dyn Fn(usize) -> f64 + Sync)| {
             let of_filtered: Vec<f64> = (0..x.len())
@@ -585,11 +667,19 @@ impl Layout {
         };
         let softer =
             |c: usize| -stage.penalty * rho.thin[c].powf(stage.penalty - 1.0) * (1.0 - LEAST_STIFFNESS) * energy[c];
+        let hotter =
+            |c: usize| stage.penalty * rho.thin[c].powf(stage.penalty - 1.0) * (1.0 - LEAST_STIFFNESS) * heated[c];
+        let heat_slope = match heated.is_empty() {
+            true => Vec::new(),
+            false => slope(self.options.skin, &hotter),
+        };
         Ok(Evaluation {
             compliance,
             volume: rho.part.iter().sum(),
             compliance_slope: slope(self.options.skin, &softer),
             volume_slope: slope(PART, &|_| 1.0),
+            heat: heat_energy,
+            heat_slope,
             iterations,
         })
     }
@@ -628,7 +718,7 @@ impl Layout {
         let design = self.problem.keep.iter().filter(|&&k| k == Keep::Design).count();
         let change = x.iter().zip(&state.x).map(|(a, b)| (a - b).abs()).sum::<f64>() / design as f64;
         let round = Round {
-            compliance: e.compliance,
+            compliance: e.compliance + e.heat,
             volume: volume / self.volume,
             change,
             iterations: e.iterations,
@@ -640,12 +730,18 @@ impl Layout {
     }
 
     /// The numbers after the update and the volume of their part: each cell is multiplied by the root of its gain over the
-    /// price of its volume, within the move limit, and the price is searched so that the volume is met.
+    /// price of its volume and its loss by the heat, within the move limit, and the price is searched so that the volume is met.
+    /// If the heat keeps the volume below it at every price, the lowest price is taken (ADR 1746 T4).
     fn update(&self, x: &[f64], e: &Evaluation, stage: Stage) -> (Vec<f64>, f64) {
         let keep = &self.problem.keep;
         let largest = e.volume_slope.iter().fold(0.0f64, |m, &v| m.max(v));
-        let gain: Vec<f64> = (0..x.len())
-            .map(|c| (-e.compliance_slope[c]).max(0.0) / e.volume_slope[c].max(1e-9 * largest))
+        let over_volume = |v: f64, c: usize| v.max(0.0) / e.volume_slope[c].max(1e-9 * largest);
+        let gain: Vec<f64> = (0..x.len()).map(|c| over_volume(-e.compliance_slope[c], c)).collect();
+        let loss: Vec<f64> = e
+            .heat_slope
+            .iter()
+            .enumerate()
+            .map(|(c, &v)| over_volume(v, c))
             .collect();
         let at = |price: f64| -> (Vec<f64>, f64) {
             let new: Vec<f64> = (0..x.len())
@@ -656,7 +752,7 @@ impl Layout {
                     }
                     let (low, high) = ((x[c] - stage.limit).max(0.0), (x[c] + stage.limit).min(1.0));
                     // a cell at zero can grow again
-                    (x[c].max(1e-3) * (gain[c] / price).sqrt()).clamp(low, high)
+                    (x[c].max(1e-3) * (gain[c] / (loss.get(c).unwrap_or(&0.0) + price)).sqrt()).clamp(low, high)
                 })
                 .collect();
             let volume = self.densities(&new, stage.sharpness).part.iter().sum();
@@ -698,6 +794,20 @@ impl Layout {
                 })
                 .collect()
         };
+        let energy = |heat: &HeatCells, rho: &[f64]| -> Result<f64> {
+            let mut v = state.displacements[self.problem.cases.len()].clone();
+            let stiffness = self.stiffness(rho, stage.penalty)?;
+            let factor = self.factors(rho, stage.penalty);
+            Ok(self.heat_energy(heat, &stiffness, &factor, &mut v, LAST_TOLERANCE)?.0)
+        };
+        let heat = |heat: &HeatCells| -> Result<HeatEnergy> {
+            Ok(HeatEnergy {
+                part: energy(heat, &densities.part)?,
+                thin: energy(heat, &densities.thin)?,
+                block: energy(heat, &vec![1.0; self.problem.keep.len()])?,
+            })
+        };
+        let heat = self.heat.as_ref().map(heat).transpose()?;
         let keep = &self.problem.keep;
         let count = |what: Keep| keep.iter().filter(|&&k| k == what).count() as f64;
         let half: f64 = densities.part.iter().map(|r| 4.0 * r * (1.0 - r)).sum();
@@ -709,6 +819,7 @@ impl Layout {
             connected: self.connected(&densities.part),
             half_density: half / count(Keep::Design),
             moulded: (self.mould.as_ref()).map(|m| m.left(&self.problem.grid, &densities.part)),
+            heat,
             densities,
         })
     }
@@ -740,7 +851,7 @@ impl Layout {
             + self.filter.bytes()
             + self.early.bytes()
             + (12 * 8 + mould) * self.problem.keep.len()
-            + self.problem.cases.len() * per_case)
+            + self.solves() * per_case)
     }
 
     /// The seconds that the rounds left after `state` will take, from the time of one cycle and one filtering here.
@@ -757,7 +868,7 @@ impl Layout {
             stiffness.apply(&z);
         }
         let cycle = clock.elapsed().as_secs_f64() / cycles as f64;
-        let solves = EXPECTED_ITERATIONS * cycle * self.problem.cases.len() as f64;
+        let solves = EXPECTED_ITERATIONS * cycle * self.solves() as f64;
         // about 27 filterings: the densities, the two slopes and the search of the price
         let left = self.options.rounds.saturating_sub(state.round) as f64;
         Ok(left * (solves + set_up + 27.0 * filtered) + 6.0 * solves)

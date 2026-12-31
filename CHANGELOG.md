@@ -72,6 +72,8 @@ the Python functions, output formats or default numerical results; a patch versi
   cut-out leaves out. See "A cut-out of a finished run" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[layout.mould]` in the solid case file: the part that `[layout]` finds can leave a mould. Give the direction in which it opens,
   one or two sides and the smallest draft (F-1664, ADR 1746).
+* `[layout]` takes `[temperature]`, uniform or from a file: the stress of the heat then counts beside the stiffness, and the part can
+  become lighter than the volume asked for (F-1664, ADR 1746).
 * `[layout]` in the solid case file: a part is cut out of a block by its loads. Give the block, where it is held, the load cases with
   their weights, the share of the volume, the smallest wall, and places that stay full or empty; the run leaves the material where it
   makes the part stiffest. It says the expected time and memory first and a line for each round, and a stopped run can go on. The

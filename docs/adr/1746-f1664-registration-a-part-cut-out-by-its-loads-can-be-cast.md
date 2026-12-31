@@ -133,3 +133,10 @@ Decision: H6 or H8 missed: partial, with the value, as an ignored `*_known_miss`
 Not covered: a temperature that changes with the part, a stiffness or expansion that changes with temperature, stress as a limit (the third part). A small energy of the heat does not say that the largest stress is small.
 
 Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation): the elastic energy as the aim, and the sum of the weights as the default of `heat_weight`.
+
+## Amendment 3, 2026-12-31, before any run of the second part
+
+- **T2:** `c_e` is not only the integral of `e C e`. The element has inner modes that follow the heat, also with all nodes held, so their part `f_a . K_aa^-1 f_a` is taken off. For a uniform temperature it is 0, and H4 stays the closed form.
+- H1 takes its differences with a step of 1e-5, as amendment 1 does for G1, and looks at cells whose slope is above 1e-2 of the largest, since the two parts of the slope can cancel each other.
+- H3 takes the energy of the static run from its strains and stresses at the integration points.
+- H6 is a beam of 48 x 12 x 12 cells of 1 mm, volume share 0.3, smallest wall 4 mm, 40 rounds, a uniform temperature. The aim is taken for the part with its skin.
