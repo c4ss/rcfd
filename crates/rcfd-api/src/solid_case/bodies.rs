@@ -1141,7 +1141,9 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
         if share > TENSION_SHARE {
             let m = format!(
                 "ties.{}: {:.3} of its area is under tension: the joint would open there, which a tie does not show; use \
-                 [contacts.<name>] with the same interference",
+                 [contacts.<name>] with the same interference. This share can be wrong where the cells of the two surfaces do not \
+                 match, most of all on round surfaces with heat, and with node_to_surface: the pressure at single nodes is not \
+                 reliable there, judge mean_pressure",
                 tie.name, share
             );
             super::shell_sections::warn(r, m);
