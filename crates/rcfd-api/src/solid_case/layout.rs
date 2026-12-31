@@ -318,7 +318,7 @@ impl SolidCase {
         out.extend(self.layout_case_errors(v, &d));
         for kind in ["full", "empty"] {
             for name in sorted_names(&v[kind]) {
-                out.extend(self.place_errors(&format!("{TABLE}.{kind}.{name}"), &v[kind][&name]));
+                out.extend(self.layout_place_errors(&format!("{TABLE}.{kind}.{name}"), &v[kind][&name]));
             }
         }
         out
@@ -361,7 +361,7 @@ impl SolidCase {
         out
     }
 
-    fn place_errors(&self, at: &str, v: &Value) -> Vec<Diagnostic> {
+    fn layout_place_errors(&self, at: &str, v: &Value) -> Vec<Diagnostic> {
         let t = &self.text;
         let by = str_at(v, "by");
         let mut out = self.selector_errors_at(at, v);

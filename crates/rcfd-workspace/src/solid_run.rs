@@ -28,6 +28,7 @@ use rcfd_post::solid_output::solid_fields;
 use rcfd_runner::memory;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
