@@ -18,11 +18,16 @@ const N: [usize; 3] = [3, 4, 3];
 
 /// Two slabs along x, the second `gap(y)` behind the first and `reach` times as wide in y; the ends stay flat.
 fn slabs(gap: impl Fn(f64) -> f64, reach: f64) -> SolidMesh {
+    slabs_of(N[1], gap, reach)
+}
+
+/// The same with `n` cells across the first slab.
+fn slabs_of(n: usize, gap: impl Fn(f64) -> f64, reach: f64) -> SolidMesh {
     let slab = |wide: f64, n: usize| hex_box([0.0; 3], [THICK, SIDE * wide, SIDE], [N[0], n, n]).unwrap();
     let second = slab(reach, N[2]);
     let open = |p: &Vec3| [THICK + p[0] + gap(p[1]) * (1.0 - p[0] / THICK), p[1], p[2]];
     let moved = second.with_nodes(second.nodes().iter().map(open).collect()).unwrap();
-    assemble_parts(&[("a", &slab(1.0, N[1])), ("b", &moved)]).unwrap()
+    assemble_parts(&[("a", &slab(1.0, n)), ("b", &moved)]).unwrap()
 }
 
 fn joined() -> Conduction {
@@ -70,7 +75,9 @@ fn in_a_row(name: &str, mesh: &SolidMesh, gap: f64, tolerance: f64) {
 #[test]
 fn a_b_a_gap_within_the_tolerance() {
     let gap = 2e-3;
-    let mesh = slabs(|_| gap, 1.0);
+    // as many cells on both sides: else the points of the joint load the second one a little unevenly, and the row of three
+    // resistances is not exact
+    let mesh = slabs_of(N[2], |_| gap, 1.0);
     in_a_row("A", &mesh, gap, 1.5 * gap);
     in_a_row("B just above", &mesh, gap, gap * (1.0 + 1e-6));
     let below = joined().solve_within(&mesh, &[Some(gap * (1.0 - 1e-6))]);
