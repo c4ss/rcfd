@@ -82,6 +82,17 @@ A run through the run service has the warning in `log.txt` and `events.jsonl`, a
 
 **Not proven.** That another smoothing carries this valve to the end of its travel was not tried here. The cost of the measure for a single motion, one pass over the cells in each step, was not timed.
 
+## Addendum 2, 2026-12-31: results of M6 and of the joint request
+
+Run 53032834827 (Windows), F-1685, F-1686, F-1688 and F-1690 merged, before main at 96130311e was taken in.
+
+| Check | Result |
+| --- | --- |
+| M6 | met: one warning at step 18 with 0.190 on one mesh, one at step 20 with 0.1818 after the change |
+| Mutation of M6 | caught: the warning comes at step 18 with 0.19 |
+| The other planted faults of the four items | 5 of 5 caught |
+| Tests | the steps for moving meshes passed: 16 tests in `rcfd-fv`, 59 in `rcfd-api`. In `rcfd-mcp` and `rcfd-cli` 876 passed and 9 failed, all of them runs of solid cases: the run-only workflow had not built `rcfd-solid-run`. Run 53044964614 (Windows) built it: with main at 96130311e merged, those six test files pass, and so do the tests of the four items in `rcfd-api` and `rcfd-mcp` |
+
 ## For the lead: roadmap entries
 
 > F-1686: A run that ends on a squeezed moving mesh names the cell, the wall and the way out, and warns before
