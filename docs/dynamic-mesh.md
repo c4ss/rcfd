@@ -342,7 +342,9 @@ this as `mesh_volume_step` and `mesh_pressure_step`, and `worst_cell_ratio` at e
 In a project every file must lie inside it. `run.json` holds the hash of each file under `settings.later_meshes`. When a file changes,
 a design study runs the case again and does not take over an older result.
 
-Not covered: turbulence, a real gas, the explicit compressible solver, `bdf2`, a body or solved motion, `[mesh.sliding]`, periodic patches, the
+With a gas (`fluid.density = "ideal_gas"`) k-omega SST goes over too (F-1585, ADR 1774): `rho k` and `rho omega` keep their totals.
+
+Not covered: other turbulence and turbulence in the incompressible solver, a real gas, the explicit compressible solver, `bdf2`, a body or solved motion, `[mesh.sliding]`, periodic patches, the
 adaptive time step, velocity expressions and user functions.
 
 ### A gap that shuts or opens

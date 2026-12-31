@@ -639,7 +639,7 @@ help = "Which built-in shape to mesh, for example a square cavity or a channel."
 
 [keys."mesh.grading"]
 label = "Grading"
-help = "Ratio of the last cell size to the first. 1 keeps the cells even; more packs them at one end."
+help = "Ratio of the largest to the smallest cell. 1 keeps the cells even; more packs them at both ends of a 2D box or channel, and at the inner end in the radial direction."
 
 [keys."mesh.isotropic_interface"]
 advanced = "Rotor-stator and sector generators only."

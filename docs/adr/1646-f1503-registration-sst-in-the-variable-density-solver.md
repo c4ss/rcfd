@@ -383,6 +383,54 @@ The plates have the same plane, far above the wall layer. A2 compares two solver
 
 **Why C1 does not settle** is not known.
 
+**C3 of the same run, finished later** (reported, no limit), over Eq. 6.111, over the measurement (S5 Eq. 9), and friction over Eq. 6.102, at `Re_x` 1e6, 2e6, 3.5e6:
+
+| Plate | Stanton over Eq. 6.111 | over the measurement | friction |
+|---|---|---|---|
+| wall 50 percent warmer | 0.970, 0.985, 0.995 | 0.959, 0.983, 1.005 | 0.805, 0.813, 0.817 |
+| half the cells each way | 0.907, 0.925, 0.937 | 0.897, 0.922, 0.947 | 0.864, 0.877, 0.886 |
+
+Neither settled within 20000 iterations.
+
+## Amendment 7 (2026-12-31, before the second and last run of A2 and C1 to C5)
+
+**The second run is not blind.** The first run stays as it is written above: C1 and C4 are misses of it. No limit on heat, friction or speed changes.
+
+**1. Cause of C4, shown.** I ran the channel as a case file with the program, on the mesh of the test, 3000 iterations, once with `solver.component_diagonal = "averaged"` and once with `"corrected"`. Nusselt number and friction factor over their formulas at 20, 30 and 40 diameters:
+
+| Tw/T_in | | averaged | corrected |
+|---|---|---|---|
+| 1.05 | Nusselt | 1.63, 1.63, 1.63 | 1.02, 1.08, 1.08 |
+| 1.05 | friction | 2.14, 2.14, 2.13 | 1.00, 1.05, 1.05 |
+| 2 | Nusselt | 1.81, 1.77, 1.74 | 1.04, 1.11, 1.12 |
+| 2 | friction | 2.26, 2.24, 2.22 | 1.00, 1.04, 1.05 |
+
+The averaged runs repeat the numbers of the first hosted run. At Tw/T_in 1.05 the gas beside the symmetry plane has 0.33 times the mean inlet speed with the averaged diagonal and 1.14 to 1.17 times with the corrected one. So the setting is the whole cause. **The outcome of C4 in the second run is therefore known beforehand, about 12 percent off at worst.**
+
+The second run has the correction on in every row, in the incompressible solver of A2 too, as every case file has it by default.
+
+**2. Why C1 does not settle.** Six runs of the plate as a case file, 3010 iterations each (four different set-ups, two of them run twice), averaged diagonal unless named. From iteration 3003 to 3010:
+
+- k and omega stand still (at most 1e-10 and 3e-12). u moves by about 1e-10, or 1.4e-9 with the correction on. T moves by 6e-10 to 9e-10. It does so in the laminar layer just behind the leading edge, at x = 0.022 and y = 3e-4, and as a smooth wave along the plate.
+- Density and viscosity 1e4 times larger (the same flow, but the absolute tolerances of the linear solvers become 1e4 times tighter): the same size, and the same wave with the opposite sign (correlation -0.99).
+- Pressure and momentum solved to 1e-9 of the starting residual in place of 1e-3: the same size.
+- **The wall heat at the three places of C1 moves by about 1e-11 of itself.**
+
+So it is not the wall function, not a tolerance of the linear solvers, and it does not reach what C1 judges. No limiter is on. It is a standing cycle of the outer iteration; what keeps it going is not known. In the hosted run its size per iteration was up to ten times larger, on the same mesh with a depth of 0.014 in place of 1.
+
+**3. How settling is judged in the second run**, in all rows and in both solvers of A2. The first rule stays: ten changes below 1e-9 within 20000 iterations. A run that does not meet it has also settled if **both** hold in iterations 19001 to 20000:
+
+- friction and heat of every wall face from a tenth of the length on stay within 1e-6 of themselves (largest less smallest value over the larger);
+- u, k, omega and T each change by less than 1e-7 of their largest value in every iteration.
+
+1e-6 is 1e4 times smaller than the tightest limit, 1 percent. Every judged place lies behind the first tenth: x = 0.2 of 2 on the plate, 80 of 200 in the channel. Each run prints which rule held. If neither does, the rows are missed.
+
+**4. The fourth fault** (cell for wall-face properties) runs again with C4. I still expect that C4 does not catch it.
+
+**Case files were never affected by C4.** `solver.component_diagonal` is `"corrected"` by default in a case file, for the variable-density solver too. Only the library test had it off.
+
+**Open.** C1 is judged in the second run by a rule written after its first miss, so F-1503 stays partial for that row whatever the run gives. What keeps the small cycle of the temperature behind the leading edge going is not explained.
+
 ## Note on the merge with F-1509 and F-1623 (2026-12-31)
 
 **Inner loop.** ADR 1704 (D5a, D6a) judges velocity and temperature also by what `fluid.convective_diagonal = "kept"` holds back. k and omega need no such measure: their sweep always takes the whole mass balance out of the diagonal, with either value of the key, so that part is zero. Their production does stand on the right side with the value of the sweep before. A script without space (constant shear, loss by diffusion, one Euler step, F2 = 1) says what that costs: when the change of a sweep is below the tolerance, k and omega are at most one tolerance away from the end, for `omega dt` from 0.1 to 1000. What grows is the number of sweeps, about 25 at `omega dt` = 10 and 156 at 100 for a tolerance of 1e-8. The default allows 30, and such a step is then counted as not converged. This was not measured in a flow.
