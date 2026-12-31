@@ -1,0 +1,60 @@
+# ADR 1779: F-1694 registration: the check says how contact surfaces lie to each other
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1694 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: cfb6a3cc5, the branch of F-1681.
+
+Size (agent): done; 0; 0; 0; 150000
+
+Read: `tie.rs`, `contact.rs` and `contact/place.rs` of `rcfd-fem`; `solid_case/bodies.rs`, `before.rs` and `mesh_order.rs` of `rcfd-api`; `cmd_solid.rs`; `solid.rs` of `rcfd-mcp`; ADR 1720, 1763 and 1765.
+
+## The problem
+
+In a user's joint the outlines of two contact surfaces did not match, by up to several cells, and nothing said so. A contact point that lies more than 1 % of a face beyond the other surface finds no face there and bears nothing. The pressure at its neighbours is then too high. `--check` says nothing about how the surfaces lie to each other.
+
+F-1681 (ADR 1765, D13) warns after a run of another thing: points at most 5 % of a face beyond the edge that would bear in the solved state and do not. That number needs the solution. The one here is of the undeformed meshes alone, and it has another name, so that the two are not taken for one.
+
+## Design
+
+- **D1, what is measured.** One function of `rcfd-fem` takes two surface sets and looks at each node of the first and its nearest point on the second, edges included ([ADR 1763](1763-f1679-registration-a-heat-contact-says-how-far-apart-its-surfaces-may-be.md) has that search).
+- **D2, beyond the outline.** The outline of a surface is made of the edges that only one of its faces has; a hole has an outline too. Where the nearest point lies on the outline, the part of the way to it that is at right angles to the normal there is the overhang. A node with more than 1 % of the mean edge of that face lies beyond the outline and has no partner. 1 % is the limit of the search in the solve, which counts it in the coordinates of the face; so near the limit the two can differ.
+- **D3, the gap.** The distance of the other nodes along the normal of the second surface, below 0 for an overlap: the smallest and the largest, with their places. It is the gap of the meshes. The keys `gap` and `interference` come on top, and the text says so when they are given.
+- **D4, how far from parallel.** At the middle of each face of the first surface, the angle between its normal and the reversed normal at the nearest point: the largest with its place, and the mean by area. Faces whose middle lies beyond the outline are left out. Two surfaces divided differently around a curve show the angle of their facets.
+- **D5, what is said.** For each contact and each tie:
+  - `--check` prints one line with the numbers, and `--json` has them under `contacts` and `ties`. The tool `solid_check` has the same.
+  - When nodes of the first surface lie beyond the outline there is a warning: how many of the edge points of the surface, how many of all its points, by how much in metres and in edges of the face there, where, that the pressure near them is not reliable, and the ways out.
+  - The warning goes the way of the other warnings of the mesh, so the run and its `report.json` have it too. The numbers are not in `report.json`.
+  - A tie refuses points that are farther than its tolerance already. With a tolerance wide enough, the warning says that such points are tied to the edge.
+- **D6, the other way round.** Where the second surface goes beyond the first, no point of the solve is lost: this is a block on a larger plate. The number of such nodes and the largest overhang are given without a warning, since the outlines may have been meant to match.
+- **D7.** Models and solves do not change.
+
+## Checks
+
+New files `crates/rcfd-fem/tests/surface_fit_f1694.rs` (F1 to F7) and `crates/rcfd-cli/tests/solid_contact_fit_f1694.rs` (F8 to F10).
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| F1 two parallel planes apart, and overlapping; the second larger | gap 1e-12 of the length of the block; angle 1e-6 degrees; 0 beyond | geometry | 1e-16 | 1e4 | code verification |
+| F2 the first tilted by 1 degree: smallest and largest gap with their places, largest and mean angle | 1e-9 relative | `x sin(a)` | 1e-14 | 1e5 | code verification |
+| F3 a flat surface above a parabolic one of faces with 8 nodes, which hold it exactly: gap and angle | 1e-8 relative | the nearest point on a parabola, a cubic solved in the test | 1e-13 | 1e5 | code verification |
+| F4 equal outlines, with cells that match and that do not | 0 beyond either way, overhang 0, no sentence | geometry | exact | exact | code verification |
+| F5 the second shifted by 0.005, 0.02, 0.3, 1 and 2.4 cells along one side, and by 0.3 and 0.4 along both, with a gap of 0.1 cells; faces with 4, 8 and 6 nodes | the number of points and of edge points exact; overhang 1e-9 relative | counted by hand from the shift | exact; 1e-14 | exact; 1e5 | code verification |
+| F6 a hole in the second larger than that in the first | as F5 | the same | exact | exact | code verification |
+| F7 the time for 100 000 nodes of faces with 6 nodes against as many, both ways | 20 s, hosted, release | a guess: 20 µs a node | 4 s | 5 | cost |
+| F8 `--check`, `--check --json` and the run of a small joint with a shift of 1 cell | the numbers of F5; the same sentence in all three | D5 | equal | exact | code verification |
+| F9 the same with equal outlines: numbers, no warning. A case without contacts and ties: no `contacts` and no `ties` | met | D5, D7 | met | exact | code verification |
+| F10 every existing test, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+**Planted fault,** a patch: the overhang is the whole way to the nearest point, the gap included. F5 must fail.
+
+**Decision rule.** Done when F1 to F10 hold on every system the pull request runs on and the fault is caught; partial otherwise.
+
+## Not covered
+
+- Rigid targets and heat contacts, which have a message of their own (ADR 1763).
+- How wrong the pressure near such points is.
+- Points that come to lie beyond the outline under load: ADR 1765.
+
+For the lead: roadmap entries
+
+- F-1694: the proposal is `docs/roadmap/proposals/1779-F-1694.json`, written with the code.
