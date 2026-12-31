@@ -135,3 +135,11 @@ Both files run again. **Decision:** partial until then.
 ## Results 4 (2026-12-31, Linux: hosted run 52893241282 of the branch of F-1671, commit a5124cc12, which has these commits in it)
 
 `no_window_scan` and B, B2, C, C2 and C3 pass. Every check has now held on both systems. **Decision:** partial until the whole test list has run in the pull request.
+
+## Amendment 4 (2026-12-31, after the first run of pull request 1562, before any run of the changed code): the watch leaves the crate of the run service
+
+The first form put the watch into `rcfd-runner/src/memory.rs`, with PowerShell as its source of numbers on Windows. [ADR 0143](0143-job48i-native-runner-start-unix-zombies-linux-known-misses.md) keeps every shell out of that crate, so the place broke it. **An existing test found it,** `native_start_w48i::n4_no_shell_in_the_start_path`, which stays as it is. None of the runs of this item had named it.
+
+- `size` and `watch` move unchanged to `rcfd_api::solid_case::memory`, with their unit tests (check A). They still start PowerShell through `rcfd_runner::sys::console`, which opens no window.
+- **The watch itself was never on the way of a start.** The service only hands `--max-memory` to the solver process, and that process watches itself. The question for the free memory was on that way; amendment 8 of ADR 1713 takes it off.
+- No check, limit or behaviour of this item changes. A, B, B2, C, C2, C3 and D run again in the pull request.

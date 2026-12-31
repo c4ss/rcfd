@@ -283,48 +283,6 @@ pub fn no_window(cmd: &mut Command) {
     hide(cmd, 0);
 }
 
-/// The free memory of this system, bytes (F-1632, ADR 1713 D4): `MemAvailable` on Linux, one question to PowerShell on
-/// Windows, which takes about half a second. `None` elsewhere and when there is no answer.
-pub fn free_memory() -> Option<u64> {
-    if cfg!(target_os = "linux") {
-        return mem_available(&std::fs::read_to_string("/proc/meminfo").ok()?);
-    }
-    if !cfg!(windows) {
-        return None;
-    }
-    let (mut cmd, _) = console("powershell", 0);
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
-        .arg("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let mut child = cmd.spawn().ok()?;
-    let t0 = std::time::Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if t0.elapsed() < Duration::from_secs(5) => std::thread::sleep(Duration::from_millis(20)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
-    let out = child.wait_with_output().ok()?;
-    kilobytes(&String::from_utf8_lossy(&out.stdout))
-}
-
-/// `MemAvailable` of a `/proc/meminfo`, bytes.
-fn mem_available(text: &str) -> Option<u64> {
-    let line = text.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
-    kilobytes(line.trim().strip_suffix("kB")?)
-}
-
-fn kilobytes(text: &str) -> Option<u64> {
-    text.trim().parse::<u64>().ok()?.checked_mul(1024)
-}
-
 /// The runner lock `<project>/.rcfd/runner.lock`, held for the runner's lifetime.
 #[derive(Debug)]
 pub struct RunnerLock {

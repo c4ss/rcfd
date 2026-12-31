@@ -22,6 +22,8 @@ const BASE: u64 = 64 << 20;
 pub const TELL_BYTES: u64 = 1_000_000_000;
 /// A reply names the cost when the upper end of its time is at least this, s (D5).
 pub const TELL_SECONDS: f64 = 60.0;
+/// Why an estimate made on the way of a start has no free memory.
+const NOT_ASKED: &str = "not asked before a start; solid_check or rcfd project estimate tells it";
 /// The range of the time goes from the value over this to the value times this.
 pub const RANGE: f64 = 2.0;
 /// Below this work, multiply-adds, a case with little memory gets no trial.
@@ -703,9 +705,7 @@ impl Cost {
 
     /// The free memory, asked only for a case that needs [`TELL_BYTES`].
     pub fn free_memory(&self) -> Option<u64> {
-        (self.memory_bytes >= TELL_BYTES)
-            .then(rcfd_runner::sys::free_memory)
-            .flatten()
+        (self.memory_bytes >= TELL_BYTES).then(memory::free_memory).flatten()
     }
 
     /// The memory, the factorisations and the warning, as every reply holds them (D5).
@@ -743,8 +743,32 @@ impl Cost {
         v
     }
 
+    /// [`Cost::to_json`] on the way of a start, where the free memory is not asked (amendment 8): it says so for a case that
+    /// would have been told it.
+    pub fn to_json_before_start(&self) -> Value {
+        let mut v = self.to_json(None);
+        if self.memory_bytes >= TELL_BYTES {
+            v["free_memory_why"] = json!(NOT_ASKED);
+        }
+        v
+    }
+
     /// `estimate` of a reply, for a case above the limits of D5.
     pub fn reply(&self) -> Option<Value> {
+        let mut v = self.reply_without_free()?;
+        self.tell_free(&mut v);
+        Some(v)
+    }
+
+    /// Asks for the free memory and puts it, with its warning, into the reply `v`.
+    pub fn tell_free(&self, v: &mut Value) {
+        let free = self.free_memory();
+        v["free_memory_bytes"] = json!(free);
+        v["warning"] = json!(self.warning(free));
+    }
+
+    /// [`Cost::reply`] as far as it can be made before a start; [`Cost::tell_free`] completes it.
+    pub fn reply_without_free(&self) -> Option<Value> {
         let much = self.memory_bytes >= TELL_BYTES;
         let work: f64 = self.factorisations.iter().map(|f| f.operations).sum();
         if !much && work < TRIAL_WORK {
@@ -754,7 +778,7 @@ impl Cost {
         if !much && time.least().unwrap_or(0.0) * RANGE < TELL_SECONDS {
             return None;
         }
-        let mut v = self.to_json(self.free_memory());
+        let mut v = self.to_json(None);
         add_time(&mut v, &time);
         if let Time::Unknown(Some(one), _) = time {
             if let Some(range) = self.usual_seconds(one) {

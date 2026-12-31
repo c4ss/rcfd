@@ -138,6 +138,7 @@ pub mod cost;
 mod excluded_sets;
 mod fatigue_fields;
 mod fatigue_states;
+pub mod memory;
 pub use fatigue_states::{FatigueState, SolvedState};
 mod mass_props;
 mod mode_stress;

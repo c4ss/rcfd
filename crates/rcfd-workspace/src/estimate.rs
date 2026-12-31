@@ -244,14 +244,24 @@ impl Planned<'_> {
     }
 }
 
-/// The estimate of `p` for the run service `runs`: from an earlier run, else from a trial.
-pub(crate) fn estimate(runs: &RunService, origin: &Origin, p: &Planned<'_>, version: Option<&str>) -> Estimate {
+/// The estimate of `p` for the run service `runs`: from an earlier run, else from a trial. On the way of a start
+/// (`starts`) the free memory is not asked (ADR 1713, amendment 8).
+pub(crate) fn estimate(
+    runs: &RunService,
+    origin: &Origin,
+    p: &Planned<'_>,
+    version: Option<&str>,
+    starts: bool,
+) -> Estimate {
     let root = runs.project();
     if p.site.is_some() {
         return Estimate::none("it runs on another machine", p.disk);
     }
     let cost = p.solid_cost();
-    let solid = cost.as_ref().map(|c| c.to_json(c.free_memory()));
+    let solid = cost.as_ref().map(|c| match starts {
+        true => c.to_json_before_start(),
+        false => c.to_json(c.free_memory()),
+    });
     if let Some(e) = earlier(root, p, version) {
         return Estimate { solid, ..e };
     }
