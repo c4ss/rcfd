@@ -136,3 +136,13 @@ Both give the same warning today. Only the second should.
 F8 shifts by a whole cell and expects the warning. That becomes geometry: the test, which is not in main, then asks for the line without a warning, and has a shift of 0.2 cells for the warning in check, run and report.
 
 **What the rule gives up.** The row behind a real overhang loses up to half its area too. In the case above the rows stand 0.1 mm beyond the edge with either hole, and the points beside them carry the same part too much. For the geometry this can only be cured by a ring of nodes at the edge of the hole, so it is said in the text for users and not in a warning. Where two outlines cross, one or two points at each crossing are a little beside and give the warning; that is true, and small.
+
+## Amendment 3 (2026-12-31, before the first run of the code of amendment 2)
+
+The lead agreed to amendment 2, with D13. Two parts of it are made exact.
+
+- **D9, which points of the outline are a little beside.** "The middle of one of its faces" fails where the first surface is cut by a plane of symmetry: a point on that cut behind a real overhang has one face beyond and one opposite, so every half or quarter model would warn. And the middle of a triangle lies at a third of its depth, which moves the border. So the point looked at belongs to an edge of the outline: from the middle of the edge at right angles into its face, by half the depth of the face. A point of the outline is a little beside when it lies beyond and every edge of the outline at it has the second surface opposite there. A point of the outline that is not falls under D10 like one inside.
+- **D13, the line of a real overhang** also says that single pressures (for a tie, stresses) in the row at that edge are not reliable either, and that the mean and the points further in are.
+- **F14** runs with faces of 3 and 4 nodes as registered. Faces of 6 and 8 nodes take 0.65 for 0.55, since between 0.5 and 0.55 cells their middle nodes lie beyond by less than 5 % and D10 warns rightly. F12 by hand: 34 points and 19 on the outline for 3 and 4 nodes, 99 and 37 for 6, 83 and 37 for 8.
+
+**Planted fault,** a third patch: a point of the outline is a little beside whatever lies opposite its edges. F12 and F14 must fail. No limit changes.
