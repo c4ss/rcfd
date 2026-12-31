@@ -136,6 +136,13 @@ Size: small, one pull request after F-1632.
 - With `--max-memory`, or the same limit in the settings of a project run, a run does not start when its estimate is above the limit. A running one ends itself before it passes it, with a message and an exit code of its own, on Windows and on Linux.
 - Together with F-1661 it can save its state before it ends. That is not part of this item.
 
+### F-1671, ADR 1753: a solid case with cg needs less memory
+
+Size: small, one pull request after F-1668.
+
+- The run of the complaint held 17.9 GB at its peak and 11.4 GB while it iterated. Most of that is not needed: a list with the level of every entry, indices of 8 bytes, the values before and after the factorisation side by side, and the whole stiffness matrix for the reactions alone.
+- Every result keeps its bits, the time does not grow, and the estimate of F-1632 follows.
+
 ## Amended: the two items already begun
 
 No limit changes. What the complaints add goes into their registrations by amendment before the runs concerned:
@@ -151,4 +158,4 @@ No limit changes. What the complaints add goes into their registrations by amend
 
 For the lead: roadmap entries
 
-- New items F-1657 to F-1666 and F-1668, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
+- New items F-1657 to F-1666, F-1668 and F-1671, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
