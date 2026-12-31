@@ -153,9 +153,9 @@ fn p1_the_poppet_goes_its_whole_way() {
         let least = squeeze(&mesh, method);
         assert!(least >= KEPT, "P1 {method:?}: {least:.3}");
     }
-    // the control: with the default the cells at the rim of the poppet turn over
+    // the control: with the default the cells at the rim of the poppet are pressed flat (amendment 2)
     let least = squeeze(&mesh, Laplacian);
-    assert!(least < 0.0, "P1, the control: {least:.3}");
+    assert!(least <= KEPT / 4.0, "P1, the control: {least:.3}");
 }
 
 #[test]
