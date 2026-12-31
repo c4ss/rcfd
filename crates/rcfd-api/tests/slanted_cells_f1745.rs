@@ -76,6 +76,10 @@ fn heat(sim: &Simulation, name: &str) -> f64 {
     found.1.as_ref().unwrap_or_else(|e| panic!("{e:?}")).value
 }
 
+fn show([a, b]: [f64; 2]) -> String {
+    format!("{a:.2e}, {b:.2e}")
+}
+
 /// The largest deviation of a run at rest from the linear temperature, over 100 K, and that of the heat through the two ends.
 fn off_the_line(mut sim: Simulation, steps: usize) -> [f64; 2] {
     for _ in 0..steps {
@@ -99,7 +103,11 @@ fn s1_a_linear_temperature_is_exact_with_the_key_and_far_off_without() {
     for scheme in SCHEMES {
         let run = |energy: &str| off_the_line(sim(&at_rest(&cube.mesh(), scheme, energy, "line", LIQUID, FROZEN)), 400);
         let (with, without) = (run(ALWAYS), run(""));
-        println!("S1 {scheme}: {with:.2e?} (1e-7); S1c: {without:.2e?} (heat at least 3e-2)");
+        println!(
+            "S1 {scheme}: {} (1e-7); S1c: {} (heat at least 3e-2)",
+            show(with),
+            show(without)
+        );
         assert!(with.iter().all(|x| *x <= 1e-7), "S1 {scheme}: {with:?}");
         assert!(without[1] >= 0.03, "S1c {scheme}: {without:?}");
     }
@@ -111,7 +119,7 @@ fn s2_a_gas_at_rest() {
     let gas = "[fluid]\ndensity = \"ideal_gas\"\nmode = \"low_mach\"\nreference_pressure = 1e5\nconductivity = 0.05\n";
     let solver = "algorithm = \"simplec\"\nmax_iterations = 400\ntolerance_u = 1e-14\ntolerance_p = 1e-14\n";
     let off = off_the_line(sim(&at_rest(&cube.mesh(), "upwind", ALWAYS, "line", gas, solver)), 400);
-    println!("S2: {off:.2e?} (1e-6)");
+    println!("S2: {} (1e-6)", show(off));
     assert!(off.iter().all(|x| *x <= 1e-6), "S2: {off:?}");
 }
 
@@ -147,7 +155,7 @@ fn flow(n: usize) -> f64 {
 #[test]
 fn s3_the_heat_of_a_flow_between_walls() {
     let off = [8, 16].map(|n| (flow(n) - 1.0).abs());
-    println!("S3: {off:.2e?} (2e-2, 1e-2)");
+    println!("S3: {} (2e-2, 1e-2)", show(off));
     assert!(off[0] <= 0.02 && off[1] <= 0.01, "S3: {off:?}");
 }
 
