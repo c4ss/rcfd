@@ -175,3 +175,41 @@ If R5 or R6 misses in `compressible` mode, that mode refuses `"corrected"` and s
 - **R10** has a cylinder that starts from rest in fluid at rest. The pressure drop is the pressure force on the cylinder.
 - **R14** has a body without a spring that falls by its weight against a column of fluid of its own mass, so a load that is 1.5 times too large shows as 20 percent.
 - **T1** is measured in the hosted run, as no benchmark runs on the machine of the lead. It is recorded and has no limit.
+
+## Addendum 3: first runs of the code (2026-12-31)
+
+Own program on Windows with the set-ups of the tests, no test run. `plain` is the step as it was.
+
+| Id | `plain` | `corrected` | Limit | |
+|---|---|---|---|---|
+| R1 | 0.503 | 0.0021; velocity 2.6e-7 | 0.02; 0.01 | met |
+| R3 | not run | 0.0022 | 0.02 | met |
+| R4 `low_mach`, density falls by half | 1.503 | **0.844** | 1 within 0.02 | **missed** |
+| R5 `compressible`, uniform | 1.455 | **1.062** | 1 within 0.05 | **missed** |
+| not registered: R4's channel in `compressible` mode | 1.471 | 0.930 | | |
+| R6 `low_mach`; `compressible` | 0.503; 0.492 | 0.0021; 0.0179 | 0.05 | met |
+| R7 | 0.00925 | 0.00922 | 1.1 of `plain` | met |
+| R9 | 1.336 | 1.002 | 1 within 0.05 | met |
+| R10a, R10b overset | 1.502 | 1.003 | above 1.25; 1 within 0.05 | the fault is there; repair met |
+| R12 | one warning, -8.3 % in the second step, no other | none | | met |
+| R13 | up to 0.25 off | 0.0025 off at most | 0.02 | met |
+| R14 | 0.668 | 1.0002 | 1 within 0.05 | met |
+
+**Why R4 and R5 missed: the equation of amendment 2 is wrong.** It took the density to answer to the pressure alone, at constant temperature. But the flow also carries the density along, and a compression heats the gas. For a particle `d rho = d p/c^2` with the speed of sound `c`, so the mass equation of the jump is `rho div(u') = -p'/(c^2 h)`. That gives the form that amendment 1 had proposed.
+
+## Amendment 4 (2026-12-31), before the runs with the new equation
+
+    div((1/rho) grad q) = q/(rho c^2 h^2),   (1/rho) dq/dn = d on the moved walls,   q = 0 where the pressure is given
+
+- For `low_mach`: `1/c^2 = 0`, and a closed space gets the same `div` everywhere, `div((1/rho) grad q) = s`.
+- For a uniform density it is the equation of before, but with `c^2 = gamma R T` in place of `R T`.
+- The old momentum gets `+ grad q` as before.
+
+The limits of R4 and R5 stay. Two checks are added, since the ones before did not try a density that changes in space there:
+
+| Id | Check | Limit |
+|---|---|---|
+| R5b | R4's channel in `compressible` mode | 1 within 0.05; `plain` above 1.25 |
+| R6b | the closed box of R6 with the density of R4, both modes | 0.05; `plain` above 0.25 |
+
+If one of the two misses in `compressible` mode, the rule of amendment 2 for R5 and R6 holds for it too.
