@@ -51,6 +51,9 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `rcfd shape` also gives the least inner radius and, with `--round`, the axis, diameter and roundness of a round region by height. It
+  takes a solid case with `--result`, so that the shape after deformation is measured. The tool `inspect_mesh` gives the same report
+  with the argument `shape`. See [docs/shape-report.md](docs/shape-report.md).
 * `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows
   without being made again. A study can vary the numbers. Where a move would spoil a cell it is spread over more cells first; if that
   does not help, the message names the cell, its place and the largest share of the move that still works. See "A surface shaped by a

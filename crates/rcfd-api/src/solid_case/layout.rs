@@ -304,6 +304,15 @@ pub(super) fn split(raw: &Value) -> (Option<Value>, Option<Value>) {
     (Some(main), Some(json!({ TABLE: v })))
 }
 
+/// `main` without `output.surface`, or None if it has no such key. The key is read outside the schema, so that the settings
+/// of every other solid case, their text and their hash stay as they are.
+pub(super) fn without_surface(main: &Value) -> Option<Value> {
+    main["output"].get("surface")?;
+    let mut v = main.clone();
+    v["output"].as_object_mut()?.remove("surface");
+    Some(v)
+}
+
 /// The three components at `key`, zero if they are not given.
 fn three(v: &Value, key: &str) -> Vec3 {
     let x = floats(v, key);
@@ -348,7 +357,10 @@ impl SolidCase {
     pub(super) fn layout_errors(&self) -> Vec<Diagnostic> {
         let t = &self.text;
         let d = self.data();
-        let surface = str_at(&d["output"], "surface").to_ascii_lowercase();
+        if let Some(v) = self.raw["output"].get("surface").filter(|v| !v.is_string()) {
+            return vec![diag(t, "output.surface", format!("expected a file name, got {v}"))];
+        }
+        let surface = str_at(&self.raw["output"], "surface").to_ascii_lowercase();
         let Some(v) = &self.layout else {
             let m = "applies to [layout]: the surface of the part that it finds";
             let there = !surface.is_empty();
@@ -787,7 +799,7 @@ impl SolidCase {
             density: f64_at(&material, "density"),
             continue_from,
             mark,
-            surface_file: str_at(&d["output"], "surface").to_string(),
+            surface_file: str_at(&self.raw["output"], "surface").to_string(),
             places,
             sets,
         }))

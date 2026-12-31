@@ -484,3 +484,9 @@ S9: Windows 52975610066, Linux 52975614580. S10: Linux 52978175541, Windows 5298
 The decision of addendum 5 stands: partial, for its five misses. S9 and S10 add none.
 
 Size (actual): partial; 1 further registration (amendment 8); 0 heavy runs on the shared machine; 0 questions; bytes read not measured.
+
+## Amendment 9, 2026-12-31: `output.surface` is read outside the schema
+
+D19 had put the key into the settings of the solid case file, as a field of `[output]` that is always there. That changes the settings text, the hash and the schema of every solid case, which `solid_keys_in_schema_f1074` (G1 and D1) holds. No run of the second part is recorded with the file of that test. Found by reading at the merge of batch 54, before a run.
+
+The key is now read from the case file itself, as `mesh.element_order` is, and the settings of a solid case are those of main again. What the key does, its two refusals and all limits stay. A value that is no text is refused at the key. The checks of S8 and X1 and `solid_keys_in_schema_f1074` have not run on this form yet; the pull request runs them.

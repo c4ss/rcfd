@@ -581,11 +581,6 @@ pub fn schema() -> Schema {
         .field(
             "report",
             Schema::string("report.json").doc("The JSON report (empty: none)"),
-        )
-        .field(
-            "surface",
-            opt_in(Schema::string(""))
-                .doc("With [layout]: the part as a closed smooth surface, an .stl file in metres (empty: none)"),
         );
     let superelement = Schema::object()
         .doc("A reduced part of ADR 0469 attached to the model at a node set (ADR 0536)")
@@ -1041,6 +1036,9 @@ impl SolidCase {
             v
         });
         let main = without_prisms.as_ref().unwrap_or(main);
+        // F-1663 (ADR 1745 D19): `output.surface` likewise.
+        let without_surface = layout::without_surface(main);
+        let main = without_surface.as_ref().unwrap_or(main);
         let mut errs = Vec::new();
         // F-1014 (ADR 0923 D1'): `activation` and `time_stepping.temperature` are read from the raw file.
         let ext = ext.map(without_creep_temperature);
