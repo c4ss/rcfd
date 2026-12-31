@@ -27,6 +27,7 @@ def main():
         gas.TPX = 300.0, 1e5, {"CH4": ratio, "O2": 2.0, "N2": 2 * 79 / 21}
         f = ct.FreeFlame(gas, width=0.03)
         f.transport_model = "Mix"
+        f.set_max_grid_points(f.flame, 6000)
         for tight in (0.03, 0.01):
             f.set_refine_criteria(ratio=2.0, slope=tight, curve=tight, prune=0.0)
             f.solve(loglevel=0, auto=tight == 0.03)
