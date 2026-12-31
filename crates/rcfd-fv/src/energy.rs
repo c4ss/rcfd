@@ -53,6 +53,9 @@ pub struct EnergySolver {
     pub gradient: Option<crate::diffusion::GradientOptions>,
     /// Periodic faces as internal ones, see [`SweepExtras::coupled`]; `false` from [`EnergySolver::new`].
     pub coupled: bool,
+    /// The diffusion has its part on slanted cells with every convection scheme, see [`SweepExtras::slanted`], and the heat through a
+    /// patch has it too; `false` from [`EnergySolver::new`].
+    pub slanted: bool,
 }
 
 impl EnergySolver {
@@ -78,6 +81,7 @@ impl EnergySolver {
             ddt_weight: None,
             gradient: None,
             coupled: false,
+            slanted: false,
         }
     }
 
@@ -108,6 +112,7 @@ impl EnergySolver {
                 ddt_weight: self.ddt_weight.as_deref(),
                 gradient: self.gradient,
                 coupled: self.coupled,
+                slanted: self.slanted,
             },
         )
     }
@@ -139,6 +144,7 @@ impl EnergySolver {
                 ddt_weight: self.ddt_weight.as_deref(),
                 gradient: self.gradient,
                 coupled: self.coupled,
+                slanted: self.slanted,
             },
         );
         self.history.push(self.t.values.clone(), dt);
@@ -156,6 +162,12 @@ impl EnergySolver {
             .collect()
     }
 
+    /// Conductive heat flow out of the domain through `patch` as the energy equation has it, with its part on slanted cells.
+    fn heat_of_the_equation(&self, patch: &str, k: &[f64]) -> f64 {
+        let flows = crate::cht::conductive_face_flows_opt(&self.geom, &self.t, k, true, self.gradient);
+        crate::cht::patch_heat_flow_out(&self.geom, &flows, patch).expect("known patch")
+    }
+
     /// Conductive heat flow out of the domain through `patch` with a temperature-dependent
     /// conductivity `k(T_b)` evaluated at the boundary face value: `-sum k(T_b) dT/dn |S|`.
     pub fn heat_flow_out_var(&self, patch: &str, k_of_t: &dyn Fn(f64) -> f64) -> f64 {
@@ -163,6 +175,13 @@ impl EnergySolver {
         let p = g.mesh.patch(patch).expect("known patch");
         let coeffs = self.t.boundary_coeffs(g);
         let own = g.mesh.owner();
+        if self.slanted {
+            let mut k = vec![0.0; g.mesh.n_faces()];
+            for f in p.faces() {
+                k[f] = k_of_t(coeffs[f - g.n_internal].value(self.t.values[own[f]]));
+            }
+            return self.heat_of_the_equation(patch, &k);
+        }
         -p.faces()
             .map(|f| {
                 let c = &coeffs[f - g.n_internal];
@@ -176,6 +195,9 @@ impl EnergySolver {
     /// `-k * sum(dT/dn * |S|)`.
     pub fn heat_flow_out(&self, patch: &str, k: f64) -> f64 {
         let g = &self.geom;
+        if self.slanted {
+            return self.heat_of_the_equation(patch, &vec![k; g.mesh.n_faces()]);
+        }
         let p = g.mesh.patch(patch).expect("known patch");
         let grad = self.wall_gradient(patch);
         -k * p

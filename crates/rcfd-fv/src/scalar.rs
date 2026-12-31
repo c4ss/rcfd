@@ -62,6 +62,8 @@ pub struct SweepExtras<'a> {
     /// non-orthogonal part of the diffusion ([`CoupledNonOrth`]); with every scheme the partner's value is an unknown of the solve
     /// and not that of the last sweep. `false`: the central value, no non-orthogonal part, the last sweep's value.
     pub coupled: bool,
+    /// The diffusion has its part on slanted cells with every scheme, not only with those that need a gradient (F-1745, ADR 1801).
+    pub slanted: bool,
 }
 
 /// One implicit sweep of the transport equation for `field`; returns the normalised residual
@@ -85,12 +87,13 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
     let cn = ext
         .coupled
         .then(|| CoupledNonOrth::build(geom, |pi| field.bc(pi).is_coupled()));
-    let grad = inp.scheme.needs_gradient().then(|| match &cn {
+    let needs = inp.scheme.needs_gradient();
+    let grad = (needs || ext.slanted).then(|| match &cn {
         Some(cn) => cn.scalar_gradient(geom, &cells, &bvals),
         None => least_squares(geom, &cells, &bvals),
     });
     let mut m = match (&cn, &grad) {
-        (Some(cn), Some(grad)) => {
+        (Some(cn), Some(grad)) if needs => {
             let mut m = cn.scalar_convection(geom, inp.phi, &cells, &bc, inp.scheme, grad);
             cn.add_scalar_rhs(&mut m.b, inp.gamma, grad);
             m
@@ -103,10 +106,13 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
                 &cells,
                 &bc,
                 inp.scheme,
-                wide.as_deref().or(grad.as_deref()),
+                wide.as_deref().or(grad.as_deref().filter(|_| needs)),
             )
         }
     };
+    if let (Some(cn), Some(grad), false) = (&cn, &grad, needs) {
+        cn.add_scalar_rhs(&mut m.b, inp.gamma, grad);
+    }
     m.add(&laplacian_opt(
         geom,
         inp.gamma,

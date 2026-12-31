@@ -424,6 +424,10 @@ pub fn case_schema() -> Schema {
         .field(
             "heat_source",
             Schema::float(0.0).doc("fluid.density = ideal_gas only: uniform volumetric heat source [W/m3] in the energy equation (ADR 0009)"),
+        )
+        .field(
+            "slanted_diffusion",
+            Schema::enumeration("by_scheme", &["by_scheme", "always"]).doc("The part of the heat conduction that comes from slanted cells, such as tetrahedra: by_scheme (default) = only with a solver.convection that needs a gradient (linear_upwind, quick, the tvd schemes), so that upwind, central and blended give a wrong wall heat there; always = with every scheme. Constant density, ideal_gas and real_gas; not with the compressible algorithm, multiphase and phase_change (F-1745, ADR 1801)").hash_omit_default().write_omit_default(),
         );
 
     let rheology = Schema::object()

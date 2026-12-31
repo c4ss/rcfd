@@ -93,6 +93,7 @@ pub mod service;
 pub mod session_journal;
 mod setup_slips;
 pub mod sim;
+pub mod slanted_cells;
 pub mod solid_case;
 pub mod solid_coupled;
 pub mod solid_parallel;

@@ -75,3 +75,8 @@ Yes, by reading, so the repair needs a key. Tests that run the energy equation w
 **Planted fault:** `"always"` forms the gradient with the boundary values left out of the diffusion of the wall faces (the wall faces keep the straight part only). S1 must fail.
 
 **Not claimed:** the other equations of the list, stability on very flat cells (there the explicit part is the known limit of `linear_upwind` as well), an order of convergence, the default.
+
+## Amendment 1, 2026-12-31, before any run of the rows
+
+- **S1, S1c and S2** give the exact linear temperature on all six sides, not on two with four adiabatic ones. On an adiabatic side the gradient of a cell takes the value of the cell for that of the face, which is not exact where the two lie at different places along the wall. So a linear field is not exact there with any scheme. That is a second reason for the small error of `linear_upwind` in the conduction row of the diagnosis; how it divides between this and the report was not measured, and the sentence "the temperatures there are right" is withdrawn.
+- **S3** keeps its adiabatic sides, as its limits allow for them.

@@ -287,6 +287,9 @@ pub struct VdSettings {
     pub convection: ConvScheme,
     /// Energy convection scheme.
     pub energy_convection: ConvScheme,
+    /// The diffusion of the energy equation has its part on slanted cells with every `energy_convection`; `false` (default) with
+    /// those that need a gradient alone (F-1745, ADR 1801).
+    pub slanted_diffusion: bool,
     /// Face-density scheme of the mass flux.
     pub density_scheme: DensityScheme,
     /// Limiter of the `linear_upwind` extrapolation in the convection of momentum and energy and in the density at the faces
@@ -336,6 +339,11 @@ pub struct VdSettings {
 }
 
 impl VdSettings {
+    /// Whether the diffusion of the energy equation has its part on slanted cells.
+    fn diffuses_along_slant(&self) -> bool {
+        self.slanted_diffusion || self.energy_convection.needs_gradient()
+    }
+
     /// Defaults for a gas and coupling.
     pub fn new(gas: IdealGas, mu: Property, k: Property, coupling: Coupling) -> Self {
         let (alpha_u, alpha_p) = match coupling {
@@ -357,6 +365,7 @@ impl VdSettings {
             alpha_h: 0.9,
             convection: ConvScheme::LinearUpwind,
             energy_convection: ConvScheme::LinearUpwind,
+            slanted_diffusion: false,
             density_scheme: DensityScheme::LinearUpwind,
             linear_upwind_limiter: None,
             p_ref: (0, 0.0),
@@ -821,7 +830,7 @@ impl VarDensitySolver {
                 self.settings.k.at(c.value(tc)) * c.gradient(tc) * vec3::norm(sf[f])
             })
             .sum::<f64>();
-        if !self.settings.energy_convection.needs_gradient() {
+        if !self.settings.diffuses_along_slant() {
             return Ok(straight);
         }
         // F-1741, ADR 1797: the part along the wall that the slope from the cell centre holds on a slanted cell
@@ -1537,27 +1546,20 @@ impl VarDensitySolver {
         let bvals: Vec<f64> = (0..field_bc.len())
             .map(|i| field_bc[i].value(cells[mesh.owner()[g.n_internal + i]]))
             .collect();
-        let grad = s
-            .energy_convection
-            .needs_gradient()
-            .then(|| least_squares(&g, &cells, &bvals));
+        let grad = s.diffuses_along_slant().then(|| least_squares(&g, &cells, &bvals));
+        let carried = grad.as_deref().filter(|_| s.energy_convection.needs_gradient());
         // diffusivity k/cp at faces
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
         let gamma: Vec<f64> = tf.iter().map(|&t| s.k.at(t) / s.gas.cp).collect();
-        let limited = self.limited(
-            s.energy_convection == ConvScheme::LinearUpwind,
-            &cells,
-            &bvals,
-            grad.as_deref(),
-        );
+        let limited = self.limited(s.energy_convection == ConvScheme::LinearUpwind, &cells, &bvals, carried);
         let mut m = convection(
             &g,
             &self.phi,
             &cells,
             &field_bc,
             s.energy_convection,
-            limited.as_deref().or(grad.as_deref()),
+            limited.as_deref().or(carried),
         );
         m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
         let div = divergence(&g, &self.phi);
