@@ -286,3 +286,19 @@ New test file `crates/rcfd-cli/tests/solid_layout_joint_f1663.rs`:
 | J4 `[layout]` with `[growth]` | refused at both keys | yes | refusal |
 
 The tests of F-1660 to F-1663, F-1668, F-1669 and F-1671 and those of the contact solves run with it, unedited, once on Windows and once on Linux.
+
+## Addendum 3, 2026-12-31: results of the joint checks, first round
+
+Commit a62a051d5: the branch with F-1662, F-1663 and F-1669, before F-1672, F-1667 and F-1649 were merged. 68 test files on Linux (run 52904310759), the same and one more on Windows (run 52904308159).
+
+| Check | Measured, both systems | Met |
+| --- | --- | --- |
+| J1 stopped and continued with a memory limit | exit 7, `stopped` in the reply, equal bytes of `layout.state` and `result.vtu` | yes |
+| J2 memory | the direct solve under 1 GB is refused with exit 9. The test ended there, since it wanted the sentence of the estimate, and the watch on the memory had ended the check first (0.7 GB held) | open |
+| J3 a growing surface on bodies with contact | refused at both keys | yes |
+| J4 a layout and a growing surface | refused at both keys | yes |
+
+- **J2:** the test now takes either sentence with exit 9, which is what the check asks for. Its other two parts, the layout under 1 GB and under 100 MB, have not run yet. They come with the next run of the whole branch.
+- **Windows:** 240 passed, 2 failed: J2 and `d1_other_cases_keep_their_output_bytes` of `solid_nl_transient_f1144`, which was red before and waits for the maintainer.
+- **Linux:** 234 passed, 4 failed: J2 and three files of hashes recorded on Windows (`sa_contact_f601_default_bits`, `sa_contact_f615_default_bits`, `sa_contact_project_f604_default_bits`), which stand in the list of tests that do not hold on Linux (`docs/investigations/f1311-linux-gate/skip-list.tsv`).
+- **The planted fault of F-1669** at its new lines, after the merge of F-1672: caught by the same test as before, `l5_a_further_load_through_one_handle` (run 52913091194). `l7_a_further_load_with_friction` fails too.
