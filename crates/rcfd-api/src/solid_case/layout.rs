@@ -5,6 +5,8 @@
 
 use super::*;
 use rcfd_core::cancel;
+use rcfd_fem::layout::heat::Heat;
+use rcfd_fem::layout::mould::{Mould, Sweeps};
 use rcfd_fem::layout::{spread_force, Grid, Keep, Layout, LoadCase, Options, Outcome, Problem, Round, State};
 use rcfd_io::vtk::{fe_vtu_string, FeArray, FeCellBlock, VTK_HEXAHEDRON};
 use rcfd_mesh::octree::SurfaceIndex;
@@ -18,7 +20,7 @@ const STATE_FILE: &str = "layout.state";
 /// The first line of that file.
 const STATE_FORMAT: &str = "rcfd-layout-state/1";
 /// The tables that a case with `[layout]` may have.
-const ALLOWED: [&str; 8] = [
+const ALLOWED: [&str; 9] = [
     "title",
     "mesh",
     "node_sets",
@@ -26,6 +28,7 @@ const ALLOWED: [&str; 8] = [
     "constraints",
     "loads",
     "output",
+    "temperature",
     TABLE,
 ];
 /// The least number of cells across the smallest wall (D5).
@@ -138,6 +141,24 @@ pub fn layout_schema() -> Schema {
             "moment",
             Schema::list(Schema::float(0.0).unit("N m")).doc("A moment besides (3 numbers in N m); empty = none"),
         );
+    let mould = Schema::object()
+        .doc("A mould that must leave the part: no undercut, and walls with a draft")
+        .field(
+            "direction",
+            Schema::list(Schema::float(0.0)).doc("The way it opens, along an axis of the block (3 numbers, required)"),
+        )
+        .field(
+            "sides",
+            Schema::int(2)
+                .range(1.0, 2.0)
+                .doc("2: a half leaves each way; 1: one tool leaves along direction, and the back is flat"),
+        )
+        .field(
+            "draft",
+            Schema::float(2.0)
+                .range(0.0, 30.0)
+                .doc("The smallest slope of the walls against the direction, degrees"),
+        );
     let table = Schema::object()
         .doc("A part cut out of the block of the mesh: the material stays where it carries the loads")
         .field(
@@ -174,6 +195,12 @@ pub fn layout_schema() -> Schema {
             "empty",
             Schema::named(place_schema("Cells that stay empty"))
                 .doc("Places that stay empty, also where they are full"),
+        )
+        .field("mould", mould)
+        .field(
+            "heat_weight",
+            Schema::float(0.0)
+                .doc("With [temperature]: the weight of twice the elastic energy of the heat; not given: the sum of the weights of the cases"),
         );
     Schema::object()
         .doc("The layout of a solid case file (F-1663, ADR 1745)")
@@ -200,6 +227,19 @@ fn three(v: &Value, key: &str) -> Vec3 {
     } else {
         [0.0; 3]
     }
+}
+
+/// The mould of `[layout.mould]`; `None` if its direction is not along an axis.
+fn mould_of(v: &Value) -> Option<Mould> {
+    let along = floats(v, "direction");
+    let axis = along.iter().position(|&x| x != 0.0)?;
+    let one = along.iter().filter(|&&x| x != 0.0).count() == 1;
+    (along.len() == 3 && one && along[axis].is_finite()).then(|| Mould {
+        axis,
+        up: along[axis] > 0.0,
+        two_sided: v["sides"].as_u64() != Some(1),
+        draft: f64_at(v, "draft"),
+    })
 }
 
 impl SolidCase {
@@ -315,10 +355,53 @@ impl SolidCase {
                 out.push(diag(t, &key("force"), "neither a force nor a moment"));
             }
         }
+        out.extend(self.layout_heat_errors(v, &d));
+        if self.given("layout.mould") && mould_of(&v["mould"]).is_none() {
+            let m = "required: 3 numbers of which one is not 0: the mould opens along an axis of the block";
+            out.push(diag(t, "layout.mould.direction", m));
+        }
         out.extend(self.layout_case_errors(v, &d));
         for kind in ["full", "empty"] {
             for name in sorted_names(&v[kind]) {
                 out.extend(self.layout_place_errors(&format!("{TABLE}.{kind}.{name}"), &v[kind][&name]));
+            }
+        }
+        out
+    }
+
+    /// The refusals of a temperature (ADR 1746 T5).
+    fn layout_heat_errors(&self, v: &Value, d: &Value) -> Vec<Diagnostic> {
+        let t = &self.text;
+        let mut out = Vec::new();
+        let weight = self.given("layout.heat_weight");
+        if self.temperature.is_none() {
+            if weight {
+                out.push(diag(t, "layout.heat_weight", "applies with [temperature]"));
+            }
+            return out;
+        }
+        let w = f64_at(v, "heat_weight");
+        if weight && !(w > 0.0 && w.is_finite()) {
+            out.push(diag(t, "layout.heat_weight", "a number above 0"));
+        }
+        for k in ["boundaries", "contacts", "cut_out"] {
+            let key = format!("temperature.{k}");
+            if self.given(&key) {
+                out.push(diag(
+                    t,
+                    &key,
+                    "does not apply with [layout]: give a temperature that does not depend on the part, as uniform or file",
+                ));
+            }
+        }
+        if self.given("temperature.materials") {
+            let m = "does not apply with [layout]: the material is the same at every temperature";
+            out.push(diag(t, "temperature.materials", m));
+        }
+        for name in sorted_names(&d["materials"]) {
+            if f64_at(&d["materials"][&name], "expansion") == 0.0 {
+                let key = format!("materials.{name}.expansion");
+                out.push(diag(t, &key, "required with [temperature]"));
             }
         }
         out
@@ -436,11 +519,13 @@ impl SolidCase {
         Ok(found)
     }
 
-    /// The problem of the case; `None` without the table. `unloaded` is the model without its loads.
+    /// The problem of the case; `None` without the table. `unloaded` is the model without its loads, `field` the
+    /// temperature of the nodes and that without stress.
     pub(super) fn layout_setup(
         &self,
         unloaded: Option<&SolidModel>,
         loads: &[(String, Load)],
+        field: Option<(&[f64], f64)>,
     ) -> Result<Option<LayoutSetup>, Vec<Diagnostic>> {
         let (Some(v), Some(model)) = (&self.layout, unloaded) else {
             return Ok(None);
@@ -539,11 +624,32 @@ impl SolidCase {
             volume_share: f64_at(v, "volume_share"),
             smallest_wall: wall,
         };
+        let mould = if self.given("layout.mould") {
+            mould_of(&v["mould"])
+        } else {
+            None
+        };
+        if let Some(m) = mould {
+            Sweeps::new(&problem.grid, m).map_err(|e| one("layout.mould.draft", e.to_string()))?;
+        }
         let options = Options {
             rounds: v["rounds"].as_u64().unwrap_or(80) as usize,
+            mould,
             ..Options::default()
         };
-        let layout = Layout::new(problem, options).map_err(|e| one(TABLE, e.to_string()))?;
+        let mut layout = Layout::new(problem, options).map_err(|e| one(TABLE, e.to_string()))?;
+        if let Some((nodal, reference)) = field {
+            let heat = Heat {
+                change: nodal.iter().map(|t| t - reference).collect(),
+                expansion: f64_at(&material, "expansion"),
+                weight: if self.given("layout.heat_weight") {
+                    f64_at(v, "heat_weight")
+                } else {
+                    layout.problem().cases.iter().map(|c| c.weight).sum()
+                },
+            };
+            layout = layout.with_heat(heat).map_err(|e| one("temperature", e.to_string()))?;
+        }
         let from = str_at(v, "continue_from");
         let continue_from = (!from.is_empty()).then(|| self.base_dir.join(from));
         let mark = mark(&layout);
@@ -634,6 +740,22 @@ fn mark(layout: &Layout) -> String {
         o.skin,
     ];
     numbers.iter().for_each(|x| add(x.to_bits()));
+    if let Some(m) = o.mould {
+        [
+            m.axis as u64,
+            u64::from(m.up),
+            u64::from(m.two_sided),
+            m.draft.to_bits(),
+        ]
+        .into_iter()
+        .for_each(&mut add);
+    }
+    if let Some(h) = layout.heat() {
+        h.change
+            .iter()
+            .chain([&h.expansion, &h.weight])
+            .for_each(|x| add(x.to_bits()));
+    }
     format!("{hash:016x}")
 }
 
@@ -667,7 +789,7 @@ fn read_state(path: &Path, layout: &Layout, mark: &str) -> Result<State, String>
     let p = layout.problem();
     let (cells, unknowns) = (p.keep.len(), p.held.len());
     let numbers = &bytes[end + 1..];
-    if numbers.len() != 8 * (cells + p.cases.len() * unknowns) {
+    if numbers.len() != 8 * (cells + layout.solves() * unknowns) {
         return Err(format!("{} is cut off", path.display()));
     }
     let values: Vec<f64> = numbers
@@ -860,6 +982,42 @@ fn report(setup: &SolidSetup, own: &LayoutSetup, state: &State, end: &Outcome, s
         "ended": if stopped { "stopped" } else { "rounds" },
         "history": state.history.iter().map(round_value).collect::<Vec<_>>(),
     });
+    if let (Some(h), Some(e)) = (own.layout.heat(), end.heat) {
+        layout["heat"] = json!({"weight": h.weight, "energy": e.part, "energy_without_skin": e.thin,
+            "energy_of_the_full_block": e.block});
+        if !stopped && end.volume_share < 0.999 * p.volume_share {
+            warnings.push(format!(
+                "The part has a volume share of {:.3} and not {}: more material would add more stress by the heat than it takes \
+                 from the loads.",
+                end.volume_share, p.volume_share
+            ));
+        }
+    }
+    if let (Some(m), Some(left)) = (own.layout.options().mould, end.moulded) {
+        let mut direction = [0.0; 3];
+        direction[m.axis] = if m.up { 1.0 } else { -1.0 };
+        layout["mould"] = json!({
+            "direction": direction,
+            "sides": if m.two_sided { 2 } else { 1 },
+            "draft": m.draft,
+            "undercut_cells": left.undercut_cells,
+            "area_without_draft": left.area_without_draft,
+        });
+        if left.undercut_cells > 0 {
+            warnings.push(format!(
+                "layout.mould: {} empty cells lie where the mould cannot leave them, because layout.empty asks for them. They \
+                 need a pin, a slide or a drill.",
+                left.undercut_cells
+            ));
+        }
+        if left.area_without_draft > 0.0 {
+            warnings.push(format!(
+                "layout.mould: {:.3e} m^2 of the walls lie on the sides of the block and have no draft. Make the block larger, \
+                 so that there is free space around the part.",
+                left.area_without_draft
+            ));
+        }
+    }
     if own.density > 0.0 {
         layout["mass"] = json!(volume * own.density);
     }

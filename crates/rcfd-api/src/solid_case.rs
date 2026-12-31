@@ -2254,7 +2254,9 @@ impl SolidCase {
             .and_then(|()| flat_faces::prepare(&mut time_random, &flat_faces))
             .map_err(|e| vec![diag(t, "fatigue.states", e.to_string())])?;
         let growth_cases = self.growth_cases(unloaded.as_ref(), &named_loads)?;
-        let layout = self.layout_setup(unloaded.as_ref(), &named_loads)?;
+        let field =
+            rcfd_fem::thermal::temperature_field(&model).map_err(|e| vec![diag(t, "temperature", e.to_string())])?;
+        let layout = self.layout_setup(unloaded.as_ref(), &named_loads, field)?;
         let o = &d["output"];
         let mut setup = SolidSetup {
             model,

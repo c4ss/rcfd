@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_heat h1_slopes_with_heat_against_differences
+diff --git a/crates/rcfd-fem/src/layout/heat.rs b/crates/rcfd-fem/src/layout/heat.rs
+--- a/crates/rcfd-fem/src/layout/heat.rs
++++ b/crates/rcfd-fem/src/layout/heat.rs
+@@ -117,6 +117,6 @@
+             let at = |a: usize| load[3 * k + a] * v[3 * node + a];
+             at(0) + at(1) + at(2)
+         });
+-        2.0 * work.sum::<f64>()
++        work.sum::<f64>()
+     }
+ }
