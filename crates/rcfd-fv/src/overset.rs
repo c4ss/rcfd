@@ -62,6 +62,7 @@ use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, corrected_flux, divergence, face_interpolate, pressure_bc, solve_pressure,
     PressureBc, PressureControls,
 };
+use crate::uneven::{self, FalsePart, Shift, UnevenSteps};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{bicgstab, gmres, Amg, CsrMatrix, Ilu0, LinearDevice, SolveControl, SolveStats};
 use rcfd_mesh::motion::Pose;
@@ -193,6 +194,8 @@ pub struct OversetSolver {
     outer_opt_in: bool,
     /// Set by [`OversetSolver::set_time_scheme`]: `settings.time_scheme = Bdf2` is accepted (ADR 0241 D1).
     bdf2_opt_in: bool,
+    /// The last steps, for a step of another length (F-1655, ADR 1736).
+    uneven: uneven::StepWatch,
     /// The old-old level, kept while BDF2 is on (`None` before the first step with it).
     bdf2: Option<Bdf2History>,
     /// Calculated cells of the last step that took the implicit Euler row for their hole history (ADR 0241 D3).
@@ -1147,6 +1150,7 @@ impl OversetSolver {
             step_no: 0,
             outer_opt_in: false,
             bdf2_opt_in: false,
+            uneven: Default::default(),
             bdf2: None,
             euler_fallback: 0,
             fringe_flux: FringeFlux::PressureEquation,
@@ -1465,6 +1469,14 @@ impl OversetSolver {
         if self.own_frame_start && self.fringe_flux == FringeFlux::Prescribed {
             return Err("overset: the own-frame fringe start (ADR 1500) with FringeFlux::Prescribed (ADR 0347, unstable by itself) is not supported; use FringeFlux::PrescribedOwnGradient".into());
         }
+        if self.uneven.mode == UnevenSteps::Corrected
+            && (self.corrections
+                || self.fringe_flux != FringeFlux::PressureEquation
+                || self.fixed_fringe_pressure.is_some()
+                || self.exact_parts.is_some())
+        {
+            return Err("overset: the repair of uneven steps (ADR 1736) with the geometry corrections, a prescribed fringe flux, a fixed fringe pressure or exact parts is not supported".into());
+        }
         let old = self.geom.clone();
         let n = old.n_cells();
         if st.geom.n_cells() != n
@@ -1492,7 +1504,7 @@ impl OversetSolver {
         let OversetStep {
             geom: new_geom,
             mut mesh_flux,
-            wall_dpdn,
+            mut wall_dpdn,
             conn,
             pose,
             hole_velocity,
@@ -1729,12 +1741,23 @@ impl OversetSolver {
                 .filter(|&c| conn.kind[c] == CellKind::Calculated && !b.full[c])
                 .count()
         });
+        let shift = if bdf_on {
+            None
+        } else {
+            self.retime(dt, &conn, &mesh_flux, &mut wall_dpdn, &s)?
+        };
+        if let Some(q) = shift.as_ref().filter(|_| s.ddt_correction) {
+            for (d, q) in defect.iter_mut().zip(&q.defect) {
+                *d += q;
+            }
+        }
         let ale = AleStep {
             mesh_flux,
             vol_old,
             defect,
             wall_dpdn,
             vol_older: None,
+            shift,
         };
         let corr_ref = corr.as_ref().map(|(gc, m)| (gc, m.as_slice()));
         let (p_iters, unconverged, delta, hole_flux) = self.piso(
@@ -1807,6 +1830,55 @@ impl OversetSolver {
         };
         self.history.push(info);
         Ok(info)
+    }
+
+    /// What an implicit Euler step of another length than the one before does (F-1655, ADR 1736); [`UnevenSteps::Plain`] for
+    /// a new solver. BDF2 does not read it. A step with [`UnevenSteps::Corrected`] is refused with the geometry corrections, a
+    /// prescribed fringe flux, a fixed fringe pressure and exact parts.
+    pub fn set_uneven_steps(&mut self, mode: UnevenSteps) {
+        self.uneven.mode = mode;
+    }
+
+    /// The first step whose pressure at an accelerating wall has a false part above 1 percent, once ([`UnevenSteps::Plain`]).
+    pub fn take_false_part(&mut self) -> Option<FalsePart> {
+        self.uneven.told.take()
+    }
+
+    /// The change of the old momentum of the Euler step `dt` onto the installed mesh, with `wall_dpdn` changed to fit: the
+    /// potential takes the fringe rows of the pressure.
+    fn retime(
+        &mut self,
+        dt: f64,
+        conn: &Connectivity,
+        mesh_flux: &[f64],
+        wall_dpdn: &mut [f64],
+        s: &PimpleSettings,
+    ) -> Result<Option<Shift>, String> {
+        let g = self.geom.clone();
+        let Some(jump) = self.uneven.begin(self.time, dt, &g, mesh_flux, wall_dpdn) else {
+            return Ok(None);
+        };
+        let (bc, _) = uneven::equation(&g, &pressure_bc(&g, &self.u, &self.p), &jump, None);
+        let mut q = vec![0.0; g.n_cells()];
+        let (one, still) = (vec![1.0; g.mesh.n_faces()], vec![0.0; g.mesh.n_faces()]);
+        let mut s = s.clone();
+        s.p_ref.1 = 0.0;
+        let ring = self.hole_boundary(conn);
+        self.overset_pressure(&g, &one, &bc, &still, &mut q, conn, &ring, &mut None, &s)?;
+        Ok(Some(uneven::shift(&g, &bc, &q, false, |cells| {
+            for (c, stn) in &conn.stencils {
+                let mut v = [0.0; 3];
+                for (&k, &w) in stn.cells.iter().zip(&stn.weights) {
+                    v = vec3::add(v, vec3::scale(cells[k], w));
+                }
+                cells[*c] = v;
+            }
+            for (c, kind) in conn.kind.iter().enumerate() {
+                if *kind == CellKind::Hole {
+                    cells[c] = [0.0; 3];
+                }
+            }
+        })))
     }
 
     /// The faces between a calculated and a fringe background cell with the sign that makes the flux point out of the
@@ -1954,6 +2026,9 @@ impl OversetSolver {
                     None => {
                         let mut m = add_ddt(TimeScheme::ImplicitEuler, m, &vol, dt, &History::new(u_old_k.clone()));
                         ale.fix_ddt(&mut m, &vol, &u_old_k, dt);
+                        if let Some(q) = &ale.shift {
+                            q.add_to(&mut m, &vol, k, dt);
+                        }
                         m
                     }
                     Some(b) => b.add_ddt(m, &vol, &ale.vol_old, dt, &u_old_k, k),

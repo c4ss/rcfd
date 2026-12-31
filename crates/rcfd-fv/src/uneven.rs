@@ -13,8 +13,7 @@
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::pressure::{
-    boundary_values_pbc, corrected_flux, face_interpolate, solve_pressure_parts_src_k, PressureBc,
-    PressureControls,
+    boundary_values_pbc, corrected_flux, face_interpolate, solve_pressure_parts_src_k, PressureBc, PressureControls,
 };
 use rcfd_core::vec3::{self, Vec3};
 
@@ -197,14 +196,27 @@ pub(crate) fn equation(
     }
     let sf = geom.mesh.face_area_vectors();
     let faces = jump.0.iter().enumerate();
-    let net: f64 = faces.map(|(i, d)| density(own[ni + i]) * d * vec3::norm(sf[ni + i])).sum();
+    let net: f64 = faces
+        .map(|(i, d)| density(own[ni + i]) * d * vec3::norm(sf[ni + i]))
+        .sum();
     let mass: f64 = vol.iter().enumerate().map(|(c, v)| density(c) * v).sum();
-    let source = vol.iter().enumerate().map(|(c, v)| -density(c) * v * net / mass).collect();
+    let source = vol
+        .iter()
+        .enumerate()
+        .map(|(c, v)| -density(c) * v * net / mass)
+        .collect();
     (bc, source)
 }
 
 /// The change of the cells and faces that belongs to `q`.
-pub(crate) fn shift(geom: &FvGeometry, bc: &PressureBc, q: &[f64], non_orthogonal: bool) -> Shift {
+/// `rows` sets the gradient of the cells that have no equation of their own (overset); nothing elsewhere.
+pub(crate) fn shift(
+    geom: &FvGeometry,
+    bc: &PressureBc,
+    q: &[f64],
+    non_orthogonal: bool,
+    rows: impl FnOnce(&mut [Vec3]),
+) -> Shift {
     let one = vec![1.0; geom.mesh.n_faces()];
     let none = vec![0.0; geom.mesh.n_faces()];
     let ub = vec![vec3::ZERO; geom.mesh.n_boundary_faces()];
@@ -218,6 +230,7 @@ pub(crate) fn shift(geom: &FvGeometry, bc: &PressureBc, q: &[f64], non_orthogona
             }
         }
     }
+    rows(&mut cells);
     let along: Vec<Vec<f64>> = (0..3)
         .map(|k| face_interpolate(geom, &cells.iter().map(|g| g[k]).collect::<Vec<f64>>()))
         .collect();
@@ -239,8 +252,7 @@ pub(crate) fn solve(
 ) -> Shift {
     let (mut bc, source) = equation(geom, pbc, jump, density.map(|d| d.0));
     let stiff = density.and_then(|d| d.1);
-    let slope: Option<Vec<f64>> =
-        stiff.map(|k| k.iter().zip(geom.mesh.cell_volumes()).map(|(k, v)| -k * v).collect());
+    let slope: Option<Vec<f64>> = stiff.map(|k| k.iter().zip(geom.mesh.cell_volumes()).map(|(k, v)| -k * v).collect());
     if slope.is_some() {
         // the level of `q` is given by the density; a coefficient that is not zero keeps the solver from holding a cell
         for (c, cp) in bc.coeffs.iter_mut().zip(&bc.coupled) {
@@ -249,7 +261,11 @@ pub(crate) fn solve(
             }
         }
     }
-    let source = if slope.is_some() { vec![0.0; source.len()] } else { source };
+    let source = if slope.is_some() {
+        vec![0.0; source.len()]
+    } else {
+        source
+    };
     let mut q = vec![0.0; geom.n_cells()];
     let still = vec![0.0; geom.mesh.n_faces()];
     let one = vec![1.0; geom.mesh.n_faces()];
@@ -259,10 +275,13 @@ pub(crate) fn solve(
         &bc,
         &still,
         &mut q,
-        &PressureControls { p_ref: (ctl.p_ref.0, 0.0), ..*ctl },
+        &PressureControls {
+            p_ref: (ctl.p_ref.0, 0.0),
+            ..*ctl
+        },
         false,
         Some(&source),
         slope.as_deref(),
     );
-    shift(geom, &bc, &q, ctl.non_orth_correctors > 0)
+    shift(geom, &bc, &q, ctl.non_orth_correctors > 0, |_| {})
 }

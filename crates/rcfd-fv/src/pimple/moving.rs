@@ -250,6 +250,7 @@ impl PimpleSolver {
         mut wall_dpdn: Vec<f64>,
         hook: Option<&mut OuterHook>,
     ) -> Result<StepInfo, String> {
+        self.uneven.walls = None;
         // ADR 0379 D1: BDF2 only with the opt-in
         let bdf2_on = self.ale_bdf2_opt_in && self.settings.time_scheme == TimeScheme::Bdf2;
         if self.settings.time_scheme != TimeScheme::ImplicitEuler && !bdf2_on {
