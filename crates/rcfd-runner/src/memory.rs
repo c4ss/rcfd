@@ -4,7 +4,7 @@
 
 use crate::sys;
 use std::io::{BufRead, BufReader, Lines};
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdout, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -57,12 +57,11 @@ impl Source {
              [Console]::Out.WriteLine($m); $t={far}; if($m -ge {near}){{$t={close}}}; [Threading.Thread]::Sleep($t)}}",
             std::process::id()
         );
-        let mut cmd = Command::new("powershell");
+        let (mut cmd, _) = sys::console("powershell", 0);
         cmd.args(["-NoProfile", "-NonInteractive", "-Command", &ask])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        sys::no_window(&mut cmd);
         let mut child = cmd.spawn().ok()?;
         let lines = BufReader::new(child.stdout.take()?).lines();
         Some(Source::Windows(child, lines))
