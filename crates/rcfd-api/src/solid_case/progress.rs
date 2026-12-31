@@ -68,6 +68,7 @@ pub(super) fn told<T>(
     let kept = last.clone();
     let names = names.to_vec();
     let stage = stage.map(str::to_string);
+    let of_note = stage.clone();
     let sink = SINK.with(|s| s.borrow().clone());
     let watch = move |i: &watch::Iteration| {
         *kept.borrow_mut() = Some((i.displacement.to_vec(), i.changes.to_vec()));
@@ -78,9 +79,9 @@ pub(super) fn told<T>(
     let sink = SINK.with(|s| s.borrow().clone());
     let note = move |text: &str| {
         if let Some(sink) = &sink {
-            let of = stage.as_ref().map_or(String::new(), |s| format!(", {s}"));
+            let of = of_note.as_ref().map_or(String::new(), |s| format!(", {s}"));
             let mut value = json!({ "note": text });
-            if let Some(s) = stage {
+            if let Some(s) = &of_note {
                 value["stage"] = json!(s);
             }
             (sink.borrow_mut())(&SolveLine {

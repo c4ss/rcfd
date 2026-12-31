@@ -284,13 +284,6 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     let case = load(a).map_err(invalid)?;
     let setup = case.build().map_err(invalid)?;
     let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
-    match (takes_checkpoint(&setup, "--continue-from"), &a.keep.from) {
-        (Ok(()), _) => {
-            return with_checkpoint(&a.keep, || solve_plain(a, &case, setup, &out)).map_err(invalid)?;
-        }
-        (Err(d), Some(_)) => return Err(invalid(vec![d])),
-        (Err(_), None) => {}
-    }
     if is_plain(&setup) {
         return solve_plain(a, &case, setup, &out);
     }
@@ -305,6 +298,9 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
             }]
         })
     };
+    if a.keep.from.is_some() {
+        takes_checkpoint(&setup, "--continue-from").map_err(|d| invalid(vec![d]))?;
+    }
     let left_out = mesh_warnings(&setup);
     warn_memory(&setup);
     let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
@@ -358,8 +354,18 @@ fn monitors(report: &Value) -> Map<String, Value> {
     out
 }
 
-/// A static or a modal case, as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
+/// A static or a modal case; one with contacts saves its state and goes on from one as `a` says (ADR 1743 D8).
 fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
+    let invalid = |d: Vec<Diagnostic>| (EXIT_INVALID, diag_text(&d));
+    match (takes_checkpoint(&setup, "--continue-from"), &a.keep.from) {
+        (Ok(()), _) => with_checkpoint(&a.keep, || solve_as_is(a, case, setup, out)).map_err(invalid)?,
+        (Err(d), Some(_)) => Err(invalid(vec![d])),
+        (Err(_), None) => solve_as_is(a, case, setup, out),
+    }
+}
+
+/// The case as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
+fn solve_as_is(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
     let of_mesh = mesh_warnings(&setup);
     warn_memory(&setup);
     let vtu = setup.vtu.clone();

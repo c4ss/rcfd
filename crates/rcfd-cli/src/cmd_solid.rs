@@ -251,6 +251,7 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             return INVALID;
         }
     };
+    let analysis = analysis_name(&setup);
     let options = [
         ("--checkpoint", keep.file.is_some()),
         ("--continue-from", keep.from.is_some()),
@@ -259,7 +260,6 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         eprintln!("error: {}: {}", d.path, d.message);
         return crate::USAGE_ERR;
     }
-    let analysis = analysis_name(&setup);
     let mesh = setup.model.mesh();
     let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
     // F-1651 (ADR 1732 D4)
