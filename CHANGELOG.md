@@ -88,7 +88,8 @@ the Python functions, output formats or default numerical results; a patch versi
   with the smallest values in the report. See "Fatigue and yield of a hot part" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
 * `rcfd solid --check`, `solid_check` and `start_run` say how much memory and time a large solid case needs, and a run that needs more
-  memory than is free warns before it solves. See "Memory and time" in
+  memory than is free warns before it solves. With `cg` the preconditioner is counted, and a heat conduction before the solve too.
+  A conduction and a solve with `cg` now write lines while they run. See "Memory and time" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
 
 ## 0.1.0 - not yet released

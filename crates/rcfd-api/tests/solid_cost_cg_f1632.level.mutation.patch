@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_cost_cg_f1632 q1_q2_the_factor_and_its_lists
+diff --git a/crates/rcfd-api/src/solid_case/cost.rs b/crates/rcfd-api/src/solid_case/cost.rs
+index 94bf6d7f8..0bd93cda5 100644
+--- a/crates/rcfd-api/src/solid_case/cost.rs
++++ b/crates/rcfd-api/src/solid_case/cost.rs
+@@ -254,7 +254,7 @@ impl Matrix {
+             }
+             CgPreconditioner::IncompleteCholeskyFill { level, ordering, .. } => {
+                 let rcm = *ordering == IcOrdering::NodeReverseCuthillMcKee;
+-                let c = count(*level, rcm);
++                let c = count(level * 0, rcm);
+                 // the list of the columns grows beside that with the levels; then the values before and after
+                 let mut made = (8 * c.entries + 16 * c.room).max(24 * c.entries) as u64;
+                 if rcm {

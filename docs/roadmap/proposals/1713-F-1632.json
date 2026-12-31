@@ -4,7 +4,7 @@
   "item": "F-1632",
   "base": "30110e43e4413e8016370863565591a372e5d9be",
   "status": "partial",
-  "note": "ADR 1713, 2026-12-28, partial: the size of the factors of a solid case is counted from the pattern of its matrix before the solve; the check, the tools and the project estimate name memory, free memory and time of a large case, a run warns when too little is free, and the runner books the memory, at most its whole budget.",
-  "gap": "A, B, E to J, L1, L2 and M hold on Windows (runs 52203365466, 52230854189). The time holds within a factor of 2 on one machine: the factor on 8 cases (1.03 to 1.55), whole contact runs on 3 (1.36 to 1.71; missed at 3.9 before the contact was in the pattern). Not run: C and D (one Linux run by name), P4 to P7 with two planted faults, K beyond 72 test files. The code for contacts and preloads comes with the merge of both branches.",
+  "note": "ADR 1713, 2026-12-31, partial: the memory of a solid run is counted before the solve: factors, contacts, a conduction, and with cg the preconditioner. The check, the tools and the project estimate name memory, free memory and time of a large case, a run warns when too little is free, and the runner books the memory, at most its whole budget.",
+  "gap": "A, B, E to J, L1, L2, M, P4 to P7 and Q1 to Q8 hold on Windows (runs 52203365466, 52230854189, 52873734494); the four planted faults of the last run were caught. Peak over the memory told with cg: 1.02 to 1.10 on four cases. The time holds within a factor of 2 on one machine (missed at 3.9 before the contact was in the pattern) and is unknown with cg. The levels of amg are not counted. Not run: C and D (one Linux run by name), K beyond 72 test files.",
   "follow_ups": []
 }

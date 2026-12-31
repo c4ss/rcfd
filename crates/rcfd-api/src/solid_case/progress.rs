@@ -1,19 +1,21 @@
-//! What a solid case with contacts says while it is solved, and the last state of a contact solve that ended without a
+//! What a solid case says while it is solved (its contacts by F-1639, its conduction and `cg` by F-1632), and the last state of a contact solve that ended without a
 //! solution (F-1639, ADR 1720 D4).
 
 use super::*;
 use rcfd_fem::contact::watch::{self, Change, Changed};
+use rcfd_fem::progress::{watching as watching_solves, Said};
 use rcfd_fem::FemError;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// One iteration of a contact solve.
+/// One line of a solve.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolveLine {
     /// The line for a log.
     pub text: String,
-    /// The same for a program, `note` for a line that is no iteration, else `stage` (with preloads or the states of a fatigue check), `load_step`, `load_steps`, `augmentation`, `iteration`, `residual` and
-    /// `changed`, the number of points per contact.
+    /// The same for a program: `note` for a line that is no iteration, else `stage` (with preloads or the states of a fatigue
+    /// check), `load_step`, `load_steps`, `augmentation`, `iteration`, `residual` and `changed`, the number of points per
+    /// contact. For a conduction and for `cg` see [`solves`].
     pub value: Value,
 }
 
@@ -33,11 +35,55 @@ impl Drop for Before {
     }
 }
 
-/// Does `work` and gives `sink` a line for each iteration of the contact solves in it on this thread.
+/// Does `work` and gives `sink` a line for each iteration of the contact solves in it on this thread, for each step of a
+/// conduction and for what a solve by `cg` says (ADR 1713 D10).
 pub fn watching<T>(sink: impl FnMut(&SolveLine) + 'static, work: impl FnOnce() -> T) -> T {
     let sink: Sink = Rc::new(RefCell::new(sink));
+    let told = sink.clone();
     let _before = Before(SINK.with(|s| s.replace(Some(sink))));
-    work()
+    watching_solves(move |s| (told.borrow_mut())(&solves(s)), work)
+}
+
+/// The line of a conduction (`stage` = `conduction`: `step`, `change` in K, `unknowns`, `entries`, `bytes` of its factor)
+/// or of `cg` (`stage` = `cg`: `unknowns` at the start; then `solver`, `entries` and `shift` of the preconditioner; then
+/// `iteration`, `residual` and `converged`).
+fn solves(said: &Said) -> SolveLine {
+    let (text, value) = match said {
+        Said::Conduction {
+            step,
+            change,
+            unknowns,
+            entries,
+            bytes,
+        } => (
+            format!("conduction: step {step}, {unknowns} unknowns: largest change {change:.3e} K"),
+            json!({"stage": "conduction", "step": step, "change": change, "unknowns": unknowns, "entries": entries,
+                "bytes": bytes}),
+        ),
+        Said::Start { unknowns } => (
+            format!("cg: {unknowns} unknowns, making the preconditioner"),
+            json!({"stage": "cg", "unknowns": unknowns}),
+        ),
+        Said::Preconditioner { solver, entries, shift } => {
+            let made = entries.map_or(String::new(), |n| format!(" with {n} entries"));
+            (
+                format!("cg: preconditioner made ({solver}){made}"),
+                json!({"stage": "cg", "solver": solver, "entries": entries, "shift": shift}),
+            )
+        }
+        Said::Iteration {
+            iteration,
+            residual,
+            last,
+        } => {
+            let end = if *last { ", converged" } else { "" };
+            (
+                format!("cg: iteration {iteration}: relative residual {residual:.3e}{end}"),
+                json!({"stage": "cg", "iteration": iteration, "residual": residual, "converged": last}),
+            )
+        }
+    };
+    SolveLine { text, value }
 }
 
 /// A line of the run that belongs to no solve; nothing without a sink, or while the sink itself speaks.

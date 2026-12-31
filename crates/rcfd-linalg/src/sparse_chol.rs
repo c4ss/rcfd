@@ -1567,12 +1567,28 @@ impl SupernodalAnalysis {
                 cols: a.ncols,
             });
         }
-        let order = nested_dissection_order(a);
+        Ok(SupernodalAnalysis::ordered(a, nested_dissection_order(a)))
+    }
+
+    /// The analysis of the pattern of `a` with the elimination order `order`: that of [`SupernodalLdlt::factor_with`] with
+    /// this order given. Refuses a matrix that is not square and an order that is no permutation.
+    pub fn with_order(a: &CsrMatrix, order: Vec<usize>) -> Result<SupernodalAnalysis, SkylineError> {
+        if a.ncols != a.n {
+            return Err(SkylineError::NotSquare {
+                rows: a.n,
+                cols: a.ncols,
+            });
+        }
+        let order = order_of(a, &SparseOrdering::Given(order))?;
+        Ok(SupernodalAnalysis::ordered(a, order))
+    }
+
+    fn ordered(a: &CsrMatrix, order: Vec<usize>) -> SupernodalAnalysis {
         let index: Vec<usize> = (0..a.col.len()).collect();
         let c = permuted_lower_parts(a.n, &a.row_ptr, &a.col, &index, &order, NONE);
         let cols = columns_of(&c, NONE);
         let sym = analyse(&c, cols.ptr, cols.idx, a.n);
-        Ok(SupernodalAnalysis {
+        SupernodalAnalysis {
             n: a.n,
             ncols: a.ncols,
             row_ptr: a.row_ptr.clone(),
@@ -1581,7 +1597,7 @@ impl SupernodalAnalysis {
             sym,
             diag_src: c.diag,
             col_src: cols.val,
-        })
+        }
     }
 
     /// Dimension.
