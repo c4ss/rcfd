@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_materials_f1687 f_each_material_has_its_own_strengths
 diff --git a/crates/rcfd-api/src/solid_case/by_material.rs b/crates/rcfd-api/src/solid_case/by_material.rs
-index 09f44547d..008c0672a 100644
+index 4a849a9e1..0e0d31a9f 100644
 --- a/crates/rcfd-api/src/solid_case/by_material.rs
 +++ b/crates/rcfd-api/src/solid_case/by_material.rs
-@@ -671,7 +671,7 @@ pub(super) fn states_fatigue(
-         states.push((&done.name, found.into_iter().map(|x| x.2).collect()));
-     }
-     let sets = setup.model.materials();
--    let hots: Option<Vec<Hot>> = hot.map(|h| sets.iter().map(|(set, _)| h.of_material(set)).collect());
-+    let hots: Option<Vec<Hot>> = hot.map(|h| sets.iter().map(|_| h.of_material(&sets[0].0)).collect());
-     let mut refused = vec![None; numbers.materials.len()];
-     let mut judged = vec![None; at.len()];
-     let mut yielding = vec![None; at.len()];
+@@ -696,7 +696,7 @@ pub(super) fn states_fatigue(
+             field: None,
+         };
+         let part: Vec<SolvedState> = solved.iter().zip(&states).map(of).collect();
+-        let found = fatigue_states::judge((part, Vec::new()), None, *frequency, spec, hot.as_ref(), alone);
++        let found = fatigue_states::judge((part, Vec::new()), None, *frequency, spec, hot.as_ref().and(hots[0].as_ref()), alone);
+         parts.push(match found {
+             Ok(Part2Outcome::FatigueStates {
+                 states: part,
