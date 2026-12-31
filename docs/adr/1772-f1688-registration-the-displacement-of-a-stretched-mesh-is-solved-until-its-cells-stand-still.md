@@ -1,6 +1,6 @@
 # ADR 1772: F-1688 registration: the displacement of a stretched mesh is solved until its cells stand still
 
-Status: **ACCEPTED 2026-12-31: all checks met, see the results.** Registered on the same day, before any run of its checks. The code was written together with this text, and its limits come from trials with a small program, given below. Results go in addenda at the end; nothing above them is changed after a run.
+Status: **PARTIAL 2026-12-31: the limits on the repair are met, but the limit of the control of P1 was changed after a run (amendment 2).** Registered on the same day, before any run of its checks. The code was written together with this text, and its limits come from trials with a small program, given below. Results go in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1688-gentle-motion.md` ([the brief](briefs/f1688-gentle-motion.md)). Rules: `docs/process/agent-rules.md`, version 10. Branch `f1688-displacement-solve` on top of batch 43 ([ADR 1673](1673-f1509-registration-a-run-changes-to-another-mesh-on-the-way.md)).
 
