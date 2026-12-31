@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1675",
   "item": "F-1571",
-  "base": "a37d384dc6fa41ca72f39706ab353d75f3551bf7",
+  "base": "b68a11e6e13d4f8407c3637119b9cff654a0aedc",
   "status": "done",
   "note": "ADR 1675, 2026-12-31, done: rcfd shape and the argument shape of inspect_mesh read a closed surface (STL, OBJ, glTF, a mesh or a case) with its length unit and give wall thickness, gaps, draft, undercut, inner radii, area and volume in total and per region, with the places, and the roundness of a named round region, also of a deformed solid result. Walls within 0.03 %, a gap 0.18 %, draft 0.0008 degrees, inner radii exact, roundness 0.07 % (limits 1 %, 1 %, 0.01 degrees, 2 %, 1 %)."
 }

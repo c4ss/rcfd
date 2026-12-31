@@ -231,7 +231,7 @@ Runs with the printed values shown, on a branch made for the run only (3a2efcc99
 | V18 roundness of a deformed solid | 0.144670 of 0.144767 | 1 percent | yes |
 | V19 growth of a ring under pressure | at most 3.1e-5 of the growth off the displacement of the nodes | 1 percent | yes |
 | V20, V21 the tool | equal to the command; everything that leads out is refused, on Linux the symbolic link too | equal; 1004 or a named key | yes |
-| V22 neighbours | 0 failed; the tool list has 98 124 bytes | 0; 99 200 | yes |
+| V22 neighbours | 0 failed; the tool list has 98 124 bytes (main has 581 more since, so 98 705 by calculation) | 0; 99 200 | yes |
 | V23 the search | 74 251 queries equal to the bit | equal | yes |
 | V24 facets per query at 5 120 and 20 480 facets | new 1 021 and 1 062, old 3 819 and 12 798: growth 1.04, a twelfth of the old | below 3; a quarter | yes |
 | V25 time of V2 | 71 s on Windows, 54 s on Linux (519 and 441 before) | 120 s | yes |
