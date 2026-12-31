@@ -83,3 +83,12 @@ The PowerShell process then takes about a fifth of one processor core close to t
 For the lead: roadmap entries
 
 - F-1668: the proposal is `docs/roadmap/proposals/1750-F-1668.json`, written with the code.
+
+## Results 1 (2026-12-31, Windows, hosted run 52878239891, 27 names)
+
+89 tests passed, 2 are ignored in the source, 4 failed. Check D holds, with D2.
+
+- **B, B2 and C did not run.** The case that the new test writes had `conductivity` as a number where the file wants a list, so it was refused before anything of this item. The two planted faults "failed as expected" for the same reason, which proves nothing. The case is corrected, no limit changed; all of it runs again.
+- **`no_window_scan`, an existing test, failed rightly:** the process that reads the memory was started without the helper for console programs. The code uses the helper now.
+
+A run on Linux with the same test (52879478527) was stopped before its end.

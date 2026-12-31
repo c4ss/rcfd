@@ -21,7 +21,7 @@ fn block(name: &str, divisions: [usize; 3], solver: &str) -> (PathBuf, PathBuf) 
         "[mesh]\nelement = \"tet10\"\nlengths = {lengths:?}\ndivisions = {divisions:?}\n\n\
          [materials.m]\nyoungs_modulus = 2.0e11\npoisson_ratio = 0.3\nexpansion = 1.2e-5\n\n\
          [constraints.root]\nset = \"xmin\"\ncomponents = [\"x\", \"y\", \"z\"]\n\n\
-         [temperature]\nreference = 300.0\n\n[temperature.materials.m]\nconductivity = 20.0\n\n\
+         [temperature]\nreference = 300.0\n\n[temperature.materials.m]\nconductivity = [20.0]\n\n\
          [temperature.boundaries.gas]\nsurface = \"xmax\"\nfilm_coefficient = 700.0\ngas_temperature = 900.0\n\n\
          [temperature.boundaries.wall]\nsurface = \"xmin\"\ntemperature = 320.0\n\n\
          [solver]\nmethod = \"cg\"\n{solver}\n\n[output]\nvtu = \"{}\"\nreport = \"{}\"\n",
