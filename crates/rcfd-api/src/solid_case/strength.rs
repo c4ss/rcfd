@@ -244,6 +244,8 @@ pub(super) struct Hot<'a> {
     places: &'a Places,
     /// For each entry of the model's materials its index in `strengths.materials`; `usize::MAX` for one without a table.
     of_set: Vec<usize>,
+    /// Which states have the field.
+    heated: Vec<bool>,
     /// The temperature of each state.
     heats: Vec<Heat<'a>>,
 }
@@ -271,6 +273,7 @@ impl<'a> Hot<'a> {
             reference,
             places,
             of_set,
+            heated: heats.iter().map(|h| matches!(h, Heat::Common)).collect(),
             heats,
         }))
     }
@@ -290,17 +293,25 @@ impl<'a> Hot<'a> {
 
     /// The temperature of a node in a state.
     fn temperature(&self, node: usize, state: usize) -> f64 {
+        if self.heated[state] {
+            self.field[node]
+        } else {
+            self.reference
+        }
+    }
+
+    /// The same, for a state with a field of its own too (ADR 1740 D3).
+    fn temperature_in(&self, node: usize, state: usize) -> f64 {
         match self.heats[state] {
-            Heat::Reference => self.reference,
-            Heat::Common => self.field[node],
             Heat::Own(field) => field[node],
+            _ => self.temperature(node, state),
         }
     }
 
     /// The temperature load of a state (D3).
     pub(super) fn load(&self, state: usize) -> Load {
         let nodes = 0..self.field.len();
-        Load::temperature(nodes.map(|n| self.temperature(n, state)).collect(), self.reference)
+        Load::temperature(nodes.map(|n| self.temperature_in(n, state)).collect(), self.reference)
     }
 
     /// Refuses a temperature outside a table (D5): the key and the message.
@@ -312,7 +323,7 @@ impl<'a> Hot<'a> {
                     continue;
                 };
                 for (k, state) in states.iter().enumerate() {
-                    let t = self.temperature(node, k);
+                    let t = self.temperature_in(node, k);
                     if !(t >= *first && t <= *last) {
                         return Err((
                             format!("temperature.materials.{}.temperatures", m.name),
@@ -333,7 +344,7 @@ impl<'a> Hot<'a> {
     /// The smallest strengths of a place on the way between two states (D4, D6).
     pub(super) fn strengths(&self, place: usize, [i, j]: [usize; 2]) -> Result<AtNode, FemError> {
         let node = self.places.node(place);
-        let (a, b) = (self.temperature(node, i), self.temperature(node, j));
+        let (a, b) = (self.temperature_in(node, i), self.temperature_in(node, j));
         self.least(self.materials(place), a, b)
     }
 
@@ -403,7 +414,7 @@ impl<'a> Hot<'a> {
         [i, j]: [usize; 2],
     ) -> Result<Vec<StrengthLine>, FemError> {
         let node = self.places.node(place);
-        let (a, b) = (self.temperature(node, i), self.temperature(node, j));
+        let (a, b) = (self.temperature_in(node, i), self.temperature_in(node, j));
         let one = |strengths: AtNode| {
             Ok(StrengthLine {
                 temperature: strengths[0].map_or(a.max(b), |s| s.1),

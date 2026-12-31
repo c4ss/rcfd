@@ -36,7 +36,7 @@ cycles = 1.0e6
 
 ## The sum
 
-- **D4, within a block:** at each place (ADR 1747) the pair with the shortest life, with mean, strengths and temperatures as `[fatigue.states]` judges a pair. The block gives `cycles / N`.
+- **D4, within a block:** at each place of F-1665 the pair with the shortest life, with mean, strengths and temperatures as `[fatigue.states]` judges a pair. The block gives `cycles / N`.
 - **D5, between blocks:** the pair with the shortest life among the pairs whose states stand in no block together. If its life is shorter than that of every block at this place, it gives `1 / N` more, once for each pass. The cycles of the blocks are not reduced for it, so the sum is not too small by this. If no such pair is worse than the blocks, they have no larger cycle between them. With four blocks or more, or an order that goes up and down more than once, a pass can hold more than one such cycle; only the largest is counted, and the report says so.
 - **D6, below the endurance limit.** With `endurance` in the case, `below_endurance` is required: `"no_damage"` takes the life as endless there, `"same_slope"` goes on along the line, since after larger cycles small ones do count. Without an endurance limit the key is refused.
 - **D7, the sum that is allowed,** `allowed_sum`, is 1 unless given. It must be above 0.
@@ -74,7 +74,7 @@ New files `crates/rcfd-api/tests/solid_case_damage_f1658.rs` and `crates/rcfd-fe
 | E2 the same with the heat stress multiplied too | must miss by more than 1 % | negative control | 10 % | 10 | negative control |
 | F one block with one cycle: `per_pass` is one over the life of `[fatigue.states]`; every other entry of the report and every array of the case without `[damage]` | same bits | acceptance criterion; D3 | equal | exact | code verification |
 | G an amplitude below the endurance limit beside one above it: both values of the key by hand | 1e-10 relative | as A | 1e-13 | 1000 | closed form |
-| H the two bars with a gap of ADR 1737 (check B), one block that leaves it open and one with a factor that closes it: the sum by hand; no factor, with the reason | 1e-5 relative | life goes with the power 11 of a stress good to 1e-6 (ADR 1737, B) | 1e-8 | 1000 | closed form |
+| H the two bars with a gap of check B of F-1656, one block that leaves it open and one with a factor that closes it: the sum by hand; no factor, with the reason | 1e-5 relative | life goes with the power 11 of a stress good to 1e-6 as check B of F-1656 has it | 1e-8 | 1000 | closed form |
 | H2 the stress of the first block multiplied by its factor, by hand | must miss H by more than 10 % | negative control | 100 % | 10 | negative control |
 | I the refusals of D2, D6, D7, D10, D15 and D17 at their keys, and a file of a block outside the sandbox | all | the table | all | exact | input refusal |
 | J the names of D3 and D9, the material at a shared node; the number of solves in the estimate | met | D3, D9 | met | exact | code verification |
@@ -90,7 +90,7 @@ New files `crates/rcfd-api/tests/solid_case_damage_f1658.rs` and `crates/rcfd-fe
 - The order of the blocks. The linear sum does not know it; real metals do, which is what `allowed_sum` is for.
 - A line with a second, flatter slope below the endurance limit.
 - A heat solution for each block: a block takes a field, from a run of its own for example.
-- The sum by both measures of the mean of ADR 1737 at once: it is that of `equivalent`.
+- The sum by both measures of the mean of F-1656 at once: it is that of `equivalent`.
 - Friction in a cycle of blocks, and a factor on the loads with contact.
 
 For the lead: roadmap entries
@@ -105,6 +105,6 @@ Writing the code showed five things the text above does not say or says too stro
 - **D13, given displacements** in `[constraints]` are no loads either. If one is not zero, its stress is part of `s0`.
 - **D2, a factor below 0** turns a load round. A centrifugal load has no such direction, so there it is refused.
 - **D9, names.** A block cannot be called `rate` or `per_pass`, since `damage_rate` and `damage_per_pass` are other arrays.
-- **D10, one number for `endurance`** beside a slope over temperature is refused, as it is beside a strength over temperature (ADR 1721).
+- **D10, one number for `endurance`** beside a slope over temperature is refused, as it is beside a strength over temperature since F-1640.
 
 The check on the sandbox has a file of its own, `crates/rcfd-mcp/tests/damage_sandbox_f1658.rs`, since that program confines the files.
