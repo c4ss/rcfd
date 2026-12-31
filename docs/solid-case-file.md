@@ -1542,6 +1542,11 @@ interference = 2.0e-5          # m
   line for each iteration, in the log of a run and on standard error of `rcfd solid`: load step, augmentation, iteration, relative
   residual, and per contact how many points got another face opposite, closed or opened. A run also has it as the event `solve` in
   its status file. In a solve that goes well the residual falls to 1e-10 or less within some iterations, again after each augmentation.
+- **"Not converged" and "the active set cycled"** (F-1681, [ADR 1765](adr/1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md))
+  name for each contact the place with the largest pressure and the overlap there, and for a circle how many points open and close in
+  turn. The usual cause is a first step that opens or closes too much at once. More load steps (`steps = 10`) make it smaller, also
+  in the tightening of a preload; that helps often, not always. Look too at the two surfaces at that place. The pressure there is
+  that of a state that is no solution.
 - **"Not converged"** names the contacts whose points still change, how many, and some of their places. The last state is written to
   `<name of output.vtu>.not-a-solution.vtu`. It shows where the solve is stuck (`not_a_solution_changing` = 1) and nothing else: its
   displacement is not in equilibrium. A point that goes to and fro between two faces no longer stops a solve. The error also names

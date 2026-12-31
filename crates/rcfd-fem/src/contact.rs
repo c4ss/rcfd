@@ -2293,12 +2293,22 @@ impl ContactSet {
                 let prev = h.sets[k - 1].clone();
                 let switched: Vec<bool> = flags.iter().zip(&prev).map(|(a, b)| a != b).collect();
                 let nodes = self.flag_nodes(&switched);
+                let shown = nodes.len().min(watch::SHOWN);
+                let more = match nodes.len() - shown {
+                    0 => String::new(),
+                    n => format!(" and {n} others"),
+                };
                 let err = FemError::Solver {
                     solver: SOLVER_NAME,
                     reason: format!(
                         "{}: the active set cycled {} times in one Newton solve (more than {}) at Newton iteration {k}; \
-                         nodes switching: {nodes:?}",
-                        h.label, h.events, self.max_cycles
+                         nodes switching: {:?}{more}{}{}",
+                        h.label,
+                        h.events,
+                        self.max_cycles,
+                        &nodes[..shown],
+                        self.pressed(all, Some(&switched)),
+                        watch::ADVICE
                     ),
                 };
                 h.failure = Some(err.clone());
@@ -2308,6 +2318,56 @@ impl ContactSet {
         }
         h.sets.push(flags);
         Ok(())
+    }
+
+    /// For a message, by pair (F-1681, ADR 1765): how many points open and close in turn, with `switched`, and the point with
+    /// the largest pressure.
+    fn pressed(&self, all: &[Vec<Eval>], switched: Option<&[bool]>) -> String {
+        let mut out = String::new();
+        let mut first = 0;
+        for (k, (p, evals)) in self.pairs.iter().zip(all).enumerate() {
+            let turning = switched.map(|s| s[first..first + evals.len()].iter().filter(|&&b| b).count());
+            first += evals.len();
+            let mut said = Vec::new();
+            if let Some(n) = turning {
+                said.push(format!("{n} of {} points open and close in turn", evals.len()));
+            }
+            let pressure = |i: usize| evals[i].force / p.areas[i];
+            let most = (0..evals.len())
+                .filter(|&i| evals[i].force > 0.0)
+                .max_by(|&a, &b| pressure(a).total_cmp(&pressure(b)));
+            if let Some(i) = most {
+                let x = self.place(p, i);
+                said.push(format!(
+                    "largest pressure {:.2e} Pa with an overlap of {:.1e} m, at ({:.6}, {:.6}, {:.6}) m",
+                    pressure(i),
+                    (-evals[i].gap).max(0.0),
+                    x[0],
+                    x[1],
+                    x[2]
+                ));
+            }
+            if !said.is_empty() {
+                out += &format!("; pair {k}: {}", said.join(", "));
+            }
+        }
+        out
+    }
+
+    /// The place of entry `i` of a pair in the undeformed model: a node, or a Gauss point of a face.
+    fn place(&self, p: &PairData, i: usize) -> Vec3 {
+        match (&p.points, &p.mortar) {
+            (Some(points), None) => {
+                let mut x = [0.0; 3];
+                for (&v, w) in points[i].nodes.iter().zip(&points[i].weights) {
+                    for (a, b) in x.iter_mut().zip(self.reference[v]) {
+                        *a += w * b;
+                    }
+                }
+                x
+            }
+            _ => self.reference[p.nodes[i]],
+        }
     }
 
     /// Sets the multipliers to the forces of the state `all` (the Uzawa update, D2).
@@ -2666,8 +2726,14 @@ fn linear_solve(
             if r > o.residual_tolerance && r <= left {
                 missed.push("a smaller contact penalty leaves less".to_string());
             }
+            // where rounding alone is left, neither the surfaces nor the load steps are to blame
+            let (pressed, advice) = if r > left {
+                (set.pressed(&set.evaluate_all(&u)?, None), watch::ADVICE)
+            } else {
+                Default::default()
+            };
             return Err(fail(format!(
-                "not converged in {} iterations (relative residual {r:e}, energy ratio {ratio:e}): {}{}",
+                "not converged in {} iterations (relative residual {r:e}, energy ratio {ratio:e}): {}{}{pressed}{advice}",
                 o.max_iterations,
                 missed.join(", "),
                 watch::told(&set.history.borrow().changes)

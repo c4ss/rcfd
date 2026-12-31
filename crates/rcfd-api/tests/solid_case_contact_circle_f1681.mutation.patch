@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_contact_circle_f1681 m
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -2335,7 +2335,7 @@ impl ContactSet {
+             let pressure = |i: usize| evals[i].force / p.areas[i];
+             let most = (0..evals.len())
+                 .filter(|&i| evals[i].force > 0.0)
+-                .max_by(|&a, &b| pressure(a).total_cmp(&pressure(b)));
++                .min_by(|&a, &b| pressure(a).total_cmp(&pressure(b)));
+             if let Some(i) = most {
+                 let x = self.place(p, i);
+                 said.push(format!(
