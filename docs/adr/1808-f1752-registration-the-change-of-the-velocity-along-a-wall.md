@@ -1,0 +1,84 @@
+# ADR 1808: F-1752 registration: the change of the velocity along a wall
+
+- Status: registered 2026-12-31, before any code of F-1752 and before the runs named "by hand" below at 16 and 24 cells with a turbulence model were read
+- Item: F-1752
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
+- Branch `f1752-change-along-the-wall`, on `f1747-velocity-at-the-face-centre` ([ADR 1803](1803-f1747-registration-the-split-of-the-pressure-loss-on-tetrahedra.md)), because the turbulent rows need both
+
+## The error
+
+Where the centre of a wall cell does not lie above the centre of its wall face, the slope at the wall is `(u_f - u_c)/dn - (e/dn . grad) u`, with `e` the part of the way from cell to face that lies along the wall ([ADR 1583](1583-f1447-registration-the-wall-shear-of-skewed-wall-cells.md)). The momentum equation takes `grad u` from the wall cell, as soon as its diffusion has a gradient (`linear_upwind`, the default, or a non-orthogonal corrector).
+
+In a straight channel the velocity does not change along the wall and the part is zero. The gradient of a tetrahedron, fitted to four neighbours in a curved profile, is not. The part is then multiplied by the viscosity of the face, which with a wall function is many times the molecular one.
+
+**Measured without the solver, before this record.** An exact profile on the cells; the part in percent of the friction:
+
+| mesh | log profile, wall function | parabola, laminar |
+|---|---|---|
+| bricks split into six tetrahedra, 8 cells across | -14.2 | -1.1 |
+| the same, 16 | -14.1 | -0.5 |
+| the same, 20 | -14.4 | -0.4 |
+| free mesh, 20 | -11.6 | -0.4 |
+
+A finer mesh does not cure it with a wall function.
+
+**In the solver, before this record.** Channel of height 1, periodic, k-omega SST, half-height Reynolds number 1000, body force 2, split bricks with 8 cells across, `linear_upwind` with `point_neighbours`; mean speed:
+
+| | part as today | part left out |
+|---|---|---|
+| without the cure of F-1747 | 22.58 | 21.24 |
+| with it | 20.04 | 19.21 |
+
+Bricks give 19.79 (8 cells), 19.65 (16 cells, the same y+ as the tetrahedra above) and 20.60 (y+ 1). So at 8 cells today's value with F-1747 is nearer to the bricks than the cured one. **This speaks against the cure or for two errors that cancel, and this record has to tell which.** Laminar with F-1747, exact 1: 0.9852 as today, 0.9831 left out (8 cells); 0.9886 and 0.9880 (16 cells).
+
+The force balance alone decides nothing: it closes with the part and without it.
+
+## The cures considered
+
+| Cure | channel, log profile | a flow that doubles over the length of the mesh, rms error per face at 8 and 16 cells |
+|---|---|---|
+| molecular viscosity for the part | 3 to 6 % of the friction stay wrong | not better than today |
+| **the wall's own velocity** gives the change along the wall | exact | 2.2 and 1.1 %, mean zero |
+| the wall stress of the neighbouring faces gives it | exact | 0.55 and 0.14 % |
+
+Taken: the second, as the simplest that is exact in the channel. The third is the reserve if a limit of V2 to V5 is missed. Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation).
+
+## Design
+
+- **D1.** The change along the wall is `(e . grad_w) u_w`, with `grad_w` a least-squares fit to the velocities of the neighbouring faces of the same patch, those that share a point. It is zero on a wall at rest or in translation, and has to be exact for a wall that turns as a rigid body, also a curved one.
+- **D2.** On the faces of walls the momentum equation takes D1 in place of the cell's gradient, whatever the convection scheme and the correctors. Inlets and all other faces stay as they are.
+- **D3.** Key `solver.change_along_wall` = `"cell"` (default, as today) or `"wall"`. It enters the hash and the written case only when it is set. With `"cell"` no operation is added.
+- **D4.** `solver.wall_loads.cell_offset = "corrected"` takes the same change as the equation, so that the reported force stays the applied one. What is reported by default is F-1751 (ADR 1807) and does not move here.
+- **D5.** Served: the steady constant-density solver, `simple` and `simplec`, with and without a turbulence model. Refused at the key elsewhere, as untried, and together with `gradient_boundary` for the momentum equation, which rules the same term.
+
+## Checks
+
+"Split bricks" and "free mesh" are the two kinds of tetrahedra. Rows with a turbulence model use `face_velocity = "face_centre"`, `point_neighbours` and the seam key `pair`.
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+|---|---|---|---|---|---|
+| V1 | log profile held, wall-function viscosity, split bricks 8 and 16, free mesh: the part with the key, over the friction | 1e-12 | exact by D1 | 0 | code verification |
+| V1c | the same as today | at least 0.10 on split bricks, 0.05 on the free mesh | shows that V1 can fail | 0.14, 0.12 | control |
+| V2 | a flow that doubles over the length held: rms error at 8 cells; ratio 8 to 16 | 3e-2; at least 1.8 | first order with a third to spare; first order | 2.2e-2; 2.0 | code verification |
+| V3 | rigid rotation about an oblique axis held, on a warped box and on tetrahedra between two cylinders: error of the wall slope over the largest | 1e-10 | exact for a linear field | 1e-13 | code verification |
+| V3c | V3 with the part left out | at least 1e-2 | shows that the part is needed there | 1e-1 | control |
+| V4 | laminar flow between cylinders, the inner one turning, tetrahedra, solved: rms error of the velocity with the key over that of today | 1.1 | "does not harm" | 1.0 | solution verification |
+| V5 | a plate that slides, linear profile, split bricks, solved: largest error over the speed of the plate | 1e-6 | exact solution; the runs stop at 1e-9 | 1e-8 | code verification |
+| V6 | laminar channel with F-1747: mean speed with the key against today, split bricks 8 and 16, free mesh 8 | 5e-3, 2e-3, 1e-2 | twice what is known, rounded; free mesh not known | 2.1e-3, 6e-4 | no harm |
+| V7 | turbulent channel with the key: reported friction (`stress = "wall_velocity"`) against the force, split bricks and free mesh, 8 cells | 5e-3 | what the seam and the settling left before | 1e-3 | code verification |
+| V8 | y+ 1, prism layers and tetrahedra: mean speed with the key against today | 2e-3 | must vanish where the cells stand upright | 1e-4 | no harm |
+| V9 | default against the written default: hash, text, fields; every refusal of D5 at the key | same; an error | D3, D5 | same | no regression, behaviour |
+| V10 | `baseline_hashes`, the case hashes, schema and inventory tests | unedited, green | D3 | green | no regression |
+
+**The proof, by hand with the program, 8, 16 and 24 cells across on split bricks.** The distance of the mean speed from bricks with twice as many cells (the same y+), with the key and as today. The cure counts as proven in the solver if
+
+- P1: with the key the distance at 24 cells is at most half of that at 8, and
+- P2: at 24 cells the distance with the key is smaller than as today.
+
+If either fails there is a third error. It is then named as open, with the numbers, and the item is partial whatever the other rows say.
+
+**Planted fault:** the sign of D1 reversed. V3 must fail.
+
+**Decision rule.** Done when every row, P1 and P2 hold. A miss of V1, V3, V5, V9 or V10 leaves the item todo; any other miss makes it partial.
+
+**Not claimed:** transient, coupled and compressible solvers; `k`, `omega` and heat at slanted wall cells; the speed that the wall function itself takes at the cell centre (left out by name in ADR 1583); a validation against experiments.
