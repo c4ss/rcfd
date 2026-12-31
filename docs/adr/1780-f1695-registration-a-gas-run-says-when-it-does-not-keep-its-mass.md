@@ -45,3 +45,17 @@ The run ends as finished and says nothing, although more than half of the steps 
 ## Not covered
 
 Steady runs: there the imbalance of the openings is a report of its own. The first step after a restart. The loss itself (F-1696).
+
+## Amendment 1, 2026-12-31, before any run of the code: where the loss of the trial comes from
+
+The duct of the trial had `temperature = "fixed"` with 300 K at its open end, and the hot gas was pushed out through it. More runs of the program, same duct and steps:
+
+| Case | mass error at the end |
+|---|---|
+| as in the trial, 900 K | -1.4 % |
+| 900 K, `temperature = "zero_gradient"` at the open end | -9e-10 |
+| gas of 300 to 900 K side by side inside, `zero_gradient` at the open end | 2e-8 |
+
+So hot gas beside cold is not the cause. It is the density of the given temperature on a face through which gas of another temperature leaves.
+
+**Changes.** The text of D3 and D4 names first an opening with a fixed temperature through which gas leaves, with `temperature = "zero_gradient"` as the way out, and then the density scheme. M2 asks for `zero_gradient` in the text as well. New row M8: the case M1 with `zero_gradient` at the open end has a `mass_error` below 1e-6 and no warning. M5 uses `zero_gradient` where gas leaves.
