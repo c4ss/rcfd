@@ -181,3 +181,7 @@ Local, Windows, release build, four tests at a time with one thread each, at low
 The missed rows are ignored tests named `known_miss`, with their limits. Proposed: `partial`. The planted fault and N1 wait for the hosted run.
 
 Note to the sources: the paper on ignition delays of propane with a CC BY licence (Farhan 2023, not read) carries nothing here.
+
+## Amendment 3 (2026-12-31): where the first run took place
+
+The run of amendment 2 was made on a local machine. Test runs belong on the hosted runners; the limit of four threads that I took as leave was meant for something else. The results stand as a first look, and the pull request repeats every check on a hosted runner, with the mechanism fetched. If a hosted value differs, it is the one that counts.
