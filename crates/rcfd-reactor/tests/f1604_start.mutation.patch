@@ -1,9 +1,18 @@
 # expect-fail: cargo test -p rcfd-reactor --release --target-dir target/mutation --test f1604_start k16_the_flame_is_found_from_a_first_speed_that_is_far_off
 diff --git a/crates/rcfd-reactor/src/flame.rs b/crates/rcfd-reactor/src/flame.rs
-index 4ce765293..a30591945 100644
+index 8c3008549..9f71a7944 100644
 --- a/crates/rcfd-reactor/src/flame.rs
 +++ b/crates/rcfd-reactor/src/flame.rs
-@@ -861,7 +861,7 @@ pub fn solve(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions
+@@ -914,7 +914,7 @@ pub fn solve(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOptions
+             let o = FlameOptions { speed_guess, ..*opts };
+             refined(mech, model, &first_guess(mech, model, fresh, &o).ok()?, opts).ok()
+         };
+-        estimate().ok_or(e)
++        estimate().filter(|_| false).ok_or(e)
+     })
+ }
+ 
+@@ -927,7 +927,7 @@ fn from_multiples(mech: &Mechanism, model: &Model, fresh: &Fresh, opts: &FlameOp
              o.speed_guess *= k;
              refined(mech, model, &first_guess(mech, model, fresh, &o).ok()?, opts).ok()
          };
