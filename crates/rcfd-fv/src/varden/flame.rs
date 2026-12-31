@@ -396,8 +396,8 @@ impl VarDensitySolver {
         // rho_u S, sigma, S
         let state: Vec<(f64, f64, f64)> = (0..n)
             .map(|i| {
-                let (_, rho, sigma, speed) = flame.state(self.p.values[i]);
-                (rho * speed, sigma, speed)
+                let (_, _, sigma, speed) = flame.state(self.p.values[i]);
+                (self.rho[i] * speed, sigma, speed)
             })
             .collect();
         let b: Vec<f64> = (0..n).map(|i| volume_share(c[i], state[i].1)).collect();

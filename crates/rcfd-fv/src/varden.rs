@@ -774,7 +774,7 @@ impl VarDensitySolver {
             .patch(patch)
             .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))?;
         let coeffs = self.t.boundary_coeffs(g);
-        if self.settings.mixture.is_some() {
+        if self.settings.mixture.as_ref().is_some_and(|m| m.species.is_empty()) {
             return Ok(self.mixture_heat_out(p));
         }
         let own = g.mesh.owner();
@@ -1362,7 +1362,7 @@ impl VarDensitySolver {
         };
         let g = &self.geom;
         let edge = (g.n_internal..g.mesh.n_faces()).filter(|&f| !g.empty[f]);
-        let mass = c0 * dt * (self.total_mass() - self.mass_target());
+        let mass = c0 * dt * (self.total_mass() - self.levels[0].mass);
         // what comes in through a patch is its net flow: gas that goes out and in again at once adds nothing (ADR 1780, amendment 4)
         let net = |flow: &dyn Fn(usize) -> f64| -> f64 {
             let of = |p: &rcfd_mesh::Patch| p.faces().filter(|&f| !g.empty[f]).map(flow).sum::<f64>();

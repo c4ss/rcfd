@@ -90,7 +90,7 @@ impl VarDensitySolver {
                 let sound = self.sound_speed_eos(At::Cell(c), self.p.values[c], self.t.values[c]);
                 let hold = HOLD * self.rho[c] * sound * vec3::norm(sf[f]);
                 let out = self.phi.get(f).copied().unwrap_or(0.0);
-                let against = if q.comes_in[i] { out } else { -out };
+                let against = if q.comes_in[i] { -out } else { out };
                 if against > hold && q.in_step[i] < MOST {
                     q.comes_in[i] = !q.comes_in[i];
                     q.changes[i] += 1;
@@ -169,7 +169,7 @@ impl VarDensitySolver {
     /// Velocity along the normal of the gas of density `rho` that comes in through the boundary face `f`; zero where gas leaves.
     fn inflow_velocity(&self, f: usize, rho: f64) -> Vec3 {
         let s = self.geom.mesh.face_area_vectors()[f];
-        let flux = self.phi.get(f).copied().unwrap_or(0.0).min(0.0);
+        let flux = self.phi.get(f).copied().unwrap_or(0.0).max(0.0);
         vec3::scale(s, flux / (rho * vec3::dot(s, s)).max(1e-300))
     }
 
