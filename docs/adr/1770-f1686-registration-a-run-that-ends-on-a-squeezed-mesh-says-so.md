@@ -47,6 +47,12 @@ Mutation: `squeezed_mesh_f1686.mutation.patch`: `drive` asks `diverged()` again.
 
 The way out of D2 names `inverse_distance` with `exponent = 1.0`, or `inverse_volume`. The agent of F-1688 (ADR 1772) reports that `inverse_distance` with exponent 2 crushes cells as well, because its solve stops too early. A message for a displacement solve that misses its aim is that item's work and not this one's.
 
+## Amendment 2, 2026-12-31, before any hosted run with the text of amendment 1 that counts
+
+The way out names `inverse_volume` with `exponent = 1.0` first and `inverse_distance` with the same second, and says that it depends on the mesh. The agent of F-1688 measured the motion alone for a general poppet on five meshes: the smallest cell stayed positive on all five with the first, turned over on two with the second, and on all five with `laplacian`. The trial of this item agrees that the second is no safe choice: in a box of 12 cells whose end moves by 45 percent of the length it left a cell 0.1375 of its size, where an even squeeze leaves 0.55.
+
+M2 and M5 use another breakdown than first written: scalars do not go with a moving mesh, so the speed at an inlet overflows in the solver.
+
 ## For the lead: roadmap entries
 
 > F-1686: A run that ends on a squeezed moving mesh names the cell, the wall and the way out, and warns before

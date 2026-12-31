@@ -95,7 +95,7 @@ fn m1_the_guard_keeps_its_message() {
             "dynamic_mesh: step 20,",
             "next to the moving wall 'x",
             "of its first size (the limit is 0.01)",
-            "\"inverse_distance\" with dynamic_mesh.smoothing.exponent = 1.0, or \"inverse_volume\"",
+            "\"inverse_volume\" with dynamic_mesh.smoothing.exponent = 1.0, or \"inverse_distance\" with the same",
         ],
     );
     assert!(!out.reason.contains("residuals are not finite"), "{}", out.reason);
@@ -131,7 +131,7 @@ fn m2_a_breakdown_on_a_squeezed_mesh_names_the_cell() {
                 "the moving mesh is squeezed",
                 "next to the moving wall 'xmax'",
                 "e-1 of its first size",
-                "\"inverse_distance\" with dynamic_mesh.smoothing.exponent = 1.0, or \"inverse_volume\"",
+                "\"inverse_volume\" with dynamic_mesh.smoothing.exponent = 1.0, or \"inverse_distance\" with the same",
             ],
         );
     }

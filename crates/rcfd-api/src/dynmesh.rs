@@ -1916,8 +1916,8 @@ impl DynMesh {
         let warning = (worst.ratio < SQUEEZE_LEVEL && !self.said).then(|| {
             serde_json::json!({
                 "message": format!(
-                    "the moving mesh is squeezed: at t = {time:.6e} {}. A run can break down on such cells, and with \
-                     [dynamic_mesh.wall_motions] it ends at {WORST_CELL_LIMIT}; {} (notice level {SQUEEZE_LEVEL}; said once)",
+                    "the moving mesh is squeezed: at t = {time:.6e} {}. A run can break down on such cells, and where \
+                     they are guarded it ends at {WORST_CELL_LIMIT}; {} (notice level {SQUEEZE_LEVEL}; said once)",
                     squeeze_text(&worst), self.way_out()
                 ),
                 "kind": "squeezed_cell", "time": time, "cell": worst.cell, "ratio": worst.ratio,
@@ -1946,8 +1946,8 @@ impl DynMesh {
     fn way_out(&self) -> String {
         match self.tech.method {
             SmoothingMethod::Laplacian => {
-                "try dynamic_mesh.smoothing.method = \"inverse_distance\" with dynamic_mesh.smoothing.exponent = 1.0, \
-                 or \"inverse_volume\", which squeeze the cells next to the moving walls less than the laplacian in use"
+                "try dynamic_mesh.smoothing.method = \"inverse_volume\" with dynamic_mesh.smoothing.exponent = 1.0, or \
+                 \"inverse_distance\" with the same; which one is better depends on the mesh"
                     .into()
             }
             _ => "let the walls move less far, or start from a mesh with more room between them".into(),
