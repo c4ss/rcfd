@@ -214,18 +214,26 @@ fn mesh_of(s: &Simulation) -> &Mesh {
     }
 }
 
-/// The largest `off` over the points of the liner.
-fn liner(mesh: &Mesh, off: impl Fn(Vec3) -> f64) -> f64 {
+/// `off` at every point of the liner. A point that the volume mesher put in the middle of an edge starts inside the round wall,
+/// so what a point has left the wall by is the change of this since the start (ADR 1678, amendment 3).
+fn places(mesh: &Mesh, off: impl Fn(Vec3) -> f64) -> Vec<f64> {
     let ids = patch_points(mesh, "liner").unwrap();
-    ids.iter().map(|&q| off(mesh.points()[q])).fold(0.0, f64::max)
+    ids.iter().map(|&q| off(mesh.points()[q])).collect()
+}
+
+/// The largest change of `off` over the points of the liner since `start`.
+fn liner(mesh: &Mesh, start: &[f64], off: impl Fn(Vec3) -> f64) -> f64 {
+    let now = places(mesh, off);
+    assert_eq!(now.len(), start.len());
+    now.iter().zip(start).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max)
 }
 
 fn off_bore(p: Vec3) -> f64 {
-    (p[0].hypot(p[1]) - R).abs()
+    p[0].hypot(p[1]) - R
 }
 
 fn off_cone(p: Vec3) -> f64 {
-    (p[0].hypot(p[1]) - cone_radius(p[2])).abs() / 1.0f64.hypot(TOP - R)
+    (p[0].hypot(p[1]) - cone_radius(p[2])) / 1.0f64.hypot(TOP - R)
 }
 
 /// C2: the relative error of the sum of the cells against the polyhedron of the wall triangles, whose volume must lie between
@@ -253,8 +261,9 @@ fn volume_error(mesh: &Mesh, exact: f64) -> f64 {
     (mesh.cell_volumes().iter().sum::<f64>() - polyhedron).abs() / polyhedron
 }
 
-/// What a run gave: the farthest point of the liner over all steps by `off`, the volume error, the steps and the warnings.
+/// What a run gave: the first points, the farthest point of the liner over all steps by `off`, the volume error, the steps and the warnings.
 struct Run {
+    first: Vec<Vec3>,
     far: f64,
     last: f64,
     volume: f64,
@@ -265,13 +274,14 @@ struct Run {
 
 fn run(text: &str, off: impl Fn(Vec3) -> f64, exact: Option<&dyn Fn(f64) -> f64>) -> Run {
     let mut sim = simulation(text);
+    let (first, start) = (mesh_of(&sim).points().to_vec(), places(mesh_of(&sim), &off));
     let (mut far, mut volume, mut steps, mut warnings) = (0.0f64, 0.0f64, 0, Vec::new());
     let last = loop {
         let step = sim.step();
         assert!(sim.failure().is_none(), "{:?}", sim.failure());
         steps += 1;
         warnings.extend(sim.take_runtime_warnings());
-        let last = liner(mesh_of(&sim), &off);
+        let last = liner(mesh_of(&sim), &start, &off);
         far = far.max(last);
         if let Some(exact) = exact {
             volume = volume.max(volume_error(mesh_of(&sim), exact(step.time)));
@@ -286,6 +296,7 @@ fn run(text: &str, off: impl Fn(Vec3) -> f64, exact: Option<&dyn Fn(f64) -> f64>
         warnings.len()
     );
     Run {
+        first,
         far,
         last,
         volume,
@@ -408,10 +419,11 @@ fn k1_a_turning_lid_leaves_the_points_on_the_cone_and_its_edge() {
     let floor = patch_points(mesh, "floor").unwrap();
     let edge = patch_points(mesh, "liner").unwrap();
     let edge: Vec<usize> = edge.into_iter().filter(|q| floor.contains(q)).collect();
-    assert_eq!(edge.len(), 32);
+    assert!(edge.len() >= 32);
     for q in edge {
-        let p = mesh.points()[q];
-        assert!(off_bore(p) <= EXACT && p[2].abs() <= EXACT, "K1: the edge point {p:?}");
+        let (p, first) = (mesh.points()[q], r.first[q]);
+        let left = (off_bore(p) - off_bore(first)).abs();
+        assert!(left <= EXACT && p[2].abs() <= EXACT, "K1: the edge point {p:?}");
     }
     // N1, W1: the control
     let plain = run(&text, off_cone, None);
@@ -453,7 +465,8 @@ fn l1_a_lid_that_goes_down_a_cone_is_told_that_its_rim_leaves_it() {
     let lid = patch_points(mesh, "lid").unwrap();
     let rest = patch_points(mesh, "liner").unwrap();
     let rest = rest.into_iter().filter(|q| !lid.contains(q));
-    let far = rest.map(|q| off_cone(mesh.points()[q])).fold(0.0, f64::max);
+    let left = |q: usize| (off_cone(mesh.points()[q]) - off_cone(r.first[q])).abs();
+    let far = rest.map(left).fold(0.0, f64::max);
     println!("L2: {far:.2e}");
     assert!(far <= EXACT, "L2: {far:.3e}");
     // L3: without the table both are told
@@ -496,7 +509,9 @@ fn g1_a_mesh_that_takes_over_gets_the_shapes_of_its_own_walls() {
     };
     let file = MeshFile::new("g1", &vessel_cut(|_| R, &cut));
     (cut.nz, cut.turn, cut.start, cut.height) = (6, 1.0 / 3.0, 1000, 0.46);
-    let second = file.add("second", &vessel_cut(|_| R, &cut));
+    let taking_over = vessel_cut(|_| R, &cut);
+    let second = file.add("second", &taking_over);
+    let after = places(&volume_mesh(&taking_over), off_bore);
     let mut s = simulation(&format!(
         "{}[physics]\nnu = 0.1\nrho = 1.0\n[boundaries.liner]\nvelocity = \"fixed\"\n[boundaries.lid]\nvelocity = \"fixed\"\n\
          [boundaries.floor]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\npressure_value = 0.0\n\
@@ -507,12 +522,14 @@ fn g1_a_mesh_that_takes_over_gets_the_shapes_of_its_own_walls() {
          [dynamic_mesh.meshes.second]\nfile = \"{second}\"\ntime = 0.04\n",
         file.section()
     ));
+    let before = places(mesh_of(&s), off_bore);
     let (mut points, mut far) = (Vec::new(), 0.0f64);
     loop {
         let done = s.step().done;
         assert!(s.failure().is_none(), "{:?}", s.failure());
         points.push(mesh_of(&s).n_points());
-        let off = liner(mesh_of(&s), off_bore);
+        let start = if points.len() <= 2 { &before } else { &after };
+        let off = liner(mesh_of(&s), start, off_bore);
         println!(
             "G1: step {}, {} points, {off:.2e} m off",
             points.len(),
@@ -548,6 +565,11 @@ fn s1_the_shapes_are_recognised_in_any_direction() {
     };
     let shapes = |s: &TriSurface| {
         let mut s = s.clone();
+        let mesh = volume_mesh(&s);
+        // amendment 3: the mesher has split edges of the round wall, and such a point is not on it
+        let split = patch_points(&mesh, "liner").unwrap().len() - 7 * 32;
+        println!("S1: {split} points in the middle of edges");
+        assert!(split > 0, "S1: the set-up has no split edge");
         s.points.iter_mut().for_each(|p| *p = place(*p));
         let mesh = volume_mesh(&s);
         let walls = ["liner", "lid", "floor"].map(|n| (n.to_string(), ShapeKind::Auto, None));

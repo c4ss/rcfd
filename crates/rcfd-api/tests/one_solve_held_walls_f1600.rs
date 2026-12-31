@@ -141,8 +141,18 @@ fn mesh_of(s: &Simulation) -> &Mesh {
     }
 }
 
-/// The points after every step, from the start on, and the farthest point of the liner from the cylinder over all steps.
-fn run(text: &str) -> (Vec<Vec<Vec3>>, f64) {
+/// The distance of every point of the liner from the axis.
+fn radii(mesh: &Mesh) -> Vec<f64> {
+    let ids = patch_points(mesh, "liner").unwrap();
+    ids.iter()
+        .map(|&q| mesh.points()[q][0].hypot(mesh.points()[q][1]))
+        .collect()
+}
+
+/// The points after every step, from the start on, and the largest change of the radius of a point of the liner over all steps,
+/// since the mesh of the file that it is in, one of `files` (ADR 1678, amendment 3).
+fn run(text: &str, files: &[&Cut]) -> (Vec<Vec<Vec3>>, f64) {
+    let files: Vec<Mesh> = files.iter().map(|c| volume_mesh(&vessel(c))).collect();
     let case = Case::parse_toml(text).unwrap_or_else(|d| panic!("{d:#?}\n{text}"));
     let mut s = Simulation::new(&case).unwrap_or_else(|d| panic!("{d:#?}\n{text}"));
     let (mut all, mut far) = (vec![mesh_of(&s).points().to_vec()], 0.0f64);
@@ -150,10 +160,9 @@ fn run(text: &str) -> (Vec<Vec<Vec3>>, f64) {
         let done = s.step().done;
         assert!(s.failure().is_none(), "{:?}", s.failure());
         let mesh = mesh_of(&s);
-        for q in patch_points(mesh, "liner").unwrap() {
-            let p = mesh.points()[q];
-            far = far.max((p[0].hypot(p[1]) - R).abs());
-        }
+        let file = files.iter().find(|m| m.n_points() == mesh.n_points()).unwrap();
+        let pairs = radii(mesh).into_iter().zip(radii(file));
+        far = pairs.map(|(a, b)| (a - b).abs()).fold(far, f64::max);
         all.push(mesh.points().to_vec());
         if done {
             return (all, far);
@@ -171,17 +180,15 @@ fn gap(a: &[Vec3], b: &[Vec3]) -> f64 {
 #[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
 fn c12_c13_points_held_on_a_round_wall() {
     let files = Files::new("c12");
-    let vessel = files.add(
-        "vessel",
-        &Cut {
-            nu: 32,
-            nz: 6,
-            shift: 0.3,
-            turn: 0.0,
-            start: 0,
-            height: 1.0,
-        },
-    );
+    let cut = Cut {
+        nu: 32,
+        nz: 6,
+        shift: 0.3,
+        turn: 0.0,
+        start: 0,
+        height: 1.0,
+    };
+    let vessel = files.add("vessel", &cut);
     let text = |more: &str| {
         format!(
             "[mesh]\nsource = \"file\"\nfile = \"{vessel}\"\n[solver]\nalgorithm = \"compressible\"\nend_time = 0.5\n\
@@ -192,7 +199,7 @@ fn c12_c13_points_held_on_a_round_wall() {
              [dynamic_mesh.slide]\non = \"shape\"\n{more}"
         )
     };
-    let ((each, _), (once, off)) = (run(&text("")), run(&text(ONCE)));
+    let ((each, _), (once, off)) = (run(&text(""), &[&cut]), run(&text(ONCE), &[&cut]));
     assert_eq!(each.len(), once.len());
     let (a, b) = (each.last().unwrap(), once.last().unwrap());
     let (far, moved) = (gap(a, b), gap(a, &each[0]));
@@ -210,7 +217,7 @@ fn c12_c13_points_held_on_a_round_wall() {
 #[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
 fn c14_a_mesh_that_takes_over_is_solved_anew() {
     let files = Files::new("c14");
-    let mut cut = Cut {
+    let cut = Cut {
         nu: 64,
         nz: 5,
         shift: 0.1,
@@ -219,8 +226,14 @@ fn c14_a_mesh_that_takes_over_is_solved_anew() {
         height: 0.5,
     };
     let first = files.add("first", &cut);
-    (cut.nz, cut.turn, cut.start, cut.height) = (6, 1.0 / 3.0, 1000, 0.46);
-    let second = files.add("second", &cut);
+    let other = Cut {
+        nz: 6,
+        turn: 1.0 / 3.0,
+        start: 1000,
+        height: 0.46,
+        ..cut
+    };
+    let second = files.add("second", &other);
     let text = |more: &str| {
         format!(
             "[mesh]\nsource = \"file\"\nfile = \"{first}\"\n[physics]\nnu = 0.1\nrho = 1.0\n\
@@ -233,7 +246,7 @@ fn c14_a_mesh_that_takes_over_is_solved_anew() {
              [dynamic_mesh.meshes.second]\nfile = \"{second}\"\ntime = 0.04\n{more}"
         )
     };
-    let ((each, _), (once, off)) = (run(&text("")), run(&text(ONCE)));
+    let ((each, _), (once, off)) = (run(&text(""), &[&cut, &other]), run(&text(ONCE), &[&cut, &other]));
     let points: Vec<usize> = once.iter().map(Vec::len).collect();
     assert_eq!(points.len(), 5);
     assert!(points[2] != points[3] && points[3] == points[4], "C14: {points:?}");

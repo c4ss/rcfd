@@ -319,17 +319,54 @@ fn round(points: &[Vec3], areas: &[Vec3], cone: bool) -> Option<Shape> {
     })
 }
 
-/// The shape of a piece from its points and the area vectors of its faces; `None` when it is none of the three.
-fn recognised(points: &[Vec3], areas: &[Vec3]) -> Option<Shape> {
-    let near = |s: &Shape| s.farthest(points) <= FOUND * frame(points).1;
-    if let Some(s) = plane(points, areas).filter(near) {
+/// The shape of a piece from its points, those of them that are no [`corners`] left out for the second try, and the area vectors
+/// of its faces; `None` when it is none of the three.
+fn recognised(points: &[Vec3], corners: &[Vec3], areas: &[Vec3]) -> Option<Shape> {
+    let near = |s: &Shape, of: &[Vec3]| s.farthest(of) <= FOUND * frame(of).1;
+    if let Some(s) = plane(points, areas).filter(|s| near(s, points)) {
         return Some(s);
     }
-    if points.len() < ENOUGH {
-        return None;
+    let fitted = |of: &[Vec3], cone| {
+        let s = (of.len() >= ENOUGH).then(|| round(of, areas, cone))??;
+        near(&s, of).then_some(s)
+    };
+    let one = |of| fitted(of, false).or_else(|| fitted(of, true));
+    one(points).or_else(|| one(corners))
+}
+
+/// The points `ids` of `faces` without those in the middle of a straight edge or of a flat face. A volume mesher that splits an
+/// edge or a face of its surface puts a point there: it is on the triangles, but not on the curved wall that they stand for. All
+/// of `ids` when fewer than three are left.
+fn corners(mesh: &Mesh, faces: &[usize], ids: &[usize]) -> Vec<Vec3> {
+    /// The cosine of 1.4e-6 rad.
+    const STRAIGHT: f64 = 1.0 - 1e-12;
+    let mut around: BTreeMap<usize, (Vec<usize>, Vec<Vec3>)> = BTreeMap::new();
+    for &f in faces {
+        let (of, normal) = (mesh.face_points(f), unit(mesh.face_area_vectors()[f]));
+        for (k, &q) in of.iter().enumerate() {
+            let (edges, normals) = around.entry(q).or_default();
+            for other in [of[(k + 1) % of.len()], of[(k + of.len() - 1) % of.len()]] {
+                edges.push(other);
+            }
+            normals.push(normal);
+        }
     }
-    let fitted = |cone| round(points, areas, cone).filter(near);
-    fitted(false).or_else(|| fitted(true))
+    let kept = ids.iter().filter(|q| {
+        let (edges, normals) = &around[q];
+        let to: Vec<Vec3> = edges
+            .iter()
+            .map(|&o| unit(sub(mesh.points()[o], mesh.points()[**q])))
+            .collect();
+        let straight = to.iter().any(|a| to.iter().any(|b| dot(*a, *b) <= -STRAIGHT));
+        // on the rim of the piece an edge has one face
+        let rim = edges.iter().any(|o| edges.iter().filter(|p| *p == o).count() == 1);
+        !straight && (rim || normals.iter().any(|n| dot(*n, normals[0]) < STRAIGHT))
+    });
+    let kept: Vec<Vec3> = kept.map(|&q| mesh.points()[q]).collect();
+    if kept.len() < 3 {
+        return ids.iter().map(|&q| mesh.points()[q]).collect();
+    }
+    kept
 }
 
 /// A piece of wall with its shape.
@@ -403,7 +440,9 @@ impl WallShapes {
                 ids.dedup();
                 let points: Vec<Vec3> = ids.iter().map(|&q| mesh.points()[q]).collect();
                 let areas: Vec<Vec3> = of.iter().map(|&f| mesh.face_area_vectors()[f]).collect();
-                let shape = match named(&points, &areas, *kind, *geometry).map_err(|e| (name.clone(), e))? {
+                let shape = match named(&points, &corners(mesh, &of, &ids), &areas, *kind, *geometry)
+                    .map_err(|e| (name.clone(), e))?
+                {
                     Some(s) => s,
                     None => Shape::Surface(triangles(mesh, &of)),
                 };
@@ -574,12 +613,13 @@ fn across_all(base: &[Vec3], n: Vec3, least: f64) -> Option<Vec3> {
 /// The shape that the case names, or the one recognised; `None` for the triangles.
 fn named(
     points: &[Vec3],
+    corners: &[Vec3],
     areas: &[Vec3],
     kind: ShapeKind,
     geometry: Option<ShapeGeometry>,
 ) -> Result<Option<Shape>, String> {
     let shape = match (kind, geometry) {
-        (ShapeKind::Auto, _) => return Ok(recognised(points, areas)),
+        (ShapeKind::Auto, _) => return Ok(recognised(points, corners, areas)),
         (ShapeKind::Surface, _) => return Ok(None),
         (ShapeKind::Plane, Some(g)) => Some(Shape::Plane {
             point: g.point,
@@ -592,12 +632,12 @@ fn named(
             radius: g.radius,
             slope: g.half_angle.tan(),
         }),
-        (kind, None) => round(points, areas, kind == ShapeKind::Cone),
+        (kind, None) => round(corners, areas, kind == ShapeKind::Cone),
     };
     let Some(shape) = shape else {
         return Err("the points of this patch do not determine such a shape: give point, axis and radius".into());
     };
-    let (far, size) = (shape.farthest(points), frame(points).1);
+    let (far, size) = (shape.farthest(corners), frame(points).1);
     // not `>`, so that a value that is no number is refused too
     if far.is_nan() || far > NAMED * size {
         return Err(format!(

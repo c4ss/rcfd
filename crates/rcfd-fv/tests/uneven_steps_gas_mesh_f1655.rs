@@ -10,7 +10,7 @@ use rcfd_fv::uneven::UnevenSteps::{self, Corrected, Plain};
 use rcfd_fv::varden::{DensityMode, IdealGas, Property, TransientSettings, VarDensitySolver, VdSettings};
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_linalg::SolveControl;
-use rcfd_mesh::gen::box_2d;
+use rcfd_mesh::gen::box_2d_coords;
 use rcfd_mesh::motion::moved_mesh;
 use rcfd_mesh::Mesh;
 use std::f64::consts::TAU;
@@ -34,9 +34,10 @@ fn acceleration(t: f64) -> f64 {
     0.01 * TAU * TAU * (TAU * t).cos()
 }
 
-/// The channel of 1 m x 0.25 m of `nx` by `ny` cells whose wall `xmin` has gone the way of the time `t`.
+/// The channel of 1 m x 0.25 m x 0.05 m of `nx` by `ny` cells whose wall `xmin` has gone the way of the time `t`.
 fn channel(nx: usize, ny: usize) -> Mesh {
-    box_2d(nx, ny, 1.0, 0.25, false, false).unwrap()
+    let even = |n: usize, l: f64| (0..=n).map(|i| l * i as f64 / n as f64).collect::<Vec<_>>();
+    box_2d_coords(&even(nx, 1.0), &even(ny, 0.25), 0.05).unwrap()
 }
 fn points(start: &Mesh, t: f64) -> Vec<[f64; 3]> {
     let moved = |q: &[f64; 3]| [q[0] + way(t) * (1.0 - q[0]), q[1], q[2]];
