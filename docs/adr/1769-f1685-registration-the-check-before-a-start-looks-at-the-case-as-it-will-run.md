@@ -62,6 +62,11 @@ Mutation: `start_run_set_f1685.mutation.patch`: the gate gives no entries to the
 - The dry run checks with the entries but not with the rules of `validate_case`, so it can call a case good that the start then refuses. As before.
 - `length_unit` is a record only. A mesh in millimetres that is imported with `length_unit = "mm"` and used without `mesh.scale` is read in metres, and RP101 is silent as long as the extent is plausible. The hint therefore names `mesh.scale`.
 
+## Amendment 1, 2026-12-31, after the first hosted runs and a trial by hand
+
+- **D1, an entry that does not apply is left out, and the others count.** As registered, one bad entry left the file alone to be checked. In the trial `"set": ["mesh.scale=1", "solver.no_such=1"]` was then refused with RP101, which hides the bad entry and says of the scale what is not so: the fault of this item once more. Now RP101 is silent there, and the refusal names the bad entry. B2 reads: a single entry that does not apply gives the report of the file, and beside a good one the report with the good one.
+- **D4, where the hint of `import_mesh` is made.** The MCP server adds it to the answer of the tool and not the workspace: the existing check C6 of ADR 0990 fixes the members of the workspace's answer, and it stays as it is.
+
 ## For the lead: roadmap entries
 
 > F-1685: The check before a start looks at the case as it will run, and the unit of a mesh is asked for early

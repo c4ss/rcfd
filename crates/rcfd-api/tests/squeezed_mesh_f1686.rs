@@ -170,7 +170,7 @@ fn m5_the_way_out_does_not_name_what_is_in_use() {
     let (out, _) = run(&blown(0.55, false, smoothing));
     has(
         &out.reason,
-        &["the moving mesh is squeezed", "Let the walls move less far"],
+        &["the moving mesh is squeezed", "let the walls move less far"],
     );
     assert!(!out.reason.contains("inverse_"), "{}", out.reason);
 }

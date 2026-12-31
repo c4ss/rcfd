@@ -1,6 +1,6 @@
 //! F-1685 (ADR 1769 D1): `validate_as_run` checks a case with the entries of a run as if the file wrote them. B1 the report
-//! is that of the file with the key written, for each way a file can hold the table; B2 an entry that does not apply leaves
-//! the file alone; B3 lines are those of the file.
+//! is that of the file with the key written, for each way a file can hold the table; B2 an entry that does not apply is
+//! left out, and the others count; B3 lines are those of the file.
 
 use rcfd_api::validate_case::{validate, validate_as_run, Input};
 use serde_json::{json, Value};
@@ -100,18 +100,17 @@ fn b1_an_entry_counts_as_written() {
 }
 
 #[test]
-fn b2_an_entry_that_does_not_apply_leaves_the_file() {
+fn b2_an_entry_that_does_not_apply_is_left_out() {
     let dir = Folder::new("b2");
     let text = format!("[mesh]\nsource = \"file\"\nfile = \"m.msh\"\n{REST}");
     let alone = dir.report(&text, false, None);
     assert!(has(&alone, "RP101"));
-    for set in [
-        &["mesh.scale=1.0", "solver.no_such=1"][..],
-        &["mesh.scale=\"x y\""],
-        &[],
-    ] {
+    for set in [&["solver.no_such=1"][..], &["mesh.scale=\"x y\""], &[]] {
         assert_eq!(dir.report(&text, false, Some(set)), alone, "{set:?}");
     }
+    let both = dir.report(&text, false, Some(&["mesh.scale=1.0", "solver.no_such=1"]));
+    assert_eq!(both, dir.report(&text, false, Some(&["mesh.scale=1.0"])));
+    assert!(!has(&both, "RP101"));
 }
 
 #[test]

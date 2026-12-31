@@ -92,7 +92,7 @@ pub fn validate(input: &Input) -> Report {
 
 /// [`validate`] of the case as a run with the entries `set` (`dotted.path=<JSON value>`) sees it (F-1685, ADR 1769): a rule
 /// that asks whether a key is written finds the entries written. Lines are those of the file. A solid case takes no
-/// entries; entries that do not apply leave the file alone to be checked, and the caller refuses them.
+/// entries; an entry that does not apply is left out, and the caller refuses it.
 pub fn validate_as_run(input: &Input, set: &[String]) -> Report {
     let written = if input.solid { None } else { with_entries(input, set) };
     let Some((text, is_json)) = written else {
@@ -116,17 +116,21 @@ pub fn validate_as_run(input: &Input, set: &[String]) -> Report {
 }
 
 /// The case text with `set` written into it, and whether it is JSON: in the file's own lines, else as a JSON document,
-/// whichever reads to the settings of the run. `None` without entries, or when one does not apply.
+/// whichever reads to the settings of the run. `None` without an entry that applies.
 fn with_entries(input: &Input, set: &[String]) -> Option<(String, bool)> {
-    if set.is_empty() {
-        return None;
-    }
     let read = |text: &str, is_json| read_flow(text, is_json, input.base_dir, Some(input.root)).ok();
     let mut want = read(input.text, input.is_json)?;
     let mut entries = Vec::new();
     for e in set {
-        crate::chain::apply_set(&mut want, e).ok()?;
-        entries.push(crate::chain::split_set(e).ok()?);
+        // ADR 1769 amendment 1; on a copy, for an entry that fails can leave a new name behind
+        let mut next = want.clone();
+        if let (Ok(()), Ok(entry)) = (crate::chain::apply_set(&mut next, e), crate::chain::split_set(e)) {
+            want = next;
+            entries.push(entry);
+        }
+    }
+    if entries.is_empty() {
+        return None;
     }
     let want = want.tree.to_json();
     let same = |(text, is_json): &(String, bool)| read(text, *is_json).is_some_and(|c| c.tree.to_json() == want);

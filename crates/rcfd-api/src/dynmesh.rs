@@ -1917,7 +1917,7 @@ impl DynMesh {
             serde_json::json!({
                 "message": format!(
                     "the moving mesh is squeezed: at t = {time:.6e} {}. A run can break down on such cells, and with \
-                     [dynamic_mesh.wall_motions] it ends at {WORST_CELL_LIMIT}. {} (notice level {SQUEEZE_LEVEL}; said once)",
+                     [dynamic_mesh.wall_motions] it ends at {WORST_CELL_LIMIT}; {} (notice level {SQUEEZE_LEVEL}; said once)",
                     squeeze_text(&worst), self.way_out()
                 ),
                 "kind": "squeezed_cell", "time": time, "cell": worst.cell, "ratio": worst.ratio,
@@ -1937,7 +1937,7 @@ impl DynMesh {
         }
         let w = self.squeezed.as_ref().filter(|w| w.ratio < SQUEEZE_LEVEL)?;
         Some(format!(
-            "the moving mesh is squeezed, and a run can break down on such cells: {}. {}",
+            "the moving mesh is squeezed, and a run can break down on such cells: {}; {}",
             squeeze_text(w),
             self.way_out()
         ))
@@ -1946,11 +1946,11 @@ impl DynMesh {
     fn way_out(&self) -> String {
         match self.tech.method {
             SmoothingMethod::Laplacian => {
-                "Try dynamic_mesh.smoothing.method = \"inverse_distance\" with dynamic_mesh.smoothing.exponent = 1.0, \
+                "try dynamic_mesh.smoothing.method = \"inverse_distance\" with dynamic_mesh.smoothing.exponent = 1.0, \
                  or \"inverse_volume\", which squeeze the cells next to the moving walls less than the laplacian in use"
                     .into()
             }
-            _ => "Let the walls move less far, or start from a mesh with more room between them".into(),
+            _ => "let the walls move less far, or start from a mesh with more room between them".into(),
         }
     }
 
