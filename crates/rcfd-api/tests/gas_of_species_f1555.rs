@@ -425,7 +425,7 @@ fn g20_hot_gases_between_cold_walls_lose_the_heat_that_leaves() {
 }
 
 #[test]
-fn g21_the_balance_has_the_wall_heat_of_slanted_cells() {
+fn g22_the_balance_has_the_wall_heat_of_slanted_cells() {
     let mut surface = box_surface([0.0; 3], [0.05, 0.02, 0.02], [10, 4, 4]);
     surface.tags.fill(0);
     let options = TetOptions {
@@ -449,12 +449,12 @@ fn g21_the_balance_has_the_wall_heat_of_slanted_cells() {
     }
     let e = (sol.mixture_energy() - start + lost) / scale;
     println!(
-        "G21 {} cells: heat lost {:.3e}, energy {e:.2e} (1e-7); {effort}",
+        "G22 {} cells: heat lost {:.3e}, energy {e:.2e} (1e-7); {effort}",
         g.n_cells(),
         lost / scale
     );
-    assert!(lost > 0.01 * scale, "G21: no heat lost");
-    assert!(e.abs() <= 1e-7, "G21: {e:e}");
+    assert!(lost > 0.01 * scale, "G22: no heat lost");
+    assert!(e.abs() <= 1e-7, "G22: {e:e}");
 }
 
 #[test]
