@@ -74,6 +74,10 @@ Run 52996185333 (Ubuntu 24.04), cancelled by the agent after the test steps.
 - P2 to P5, E1 and E2 are met. The planted fault in the solve was caught by P3; the others did not run.
 - `motion_mesh_bits_f1065` B1 and B2 are red on Linux, as [ADR 1380](1380-f1311-registration-the-integration-tests-on-linux.md) lists them: their values were recorded on Windows, where they are green (run 52986924180).
 
+## Amendment 3 (2026-12-31), after the second Linux run
+
+Run 53000115079 (Ubuntu 24.04): P1 to P5, E1 and E2 are met, the planted faults are caught, clippy is clean. **E3 is red a second time, again by its set-up**: its wall turns, which takes the rim of the wall off the two sides, and the older warning about that ([ADR 1678](1678-f1593-registration-points-on-a-curved-wall-stay-on-it.md)) comes first, with every method. The program shows the same warning for the same case on the agent's machine, and none when the wall does not turn. E3 now counts the warnings of the kind `displacement_unsettled` only; what it asks of them stays: none at first, one when the solve is cut short, none after it.
+
 ## Questions for the maintainer
 
 1. **`solves = "once"` with `inverse_distance`.** The fault that made ADR 1685 refuse it is gone (P4). To lift the refusal at the key, the row "inverse distance" of the existing test `crates/rcfd-api/tests/one_solve_key_f1600.rs` (line 189) must go. Recommended: yes.
