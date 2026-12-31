@@ -7,7 +7,7 @@ diff --git a/crates/rcfd-api/src/solid_case/cut_out.rs b/crates/rcfd-api/src/sol
          let place = |node: usize| {
              let body = part_of[node].and_then(|r| bodies.get(&r))?;
 -            sampler.find(mesh.nodes()[node], Some(*body), f64::INFINITY)
-+            sampler.find(mesh.nodes()[node], Some(*body).filter(|_| false), f64::INFINITY)
++            sampler.find(mesh.nodes()[node], false.then_some(*body), f64::INFINITY)
          };
          let limit = |p: &Place| match self.given("cut_out.distance") {
              true => f64_at(v, "distance"),
