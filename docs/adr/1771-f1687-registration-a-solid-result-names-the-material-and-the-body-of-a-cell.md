@@ -96,3 +96,43 @@ Planted fault, committed as a patch: every material is judged with the strengths
 ## Addendum 1, 2026-12-31: a change of the cases of F and G, before any hosted run
 
 `[bodies]` is refused beside `[fatigue]` on the base, which the registration missed. So F and G run on two bars in one mesh that share no node, with the same stresses, strengths, closed forms and limits. That is one case for each material, and none for a body with strengths. The largest stress of each body is checked with a static case in D, by the same limit of 1e-9. The code fills the entries of a body and of a material by the same function.
+
+## Addendum 2, 2026-12-31: results
+
+| Check | Result |
+| --- | --- |
+| A, B, C, D, J, K, L, M | hold, all exact |
+| E | 1.2e-15 or less off, limit 1e-9 |
+| F, on two bars of one mesh | 1.7e-15 or less off, limit 1e-9; the smallest fatigue safety of the part names the weak material, the smallest yield safety the strong one |
+| G | 3.7e-14 or less off, limit 1e-9 |
+| H | 1.3e-15 or less off, limit 1e-9 |
+| I | holds, exact |
+| N, on Linux (run 52981430736) | 371 of 379 tests pass; the 8 others are records of Windows, listed in `docs/investigations/f1311-linux-gate/skip-list.tsv`, and a run by name does not skip them |
+| N, on Windows (run 52987014260) | 372 of 372 tests pass, among them the 8 records |
+
+N covers the tests of solid cases of `rcfd-api`, `rcfd-workspace`, `rcfd-cli` and `rcfd-mcp`, not the whole gate.
+
+The planted fault was run as a program on Windows, not as a hosted mutation run: F and H fail with it, F with a fatigue safety of 9.9 instead of 3.2 for the weak material.
+
+Does a value mix two materials at a shared node? A static or load-state result does not: the stress there is the average over the cells of one material. A nonlinear result has no value at such a node, and random vibration works by cell. The exception is two tables with the same elastic data, density and expansion. They count as one material there, so a fatigue result of the whole part takes the average over both and the smaller strength. It now says `a and b`, and the entries of `materials` have each alone (check H).
+
+On the branch of the load states with contact (F-1679, not merged), different materials may share nodes under `[fatigue]`, and bodies may have strengths. The branch `f1687-on-trial` joins both, with three more cases. They hold when run as a program: bodies with strengths of their own 1e-9, bodies in contact 1e-4, different materials with shared nodes 1e-9. No hosted run has tested that branch.
+
+Decision: **partial**, by the rule above: N has run on the tests of solid cases only, and the planted fault has not been caught in a hosted run.
+
+For the lead: roadmap entries
+
+> F-1687 is not in the roadmap yet. The proposal with its note, its gap and three follow-ups is `docs/roadmap/proposals/1771-F-1687.json`, status partial.
+
+> Follow-ups: material-with-shell-sections (needs the answer to open question 1), names-in-the-legend, material-in-tables.
+
+## Addendum 3, 2026-12-31: the kind of four checks
+
+The table of checks calls four rows "closed form", which is their source and not one of the four kinds of agent rules, rule 14. Their kind is code verification; no limit changes. The brief is `docs/adr/briefs/f1687-material-in-results.md`; the total of its reading list was rounded and is now the sum.
+
+| Id | Kind |
+| --- | --- |
+| E side by side, static: largest stress of each material, nodes and cells; the name in `stress`; the names exchanged | code verification |
+| F two bodies, `[fatigue.states]` with strengths: both safeties and the largest stress with its state, for each material and body; the whole part names `b` for fatigue and `a` for yield | code verification |
+| G two bodies, `mean_loads` and `alternating_loads` at 1e-3 rad/s: safety of each material | code verification |
+| H one body, two tables of equal data and different strengths: each has the safety of its own strength; the whole part says `a and b` at a shared node | code verification |
