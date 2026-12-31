@@ -353,12 +353,13 @@ fn site_arg(args: &Value) -> Result<Option<String>, RpcError> {
     }
 }
 
-/// Refuses (-32602) what a run of the solid case `rel` does not take (ADR 0840 D4).
-fn solid_takes(args: &Value, rel: &str) -> Result<(), RpcError> {
+/// Refuses (-32602) what a run of the solid case `rel` does not take (ADR 0840 D4); a `new` case has no run to go on from,
+/// another one takes `continue_from` (ADR 1743 D8).
+fn solid_takes(args: &Value, rel: &str, new: bool) -> Result<(), RpcError> {
     let given = |k: &str| args.get(k).is_some_and(|v| !v.is_null());
     let mut with: Vec<&str> = ["set", "run_time", "dry_run", "continue_from", "max_steps", "site"]
         .into_iter()
-        .filter(|k| given(k))
+        .filter(|k| given(k) && (new || *k != "continue_from"))
         .collect();
     if args.get("store").and_then(Value::as_str) == Some("plan") {
         with.insert(1, "store");
@@ -497,7 +498,7 @@ impl Workspace {
                     Read::Flow(case) => case.as_ref(),
                     // ADR 1695 D3: written and checked once the run is admitted
                     Read::Solid(checked) => {
-                        solid_takes(args, &nc.rel)?;
+                        solid_takes(args, &nc.rel, true)?;
                         let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
                         return self.queue_solid(args, &reason, show_validation, &path, &nc.bytes, || {
                             let created = self.write_case(&nc, "start_run", reason.clone())?;
@@ -689,8 +690,8 @@ impl Workspace {
 
     /// ADR 0840 D4: `start_run {case}` of a solid case file (its text has a table of materials,
     /// `rcfd_runner::mesh::solid_case`): parsed as one (1003 with its diagnostics), refused (-32602) with `set`, `store`
-    /// `plan`, `run_time`, `dry_run`, `continue_from`, `max_steps` or `site`, else submitted with no plan and no entries;
-    /// the reply `{run, case, state}`. `None` for every other start, which goes on as before.
+    /// `plan`, `run_time`, `dry_run`, `max_steps` or `site`, else submitted with no plan and no entries, `continue_from` as
+    /// for a flow case (ADR 1743 D8); the reply `{run, case, state}`. `None` for every other start, which goes on as before.
     fn start_solid(
         &self,
         args: &Value,
@@ -712,7 +713,7 @@ impl Workspace {
         if !path.is_file() || !rcfd_runner::mesh::solid_case(&bytes, &path) {
             return Ok(None);
         }
-        solid_takes(args, rel)?;
+        solid_takes(args, rel, false)?;
         let validation = self.gate(&path, None)?;
         let rel = self.rel(&path);
         let text =
@@ -738,7 +739,7 @@ impl Workspace {
         let rel = self.rel(path);
         let dir = path.parent().unwrap_or(self.project.root());
         let settings = run_settings(args, Vec::new());
-        let launch = LaunchSettings::default();
+        let launch = self.launch_arg(args)?;
         let admitted = match self.asks() {
             true => Some(self.admit(
                 &Planned {

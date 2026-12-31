@@ -8,7 +8,8 @@
 //!
 //! F-1472 (ADR 1605): every other analysis runs through `run_solid_case_read`, which writes the files `rcfd solid` writes.
 //! When the stop file (`--stop-file`) appears, the run ends as `interrupted`, before its first file or with all of them
-//! whole.
+//! whole. F-1661 (ADR 1743 D8): a static case with contacts saves the state of its solve in `--checkpoint` and goes on from
+//! `--continue-from`; for any other case the first is passed over and the second refused.
 
 use rcfd_api::cancel::{self, Token};
 use rcfd_api::case::Diagnostic;
@@ -16,8 +17,9 @@ use rcfd_api::runctl::exit::INTERRUPTED;
 use rcfd_api::runctl::make_event;
 use rcfd_api::solid_case::cost::{Cost, TELL_BYTES};
 use rcfd_api::solid_case::{
-    is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, watching, write_last_state,
-    write_mass_properties, write_whole, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine, AT_FLOOR,
+    is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, takes_checkpoint, watching,
+    with_checkpoint, write_last_state, write_mass_properties, write_whole, Checkpoint, SolidCase, SolidOutcome,
+    SolidRun, SolidSetup, SolveLine, AT_FLOOR,
 };
 use rcfd_post::solid_output::solid_fields;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
@@ -65,6 +67,7 @@ struct Args {
     status_file: Option<PathBuf>,
     store_dir: Option<PathBuf>,
     stop_file: Option<PathBuf>,
+    keep: Checkpoint,
     refused: Vec<String>,
 }
 
@@ -89,7 +92,9 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--stop-file" => a.stop_file = Some(value()?.into()),
             "--check-only" => a.check_only = true,
             "--status-json" | "--quiet" | "--status-monitors" => {}
-            "--set" | "--continue-from" | "--max-steps" => {
+            "--checkpoint" => a.keep.file = Some(value()?.into()),
+            "--continue-from" => a.keep.from = Some(value()?.into()),
+            "--set" | "--max-steps" => {
                 value()?;
                 a.refused.push(x.clone());
             }
@@ -239,7 +244,16 @@ pub fn main_args(args: &[String]) -> i32 {
             INTERRUPTED.into(),
             "stop requested while the files were written; they are whole",
         ),
-        None => s.finish(INTERRUPTED.into(), "stop requested; nothing was written"),
+        None => match a.keep.file.as_ref().filter(|f| f.exists()) {
+            Some(f) => {
+                let state = format!("the state to continue from is in {}", f.display());
+                s.finish(
+                    INTERRUPTED.into(),
+                    &format!("stop requested; no result was written, {state}"),
+                )
+            }
+            None => s.finish(INTERRUPTED.into(), "stop requested; nothing was written"),
+        },
     }
 }
 
@@ -270,6 +284,13 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     let case = load(a).map_err(invalid)?;
     let setup = case.build().map_err(invalid)?;
     let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
+    match (takes_checkpoint(&setup, "--continue-from"), &a.keep.from) {
+        (Ok(()), _) => {
+            return with_checkpoint(&a.keep, || solve_plain(a, &case, setup, &out)).map_err(invalid)?;
+        }
+        (Err(d), Some(_)) => return Err(invalid(vec![d])),
+        (Err(_), None) => {}
+    }
     if is_plain(&setup) {
         return solve_plain(a, &case, setup, &out);
     }

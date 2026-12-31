@@ -875,6 +875,11 @@ impl<S: RunStore> Runner<S> {
             .arg("--store-dir")
             .arg(dir.join(extra::FIELDS))
             .arg("--status-monitors");
+        // ADR 1743 D8: `rcfd run` writes this file without being told
+        if self.program(&rec, &dir) != self.solver {
+            cmd.arg("--checkpoint")
+                .arg(dir.join(extra::OUTPUT).join("restart.rcfd"));
+        }
         if let Some(f) = &continue_file {
             cmd.arg("--continue-from").arg(f);
         }

@@ -1,0 +1,26 @@
+{
+  "form": 1,
+  "adr": "1724",
+  "item": "F-1643",
+  "base": "4f52ac82e6feab8ddbf79ae45e8e14f6f628af4e",
+  "status": "partial",
+  "note": "ADR 1724, 2026-12-30, partial: with contact_solver.condense = on (or auto) a contact solve factors the linear bodies once and iterates on their contact nodes. Same answers as before within 2e-13, with ties, preload, press fit and friction on small joints (limits 1e-8, 1e-6). At 20 thousand nodes the matrix work of a bolted joint fell from 1155 to 154 s. A second load needs no new condensation in the same process. The default keeps its bits. 60 thousand nodes: not measured yet.",
+  "gap": "S7, S8, S9 and S11 of ADR 1724 have not been judged: time and peak memory of the joints of 60 thousand nodes against the way without condensation, and friction at 5 thousand nodes.",
+  "follow_ups": [
+    {
+      "title": "The condensed bodies of a contact solve are kept between runs of the program",
+      "deps": [
+        "F-1643"
+      ],
+      "acceptance": "A run may write the condensed bodies of a contact case to a file and a later run of the same mesh, material, constraints and contact surfaces reads them; any other is refused by name. The answers equal those of a fresh run within 1e-8. The size of the file and the time saved are reported at 20 and 60 thousand nodes, and the item is dropped if reading takes longer than condensing."
+    },
+    {
+      "title": "A second load of a contact case on the same mesh is nearly free",
+      "deps": [
+        "F-1643",
+        "F-1661"
+      ],
+      "acceptance": "What a second load costs today, as measured on the joint of 20 thousand nodes of ADR 1724: beside its two condensations (57 s) the solve spent 97 s on 7 dense factors and 4508 steps of conjugate gradients, about 20 ms each, so the steps are most of it. A second load saves only the condensation. Wanted: with the condensed bodies kept, a load of 0.75 times the first takes at most a quarter of the first at 20 and 60 thousand nodes, contact forces within 1e-8 of a fresh solve and displacements within the overlap tolerance. Ways to try, each measured alone: start from the state of the first load; end the steps when they have cost one dense factor, by the clock or a measured ratio, in place of m/20 steps; a change of low rank to the dense factor where few points changed; the preconditioner in single precision. With friction the path decides, so there the start from another load is refused. A planted fault is caught."
+    }
+  ]
+}

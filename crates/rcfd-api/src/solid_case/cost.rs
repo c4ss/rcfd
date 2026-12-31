@@ -5,6 +5,7 @@ use super::states_contact::StatePath;
 use super::*;
 use rcfd_fem::assemble::pattern;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
+use rcfd_fem::contact::condense::{most_kept, Condense};
 use rcfd_fem::contact::fields::closed_entries;
 use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_fem::nonlinear::add_triplets;
@@ -219,6 +220,13 @@ impl Matrix {
 }
 
 const ABOVE: &str = "above the first natural frequency a complex factor is made in its place, with twice the memory";
+/// ADR 1742: 5 to 8 solves with springs and one without, in its tests.
+const OPEN: &str = "a body that starts open is brought to touch by a row of contact solves, which is not counted";
+/// ADR 1724: the time is that of the factors without it.
+const CONDENSED: &str = "with condense the bodies are factorised once and not in every iteration, which is not counted";
+const BOTH: &str =
+    "the row of contact solves of a body that starts open, and that condense factorises the bodies less often, \
+                    are not counted";
 const STEPS: &str = "the time of the steps is not counted";
 const CG: &str = "[solver] method = \"cg\" makes no factor";
 const STATES: &str = "[fatigue.states] with [solver] method = \"cg\" makes no factor";
@@ -231,6 +239,16 @@ fn states_of(setup: &SolidSetup) -> Option<(usize, &BodiesSetup)> {
     };
     let b = setup.bodies.as_ref()?;
     (!(b.contacts.is_empty() && b.preloads.is_empty())).then_some((states.len(), b))
+}
+
+/// The most bytes of the dense matrices of condensed bodies (ADR 1724): the bodies seen from their contact nodes, that with
+/// the contact entries, and its factor. 0 without `condense`.
+fn condensed_bytes(setup: &SolidSetup, b: &BodiesSetup) -> u64 {
+    if b.options.condense == Condense::Off {
+        return 0;
+    }
+    let m = most_kept(&setup.model, &b.pairs(), &b.options).unwrap_or(0) as u64;
+    3 * 8 * m * (m + 1) / 2
 }
 
 impl Cost {
@@ -274,7 +292,8 @@ impl Cost {
                 // the states have one factor, unless their temperatures change the stiffness
                 c.cut_sections(&mut m, first + if setup.temperature.is_some() { n } else { 1 });
             } else {
-                c.contact(&mut m, passes.map(|p| (first + p * n) * b.options.steps));
+                c.contact(&mut m, passes.map(|p| (first + p * n) * b.options.steps), b);
+                dense = condensed_bytes(setup, b);
             }
         } else if let Some(a) = &setup.time_random {
             c.part2(a, &mut m);
@@ -306,7 +325,8 @@ impl Cost {
         } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
             // a preload is tightened first and then loaded
             let stages = if b.preloads.is_empty() { 1 } else { 2 };
-            c.contact(&mut m, [stages * b.options.steps; 2]);
+            c.contact(&mut m, [stages * b.options.steps; 2], b);
+            dense = condensed_bytes(setup, b);
         } else if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
             // tightened, then under load, each on its own cut model
             c.cut_sections(&mut m, 2);
@@ -355,7 +375,7 @@ impl Cost {
 
     /// The Newton iterations of a contact, each with a factor of the whole stiffness; `steps`: the load steps of the run,
     /// least and most.
-    fn contact(&mut self, m: &mut Matrix, steps: [usize; 2]) {
+    fn contact(&mut self, m: &mut Matrix, steps: [usize; 2], b: &BodiesSetup) {
         // a contact that stays open has fewer entries than the pattern
         self.approximate = true;
         let mut f = m.factor(
@@ -365,7 +385,13 @@ impl Cost {
             1,
             [2, 0],
         );
-        f.usual = Some([0, 1].map(|k| CONTACT_SOLVES[k] * steps[k]));
+        f.note = match (b.open_start, b.options.condense != Condense::Off) {
+            (true, true) => Some(BOTH),
+            (true, false) => Some(OPEN),
+            (false, true) => Some(CONDENSED),
+            (false, false) => None,
+        };
+        f.usual = f.note.is_none().then(|| [0, 1].map(|k| CONTACT_SOLVES[k] * steps[k]));
         self.push(f);
     }
 
@@ -458,6 +484,9 @@ impl Cost {
                     let mut why = format!("how often {} is factorised is not known before", f.what);
                     if let (Some([a, b]), Some([from, to])) = (f.usual, self.usual_seconds(*s)) {
                         why += &format!(", as a rule {a} to {b} times, {from:.0} s to {to:.0} s for the run");
+                    }
+                    if let Some(n) = f.note {
+                        why += &format!("; {n}");
                     }
                     return Time::Unknown(longest, why);
                 }

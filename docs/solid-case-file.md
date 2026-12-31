@@ -74,7 +74,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
-| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
@@ -1449,7 +1449,8 @@ the case is solved once more. That last solve is the result, so nothing but cont
   state in the report has its own `open_start`; that of the report itself is the tightening of the preloads.
 - **Refused:** `friction` and `stages`, since the result would depend on a path that is not known, `[cut_out]`, and a body on no contact
   surface.
-- **It takes time:** the approach is a row of contact solves. When only one direction matters, moving the mesh into touch is quicker.
+- **It takes time:** the approach is a row of contact solves, each with the whole load, so `steps` does not count, and the estimate of
+  memory and time says that it does not know how many. When only one direction matters, moving the mesh into touch is quicker.
 
 ## Friction and the stages of a loading
 
@@ -1560,6 +1561,26 @@ Without the table a run gives the same files as before.
   mesh there too; `coarse` is often a sign of it.
 - `not_judged` counts nodes for which no error can be given, for example in a plate with one layer of cells. It needs cells whose
   corners lie inside the part.
+
+## Stopping and continuing a contact solve
+
+A static case with `[contacts]` can save the state of its solve and go on from it later (F-1661,
+[ADR 1743](adr/1743-f1661-registration-a-solid-run-can-be-stopped-and-continued.md)):
+
+    rcfd solid case.toml --out run1 --checkpoint run1/state --stop-file run1/stop
+    rcfd solid case.toml --out run2 --checkpoint run2/state --continue-from run1/state
+
+- `--checkpoint <file>` saves every 120 s, at the end of each solve, and when the run is stopped. `--checkpoint-every <n>`
+  saves at every `n`-th iteration instead. The file is replaced in one piece, so a run that is killed leaves the last whole one.
+- `--stop-file <file>` ends any solid run when that file appears: exit 7, no result, the state saved.
+- `--continue-from <file>` goes on at the iteration where the state was taken. A finished tightening is not solved again. The
+  answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
+  iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.
+- A file of another mesh, material, constraint, tie or contact, of other loads or another `steps` is refused and says which.
+
+The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases
+refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with
+contacts saves its state as `output/restart.rcfd`, also when it is cancelled, and `start_run` with `continue_from` goes on from it.
 
 ## Mass, centre of mass and inertia of element sets
 

@@ -177,6 +177,8 @@ mod preloads;
 pub use preloads::PreloadSetup;
 mod stress_error;
 pub use stress_error::{stress_error_schema, StressErrorSetup};
+mod checkpoint;
+pub use checkpoint::{takes_checkpoint, with_checkpoint, Checkpoint};
 
 /// Format name written into the report.
 pub const REPORT_FORMAT: &str = "rcfd-solid-report/1";

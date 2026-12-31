@@ -102,3 +102,38 @@ Planted faults (Linux, run 52877583337): both are caught. With the wrong sign an
 Further limit, seen while writing: `F` of D7 is the largest load on a loose body, for all of them. A loose body whose own load is far smaller than that of another one moves slowly, and may be refused after 60 solves or as one that no load moves. It is refused, not given a wrong result.
 
 Open: the other existing tests of solid cases run with the pull request.
+
+## Addendum 2, 2026-12-31: registered checks of the finished solid work together
+
+Written after the merge of the branches of F-1659, F-1651, F-1656, F-1658, F-1665, F-1632, F-1643 and F-1661 with this one (branch `solid-trial-7`), before any of these checks was run. "Not covered" above asks for the first of them. Where two branches met, the merge made these decisions:
+
+- **T1.** `[fatigue.states]` with `open_start`: each state is brought to touch by its own loads. While the preloads are tightened a free body stays on its springs, as stiff as for its largest load in a state (D11). The entry of each state has its `open_start`, that of the tightening stands in the report itself.
+- **T2.** `[cut_out]` with `open_start` is refused at the key.
+- **T3.** `[stress_error]` with `[fatigue]` judges the stress on the mesh that was solved, whose sections of preloads are cut, at the place that decides (ADR 1747), and takes the lowest safety over the strengths on the way between two states (ADR 1740 D11).
+- **T4.** The file of a stopped run (ADR 1743) also depends on the springs of an open start; the text of a gap by the place stands in the pair already (D5).
+- **T5.** The estimate (ADR 1713) counts the dense matrices of `condense`, as many bytes as three packed triangles of the unknowns at the contacts. How often a condensed case or one with `open_start` factorises is not known, and it says so instead of a usual number.
+- **T6.** The report of a state with contacts has `contact_condensation` as a static one.
+
+New test file `solid_case_together_f1660.rs`:
+
+| Check | Limit | Estimate | Kind |
+| --- | --- | --- | --- |
+| A1 the block between two walls, both ways, `condense` on against off: displacement; the bodies are told as condensed; `share_held` | 1e-8; yes; 1e-6 | 1e-12; yes; 1e-9 | consistency |
+| A2 a body that starts open beside a preload, on against off | 1e-8 | 1e-12 | consistency |
+| B1 a bolted joint with two states, on against off: every array of the `.vtu`; contact force of each state | 1e-7; 1e-8 | 1e-9; 1e-11 | consistency |
+| B2 the same with friction and `state_path = "cycle"` | 1e-5 | 1e-8 | consistency |
+| B3 the same as B1 with two blocks of `[damage]`: `per_pass` | 1e-6 | 1e-9 | consistency |
+| C1 a gap by the place and an open start, stopped at the first, a middle and the last iteration, and continued, `condense` off and on: displacement; the report has `continued` | 1e-10; yes | 0; yes | consistency |
+| C2 the file of C1 with another expression, with another `axis_point`, and for a table with another number in it: refused as another contact | 3 of 3 | 3 | refusal |
+| C3 a case with states of contact and a checkpoint: refused by name | yes | yes | refusal |
+| D1 a ring of curved Tet10 cells as a body under inner pressure: no `inner_edge`; true error of the von Mises stress at the bore over the likely one; the likely error falls with half the cell size | absent; 2; falls | absent; 0.3; to a third | closed form |
+| D2 a cut-out of the same cells: `stress_error` at the bore, two cells from the cut, against that of the whole | 1e-6 | 1e-10 | consistency |
+| E1 a block between two walls with a state for each side: contact force of each side in each state; the other side; worst amplitude `P/2` and its life | 1e-6; 0; 1e-6; 1e-5 | 1e-12 | closed form |
+| E2 the case of A2 with two states: preload in each state; contact force; `open_start` of the tightening and of each state | 1e-6; 1e-6; all there | 1e-12 | closed form |
+| E3 a state without a load on the free body: refused with the names of the state and of the body | yes | yes | refusal |
+| F1 `[stress_error]` on E2: the safety factor of its entry against that of the report; that with the error against it, in uniform stress | 1e-12; 1e-6 | 0; 1e-10 | closed form |
+| F2 the same where two materials share nodes and the second one decides | 1e-12; 1e-6 | 0; 1e-10 | closed form |
+| G1 the estimate: memory with `condense` less that without, against the three triangles; no usual number and a reason with `condense` and with `open_start` | 0; yes | 0; yes | exact |
+| X1 `[cut_out]` with `open_start` | refused at the key | yes | refusal |
+
+All tests of solid cases of the merged branches run with it, unedited beyond the stored checksums of the settings, on Windows and on Linux.

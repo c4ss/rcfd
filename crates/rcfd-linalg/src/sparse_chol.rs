@@ -1251,6 +1251,17 @@ struct Symbolic {
     rows: Vec<Vec<usize>>,
 }
 
+impl Symbolic {
+    /// Half the squares of the fronts' orders at each eliminated column.
+    fn multiply_adds(&self) -> f64 {
+        let of = |(s, r): (usize, &Vec<usize>)| -> f64 {
+            let ns = (self.sn_ptr[s + 1] - self.sn_ptr[s]).min(r.len());
+            (0..ns).map(|k| 0.5 * ((r.len() - k) as f64).powi(2)).sum()
+        };
+        self.rows.iter().enumerate().map(of).sum()
+    }
+}
+
 /// The supernodal factorisation of the permuted matrix `c` (ADR 0503 D2, D3) with the pivot test `test`; a refusal carries
 /// the elimination position of the refused pivot. The symbolic phase ([`analyse`]) then the numeric phase ([`numeric`]).
 fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
@@ -1258,8 +1269,8 @@ fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     test: &P,
 ) -> Result<Supernodal<T>, Refusal<T>> {
     let cols = columns_of(&c, T::ZERO);
-    let sym = analyse(&c, cols.ptr, cols.idx);
-    let (values, d, max_front, split_fronts, peak) = numeric(&sym, &c.diag, &cols.val, test)?;
+    let sym = analyse(&c, cols.ptr, cols.idx, c.diag.len());
+    let (values, d, max_front, split_fronts, peak) = numeric(&sym, &c.diag, &cols.val, test, None)?;
     let Symbolic {
         sn_ptr, col_sn, rows, ..
     } = sym;
@@ -1276,8 +1287,9 @@ fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
 }
 
 /// The symbolic phase of ADR 0503 D2 on the permuted matrix `c` whose strict lower triangle has the column structure
-/// `cols_ptr`, `cols_idx` ([`columns_of`]).
-fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Symbolic {
+/// `cols_ptr`, `cols_idx` ([`columns_of`]). No supernode goes over the column `stop`, and those from it on get no rows
+/// (ADR 1724 D1); with `stop` = `n` that is the whole factor.
+fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>, stop: usize) -> Symbolic {
     let n = c.diag.len();
     let (parent, counts, wrow) = symbolic_rows(c);
     // fundamental supernodes (D2)
@@ -1290,7 +1302,7 @@ fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Sy
     let mut sn_ptr = vec![0usize];
     for j in 0..n.saturating_sub(1) {
         let joins = parent[j] == j + 1 && counts[j] == counts[j + 1] + 1 && nchild[j + 1] == 1;
-        if !joins {
+        if !joins || j + 1 == stop {
             sn_ptr.push(j + 1);
         }
     }
@@ -1314,6 +1326,10 @@ fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Sy
     let mut mark = vec![NONE; n];
     for s in 0..nsn {
         let (f, l) = (sn_ptr[s], sn_ptr[s + 1]);
+        if f >= stop {
+            rows.push(Vec::new());
+            continue;
+        }
         let mut below = Vec::new();
         for j in f..l {
             for &i in &cols_idx[cols_ptr[j]..cols_ptr[j + 1]] {
@@ -1353,14 +1369,17 @@ fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>) -> Sy
 type Numeric<T> = (Vec<Vec<T>>, Vec<T>, usize, usize, usize);
 
 /// The numeric phase of ADR 0503 D3 on the symbolic phase `sym`, with the diagonal `diag` of the permuted matrix and the
-/// values `colval` of its strict lower triangle in the column structure of `sym`.
+/// values `colval` of its strict lower triangle in the column structure of `sym`. With `rest` (ADR 1724 D1) it stops before
+/// the column `rest.0`, and what is left of the matrix there goes to the packed lower triangle `rest.1`.
 fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     sym: &Symbolic,
     diag: &[T],
     colval: &[T],
     test: &P,
+    mut rest: Option<(usize, &mut [T])>,
 ) -> Result<Numeric<T>, Refusal<T>> {
     let n = diag.len();
+    let stop = rest.as_ref().map_or(n, |r| r.0);
     let Symbolic {
         wrow,
         cols_ptr,
@@ -1370,10 +1389,10 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         rows,
         ..
     } = sym;
-    let nsn = sn_ptr.len() - 1;
+    let nsn = sn_ptr.partition_point(|&f| f < stop).min(sn_ptr.len() - 1);
     // numeric (D3)
     let bytes = std::mem::size_of::<T>();
-    let mut d = vec![T::ZERO; n];
+    let mut d = vec![T::ZERO; stop];
     let mut values: Vec<Vec<T>> = Vec::with_capacity(nsn);
     let mut pending: Vec<Option<Vec<T>>> = vec![None; nsn];
     let (mut live, mut peak, mut max_front, mut split_fronts) = (0usize, 0usize, 0usize, 0usize);
@@ -1431,8 +1450,22 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
         let at = off(ns, m);
         if m > ns {
             let upd = front.split_off(at);
-            live += bytes * upd.len();
-            pending[s] = Some(upd);
+            match rest.as_mut().filter(|_| r[ns] >= stop) {
+                Some((_, left)) => {
+                    // the parent is not eliminated: every row of the update is one of the rest
+                    let rc = &r[ns..];
+                    for (tc, &c) in rc.iter().enumerate() {
+                        let (oc, ol) = (off(tc, m - ns), off(c - stop, n - stop));
+                        for (u, &g) in rc.iter().enumerate().skip(tc) {
+                            left[ol + (g - c)] += upd[oc + (u - tc)];
+                        }
+                    }
+                }
+                None => {
+                    live += bytes * upd.len();
+                    pending[s] = Some(upd);
+                }
+            }
         }
         front.shrink_to_fit();
         values.push(front);
@@ -1463,9 +1496,17 @@ impl<T: FrontScalar> Supernodal<T> {
         assert_eq!(b.len(), n, "right-hand side length");
         assert_eq!(x.len(), n, "solution length");
         let mut z: Vec<T> = order.iter().map(|&o| b[o]).collect();
+        self.forward(&mut z);
+        self.backward(&mut z);
+        for (i, &o) in order.iter().enumerate() {
+            x[o] = z[i];
+        }
+    }
+
+    /// `z <- L^-1 z`, `z` in elimination order.
+    fn forward(&self, z: &mut [T]) {
         point();
-        let nsn = self.supernodes();
-        for s in 0..nsn {
+        for s in 0..self.supernodes() {
             let (rows, vals) = (&self.rows[s], &self.values[s]);
             let m = rows.len();
             for q in 0..self.sn_ptr[s + 1] - self.sn_ptr[s] {
@@ -1476,10 +1517,14 @@ impl<T: FrontScalar> Supernodal<T> {
                 }
             }
         }
+    }
+
+    /// `z <- L^-T D^-1 z`, `z` in elimination order.
+    fn backward(&self, z: &mut [T]) {
         for (zj, dj) in z.iter_mut().zip(&self.d) {
             *zj /= *dj;
         }
-        for s in (0..nsn).rev() {
+        for s in (0..self.supernodes()).rev() {
             let (rows, vals) = (&self.rows[s], &self.values[s]);
             let m = rows.len();
             for q in (0..self.sn_ptr[s + 1] - self.sn_ptr[s]).rev() {
@@ -1490,9 +1535,6 @@ impl<T: FrontScalar> Supernodal<T> {
                 }
                 z[rows[q]] = acc;
             }
-        }
-        for (i, &o) in order.iter().enumerate() {
-            x[o] = z[i];
         }
     }
 }
@@ -1529,7 +1571,7 @@ impl SupernodalAnalysis {
         let index: Vec<usize> = (0..a.col.len()).collect();
         let c = permuted_lower_parts(a.n, &a.row_ptr, &a.col, &index, &order, NONE);
         let cols = columns_of(&c, NONE);
-        let sym = analyse(&c, cols.ptr, cols.idx);
+        let sym = analyse(&c, cols.ptr, cols.idx, a.n);
         Ok(SupernodalAnalysis {
             n: a.n,
             ncols: a.ncols,
@@ -1630,6 +1672,11 @@ impl SupernodalAnalysis {
     pub fn matches(&self, a: &CsrMatrix) -> bool {
         a.n == self.n && a.ncols == self.ncols && a.row_ptr == self.row_ptr && a.col == self.col
     }
+
+    /// The multiply-adds of one numeric factorisation, about (ADR 1724 D4).
+    pub fn multiply_adds(&self) -> f64 {
+        self.sym.multiply_adds()
+    }
 }
 
 /// Supernodal multifrontal `L D L^T` of a symmetric matrix after a fill-reducing ordering (ADR 0503 D2, D3).
@@ -1702,7 +1749,7 @@ impl SupernodalLdlt {
             (dk <= theta || !dk.is_finite()).then_some((theta, 0.0))
         };
         let order = &analysis.order;
-        match numeric(&analysis.sym, &diag, &colval, &test) {
+        match numeric(&analysis.sym, &diag, &colval, &test, None) {
             Ok((values, d, max_front, split_fronts, peak)) => Ok(SupernodalLdlt {
                 n: a.n,
                 order: order.clone(),
@@ -1799,6 +1846,249 @@ impl SupernodalLdlt {
     /// Solve `A x = b` into `x`.
     pub fn solve_into(&self, b: &[f64], x: &mut [f64]) {
         self.f.solve_into(&self.order, b, x);
+    }
+}
+
+// ------------------------------------------------------------------------------- condensed (ADR 1724 D1, D3)
+
+/// The order and the symbolic phase of [`CondensedLdlt`]: nested dissection of the eliminated unknowns, then the kept ones.
+#[derive(Debug, Clone)]
+pub struct CondensedAnalysis {
+    order: Vec<usize>,
+    /// The number of eliminated unknowns.
+    stop: usize,
+    sym: Symbolic,
+    diag: Vec<f64>,
+    colval: Vec<f64>,
+}
+
+impl CondensedAnalysis {
+    /// The analysis of `a` (symmetric within 1e-12) that keeps the unknowns `kept` (ascending, each once).
+    ///
+    /// # Panics
+    /// If `kept` is not ascending or goes beyond `a`.
+    pub fn new(a: &CsrMatrix, kept: &[usize]) -> Result<CondensedAnalysis, SkylineError> {
+        validate(a, 1e-12)?;
+        assert!(kept.windows(2).all(|w| w[0] < w[1]), "ascending unknowns");
+        assert!(kept.iter().all(|&k| k < a.n), "unknowns of the matrix");
+        let mut place = vec![0; a.n];
+        kept.iter().for_each(|&k| place[k] = NONE);
+        let inside: Vec<usize> = (0..a.n).filter(|&i| place[i] != NONE).collect();
+        inside.iter().enumerate().for_each(|(q, &i)| place[i] = q);
+        let mut entries = Vec::new();
+        for (q, &i) in inside.iter().enumerate() {
+            let row = &a.col[a.row_ptr[i]..a.row_ptr[i + 1]];
+            entries.extend(row.iter().filter(|&&j| place[j] != NONE).map(|&j| (q, place[j], 1.0)));
+        }
+        let own = nested_dissection_order(&CsrMatrix::from_triplets(inside.len(), entries));
+        let mut order: Vec<usize> = own.into_iter().map(|q| inside[q]).collect();
+        order.extend_from_slice(kept);
+        let c = permuted_lower(a, &order);
+        let cols = columns_of(&c, 0.0);
+        let stop = inside.len();
+        let sym = analyse(&c, cols.ptr, cols.idx, stop);
+        Ok(CondensedAnalysis {
+            order,
+            stop,
+            sym,
+            diag: c.diag,
+            colval: cols.val,
+        })
+    }
+
+    /// The multiply-adds of the elimination, about.
+    pub fn multiply_adds(&self) -> f64 {
+        self.sym.multiply_adds()
+    }
+}
+
+/// The supernodal `L D L^T` of a symmetric matrix stopped before the kept unknowns `c`: the factor of `K_ii` and the Schur
+/// complement `S = K_cc - K_ci K_ii^-1 K_ic` (ADR 1724 D1).
+#[derive(Debug, Clone)]
+pub struct CondensedLdlt {
+    order: Vec<usize>,
+    stop: usize,
+    f: Supernodal<f64>,
+    schur: Vec<f64>,
+}
+
+impl CondensedLdlt {
+    /// Eliminates the unknowns that `analysis` does not keep; the pivots must be positive.
+    pub fn factor(analysis: CondensedAnalysis) -> Result<CondensedLdlt, SkylineError> {
+        let CondensedAnalysis {
+            order,
+            stop,
+            sym,
+            diag,
+            colval,
+        } = analysis;
+        let m = order.len() - stop;
+        let mut schur = vec![0.0; off(m, m)];
+        for c in 0..m {
+            let (o, j) = (off(c, m), stop + c);
+            schur[o] = diag[j];
+            for p in sym.cols_ptr[j]..sym.cols_ptr[j + 1] {
+                schur[o + (sym.cols_idx[p] - j)] = colval[p];
+            }
+        }
+        let refused = |(k, pivot, threshold, _): Refusal<f64>| SkylineError::Pivot {
+            row: order[k],
+            position: k,
+            pivot,
+            threshold,
+        };
+        let rest = Some((stop, &mut schur[..]));
+        let (values, d, max_front, split_fronts, peak) =
+            numeric(&sym, &diag, &colval, &positive_pivot, rest).map_err(refused)?;
+        let ns = values.len();
+        let Symbolic {
+            mut sn_ptr,
+            col_sn,
+            mut rows,
+            ..
+        } = sym;
+        sn_ptr.truncate(ns + 1);
+        rows.truncate(ns);
+        let f = Supernodal {
+            sn_ptr,
+            col_sn,
+            rows,
+            values,
+            d,
+            max_front,
+            split_fronts,
+            peak_front_bytes: peak,
+        };
+        Ok(CondensedLdlt { order, stop, f, schur })
+    }
+
+    /// The number of kept unknowns.
+    pub fn kept(&self) -> usize {
+        self.order.len() - self.stop
+    }
+
+    /// The Schur complement: its lower triangle, packed by columns, in the order of the kept unknowns.
+    pub fn schur(&self) -> &[f64] {
+        &self.schur
+    }
+
+    /// The right-hand side `b` taken to the kept unknowns, `b_c - K_ci K_ii^-1 b_i`, and what
+    /// [`CondensedLdlt::expand`] needs of it.
+    pub fn condense(&self, b: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        assert_eq!(b.len(), self.order.len(), "right-hand side length");
+        let mut z: Vec<f64> = self.order.iter().map(|&o| b[o]).collect();
+        self.f.forward(&mut z);
+        let of_kept = z.split_off(self.stop);
+        (of_kept, z)
+    }
+
+    /// The solution at every unknown from that at the kept ones, `z` as [`CondensedLdlt::condense`] gave it.
+    pub fn expand(&self, mut z: Vec<f64>, kept: &[f64]) -> Vec<f64> {
+        assert_eq!(z.len() + kept.len(), self.order.len(), "solution length");
+        z.extend_from_slice(kept);
+        // D acts on the eliminated ones only
+        self.f.backward(&mut z);
+        let mut x = vec![0.0; z.len()];
+        self.order.iter().zip(&z).for_each(|(&o, v)| x[o] = *v);
+        x
+    }
+
+    /// Bytes of the factor and of the Schur complement.
+    pub fn storage_bytes(&self) -> usize {
+        let v: usize = self.f.values.iter().map(Vec::len).sum();
+        let r: usize = self.f.rows.iter().map(Vec::len).sum();
+        8 * (v + r + self.schur.len() + 2 * self.order.len())
+    }
+}
+
+/// The pivot test of ADR 0503 D3 for positive pivots.
+fn positive_pivot(akk: f64, dk: f64, w: usize) -> Option<(f64, f64)> {
+    let theta = (w as f64 + 1.0) * f64::EPSILON * (akk.abs() + (akk - dk).abs());
+    (dk <= theta || !dk.is_finite()).then_some((theta, 0.0))
+}
+
+/// The place of entry `(r, c)`, `r >= c`, of a symmetric matrix of order `m` whose lower triangle is packed by columns.
+pub fn packed_place(r: usize, c: usize, m: usize) -> usize {
+    off(c, m) + (r - c)
+}
+
+/// The columns of a packed product that one task takes: about equal shares of the triangle.
+const PACKED_TASKS: usize = 16;
+
+/// `A x` for the packed symmetric `a` (ADR 1724 D3). The parts and the order of their sum do not depend on the threads.
+pub fn packed_times(a: &[f64], x: &[f64]) -> Vec<f64> {
+    use rayon::prelude::*;
+    let m = x.len();
+    assert_eq!(a.len(), off(m, m), "packed length");
+    let edge = |t: usize| m - (m as f64 * (1.0 - t as f64 / PACKED_TASKS as f64).sqrt()).round() as usize;
+    let parts: Vec<(usize, Vec<f64>)> = (0..PACKED_TASKS)
+        .into_par_iter()
+        .map(|t| {
+            let (from, to) = (edge(t), edge(t + 1));
+            let mut y = vec![0.0; m - from];
+            for c in from..to {
+                let col = &a[off(c, m)..off(c + 1, m)];
+                let (xc, below) = (x[c], &x[c + 1..]);
+                let at = &mut y[c - from..];
+                for (v, l) in at[1..].iter_mut().zip(&col[1..]) {
+                    *v += l * xc;
+                }
+                at[0] += col[0] * xc + dot4(&col[1..], below);
+            }
+            (from, y)
+        })
+        .collect();
+    let mut y = vec![0.0; m];
+    for (from, part) in parts {
+        y[from..].iter_mut().zip(&part).for_each(|(a, b)| *a += b);
+    }
+    y
+}
+
+/// The dense `L D L^T` of a packed symmetric positive definite matrix, by the kernel of [`SupernodalLdlt`].
+#[derive(Debug, Clone)]
+pub struct PackedLdlt {
+    m: usize,
+    l: Vec<f64>,
+    d: Vec<f64>,
+}
+
+impl PackedLdlt {
+    /// Factors the matrix of order `m` whose lower triangle is packed by columns in `a`.
+    pub fn factor(m: usize, mut a: Vec<f64>) -> Result<PackedLdlt, SkylineError> {
+        assert_eq!(a.len(), off(m, m), "packed length");
+        let diag: Vec<f64> = (0..m).map(|c| a[off(c, m)]).collect();
+        let width: Vec<usize> = (0..m).collect();
+        let mut d = vec![0.0; m];
+        match partial_factor(&mut a, m, m, 0, &diag, &width, &positive_pivot, &mut d) {
+            Ok(_) => Ok(PackedLdlt { m, l: a, d }),
+            Err((k, pivot, threshold, _)) => Err(SkylineError::Pivot {
+                row: k,
+                position: k,
+                pivot,
+                threshold,
+            }),
+        }
+    }
+
+    /// Solve `A x = b`.
+    pub fn solve(&self, b: &[f64]) -> Vec<f64> {
+        let m = self.m;
+        assert_eq!(b.len(), m, "right-hand side length");
+        let mut x = b.to_vec();
+        for c in 0..m {
+            let (xc, below) = (x[c], &self.l[off(c, m) + 1..off(c + 1, m)]);
+            for (v, l) in x[c + 1..].iter_mut().zip(below) {
+                *v -= l * xc;
+            }
+        }
+        for (v, d) in x.iter_mut().zip(&self.d) {
+            *v /= d;
+        }
+        for c in (0..m).rev() {
+            x[c] -= dot4(&self.l[off(c, m) + 1..off(c + 1, m)], &x[c + 1..]);
+        }
+        x
     }
 }
 

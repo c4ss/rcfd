@@ -496,6 +496,9 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
         if let Some(c) = &f.contact {
             entry["contacts"] = c.contacts.clone();
             entry["contact_steps"] = c.steps.clone();
+            if let Some(v) = &c.condensed {
+                entry["contact_condensation"] = v.clone();
+            }
         }
         if !f.sections.is_empty() {
             entry["preloads"] = super::preloads::report(&b.preloads, &f.sections);

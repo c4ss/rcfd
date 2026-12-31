@@ -16,6 +16,7 @@ use super::states_contact::{self, FoundStates, StatePath};
 use super::*;
 use rcfd_fem::constraint::{parts, Prescribed};
 use rcfd_fem::contact::approach::{self, Approach, Until};
+use rcfd_fem::contact::condense::Condense;
 use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
@@ -77,6 +78,8 @@ pub(super) struct ContactFields {
     friction: Option<FrictionFields>,
     /// How the bodies came to touch, one entry per solve with a body that did not (ADR 1742).
     open_start: Vec<Value>,
+    /// What became of the key `condense`, when it is given.
+    pub(super) condensed: Option<Value>,
 }
 
 /// The schema of the tables.
@@ -190,6 +193,13 @@ pub fn bodies_schema() -> Schema {
         .field(
             "open_start",
             Schema::boolean(false).doc("A body that touches nothing at the start is brought to touch by its load"),
+        )
+        .field(
+            "condense",
+            Schema::enumeration("off", &["off", "on", "auto"]).doc(
+                "on factors the bodies once and iterates on their contact nodes only; auto does so where that is \
+                 estimated to be faster; off factors all in every iteration",
+            ),
         );
     let solver = states_contact::fields(solver);
     Schema::object()
@@ -626,6 +636,11 @@ impl SolidCase {
             // ADR 1698: the limit of friction settles in the updates, and the points that slide change with it
             options = options.max_augmentations(400).max_cycles(200);
         }
+        options = options.condense(match solver["condense"].as_str() {
+            Some("on") => Condense::On,
+            Some("auto") => Condense::Auto,
+            _ => Condense::Off,
+        });
         if self.given("contact_solver.search_distance") {
             options = options.search_distance(f64_at(solver, "search_distance"));
         }
@@ -770,6 +785,9 @@ pub(super) fn analysis(analysis: SolidAnalysis, setup: Option<&BodiesSetup>) -> 
 
 /// Solves a case with contacts or preloads; `None` for a case without either.
 pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResult, SolveReport)>, Vec<Diagnostic>> {
+    if let Some(b) = &mut setup.bodies {
+        b.options.keep = checkpoint::current();
+    }
     if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
         return solve_preloads(setup).map(Some);
     }
@@ -990,6 +1008,16 @@ pub(super) fn contact_fields(
         contacts: Value::Object(contacts),
         friction,
         open_start: Vec::new(),
+        condensed: solved.condensation.as_ref().map(|c| {
+            json!({
+                "condensed": c.refused.is_none(),
+                "why_not": c.refused,
+                "unknowns": c.unknowns.0,
+                "contact_unknowns": c.unknowns.1,
+                "dense_factors": c.dense_factors,
+                "steps_between": c.steps,
+            })
+        }),
     })
 }
 
@@ -1007,6 +1035,10 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
         if !s.open_start.is_empty() {
             r.insert("open_start".into(), json!(s.open_start));
         }
+        if let Some(c) = &s.condensed {
+            r.insert("contact_condensation".into(), c.clone());
+        }
+        checkpoint::add_to_report(r);
     }
     place_gaps::warnings(r, b);
 }
