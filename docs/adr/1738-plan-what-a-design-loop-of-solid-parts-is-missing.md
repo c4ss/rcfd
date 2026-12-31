@@ -126,6 +126,16 @@ Size: small, one pull request.
 - The report gives the displacement found and the force on the face. It serves a slice out of a long part or a row, also with heat, in static cases and in load states.
 - Beside contact, preload and modes it is taken where the equations allow it, and refused by name elsewhere.
 
+## Added 2026-12-31, from a complaint about memory
+
+### F-1668, ADR 1750: a solid run holds a memory limit
+
+Size: small, one pull request after F-1632.
+
+- Two runs side by side brought a computer critically low on memory. The estimate of one was 4 times too low, since the preconditioner of `cg` was not counted; F-1632 counts it now. Nothing stopped the runs: `mem_mb` of a project run is only what the runner books.
+- With `--max-memory`, or the same limit in the settings of a project run, a run does not start when its estimate is above the limit. A running one ends itself before it passes it, with a message and an exit code of its own, on Windows and on Linux.
+- Together with F-1661 it can save its state before it ends. That is not part of this item.
+
 ## Amended: the two items already begun
 
 No limit changes. What the complaints add goes into their registrations by amendment before the runs concerned:
@@ -141,4 +151,4 @@ No limit changes. What the complaints add goes into their registrations by amend
 
 For the lead: roadmap entries
 
-- New items F-1657 to F-1666, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
+- New items F-1657 to F-1666 and F-1668, with the texts of `scope-1738.py` of the lead's roadmap step. They depend on items that enter with that step (F-1571, F-1573, F-1579, F-1628, F-1632, F-1640, F-1643, F-1656), so they go in after them.
