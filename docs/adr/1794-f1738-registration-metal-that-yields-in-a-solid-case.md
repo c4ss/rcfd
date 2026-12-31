@@ -213,3 +213,14 @@ A miss of R1 to R3 or R6 is a fault of the two together. A miss of R4 or R5 alon
   | 5 | 2.3e-12 | 8640 | 0 |
 
   So all points change at the start of the step and none after iteration 1, while the order over iterations 1 to 4 is 1.72 twice. The five other cases that were counted are alike. The miss does not come from points that change between elastic and plastic, nor from contact points, nor from a wrong tangent. What is left is a smooth iteration whose constant still grows (0.18, 0.43, 1.9) when it meets the rounding. That is the likely reading and not a proof. F2 as registered stays missed.
+
+## Amendment 6 (2026-12-31, before the runs it speaks of)
+
+F-1699 (ADR 1784, on a branch on top of F-1736) cuts the faces of the first surface at the outline of the other surface, with small sliding and faces without nodes on their edges. It also keeps the undeformed gaps from the first evaluation on. By reading, D6 is not touched by that: the share of the overlap that is left out is added to the kept gap at each evaluation. The rings of R1 to R6 have 20-node cells and no outline of one surface inside the other, so F-1699 must not change them, but they do not show the cut either. For the cut, the same rings of 4-node tetrahedra, without `drawn_distance`:
+
+| Check | Limit | Source |
+| --- | --- | --- |
+| R7 inner ring 0.4 mm high in 5 layers, outer ring 0.48 mm in 6, both on the plane z = 0, interference 3e-4: the contact force against that of the pair of equal height 0.4 mm in the same program | 1.2 to 2 % | the plastic outer ring bears p_m over its own height, whatever part of its bore is in contact |
+| R8 the pair of equal height, 1.1e-4: contact force against the program of F-1738 alone | 2 % | the same body and overlap, another way to take the areas; an estimate |
+
+Pressures are judged as force over area. `contact_pressure` at a point is a mean over the faces round it and is not used in any of these checks.
