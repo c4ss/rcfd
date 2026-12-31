@@ -1,0 +1,129 @@
+# ADR 1766: F-1682 registration: a flame started by a spark burns through a closed vessel on a fixed mesh
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1682 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. There is no brief file: the lead gave the task as a message. Rules: `docs/process/agent-rules.md`, version 10. The gas is that of [ADR 1693](1693-f1555-registration-a-gas-of-several-species-in-the-variable-density-solver.md) (F-1555). F-1682 is the part of F-1515 on a fixed mesh; the moving mesh stays with F-1515.
+
+Size (agent): partial; 1; 0; 0; 300000
+
+## In short
+
+- The fresh gas and the burnt gas are two gases of fixed composition. The mass share of burnt gas, `c`, is the progress variable. It is carried like a species of F-1555, with a source.
+- The heat needs no source: it is the difference of the enthalpies of formation, which F-1555 already carries.
+- The source has a fixed shape and is scaled so that the whole flame burns `rho_u S` for each square metre of its area. The front is as thick as the mesh needs; its speed does not depend on that thickness.
+- Laminar, with a speed that is a constant or a power law in pressure and fresh-gas temperature. Turbulence and the table of F-1556 follow by amendment.
+
+## Does it need finite-rate chemistry or the moving mesh?
+
+No. The burnt composition is the equilibrium that `rcfd-reactor` gives for the same elements (`equil.rs`), at constant volume and energy. No rate is read. Mass, elements and energy are kept because `c` only exchanges one composition for another with the same elements. So F-1555 is the only item needed. F-1514 is needed for gas that burns without a front, and F-1504 for moving walls.
+
+What this leaves out: the burnt composition is one for the whole run. Gas burnt early at low pressure is slightly less dissociated than the composition says. The end pressure is right by construction, the way to it nearly so. A burnt state that follows pressure and temperature comes with the table of F-1556.
+
+## Equations
+
+`c` mass share of burnt gas; `Y_k = (1-c) Y_k,u + c Y_k,b`; `S` speed of the front relative to the fresh gas; `p` the local pressure.
+
+**Fresh gas in front of the flame.** Its temperature `T_u(p)` lies on the isentrope of the fresh composition through the start state: `cp dT/T = R dp/p`. `rho_u = p/(R_u T_u)`. `T_b(p)` is the root of `h_b(T_b) = h_u(T_u)`, and `sigma = rho_u/rho_b`. So the start state must be uniform; heat that the fresh gas loses to a wall is not in `T_u` but is in the energy equation.
+
+**Volume share of burnt gas:** `b = sigma c/(1 + (sigma-1) c)`, for two gases side by side at one pressure.
+
+**Carried:**
+
+    d(rho c)/dt + div(m c) = div(G grad c) + f W,    G = rho_u S L,    W = (2 rho_u S/L) c^2 (1-c)
+
+*Plane flame, `f = 1`.* Insert `c = 1/(1 + exp(-x/L))`, so `c' = c(1-c)/L` and `c'' = c(1-c)(1-2c)/L^2`. Then `M c' - G c'' = c(1-c)/L [M - G/L + 2 G c/L]`. With `M = G/L` this is `2 M c^2 (1-c)/L`, which is `W` with `M = rho_u S`. The front moves at `S` exactly, whatever the density does inside it, and its thickness by the largest gradient is `4 L`. `rcfd_reactor::progress::front_speed` solves the same problem by another route (check A2).
+
+*Curved flame.* The burnt mass grows by the integral of `f W`. For a thin flame it must grow by `rho_u S A`, with `A` the area. The surface where `b = 1/2` encloses the volume of the burnt gas, and by the coarea formula the integral of `|grad b|` over the volume is the mean area of the surfaces of constant `b`. So
+
+    f = sum(rho_u S |grad b| V) / sum(W V),    0.8 <= f <= 20.
+
+`f` is one number for the vessel. Without it a front of finite thickness burns too slowly while it is curved: the source sits on the burnt side, at a smaller radius, and the expanding gas thins the front. The lower bound lets the last gas at a wall burn, where `grad b` goes to zero before `c` reaches 1.
+
+**Enthalpy.** `G` spreads the front numerically. It carries no enthalpy: the flux of energy has the conductivity of the gas only. In a plane flame the enthalpy is then uniform across the front, and no burnt gas is smeared.
+
+**Thickness.** `L = n h/4`, with `h` the cube root of the cell volume (in 2D the root of the area), smoothed over the neighbours, and `n = flame.cells` cells across the front; or `L = flame.thickness/4`.
+
+**Spark.** Over a stated time the ball `b = 1/(1 + exp((r-R)/L))` is formed, with the `c` that belongs to it, and a source leads `c` up to a share of it that rises linearly from 0 to 1. The enthalpy is not touched, so a spark adds no energy; it only decides where burning begins.
+
+**Without a spark** `c = 0` everywhere, `W = 0` and `grad b = 0`: nothing burns, exactly.
+
+## A trial before the registration
+
+A calculation of my own in Python (shells of fixed mass, one pressure, equal constant heat capacities, `sigma = 7` at the start, constant `S`), against the integration for a thin front. Time at which the pressure rise reaches 40, 70 and 95 percent, relative error:
+
+| Radius/L | cells per L | 40 % | 70 % | 95 % |
+|---|---|---|---|---|
+| 50 | 4 | 0.1 % | 1.6 % | 2.2 % |
+| 50 | 1 | 0.2 % | 1.8 % | 2.4 % |
+| 100 | 1 | 0.1 % | 0.3 % | 0.9 % |
+
+With `f = 1` the time to half the rise is 8 to 14 percent too long. What is left with `f` comes from the wall: the front arrives there as a layer, not as a surface, and the error falls with `L`. The limits below use these numbers as estimates; the solver itself has not run.
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `flame.model` | `off` (default), `progress_variable`. The gas is that of `species.<name>` with `fluid.density = "ideal_gas"`; `species.<name>.initial` is the fresh gas |
+| `flame.speed` | speed of the front relative to the fresh gas, m/s, at the reference state |
+| `flame.pressure_exponent`, `flame.temperature_exponent` | `S = speed (p/p_ref)^a (T_u/T_ref)^b`; 0 by default |
+| `flame.reference_pressure`, `flame.reference_temperature` | 0: the start state |
+| `flame.burnt` | `equilibrium_volume` (default), `equilibrium_pressure`, `given` |
+| `species.<name>.burnt` | mass share in the burnt gas, with `given` |
+| `flame.cells`, `flame.thickness` | cells across the front (5); a thickness in m that replaces it when above 0 |
+| `flame.sparks.<name>.position`, `.radius`, `.time`, `.duration` | the ball; duration 0: the time the flame needs for the radius, `R/(sigma S)` |
+
+Later, without a break: `flame.closure` and `flame.turbulence.*` (turbulence), `flame.table` (F-1556, file of its form 1), `species.<name>.initial_expression` beside a flame (F-1558), `dynamic_mesh.enabled` beside a flame (F-1515). Until then each is refused at its key or does not exist.
+
+**Written out:** the field `burnt` (this is `c`) and the species as `Y_k`; in every step the monitors `flame_pressure` (volume mean, Pa), `flame_burnt_share` (of the mass), `flame_area` (m^2) and `flame_speed` (mean over the area, m/s).
+
+**Warnings, once each:** a front with fewer than 3 cells across it, with the share of such cells; a spark whose radius is below `2 L`; a front that passes more than one cell in a step.
+
+**Refused:** what F-1555 refuses; `initial.temperature_expression` and `species.<name>.initial_expression` beside a flame; `diffusivity` and `schmidt` of a species beside a flame (the two gases do not mix by diffusion); a flame without species, without a spark, with a speed not above 0, with a spark outside the mesh; a given burnt gas whose elements differ from the fresh ones by more than 1e-6.
+
+## Checks
+
+Gas for the checks with chemistry: methane and air with CO2, CO, H2O, H2, O2, N2, OH, O, H, NO in the list; 1 bar and 300 K unless said. Vessels are adiabatic unless said.
+
+| Id | Clause | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| A1 | states | two gases of fixed composition: `h`, `cp`, `R` of `rcfd-fv` against `rcfd-reactor` at 200 temperatures; `T_u` on the isentrope against its entropy; elements fresh and burnt | 1e-12; 1e-6; 1e-10 relative | tolerance table, two routes; item (elements) | 1e-15; 1e-8; 1e-12 | 100 | code verification |
+| A2 | source | `front_speed` of `rcfd-reactor` with `W` and `G` gives `rho_u S` | 1e-4 relative | closed form above | 1e-6 | 100 | code verification |
+| V1 | end pressure | closed box 0.1 x 0.05 m, 40 x 20 cells, a spark off the middle, burnt out: mean pressure against the constant-volume equilibrium of `rcfd-reactor` | 1 percent | item | 0.3 percent | 3 | code verification |
+| V2 | kept | V1, all steps: total mass; each element; energy `sum V (rho h0 - p)` over `sum m cv T` of the start | 1e-10; 1e-10; 1e-8 | item | 1e-12; 1e-12; 1e-10 | 100 | code verification |
+| V3 | heat | V1: heat set free, from the change of the thermal enthalpy and pressure, against burnt mass times heat per mass | 1e-8 relative | item (F-1515) | 1e-10 | 100 | code verification |
+| P1 | plane flame | closed duct, flat spark layer at one end, boxes with 100 and 200 cells, window from 20 to 70 percent of the length: burnt mass gained over the integral of `rho_u A dt`, against `S`; and the place of `c = 1/2` against the integration of a thin front | 2 percent; 2 percent of the way | item | 0.5 percent | 4 | code verification |
+| P2 | plane flame | the same on tetrahedra, two sizes | the same | item | 1 percent | 2 | code verification |
+| P3 | too coarse | P1 with `flame.thickness` of 1, 2, 3, 5 and 8 cells: the speed is printed; below 3 cells there is the warning, from 3 cells on the 2 percent hold and there is none | as said | item | | | code verification |
+| B1 | ball, constant speed | slender cone of a sphere of radius 0.05 m, slip sides, 200 cells along the radius, against the integration of a thin front from the same burnt mass: time at half the rise; pressure up to 90 percent of the rise, over the end pressure | 1 percent; 2 percent | trial above; item asks for the comparison and leaves the limit | 0.3; 1.0 percent | 3; 2 | code verification |
+| B2 | ball, power law | the same with `S = S0 (p/p0)^-0.3 (T_u/T0)^1.8` | the same | the same | the same | | code verification |
+| B3 | ball in space | a whole sphere of tetrahedra, spark in the middle, at least 20 cells along the radius: time at half the rise; end pressure | 5 percent; 1 percent | first order in `L/R` from the trial | 3; 0.3 percent | 1.7; 3 | code verification |
+| N1 | no spark | the spark comes after the end of the run: `c` is 0 in every bit, `T` and `p` keep 1e-12 | as said | item; F-1555, G5 | 0; 1e-14 | 100 | code verification |
+| W1 | walls | V1 with walls of 400 K: energy lost against the sum over the steps of the heat through the walls; end pressure below that of V1 | 1e-8 of the start energy | item (energy) | 1e-10 | 100 | code verification |
+| K1 | every bit | G7 of ADR 1693 on `main` and on this branch; the checks of F-1555 | equal | rule 3 | equal | none | unchanged default output |
+| C1 | case file | V1 from a case file with the monitors and fields; against the library | 1e-8 relative | tolerance table, two routes | 1e-10 | 100 | code verification |
+| C2 | refusals, warnings | each row above, at its key | all | rule 3 | all | none | code verification |
+
+Two sizes of mesh are in P1, P2 and B1 (also at 100 cells, printed; the error at 200 must be the smaller one).
+
+**Planted fault,** committed as a patch: `rho_u` in the source and in `f` is replaced by the local density; P1 must fail. Run once on a gate branch: `f = 1`; B1 must fail.
+
+**Meaning of the outcomes.** P1 or P2 missed: the front does not have the speed asked for, and the item stays open. B1 missed with P1 met: the area is wrong, and the time to the peak is not to be trusted. V1 missed with V2 met: gas stays unburnt, or the burnt composition is wrong.
+
+## Decision
+
+All rows met: `partial`, because the lead's task also asks for turbulence and for the table of F-1556, which is not in `main`. With both, by amendment and with their own rows, `done`. A missed row stays as an ignored test named `known_miss` with its limit unchanged.
+
+## Sources
+
+- F-1515 and [ADR 1664](1664-f1524-plan-fuel-flame-and-emissions.md): the acceptance. `rcfd-reactor`: `equil.rs`, `progress.rs` (ADR 0053), read.
+- The plane flame, the isentrope, `b(c)` and the scaling with the area are derived above. That a flame surface per volume is the gradient of a progress variable is common in the literature on turbulent flames; no source for it was read, and none is needed for the derivation.
+
+## Not covered
+
+- Flames in uneven mixtures (F-1558), self-ignition (F-1559), quenching at walls (F-1565), moving walls (F-1515), measured flames (F-1557).
+- Whether a real spark lights the gas. The ball is stated by the user.
+- Stretch, instabilities and wrinkles of a laminar flame. A smooth front burns with `S`.
+- One `f` for the vessel: with two flames of very different curvature each gets the mean correction.
+- Early in a run a ball is only a few cells wide; there the pressure is still that of the start, and the time error is the one the warning on the radius speaks of.
+
+Existing tests, goldens and mutation patches edited: none.
