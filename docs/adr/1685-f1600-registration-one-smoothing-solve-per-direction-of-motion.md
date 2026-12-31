@@ -102,7 +102,7 @@ Planted fault: every moving wall is given the law of the pose; C11 must fail.
 
 ## Amendment 2 (2026-12-27, before its code and before any run): curved walls and a mesh swap
 
-The lead asked whether `solves = "once"` can serve `slide.on = "shape"` too, which the table above refuses until it has code. Read on `curved-wall-slide` (911b979f7) and `slide-and-swaps` (3799b20d3):
+The lead asked whether `solves = "once"` can serve `slide.on = "shape"` too, which the table above refuses until it has code. Read on `curved-wall-slide` (c19bef640) and `slide-and-swaps` (90885473b):
 
 **The argument holds.**
 
