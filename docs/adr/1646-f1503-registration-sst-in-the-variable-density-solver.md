@@ -440,3 +440,30 @@ So it is not the wall function, not a tolerance of the linear solvers, and it do
 | F3, fault | the fourth fault of F2, committed as a mutation patch: F3 has to fail | caught | rule 16 | shear 0.66, 1.27 and 1.52 times the right one, by the same formula | code verification |
 
 F2 stays as it was judged: the fourth fault is **not caught by C4**.
+
+**Result of F3** (2026-12-31, on the author's Windows machine, not yet hosted):
+
+| | Without the fault | With the fault | Limit |
+|---|---|---|---|
+| shear and y+ | 3.4e-15 | shear off by 0.039, 0.48 and 0.56, y+ by 0.87 to 1.84 | 1e-9 |
+| heat | 5.1e-15 | 0.032, 0.46 and 0.55 | 1e-6 |
+
+The row is met and the fault is caught. My factors for the shear (0.66, 1.27, 1.52) were wrong: they left out that the momentum equation adds the viscosity of the wall face again to what the model returns. The measured ones are 1.04, 1.48 and 1.56.
+
+## Results of hosted run 53007911782 (2026-12-31), Linux: A2 and C1 to C5, second and last run, not blind
+
+Settled by the rules of amendment 7. "First rule" is the one registered before any run.
+
+| Row | Result | Limit | Settled by | Holds |
+|---|---|---|---|---|
+| A2 | friction off by 0.37 percent, speed by 0.09 percent | 1 % | first rule | yes |
+| C1 | Stanton number 6.8, 5.1 and 3.9 percent below Eq. 6.111 | 11 % | **second rule only**: wall values within 3.8e-10, fields at most 3.4e-9 per iteration in the last 1000 | yes, by the rule written after the first miss |
+| C2 | 0.9, 0.5 and 0.9 percent above Eq. 6.111, y+ 34 to 30 | 11 % | first rule | yes |
+| C3 | wall 50 percent warmer: 3.0, 1.5 and 0.5 percent below; half the cells: 9.3, 7.5 and 6.3 percent below | reported | first; second rule only | |
+| C4 | Nusselt number 1.5, 7.9 and 8.0 percent above the formula at Tw/T_in 1.05; 4.2, 11.0 and 12.3 percent at 2 | 20 % | first rule | yes; the outcome was known beforehand |
+| C5 | friction factor 0.4 to 4.8 percent above Eq. 7.42 at 1.05, 0.4 to 5.1 percent at 2 | reported | first rule | |
+| F2, fourth fault | C4 passes with the fault as well | caught or named | | **not caught by C4**, see amendment 8 |
+
+All six jobs of the run are green. That says nothing of the fault: its job prints the answer and does not fail on it.
+
+**F-1503 stays partial.** C1 and C4 missed in the first, blind run, and those misses stand. C1 is met only by a rule written after its miss, and the cycle that keeps it from settling by the first rule is not explained.
