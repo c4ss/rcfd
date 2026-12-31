@@ -176,3 +176,7 @@ Two rows missed, both by their set-up:
 ## Amendment 5 (2026-12-31), before its hosted run
 
 F1 looks at every point of `liner` that is not on `lid`, as L2 does; the rim is measured by `moved_by` (amendment 1). L1 ends at 0.3 s (0.06 m), where the rim is `0.06 x 0.2 / sqrt(1.04) = 0.011767 m` off. Limits stay.
+
+## Addendum 3: the runs with amendment 5 (2026-12-31)
+
+Runs 52978205421 (Windows) and 52978209338 (Ubuntu 24.04). F1, L1 to L4, G1 and G2 are met on both. The points of F1 that slide are at most 4.9e-16 m off their first triangles, the rim 2.25e-3 m. With addendum 2 every row has been met on both systems but B2, which the checks of the pull request decide. The planted faults of S2, G1 and L1 have not run yet.

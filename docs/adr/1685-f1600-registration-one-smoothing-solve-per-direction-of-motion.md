@@ -168,3 +168,7 @@ Runs 52973576151 (Windows) and 52973579928 (Ubuntu 24.04).
 The vessel is the coarse one of ADR 1678 amendment 4, and the lid goes down and turns there at the same time. C12 and C13 end at 0.17 s (0.102 m, 0.136 rad). Limits stay. A run whose least cell is flat has no end and proves nothing about the key.
 
 T4, the gain of the key, has not been measured.
+
+## Addendum 3: the runs with amendment 4 (2026-12-31)
+
+Runs 52978205421 (Windows) and 52978209338 (Ubuntu 24.04). C12 on Linux: 117 steps, 1.8e-15 of 0.123 m (limit 1e-9), not all bits equal; Windows has 336 steps and the same number. C13: 1.1e-16 m off the wall on both (limit 1e-12 m). Open are T4 and the planted faults, which have not run yet.
