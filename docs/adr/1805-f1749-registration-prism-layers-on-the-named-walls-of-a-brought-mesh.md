@@ -1,0 +1,109 @@
+# ADR 1805: F-1749 registration: prism layers on the named walls of a mesh that is brought
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1749 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1749-layers-on-named-walls.md` ([the brief](briefs/f1749-layers-on-named-walls.md)). Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): partial; 3; 0; 0; 118000
+
+The complaint: a user brings a finished tetrahedral mesh of a shape with a mirror plane, an inlet and an outlet, and wants layers on the walls only. Nothing here does that. They wrote a script of their own.
+
+## What there is (read from the code, not run)
+
+| Part | What it does | What is missing |
+|---|---|---|
+| `tetrahedralize_with_layers` (F-1523, [ADR 1627](1627-f1523-registration-prism-layers-around-any-closed-surface.md)) | one direction and one height per wall point, heights that give way with the reason, an envelope that is filled with tetrahedra, cells between envelope and wall, a report | refuses a shell of which only some regions are chosen; one stack for all; takes a surface and not a mesh |
+| `build_mesh`, family `surface` (F-1497, [ADR 1623](1623-f1497-registration-a-closed-surface-becomes-a-volume-mesh-from-the-project-tools.md)) | a surface file to a mesh in the project; the parameter name `layers` is kept free for this | the parameter; a mesh as the file |
+| `import_mesh`, `check_case_mesh` | list the groups with warnings | no look at how plane a group is |
+
+A shell cut by planes needs three things more: the direction of a point on the rim between wall and plane; a plane whose outline has moved inwards; and the side faces of the layers, which lie on the plane and belong to its group.
+
+## Part 1: layers
+
+New function `layers_on_groups(surface, wanted: tag -> WallLayers, options, names)` in `boundary_layers.rs`. `tetrahedralize_with_layers` stays as it is, with its refusal and its bits: an existing test holds both.
+
+**D1. A brought mesh** gives its boundary: triangles with their groups as they are, not remeshed. The inside is filled anew by `tetrahedralize`, whose sizes follow the surface. **What is lost: a refinement inside the volume that the surface does not show.** The answer gives the number of cells before and after. The other way, to push the walls into the finished mesh and keep its inside, is the alternative of ADR 1627 and is not built here. Refused by name: a group with faces that are not triangles, a mesh with more than one cell zone, inner faces with a name.
+
+**D2. A group without layers that touches a wall** is plane or it is not. Plane means all its points lie within 1e-9 of its extent from one plane. Beside a group that is not plane the layers stop at the rim (new reason: "beside a group that is not plane").
+
+**D3. Direction on the rim.** The offset `d` solves `n . d = 1` for the wall triangles as before, among the vectors with `m . d = 0` for the normal `m` of each plane at the point. For one plane this leaves two directions, for two planes (mirror and inlet) the line where they meet, for three none: the layers stop. The limit of 70 degrees between `d` and each wall normal stays. A wall that goes on into a plane without an edge (a plate behind a free strip) has no such `d`; the layers stop there. For a plane square to an axis the component of `d` along the axis is set to 0, so the coordinate keeps its bits.
+
+**D4. The plane within its new outline.** The points of the rim have moved in the plane. Points on an edge between two planes keep their share of the length of that edge. The points inside a plane become the weighted mean of their neighbours with the mean value weights of the triangulation as it was (Floater, "Mean value coordinates", 2003): with an outline that has not moved they stay where they are, and with a convex one no triangle can turn over. For others it is checked, exactly; where one turns over, the heights at the nearest rim points are halved (new reason: "no room in the plane"). The count of triangles stays.
+
+**D5. Side faces** of the layers on a rim belong to the plane's group.
+
+**D6. A stack for each group.** Heights at a point that two walls share are the smaller of the two first heights and the smaller of the two totals. **Different counts:** where walls of `n` and `m > n` layers meet, the shared points have `m` levels; on the side with `n` the last cell takes all levels from `n` up, and has the faces of its neighbour's layers on that side. So the count asked holds on both sides up to the edge. Points away from the edge have the levels of their own wall.
+
+**D7. The report** as before for each wall: area, share with the full stack, heights, and for each reason the points, the least height and its place. New: for each plane, the largest distance of its points from it.
+
+**D8. The way in.** `build_mesh`, family `surface`: a new parameter `layers`, an object with one entry for each group, `{"wall": {"first": 1e-4, "growth": 1.2, "count": 8}}`, and `file` may name a mesh that `import_mesh` reads. With a mesh the parameters of the remesher and `unit` are refused; heights are in the unit of its coordinates. `layers` with a surface file works too, after the remesher. It is recorded in the recipe only when it is given (ADR 1623). **The tool list does not change, not by a byte:** `params` is a free object, and a wrong key is answered with the valid ones.
+
+## Part 2: a group that is nearly plane
+
+It lands first, by itself. It is a warning and stops nothing.
+
+**D9. The rule.** `D` is the diagonal of the box round the group. The plane is the one of up to 64 of its largest faces that has the most points of the group within `t = 1e-6 D`; on equal counts the first. A point farther off than `t` is *off*. The warning comes when all of these hold:
+
+- at least one point is off;
+- at least half of the points are on the plane;
+- every point that is off is nearer to the plane than 0.2 of the longest edge of the group at that point.
+
+| Number | Reason |
+|---|---|
+| 1e-6 of the size | seven digits, as single precision and most text files write them, give 1e-7 to 1e-6 of the size; that is rounding and no fault |
+| half of the points | a curved group has few points on one plane: on a cylinder those of a line or two, on a sphere three or four |
+| 0.2 of the edge | a face turns by about 11 degrees then. A step, a chamfer or a boss is farther off than that somewhere, and is a shape; a group with one is not named |
+
+Not named, though it might be a fault: a point moved by more than a fifth of its edge, and a plane of which more than half has moved. Named, though it might be meant: a dent flatter than a fifth of a cell.
+
+**D10. The words:** "group 'mirror' is nearly plane: 3 of 812 points lie off its plane, the farthest by 2.1e-4 at (..); if it is meant to be plane, as a mirror plane is, put them back". In `import_mesh` a warning with code `nearly_plane_group` and the fields `name`, `points`, `of`, `distance`, `place`, `normal`; in `check_case_mesh` the same object under `nearly_plane`, a key that is there only when there is one.
+
+## Shapes
+
+Made by the tests; no mesh family. A shape is meshed by `tetrahedralize`, written as a Gmsh file, read back, and that mesh is the one brought.
+
+- **pipe:** half of a round pipe, radius 0.5, length 4, cut by the mirror plane; 32 sides on the half circle, 32 along; groups `wall`, `mirror`, `inlet`, `outlet`. Layers on `wall`: 0.01, 1.2, 6 (0.0993 in all, about twice the edge of a triangle on the rim). Also turned by an angle that no axis has.
+- **bend:** the same half pipe through 90 degrees, radius 1.5 of its middle line; `outer` with 0.01, 1.2, 6 and `inner` with 0.005, 1.3, 9.
+- **step:** a channel of 4 x 1 x 1 with a sharp step down of 0.5 at x = 1, cut by a mirror plane; layers on `floor` (the step with it): 0.01, 1.2, 6; roof and side without.
+- **wedge:** the wedge of ADR 1627 (edges of 30, 75 and 75 degrees) standing on the mirror plane; layers on it.
+
+## Checks
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L1 | every shape: volume and the area of each group against the surface brought; names | 1e-10 relative; equal | the brief; ADR 1627 V1 | 1e-14 | 1e4 | code verification |
+| L2 | every shape: points of each plane, measured in the mesh | square to an axis: the same bits in that coordinate; turned pipe: 1e-13 of its size | the brief; D3 | 0; 1e-15 | exact; 100 | code verification |
+| L3 | every shape: `check_mesh` without errors, volumes above 0, each face at most 85 degrees; the largest angle of a wall face | 85 degrees | the brief; `Thresholds::non_orthogonality_error` | 60 to 85 | 1 | solution verification |
+| L4 | every shape: share of inner faces above 70 degrees | that of the mesh brought, or 1 percent if larger | ADR 1627 V3 | below | 1 | solution verification |
+| L5 | share of the wall's area with the full stack, counted in the mesh and as reported | pipe and turned pipe 100 percent; bend 100 percent; step at least 90 percent; the two numbers equal to 1e-12 | pipe and bend have no corner on a wall and room for the stack; step: by hand, one row of triangles at each concave edge may be lower | 100; 100; 95 | -; -; 5 points | code verification |
+| L6 | first height away from places the report names, measured from the wall | 1 percent of the height asked, for each group its own | ADR 1627 H1 | 0.1 percent | 10 | solution verification |
+| L7 | bend: layers over each wall face | 6 on `outer`, 9 on `inner`, up to their edge | D6 | equal | exact | code verification |
+| L8 | wedge: the points without layers | those of the 30 degree edge and no others, the one on the mirror plane included, with reason and place | ADR 1627 R1 | equal | exact | code verification |
+| L9 | twice the same: `content_hash`; `tetrahedralize_with_layers` on the sphere of ADR 1627 against main | equal | rule 3 | equal | exact | unchanged default output |
+| L10 | refused with the cause: a quadrilateral group, two cell zones, a group that is not there, a bad stack; `unit` with a mesh | names the cause | D1, D8 | as stated | exact | code verification |
+| L11 | the tool: a mesh imported, `build_mesh` with `layers`, verified, and used by a case; a recipe without `layers` keeps its bytes; the tool list | runs; equal bytes; equal bytes | D8 | as stated | exact | code verification |
+| W1 | flow in the pipe, laminar, Re 100 on the diameter, the parabola at the inlet; friction force on the middle half of the wall (a group of its own), divided by that of Hagen and Poiseuille for the flow rate measured: with layers | within 3 percent of 1 | the bound the lead accepted for the plate of F-1523 | 1 percent; the 64 sides alone take 0.2 to 0.4 | 3 | validation against an exact solution |
+| W2 | the same on the mesh brought | its error is at least twice that of W1 | the brief: layers must improve it; two so that chance does not pass | 5 to 10 percent | 2 | validation against an exact solution |
+| P1 | nearly plane: a mirror plane of 21 x 21 points, one point moved by 1e-5 of its size and by 0.1 of its edge; three points | named, with number, distance within 1e-9 and place | D9 | as stated | exact | code verification |
+| P2 | silent: the plane as it is; written with seven digits; a point moved by half an edge; a cylinder, a sphere, a sphere so large that its cap rises by 1e-3 of its size; a plane with a chamfered rim; the shapes above | no warning | D9 | none | exact | code verification |
+| P3 | `import_mesh` and `check_case_mesh` with such a mesh, and without | the object of D10; without: the answer has the bytes of today | D10 | equal | exact | unchanged default output |
+
+**Planted faults,** committed. M1: the direction on the rim is not held in the plane, so points leave the mirror plane (L2 must fail). M2: the last cell takes one level where the counts differ (L7 or L3 must fail). M3: the share of points on the plane is not asked for (P2 must fail). M4: distances above 1e-6 are measured against the longest edge of the whole group in place of the edge at the point (a row of P2 with one large face beside small ones must fail).
+
+## Decision rule
+
+Part 2 is met if P1 to P3 hold and M3, M4 are caught. Part 1 is met if L1 to L11, W1 and W2 hold and M1, M2 are caught; the item is then **done**. If only W2 misses because the mesh brought is already good, the item is **partial** and the numbers are reported. A missed row becomes a `*_known_miss`; no limit moves.
+
+If the 85 degrees of L3 cannot be held at the rim, that is reported before anything else is built on it.
+
+## Order
+
+1. Part 2, a pull request by itself.
+2. Part 1 in the library with L1 to L10, a second one.
+3. The way in and the flow case (L11, W1, W2), with the second one or after it.
+
+## Not covered
+
+- The inside of a mesh that is brought is made anew (D1).
+- Meshes with hexahedra, polyhedra or prisms, and layers on both sides of an inner wall.
+- More than one direction at a sharp edge (F-1523, part 3), and a plate that begins within a plane (its part 2 with the Blasius friction). The item F-1523 stays partial; its part 4 is met by D8 for surfaces.

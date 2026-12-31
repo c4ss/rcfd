@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1805",
+  "item": "F-1749",
+  "base": "bde202011424c9fd40bfb43cab8b00ec79f07fea",
+  "status": "todo",
+  "note": "ADR 1805, 2026-12-31, registered: prism layers with a stack of its own for each named wall of a mesh that is brought, while mirror plane, inlet and outlet stay on their planes, through the parameter layers of build_mesh; and a warning of import_mesh and check_case_mesh for a group that is nearly plane with single points off it. No code yet.",
+  "follow_ups": []
+}
