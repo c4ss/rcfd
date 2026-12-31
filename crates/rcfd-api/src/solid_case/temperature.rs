@@ -29,6 +29,9 @@ const COLUMNS: [(&str, &str); 3] = [
     ("expansion", "expansion"),
 ];
 
+/// The column of the hardening (ADR 1794).
+const HARDENING: &str = "hardening";
+
 /// `[temperature]` of a built case.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TemperatureSetup {
@@ -128,7 +131,13 @@ pub fn temperature_schema() -> Schema {
         )
         .field(
             "yield_strength",
-            strength("The yield strength, for the safety against yield and for soderberg"),
+            strength("The yield strength, for the safety against yield and for soderberg, and for [yielding]"),
+        )
+        .field(
+            HARDENING,
+            strength("The slope of the stress over the plastic strain, for [yielding]")
+                .hash_omit_default()
+                .write_omit_default(),
         );
     let boundary = Schema::object()
         .doc("A given temperature, a flux, or a film with a gas temperature on a surface")
@@ -378,21 +387,25 @@ impl SolidCase {
         let temperatures = floats(table, "temperatures");
         let mut columns = 0;
         let constant = |key: &str| {
-            ["conductivity", "expansion", strength::EXPONENT].contains(&key) || strength::KEYS.contains(&key)
+            ["conductivity", "expansion", strength::EXPONENT, HARDENING].contains(&key) || strength::KEYS.contains(&key)
         };
         for key in COLUMNS
             .iter()
             .map(|c| c.0)
             .chain(["conductivity"])
             .chain(strength::KEYS)
-            .chain([strength::EXPONENT])
+            .chain([strength::EXPONENT, HARDENING])
         {
             let at = format!("{path}.{key}");
             if !self.given(&at) {
                 continue;
             }
             columns += 1;
-            if (strength::KEYS.contains(&key) || key == strength::EXPONENT) && !self.fatigue_states() {
+            let yields = self.yields(name) && [HARDENING, "yield_strength"].contains(&key);
+            if key == HARDENING && !yields {
+                out.push(diag(t, &at, format!("applies to [yielding.materials.{name}]")));
+            }
+            if (strength::KEYS.contains(&key) || key == strength::EXPONENT) && !self.fatigue_states() && !yields {
                 out.push(diag(t, &at, "applies to [fatigue.states]"));
             }
             let values = floats(table, key);
@@ -407,6 +420,7 @@ impl SolidCase {
             let (ok, what) = match key {
                 "poisson_ratio" => (values.iter().all(|v| *v > -1.0 && *v < 0.5), "between -1 and 0.5"),
                 "expansion" => (values.iter().all(|v| v.is_finite()), "finite"),
+                HARDENING => (values.iter().all(|v| *v >= 0.0 && v.is_finite()), "0 or above"),
                 strength::EXPONENT => (values.iter().all(|v| *v < 0.0 && v.is_finite()), "below 0"),
                 _ => (values.iter().all(|v| *v > 0.0 && v.is_finite()), "above 0"),
             };
@@ -648,6 +662,7 @@ pub(super) fn static_vtu(setup: &SolidSetup, result: &SolidResult) -> Option<rcf
     arrays.extend(setup.bodies.iter().flat_map(|b| b.arrays()));
     // F-1657 (ADR 1739 D7)
     let errors = setup.stress_error.iter().flat_map(|s| s.arrays());
+    let errors = errors.chain(setup.yielding.iter().filter_map(|y| y.array()));
     arrays.extend(errors.map(|(name, values)| FeArray {
         name,
         components: 1,

@@ -19,7 +19,7 @@ use crate::element::element_for;
 use crate::error::{FemError, Result, SetKind};
 use crate::material::PointContext;
 use crate::mesh::ElementKind;
-use crate::model::{SolidModel, SolidResult};
+use crate::model::{Material, SolidModel, SolidResult};
 use crate::thermal;
 use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
@@ -35,6 +35,7 @@ pub struct IntegrationPointField {
     strain: Vec<[f64; 6]>,
     stress: Vec<[f64; 6]>,
     thermal: Option<Vec<[f64; 6]>>,
+    plastic: Option<Vec<[f64; 6]>>,
 }
 
 impl IntegrationPointField {
@@ -70,6 +71,7 @@ impl IntegrationPointField {
             strain: Vec::new(),
             stress: Vec::new(),
             thermal: None,
+            plastic: model.plastic_strain().map(|_| Vec::new()),
         };
         field.offsets.push(0);
         let context = PointContext::default();
@@ -142,6 +144,7 @@ impl IntegrationPointField {
                     field.weights.push(ip.weight);
                     field.strain.push(eps);
                     field.stress.push(sigma);
+                    field.take_off(model, (e, q), material, &point).map_err(located)?;
                     continue;
                 }
                 let (sigma, _) = match &dte {
@@ -158,6 +161,7 @@ impl IntegrationPointField {
                 field.weights.push(ip.weight);
                 field.strain.push(eps);
                 field.stress.push(sigma);
+                field.take_off(model, (e, q), material, &context).map_err(located)?;
             }
             field.offsets.push(field.weights.len());
         }
@@ -165,6 +169,26 @@ impl IntegrationPointField {
             field.thermal = Some(thermal_strains);
         }
         Ok(field)
+    }
+
+    /// Takes the stress of the plastic strain off that of the last point, point `q` of element `e` (ADR 1794 D7).
+    fn take_off(
+        &mut self,
+        model: &SolidModel,
+        (e, q): (usize, usize),
+        material: &Material,
+        point: &PointContext,
+    ) -> Result<()> {
+        let (Some(all), Some(strain)) = (&mut self.plastic, model.plastic_strain()) else {
+            return Ok(());
+        };
+        let own = strain.at(e, q);
+        all.push(own);
+        let less = material.linear_stress(&own, point, &[])?.0;
+        if let Some(s) = self.stress.last_mut() {
+            s.iter_mut().zip(less).for_each(|(s, l)| *s -= l);
+        }
+        Ok(())
     }
 
     /// The field of a result's displacement.
@@ -195,6 +219,10 @@ impl IntegrationPointField {
     /// Thermal strain at every point (ADR 0281), `None` when the model has no temperature field.
     pub fn thermal_strain(&self) -> Option<&[[f64; 6]]> {
         self.thermal.as_deref()
+    }
+    /// Plastic strain at every point, `None` when the model has none (ADR 1794).
+    pub fn plastic_strain(&self) -> Option<&[[f64; 6]]> {
+        self.plastic.as_deref()
     }
     /// Number of points.
     pub fn n_points(&self) -> usize {
@@ -245,7 +273,18 @@ impl IntegrationPointField {
 
     /// Strain energy of each element, `sum w det J eps . sigma / 2`; with a temperature field the elastic energy `sum w det
     /// J (eps - eps_th) . sigma / 2` (ADR 0281 D3).
+    /// A plastic strain is taken off as well.
     pub fn element_strain_energy(&self) -> Vec<f64> {
+        if let Some(plastic) = &self.plastic {
+            let of = |q: usize| {
+                let heat = self.thermal.as_ref().map_or([0.0; 6], |t| t[q]);
+                let elastic: [f64; 6] = std::array::from_fn(|k| self.strain[q][k] - heat[k] - plastic[q][k]);
+                self.weights[q] * energy_density(&elastic, &self.stress[q])
+            };
+            return (0..self.n_elements())
+                .map(|e| self.points_of(e).map(of).sum())
+                .collect();
+        }
         match &self.thermal {
             None => (0..self.n_elements())
                 .map(|e| {

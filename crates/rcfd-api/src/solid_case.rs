@@ -187,6 +187,8 @@ mod preloads;
 pub use preloads::PreloadSetup;
 mod stress_error;
 pub use stress_error::{stress_error_schema, StressErrorSetup};
+mod yielding;
+pub use yielding::{yielding_schema, YieldingSetup};
 mod checkpoint;
 pub use checkpoint::{takes_checkpoint, with_checkpoint, Checkpoint};
 mod flat_faces;
@@ -682,6 +684,8 @@ pub struct SolidCase {
     gap_texts: BTreeMap<String, String>,
     /// F-1657 (ADR 1739): `[stress_error]` with its default; `None` without it.
     stress_error: Option<Value>,
+    /// F-1738 (ADR 1794): `[yielding]` with its defaults; `None` without it.
+    yielding: Option<Value>,
     /// F-1659 (ADR 1741): `[cut_out]` with its defaults and units read; `None` without it.
     cut_out: Option<Value>,
     /// `[damage]` (F-1658, ADR 1740).
@@ -754,6 +758,8 @@ pub struct SolidSetup {
     pub bodies: Option<BodiesSetup>,
     /// `[stress_error]` (ADR 1739); `None` without the table.
     pub stress_error: Option<StressErrorSetup>,
+    /// `[yielding]` (ADR 1794); `None` without the table.
+    pub yielding: Option<YieldingSetup>,
     /// The displacements of a finished run on the cut faces (ADR 1741); `None` without `[cut_out]`.
     pub cut_out: Option<CutOutSetup>,
     /// The faces of `[flat_faces]` (ADR 1748); empty without the table.
@@ -1009,8 +1015,14 @@ impl SolidCase {
         let rest = without_se.as_ref().unwrap_or(rest);
         let (without_co, co) = cut_out::split(rest);
         let rest = without_co.as_ref().unwrap_or(rest);
+        // F-1738 (ADR 1794): `[yielding]` before the bodies, whose solve it takes even without one of their tables.
+        let (without_ye, ye) = yielding::split(rest);
+        let rest = without_ye.as_ref().unwrap_or(rest);
         let (without_bo, mut bo) = bodies::split(rest);
         let gap_texts = bo.as_mut().map(place_gaps::take_texts).unwrap_or_default();
+        if ye.is_some() && bo.is_none() {
+            bo = Some(json!({}));
+        }
         let rest = without_bo.as_ref().unwrap_or(rest);
         let (without_te, te) = temperature::split(rest);
         let rest = without_te.as_ref().unwrap_or(rest);
@@ -1070,6 +1082,9 @@ impl SolidCase {
         }
         if let Some(se) = &se {
             collect_errors(&stress_error_schema(), se, "", &mut errs);
+        }
+        if let Some(ye) = &ye {
+            collect_errors(&yielding_schema(), ye, "", &mut errs);
         }
         if let Some(co) = &co {
             collect_errors(&cut_out_schema(), co, "", &mut errs);
@@ -1144,6 +1159,14 @@ impl SolidCase {
             ),
             None => None,
         };
+        let yielding = match &ye {
+            Some(v) => {
+                let v = SettingsTree::from_json(yielding_schema(), v)
+                    .map_err(|e| vec![diag(text, "yielding", e.to_string())])?;
+                Some(v.to_json()["yielding"].take())
+            }
+            None => None,
+        };
         let stress_error = match &se {
             Some(v) => {
                 let v = SettingsTree::from_json(stress_error_schema(), v)
@@ -1215,6 +1238,7 @@ impl SolidCase {
             bodies,
             gap_texts,
             stress_error,
+            yielding,
             cut_out,
             damage,
             flat_faces,
@@ -1231,6 +1255,7 @@ impl SolidCase {
         errs.extend(case.temperature_errors());
         errs.extend(case.bodies_errors());
         errs.extend(case.stress_error_errors());
+        errs.extend(case.yielding_errors());
         errs.extend(case.cut_out_errors());
         errs.extend(case.damage_errors());
         errs.extend(case.flat_faces_errors());
@@ -2284,6 +2309,7 @@ impl SolidCase {
         states_contact::prepare(&mut time_random, &model.constraints()[own..], bodies.as_ref())
             .and_then(|()| flat_faces::prepare(&mut time_random, &flat_faces))
             .map_err(|e| vec![diag(t, "fatigue.states", e.to_string())])?;
+        let yielding = self.yielding_setup(&model)?;
         let growth_cases = self.growth_cases(unloaded.as_ref(), &named_loads)?;
         let field =
             rcfd_fem::thermal::temperature_field(&model).map_err(|e| vec![diag(t, "temperature", e.to_string())])?;
@@ -2313,6 +2339,7 @@ impl SolidCase {
             temperature,
             bodies,
             stress_error: self.stress_error_setup(),
+            yielding,
             cut_out,
             flat_faces,
             growth: None,
@@ -2819,6 +2846,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     shell_sections::add_to_report(&mut r, setup);
     temperature::add_to_report(&mut r, setup);
     bodies::add_to_report(&mut r, setup);
+    yielding::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);
     let faces = match outcome {
         SolidOutcome::Static { result, .. } => {

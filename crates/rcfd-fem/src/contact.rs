@@ -66,6 +66,7 @@ pub mod friction;
 pub mod place;
 pub mod points;
 pub mod watch;
+pub mod yielding;
 
 use friction::{ContactState, FrictionNode, Slide, Stage, Track, Updates};
 
@@ -708,6 +709,9 @@ pub struct ContactSet {
     searched: f64,
     /// The tangential state of the pairs with friction (F-1615); `None` without one.
     friction: Option<RefCell<Track>>,
+    /// ADR 1794 D6: how far the points overlap in the undeformed state, pair by pair, and the share of it left out.
+    overlaps: Vec<Vec<f64>>,
+    left_out: f64,
 }
 
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
@@ -1671,6 +1675,8 @@ impl ContactSet {
         let multipliers = out.iter().map(|p| vec![0.0; p.nodes.len()]).collect();
         let friction = Track::new(&out, dofs.n_equations(), options.coupled_friction).map(RefCell::new);
         Ok(ContactSet {
+            overlaps: Vec::new(),
+            left_out: 0.0,
             pairs: out,
             friction,
             dofs,
@@ -2089,6 +2095,14 @@ impl ContactSet {
         }
     }
 
+    /// Looks up the overlaps of the undeformed state, to be put on in steps (ADR 1794 D6).
+    fn measure_overlaps(&mut self) -> Result<()> {
+        let all = self.evaluate_all(&vec![0.0; self.dofs.n_equations()])?;
+        let of = |e: &Eval| if e.gap < 0.0 { -e.gap } else { 0.0 };
+        self.overlaps = all.iter().map(|p| p.iter().map(of).collect()).collect();
+        Ok(())
+    }
+
     fn evaluate_all(&self, u: &[f64]) -> Result<Vec<Vec<Eval>>> {
         self.evaluate_faces(u).map(|(all, _)| all)
     }
@@ -2134,7 +2148,10 @@ impl ContactSet {
                 let (gap, force, active) = match &kin {
                     None => (f64::INFINITY, 0.0, false),
                     Some(kn) => {
-                        let g = kn.gap + p.offsets[i];
+                        let mut g = kn.gap + p.offsets[i];
+                        if self.left_out > 0.0 {
+                            g += self.left_out * self.overlaps[k][i];
+                        }
                         let trial = lam[k][i] - p.eps[i] * g;
                         if !trial.is_finite() {
                             return Err(FemError::InvalidValue {
@@ -2764,6 +2781,7 @@ fn linear_solve(
     start: &[f64],
     set: &ContactSet,
     extra: &[&dyn Contribution],
+    metal: Option<&yielding::Metal>,
     o: &NewtonOptions,
     factor: DirectFactor,
     cache: &mut FactorCache,
@@ -2825,6 +2843,13 @@ fn linear_solve(
         rcfd_core::cancel::point();
         let mut fint = vec![0.0; n];
         k.matvec(&u, &mut fint);
+        // ADR 1794 D1: the stiffness with the change of its cells that yield
+        let mut yielded = None;
+        if let Some(m) = metal {
+            let mut k = k.clone();
+            m.add(&u, &mut fint, Some(&mut k))?;
+            yielded = Some(k);
+        }
         let internal = fint.clone();
         let elastic_norm = norm2(internal.iter().copied());
         let mut trip = Vec::new();
@@ -2964,7 +2989,7 @@ fn linear_solve(
             )));
         }
         let build = |contact: &[(usize, usize, f64)]| {
-            let mut kt = k.clone();
+            let mut kt = yielded.as_ref().unwrap_or(k).clone();
             add_triplets(&mut kt, contact);
             add_triplets(&mut kt, &trip_x);
             match ties {
@@ -3062,6 +3087,9 @@ fn linear_solve(
                 let x: Vec<f64> = u.iter().zip(&step).map(|(a, d)| a + s * d).collect();
                 let mut inner = vec![0.0; n];
                 k.matvec(&x, &mut inner);
+                if let Some(m) = metal {
+                    m.add(&x, &mut inner, None)?;
+                }
                 set.add_trial_force(&x, 1.0, &mut inner)?;
                 for c in extra {
                     let mut fx = vec![0.0; n];
@@ -3189,9 +3217,21 @@ fn drive(
     start: Option<&ContactState>,
     extra: &[&dyn Contribution],
 ) -> Result<ContactResult> {
+    drive_with(stages, pairs, options, start, extra, None)
+}
+
+/// [`drive`], with the cells of `metal` as [`yielding::solve_stages`] has them.
+fn drive_with(
+    stages: &[Stage],
+    pairs: &[ContactPair],
+    options: &ContactOptions,
+    start: Option<&ContactState>,
+    extra: &[&dyn Contribution],
+    mut metal: Option<&mut yielding::Metal>,
+) -> Result<ContactResult> {
     let model = stages[0].model;
     options.check()?;
-    let set = ContactSet::new(model, pairs, options)?;
+    let mut set = ContactSet::new(model, pairs, options)?;
     let dofs = model.dof_map();
     let n = dofs.n_equations();
     let tl = options.kinematics == Kinematics::TotalLagrangian;
@@ -3290,6 +3330,7 @@ fn drive(
     let ended = matches!(&begin, keep::Begin::Within(s) if s.steps.len() == planned);
     if options.condense != condense::Condense::Off && !ended {
         condensation = match &k_lin {
+            Some(_) if metal.is_some() => Some(condense::Condensation::not_linear(n, "metal that yields")),
             Some(k) => {
                 let first = (ends[0].fixed.as_slice(), ends[0].ties.as_ref());
                 match condense::condensed(k, first, &set, !extra.is_empty(), options)? {
@@ -3300,7 +3341,7 @@ fn drive(
                     Err(told) => Some(told),
                 }
             }
-            None => Some(condense::Condensation::not_linear(n)),
+            None => Some(condense::Condensation::not_linear(n, "total Lagrangian")),
         };
     }
     let mut run_reference = 0.0f64;
@@ -3322,6 +3363,8 @@ fn drive(
         u.clone_from(&s.displacement);
         from = Some((s.load.clone(), Vec::new()));
         load = Some(s.load.clone());
+    } else if metal.is_some() {
+        set.measure_overlaps()?;
     }
     let plan: Vec<(usize, usize)> = stages
         .iter()
@@ -3398,6 +3441,14 @@ fn drive(
             .iter()
             .map(|p| Prescribed::new(p.node, p.component, lf * p.value))
             .collect();
+        if let Some(m) = metal.as_deref_mut() {
+            if step == 1 {
+                m.begin_stage(stage.model)?;
+            }
+            m.begin_step(stage.model, lf)?;
+            // ADR 1794 D6
+            set.left_out = if at == 0 && start.is_none() { 1.0 - lf } else { 0.0 };
+        }
         match ties {
             None => {
                 for &(eq, v) in &fixed_step {
@@ -3481,6 +3532,7 @@ fn drive(
                         &u,
                         &set,
                         extra,
+                        metal.as_deref(),
                         &options.newton,
                         factor,
                         &mut cache,
@@ -3531,7 +3583,9 @@ fn drive(
                 }
                 Err(e) => {
                     let sliding = set.sliding_pairs();
-                    let sliding = if sliding.is_empty() {
+                    let sliding = if let Some(m) = &metal {
+                        format!("{sliding}{}", m.told(at + 1, (step - 1) as f64 / ns as f64))
+                    } else if sliding.is_empty() {
                         sliding
                     } else {
                         let done = (step - 1) as f64 / ns as f64;
@@ -3625,6 +3679,9 @@ fn drive(
                     }
                     nodes = set.evaluate(&u)?;
                 }
+                if let Some(m) = metal.as_deref_mut() {
+                    m.commit(&u)?;
+                }
                 friction = set.commit_friction(&all);
                 set.update(&all);
                 break;
@@ -3675,6 +3732,9 @@ fn drive(
             load = Some(fstep);
         }
         if step == ns {
+            if let Some(m) = metal.as_deref_mut() {
+                m.end_stage();
+            }
             from = Some((f.clone(), Vec::new()));
         }
     }

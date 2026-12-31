@@ -147,13 +147,18 @@ pub fn with_checkpoint<T>(c: &Checkpoint, work: impl FnOnce() -> T) -> Result<T,
 pub fn takes_checkpoint(setup: &SolidSetup, option: &str) -> Result<(), Diagnostic> {
     let contacts = setup.bodies.as_ref().is_some_and(|b| !b.contacts.is_empty());
     let own = setup.reduction.is_none() && setup.superelements.is_empty();
-    if contacts && own && is_plain(setup) && matches!(setup.analysis, SolidAnalysis::Static(_)) {
+    if contacts
+        && own
+        && setup.yielding.is_none()
+        && is_plain(setup)
+        && matches!(setup.analysis, SolidAnalysis::Static(_))
+    {
         return Ok(());
     }
     Err(Diagnostic {
         path: option.into(),
         line: None,
-        message: "applies to a static case with [contacts]: no other analysis has a state to go on from".into(),
+        message: "applies to a static case with [contacts] and without [yielding]: no other analysis has a state to go on from".into(),
     })
 }
 
