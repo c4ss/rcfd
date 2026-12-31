@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test flow_mean_f1735 n3_the_value_by_hand_and_none_where_the_flow_turns
+diff --git a/crates/rcfd-post/src/stats.rs b/crates/rcfd-post/src/stats.rs
+index 3c1871171..2046df3d7 100644
+--- a/crates/rcfd-post/src/stats.rs
++++ b/crates/rcfd-post/src/stats.rs
+@@ -171,7 +171,7 @@ pub fn mass_weighted_average(mesh: &Mesh, patch: &str, phi: &[f64], face_values:
+ 
+ /// The least net flow, as a part of the flow both ways, that a mean weighted with the flow is given for (ADR 1791 D1). Below
+ /// it the ratio can lie further outside the values than these are apart: by `(1 - r) / (2 r)` times their spread.
+-const LEAST_NET: f64 = 1.0 / 3.0;
++const LEAST_NET: f64 = 1e-12;
+ 
+ /// `|net| / both` when it is too small for a mean weighted with the flow (0 without any flow), `None` when it is not.
+ pub(crate) fn net_part(net: f64, both: f64) -> Option<f64> {

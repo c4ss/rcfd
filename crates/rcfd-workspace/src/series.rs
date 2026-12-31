@@ -27,10 +27,11 @@ pub fn decimate_minmax(points: &[[f64; 2]], max_points: usize) -> Vec<[f64; 2]> 
         }
         let (mut imin, mut imax) = (s, s);
         for i in s..e {
-            if points[i][1] < points[imin][1] {
+            // F-1735: a missing value is neither, also where a bucket begins with it
+            if points[i][1] < points[imin][1] || (points[imin][1].is_nan() && !points[i][1].is_nan()) {
                 imin = i;
             }
-            if points[i][1] > points[imax][1] {
+            if points[i][1] > points[imax][1] || (points[imax][1].is_nan() && !points[i][1].is_nan()) {
                 imax = i;
             }
         }

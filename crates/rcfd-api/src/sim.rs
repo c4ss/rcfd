@@ -1544,6 +1544,8 @@ pub struct Simulation {
     /// Recorded residuals, courant numbers and report histories.
     pub monitors: MonitorStore,
     reports: Vec<ReportDef>,
+    /// The reports that have no value at the last step because the flow through their patch cancels (F-1735, ADR 1791).
+    no_value: Vec<String>,
     expr_bcs: Vec<ExprBc>,
     /// Patches with a thermocapillary stress (`marangoni`): patch name and d sigma/d T.
     marangoni: Vec<(String, f64)>,
@@ -3033,6 +3035,7 @@ impl Simulation {
             wall_stress: crate::wall_opts::wall_stress(case),
             wall_cell_offset: crate::wall_opts::wall_cell_offset(case),
             monitors: MonitorStore::new(if steady { "iteration" } else { "time" }),
+            no_value: Vec::new(),
             reports,
             expr_bcs,
             marangoni,
@@ -5892,12 +5895,15 @@ impl Simulation {
             }
         }
         let in_window = self.means.as_mut().is_some_and(|m| m.begin(summary.index));
+        self.no_value.clear();
         for (r, v) in self.reports.clone().iter().zip(self.eval_all_reports()) {
             if let Ok(v) = v {
                 self.monitors.push(&r.name, &r.unit(), x, v);
                 if let (true, Some(m)) = (in_window, &mut self.means) {
                     m.add_report(&r.name, v);
                 }
+            } else if self.flow_cancels(r) {
+                self.no_value.push(r.name.clone());
             }
         }
         // taken only inside the window: before it the collector stays where it is
@@ -5951,10 +5957,7 @@ impl Simulation {
                 format!("end time {} reached", self.end_time)
             });
         } else if summary.index >= self.min_iterations {
-            let mon = &self.monitors;
-            if let Some(reason) =
-                convergence::evaluate(&self.conditions, self.combine, |n| mon.get(n).map(|s| s.y.as_slice()))
-            {
+            if let Some(reason) = convergence::evaluate(&self.conditions, self.combine, |n| self.unbroken(n)) {
                 summary.done = true;
                 summary.converged = !reason.starts_with("interrupt");
                 self.stop_reason = Some(reason);
@@ -6994,6 +6997,37 @@ impl Simulation {
         out
     }
 
+    /// Whether `r` has no value now because the flow through its patch cancels (ADR 1791 D1).
+    fn flow_cancels(&self, r: &ReportDef) -> bool {
+        r.kind == ReportKind::MassWeightedAverage
+            && !matches!(self.engine, Engine::Vof(_))
+            && self.boundary_field(&r.field).is_ok_and(|q| {
+                matches!(
+                    rcfd_post::stats::flow_mean(&self.geom.mesh, &r.patch, self.flux(), &q),
+                    Ok(Err(_))
+                )
+            })
+    }
+
+    /// The reports without a value at the last step because the flow through their patch cancels (ADR 1791 D3); they are not
+    /// among [`Self::step_report_values`].
+    pub fn step_reports_without_value(&self) -> &[String] {
+        &self.no_value
+    }
+
+    /// The samples of monitor `name` that a stop condition is judged on: of a report those since the last step without a
+    /// value (ADR 1791 D4), of anything else all.
+    fn unbroken(&self, name: &str) -> Option<&[f64]> {
+        let s = self.monitors.get(name)?;
+        let steps = self.monitors.get("res_u").map_or(&s.x, |r| &r.x);
+        if steps.len() == s.x.len() || !self.reports.iter().any(|r| r.name == name) {
+            return Some(&s.y);
+        }
+        let same = |(a, b): &(&f64, &f64)| a.to_bits() == b.to_bits();
+        let n = s.x.iter().rev().zip(steps.iter().rev()).take_while(same).count();
+        Some(&s.y[s.y.len() - n..])
+    }
+
     /// Values of the case's reports at the last step, as `step` appended them to the monitor store (the series
     /// `monitors.json` is written from), without evaluating anything (ADR 0130 D5). A report whose evaluation failed
     /// at that step is left out.
@@ -7069,6 +7103,11 @@ impl Simulation {
         }
         if let Some(f) = self.rotor_outlet() {
             summary.push(("Not settled".to_string(), f.message()));
+        }
+        for r in self.reports.iter().filter(|r| self.flow_cancels(r)) {
+            if let Err(e) = self.eval_report(r) {
+                summary.push((format!("Report {}", r.name), e.to_string()));
+            }
         }
         let values: Vec<ReportValue> = self.report_values().into_iter().filter_map(|(_, v)| v.ok()).collect();
         rcfd_post::monitors::html_report(&get_s(&self.case, "title"), &summary, &self.monitors, &values)
