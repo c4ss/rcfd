@@ -5,6 +5,6 @@
   "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
   "status": "partial",
   "note": "ADR 1750, 2026-12-31, partial: rcfd solid --max-memory, and max_mem_mb for a solid run in a project: a run whose estimate is above the limit does not start, a running one ends itself before it holds more, both with exit code 9",
-  "gap": "no_window_scan has to pass on Linux once more, and the whole test list has to run in the pull request. rcfd run for flows has no limit. The tool start_run has no property for it: that needs a stored list of the tools changed. A run that needs up to 0.6 GB less than its limit can be ended although it would fit. Nothing is saved when a run ends itself (F-1661).",
+  "gap": "The whole test list has to run in the pull request. rcfd run for flows has no limit. The tool start_run has no property for it: that needs a stored list of the tools changed. A run that needs up to 0.6 GB less than its limit can be ended although it would fit. Nothing is saved when a run ends itself (F-1661).",
   "follow_ups": []
 }

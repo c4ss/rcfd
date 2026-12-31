@@ -131,3 +131,7 @@ Both files run again. **Decision:** partial until then.
 - **The three planted faults were caught, each at the assertion it was made for**, the one of the watch now too.
 
 **Decision:** partial until `no_window_scan` has passed on Linux and the whole test list has run in the pull request.
+
+## Results 4 (2026-12-31, Linux: hosted run 52893241282 of the branch of F-1671, commit a5124cc12, which has these commits in it)
+
+`no_window_scan` and B, B2, C, C2 and C3 pass. Every check has now held on both systems. **Decision:** partial until the whole test list has run in the pull request.
