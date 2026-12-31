@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1593",
+  "item": "F-1454",
+  "base": "22f532716969c38748f24b0ae49ceea02a6a23e7",
+  "status": "partial",
+  "note": "ADR 1593, 2026-12-27, partial: the small 120 mm fan in time on the mesh of ADR 1554 (138168 cells, one passage) from starts that belong to neither of its two flows. All three fill the duct, none ends in the jet at the hub: speed and flow growing together in 65 ms and in 390 ms, and full speed and flow at once. None stands still after 6, 6 and 8 flow-through times; the static rise swings between 20.7 and 24.1 Pa, so the kind of flow is known and no settled pressure rise. By the 1 percent rule the two run-ups are the flow of ADR 1554; the uniform start is just outside (torque 1.3, rises 1.2 percent). The jet taken to 120 percent of the flow and back outlived the detour, then left the hub and the duct was full at the end, but the flow was still changing: not decided by the registered rule. New library function Simulation::set_radial_frame_rate, no key, no changed default. One burst in the 65 ms run-up (Courant number 1727 at 3.6 ms), cause not found. 38.3 job hours. No measured data of this fan exist; a real start of 1 to 5 s is an estimate.",
+  "gap": "Three of the four detours were not run: the jet to a lower flow rate, the filled duct to a lower and to a higher one. The fourth, the jet to 120 percent and back, was not decided by the registered rule because the flow was still changing when the run ended.",
+  "follow_ups": [
+    {
+      "title": "The small 120 mm fan in time: do its two flows survive a detour of the flow rate?",
+      "deps": [
+        "F-1454"
+      ],
+      "key": "small-fan-flow-rate-detours",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run, the cost included (three detours: about 18 to 21 job hours by estimate). The mesh of ADR 1554 is saved to a file and read back, so no mesh generator is needed; the run from the file gives the numbers of the run from the generator on a few steps. From the last states of ADR 1554 the jet is taken to a lower flow rate and back, and the filled duct to a lower and to a higher one and back. It is said for each whether it comes back to the same flow, by the rule of ADR 1593, amendment 1, with a time after the return that lets the flow come to rest or a statement that it did not. If the mesh or the states are no longer there, the two flows are first sought anew on an imported mesh. The page on fan flow says the result. No validation: no measured data of this fan exist."
+    },
+    {
+      "title": "The outlet in radial equilibrium follows a rotor whose speed changes",
+      "deps": [
+        "F-1454"
+      ],
+      "key": "radial-equilibrium-outlet-changing-speed",
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. An outlet with radial_equilibrium_outlet in a rotating frame that a motion turns (sources.<n>.motion) takes the speed of that motion at every step, prescribed or solved; a radial_frame_rate that contradicts it is refused with the path of the key and what to write instead. Fluid at rest in a closed form (ADR 1593, O1) keeps a flat outlet pressure in a case file without a call from Rust. A case with a constant speed gives the bits of today. It works on any mesh, an imported one included; no mesh generator is needed. The case schema and the page on fan flow say so."
+    }
+  ]
+}

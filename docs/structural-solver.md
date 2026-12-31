@@ -258,6 +258,13 @@ above (the fan-blade demonstration is F-387) are not repeated.
 
 ### Loads, constraints, statics and substructures
 
+* Several bodies in the solid case file, joined by ties or in contact with gaps and interference; the linear contact solve
+  takes ties, and a body that nothing holds is named (F-1576).
+* A preload on a section of a body, of a bolt for example: tightened to a force, then locked under the loads of the case
+  (F-1614).
+* Coulomb friction in these contacts, and loads in stages, because the end depends on the path. A point rests or slides, and the
+  tightening of a preload is the first stage. Against closed forms: force of a sliding block 5e-15, a bar pulled along a floor and
+  released 3.7e-4, a belt on a drum 2.4e-4, a cylinder pressed and pushed within half an element (F-1615).
 * Nodal forces, prescribed displacements, reactions; free rigid-body motions and mechanisms are refused. Assembly
   gives the same bits for 1 and 8 threads; the static solve is direct by default, CG the alternative (F-374).
   Traction, pressure, gravity, centrifugal load and a body force field as consistent nodal loads (F-375, F-523).

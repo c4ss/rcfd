@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1698",
+  "item": "F-1615",
+  "base": "4f52ac82e6feab8ddbf79ae45e8e14f6f628af4e",
+  "status": "partial",
+  "note": "ADR 1698, 2026-12-30, partial: [contacts.<name>] friction gives Coulomb friction, stages in [contact_solver] put the loads on one after the other, the tightening of a preload is the first stage, and the report and the .vtu tell friction force, sliding share, slip and dissipated work.",
+  "gap": "Checks K1, K2, R1, T1, M1, P1, U1, L1 and X1, the negative controls and the bits without friction hold on Linux and Windows (runs 52284186862, 52284191330). Open in D1: the other existing tests of contact, solid cases and preloads have not run with this change.",
+  "follow_ups": []
+}

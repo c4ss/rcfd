@@ -1231,6 +1231,16 @@ impl SolidModel {
         m
     }
 
+    /// A copy of the model on another mesh with the same sets, with these constraints and loads (ADR 1697).
+    pub(crate) fn on_mesh(&self, mesh: SolidMesh, constraints: Vec<Constraint>, loads: Vec<Load>) -> SolidModel {
+        SolidModel {
+            mesh,
+            constraints,
+            loads,
+            ..self.clone()
+        }
+    }
+
     /// The numbering of the unknowns of this model.
     pub fn dof_map(&self) -> DofMap {
         DofMap::for_mesh(&self.mesh)

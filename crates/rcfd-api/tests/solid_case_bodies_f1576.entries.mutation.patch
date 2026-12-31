@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_bodies_f1576 f1_the_force_of_every_contact_in_a_stack_of_blocks
+diff --git a/crates/rcfd-fem/src/contact/fields.rs b/crates/rcfd-fem/src/contact/fields.rs
+index 67f5467f6..a9e1dd73b 100644
+--- a/crates/rcfd-fem/src/contact/fields.rs
++++ b/crates/rcfd-fem/src/contact/fields.rs
+@@ -42,7 +42,7 @@ impl ContactSet {
+             own.dedup();
+             let mut sum = [0.0; 3];
+             // the states first: `zip` takes one more from the first when the second has ended
+-            for (state, node) in states.into_iter().zip(entries.by_ref()) {
++            for (node, state) in entries.by_ref().zip(states) {
+                 let Some(kin) = state.kin.filter(|_| node.force > 0.0) else {
+                     continue;
+                 };

@@ -1,0 +1,169 @@
+{
+  "form": 1,
+  "adr": "1626",
+  "item": "F-1522",
+  "base": "22f532716969c38748f24b0ae49ceea02a6a23e7",
+  "status": "done",
+  "note": "ADR 1626, 2026-12-27, done: a plan for the complete removal of the mesh builders in three stages (no way in, no shape families, no code), with a scripted inventory (7 911 of 11 624 tests use a builder), the gaps of flexible meshes, twelve groups of test edits for one yes each, and five questions.",
+  "follow_ups": [
+    {
+      "key": "builder-ratchet",
+      "title": "The number of tests and case files on a mesh builder may fall, not rise",
+      "deps": [
+        "F-1522"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A pull request compares the counts of docs/investigations/f1522-mesh-builder-inventory/inventory.py with those of main. A test or case file that newly uses a builder fails the check and is named; a change that removes uses passes. Shown on a seeded new use and a seeded removal.",
+      "phase": 0
+    },
+    {
+      "key": "mesh-from-a-surface",
+      "title": "A volume mesh from a project's surface file, by an MCP tool and a command",
+      "deps": [
+        "F-131",
+        "F-132",
+        "F-232",
+        "F-1024"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A closed STL, OBJ or glTF surface of the project with a stated length unit gives meshes/<name>.rcfdmesh with one patch for each named surface. The mesh passes check_mesh, its volume equals the enclosed volume of the surface within 1e-9 relative, an open surface is refused with the counts and places of its open edges, and a case that names the file runs. The tools list gains only this tool.",
+      "phase": 1
+    },
+    {
+      "key": "cad-import-landing",
+      "title": "STEP and IGES to a surface through an external converter: the branch cad-import brought to current main",
+      "deps": [
+        "F-119",
+        "F-131",
+        "F-272"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The checks K1 to K6 of the registration on branch cad-import (its ADR 0791, to be renumbered, since main has another record of that number) pass on current main: a box of 0.02 x 0.03 x 0.04 m from a STEP file in millimetres is closed with 6 surfaces and its volume within 1e-9 relative, and a converter that fails writes nothing.",
+      "phase": 8
+    },
+    {
+      "key": "wall-layers-on-any-surface",
+      "title": "Prism layers on the walls of any surface, joined to the tetrahedra",
+      "deps": [
+        "F-108",
+        "new:mesh-from-a-surface"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A sphere in a box with prism layers has no cell of negative volume and no face above 70 degrees; on a flat plate the first cell meets the target y+ within 10 percent and Cf is within 3 percent of Blasius (the limits of F-108 and F-234). The first cell height is reported before a run.",
+      "phase": 1
+    },
+    {
+      "key": "layers-at-sharp-edges-and-gaps",
+      "title": "Wall layers at sharp trailing edges and in thin gaps",
+      "deps": [
+        "new:wall-layers-on-any-surface"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A blade surface with a closed trailing edge and a tip gap of one hundredth of its span is meshed with layers: no inverted cell, no face above 70 degrees, and where layers from two walls meet they shrink or end without a hole in the mesh.",
+      "phase": 1
+    },
+    {
+      "key": "matching-rotational-faces",
+      "title": "The surface mesher makes matching faces for a rotational periodic pair",
+      "deps": [
+        "F-1029",
+        "new:mesh-from-a-surface"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A blade passage cut from a full rotor surface gets two sides whose faces pair within the tolerance of mesh.periodic_pairs, and check-mesh reports the largest angle across the pair.",
+      "phase": 1
+    },
+    {
+      "key": "moving-features-on-mesh-files",
+      "title": "Remeshing, overset and the planar, radial inlet and pressure tables of sliding on mesh files",
+      "deps": [
+        "F-305",
+        "F-312",
+        "F-1030",
+        "F-1093"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. Each of the five features takes a mesh file with named patches or a named pair instead of a generator; every existing case of the feature run from the generator's mesh stored in a file gives the generator run's bits; a file that lacks what the feature needs is refused with the missing part named.",
+      "phase": 9
+    },
+    {
+      "key": "structures-found-in-any-mesh",
+      "title": "Lattice, layer stack, refinement and coarsening from any mesh file",
+      "deps": [
+        "F-1094",
+        "F-1095",
+        "F-1099"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. From meshes stored without their provided structures the lattice and the layer stack are found again and equal the recorded ones bit for bit; a mesh without one is refused with the reason; a Gmsh mesh of hexahedra or tetrahedra is refined by 2 with its volume kept to 1e-12 relative, and a coarse start runs on it.",
+      "phase": 1
+    },
+    {
+      "key": "shape-change-by-morphing",
+      "title": "A named surface is moved or morphed, and a study runs over the shapes",
+      "deps": [
+        "F-137",
+        "F-1101"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. A sphere surface inside a box mesh stretched to an ellipsoid gives the closed-form volume within a registered limit and passes check_mesh; a study over three morphs and one over a list of mesh files run without a mesh builder; a morph that inverts a cell is refused with its place.",
+      "phase": 9
+    },
+    {
+      "key": "fan01-from-its-surface",
+      "title": "FAN-01 on a mesh made from its published surface",
+      "deps": [
+        "F-870",
+        "new:cad-import-landing",
+        "new:layers-at-sharp-edges-and-gaps",
+        "new:matching-rotational-faces"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. One passage of FAN-01, from the published CAD (doi 10.5281/zenodo.20037409), on a mesh that no builder made, is run at the design point of 1.4032 m^3/s; pressure rise and shaft power stand beside the measured 126.46 Pa and 333.30 W and beside the run of F-870, and the differences are reported whatever they are.",
+      "phase": 9
+    },
+    {
+      "key": "unshipped-builders-deleted",
+      "title": "The impeller, stacked blade and valve builders are deleted",
+      "deps": [
+        "F-1522"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. radial_impeller.rs, stacked_blade.rs and valve_axisym.rs and the tests whose subject they are leave the repository after the maintainer's yes to the list; no program, golden or recorded value changes; the commit from which their records can be repeated is named.",
+      "phase": 1
+    },
+    {
+      "key": "shape-families-deleted",
+      "title": "The fan, rotor head and fan blade builders are deleted (stage B)",
+      "deps": [
+        "F-1107",
+        "new:fan01-from-its-surface",
+        "new:unshipped-builders-deleted"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The parametric mesh code, the table mesh.fan and the solid fan_blade are gone from crates/; the fan checks that the maintainer keeps read stored meshes and give the values they gave before; the fan performance model gives its values unchanged; baseline_hashes.rs passes unedited.",
+      "phase": 1
+    },
+    {
+      "key": "test-boxes-and-stored-meshes",
+      "title": "A test-only crate for boxes, and the stored meshes of the tests",
+      "deps": [
+        "F-1087",
+        "F-1093",
+        "F-1522"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The crate gives the bits of the box functions of gen.rs and rcfd-fem's builders on every size the tests use; the stored files equal the builders' meshes bit for bit and are listed with their hashes; a check fails when a shipped crate depends on the test crate.",
+      "phase": 1
+    },
+    {
+      "key": "tests-off-the-builders",
+      "title": "The library tests move to stored meshes and test boxes, crate by crate",
+      "deps": [
+        "new:test-boxes-and-stored-meshes",
+        "new:builder-ratchet"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. After the maintainer's yes to each group, no test outside baseline_hashes.rs and the case hash table uses a builder; every moved test keeps its limits, references and recorded values.",
+      "phase": 1
+    },
+    {
+      "key": "blocks-and-case-key-deleted",
+      "title": "The block builders, mesh.generator and the build code are deleted (stage C)",
+      "deps": [
+        "new:shape-families-deleted",
+        "new:tests-off-the-builders",
+        "new:moving-features-on-mesh-files",
+        "new:structures-found-in-any-mesh"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. gen.rs, sweep.rs, the boxes of rcfd-fem, the generator branch of both case readers with its keys and the build code of rcfd-workspace are gone; the count of the inventory is zero; the 14 values of baseline_hashes.rs pass unchanged on stored meshes; the 21 mesh hashes of the case hash table are equal in the new table; the last version with builders is a tagged release that migrates old cases.",
+      "phase": 1
+    }
+  ]
+}

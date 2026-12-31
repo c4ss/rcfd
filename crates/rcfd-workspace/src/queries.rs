@@ -668,6 +668,8 @@ impl Workspace {
             }
             end = offset + (end - offset) / 2;
         }
+        // F-1458 (ADR 1596 E3): what this client has read
+        self.read_page(&self.rel(&path), &bytes, offset, end);
         Ok(json!({
             "path": self.rel(&path), "hash": hash_bytes(&bytes), "size": bytes.len(), "offset": offset,
             "text": &text[offset..end], "next_offset": if end < text.len() { json!(end) } else { Value::Null },
@@ -688,6 +690,7 @@ impl Workspace {
             PathHashError::Symlink(_) | PathHashError::OverLimit(_) => err(VALIDATION, e.to_string()),
             PathHashError::Io(..) => err(INTERNAL, e.to_string()),
         })?;
+        self.told(&self.rel(&path), Some(&h.hash));
         Ok(json!({"path": self.rel(&path), "kind": h.kind, "hash": h.hash, "bytes": h.bytes, "files": h.files}))
     }
 }

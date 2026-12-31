@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_preload_f1614 h1_a_piece_that_nothing_holds_while_tightening_is_refused_by_name
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+index 0de469471..1e0dfb99f 100644
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -2519,7 +2519,7 @@ fn linear_solve(
+         // fail, it is accepted if the last three residuals meet the tolerance and are no more than rounding, and the last
+         // correction is small against the strain energy. With friction there are many such solves, so two residuals do, at
+         // any iterate (ADR 1698 amendment 4).
+-        if (it == o.max_iterations && it >= 3) || (set.friction.is_some() && it >= 1) {
++        if it > o.max_iterations || (set.friction.is_some() && it >= 1) {
+             let gaps = if set.friction.is_some() {
+                 set.gap_rounding(&u)?
+             } else {

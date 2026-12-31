@@ -802,7 +802,7 @@ fn take_resting_walls(
 const SECTOR_AS_ANNULUS: &str = "mesh.sliding.sector_as_annulus";
 
 /// Whether the case asks for a sector that equals the full annulus.
-pub(super) fn sector_as_annulus(case: &Case) -> bool {
+pub(crate) fn sector_as_annulus(case: &Case) -> bool {
     super::get_b(case, SECTOR_AS_ANNULUS)
 }
 

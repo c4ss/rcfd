@@ -413,6 +413,24 @@ enum SurfaceLoad {
 }
 
 fn add_face_load(f: &mut [f64], dofs: &DofMap, mesh: &SolidMesh, face: FaceRef, load: SurfaceLoad) -> Result<()> {
+    for (node, fa) in face_forces(mesh, face, load)? {
+        add_force(f, dofs, node, &fa)?;
+    }
+    Ok(())
+}
+
+/// The consistent nodal forces of a uniform traction on a surface set, face by face: the forces that [`Load::Traction`]
+/// puts on the model. Those of a unit traction add up to the area of the set (F-1619, ADR 1700 D2).
+pub fn traction_forces(mesh: &SolidMesh, set: &str, traction: Vec3) -> Result<Vec<NodalForceAt>> {
+    let mut out = Vec::new();
+    for &face in surface(mesh, set)? {
+        let forces = face_forces(mesh, face, SurfaceLoad::Traction(traction))?;
+        out.extend(forces.into_iter().map(|(node, fa)| NodalForceAt::new(node, fa)));
+    }
+    Ok(out)
+}
+
+fn face_forces(mesh: &SolidMesh, face: FaceRef, load: SurfaceLoad) -> Result<Vec<(usize, Vec3)>> {
     let nodes = mesh.face_nodes(face);
     let x: Vec<Vec3> = nodes.iter().map(|&n| mesh.nodes()[n]).collect();
     let mut fe = vec![[0.0; 3]; nodes.len()];
@@ -440,10 +458,7 @@ fn add_face_load(f: &mut [f64], dofs: &DofMap, mesh: &SolidMesh, face: FaceRef, 
             }
         }
     }
-    for (&node, fa) in nodes.iter().zip(&fe) {
-        add_force(f, dofs, node, fa)?;
-    }
-    Ok(())
+    Ok(nodes.iter().copied().zip(fe).collect())
 }
 
 /// The rule of the body loads: the element's mass rule (ADR 0276 arithmetic 2).

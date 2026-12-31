@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_bodies_f1576 p1_n1_l1_v1_a_ring_pressed_on_a_shaft
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+index 84852f17e..571a94ceb 100644
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -1392,7 +1392,7 @@ impl ContactSet {
+                     reason: format!("pair {k}: {:e} is not finite", p.offset),
+                 });
+             }
+-            let mut offsets = vec![p.offset; nodes.len()];
++            let mut offsets = vec![0.5 * p.offset; nodes.len()];
+             if points.is_some() && !p.initial_gaps.is_empty() {
+                 return Err(FemError::InvalidValue {
+                     key: "initial gap",

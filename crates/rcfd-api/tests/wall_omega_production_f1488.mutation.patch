@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wall_omega_production_f1488 k2_at_its_default_the_key_changes_nothing
+diff --git a/crates/rcfd-api/src/turb.rs b/crates/rcfd-api/src/turb.rs
+index 647317d2f..59c1f4e98 100644
+--- a/crates/rcfd-api/src/turb.rs
++++ b/crates/rcfd-api/src/turb.rs
+@@ -1034,7 +1034,7 @@ impl TurbState {
+         }
+ 
+         // F-1488, ADR 1616 D2
+-        if get_s(case, "turbulence.wall_omega_production") == "bounded" {
++        if get_s(case, "turbulence.model") == "k_omega_sst" {
+             model
+                 .set_option("wall_omega_production", "bounded")
+                 .map_err(|e| vec![diag("turbulence.wall_omega_production", e)])?;

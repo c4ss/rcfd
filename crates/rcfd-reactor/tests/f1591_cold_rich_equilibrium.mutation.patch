@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release --target-dir target/mutation -p rcfd-reactor --test f1591_cold_rich_equilibrium c1_c2_cold_gas_rich_and_lean
+diff --git a/crates/rcfd-reactor/src/equil.rs b/crates/rcfd-reactor/src/equil.rs
+index e6724a9f4..0838d218a 100644
+--- a/crates/rcfd-reactor/src/equil.rs
++++ b/crates/rcfd-reactor/src/equil.rs
+@@ -46,7 +46,7 @@ fn element_moles(mech: &Mechanism, x: &[f64]) -> Vec<f64> {
+ 
+ /// Equilibrium at given T and P for the element totals of the mole-fraction vector `x0` (one mole of mixture).
+ pub fn equilibrium_tp(mech: &Mechanism, x0: &[f64], t: f64, p: f64) -> Result<Equilibrium, EquilError> {
+-    equilibrium_tp_guess(mech, x0, t, p, None).or_else(|e| from_hotter(mech, x0, t, p).ok_or(e))
++    equilibrium_tp_guess(mech, x0, t, p, None).or_else(|e| from_hotter(mech, x0, t, p).and(None).ok_or(e))
+ }
+ 
+ /// The same state reached by cooling from 3000 K, each step starting from the one before: from the fixed start the iteration

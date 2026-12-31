@@ -312,6 +312,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     check_viscous_stress(case, &mut out);
     check_periodic_seam(case, &mut out);
     check_periodic_partner(case, &mut out);
+    check_time_fallback(case, &mut out);
     if !enabled(case) {
         for n in &names {
             let p = format!("boundaries.{n}.turbulence");
@@ -725,6 +726,30 @@ fn check_periodic_seam(case: &Case, out: &mut Vec<Diagnostic>) {
     ));
 }
 
+/// The key of the Euler step where the old levels of k or omega sum below zero (F-1490, ADR 1619).
+const TIME_FALLBACK_KEY: &str = "turbulence.time_fallback";
+
+/// ADR 1619: the key is refused where nothing reads it.
+fn check_time_fallback(case: &Case, out: &mut Vec<Diagnostic>) {
+    if get_s(case, TIME_FALLBACK_KEY) != "euler" {
+        return;
+    }
+    let (model, scheme) = (get_s(case, "turbulence.model"), get_s(case, "solver.time_scheme"));
+    let why = if model != "k_omega_sst" {
+        format!("applies to k_omega_sst only, not to {model}")
+    } else if !is_transient(case) {
+        "needs a transient algorithm (piso, pimple)".into()
+    } else if scheme != "bdf2" {
+        format!("needs solver.time_scheme = \"bdf2\", not \"{scheme}\"")
+    } else {
+        return;
+    };
+    out.push(diag(
+        TIME_FALLBACK_KEY,
+        format!("{TIME_FALLBACK_KEY} = \"euler\" {why} (ADR 1619)"),
+    ));
+}
+
 /// The key of the implicit periodic partner (F-1253, ADR 1318).
 pub const PERIODIC_PARTNER_KEY: &str = "solver.periodic_partner";
 
@@ -1031,6 +1056,20 @@ impl TurbState {
             model
                 .set_option("wall_epsilon_rows", "exact")
                 .map_err(|e| vec![diag("turbulence.wall_epsilon_rows", e)])?;
+        }
+
+        // F-1488, ADR 1616 D2
+        if get_s(case, "turbulence.wall_omega_production") == "bounded" {
+            model
+                .set_option("wall_omega_production", "bounded")
+                .map_err(|e| vec![diag("turbulence.wall_omega_production", e)])?;
+        }
+
+        // F-1490, ADR 1619
+        if get_s(case, TIME_FALLBACK_KEY) == "euler" {
+            model
+                .set_option("time_fallback", "euler")
+                .map_err(|e| vec![diag(TIME_FALLBACK_KEY, e)])?;
         }
 
         // ADR 0205 D3: one diffusivity per periodic pair (k_omega_sst only, R1); an error of the pairing is located at the key (R3)

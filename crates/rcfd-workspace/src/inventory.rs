@@ -1107,6 +1107,13 @@ impl Workspace {
             let (_, file) =
                 resolve_mesh_file(self.project.root(), base, &get("mesh.file")).map_err(|m| refused_file(rel, m))?;
             json!({"source": "file", "file": file, "case": rel})
+        } else if !case.body_names().is_empty() {
+            // F-1576 (ADR 1677): each file of [bodies] confined as mesh.file is
+            for (key, file) in case.body_files() {
+                resolve_mesh_file(self.project.root(), base, &file)
+                    .map_err(|m| refused_file(rel, m.replacen("mesh.file", &key, 1)))?;
+            }
+            json!({"source": "bodies", "bodies": case.body_names(), "case": rel})
         } else {
             json!({"source": "generator", "generator": get("mesh.generator"), "case": rel})
         };

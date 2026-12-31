@@ -137,7 +137,7 @@ pub fn set_budget(root: &Path, b: Option<Budget>, origin: &Origin) -> Result<(),
 pub struct Request {
     /// Its number.
     pub n: u64,
-    /// What is asked for: `run` or `compute`.
+    /// What is asked for: `run`, `compute`, `delete`, `overwrite` or `send`.
     pub kind: String,
     /// What the person reads.
     pub sentence: String,
@@ -259,18 +259,35 @@ pub(crate) fn standing(root: &Path, binds: &str) -> Standing {
     found
 }
 
+/// What did not happen, for the texts.
+fn nothing(kind: &str) -> &'static str {
+    match kind {
+        "delete" => "Nothing was removed",
+        "overwrite" => "Nothing was written",
+        "send" => "Nothing was sent or started",
+        _ => "Nothing was started",
+    }
+}
+
 /// The answer of a tool whose call waits for the person.
 pub(crate) fn waits(root: &Path, r: &Request) -> RpcError {
     let message = if r.state == "refused" {
         format!(
-            "the person refused request {}: {}. Nothing was started.",
-            r.n, r.sentence
-        )
-    } else {
-        format!(
-            "request {}: {}. Nothing was started. Only the person can release it, in a terminal: rcfd project release \"{}\" {}. After that the same call goes through once.",
+            "the person refused request {}: {}. {}.",
             r.n,
             r.sentence,
+            nothing(&r.kind)
+        )
+    } else {
+        let other = match r.kind.as_str() {
+            "overwrite" => " Or read the file in full with read_project_file (runner_config for the run service's settings) and make the call again.",
+            _ => "",
+        };
+        format!(
+            "request {}: {}. {}. Only the person can release it, in a terminal: rcfd project release \"{}\" {}. After that the same call goes through once.{other}",
+            r.n,
+            r.sentence,
+            nothing(&r.kind),
             root.display(),
             r.n
         )
@@ -303,7 +320,8 @@ pub(crate) fn ask(
         return RpcError {
             code: ASK_PERSON,
             message: format!(
-                "{open} requests wait for the person already, so no new one is made: {sentence}. Nothing was started. The person sees them with rcfd project requests \"{}\"",
+                "{open} requests wait for the person already, so no new one is made: {sentence}. {}. The person sees them with rcfd project requests \"{}\"",
+                nothing(kind),
                 root.display()
             ),
             data: Some(json!({"request": null, "open": open})),
@@ -392,6 +410,24 @@ pub(crate) fn used_by(root: &Path, mut r: Request, run: Option<&str>, origin: &O
     // the release is used whether or not this second write succeeds
     let _ = r.write(root);
     line(root, "person_release_used", origin, &r);
+}
+
+/// One call that needs the person for `binds`: its release, used now, or the request as an error. The caller writes the
+/// journal line of what the release lets through.
+pub(crate) fn pass(
+    root: &Path,
+    origin: &Origin,
+    kind: &str,
+    binds: &str,
+    sentence: String,
+    estimate: Value,
+) -> Result<Request, RpcError> {
+    let _held = lock(root)?;
+    match standing(root, binds) {
+        Standing::Released(r) => consume(root, r),
+        Standing::Waits(r) => Err(waits(root, &r)),
+        Standing::New => Err(ask(root, origin, kind, sentence, binds, estimate)),
+    }
 }
 
 /// What was used of the last 24 hours, s: every run of the journal whoever sent it (ADR 1596 D4), and what was computed

@@ -335,7 +335,7 @@ impl Workspace {
     pub fn migrate_case(&self, args: &Value) -> Result<Value, RpcError> {
         let reason = reason_arg(args)?;
         let (path, norm, is_json) = self.case_target(TOOL, str_arg(args, "case"))?;
-        let bytes = Self::case_bytes(&path, &norm, None)?;
+        let bytes = self.case_bytes(&path, &norm, None)?;
         let text =
             std::str::from_utf8(&bytes).map_err(|e| at(VALIDATION, "", format!("{norm} is not UTF-8 text ({e})")))?;
         let (folder, file) = norm.rsplit_once('/').unwrap_or(("", &norm));
@@ -409,6 +409,7 @@ impl Workspace {
         line.insert("from".into(), json!(format!("{TOOL} {norm}")));
         line.insert("data_files".into(), json!([]));
         append(root, "case_created", &origin, line);
+        self.wrote(&case_rel, t.text.as_bytes(), Default::default());
         // F-1034 D2: the write stands without its revision, as in new_case
         let _ = crate::revisions::keep(root, t.text.as_bytes());
         let mut v = json!({
