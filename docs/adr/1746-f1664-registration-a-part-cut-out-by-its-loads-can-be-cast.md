@@ -148,3 +148,8 @@ T1 was 1.81 against 1.0 and H8 8.9 % against 1 %: both missed. H1 stopped at a g
 - **T1.** The code of the sweeps is made faster: it divided whole numbers for each cell to find its place. The arithmetic of the numbers is the same. The check runs again; if it misses, it is a known miss.
 - **H8** stays a known miss with its value. The five rounds hold the change of the projection from 16 to 32, which moves the energy by itself. **H9** is added, with the limit of H8: the spread of the last 4 rounds, all with the last sharpness, at most 1 %. It was written after the result of H8 was known, and its own value is not known yet. The same spreads are told for the beam without heat.
 - **H1.** At the densities of the test the energy of the heat was below 0.001 of the compliance, since one goes with the stiffness and the other against it. The temperature is now scaled so that both are equal at the start.
+
+## Amendment 5, 2026-12-31, after the second run (Windows 52911463589)
+
+- **H9** is 1.09 % against 1 % and so a known miss too, in one ignored test with H8. The beam without heat has 1.36 % there and 10.5 % in H8: the schedule of ADR 1745 settles that slowly, and the heat does not make it worse.
+- **H1** was met with 9.7e-6 against 1e-5, which is no margin. The error is that of the difference: at a step of 1e-5 the last digits of the energy count. The test now takes a difference of the fourth order with a step of 1e-4. The limit stays.
