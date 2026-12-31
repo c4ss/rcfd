@@ -37,3 +37,17 @@ In a duct of 20 x 1 x 1 boxes, 0.1 m long, gas of 900 K, 1 bar. The closed end i
 ## Afterwards
 
 Two repairs of the mass flux that F-1555 has for a gas of several species (the limited density at the faces, and the flux without a lagged part) would also help a gas without species. Their use has been shown so far only in the case with the wrong temperature at the opening. They move results of today, so they come later behind a key, with the list of the tests that a new default would move.
+
+## Amendment 1, 2026-12-31, after trials with the program and before the first hosted run
+
+**Trials** (duct of O6, one cycle): gas of 900 K has a mass error of 1.7e-8 and an energy error of 1.5e-8, cold gas 4e-9 and 5e-9. Gas of 600 K has 6.4e-6 and 8.9e-6, all of it from one step at the reversal that used up its 100 inner iterations with a change of 2e-2 left. There a face changes its state back and forth within the step: each state gives a flux that calls for the other.
+
+**D2 gets a hold within the step.** In a run in time a face that has changed twice in a step takes the zero gradient and keeps it until the next step. The flux of such a face is close to zero, so the temperature that it carries matters little.
+
+**D1 is narrower:** the key needs `velocity = "zero_gradient"` on the patch, not only a velocity that is not fixed; the other choices are walls.
+
+| Id | Quantity | Setting | Metric | Threshold | Source | Mesh | Expected | Rationale |
+|---|---|---|---|---|---|---|---|---|
+| O9 | the hold | O6 with gas of 600 K | `mass_error`, `energy_error`; steps that used up their inner iterations | 1e-6, 1e-5; 0 | trial | 1080 tetrahedra | met | the step that did not end |
+
+The hot front of O6 uses `upwind`, as the duct of ADR 1780 does; `linear_upwind` on this duct is F-1697 (ADR 1782).
