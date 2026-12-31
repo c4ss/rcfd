@@ -204,7 +204,7 @@ impl GasBalance {
             Some(patch) => format!(
                 "gas leaves through '{patch}', whose temperature is fixed at another value: set temperature = \"zero_gradient\" there"
             ),
-            None if self.open_steps > 0 => "use more fluid.inner_iterations".into(),
+            None if self.open_steps > 0 => "make solver.dt smaller; more fluid.inner_iterations help only while the change of a step still falls".into(),
             None => "make fluid.inner_tolerance smaller".into(),
         }
     }
