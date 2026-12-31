@@ -156,3 +156,21 @@ The code stands on `cad-into-surface` (F-1534), which this branch has merged. No
 **The size and form of a script:** UTF-8 text of at most 16 MiB.
 
 **Files.** The stand-in and the script are in `crates/rcfd-workspace/tests/fixtures/gmsh_script/`. `duct.geo` is a real script of the same duct; the stand-in notes that it is there and does not read it. If `RCFD_GMSH` is set when `gmsh_study_f1572` starts, that Gmsh and this script are used in place of the stand-in: this is G1.
+
+## Results by hand (2026-12-31, Windows, the built program through `rcfd-mcp --project`)
+
+No test has run yet. These numbers were seen before the first run of the tests; no limit was changed after them.
+
+| Check | Limit | With the stand-in | With Gmsh 4.15.2 and `duct.geo` (G1) |
+| --- | --- | --- | --- |
+| E1 loss at the end against the circle | 1 % | 1.2e-8, at s = 0.99992 | 1.2e-8, at s = 0.99992 |
+| E2 height at the end | 1.584 to 1.6 | 1.5988 | 1.5988 |
+| E3 loss against 1.101 times the circle | 2 % | -0.20 % | -0.18 % |
+| L1, L2 | as registered | 5 of 18 candidates stopped, 13 runs | the same |
+| F1 | as registered | not run by hand | failed with "no shape for s = 1.6", 2 runs of 3 candidates |
+
+- The circle's loss was 4.788 (4.789 with Gmsh); fully developed flow would have 4.8.
+- N1, base a37d384dc against this branch, same folder: store, study file and mesh files of both studies are equal by their bytes. The ledger is equal but for `recorded_at_ms`, the answers but for the names of the runs.
+- With Gmsh a changed script (C2) and a missing setting (S1) were refused as registered; `verify` gave equal bytes.
+- **Gmsh ends with status 0 after an error**, and what follows the first error can be long. So the refusal now names the first line with an error, and then the end of the output as before. This also holds for STEP and IGES files.
+- The first form of `duct.geo`, with arcs of an ellipse, was refused by Gmsh for some `s` ("arc greater than Pi"). It now has straight edges between points of the ellipse, as the stand-in's mesh has.

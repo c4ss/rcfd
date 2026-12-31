@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test gmsh_study_f1572 e2_e3_l1_l2_the_search_ends_on_the_limit
+diff --git a/crates/rcfd-api/src/design/study.rs b/crates/rcfd-api/src/design/study.rs
+index 3dfd5d3d6..8cbd0b115 100644
+--- a/crates/rcfd-api/src/design/study.rs
++++ b/crates/rcfd-api/src/design/study.rs
+@@ -622,7 +622,7 @@ impl<'a> Study<'a> {
+     /// The violation of a record without a usable objective: that of the limits on the shape for a candidate that they
+     /// stopped before its run (ADR 1758 D8), else infinite.
+     fn violation_without_objective(&self, rec: &Record) -> f64 {
+-        if !rec.conditions.iter().any(|c| c.status == shape::STATUS) {
++        if !rec.conditions.iter().any(|c| c.status == "none") {
+             return f64::INFINITY;
+         }
+         shape::limits(&self.def)

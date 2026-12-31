@@ -73,7 +73,14 @@ pub fn check(base: &Case, def: &StudyDef) -> Result<(), String> {
 /// What the signature of a study with a build parameter holds beside the base case's fingerprint, which has only the mesh
 /// file's name (D7): the family and parameters of the base mesh.
 pub fn base_recipe(base: &Case) -> Value {
-    built::step(base).map_or(Value::Null, |s| json!({"family": s.family, "params": s.params}))
+    built::step(base).map_or(Value::Null, |s| {
+        let mut v = json!({"family": s.family, "params": s.params});
+        // ADR 1758 D9: another script gives other meshes for the same numbers
+        if let Some((_, hash)) = s.script() {
+            v["script"] = json!(hash);
+        }
+        v
+    })
 }
 
 /// A candidate's mesh once it was asked for.

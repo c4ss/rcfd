@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test gmsh_study_f1572 e2_e3_l1_l2_the_search_ends_on_the_limit
+diff --git a/crates/rcfd-api/src/design/case_eval.rs b/crates/rcfd-api/src/design/case_eval.rs
+index 8c273b52d..0304d3e50 100644
+--- a/crates/rcfd-api/src/design/case_eval.rs
++++ b/crates/rcfd-api/src/design/case_eval.rs
+@@ -387,7 +387,7 @@ impl Evaluator for CaseEvaluator {
+             Ok(s) => s,
+             Err(e) => return CondResult::all_failed(def, &e),
+         };
+-        if let Some(stopped) = shape.stopped(def) {
++        if let Some(stopped) = shape.stopped(def).filter(|_| def.name.is_empty()) {
+             return stopped;
+         }
+         let mut out = Vec::new();

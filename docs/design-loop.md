@@ -212,6 +212,21 @@ the records says how much it is; the results of the runs (`runs/<id>/output`) co
 * Do not delete the store (`evaluations.jsonl`) to save space: it is small and it is the only place that says which mesh belongs to which result,
   unless you keep a ledger.
 
+### The numbers of a Gmsh script (F-1572, ADR 1758)
+
+A base mesh from a Gmsh script has the script's numbers as build parameters, so a study varies them in the same way:
+
+```json
+"parameters": [{"name": "s", "lo": 0.7, "hi": 1.6, "init": 1.4, "path": "recipe:duct.s"}],
+"constraints": [{"metric": "shape:size_y", "cmp": "<=", "limit": 0.04, "scale": 0.04}]
+```
+
+* Give each number that is to vary when you build the base mesh; the recipe holds only those.
+* The script must lie in a folder that you allow with `RCFD_GMSH_SCRIPTS`. **A Gmsh script can start any program**: read
+  [the section on scripts](meshing.md#a-gmsh-script-with-numbers-f-1572-adr-1758) first.
+* A shape for which Gmsh reports an error is a failed candidate with Gmsh's message. It has no run, and the study goes on.
+* A changed script is another study. Build the base mesh again and make a new study.
+
 ### Propose and record (ask/tell)
 
 The tool `design_propose` replays the deterministic method against the store with an evaluator that stops at the first missing

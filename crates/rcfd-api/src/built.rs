@@ -30,6 +30,8 @@ pub struct Step {
     pub family: String,
     /// The parameters as recorded: `{p: {"value", "default"}}`.
     pub params: Map<String, Value>,
+    /// The files that the mesh was made from, `[{path, hash}]`; null for a family that reads none.
+    pub sources: Value,
     /// The file's `recipe_counts`.
     counts: BTreeMap<String, u64>,
 }
@@ -54,6 +56,21 @@ pub(crate) fn file_of(case: &Case) -> Option<PathBuf> {
     Some(path)
 }
 
+/// Whether `file` has the ending of a Gmsh script (F-1572).
+pub fn is_script(file: &str) -> bool {
+    file.rsplit_once('.')
+        .is_some_and(|(_, e)| e.eq_ignore_ascii_case("geo"))
+}
+
+impl Step {
+    /// The script `(path, hash)` of a mesh that a Gmsh script made (F-1572, ADR 1758 D9).
+    pub fn script(&self) -> Option<(&str, &str)> {
+        let s = self.sources.get(0)?;
+        let path = s["path"].as_str().filter(|p| is_script(p))?;
+        Some((path, s["hash"].as_str()?))
+    }
+}
+
 /// The build step of `case`'s mesh file. `None` for a generator, a file outside the case's sandbox and a file without a
 /// build recipe of one step.
 pub fn step(case: &Case) -> Option<Step> {
@@ -66,6 +83,7 @@ pub fn step(case: &Case) -> Option<Step> {
     Some(Step {
         family: steps[0]["family"].as_str()?.to_string(),
         params: steps[0]["params"].as_object()?.clone(),
+        sources: steps[0]["sources"].clone(),
         counts,
     })
 }
@@ -74,7 +92,9 @@ pub fn step(case: &Case) -> Option<Step> {
 /// settings count, and for a recipe whose counts are not the file's `recipe_counts`: such a case is treated as any mesh
 /// file.
 pub fn of(case: &Case) -> Option<Built> {
-    let Step { family, params, counts } = step(case)?;
+    let Step {
+        family, params, counts, ..
+    } = step(case)?;
     let keys = count_keys(&family)?;
     let case = generator_case(&family, &params)?;
     let same = keys
