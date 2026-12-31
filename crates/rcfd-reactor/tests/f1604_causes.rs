@@ -95,6 +95,16 @@ fn against(what: &str, (m, model, reference): &Loaded, rows: &[(String, Fresh)],
         if !met {
             missed.push(name.clone());
         }
+        if let Some(fine) = r["mix fine"]["speed"].as_f64() {
+            println!(
+                "K13 {name}: fine {fine:.3} cm/s on {} nodes, rcfd {:+.3}",
+                r["mix fine"]["nodes"],
+                s - fine
+            );
+            if (s - fine).abs() > limit(fine) {
+                missed.push(format!("{name} (fine)"));
+            }
+        }
     }
     assert!(missed.is_empty(), "{what}: missed {missed:?}");
 }
@@ -214,6 +224,44 @@ fn k7_k8_propane_at_1_atm_over_the_grid_and_the_domain() {
 fn k7_k8_propane_at_5_atm_over_the_grid_and_the_domain() {
     let Some((m, model, _)) = c3() else { return };
     grid_and_domain("C3H8 5 atm 0.8", &m, &model, &propane(&m, 5.0, 0.8), false);
+}
+
+/// K13 and K14: our hydrogen flames from a better first speed, over the grid, and against the reference on its fine grid.
+#[test]
+fn k13_k14_hydrogen_from_a_better_start() {
+    let Some((m, model, reference)) = gri() else { return };
+    let o = FlameOptions {
+        speed_guess: 2.5,
+        ..FlameOptions::default()
+    };
+    let mut missed = Vec::new();
+    for (atm, phi) in [(1.0, 0.6), (1.0, 1.0), (1.0, 2.0), (5.0, 1.0)] {
+        let name = format!("H2 {atm}atm {phi:?}");
+        let f = match solve(&m, &model, &premixed(&m, "H2", atm * P_STD, phi), &o) {
+            Ok(f) => f,
+            Err(e) => {
+                println!("K14 {name}: {e}");
+                missed.push(name);
+                continue;
+            }
+        };
+        let h = halved(&m, &model, &f, &o).unwrap();
+        let grid = h.speed() / f.speed() - 1.0;
+        let r = &reference["flames"][&name];
+        let fine = r["mix fine"]["speed"].as_f64().unwrap_or(f64::NAN);
+        let d = 100.0 * f.speed() / fine - 1.0;
+        println!(
+            "K14 {name}: rcfd {:.3} cm/s on {} nodes, halved {grid:+.2e}; K13 reference {}, fine {}, rcfd against fine {d:+.4}",
+            100.0 * f.speed(),
+            f.x.len(),
+            r["mix"]["speed"],
+            r["mix fine"]
+        );
+        if grid.abs() > 5e-3 || d.is_nan() || d.abs() > 0.015 {
+            missed.push(name);
+        }
+    }
+    assert!(missed.is_empty(), "K13, K14 missed {missed:?}");
 }
 
 /// K9 and K10: single rates and transport properties at the states of the reference.

@@ -133,3 +133,40 @@ The computed speeds of rcfd at the six propane states and at methane 0.8 and 1.2
 **If our solver is the cause,** the repair goes into F-1683, which is not in main, or into F-1556 while pull request 1530 is open.
 
 **Where.** A branch that exists only for the run, hosted, Ubuntu 24.04. No test run on a local machine.
+
+## Addendum 2 (2026-12-31): results of the first run, and what the miss of K6 asks for
+
+Hosted run 52970018106 (Ubuntu 24.04), commit 473b3ff68, all rows with both mechanisms fetched. No limit is changed.
+
+| Check | Result | Verdict |
+|---|---|---|
+| K0 | at most 4.4e-16 | met |
+| K1, against the published Cantera 2.3.0 | 0.8: +0.4503; 1.2: +0.654; 1.4: +0.4523; 1.45: +0.335 (limit 0.45) | met at 1.45, **missed** at the other three |
+| K2, no limit | 1.43: 12.47 against 12.46; 0.98: 37.07 against 37.92; 0.67: 16.97 against 16.94 | reported |
+| K4, methane | differences -0.02 to +0.15 cm/s in seven flames at 1 bar and 5 atm | met |
+| K4, propane | 1 atm: -0.33, -0.20, +0.26; 5 atm: -0.16, +0.02, +0.35 | met |
+| K5, hydrogen | 1 atm at 0.6: 83.16 against 80.31, +3.5 percent (limit 1.5). At 1.0 our solver stopped: "not converged after 600 steps in time on 91 nodes"; the two rows after it did not run | **missed** |
+| K6, our run of Cantera 3.2.0 against the published 2.3.0 | +0.40, +0.67, +0.30, +0.21 cm/s (limit 0.2) | **missed** at all four |
+| K7 | halved: at most 2.3e-4; halved twice for methane: at most 2.1e-4; the same size at 1 and 5 atm | met |
+| K8 | below 1e-11 | met |
+| K9 | largest difference of a rate 1.4e-4 for propane, 2.7e-14 for methane, at 1 and 5 atm | met |
+| K10, no limit | conductivity +0.2 to +0.6 percent; diffusivities at most 1.1 percent, largest for water | reported |
+
+At 0.8 and 1.4, K1 is missed by 0.0003 and 0.0023 cm/s, less than the reading error of 0.02. As registered, that counts as missed.
+
+**K6 comes first.** By the rule of addendum 1, K4 and K5 say nothing until its miss is explained. Two explanations can be tested:
+
+1. The version. The release notes of Cantera 2.4.0 say "Add temperature dependence of rotational relaxation in transport calculations"; 2.3.0, which source B used, did not have it. rcfd and 3.2.0 do. It acts on the conductivity.
+2. The grid. The documentation of Cantera shows one-sided differences for convection, so its speed can move with the grid. Ours had 357 to 409 nodes, source B at least 1200.
+
+**Registered now, before the second run:**
+
+| # | Check | Limit |
+|---|---|---|
+| K11 | Cantera 2.3.0 itself, on our files, repeats the published speeds at the four ratios | 0.2 cm/s |
+| K12 | Cantera 2.4.0, the same flames: the shift from 2.3.0 is reported | none |
+| K13 | Cantera 3.2.0 on a grid three times as fine (slope and curve 0.01 instead of 0.03): methane at 0.8 and 1.2 at 1 bar, 0.8 at 5 atm; propane 0.8 and 1.3 at 1 and 5 atm; all four hydrogen flames. rcfd is then compared with this grid under the limits of K4 and K5 | K4: 0.45 cm/s, K5: 1.5 percent |
+| K14 | our hydrogen flames, started from a speed guess of 2.5 instead of 0.4 m/s, and with every interval halved | 0.5 percent from the halving |
+
+If K11 is met and K12 shows the shift, the miss of K6 is a change between versions and not our use, and K4 and K5 count. If K11 is missed, K6 stays unexplained and so do they.
+K5 stays missed as registered: the default start did not find the flame. K14 asks whether the start or the equations are at fault.

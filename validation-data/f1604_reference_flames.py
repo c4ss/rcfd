@@ -23,7 +23,7 @@ FILES = {
     "c3": (C / "C3MechCoreV4.2.0_IC.MECH", C / "C3MechCoreV4.2.0.THERM", C / "C3MechCoreV4.2.0.TRAN"),
 }
 ATM = 101325.0
-MIX, MULTI, SORET = "mix", "multi", "multi+soret"
+MIX, MULTI, SORET, FINE = "mix", "multi", "multi+soret", "mix fine"
 ALL = (MIX, MULTI, SORET)
 
 
@@ -42,6 +42,8 @@ def flames():
     for p, t in ((1, 298.0), (5, 300.0)):
         for r, x in ((0.8, (3.25, 20.33, 76.42)), (1.1, (4.42, 20.08, 75.50)), (1.3, (5.18, 19.92, 74.90))):
             out.append(("c3", f"C3H8 {p}atm {r}", p * ATM, t, dict(zip(("C3H8", "O2", "N2"), x)), ALL if r == 0.8 else (MIX,)))
+    fine = ("CH4 1bar 0.8", "CH4 1bar 1.2", "CH4 5atm 0.8", "C3H8 1atm 0.8", "C3H8 1atm 1.3", "C3H8 5atm 0.8", "C3H8 5atm 1.3")
+    out = [(*o[:5], o[5] + (FINE,) if o[1] in fine or o[1].startswith("H2") else o[5]) for o in out]
     return [(m, n, p, t, x, model) for m, n, p, t, x, models in out for model in models]
 
 
@@ -57,11 +59,15 @@ def flame(job):
         f.transport_model = "mixture-averaged"
         f.set_refine_criteria(ratio=2.0, slope=0.03, curve=0.03, prune=0.0)
         f.solve(loglevel=0, auto=True)
-        if model != MIX:
+        if model == FINE:
+            f.set_max_grid_points(f.flame, 6000)
+            f.set_refine_criteria(ratio=2.0, slope=0.01, curve=0.01, prune=0.0)
+            f.solve(loglevel=0, auto=False)
+        elif model != MIX:
             f.transport_model = "multicomponent"
             f.soret_enabled = model == SORET
             f.solve(loglevel=0, auto=False)
-        got = {"speed": 100 * f.velocity[0], "nodes": len(f.grid), "t_burnt": f.T[-1]}
+        got = {"speed": float(100 * f.velocity[0]), "nodes": len(f.grid), "t_burnt": float(f.T[-1])}
     except Exception as e:  # a flame that fails is reported and does not stop the others
         got = {"error": str(e)[:400]}
     print(f"{name} {model}: {got}, {time.time() - start:.0f} s", flush=True)
