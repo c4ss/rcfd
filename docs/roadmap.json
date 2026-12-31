@@ -15892,7 +15892,7 @@
     ],
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Pressure, total pressure, temperature, velocity and mass flow of a boundary can be an expression of x, y, z and t or a table over time, in both solvers. A pressure that rises evenly at the mouth of a closed volume gives the closed form of the filling within 0.5 percent; a table with two points and the expression of the same line give equal bits. A periodic table repeats without a jump when that is asked for. A time outside the table ends the run with the table, the time and the range, before the step. Constant values keep every bit. A planted fault, the value of the start at every time, is caught.",
-    "gap": "The tests of the item passed on Linux in pull request 1561, but the results of the checks F1 to F11 and of the planted faults M2 and M3 are not in ADR 1671 yet.",
+    "gap": "The tests of the item passed on Windows in pull request 1561, but the results of the checks F1 to F11 and of the planted faults M2 and M3 are not in ADR 1671 yet.",
     "note": "Lead (2026-12-27): at constant density an expression may use t and a table may have the input t (F-104, F-105). The variable-density solver evaluates its expression once at the start, and the compressible solver refuses expressions at boundaries. Size S. ADR 1671, 2026-12-27, partial: built. Pressure, total pressure, temperature, velocity and mass flow of a boundary can be an expression of x, y, z and t, in which a table is called, in the compressible and the variable-density solver; both have a new mass flow inlet; tables can be periodic along t; a time outside a table ends the run before the step."
   },
   {
@@ -16158,7 +16158,7 @@
     ],
     "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The solid case file takes a temperature field (uniform, from a file, or from its own heat solution) as a load, and tables of stiffness, expansion and conductivity over temperature. Its heat solution takes given temperatures, heat fluxes and film coefficients with a gas temperature on named surfaces, several materials, and a contact resistance between two of them. A cylinder of two materials with films on both sides and a resistance between them gives temperatures and heat flow within 0.5 percent of the closed form on Tet10 from a Gmsh file, with heat in and out equal to 1e-10. A slab whose conductivity is linear in temperature is within 0.5 percent of its closed form. A thick cylinder heated from inside gives the thermal stress of the closed form within 2 percent. The file gives the bits of the library where the library has the path. An analysis that cannot take a temperature refuses it at its key. Cases without the new keys keep every byte.",
-    "note": "Lead (2026-12-27): ADR 1665, item 6, size medium (two pull requests: temperature as a load with tables; then conduction). The file has an expansion coefficient today and no load that uses it. ADR 1669, 2026-12-27, done: the solid case file takes a temperature field (uniform, from a file, or from its own steady heat solution) as a load of the static analysis, with tables of stiffness, expansion and conductivity over temperature, films, fluxes, given temperatures and a contact resistance. The closed forms (cylinder of two materials, slab, thick cylinder), the heat balance and the equal bits of the library passed on Windows and Linux at the limits of the acceptance; the measured values, from Windows, are in addendum 2. The tests that were still open passed on Linux in pull request 1561."
+    "note": "Lead (2026-12-27): ADR 1665, item 6, size medium (two pull requests: temperature as a load with tables; then conduction). The file has an expansion coefficient today and no load that uses it. ADR 1669, 2026-12-27, done: the solid case file takes a temperature field (uniform, from a file, or from its own steady heat solution) as a load of the static analysis, with tables of stiffness, expansion and conductivity over temperature, films, fluxes, given temperatures and a contact resistance. The closed forms (cylinder of two materials, slab, thick cylinder), the heat balance and the equal bits of the library passed on Windows and Linux at the limits of the acceptance; the measured values, from Windows, are in addendum 2. The tests that were still open passed on Windows in pull request 1561. The two test files of the solid case ran on Linux in hosted run 52936511860."
   },
   {
     "id": "F-1576",
@@ -16258,7 +16258,7 @@
     ],
     "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A contact between two bodies of a solid case file takes Coulomb friction with stick and slip. A block on a plane sticks below the friction limit and slips at it, and one curved case is computed; both are compared with closed forms. The report gives the tangential force and the share of the contact that slips. A contact without friction keeps every bit. A planted fault is caught.",
-    "note": "Lead (2026-12-27): asked for by the engine design project; the contact of F-427 is frictionless; F-1576, which brings contact into the solid case file and refuses friction, was not on the roadmap when this was entered and becomes a dependency when it is. ADR 1698, 2026-12-30, done: [contacts.<name>] friction gives Coulomb friction, stages in [contact_solver] put the loads on one after the other, the tightening of a preload is the first stage, and the report and the .vtu tell friction force, sliding share, slip and dissipated work. The tests that were still open passed on Linux in pull request 1561."
+    "note": "Lead (2026-12-27): asked for by the engine design project; the contact of F-427 is frictionless; F-1576, which brings contact into the solid case file and refuses friction, was not on the roadmap when this was entered and becomes a dependency when it is. ADR 1698, 2026-12-30, done: [contacts.<name>] friction gives Coulomb friction, stages in [contact_solver] put the loads on one after the other, the tightening of a preload is the first stage, and the report and the .vtu tell friction force, sliding share, slip and dissipated work. The tests that were still open passed on Windows in pull request 1561."
   },
   {
     "id": "F-1616",
@@ -17017,7 +17017,7 @@
     ],
     "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A solid case names two or more load states, each a list of loads. Each is solved, the mean and the alternating stress come from the stresses of two states, and the worst pair at every point gives life and damage. The report names the pair. A bar in tension and bending agrees with the closed form. Fatigue cases of today keep their bits. A planted fault is caught.",
-    "note": "Lead (2026-12-31): ADR 1709. ADR 1709, 2026-12-28, done: [fatigue.states] takes two or more named load states in the place of mean_loads and alternating_loads; each is a static solve, mean and amplitude come from the stress tensors of two states, and the worst pair at every node gives life and damage, with the pair in the report and the .vtu. The tests that were still open passed on Linux in pull request 1559."
+    "note": "Lead (2026-12-31): ADR 1709. ADR 1709, 2026-12-28, done: [fatigue.states] takes two or more named load states in the place of mean_loads and alternating_loads; each is a static solve, mean and amplitude come from the stress tensors of two states, and the worst pair at every node gives life and damage, with the pair in the report and the .vtu. The tests that were still open passed on Windows in pull request 1559. The test files of the states in the solid case ran on Linux in hosted run 52908447138."
   },
   {
     "id": "F-1629",
@@ -17071,7 +17071,7 @@
     ],
     "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. Without damping the alternating load case is solved with a real matrix and not with a complex one, below the first natural frequency. The results keep every bit and the memory falls to half. The time is measured and reported. A solver choice that has no effect there is refused by name. A planted fault is caught.",
-    "gap": "The time of the solve with a real matrix over that with a complex one (check E) is not measured yet; it needs one hosted run by name. All other checks are met, the older tests on Linux in pull request 1559.",
+    "gap": "The time of the solve with a real matrix over that with a complex one (check E) is not measured yet; it needs one hosted run by name. All other checks are met, the older tests on Windows in pull request 1559.",
     "note": "Lead (2026-12-31): ADR 1714. ADR 1714, 2026-12-28, partial: the alternating case of [fatigue] without damping is solved with a real factor below the first natural frequency, with the bits of the complex solve and half its memory; [solver] method cg beside mean_loads and alternating_loads is refused with a message that names [fatigue.states]."
   },
   {
@@ -17151,7 +17151,7 @@
     ],
     "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The strengths of a material can be tables over temperature. Each point of a part is judged with its smallest strength between the temperatures of the two states. The safety against fatigue and against yield are fields, with the smallest values and their places in the report. A bar with a temperature along it agrees with the closed form. A planted fault is caught.",
-    "note": "Lead (2026-12-31): ADR 1721. ADR 1721, 2026-12-28, done: a state of [fatigue.states] takes the temperature field of the case, and fatigue, endurance, ultimate and yield strength are tables over temperature per material, the first also as the strength at a number of cycles. Each node is judged with its smallest strength between the temperatures of the two states; the safety against fatigue and against yield are fields in the .vtu, with the smallest values in the report. The tests that were still open passed on Linux in pull request 1561."
+    "note": "Lead (2026-12-31): ADR 1721. ADR 1721, 2026-12-28, done: a state of [fatigue.states] takes the temperature field of the case, and fatigue, endurance, ultimate and yield strength are tables over temperature per material, the first also as the strength at a number of cycles. Each node is judged with its smallest strength between the temperatures of the two states; the safety against fatigue and against yield are fields in the .vtu, with the smallest values in the report. The tests that were still open passed on Windows in pull request 1561. The test file of the solid case ran on Linux in hosted run 52936511860."
   },
   {
     "id": "F-1641",
@@ -17206,9 +17206,10 @@
     "deps": [
       "F-1628"
     ],
-    "status": "done",
+    "status": "partial",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. The mean stress of a fatigue check can be the sum of the normal stresses, after the published criterion of Sines. It passes through zero without a jump where the present signed value jumps. A static torsion does not lower the safety. The report gives both means at the weakest place. Without the choice every bit stays. A planted fault is caught.",
-    "note": "Lead (2026-12-31): ADR 1726. Source: NACA Technical Note 3495. ADR 1726, 2026-12-28, done: fatigue.equivalent = \"sines\" takes the sum of the normal stresses of the mean tensor as the mean stress (criterion of Sines, NACA TN 3495), for [fatigue.states], also with strengths over temperature, and for mean_loads with alternating_loads. It passes zero without a jump, where the signed von Mises stress of the default jumps. The report gives both means at the weakest place and the number of nodes where they differ in size. The tests that were still open passed on Linux in pull request 1559."
+    "gap": "The tests have not run on Linux yet. Not covered: a credit for a mean below zero, and a second fatigue test in the place of the ultimate strength.",
+    "note": "Lead (2026-12-31): ADR 1726. Source: NACA Technical Note 3495. ADR 1726, 2026-12-28, partial: fatigue.equivalent = \"sines\" takes the sum of the normal stresses of the mean tensor as the mean stress (criterion of Sines, NACA TN 3495), for [fatigue.states], also with strengths over temperature, and for mean_loads with alternating_loads. It passes zero without a jump, where the signed von Mises stress of the default jumps. The report gives both means at the weakest place and the number of nodes where they differ in size. The tests that were still open passed on Windows in pull request 1559."
   },
   {
     "id": "F-1646",
@@ -17296,7 +17297,7 @@
     ],
     "status": "done",
     "acceptance": "Every limit not stated here is registered in the ADR before the run. A contact case with almost no load ends as converged when nothing is left but the rounding of the numbers. The rule follows from the size of the problem and not from a looser limit. A calculation that has not converged still says so and names each test that failed. Cases that converged keep their bits. A planted fault is caught.",
-    "note": "Lead (2026-12-31): ADR 1734. ADR 1734, 2026-12-30, done: a contact solve with almost no load is accepted at its last iteration when its residual is no more than what rounding of the stiffness and the gaps leaves, falls no more and is at most 1e-8; the error of a solve that does not converge names each test that failed, its limit and what rounding may leave. The tests that were still open passed on Linux in pull request 1561."
+    "note": "Lead (2026-12-31): ADR 1734. ADR 1734, 2026-12-30, done: a contact solve with almost no load is accepted at its last iteration when its residual is no more than what rounding of the stiffness and the gaps leaves, falls no more and is at most 1e-8; the error of a solve that does not converge names each test that failed, its limit and what rounding may leave. The tests that were still open passed on Windows in pull request 1561."
   },
   {
     "id": "F-1654",

@@ -856,7 +856,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1714](1714-f1633-registration-undamped-alternating-loads-with-a-real-matrix.md) | F-1633 registration: undamped alternating loads with a real matrix | REGISTERED | 2026-12-28 | 0 | F-1633 | partial |
 | [1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md) | F-1639 registration: a contact solve that goes round in a circle | REGISTERED | 2026-12-28 | 2 | F-1639 | todo |
 | [1721](1721-f1640-registration-fatigue-and-yield-safety-with-strengths-over-temperature.md) | F-1640 registration: fatigue and yield safety with strengths over temperature | REGISTERED | 2026-12-28 | 0 | F-1640 | done |
-| [1726](1726-f1645-registration-a-mean-stress-of-fatigue-that-does-not-jump-by-the-criterion-of-sines.md) | F-1645 registration: a mean stress of fatigue that does not jump, by the criterion of Sines | REGISTERED | 2026-12-28 | 0 | F-1645 | done |
+| [1726](1726-f1645-registration-a-mean-stress-of-fatigue-that-does-not-jump-by-the-criterion-of-sines.md) | F-1645 registration: a mean stress of fatigue that does not jump, by the criterion of Sines | REGISTERED | 2026-12-28 | 0 | F-1645 | partial |
 | [1734](1734-f1653-registration-a-contact-case-with-almost-no-load-ends-at-the-rounding-of-its-gaps.md) | F-1653 registration: a contact case with almost no load ends at the rounding of its gaps | REGISTERED | 2026-12-28 | 1 | F-1653 | done |
 
 ## Parallel and GPU (3)
