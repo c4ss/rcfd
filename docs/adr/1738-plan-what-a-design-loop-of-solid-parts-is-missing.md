@@ -140,7 +140,7 @@ Size: small, one pull request after F-1632.
 
 Size: small, one pull request after F-1668.
 
-- The run of the complaint held 17.9 GB at its peak and 11.4 GB while it iterated. Most of that is not needed: a list with the level of every entry, indices of 8 bytes, the values before and after the factorisation side by side, and the whole stiffness matrix for the reactions alone.
+- The run of the complaint held far more at its peak than while it iterated. Most of that is not needed: a list with the level of every entry, indices of 8 bytes, the values before and after the factorisation side by side, and the whole stiffness matrix for the reactions alone.
 - Every result keeps its bits, the time does not grow, and the estimate of F-1632 follows.
 
 ### F-1672, ADR 1754: tightening, loads and load states share one condensation
