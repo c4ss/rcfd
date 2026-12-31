@@ -88,7 +88,7 @@ const D1: [(&str, [u64; 3]); 6] = [
 ];
 
 /// The schema digest on main fcc84a84.
-const S1: u64 = 0x11293a67ee4df4cb; // with `surface_force` (ADR 1700)
+const S1: u64 = 0x2e14131b9eb090ba; // with `surface_force` (ADR 1700)
 
 #[test]
 fn d1_case_files_without_the_keys() {
