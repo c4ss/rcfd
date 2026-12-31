@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test slanted_cells_f1745 s1_a_linear_temperature_is_exact_with_the_key_and_far_off_without
+diff --git a/crates/rcfd-fv/src/scalar.rs b/crates/rcfd-fv/src/scalar.rs
+index 64d69aab6..f4cc0dfcf 100644
+--- a/crates/rcfd-fv/src/scalar.rs
++++ b/crates/rcfd-fv/src/scalar.rs
+@@ -120,7 +120,10 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs,
+         grad.as_deref(),
+         &cells,
+         &bvals,
+-        ext.gradient,
++        ext.gradient.or((!needs).then_some(GradientOptions {
++            boundary: crate::diffusion::BoundaryGradient::Dropped,
++            ..Default::default()
++        })),
+     ));
+     if let Some(s) = inp.source {
+         let vol = geom.mesh.cell_volumes();
