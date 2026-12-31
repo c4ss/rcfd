@@ -397,10 +397,8 @@ fn section(model: &SolidModel) -> Section {
 #[test]
 fn d3_rows_with_the_displacement_found() {
     let start = half() + TIES + PUSH;
-    let options = StaticOptions {
-        solver: StaticSolver::SupernodalDirect,
-        ..StaticOptions::default()
-    };
+    let mut options = StaticOptions::default();
+    options.solver = StaticSolver::SupernodalDirect;
     let solved = |model: &SolidModel| {
         let own = Preload {
             section: section(model),
