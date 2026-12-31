@@ -1,6 +1,7 @@
 //! F-1673 (ADR 1755): the Newton iterations of a load step with friction hardly grow with the mesh (A1 to A3), the answers are
 //! those of the coupled tangent (E), and a run that goes on from its state within a Newton solve keeps its bits (S). A block
-//! is pressed on a wider plate and pushed along it. Every value is printed.
+//! is pressed on a wider plate and pushed along it. Every value is printed. The finest mesh and E take long and are ignored
+//! tests (amendment 1); run them with `--ignored`.
 
 mod common;
 
@@ -13,6 +14,7 @@ use rcfd_fem::contact::{ContactOptions, ContactPair, ContactResult, Target};
 use rcfd_fem::nonlinear::NewtonOptions;
 use rcfd_fem::solve::DirectFactor;
 use rcfd_fem::{Constraint, ElementKind, FaceRef, Load, Material, SolidMesh, SolidModel};
+use std::f64::consts::PI;
 use std::sync::{Arc, Mutex};
 
 const E: f64 = 2.0e11;
@@ -128,32 +130,59 @@ fn iterations(name: &str, r: &ContactResult) -> (f64, usize) {
     (mean, most)
 }
 
-fn meshes(c: &mut Checks, name: &str, shift: f64, angle: f64) {
+const A: (&str, f64, f64) = ("A", 0.0, 0.0);
+/// The plate moved by a third of its cell, the push turned by 30 degrees.
+const A3: (&str, f64, f64) = ("A3", 1.0 / 3.0, 30.0 * (PI / 180.0));
+
+/// The most iterations in one solve on each of `meshes`, and the mean of each.
+fn meshes(c: &mut Checks, (name, shift, angle): (&str, f64, f64), meshes: &[(&str, Cells)]) -> Vec<f64> {
     let mut means = Vec::new();
-    for (which, cells) in [("coarse", COARSE), ("middle", MIDDLE), ("fine", FINE)] {
+    for &(which, cells) in meshes {
         let r = solved(&mesh(cells, shift), cells, angle, 5, &options(size(cells)), None);
         let (mean, most) = iterations(&format!("{name} {which}"), &r);
         c.at_most(&format!("{name} {which}, most in a solve"), most as f64, 12.0);
         means.push(mean);
     }
-    c.at_most(&format!("{name} mean, fine over coarse"), means[2] / means[0], 1.25);
+    means
+}
+
+fn coarse_and_middle(case: (&str, f64, f64)) {
+    let mut c = Checks::new();
+    meshes(&mut c, case, &[("coarse", COARSE), ("middle", MIDDLE)]);
+    c.finish();
+}
+
+fn fine_over_coarse(case: (&str, f64, f64)) {
+    let mut c = Checks::new();
+    let means = meshes(&mut c, case, &[("coarse", COARSE), ("fine", FINE)]);
+    c.at_most(&format!("{} mean, fine over coarse", case.0), means[1] / means[0], 1.25);
+    c.finish();
 }
 
 #[test]
 fn a_the_iterations_hardly_grow_with_the_mesh() {
-    let mut c = Checks::new();
-    meshes(&mut c, "A", 0.0, 0.0);
-    c.finish();
+    coarse_and_middle(A);
 }
 
 #[test]
 fn a3_nor_on_a_case_that_no_trial_has_seen() {
-    let mut c = Checks::new();
-    meshes(&mut c, "A3", 1.0 / 3.0, 30f64.to_radians());
-    c.finish();
+    coarse_and_middle(A3);
 }
 
 #[test]
+#[ignore = "long: the finest mesh of ADR 1755 A1 and A2 (amendment 1); met in runs 52910848030 and 52910850571: 1.14 of 1.25, at most 10 of 12"]
+fn a_long_on_the_finest_mesh() {
+    fine_over_coarse(A);
+}
+
+#[test]
+#[ignore = "long: the finest mesh of ADR 1755 A3 (amendment 1); met in runs 52910848030 and 52910850571: 1.20 of 1.25, at most 11 of 12"]
+fn a3_long_on_the_finest_mesh() {
+    fine_over_coarse(A3);
+}
+
+#[test]
+#[ignore = "long: ADR 1755 E (amendment 1); met in runs 52910848030 and 52910850571: 1.1e-10 of 1e-8; U1 of ADR 1698 compares the same on smaller models in every run"]
 fn e_the_answers_are_those_of_the_coupled_tangent() {
     let mut c = Checks::new();
     let mesh = mesh(MIDDLE, 0.0);

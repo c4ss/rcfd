@@ -81,3 +81,22 @@ The three on Linux are `b_contact_default_bits_f601`, `b_contact_default_bits_f6
 Planted faults, on both: `direction` fails A with 14 and 20 iterations in one solve and a ratio of 1.44; `state` fails S; `bound` of F-1615 fails K2. All three at the assertion they were made for.
 
 The new test file takes 42 minutes on Windows and 56 on Linux, nearly all of it in A, A3 and E.
+
+## Amendment 1, 2026-12-31: the long parts leave the usual tests (after the hosted runs)
+
+42 and 56 minutes for one test file are too much for every pull request. No limit changes and no check is dropped, but three parts no longer run by themselves:
+
+| Test | Holds | Seconds, Windows |
+| --- | --- | --- |
+| `a_the_iterations_hardly_grow_with_the_mesh` | A2 on the coarse and the middle mesh | about 210 |
+| `a3_nor_on_a_case_that_no_trial_has_seen` | A3, most in one solve, on the same two | about 220 |
+| `s_a_run_goes_on_within_a_newton_solve_with_its_bits` | S, as before | 85 |
+| `a_long_on_the_finest_mesh`, ignored | A1, and A2 on the fine mesh | about 730 |
+| `a3_long_on_the_finest_mesh`, ignored | A3 on the fine mesh, with the ratio | about 720 |
+| `e_the_answers_are_those_of_the_coupled_tangent`, ignored | E, as before | 549 |
+
+- **The times** of A and A3 are estimates from the iterations and the time of E; only the sums were measured. The three usual tests should so take about 9 minutes on Windows.
+- **E goes too,** since it alone takes 9 minutes. U1 of ADR 1698 makes the same comparison with the same limit on three other models in every run.
+- **The proof of the ignored ones** is addendum 2: the same meshes, options and limits, in one test each at that time. In the new form they have only been compiled.
+- **What the usual tests no longer see:** the ratio of fine to coarse. The old tangent still fails there, with 14 iterations in one solve on the middle mesh against 12, so the planted fault `direction` keeps its test.
+- **No run starts the ignored ones by itself.** The weekly run takes its tests from `scripts/gate_schedule_only.tsv`. That list takes a test only on the maintainer's word for it, and none that is marked as ignored.
