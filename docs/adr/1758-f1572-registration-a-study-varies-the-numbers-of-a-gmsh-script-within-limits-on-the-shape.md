@@ -174,3 +174,19 @@ No test has run yet. These numbers were seen before the first run of the tests; 
 - With Gmsh a changed script (C2) and a missing setting (S1) were refused as registered; `verify` gave equal bytes.
 - **Gmsh ends with status 0 after an error**, and what follows the first error can be long. So the refusal now names the first line with an error, and then the end of the output as before. This also holds for STEP and IGES files.
 - The first form of `duct.geo`, with arcs of an ellipse, was refused by Gmsh for some `s` ("arc greater than Pi"). It now has straight edges between points of the ellipse, as the stand-in's mesh has.
+
+## Addendum 1 (2026-12-31): the hosted runs
+
+By name, on Windows and Linux:
+
+| Commit | Runs | What | Result on each system |
+| --- | --- | --- | --- |
+| 70dd024e5 | 52933244537 (Windows), 52933265178 (Linux) | the limits on the shape, before the scripts | 165 passed, 10 ignored |
+| 43d6bf159 | 52940363582 (Windows), 52940378556 (Linux) | the scripts, the study over a script, the limits on the shape, STEP and IGES, surfaces to volumes | 38 passed, 1 ignored |
+
+- Every registered row passed within its limit on both systems with the stand-in: E1 to E3, L1, L2, F1, C1, C2, S1, S2, B1 to B3, N1 and K1 to K5. No limit was changed.
+- **G1 is met by hand on Windows only,** in the table above, except for F1 as a test. The hosted systems have no Gmsh, so nothing shows a real Gmsh on Linux.
+- The ignored test is the known miss of ADR 1639, a coarse pipe that the volume mesher does not mesh.
+- **Not run yet:** the five patches of the three planted faults, and the whole test list (N2). The pull request runs both.
+
+By the decision rule the item is **partial** until they have run.

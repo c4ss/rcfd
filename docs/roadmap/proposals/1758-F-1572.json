@@ -5,6 +5,6 @@
   "base": "a37d384dc6fa41ca72f39706ab353d75f3551bf7",
   "status": "partial",
   "note": "ADR 1758, 2026-12-31, partial: a Gmsh script (.geo) is a file of the family surface; its numbers are build parameters that a design study varies, and a constraint may be a value of the shape. A shape over such a limit is recorded with the measured value and has no run. A script runs only from the folders of RCFD_GMSH_SCRIPTS in the environment.",
-  "gap": "The checks of the ellipse, the limit, the failed shape and the changed script hold by hand with Gmsh 4.15.2 on Windows; the tests have not run. The form of the setting is taken by recommendation and open for the maintainer. Built on F-1534 (PR 1514), which is not on main. Not covered: limits on roundness and inner radius, shape values as objectives, solid cases, scripts of several files.",
+  "gap": "All checks of ADR 1758 pass by name on Windows and Linux with a stand-in for Gmsh, and by hand with Gmsh 4.15.2 on Windows. Not run yet: the planted faults and the whole test list. The form of RCFD_GMSH_SCRIPTS is taken by recommendation and open for the maintainer. Built on F-1534 (PR 1514). Not covered: limits on roundness and inner radius, shape values as objectives, solid cases, scripts of several files.",
   "follow_ups": []
 }
