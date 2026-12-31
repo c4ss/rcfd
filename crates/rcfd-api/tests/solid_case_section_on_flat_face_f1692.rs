@@ -281,8 +281,8 @@ impl Done {
     }
 }
 
-/// The free run against the interpolation to no force between two with the plane held at `ends`.
-fn interpolated(name: &str, free: &Done, runs: [&Done; 2], ends: [f64; 2], limit: f64) {
+/// The arrays `keys` of the free run against the interpolation to no force between two with the plane held at `ends`.
+fn interpolated(name: &str, keys: &[&str], free: &Done, runs: [&Done; 2], ends: [f64; 2], limit: f64) {
     let [a, b] = runs.map(Done::on_plane);
     let share = -a / (b - a);
     let growth = ends[0] + share * (ends[1] - ends[0]);
@@ -292,10 +292,49 @@ fn interpolated(name: &str, free: &Done, runs: [&Done; 2], ends: [f64; 2], limit
         relative(free.face("displacement"), growth),
         limit,
     );
-    for key in ["displacement", "stress"] {
+    for &key in keys {
         let two = runs[0].arrays[key].iter().zip(&runs[1].arrays[key]);
         let want: Vec<f64> = two.map(|(x, y)| x + share * (y - x)).collect();
         at_most(&format!("{name} {key}"), off(&free.arrays[key], &want), limit);
+    }
+}
+
+/// The preload with which a run whose plane is held shortens the bolt as much as `free` did. A held plane stays at 0 while
+/// the bolt is tightened, a free one grows then too, so the same preload locks another length. `held` runs with a preload.
+fn same_length(name: &str, free: &Done, held: impl Fn(f64) -> Done, limit: f64) -> f64 {
+    let want = free.bolt("shortening");
+    let [one, two] = [PRELOAD, 1.001 * PRELOAD].map(|f| (f, held(f).bolt("shortening")));
+    let force = one.0 + (two.0 - one.0) * (want - one.1) / (two.1 - one.1);
+    println!(
+        "{name}: lengths {} and {}, that of the free run {want} at {force} N",
+        one.1, two.1
+    );
+    at_most(
+        &format!("{name} length"),
+        relative(held(force).bolt("shortening"), want),
+        limit,
+    );
+    force
+}
+
+/// The free run against one with the plane held at the growth found and the bolt locked at the same length.
+fn held_there(name: &str, free: &Done, same: &Done, limit: f64) {
+    at_most(
+        &format!("{name} force on the plane"),
+        same.on_plane().abs() / PRELOAD,
+        limit,
+    );
+    at_most(
+        &format!("{name} force of the bolt"),
+        relative(same.bolt("force"), free.bolt("force")),
+        limit,
+    );
+    for key in ["displacement", "stress"] {
+        at_most(
+            &format!("{name} {key}"),
+            off(&same.arrays[key], &free.arrays[key]),
+            limit,
+        );
     }
 }
 
@@ -308,16 +347,23 @@ fn a_b_the_free_plane_with_contact() {
     at_most("A2 force on the plane", found.face("force").abs() / PRELOAD, 1e-6);
     at_most("A2 preload", relative(found.bolt("preload"), PRELOAD), 1e-6);
     let growth = found.face("displacement");
-    let ends = [0.999 * growth, 1.001 * growth];
-    let hold = |tag: &str, v: f64| run(tag, &(start.clone() + SOLVER + &held("cut", "y", v)));
-    let runs = [hold("a_less", ends[0]), hold("a_more", ends[1])];
-    interpolated("A", &found, [&runs[0], &runs[1]], ends, 1e-5);
-    let same = hold("a_same", growth);
-    at_most("A4 force on the plane", same.on_plane().abs() / PRELOAD, 1e-6);
-    for key in ["displacement", "stress"] {
-        at_most(&format!("A4 {key}"), off(&same.arrays[key], &found.arrays[key]), 1e-6);
-    }
-    let stiff = hold("a_held", 0.0).on_plane().abs() / PRELOAD;
+    let hold = |tag: &str, v: f64, force: f64| {
+        let text = case(PLANE, force, HOT) + CONTACTS + PUSH + SOLVER + &held("cut", "y", v);
+        run(tag, &text)
+    };
+    let force = same_length("A", &found, |f| hold("a_length", growth, f), 1e-7);
+    held_there("A4", &found, &hold("a_same", growth, force), 1e-6);
+    let ends = [0.99 * growth, 1.01 * growth];
+    let runs = [hold("a_less", ends[0], force), hold("a_more", ends[1], force)];
+    interpolated(
+        "A",
+        &["displacement", "stress"],
+        &found,
+        [&runs[0], &runs[1]],
+        ends,
+        1e-5,
+    );
+    let stiff = hold("a_held", 0.0, PRELOAD).on_plane().abs() / PRELOAD;
     println!("A3 the plane held at 0 takes {stiff} of the preload");
     assert!(stiff > 0.1);
 
@@ -372,9 +418,14 @@ fn d_the_free_plane_with_ties() {
     let start = half() + TIES + PUSH;
     let found = run("d", &(start.clone() + &free()));
     let ends = [0.0, 1e-4];
-    let hold = |tag: &str, v: f64| run(tag, &(start.clone() + &held("cut", "y", v)));
-    let runs = [hold("d_0", ends[0]), hold("d_1", ends[1])];
-    interpolated("D", &found, [&runs[0], &runs[1]], ends, 1e-9);
+    let hold =
+        |tag: &str, v: f64, force: f64| run(tag, &(case(PLANE, force, HOT) + TIES + PUSH + &held("cut", "y", v)));
+    let force = same_length("D", &found, |f| hold("d_length", 0.0, f), 1e-9);
+    let runs = [hold("d_0", ends[0], force), hold("d_1", ends[1], force)];
+    interpolated("D", &["displacement"], &found, [&runs[0], &runs[1]], ends, 1e-9);
+    // where two materials share a node the file has the stress of the one with more there, which is no straight line
+    let growth = found.face("displacement");
+    held_there("D4", &found, &hold("d_same", growth, force), 1e-9);
     let size = runs[0].on_plane().abs();
     at_most("D force on the plane", found.face("force").abs() / size, 1e-9);
     // D2: a preload has a factor of its own
@@ -420,23 +471,44 @@ fn d3_rows_with_the_displacement_found() {
     let root = 0.5f64.sqrt();
     for (tag, d) in [("d3_axis", ALONG), ("d3_oblique", [root, root, 0.0])] {
         let shared = solved(&built(tag, &(start.clone() + &flat("cut", d, 0.0))));
-        let along = |n: &usize| {
-            let v = shared.service.displacement(*n);
-            d[0] * v[0] + d[1] * v[1] + d[2] * v[2]
-        };
-        // the set has the nodes of both sides of the section
+        // each of the two solves against the same one with the motion found in it given; the set has the nodes of both sides
+        let plain = built(tag, &start);
         let set = shared.model.mesh().node_set("cut").unwrap();
-        let all: Vec<f64> = set.iter().map(along).collect();
-        at_most(&format!("{tag} one motion"), off(&all, &vec![all[0]; all.len()]), 1e-9);
-        let mut model = built(tag, &start);
-        rows(&mut model, "cut", d, all[0]);
-        let given = solved(&model);
-        let (got, want) = (&shared.service, &given.service);
-        at_most(tag, off(got.displacement_values(), want.displacement_values()), 1e-9);
-        let (a, b) = (shared.sections[0], given.sections[0]);
-        println!("{tag} {a:?} {b:?}");
-        at_most(&format!("{tag} preload"), relative(a.preload, PRELOAD), 1e-9);
-        at_most(&format!("{tag} force"), relative(a.force, b.force), 1e-9);
+        for (step, found) in [("tightening", &shared.tightened), ("service", &shared.service)] {
+            let along = |n: &usize| {
+                let v = found.displacement(*n);
+                d[0] * v[0] + d[1] * v[1] + d[2] * v[2]
+            };
+            let all: Vec<f64> = set.iter().map(along).collect();
+            at_most(
+                &format!("{tag} {step} one motion"),
+                off(&all, &vec![all[0]; all.len()]),
+                1e-9,
+            );
+            let mut model = plain.clone();
+            rows(&mut model, "cut", d, all[0]);
+            let cut = CutModel::new(&model, &[section(&model)]).unwrap();
+            let (model, pull) = match step {
+                "tightening" => (cut.tightening(), cut.pull(&[PRELOAD])),
+                _ => (cut.locked(&[shared.sections[0].shortening]), Vec::new()),
+            };
+            let given = solve_static_report(&model, &[], &pull, &options).unwrap().0;
+            let (got, want) = (found.displacement_values(), given.displacement_values());
+            at_most(&format!("{tag} {step}"), off(got, want), 1e-9);
+            let force = cut.forces(&given).unwrap()[0];
+            let told = shared.sections[0];
+            let told = if step == "tightening" {
+                told.preload - PRELOAD
+            } else {
+                told.force
+            };
+            at_most(&format!("{tag} {step} force"), (force - told).abs() / PRELOAD, 1e-9);
+        }
+        at_most(
+            &format!("{tag} preload"),
+            relative(shared.sections[0].preload, PRELOAD),
+            1e-9,
+        );
     }
 }
 

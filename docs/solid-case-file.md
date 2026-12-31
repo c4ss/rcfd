@@ -1684,6 +1684,8 @@ force = 1.0e4                   # N
 - **Two solves.** First all sections are tightened together, each to its force, without the loads of the case and at the reference
   temperature; an `interference` acts already. Then each section is locked at the length found, and the loads act. The force in
   the body now follows from the stiffness of the parts, and it changes with the load.
+  A `value` of `[constraints]` other than 0 is held at 0 in the first solve. So a plane held at the growth that a run with
+  `[flat_faces]` found does not give the same bolt force to the last digit: the flat face moved while the bolts were tightened.
 - **The section** is a plane, or with `surface` a named surface between elements of the body, as a physical surface inside a volume
   of a `.msh` file. The plane need not follow the mesh: the faces nearest to it are taken, and the choice does not change the
   result. It must cut the body once, into two pieces. The force acts along the normal, so give the plane the direction of the bolt.

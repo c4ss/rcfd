@@ -79,3 +79,24 @@ Hosted run 52993341395 (Linux, commit 641dda53a). Held: A2, C, E, F and H. A3, B
 - **A, displacement: 6.4e-5, limit 1e-5;** the growth held (4.9e-7). The two held runs lie 1 % of the growth to either side, 690 N each, and a contact does not follow a straight line over that. That is the error of the reference and not of the free run, as far as the numbers tell; the next run judges it. The two runs now lie 0.1 % to either side. **The limit stays.** New, before its run: **A4,** the plane held at the very growth found: no force on it within 1e-6 of `P`, displacement and stress within 1e-6 of the largest value (the same equations, estimate 1e-9, code verification).
 - **D and D3 did not start:** the set under the head had faces over the hole, where a tie finds no surface. A fault of the test's mesh; the set now ends at the hole. A contact has nothing opposite there and so loses nothing.
 - **G, a fault of the program:** the oblique direction was refused with the right words at `contacts` and not at `preloads.p`. The rows of an oblique face are added after the sections have been looked at. The sections are now looked at once more with them.
+
+## Addendum 2 (2026-12-31): the cause of A, and the references of A and D
+
+The cases of the test were run as a program on Windows. **What addendum 1 supposed of A is wrong.** Steps of 1, 0.3 and 0.1 % gave the same 6.2e-5, so it is no matter of a straight line.
+
+- **The cause is the reference.** A preload is two solves: the bolt is tightened to its force, then its length is locked and the loads act. While it is tightened every held value is 0 (ADR 1697). A free plane grows then too, by the push of the bolt's force; one held at a value stays at 0. The same preload so locks another length: 2.46593e-5 m with the plane held, 2.46669e-5 m with it free. The free plane is right, as the full bolt of check C shows.
+- **A and D now** give the held runs the preload that locks the length of the free run, found by a straight line between two; the length is met to 1.8e-10 (A) and 2e-15 (D). The steps of A are 1 % again, as registered. A4 also compares the force of the bolt. **D4** is the same for the ties, limit 1e-9.
+- **D compares the displacement** with the interpolation, and the stress with the run held at the growth found (D4). Where two materials share a node the file has the stress of the one with the larger von Mises stress, which is no straight line; two such nodes of 913 changed their material between 0 and 0.1 mm.
+- **D3** compares the two solves apart, each with the motion found in it. A linear row with a value keeps it while the sections are tightened, unlike a held value; no case file can ask for that together with a preload, so it is left.
+- **The limits stay.** Found as a program, limits in brackets:
+
+| Check | Value |
+| --- | --- |
+| A growth, displacement, stress | 3.6e-10, 6.2e-8, 2.2e-7 (1e-5) |
+| A4 force on the plane, displacement, stress | 1.1e-11, 3.7e-11, 1.1e-10 (1e-6) |
+| B displacement | 7.5e-15 (1e-6) |
+| C displacement, force of the bolt | 4.9e-7, 6.2e-9 (1e-6) |
+| D growth, displacement; D4 stress | 2.2e-15, 1.1e-14; 5.1e-14 (1e-9) |
+| D3, greatest of all | 2.8e-14 (1e-9) |
+
+E to H hold too. C has a margin of 2 where 1000 was expected: the two meshes are mirrored, but the contact is only converged to its tolerance. That is a supposition; the limit is met. The hosted runs decide.
