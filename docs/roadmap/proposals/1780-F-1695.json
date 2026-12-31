@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1780",
+  "item": "F-1695",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
+  "status": "done",
+  "note": "ADR 1780, 2026-12-31: the variable-density solver keeps a balance of mass and energy in runs in time, with the flows through the openings and the work of moving walls: monitors mass_error and energy_error, two warnings, and \"not sound\" in status, reason and report above 1e-4. The text names an opening of fixed temperature through which gas leaves, if the run has one.",
+  "gap": "",
+  "follow_ups": []
+}

@@ -1429,6 +1429,16 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.
   `piso` with `fluid.density` is an error ("use pimple"). The monitors `res_T`, `inner_iterations`, `dt` are recorded
   per step; `convergence.*` conditions work as for the other transient runs.
+* **Is the mass kept?** Runs in time have the monitors `mass_error` and `energy_error`: the mass and the energy that the steps have made or
+  lost so far, over what was there at the start and what came in, with the flows through the openings and the work of moving walls.
+  `energy_error` is there for an ideal gas in the compressible mode with `time_scheme = "euler"`, without gravity, heat source and viscous
+  heating. Above 1e-4 the run warns once (`gas_not_kept`), and the status (`gas_balance`), the reason for the end and the report say that
+  the result is not sound. `gas_steps_open` comes when a quarter of the steps used up `fluid.inner_iterations` with a change of more than
+  1e-4 left.
+* **An opening through which gas leaves takes `temperature = "zero_gradient"`.** With `temperature = "fixed"` the density of that temperature
+  stands on a face that gas of another temperature goes through. The inner iterations then do not end: a duct with gas of 900 K, a moving
+  end and 300 K fixed at the opening lost 1.4 percent of its mass in one cycle, with `zero_gradient` 1e-9. With `zero_gradient`, gas that
+  comes back in has the temperature of the cell at the opening.
 * `energy.viscous_heating` (false): viscous heating in the energy equation, the viscous work `div(tau . u)` of the
   total enthalpy in the compressible mode, the dissipation `tau : grad u` in the low_mach mode; `energy.heat_source`
   (W/m3, 0): a uniform volumetric heat source. Both need `fluid.density = "ideal_gas"` (errors otherwise) and work

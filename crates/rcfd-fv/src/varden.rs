@@ -170,6 +170,17 @@ pub struct StepInfo {
     pub last: VdInfo,
 }
 
+/// What the last step has made or lost of the gas without species, and what has come in through the boundary (F-1695, ADR 1780).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StepRest {
+    /// Mass that the step holds beyond its equation (kg per unit depth of the mesh).
+    pub mass: f64,
+    /// Mass that came in through the boundary in the step.
+    pub mass_in: f64,
+    /// Energy `sum V (rho h0 - p)` beyond the first law (J), and what came in with the gas; `None` where it is not balanced.
+    pub energy: Option<[f64; 2]>,
+}
+
 /// A converged time level.
 #[derive(Debug, Clone)]
 struct Level {
@@ -367,6 +378,8 @@ pub struct VarDensitySolver {
     inlet_values: Vec<(String, InletValues)>,
     /// Simulation time of the transient run (s).
     pub time: f64,
+    /// The balance of the last step ([`Self::advance`]); zero with species, which have their own.
+    pub rest: StepRest,
     /// Converged time levels, newest first (at most two).
     levels: Vec<Level>,
     /// Step size of the last completed step (BDF2).
@@ -506,6 +519,7 @@ impl VarDensitySolver {
             rec_inv: Vec::new(),
             inlet_values: Vec::new(),
             time: 0.0,
+            rest: StepRest::default(),
             levels: Vec::new(),
             dt_old: None,
             coef: None,
@@ -1287,6 +1301,7 @@ impl VarDensitySolver {
                 break;
             }
         }
+        self.rest = self.step_rest(dt);
         let snap = self.snapshot();
         self.levels.insert(0, snap);
         self.levels.truncate(2);
@@ -1300,6 +1315,45 @@ impl VarDensitySolver {
             converged: change < tr.tol,
             last: last.expect("max_inner >= 1"),
         })
+    }
+
+    /// The balance of the step in progress at its final values; it only reads.
+    fn step_rest(&self, dt: f64) -> StepRest {
+        let (Some((c0, _, c2)), None) = (self.coef, &self.settings.mixture) else {
+            return StepRest::default();
+        };
+        let g = &self.geom;
+        let edge = (g.n_internal..g.mesh.n_faces()).filter(|&f| !g.empty[f]);
+        let mass = c0 * dt * (self.total_mass() - self.mass_target());
+        let mass_in = -dt * edge.clone().map(|f| self.phi[f].min(0.0)).sum::<f64>();
+        let s = &self.settings;
+        let plain = s.mode == DensityMode::Compressible
+            && s.real.is_none()
+            && c2 == 0.0
+            && s.heat_source == 0.0
+            && !s.viscous_heating
+            && vec3::norm(s.gravity) == 0.0;
+        let energy = plain.then(|| {
+            let own = g.mesh.owner();
+            let coeffs = self.h.boundary_coeffs(g);
+            let h0 = |f: usize| coeffs[f - g.n_internal].value(self.h.values[own[f]]);
+            let flow: f64 = edge.clone().map(|f| self.phi[f] * h0(f)).sum();
+            let came: f64 = edge.map(|f| (self.phi[f] * h0(f)).min(0.0)).sum();
+            let heat = |p: &rcfd_mesh::Patch| self.heat_flow_out(&p.name).unwrap_or(0.0);
+            let heat: f64 = g.mesh.patches().iter().map(heat).sum();
+            // the old density of a moving cell holds its old volume already (`advance_moving`), the pressure does not
+            let vol = g.mesh.cell_volumes();
+            let vol_old = self.moving.as_ref().map_or(vol, |m| &m.vol_old);
+            let l = &self.levels[0];
+            let change: f64 = (0..vol.len())
+                .map(|c| {
+                    vol[c] * (self.rho[c] * self.h.values[c] - self.p.values[c]) - vol[c] * l.rho[c] * l.e[c]
+                        + vol_old[c] * l.p[c]
+                })
+                .sum();
+            [change + dt * (flow + heat + self.wall_power()), -dt * came]
+        });
+        StepRest { mass, mass_in, energy }
     }
 
     /// One energy sweep (total enthalpy or temperature); returns the normalised residual.

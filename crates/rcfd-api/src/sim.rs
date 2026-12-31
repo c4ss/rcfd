@@ -5161,6 +5161,7 @@ impl Simulation {
                             if let Some(e) = b.energy_error() {
                                 self.monitors.push("energy_error", "", si.time, e);
                             }
+                            self.landing_warnings.extend(b.warnings(si.time));
                         }
                         self.monitors.push("res_T", "", si.time, l.res_h);
                         for (y, res) in v.solver.y.iter().zip(&v.solver.res_y) {
