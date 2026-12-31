@@ -100,3 +100,30 @@ Q10 by hand on the machine of the project, 4 threads, in turn, three rounds, the
 **Decision rule.** Done if Q0 to Q10 hold and both faults are caught. If Q1, Q3, Q6 or Q8 misses, nothing is delivered. Any other miss: partial, with the numbers. C5 without the setting stays the known miss of ADR 1732, since the default does not change; whether it should is asked of the maintainer.
 
 **Runs.** Linux and Windows, one job each.
+
+## Addendum 2 (2026-12-31): results
+
+Linux: [run 52905266260](https://github.com/c4ss/rcfd/actions/runs/52905266260); every step is green but that of `rcfd-fem`, red with six tests whose hashes were recorded on Windows and which stand on the list of tests skipped on Linux (docs/investigations/f1311-linux-gate/skip-list.tsv). Windows: [run 52906142585](https://github.com/c4ss/rcfd/actions/runs/52906142585), green in every step, those six among them. No existing test is edited.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| Q0 | pass, the recorded hashes included | pass | yes |
+| Q1 | monomials and exchanged corners: at most 1.1e-16 | 1e-15 | yes |
+| Q2 | C5 in three orders: 0.65 % each | 2.5 % | yes |
+| Q3 | at most 1.1e-11 | 1e-6 | yes |
+| Q4 | 0.60 %, as without the setting | 1 % | yes |
+| Q5 | 1 on 2: 1.5 %; 3 on 2: 2.1 %; 28 on 32: 3.4 % | 5 % | yes |
+| Q6 | C1 0.17 %, C4 0.30 % | 1 %, 2 % | yes |
+| Q7 | normal force 1.6e-5, bolt 1.6e-5 | 1 % | yes |
+| Q8 | equal | equal bits | yes |
+| Q9 | at most 1.2e-11 | 1e-6 | yes |
+| Q10 | seconds without and with: C5 4.67 and 4.04, condensed 1.51 and 1.74 (1.15); J5 57.3 and 46.6, condensed 4.66 and 5.43 (1.17) | 1.25 | yes |
+| Faults | committed, today's points taken: Q2 misses with 8.2 %, and Q3; the weights exchanged: Q1 fails | caught | yes |
+
+The seconds are those of whole runs. Other programs were at work: the three runs of one case lie up to 1.6 times apart, so a ratio under 1 is not a gain.
+
+**By the decision rule F-1667 is done.**
+
+**What stays.** Without the setting C5 is as far off as before. With it, faces that do not match still leave up to about 4 % at single nodes on the meshes tried; 144 points would leave 1.7 %.
+
+**For the maintainer: should `symmetric_points` be on by default?** It would change the results of every contact between faces of 10-node tetrahedra a little, and need recorded values again. The agent recommends it, as a change of its own: the default is up to 18 % off at single nodes by the order of the nodes in a file, which no user can see.
