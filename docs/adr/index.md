@@ -135,7 +135,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1619](1619-f1490-registration-sst-omega-and-k-stay-above-zero-with-bdf2.md) | F-1490 registration: omega and k do not fall below zero from the old levels of bdf2 | REGISTERED | 2026-12-27 | 2 | F-1490 | done |
 | [1646](1646-f1503-registration-sst-in-the-variable-density-solver.md) | F-1503 registration: SST turbulence in the variable-density solver | REGISTERED | 2026-12-27 | 0 | F-1503 | todo |
 
-## Heat, materials and chemistry (14)
+## Heat, materials and chemistry (16)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -153,6 +153,8 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1689](1689-f1604-registration-flat-flame-against-speeds-others-computed-with-the-same-mechanism.md) | F-1604 registration: the flat flame against speeds that others computed with the same mechanism | REGISTERED | 2026-12-27 | 5 | F-1604 | todo |
 | [1767](1767-f1683-registration-the-mechanism-reader-takes-rates-tabulated-over-pressure.md) | F-1683 registration: the mechanism reader takes rates tabulated over pressure | REGISTERED | 2026-12-31 | 0 | F-1683 | todo |
 | [1768](1768-f1684-registration-time-of-one-ignition-delay-with-a-petrol-mechanism-of-878-species.md) | F-1684 registration: the time that one ignition delay takes with a petrol mechanism of 878 species | REGISTERED | 2026-12-31 | 1 | F-1684 | todo |
+| [1776](1776-f1691-registration-a-first-speed-for-the-flame-and-an-earlier-end-of-a-search-that-fails.md) | F-1691 registration: a first speed for the flame in the case file, and an earlier end of a search that fails | REGISTERED | 2026-12-31 | 4 | F-1691 | todo |
+| [1785](1785-f1730-registration-chemistry-with-hundreds-of-species-is-integrated-in-minutes.md) | F-1730 registration: chemistry with hundreds of species is integrated in minutes | REGISTERED | 2026-12-31 | 2 | F-1730 | todo |
 
 ## Compressible flow and acoustics (21)
 
@@ -419,7 +421,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1733](1733-f1652-registration-a-run-whose-values-leave-every-sensible-range-says-so-and-can-be-ended.md) | F-1652 registration: a run whose values leave every sensible range says so, and can be ended | REGISTERED | 2026-12-28 | 0 | F-1652 | partial |
 | [1736](1736-f1655-registration-the-pressure-on-a-moving-wall-in-a-step-of-another-length.md) | F-1655 registration: the pressure on a moving wall in a step of another length | PARTIAL | 2026-12-31 | 6 | F-1655 | partial |
 
-## Structural solver (439)
+## Structural solver (440)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -862,6 +864,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1721](1721-f1640-registration-fatigue-and-yield-safety-with-strengths-over-temperature.md) | F-1640 registration: fatigue and yield safety with strengths over temperature | REGISTERED | 2026-12-28 | 0 | F-1640 | done |
 | [1726](1726-f1645-registration-a-mean-stress-of-fatigue-that-does-not-jump-by-the-criterion-of-sines.md) | F-1645 registration: a mean stress of fatigue that does not jump, by the criterion of Sines | REGISTERED | 2026-12-28 | 0 | F-1645 | partial |
 | [1734](1734-f1653-registration-a-contact-case-with-almost-no-load-ends-at-the-rounding-of-its-gaps.md) | F-1653 registration: a contact case with almost no load ends at the rounding of its gaps | REGISTERED | 2026-12-28 | 1 | F-1653 | done |
+| [1771](1771-f1687-registration-a-solid-result-names-the-material-and-the-body-of-a-cell.md) | F-1687 registration: a solid result names the material and the body of a cell | REGISTERED | 2026-12-31 | 3 | F-1687 | todo |
 
 ## Parallel and GPU (3)
 
@@ -1399,7 +1402,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1638](1638-f1533-registration-the-use-of-shape-builders-cannot-rise.md) | F-1533 registration: the use of shape builders cannot rise | REGISTERED | 2026-12-27 | 2 | F-1533 | done |
 | [1645](1645-f1540-registration-a-record-s-number-is-not-a-year.md) | F-1540 registration: the number of a record is not a year | REGISTERED | 2026-12-27 | 1 | F-1540 | done |
 
-## Records with no item in the file name (291)
+## Records with no item in the file name (289)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1692,5 +1695,3 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1661](1661-f1524-plan-the-engine-as-an-example-project-and-what-the-core-lacks.md) | F-1524 plan: the engine as an example project, and what the core lacks for it | APPROVED | 2026-12-27 | 2 | F-1503, F-1547, F-1554, F-1504, F-1509, F-1514, F-1515, F-1586, F-1587, F-1558, F-1560, F-1564 |
 | [1664](1664-f1524-plan-fuel-flame-and-emissions.md) | F-1524 plan: fuel, flame and emissions, what the core lacks and in which order to add it | RECORDED | 2026-12-27 | 0 | F-129, F-222, F-252, F-284, F-1514, F-1515, F-1555, F-1556, F-1557, F-1558, F-1559, F-1560 and 6 more |
 | [1665](1665-f1524-plan-shapes-flow-through-still-parts-and-solid-parts.md) | F-1524 plan: shapes, flow through still parts, and solid parts | PROPOSED | 2026-12-27 | 0 | F-137, F-623, F-1331, F-1570, F-1571, F-1572, F-1573, F-1574, F-1575, F-1576, F-1577, F-1578 and 1 more |
-| [1776](1776-f1691-registration-a-first-speed-for-the-flame-and-an-earlier-end-of-a-search-that-fails.md) | F-1691 registration: a first speed for the flame in the case file, and an earlier end of a search that fails | REGISTERED | 2026-12-31 | 4 |  |
-| [1785](1785-f1730-registration-chemistry-with-hundreds-of-species-is-integrated-in-minutes.md) | F-1730 registration: chemistry with hundreds of species is integrated in minutes | REGISTERED | 2026-12-31 | 2 |  |

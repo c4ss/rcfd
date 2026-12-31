@@ -204,6 +204,23 @@ impl<'a> Hot<'a> {
         }))
     }
 
+    /// The strengths of the material of `set` alone, at every node (F-1687, ADR 1771 D5).
+    pub(super) fn of_material(&self, set: &str) -> Hot<'a> {
+        let index = self.strengths.materials.iter().position(|m| m.set == set);
+        Hot {
+            strengths: self.strengths,
+            field: self.field,
+            reference: self.reference,
+            at_node: vec![vec![index.unwrap_or(usize::MAX)]; self.at_node.len()],
+            heated: self.heated.clone(),
+        }
+    }
+
+    /// The yield strength of a node in a state and the temperature it holds at; `None` without one.
+    pub(super) fn yield_strength(&self, node: usize, state: usize) -> Result<Option<(f64, f64)>, FemError> {
+        Ok(self.strengths(node, [state, state])?[YIELD])
+    }
+
     /// The temperature of a node in a state.
     fn temperature(&self, node: usize, state: usize) -> f64 {
         if self.heated[state] {

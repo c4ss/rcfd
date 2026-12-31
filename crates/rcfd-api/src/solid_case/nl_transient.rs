@@ -399,6 +399,7 @@ fn report(
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    super::by_material::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!("nonlinear_transient"));
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));
     r.insert(
@@ -461,6 +462,7 @@ pub(super) fn write_nl_transient(mut run: NlTransientRun, out: &mut Output) -> R
     if !run.setup.vtu.is_empty() {
         let p = out.path(&run.setup.vtu);
         let text = nl_transient_vtu_string(&run.setup.model, &run.integrator)
+            .and_then(|text| super::with_labels(&run.setup, text))
             .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
         out.write(&p, &text, &t, "output.vtu")?;
         outputs.insert("vtu".into(), json!(p.to_string_lossy()));
