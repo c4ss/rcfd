@@ -3,6 +3,7 @@
   "adr": "1787",
   "item": "F-1722",
   "base": "a9b17776204728b07909ad8484a257855c63b528",
-  "status": "done",
-  "note": "ADR 1787, 2026-12-31, done: the solve of the mesh displacement no longer loses with threads. Sweeps of Ic0 are tiled only where a band has 3 levels or more, and a solve below 99,000 faces keeps its vector loops on the calling thread too. With 4 threads the solve takes 0.96, 0.72 and 0.66 of the time of one thread at 48,000, 105,456 and 235,824 tetrahedra, with the same bits. Runs 53026950739 and 53026980106. Tetrahedra with more than 4 threads were not measured."
+  "status": "partial",
+  "note": "ADR 1787, 2026-12-31, partial until baseline_hashes has run: the solve of the mesh displacement no longer loses with threads. Sweeps of Ic0 are tiled only where a band has 3 levels or more, and a solve below 99,000 faces keeps its vector loops on the calling thread too. With 4 threads the solve takes 0.96, 0.72 and 0.66 of the time of one thread at 48,000, 105,456 and 235,824 tetrahedra, with the same bits. Runs 53026950739 and 53026980106. Tetrahedra with more than 4 threads were not measured.",
+  "gap": "Every registered limit is met; baseline_hashes has not run yet and does so in the check of the pull request. When it is green there, the item is done."
 }

@@ -1,10 +1,10 @@
 # ADR 1787: F-1722 registration: the solve of the mesh displacement does not lose with threads
 
-Status: **ACCEPTED 2026-12-31** (results of step 3 at the end). **REGISTERED 2026-12-31: the measurement of step 1 only, before any run of it.** The limits of steps 2 and 3 are not known yet. They are registered here by amendment after step 1 has been read, and before any run that judges them. Results go in addenda at the end; nothing above them is changed after a run.
+Status: **PARTIAL 2026-12-31: every limit is met, `baseline_hashes` has still to run in the pull request** (results of step 3 at the end). **REGISTERED 2026-12-31: the measurement of step 1 only, before any run of it.** The limits of steps 2 and 3 are not known yet. They are registered here by amendment after step 1 has been read, and before any run that judges them. Results go in addenda at the end; nothing above them is changed after a run.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1722-displacement-threads.md` ([the brief](briefs/f1722-displacement-threads.md)). Rules: `docs/process/agent-rules.md`, version 10. Branch `f1722-displacement-threads` on top of [ADR 1772](1772-f1688-registration-the-displacement-of-a-stretched-mesh-is-solved-until-its-cells-stand-still.md).
 
-Size (agent): done; 0; 0; 1; 60000
+Size (agent): partial; 0; 0; 1; 60000
 
 ## The fault
 
@@ -139,7 +139,7 @@ Planted faults: tiles from 1 level on (caught by K1); an inner `alone` ends the 
 
 **Not covered**: tetrahedra with more than 4 threads. By the calculation they have bands of 1 or 2 levels at 8 threads and get 4 at 16 or 32, where they would take tiles again; whether those pay is not known.
 
-## Results of step 3 (2026-12-31): **done**
+## Results of step 3 (2026-12-31): every limit met, **done** when `baseline_hashes` is green in the pull request
 
 Runs 53026950739 (Ubuntu 24.04; processors EPYC 9V74 and 9V45) and 53026980106 (Windows; EPYC 9V74 and Xeon 6973P-C). A figure is the time over that on one thread in the same process, the median of the four jobs, with their range.
 
