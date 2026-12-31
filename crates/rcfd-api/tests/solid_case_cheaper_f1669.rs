@@ -76,6 +76,15 @@ fn solved(text: &str, way: Condense, kept: &KeptBodies) -> ContactResult {
     solve(&model, &[], &[], &pairs, &options).unwrap()
 }
 
+/// A case by its name with so many times its load.
+fn loaded(name: &str, load: f64) -> String {
+    let (kind, size) = name.split_at(1);
+    match kind {
+        "W" => shortened(size, load, false),
+        _ => pressed(size, load),
+    }
+}
+
 fn fresh(text: &str) -> ContactResult {
     solved(text, Condense::On, &KeptBodies::default())
 }
@@ -171,13 +180,8 @@ fn l4_the_bits_do_not_depend_on_the_threads() {
 #[test]
 fn l5_l6_a_further_load_through_one_handle() {
     let mut c = Checks(Vec::new());
-    let lifted = |size: &'static str| move |load: f64| shortened(size, load, false);
-    let cases: [(&str, Box<dyn Fn(f64) -> String>); 3] = [
-        ("W1", Box::new(lifted("1"))),
-        ("W5", Box::new(lifted("5"))),
-        ("B5", Box::new(|load| pressed("5", load))),
-    ];
-    for (name, text) in cases {
+    for name in ["W1", "W5", "B5"] {
+        let text = |load: f64| loaded(name, load);
         let kept = KeptBodies::default();
         solved(&text(1.0), Condense::On, &kept);
         for load in [0.75, 1.25, 0.5] {

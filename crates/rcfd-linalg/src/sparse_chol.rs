@@ -1754,7 +1754,51 @@ pub struct CondensedLdlt {
     order: Vec<usize>,
     stop: usize,
     f: Supernodal<f64>,
+    tree: Tree,
     schur: Vec<f64>,
+}
+
+/// The supernodes of a factor by levels: none depends on another of its level (ADR 1751 D7).
+#[derive(Debug, Clone)]
+struct Tree {
+    children: Vec<Vec<usize>>,
+    /// From the leaves up, each supernode above its children.
+    up: Vec<Vec<usize>>,
+    /// From the roots down, each supernode below its parent.
+    down: Vec<Vec<usize>>,
+}
+
+impl Tree {
+    fn of(f: &Supernodal<f64>, stop: usize) -> Tree {
+        let n = f.supernodes();
+        let parent: Vec<Option<usize>> = (0..n)
+            .map(|s| {
+                let next = f.rows[s].get(f.sn_ptr[s + 1] - f.sn_ptr[s]);
+                next.filter(|&&r| r < stop).map(|&r| f.col_sn[r])
+            })
+            .collect();
+        let mut children = vec![Vec::new(); n];
+        let (mut height, mut depth) = (vec![0; n], vec![0; n]);
+        for s in 0..n {
+            if let Some(p) = parent[s] {
+                children[p].push(s);
+                height[p] = height[p].max(height[s] + 1);
+            }
+        }
+        for s in (0..n).rev() {
+            depth[s] = parent[s].map_or(0, |p| depth[p] + 1);
+        }
+        let levels = |of: &[usize]| {
+            let mut out = vec![Vec::new(); of.iter().max().map_or(0, |m| m + 1)];
+            of.iter().enumerate().for_each(|(s, &l)| out[l].push(s));
+            out
+        };
+        Tree {
+            up: levels(&height),
+            down: levels(&depth),
+            children,
+        }
+    }
 }
 
 impl CondensedLdlt {
@@ -1804,7 +1848,14 @@ impl CondensedLdlt {
             split_fronts,
             peak_front_bytes: peak,
         };
-        Ok(CondensedLdlt { order, stop, f, schur })
+        let tree = Tree::of(&f, stop);
+        Ok(CondensedLdlt {
+            order,
+            stop,
+            f,
+            tree,
+            schur,
+        })
     }
 
     /// The number of kept unknowns.
@@ -1822,9 +1873,75 @@ impl CondensedLdlt {
     pub fn condense(&self, b: &[f64]) -> (Vec<f64>, Vec<f64>) {
         assert_eq!(b.len(), self.order.len(), "right-hand side length");
         let mut z: Vec<f64> = self.order.iter().map(|&o| b[o]).collect();
-        self.f.forward(&mut z);
+        self.forward(&mut z);
         let of_kept = z.split_off(self.stop);
         (of_kept, z)
+    }
+
+    /// `z <- L^-1 z`: each supernode takes what its children leave for its rows, and leaves the rest to its parent.
+    fn forward(&self, z: &mut [f64]) {
+        use rayon::prelude::*;
+        let f = &self.f;
+        let mut left: Vec<Vec<f64>> = vec![Vec::new(); f.supernodes()];
+        for level in &self.tree.up {
+            point();
+            let (seen, known) = (&*z, &left);
+            let done: Vec<Vec<f64>> = level
+                .par_iter()
+                .map(|&s| {
+                    let (rows, ns) = (&f.rows[s], f.sn_ptr[s + 1] - f.sn_ptr[s]);
+                    let mut y = vec![0.0; rows.len()];
+                    y[..ns].copy_from_slice(&seen[f.sn_ptr[s]..][..ns]);
+                    for &c in &self.tree.children[s] {
+                        let below = &f.rows[c][f.sn_ptr[c + 1] - f.sn_ptr[c]..];
+                        let mut t = 0;
+                        for (r, v) in below.iter().zip(&known[c]) {
+                            while rows[t] != *r {
+                                t += 1;
+                            }
+                            y[t] += v;
+                        }
+                    }
+                    pass_down(&f.values[s], ns, &mut y);
+                    y
+                })
+                .collect();
+            for (&s, mut y) in level.iter().zip(done) {
+                let ns = f.sn_ptr[s + 1] - f.sn_ptr[s];
+                let rest = y.split_off(ns);
+                z[f.sn_ptr[s]..][..ns].copy_from_slice(&y);
+                // a root leaves its rest to the kept unknowns
+                if f.rows[s].get(ns).is_some_and(|&r| r >= self.stop) {
+                    f.rows[s][ns..].iter().zip(&rest).for_each(|(&r, v)| z[r] += v);
+                } else {
+                    left[s] = rest;
+                }
+                self.tree.children[s].iter().for_each(|&c| left[c] = Vec::new());
+            }
+        }
+    }
+
+    /// `z <- L^-T D^-1 z`, `D` of the eliminated unknowns.
+    fn backward(&self, z: &mut [f64]) {
+        use rayon::prelude::*;
+        let f = &self.f;
+        z.iter_mut().zip(&f.d).for_each(|(v, d)| *v /= d);
+        for level in &self.tree.down {
+            let seen = &*z;
+            let done: Vec<Vec<f64>> = level
+                .par_iter()
+                .map(|&s| {
+                    let ns = f.sn_ptr[s + 1] - f.sn_ptr[s];
+                    let mut y: Vec<f64> = f.rows[s].iter().map(|&r| seen[r]).collect();
+                    pass_up(&f.values[s], ns, &mut y);
+                    y.truncate(ns);
+                    y
+                })
+                .collect();
+            for (&s, y) in level.iter().zip(done) {
+                z[f.sn_ptr[s]..][..y.len()].copy_from_slice(&y);
+            }
+        }
     }
 
     /// The solution at every unknown from that at the kept ones, `z` as [`CondensedLdlt::condense`] gave it.
@@ -1832,7 +1949,7 @@ impl CondensedLdlt {
         assert_eq!(z.len() + kept.len(), self.order.len(), "solution length");
         z.extend_from_slice(kept);
         // D acts on the eliminated ones only
-        self.f.backward(&mut z);
+        self.backward(&mut z);
         let mut x = vec![0.0; z.len()];
         self.order.iter().zip(&z).for_each(|(&o, v)| x[o] = *v);
         x
@@ -1928,62 +2045,18 @@ impl PackedLdlt {
         &self.l[off(c, self.m) + 1..off(c + 1, self.m)]
     }
 
-    /// `L^-1 b` by blocks of columns (ADR 1751 D3); the threads share the rows below a block, and no bit depends on them.
+    /// `L^-1 b`.
     fn forward(&self, b: &[f64]) -> Vec<f64> {
-        use rayon::prelude::*;
-        let m = self.m;
-        assert_eq!(b.len(), m, "right-hand side length");
+        assert_eq!(b.len(), self.m, "right-hand side length");
         let mut x = b.to_vec();
-        for p0 in (0..m).step_by(BLOCK) {
-            let p1 = (p0 + BLOCK).min(m);
-            let (head, tail) = x.split_at_mut(p1);
-            for c in p0..p1 {
-                let xc = head[c];
-                for (v, l) in head[c + 1..].iter_mut().zip(self.below(c)) {
-                    *v -= l * xc;
-                }
-            }
-            let head = &head[p0..];
-            tail.par_chunks_mut(ROWS).enumerate().for_each(|(t, rows)| {
-                let from = p1 + t * ROWS;
-                let n = rows.len();
-                let column = |c: usize| &self.below(c)[from - c - 1..][..n];
-                let mut c = p0;
-                while c + 4 <= p1 {
-                    let l = [column(c), column(c + 1), column(c + 2), column(c + 3)];
-                    let y = &head[c - p0..c - p0 + 4];
-                    for (i, v) in rows.iter_mut().enumerate() {
-                        *v -= (l[0][i] * y[0] + l[1][i] * y[1]) + (l[2][i] * y[2] + l[3][i] * y[3]);
-                    }
-                    c += 4;
-                }
-                for c in c..p1 {
-                    let y = head[c - p0];
-                    rows.iter_mut().zip(column(c)).for_each(|(v, l)| *v -= l * y);
-                }
-            });
-        }
+        pass_down(&self.l, self.m, &mut x);
         x
     }
 
-    /// `x <- L^-T D^-1 x`; the threads share the columns of a block.
+    /// `x <- L^-T D^-1 x`.
     fn backward(&self, x: &mut [f64]) {
-        use rayon::prelude::*;
-        let m = self.m;
         x.iter_mut().zip(&self.d).for_each(|(v, d)| *v /= d);
-        for p0 in (0..m).step_by(BLOCK).rev() {
-            let p1 = (p0 + BLOCK).min(m);
-            let (head, tail) = x.split_at_mut(p1);
-            let tail = &*tail;
-            let sums: Vec<f64> = (p0..p1)
-                .into_par_iter()
-                .with_min_len(COLUMNS)
-                .map(|c| dot4(&self.below(c)[p1 - c - 1..], tail))
-                .collect();
-            for c in (p0..p1).rev() {
-                head[c] -= sums[c - p0] + dot4(&self.below(c)[..p1 - c - 1], &head[c + 1..]);
-            }
-        }
+        pass_up(&self.l, self.m, x);
     }
 
     /// `L^-1 E` with a column of the unit matrix for each of the increasing `rows`: one of its columns after the other, each
@@ -1991,6 +2064,9 @@ impl PackedLdlt {
     fn forward_units(&self, rows: &[usize]) -> Vec<Vec<f64>> {
         use rayon::prelude::*;
         let (m, d) = (self.m, rows.len());
+        if d == 0 {
+            return Vec::new();
+        }
         // by rows, so that a row of `L` meets all right-hand sides at once
         let mut w = vec![0.0; m * d];
         rows.iter().enumerate().for_each(|(k, &r)| w[r * d + k] = 1.0);
@@ -2039,36 +2115,144 @@ const BLOCK: usize = 64;
 const ROWS: usize = 512;
 const COLUMNS: usize = 8;
 
+/// The entries below the diagonal of column `c` of a front of order `m` whose columns are packed in `l`.
+fn below(l: &[f64], m: usize, c: usize) -> &[f64] {
+    &l[off(c, m) + 1..off(c + 1, m)]
+}
+
+/// `x <- L^-1 x` for the first `ns` columns of a front, packed in `l`, by blocks of columns (ADR 1751 D3): the threads share
+/// the rows below a block, and no bit depends on them.
+fn pass_down(l: &[f64], ns: usize, x: &mut [f64]) {
+    use rayon::prelude::*;
+    let m = x.len();
+    for p0 in (0..ns).step_by(BLOCK) {
+        let p1 = (p0 + BLOCK).min(ns);
+        let (head, tail) = x.split_at_mut(p1);
+        for c in p0..p1 {
+            let xc = head[c];
+            for (v, l) in head[c + 1..].iter_mut().zip(below(l, m, c)) {
+                *v -= l * xc;
+            }
+        }
+        let head = &head[p0..];
+        let update = |(t, rows): (usize, &mut [f64])| {
+            let from = p1 + t * ROWS;
+            let n = rows.len();
+            let column = |c: usize| &below(l, m, c)[from - c - 1..][..n];
+            let mut c = p0;
+            while c + 4 <= p1 {
+                let l = [column(c), column(c + 1), column(c + 2), column(c + 3)];
+                let y = &head[c - p0..c - p0 + 4];
+                for (i, v) in rows.iter_mut().enumerate() {
+                    *v -= (l[0][i] * y[0] + l[1][i] * y[1]) + (l[2][i] * y[2] + l[3][i] * y[3]);
+                }
+                c += 4;
+            }
+            for c in c..p1 {
+                let y = head[c - p0];
+                rows.iter_mut().zip(column(c)).for_each(|(v, l)| *v -= l * y);
+            }
+        };
+        if tail.len() > ROWS && p1 - p0 >= COLUMNS {
+            tail.par_chunks_mut(ROWS).enumerate().for_each(update);
+        } else {
+            tail.chunks_mut(ROWS).enumerate().for_each(update);
+        }
+    }
+}
+
+/// `x <- L^-T x` for the first `ns` columns of a front, packed in `l`; the threads share the columns of a block.
+fn pass_up(l: &[f64], ns: usize, x: &mut [f64]) {
+    use rayon::prelude::*;
+    let m = x.len();
+    for p0 in (0..ns).step_by(BLOCK).rev() {
+        let p1 = (p0 + BLOCK).min(ns);
+        let (head, tail) = x.split_at_mut(p1);
+        let tail = &*tail;
+        let sum = |c: usize| dot4(&below(l, m, c)[p1 - c - 1..], tail);
+        let sums: Vec<f64> = if tail.len() > ROWS && p1 - p0 >= COLUMNS {
+            (p0..p1).into_par_iter().with_min_len(COLUMNS).map(sum).collect()
+        } else {
+            (p0..p1).map(sum).collect()
+        };
+        for c in (p0..p1).rev() {
+            head[c] -= sums[c - p0] + dot4(&below(l, m, c)[..p1 - c - 1], &head[c + 1..]);
+        }
+    }
+}
+
+/// The columns `W = L^-1 E` of a [`PackedLdlt`] for some rows and their products `G = W^T D0^-1 W`, kept from one change of
+/// the matrix to the next (ADR 1751 D6).
+#[derive(Debug, Default)]
+pub struct UnitColumns {
+    /// In the order in which they came.
+    rows: Vec<usize>,
+    /// Each from its row on.
+    w: Vec<Vec<f64>>,
+    /// Row `i` of `G` up to its diagonal.
+    g: Vec<Vec<f64>>,
+}
+
+impl UnitColumns {
+    /// The places of the increasing `rows`, after the columns that were not there are made with `of`.
+    fn at(&mut self, of: &PackedLdlt, rows: &[usize]) -> Vec<usize> {
+        use rayon::prelude::*;
+        let mut place = vec![NONE; of.m];
+        self.rows.iter().enumerate().for_each(|(k, &r)| place[r] = k);
+        let mut new: Vec<usize> = rows.iter().copied().filter(|&r| place[r] == NONE).collect();
+        if self.rows.len() + new.len() > of.m / 2 {
+            *self = UnitColumns::default();
+            new = rows.to_vec();
+        }
+        let known = self.rows.len();
+        new.iter().enumerate().for_each(|(k, &r)| place[r] = known + k);
+        self.w.extend(of.forward_units(&new));
+        self.rows.extend(new);
+        let (rows_of, w) = (&self.rows, &self.w);
+        let products = |i: usize| -> Vec<f64> {
+            let from = rows_of[i];
+            let scaled: Vec<f64> = w[i].iter().zip(&of.d[from..]).map(|(v, d)| v / d).collect();
+            let with = |j: usize| {
+                let first = from.max(rows_of[j]);
+                dot4(&scaled[first - from..], &w[j][first - rows_of[j]..])
+            };
+            (0..=i).map(with).collect()
+        };
+        let g: Vec<Vec<f64>> = (known..rows_of.len()).into_par_iter().map(products).collect();
+        self.g.extend(g);
+        rows.iter().map(|&r| place[r]).collect()
+    }
+}
+
 /// The inverse of `A + E D E^T` by a factor of `A` (ADR 1751 D2), with `E` the columns of the unit matrix of some rows:
-/// `W = L^-1 E`, `G = W^T D0^-1 W` and a dense system with `I + D G`, by the formula of Woodbury.
+/// a dense system with `I + D G`, by the formula of Woodbury.
 #[derive(Debug)]
 pub struct UpdatedLdlt<'a> {
     of: &'a PackedLdlt,
-    rows: Vec<usize>,
-    /// The columns of `W`, each from its row on.
-    w: Vec<Vec<f64>>,
+    units: &'a UnitColumns,
+    /// The places of the changed rows in `units`.
+    at: Vec<usize>,
     /// `D`, by rows.
     change: Vec<f64>,
     system: DenseLu,
 }
 
 impl<'a> UpdatedLdlt<'a> {
-    /// `change` holds `D` by rows for the increasing `rows`. `None` when the changed matrix has no inverse.
-    pub fn new(of: &'a PackedLdlt, rows: Vec<usize>, change: Vec<f64>) -> Option<UpdatedLdlt<'a>> {
+    /// `change` holds `D` by rows for the increasing `rows`; `units` are columns of the same `of` alone. `None` when the
+    /// changed matrix has no inverse.
+    pub fn new(
+        of: &'a PackedLdlt,
+        units: &'a mut UnitColumns,
+        rows: &[usize],
+        change: Vec<f64>,
+    ) -> Option<UpdatedLdlt<'a>> {
         use rayon::prelude::*;
         let d = rows.len();
         assert_eq!(change.len(), d * d, "size of the change");
-        let w = of.forward_units(&rows);
-        // G by its lower triangle
-        let half: Vec<Vec<f64>> = (0..d)
-            .into_par_iter()
-            .map(|i| {
-                let scaled: Vec<f64> = w[i].iter().zip(&of.d[rows[i]..]).map(|(v, d)| v / d).collect();
-                (0..=i).map(|j| dot4(&scaled, &w[j][rows[i] - rows[j]..])).collect()
-            })
-            .collect();
-        let g = |i: usize, j: usize| if i >= j { half[i][j] } else { half[j][i] };
-        let whole: Vec<f64> = (0..d * d).into_par_iter().map(|k| g(k / d, k % d)).collect();
+        let at = units.at(of, rows);
+        let units = &*units;
+        let g = |i: usize, j: usize| units.g[i.max(j)][i.min(j)];
+        let whole: Vec<f64> = (0..d * d).into_par_iter().map(|k| g(at[k / d], at[k % d])).collect();
         let mut system = vec![0.0; d * d];
         system.par_chunks_mut(d.max(1)).enumerate().for_each(|(i, row)| {
             for (k, &c) in change[i * d..][..d].iter().enumerate().filter(|(_, c)| **c != 0.0) {
@@ -2079,8 +2263,8 @@ impl<'a> UpdatedLdlt<'a> {
         let system = DenseLu::factor(d, system)?;
         Some(UpdatedLdlt {
             of,
-            rows,
-            w,
+            units,
+            at,
             change,
             system,
         })
@@ -2089,19 +2273,18 @@ impl<'a> UpdatedLdlt<'a> {
     /// Solve `(A + E D E^T) x = b`.
     pub fn solve(&self, b: &[f64]) -> Vec<f64> {
         use rayon::prelude::*;
-        let d = self.rows.len();
+        let d = self.at.len();
+        let column = |k: usize| (self.units.rows[self.at[k]], self.units.w[self.at[k]].as_slice());
         let mut y = self.of.forward(b);
         let scaled: Vec<f64> = y.iter().zip(&self.of.d).map(|(v, d)| v / d).collect();
-        let seen: Vec<f64> = (0..d)
-            .into_par_iter()
-            .with_min_len(COLUMNS)
-            .map(|k| dot4(&self.w[k], &scaled[self.rows[k]..]))
-            .collect();
+        let seen = |k: usize| dot4(column(k).1, &scaled[column(k).0..]);
+        let seen: Vec<f64> = (0..d).into_par_iter().with_min_len(COLUMNS).map(seen).collect();
         let mut s: Vec<f64> = (0..d).map(|i| dot4(&self.change[i * d..][..d], &seen)).collect();
         self.system.solve(&mut s);
         y.par_chunks_mut(ROWS).enumerate().for_each(|(t, part)| {
             let from = t * ROWS;
-            for ((w, &r), s) in self.w.iter().zip(&self.rows).zip(&s) {
+            for (k, s) in s.iter().enumerate() {
+                let (r, w) = column(k);
                 let skip = r.saturating_sub(from);
                 if skip < part.len() {
                     let w = &w[from + skip - r..];

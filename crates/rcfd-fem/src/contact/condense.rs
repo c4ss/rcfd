@@ -7,7 +7,8 @@
 
 use super::*;
 use rcfd_linalg::sparse_chol::{
-    packed_place, packed_times, CondensedAnalysis, CondensedLdlt, PackedLdlt, SupernodalAnalysis, UpdatedLdlt,
+    packed_place, packed_times, CondensedAnalysis, CondensedLdlt, PackedLdlt, SupernodalAnalysis, UnitColumns,
+    UpdatedLdlt,
 };
 use std::cell::Cell;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -83,6 +84,7 @@ type Entries = Vec<(usize, usize, f64)>;
 struct Factored {
     of: Entries,
     factor: PackedLdlt,
+    units: UnitColumns,
 }
 
 #[derive(Debug)]
@@ -360,25 +362,34 @@ impl Condensed {
 
     /// `contact`, of the full unknowns, at the contact unknowns.
     fn entries(&self, contact: &[(usize, usize, f64)]) -> Entries {
-        let mut all = Vec::with_capacity(contact.len());
+        let m = self.bodies.kept.len();
+        let mut rows = vec![Vec::new(); m];
         for &(r, c, v) in contact {
             for &(i, ti) in &self.places[r] {
                 for &(j, tj) in &self.places[c] {
                     if i >= j {
-                        all.push((i, j, ti * v * tj));
+                        rows[i].push((j, ti * v * tj));
                     }
                 }
             }
         }
-        // stable, so that equal places are added up in the order they came
-        all.sort_by_key(|e| (e.0, e.1));
-        all.dedup_by(|next, first| {
-            let same = (next.0, next.1) == (first.0, first.1);
-            if same {
-                first.2 += next.2;
+        // equal places are added up in the order they came
+        let (mut sums, mut there) = (vec![0.0; m], vec![false; m]);
+        let mut all = Vec::new();
+        for (i, row) in rows.into_iter().enumerate() {
+            let mut places = Vec::new();
+            for (j, v) in row {
+                if !std::mem::replace(&mut there[j], true) {
+                    places.push(j);
+                }
+                sums[j] += v;
             }
-            same
-        });
+            places.sort_unstable();
+            for j in places {
+                all.push((i, j, std::mem::take(&mut sums[j])));
+                there[j] = false;
+            }
+        }
         all
     }
 
@@ -403,13 +414,13 @@ impl Condensed {
             y
         };
         let mut x = None;
-        if let Some(l) = &self.earlier {
+        if let Some(l) = &mut self.earlier {
             let (rows, change) = changed(&l.of, &c, m);
             let (steps, found) = if rows.len() <= FEW {
                 gradients(times, |r| l.factor.solve(r), &g)
             } else if rows.len() <= m / 4 {
                 count(|w| w.updates += 1);
-                match UpdatedLdlt::new(&l.factor, rows, change) {
+                match UpdatedLdlt::new(&l.factor, &mut l.units, &rows, change) {
                     Some(near) => gradients(times, |r| near.solve(r), &g),
                     None => (0, None),
                 }
@@ -430,7 +441,11 @@ impl Condensed {
                 c.iter().for_each(|&(i, j, v)| a[packed_place(i, j, m)] += v);
                 let l = PackedLdlt::factor(m, a)?;
                 let x = l.solve(&g);
-                self.earlier = Some(Factored { of: c, factor: l });
+                self.earlier = Some(Factored {
+                    of: c,
+                    factor: l,
+                    units: UnitColumns::default(),
+                });
                 x
             }
         };

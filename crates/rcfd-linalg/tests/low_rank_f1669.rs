@@ -1,7 +1,7 @@
 //! F-1669 (ADR 1751), check L1: the solve with a packed dense factor by blocks against the passes written out plainly, and the
 //! change of low rank against a new factor.
 
-use rcfd_linalg::sparse_chol::{packed_place, PackedLdlt, UpdatedLdlt};
+use rcfd_linalg::sparse_chol::{packed_place, PackedLdlt, UnitColumns, UpdatedLdlt};
 
 const ROUNDING: f64 = 1e-12;
 const UPDATED: f64 = 1e-9;
@@ -109,8 +109,18 @@ fn l1_the_solve_by_blocks_and_the_change_of_low_rank() {
             }
         }
         let new = PackedLdlt::factor(m, packed(&other)).unwrap().solve(&b);
-        let updated = UpdatedLdlt::new(&factor, rows, change).unwrap().solve(&b);
-        let update = far(&updated, &new);
+        let near = |units: &mut UnitColumns| {
+            let near = UpdatedLdlt::new(&factor, units, &rows, change.clone());
+            near.unwrap().solve(&b)
+        };
+        let mut units = UnitColumns::default();
+        let updated = near(&mut units);
+        assert_eq!(updated, near(&mut units), "the same with the columns there");
+        // some of the columns are there from another set of rows
+        let mut others = UnitColumns::default();
+        let some: Vec<usize> = (0..m).step_by(5).collect();
+        UpdatedLdlt::new(&factor, &mut others, &some, vec![0.0; some.len() * some.len()]).unwrap();
+        let update = far(&updated, &new).max(far(&near(&mut others), &new));
         println!("L1 order {m}, {d} rows changed: solve {solve:.1e} (limit {ROUNDING:e}), update {update:.1e} (limit {UPDATED:e})");
         if solve > ROUNDING || update > UPDATED {
             missed.push(m);
@@ -122,9 +132,8 @@ fn l1_the_solve_by_blocks_and_the_change_of_low_rank() {
 #[test]
 fn l1_a_change_that_leaves_no_inverse_is_refused() {
     let factor = PackedLdlt::factor(2, vec![1.0, 0.0, 1.0]).unwrap();
-    assert!(UpdatedLdlt::new(&factor, vec![1], vec![-1.0]).is_none());
-    let x = UpdatedLdlt::new(&factor, vec![1], vec![1.0])
-        .unwrap()
-        .solve(&[3.0, 4.0]);
-    assert_eq!(x, [3.0, 2.0]);
+    let mut units = UnitColumns::default();
+    assert!(UpdatedLdlt::new(&factor, &mut units, &[1], vec![-1.0]).is_none());
+    let near = UpdatedLdlt::new(&factor, &mut units, &[1], vec![1.0]).unwrap();
+    assert_eq!(near.solve(&[3.0, 4.0]), [3.0, 2.0]);
 }
