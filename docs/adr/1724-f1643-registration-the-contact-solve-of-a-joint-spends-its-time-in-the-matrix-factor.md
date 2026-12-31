@@ -191,3 +191,35 @@ Displacement 1.3e-14, contact force 4.4e-15, friction force 4.4e-14, largest sli
 | Faults | both caught, S2 and S1 fail | caught | yes |
 
 So the change moved none of the recorded bits. Open are the rows of the ladder: S7 to S12.
+
+## Addendum 5 (2026-12-31): the ladder, S7 to S12
+
+[Run 52848965193](https://github.com/c4ss/rcfd/actions/runs/52848965193), one ubuntu-24.04 runner (Xeon Platinum 8573C, 4 threads, 16 GB), all cases in one job, one run each.
+
+| Case, way | Nodes | Whole run, s | Matrix work, s | Of it condensing, s | Iterations with a solve | Factors | Steps of conjugate gradients | Peak, MB |
+|---|---|---|---|---|---|---|---|---|
+| B60 `off` | 60825 | 4076 | 4068 | - | 11 | 11 sparse | - | 12388 |
+| B60 `on` | 60825 | 248 | 241 | 203 | 11 | 1 dense | 136 | 5119 |
+| J60 `off`, stopped | 61090 | over 7200 | - | - | 19 done | 19 sparse | - | 11637 reached |
+| J60 `on` | 61090 | 1548 | 1529 | 568 | 45 | 5 dense | 11484 | 9692 |
+| F5 `off` | 5026 | 472 | 450 | - | 178 | 178 sparse | - | 747 |
+| F5 `on` | 5026 | 46 | 21 | 4 | 178 | 19 dense | 7786 | 365 |
+| F20 `on` | 20710 | 446 | 352 | 74 | 201 | 19 dense | 20299 | 2489 |
+| G60, no contact, `cg` | 62361 | 131 | - | - | - | - | - | 2027 |
+
+**J60 `off` was stopped after two hours,** in its 20th iteration, still in the tightening. By amendments 2 and 3: 19 iterations took 6979 s by the progress lines, 367 s each with the assembly, so 45 iterations are **reckoned, not measured,** at 16500 s.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| S7 | B60 0.059; J60 0.093 (reckoned) | 0.5 | yes |
+| S8 | per condensation, in factors of today's way: B60 0.65 (one factor 370 s); J60 2.1 (367 s, reckoned) | 6 | yes |
+| S9 | B60 0.41; J60 0.83, against the peak that the stopped run had reached | 1 | yes |
+| S10 | the table | reported | - |
+| S11 | F5: displacement 1.3e-14, contact force 4.4e-15, friction force 4.4e-14, largest slip 3.6e-14, bolt 4.4e-16 apart | 1e-6 | yes |
+| S12 | F20 `on`: 446 s, 2489 MB | reported | - |
+
+**The answers at 60 thousand nodes.** B60: displacement 7.2e-15 and contact force 5.6e-15 apart, 1369 closed nodes in both. J60 has no second answer to compare with. In the 21 progress lines that both of its runs wrote, the residuals agree to the four digits shown, except one at the level of rounding (9.1e-15 and 9.6e-15), and the points that changed are the same in number. The last residual of J60 `on` on the whole model is 2.1e-14.
+
+**By the decision rule F-1643 is done:** S0 to S9 and S11 hold and both faults are caught. `condense` may be used with friction, but not with the coupled one, which D5 refuses. The answers with friction were compared up to 5 thousand nodes.
+
+**What stays dear.** In J60 the two condensations are 568 s of 1529 s; most of the other 961 s are the 11484 steps. The memory of J60 has less room than its limit suggests, since 9.7 GB is close to what a machine of 16 GB can give. The cost of an iteration and of a further load is F-1669, ADR 1751.
