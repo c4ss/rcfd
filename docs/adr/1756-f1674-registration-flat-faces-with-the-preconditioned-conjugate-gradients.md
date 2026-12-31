@@ -1,0 +1,62 @@
+# ADR 1756: F-1674 registration: flat faces and other linear equations with the preconditioned conjugate gradients
+
+Status: **REGISTERED 2026-12-31, written before any code of F-1674 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1674-flat-faces-cg](briefs/f1674-flat-faces-cg.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: ef729ca4d, the solid work together.
+
+Size (agent): partial; 1; 0; 0; 250000
+
+Read: `mpc.rs`, `solve.rs` and `constraint.rs` of `rcfd-fem`, `precond.rs` and `amg_elastic.rs` of `rcfd-linalg`, `solid_case/cost.rs` and `solid_case/flat_faces.rs` of `rcfd-api`, ADR 0296 and ADR 1748.
+
+## The problem
+
+- A solid case with `[flat_faces]` and `[solver] method = "cg"` passes `--check`, is run, and stops at the solve: the preconditioned conjugate gradients refuse every model with linear equations (ADR 0296). The same holds for `[linear_constraints]`, `[rigid_sets]`, `[supports]`, `[ties]` and `[preloads]`.
+- With the default preconditioner `--check` says about six times the memory of the same case with the face held. The nodes of a face share one unknown, so its row has an entry at every node near the face. An incomplete factor of level 1 joins all of them to each other: a dense block.
+
+## Design
+
+The unknowns are `u = T q + g` as in ADR 0296, and `K_r = T^T K T`.
+
+- **D1, a wide unknown** is one that more than 100 unknowns of the mesh follow (a column of `T` with more than 100 entries besides its own): the shared displacement of a flat face, or the six motions of a rigid set. The master node of a tie has far fewer followers and stays an ordinary unknown.
+- **D2, the border.** The entries of `K_r` that join a wide unknown to an ordinary one are taken out of the matrix and kept as rows of their own. The product with `K_r` is that of the rest plus that of the border, so it stays exact, and with it the residual on which the solve ends. The entries among wide unknowns stay in the rest.
+- **D3, the preconditioner** is made from the rest. There a wide unknown meets no node, so nothing is filled in. What is left is the matrix of the same case with the wide unknowns held, plus these unknowns by themselves. The preconditioner is symmetric and positive definite as before. It does not know the coupling, which costs a few iterations for each wide unknown and no memory.
+- **D4, blocks.** The rows of a node are one block (block Jacobi, `node_rcm`, multigrid) where they have the same pattern, and blocks of their own where not. The six motions of a rigid set are one block. The multigrid takes the rigid motions of the nodes, and of the reference point for these six.
+- **D5, memory.** `T^T K T` is formed without a copy of `K T` for the rows of `K` whose unknown follows one other or none; the values are added in the same order, so no bit changes. Of `K` only the rows at the unknowns that take part in an equation are kept during the solve, for the reactions.
+- **D6, a body that can still move.** The direct solver finds this in its factor. Conjugate gradients do not. So the solve first looks whether a rigid motion of the parts and of the reference points goes with all equations and springs, and refuses it with the error of the models without linear equations. The limit is that of ADR 0275, 1e-10. Models with more than 1200 such motions are not looked at.
+- **D7, who gets it.** `StaticOptions` has a new switch, off by default: without it the library refuses as before, which existing tests hold. A solid case file switches it on for every static solve with `cg` whose model has linear equations.
+- **D8, `--check` and the run ask one function.** `rcfd_fem::solve::check_solver` holds the refusals of a solver for a model. The static solve asks it first, and so does the case file when it is built, for each static solve of the case; it says the refusal at `[solver]`. A refusal added there later is in both.
+- **D9, the estimate** counts the preconditioner from the same rest and the same blocks as the solve, by the same functions.
+
+## Checks
+
+New files `crates/rcfd-api/tests/solid_case_cg_equations_f1674.rs` and `crates/rcfd-fem/tests/sa_cg_equations_f1674.rs`. The preconditioners are the six of the case file; `ic_fill` at the levels 0, 1 and 2, in both orderings. `cg` runs with its default tolerance 1e-10.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A a flat free face on a hot block of Tet10 of two materials, each preconditioner against the direct solver: displacement at every node, displacement of the face, stress | 1e-6 of the largest value | acceptance criterion: equal to the direct solver | 1e-9 | 1000 | code verification |
+| A2 the force found on that face | 1e-6 of the force of the held face | as A | 1e-9 | 1000 | code verification |
+| B the same with an oblique direction and a given force, and with two faces that share an edge | as A | as A | 1e-9 | 1000 | code verification |
+| C the entries of the incomplete factor and the estimate of the memory, a flat face against the same face held, on a block of at least 20 000 unknowns, each preconditioner but the multigrid, whose memory is not estimated | 1.15 | acceptance criterion of the lead | 1.02 | 1.1 | comparison |
+| C2 the entries that `--check` says against those that the solve tells | equal | D9 | equal | exact | code verification |
+| D the iterations of the same pair, each preconditioner | 1.25 times those of the held face plus 10 for each face | D3: a few for each wide unknown | 1.0 and 4 | 2 | comparison |
+| E `[fatigue.states]` with heat, a load and a flat face: each state against the direct solver | 1e-6 of the largest value | as A | 1e-9 | 1000 | code verification |
+| F every pair of a solver (direct and the six) and a table of linear equations (flat faces, `[linear_constraints]`, `[supports]`, `[ties]`, `[rigid_sets]`, `[preloads]`, flat faces with each of the others that they go with), and shells with one of them: the check and the run accept or refuse together, with the same key | all | acceptance criterion | all | exact | input refusal |
+| F2 where the run of F accepts, against the direct solver | 1e-6 of the largest displacement | as A | 1e-9 | 1000 | code verification |
+| G a model that a flat face, a rigid set or a spring leaves free to move is refused with `RigidBodyMotionFree`, and the same model with the missing plane is not | all | D6 | all | exact | input refusal |
+| H the library without the switch refuses as before | the same error | D7 | the same | exact | unchanged default |
+| I every existing test, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+**Planted faults,** a patch each: (1) no unknown counts as wide: C must fail. (2) the border is left out of one side of the product: A must fail. (3) the case file does not ask `check_solver`: F must fail.
+
+**Decision rule.** Done when A to I hold on every system the pull request runs on and the three faults are caught; partial otherwise.
+
+## Not covered
+
+- Contact solves. They have a direct factor and do not read `[solver]`.
+- Modes and the other analyses with a factor of their own.
+- A preconditioner that knows the coupling of a wide unknown.
+- The sparse factor of ADR 0447 with linear equations; the case file does not offer it.
+
+For the lead: roadmap entries
+
+- F-1674: the proposal is `docs/roadmap/proposals/1756-F-1674.json`, written with the code.
