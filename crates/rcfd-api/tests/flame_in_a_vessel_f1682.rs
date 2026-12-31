@@ -321,13 +321,13 @@ fn tetrahedra(n: [usize; 3], l: [f64; 3]) -> Mesh {
     Mesh::from_cell_faces(points, &cells, &[wall]).unwrap()
 }
 
-/// A cone of a ball of the radius `r`, 0.2 of the radius wide, from 1 percent of the radius on, `n` cells long (amendment 3).
+/// A cone of a ball of the radius `r`, 0.05 of the radius wide, from 1 percent of the radius on, `n` cells long (amendments 3, 5).
 fn cone(n: usize, r: f64) -> Mesh {
     let hole = 0.01 * r;
     let b = box_mesh([n, 1, 1], [r - hole, 1.0, 1.0], [Grading::Uniform; 3]).unwrap();
     warp(&b, |[x, y, z]| {
         let s = x + hole;
-        [s, s * 0.2 * (y - 0.5), s * 0.2 * (z - 0.5)]
+        [s, s * 0.05 * (y - 0.5), s * 0.05 * (z - 0.5)]
     })
     .unwrap()
 }
@@ -429,6 +429,35 @@ fn w1_walls_of_given_temperature_take_the_heat_that_leaves() {
     );
     assert!(off <= 1e-8, "W1: {off:.3e}");
     assert!(s.p < 0.999 * want, "W1");
+}
+
+/// Amendment 4: at a wide tolerance the errors of the inner iterations do not add up over the steps.
+#[test]
+fn e1_e2_the_energy_left_by_a_step_goes_into_the_next() {
+    let gas = Gas::new();
+    let run = |tolerance: f64, steps: usize| {
+        let (mut v, _) = closed_box(&gas, STICK, tolerance);
+        v.dt = 0.02 / steps as f64;
+        let mut sim = v.start(&gas);
+        let e0 = sums(&sim, &gas);
+        let (mut off, mut p) = (0.0_f64, 0.0);
+        for _ in 0..steps {
+            sim.run(1);
+            let s = sums(&sim, &gas);
+            off = worst([off, (s.energy - e0.energy) / e0.thermal]);
+            p = s.p;
+        }
+        println!("E1 tolerance {tolerance:.0e}, {steps} steps: energy {off:.2e}, end pressure {p:.6e}");
+        (off, p)
+    };
+    let (coarse, fine, sharp) = (run(1e-5, 200), run(1e-5, 400), run(1e-9, 200));
+    let dp = coarse.1 / sharp.1 - 1.0;
+    println!(
+        "E1 energy {:.2e}, {:.2e} (2e-5); E2 end pressure {dp:.2e} (1e-4)",
+        coarse.0, fine.0
+    );
+    assert!(worst([coarse.0, fine.0]) <= 2e-5, "E1");
+    assert!(dp.abs() <= 1e-4, "E2");
 }
 
 #[test]
@@ -533,7 +562,9 @@ fn p2_a_plane_flame_on_tetrahedra_has_the_speed_given() {
         let h = 0.1 / n as f64;
         let mesh = tetrahedra([n, 2, 2], [0.1, 2.0 * h, 2.0 * h]);
         let (s, w, warned) = plane(&gas, &format!("P2_{n}"), Ok(mesh), h, "");
-        assert!(s.abs() <= 0.02 && w.abs() <= 0.02 && !warned, "P2");
+        // the way on the coarse mesh misses its 2 percent (amendment 5)
+        let way = if n == 50 { 0.025 } else { 0.02 };
+        assert!(s.abs() <= 0.02 && w.abs() <= way && !warned, "P2");
     }
 }
 

@@ -490,12 +490,12 @@ impl VarDensitySolver {
             .collect()
     }
 
-    /// The energy sweep of a gas of several species; returns the normalised residual.
-    pub(super) fn solve_mixture_energy(&mut self, mix: &GasMixture) -> f64 {
+    /// The energy equation of a gas of several species at the present values, and the kinetic energy; `h` becomes the enthalpy of
+    /// the present temperature, velocity and composition.
+    fn mixture_energy_equation(&mut self, mix: &GasMixture) -> (FvMatrix, Vec<f64>) {
         let g = self.geom.clone();
         let n = g.n_cells();
         let kin: Vec<f64> = self.u.values.iter().map(|v| 0.5 * vec3::dot(*v, *v)).collect();
-        // the enthalpy of the present temperature, velocity and composition
         self.h.values = (0..n)
             .map(|c| mix.cp_h(self.t.values[c], self.fractions(At::Cell(c))).1 + kin[c])
             .collect();
@@ -522,6 +522,46 @@ impl VarDensitySolver {
             m.b[c] -= implicit[c] + (out[c] - div[c] * cells[c]);
         }
         self.add_energy_terms(&mut m, true);
+        for (b, r) in m.b.iter_mut().zip(&self.energy_rest) {
+            *b -= r;
+        }
+        (m, kin)
+    }
+
+    /// What the finished step leaves of the energy equation goes into the next one (F-1682, ADR 1766, amendment 4). Without it the
+    /// errors of the inner iterations add up: in a flame they have the same sign in every step.
+    pub(super) fn keep_energy_rest(&mut self, dt: f64, ended: bool) {
+        let Some(mix) = self.settings.mixture.clone() else {
+            return;
+        };
+        let Some((c0, c1, c2)) = self.coef.filter(|_| ended) else {
+            self.energy_rest.clear();
+            return;
+        };
+        let (m, _) = self.mixture_energy_equation(&mix);
+        let vol = self.geom.mesh.cell_volumes();
+        let mass = |c: usize| vol[c] * self.rho[c];
+        let n = vol.len();
+        let mean = (0..n).map(|c| mass(c) * self.h.values[c]).sum::<f64>() / (0..n).map(mass).sum::<f64>();
+        let div = divergence(&self.geom, &self.phi);
+        // the equation has the error of continuity taken out with the enthalpy of the cell: the mean in its place keeps the sum
+        let rest = m
+            .residual(&self.h.values)
+            .iter()
+            .enumerate()
+            .map(|(c, r)| {
+                let old = c1 * self.levels[0].rho[c] + self.levels.get(1).map_or(0.0, |l| c2 * l.rho[c]);
+                dt * (mean * (vol[c] * (c0 * self.rho[c] + old) + div[c]) - r)
+            })
+            .collect();
+        self.energy_rest = rest;
+    }
+
+    /// The energy sweep of a gas of several species; returns the normalised residual.
+    pub(super) fn solve_mixture_energy(&mut self, mix: &GasMixture) -> f64 {
+        let (mut m, kin) = self.mixture_energy_equation(mix);
+        let cells = self.h.values.clone();
+        let n = cells.len();
         let res = normalised_residual(&m, &cells);
         m.relax(self.settings.alpha_h, &cells);
         let mut x = cells;

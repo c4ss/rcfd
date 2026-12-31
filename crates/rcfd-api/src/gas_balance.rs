@@ -27,6 +27,10 @@ pub(crate) struct GasBalance {
     energy: f64,
     /// Steps whose inner iterations did not end.
     pub open_steps: usize,
+    /// The errors of mass and energy after the last step, and how much they grew in steps that ended by the tolerance and in steps
+    /// that ended at the largest number of inner iterations (F-1682, ADR 1766, amendment 4).
+    last: f64,
+    grown: [f64; 2],
 }
 
 impl GasBalance {
@@ -54,6 +58,8 @@ impl GasBalance {
             mass: (0.0, String::new()),
             energy: 0.0,
             open_steps: 0,
+            last: 0.0,
+            grown: [0.0; 2],
         })
     }
 
@@ -80,6 +86,14 @@ impl GasBalance {
             let e = (sol.mixture_energy() - self.energy_start + self.heat) / self.thermal;
             self.energy = self.energy.max(e.abs());
         }
+        self.grow(step.converged);
+    }
+
+    /// Put the growth of the errors in a step to the steps that end as this one did.
+    fn grow(&mut self, by_tolerance: bool) {
+        let now = self.mass.0 + self.energy;
+        self.grown[usize::from(!by_tolerance)] += now - self.last;
+        self.last = now;
     }
 
     /// Largest error of the mass of a species over the whole mass.
@@ -106,8 +120,13 @@ impl GasBalance {
         if self.with_energy {
             s += &format!(", the energy by {:.1e} of the thermal energy", self.energy);
         }
+        s += &format!(" (limit {LIMIT:.1e} for each); ");
+        if self.grown[0] > self.grown[1] {
+            return s + "most of it comes from steps that ended by the tolerance: make fluid.inner_tolerance smaller";
+        }
         s + &format!(
-            "; the inner iterations of {} steps did not end: use a smaller solver.dt or solver.alpha_u = 0.7",
+            "most of it comes from steps that ended at the largest number of inner iterations, {} of them far from their end: use a \
+             smaller solver.dt, solver.alpha_u = 0.7 or more fluid.inner_iterations",
             self.open_steps
         )
     }
@@ -121,5 +140,47 @@ impl GasBalance {
             "energy_error": self.energy_error(),
             "open_steps": self.open_steps,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// F-1682, ADR 1766, E3: the text names the setting that belongs to the larger part of the error.
+    #[test]
+    fn the_advice_follows_the_steps_that_made_the_error() {
+        let told = |by_tolerance: f64, at_the_limit: f64| {
+            let mut b = GasBalance {
+                mass_start: vec![1.0],
+                total: 1.0,
+                energy_start: 0.0,
+                thermal: 1.0,
+                heat: 0.0,
+                with_energy: true,
+                mass: (0.0, String::new()),
+                energy: 0.0,
+                open_steps: 0,
+                last: 0.0,
+                grown: [0.0; 2],
+            };
+            for (e, ended) in [(by_tolerance, true), (at_the_limit, false)] {
+                b.energy += e;
+                b.grow(ended);
+            }
+            assert!(!b.sound());
+            b.message()
+        };
+        for (a, b, tolerance) in [
+            (3.9e-4, 0.0, true),
+            (0.0, 3.9e-4, false),
+            (3e-4, 9e-5, true),
+            (9e-5, 3e-4, false),
+        ] {
+            let text = told(a, b);
+            assert!(text.contains("3.9e-4") && text.contains("1.0e-4"), "{text}");
+            assert_eq!(text.contains("fluid.inner_tolerance"), tolerance, "{text}");
+            assert_eq!(text.contains("solver.dt"), !tolerance, "{text}");
+        }
     }
 }

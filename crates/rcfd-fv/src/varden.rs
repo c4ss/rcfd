@@ -364,6 +364,8 @@ pub struct VarDensitySolver {
     /// The flame of [`VdSettings::flame`].
     pub flame: Option<Flame>,
     h: ScalarField,
+    /// What the last step left of the energy equation of a mixture in each cell: J between two steps, W within one; empty without.
+    energy_rest: Vec<f64>,
     iteration: usize,
     body_ratio: Vec<f64>,
     /// Volumetric flux of the previous iterate (deferred high-order density correction, transonic term).
@@ -508,6 +510,7 @@ impl VarDensitySolver {
             history: Vec::new(),
             flame: None,
             h,
+            energy_rest: Vec::new(),
             iteration: 0,
             body_ratio: Vec::new(),
             vflux: Vec::new(),
@@ -1257,6 +1260,7 @@ impl VarDensitySolver {
             }
             _ => (1.0 / dt, -1.0 / dt, 0.0),
         });
+        self.energy_rest.iter_mut().for_each(|r| *r /= dt);
         if let Some(f) = &mut self.flame {
             f.begin_step(self.time, self.time + dt, &self.y[BURNT].values);
         }
@@ -1304,6 +1308,7 @@ impl VarDensitySolver {
                 break;
             }
         }
+        self.keep_energy_rest(dt, change < tr.tol);
         let snap = self.snapshot();
         self.levels.insert(0, snap);
         self.levels.truncate(2);
