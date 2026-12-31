@@ -153,6 +153,10 @@ The third point of "Not covered" no longer holds for a service of this item.
 
 **Decision by the rule:** done, when the pull request is green (C2). Size (actual): done; 0; 0; 0; about 500000.
 
+## Amendment 5, 2026-12-31: one unit test is for Linux
+
+`service-build-f1677.spec.ts` "ensure: a warning on standard error with exit code 0 is read" starts a shell script in place of `rcfd-runner`. Windows does not start such a file, so the test is skipped there and says so with the number of this record. What it checks, that the Studio reads the warning of a program that ends with code 0, has no part that differs between the systems; the warning itself was seen on Windows by hand (above).
+
 ## For the lead: roadmap entries, in place of those above
 
 > Status of F-1677: done.

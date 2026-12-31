@@ -48,7 +48,7 @@ test('without a warning the request is that of before', async () => {
 });
 
 test('ensure: a warning on standard error with exit code 0 is read', async () => {
-  test.skip(process.platform === 'win32', 'the stand-in for rcfd-runner is a shell script');
+  test.skip(process.platform === 'win32', 'ADR 1761 amendment 5: the stand-in for rcfd-runner is a shell script, which Windows does not start');
   const dir = mkdtempSync(path.join(tmpdir(), 'rcfd-f1677-'));
   try {
     const exe = path.join(dir, 'rcfd-runner');
