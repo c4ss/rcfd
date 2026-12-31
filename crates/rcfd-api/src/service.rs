@@ -1928,6 +1928,7 @@ impl Service {
             };
             taken += 1;
             self.record(s, &step);
+            self.say_time_fallback(s, sim, step.index);
             let grown = lock(sim)
                 .residual_growth()
                 .filter(|g| g.found_at == step.index)
@@ -1950,6 +1951,13 @@ impl Service {
                 lock(&s.inner).log.push_back(format!("warning: {m}"));
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "turbulence_range", "message": m}));
+            }
+            let out = lock(sim).take_value_warning();
+            if let Some(m) = out {
+                // F-1652, ADR 1733: said once, as `runctl::drive` does
+                lock(&s.inner).log.push_back(format!("warning: {m}"));
+                self.events
+                    .emit(&s.id, "warning", json!({"kind": "value_range", "message": m}));
             }
             let mode = lock(sim).pressure_mode().filter(|n| n.iteration == step.index).cloned();
             if let Some(n) = mode {
@@ -1988,6 +1996,16 @@ impl Service {
         );
     }
 
+    /// F-1490, ADR 1619: said once, as `runctl::drive` does.
+    fn say_time_fallback(&self, s: &Session, sim: &Mutex<Simulation>, step: usize) {
+        let notice = lock(sim).time_fallback_notice().filter(|w| w["step"] == step).cloned();
+        if let Some(w) = notice {
+            let line = format!("warning: {}", w["message"].as_str().unwrap_or_default());
+            lock(&s.inner).log.push_back(line);
+            self.events.emit(&s.id, "warning", w);
+        }
+    }
+
     fn run_step(&self, p: &Value) -> Rpc {
         let s = self.session(p)?;
         self.require_idle(&s)?;
@@ -2016,6 +2034,7 @@ impl Service {
                 g.step()
             };
             self.record(&s, &step);
+            self.say_time_fallback(&s, &sim, step.index);
         }
         let (done, ended, converged, runaway) = {
             let g = lock(&sim);

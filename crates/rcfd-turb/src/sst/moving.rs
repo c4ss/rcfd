@@ -56,6 +56,14 @@ impl SstMoving {
         &self.vol_src
     }
 
+    /// The volumes of cell `c` at the start of the step and of the step before, on a BDF2 step.
+    pub(super) fn levels(&self, c: usize) -> (f64, f64) {
+        (
+            self.vol_old[c],
+            self.vol_older.as_ref().map_or(self.vol_old[c], |v| v[c]),
+        )
+    }
+
     /// The time derivative added with the new volumes takes each old value with the volume of its level. A three-level step also
     /// gets `-r (V0 - V00)(q1 - (1 + r) q0 + r q00)/dt` as a source (F-1262, ADR 1304): what the volume of the sources, exact for
     /// a q linear in time, leaves of a uniform q. It is of second order in time for every q.

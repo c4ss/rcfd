@@ -129,6 +129,57 @@ pub fn parent(path: &Path) -> Option<PathBuf> {
     }
 }
 
+/// Why the file `file` (as written in a case, relative to `base`) is refused under the sandbox `root`; `None` when it is
+/// inside (F-1261, ADR 1303 D1, D2; here since F-1603, ADR 1688 D3, so that the run service asks the same question). A `..`
+/// that stays inside is allowed, and a missing file is judged by its nearest existing folder. Links count where they lead; a
+/// UNC, device or other verbatim prefix is refused by name, without opening it, unless `root` lies on the same share.
+pub fn outside(root: &Path, base: &Path, file: &str) -> Option<String> {
+    use std::path::Prefix;
+    let root = match root.canonicalize() {
+        Ok(r) => r,
+        Err(e) => return Some(format!("the sandbox root {} cannot be resolved: {e}", root.display())),
+    };
+    let refused = || Some(format!("file '{file}' is outside the sandbox"));
+    let share = |p: &Path| match p.components().next() {
+        Some(Component::Prefix(x)) => match x.kind() {
+            Prefix::UNC(s, d) | Prefix::VerbatimUNC(s, d) => Some((s.to_ascii_lowercase(), d.to_ascii_lowercase())),
+            Prefix::DeviceNS(_) | Prefix::Verbatim(_) => Some(Default::default()),
+            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => None,
+        },
+        _ => None,
+    };
+    let given = share(Path::new(file));
+    if given.is_some() && given != share(&root) {
+        return refused();
+    }
+    let base = if base.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        base
+    };
+    // as the reader opens it; a missing file by name, up to its nearest existing folder
+    let found = base.join(file).canonicalize().ok().or_else(|| {
+        let mut path = PathBuf::new();
+        for c in base.canonicalize().ok()?.join(file).components() {
+            match c {
+                // F-1297 (ADR 1374 D4): as the system takes it; a link that leads nowhere has no parent
+                Component::ParentDir => match parent(&path) {
+                    Some(p) => path = p,
+                    None if path.file_name().is_some() => return None,
+                    None => {}
+                },
+                Component::CurDir => {}
+                c => path.push(c),
+            }
+        }
+        path.ancestors().find_map(|p| p.canonicalize().ok())
+    });
+    match found {
+        Some(p) if p.starts_with(&root) => None,
+        _ => refused(),
+    }
+}
+
 /// `path` canonicalized, without the Windows verbatim prefix where the plain form names the same file (see
 /// [`strip_verbatim`]); MSRV 1.75 has no `std::path::absolute`.
 pub fn canonicalize(path: &Path) -> std::io::Result<PathBuf> {

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_joint_f1639 c1_c2_c3_c5_a_joint_with_equal_outlines_ends_tightened_and_under_load
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+index ebeb020c1..19a6cc597 100644
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -2001,7 +2001,7 @@ impl ContactSet {
+             choice.hash(&mut hash);
+             let now = hash.finish();
+             let faces = &mut self.history.borrow_mut().faces;
+-            let back = faces.last().is_some_and(|&last| last != now) && faces.contains(&now);
++            let back = false && faces.contains(&now);
+             faces.push(now);
+             if !back {
+                 return;

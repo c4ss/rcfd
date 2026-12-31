@@ -81,7 +81,8 @@ Example cases (all run in seconds to a minute in a debug build):
 | `wall_epsilon_rows` | `penalty` | how the epsilon of the wall cells is imposed: `penalty` (a diagonal 1e8 times larger, every earlier result) or `exact` (the imposed value alone). `enhanced` needs `exact` to converge on a wall-resolved mesh (ADR 1481); k_epsilon only |
 | `roughness_height`, `roughness_constant` | 0, 0 | sand-grain roughness k_s (0: smooth) and constant C_s (0: Nikuradse value derived from `kappa`, `e_wall`); k_epsilon (standard or scalable) and k_omega_sst (`wall_omega = automatic`) |
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
-| `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step. Opt-in; not with `low_re` |
+| `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step; `time_fallback` is for that. Opt-in; not with `low_re` |
+| `time_fallback` | `none` | k_omega_sst with `solver.time_scheme = "bdf2"`: `none` (every earlier result) takes `bdf2` in every cell. Where k or omega fell to less than a quarter in one step, the two old values then sum below zero; the result can be negative, is cut to a tiny value, and omega can run away from there. `euler` takes the implicit Euler step in such a cell, for k and for omega each by its own old values, and `bdf2` in all others (ADR 1619). In the sliding cases of ADR 1616 all sixteen refined runs stayed in range with it and `wall_omega_production = "bounded"`. A cell that takes the Euler step is first order in time for that step; the run gives one warning (`time_fallback`) at the first step with such cells, with their number. Opt-in |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
 | `kappa`, `e_wall` | 0.41, 9.8 | log-law constants |
 | `convection` | `upwind` | scheme for k and epsilon transport |
@@ -525,6 +526,121 @@ interface.
 Surfaces (plane, sphere, cylinder, cone and general quadric cuts, iso-clip, offset, rotational / translated instances),
 rakes, point clouds and case difference fields are library objects (`rcfd_post::surfaces`, `rcfd_post::compare`) without
 case-tree keys.
+
+### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
+
+Two report types measure the flow through an opening, such as an orifice, a nozzle, a valve or a grille. They read a patch by
+name, so they work on a mesh of any source, an imported one included. Neither has a unit.
+
+| `type` | Value |
+|---|---|
+| `discharge_coefficient`, `form = "compressible"` | `mdot sqrt(R T0) / (A p0) (p0/p1)^(1/gamma) {2 gamma/(gamma-1) [1 - (p1/p0)^((gamma-1)/gamma)]}^(-1/2)` (Thobois et al. 2005, Eq. 1) |
+| `discharge_coefficient`, `form = "incompressible"` | `Q / (A V0)` with `V0 = sqrt(2 (p0 - p1) / density)`, `A` the narrowest area of the opening (Theodorakakos 2024, Eq. 1) |
+| `flow_coefficient` | `Q / (A V0)` with `A` the area of the connection of the opening (the same source) |
+
+`mdot` is the mass flow through `patch`, as `mass_flow` reports it, and `Q = mdot / density`. **No reference value is guessed**: a
+key that the type needs and that is not set is an error before the run, and so is one that the type does not use.
+
+| Key | For | Meaning |
+|---|---|---|
+| `form` | discharge | `compressible` or `incompressible`. `compressible` needs a run whose density varies, and a pressure ratio above the critical one |
+| `reference_area` | both | m^2. For a sector or a half model the area of that part |
+| `flow` | both | `out` (default) or `in`: which way the flow goes through the patch |
+| `upstream_pressure`, `downstream_pressure` | both | Pa, **absolute**; the upstream one is the stagnation pressure in the compressible form. Also absolute in a constant-density run, whose boundary pressures are kinematic: only the difference counts there |
+| `upstream_temperature`, `gas_constant`, `gamma` | discharge, compressible | stagnation temperature [K], J/(kg K), ratio of the specific heats |
+| `density` | flow; discharge, incompressible | kg/m^3; in a constant-density run it must be `physics.rho` |
+
+```toml
+[physics]
+rho = 1.2
+
+[reports.cd]
+type = "discharge_coefficient"
+patch = "outlet"
+
+[reports.cd.opening]
+form = "incompressible"
+reference_area = 3.1e-4         # the narrowest area, measured on the geometry
+upstream_pressure = 101325.0
+downstream_pressure = 98825.0
+density = 1.2
+```
+
+Refused before the run: a missing or unused key, a patch that carries no flow (a wall, a symmetry plane, a side of a periodic
+pair) or that the mesh lacks, and a multiphase run. While the run goes, a flow against `flow` makes the report an error that says
+so; the run and its other reports go on. The report does not check that the pressures you name are those of the run: compare them
+with an `area_average` of `p` on the patches. The numbers are those of the formulas; no agreement with a measured opening is shown
+yet.
+
+### Angular momentum (`[reports.<n>.angular_momentum]`, F-1499, ADR 1624)
+
+The type `angular_momentum` says how strongly the gas turns as a whole about an axis: `L = sum m ((x - centre) x u) . axis` over the
+cells, in kg m^2/s, with `m` the density times the volume of a cell. With a `reference_speed` it is `L / (I reference_speed)`, `I`
+the moment of inertia of the same cells: the ratio to a body that turns at that speed, without a unit. A gas that turns like a body
+at the reference speed gives 1. Two halves that turn against each other give 0.
+
+| Key | Meaning |
+|---|---|
+| `axis` | the axis [x, y, z], any length; needed |
+| `centre` | a point on the axis [m]; needed |
+| `reference_speed` | rad/s, its sign counts; 0 (default) = no ratio |
+
+The sum takes every cell, or those of a region (next section). On a rotationally periodic sector the axis must be that of the
+sector, and `L` is that of the one sector.
+
+### Reports over a part of the volume (`[reports.<n>.region]`, F-1605, ADR 1690)
+
+The types `volume_average`, `mass_average` (the mean of `field` weighted by the mass of the cells) and `angular_momentum` take a part
+of the volume with the table `[reports.<n>.region]`. Without it they take every cell.
+
+| `shape` | Keys |
+|---|---|
+| `"box"` | `box_min`, `box_max`: two corners [x, y, z] [m], sides along the axes |
+| `"cylinder"` | `start`, `end`: the ends of its axis [x, y, z] [m]; `radius` [m] |
+| `"zone"` | `zone`: name of a cell zone |
+
+```toml
+[reports.pressure_at_the_top]
+type = "volume_average"
+field = "p"
+
+[reports.pressure_at_the_top.region]
+shape = "box"
+box_min = [0.0, 0.0, 0.07]
+box_max = [0.1, 0.1, 0.1]
+
+[reports.turning]
+type = "angular_momentum"
+
+[reports.turning.angular_momentum]
+axis = [0.0, 0.0, 1.0]
+centre = [0.05, 0.05, 0.0]
+reference_speed = 100.0
+
+[reports.turning.region]
+shape = "cylinder"
+start = [0.05, 0.05, 0.02]
+end = [0.05, 0.05, 0.1]
+radius = 0.04
+
+[convergence.turning_has_settled]
+monitor = "turning"
+type = "window_range"
+window = 20
+tolerance = 0.001
+```
+
+A cell on the edge of a box or a cylinder counts with the part of its volume that is inside, and with its own value. For cells of
+size `h` and a region of length `l`, the mean of a field that changes evenly is wrong by at most `h^2 / (4 l^2)` of its change over
+the region: 1.6 % with four cells across, 0.25 % with ten. A mean over a region thinner than a cell is just the value of that cell.
+
+The reports are made after every iteration or step like all others: they are drawn during the run, and a condition of
+`[convergence.<n>]` can stop the run on them. A box and a cylinder stand still when the mesh moves, and cells enter and leave them; a
+zone moves with its cells. The numbers do not depend on the threads or on `decomposition`. For a mesh of one layer (`box_2d`) the box
+must reach through the layer.
+
+Refused before the run: a missing or unused key, a region that no cell of the mesh is in, a zone that the mesh lacks, the table on
+another type, and for `mass_average` and `angular_momentum` cells of a solid in the region and a multiphase run.
 
 ## Mesh generators and boundary-layer inflation
 
@@ -1585,6 +1701,25 @@ retention and the variables written. Details and limits: `docs/run-control.md` (
 `<output directory>/fields/` (ADR 0124; off by default, see `docs/run-control.md`, Field store); `output.store_precision`
 (`"f64"` default, or `"f32"`, lossy, ADR 0133) sets its precision.
 
+## `iteration_means` (F-1622, ADR 1703)
+
+Means over the iterations of a **steady** run. The table is optional; without it nothing changes. Use it when a steady run does not
+settle but keeps cycling about a value: the last state then depends on where the run happened to stop.
+
+- `iteration_means.from`: the first iteration of the window, which ends with the run.
+- `iteration_means.last`: instead of `from`, the last N iterations. For reports only.
+- `iteration_means.reports`: names of the reports (empty = all).
+- `iteration_means.fields`: cell fields such as `ux`, `uy`, `uz`, `p`, `k` (empty = none). They need `from`.
+
+```toml
+[iteration_means]
+from = 1001
+fields = ["ux", "uy", "uz", "p"]
+```
+
+What the run writes, what such a mean is and is not, and what happens at a restart: `docs/run-control.md` (Means over the
+iterations of a steady run).
+
 ## SIMPLEC non-orthogonal compensation (ADR 0050 Part 1)
 
 `solver.simplec_non_orthogonal_compensation` (bool, default `false`): with `solver.algorithm = "simplec"` and
@@ -2026,6 +2161,20 @@ imported mesh). A face belongs to the zone when both its cells do.
 | `acceleration` | `acceleration` [m/s^2] | constant acceleration in the zone |
 | `actuator_disk` | `thrust` [N] (signed), `direction` (required, non-zero), `profile` = `uniform` (default) \| `linear_r` (force density proportional to the distance from the disk axis; needs `disk_centre`), `disk_centre` [m], `disk_axis` (default `direction`), `torque` [N m] about `disk_axis` (0 = no swirl; needs `disk_centre`), `density` [kg/m^3] (0 = `physics.rho`), `distribution` = `smooth` (default) \| `cell` | actuator disk (ADR 0036): the total force `thrust` is spread over the cells of the zone as a body force; the integral is exactly `thrust` (and `torque`) to round-off. `smooth` spreads the loading over one cell layer around the zone so that edge cells carry no unbalanced half force; `cell` is the raw top-hat (a jet of order sqrt(a dx) forms at the disk edge, see ADR 0036 A4c). Momentum-theory helpers are in `rcfd_fv::actuator`. |
 | `lorentz` | `magnetic_field` [T] (required, non-zero, uniform), `conductivity` sigma [S/m] (required > 0), `applied_electric_field` [V/m] (default 0), `potential` = `none` (default) \| `solve` | MHD Lorentz force `J x B / rho` of a liquid conductor at low magnetic Reynolds number (ADR 0039), `J = sigma (E_ext - grad phi + u x B)`. `potential = none`: `grad phi = 0`, explicit part `J_c x B / rho` with `J_c = sigma E_ext` plus the implicit sink `sigma B^2/rho` (components of `u` perpendicular to `B`); `solve`: the potential equation `-div(sigma grad phi) = -div(sigma (E_ext + u x B))` is solved each iteration with the `boundaries.<patch>.electric*` conditions of the `electric` section (insulated by default; one cell is pinned when no patch fixes the potential). Output fields `lorentz_force_x/y/z` [m/s^2] and `current_density_x/y/z` [A/m^2]. Steady SIMPLE/SIMPLEC only; Joule heating, varying `B` and the induced field are not modelled (ADR 0039). Closed-form check: Hartmann channel flow, `crates/rcfd-api/tests/mhd.rs` |
+
+A `rotating_frame` zone that ends inside the mesh is refused, because the velocity is relative in the zone and absolute
+beside it. Where the zone ends at planes across the axis, one key changes the velocity there (frozen rotor, F-1484,
+[ADR 1612](adr/1612-f1484-registration-a-plane-between-a-turning-passage-and-a-resting-room-changes-the-frame.md)):
+
+| Key | Meaning |
+| --- | --- |
+| `sources.<n>.frame_change` | `true`: the faces between the zone (`box` or `cell_zone`) and the rest become the patches `<n>_frame` and `<n>_room`, joined as a periodic pair, over which the velocity changes its frame and everything else passes. They need no `boundaries` entry. With `simple` and `simplec`, laminar only: every turbulence model is refused, because none has been checked beside it yet ([ADR 1612](adr/1612-f1484-registration-a-plane-between-a-turning-passage-and-a-resting-room-changes-the-frame.md)). `simple` needs `solver.alpha_p` below its default of 1, about 0.3, with or without the plane. Velocities given or read are relative in the zone and absolute outside: a casing that rests is `-Omega x r` as far as the zone reaches and 0 behind it. Refused by name: an edge that is not made of planes across the axis (a cylinder), a second frame or `mrf` zone, motions, energy, scalars, particles, more than one phase, solids, moving, sliding or adapted meshes. `false` (default): no change, and the zone must not end inside the mesh |
+
+**What is shown for the key:** laminar vortices with an exact answer, air at rest and backflow among them, on a sector without
+blades. **Not shown:** any passage with blades and any accuracy of a turbulent flow over the plane.
+
+Not refused without the key, because nothing is wrong there: a zone whose edge is made of boundary patches, a frame at rest,
+two zones of the same frame side by side, an edge at a solid, a frozen flow.
 
 A `rotating_frame` source on `pimple` can take its speed from a motion of `[motions]` (F-1071, ADR 1259):
 
@@ -2954,8 +3103,9 @@ Behaviour of a restart:
 * A restart on the same mesh restores the state of the writing engine exactly; what a file lacks is named in a warning
   (F-1317; [run control](run-control.md#checkpoints)). A mesh whose points differ by rounding only, as between Windows and
   Linux, counts as the same mesh, with a warning (F-1353).
-* A steady file starts a transient run on the same mesh (velocity, pressure and flux are taken over, time 0, fresh
-  history).
+* A steady file starts a transient run on the same mesh at time 0; the first step is Euler. Velocity, pressure, flux, the
+  temperature and the state of the turbulence model are taken over; scalars and species are not in a steady file and start from
+  their initial values, with a warning (F-1620; [run control](run-control.md#a-run-in-time-from-a-steady-one)).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
   velocity. The report gives `max_flux_imbalance`, which is not zero (a divergence-free projection is not implemented).
 * A run with `turbulence.model = "k_epsilon"`, `"k_omega_sst"` or `"k_omega_wilcox"` starts from a file of the same model on the same mesh only
@@ -3876,6 +4026,24 @@ a located message that names the quantity, step, outer iteration, stage and cell
 flow is not finite ends the run in the same way; its message names the iteration of the coupling first (F-1358, ADR 1437). For finite runs below the limit the checks only
 read the state, so results are bit-identical to runs without the key.
 
+## Values that explode but stay finite (`solver.value_range_guard`)
+
+`solver.value_range_guard` (`warn` default, `stop`, `off`) applies to the variable-density solver (`fluid.density = "ideal_gas"`),
+the free-surface solver (`multiphase.enabled`) and `solver.algorithm = "compressible"` (F-1652, ADR 1733). After every iteration or
+step the largest speed, temperature, density and mass error are held against 1000 times what the start, the boundary values and the
+physics of the case explain: given speeds, the speed of sound, and what pressure differences, gravity and surface tension can drive.
+A free-surface run is watched for speed and mass error only, a compressible run not for the mass error.
+
+* `warn`: one `warning` event at the first step outside. If the last step is outside too, the `reason` of the `finish` event says so
+  and the event has `value_range`. **State, exit code and results stay as they are**, so a script that looks only at the exit code does
+  not see it.
+* `stop`: the run ends at the first step outside, with state `diverged` and exit code 6 (`divergence` has `kind` `value_range`).
+  Use it for automated runs. A steady run that would have come back is ended too.
+* `off`: nothing is looked at.
+
+A drive that the reference does not know, such as a strong momentum or heat source or a user function, can cause a false alarm. For
+the other solvers the key has no effect; see the two guards beside this one.
+
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)
 
 `solver.steady_divergence_guard` (`on` default, `off`, `residual_growth`) applies to `solver.algorithm = "simple"`, `"simplec"` and
@@ -4404,6 +4572,28 @@ Measured (ADR 0081):
 * Second order is kept on the Kovasznay flow (L2 order 2.17 on the finest pair, error within 1 % of the unlimited scheme).
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
+
+## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
+
+`linear_upwind` carries a cell value to the face with the gradient of the cell, fitted to neighbouring cells.
+
+- `face_neighbours` (default): the cells across the faces. A tetrahedron has only four, and on such meshes the scheme can make
+  waves grow: a steady run can run away, or stand near 1e-3 with `linear_upwind_limiter = "barth_jespersen"`.
+- `point_neighbours`: every cell that shares a point with the cell. In the study of
+  [ADR 1670](adr/1670-f1570-registration-why-steady-flow-on-tetrahedra-does-not-settle.md) (laminar flow past two bodies, no
+  limiter) the runs then settled in about 155 iterations. That is no promise for other flows: with a limiter, a turbulence model or
+  steep faces the residuals can still stop above the tolerance, or the run can still diverge. With
+  `solver.linear_upwind_limiter = "barth_jespersen"` the residuals can still stop near 1e-4; `"none"` lets them fall further, but
+  the speed can overshoot at corners, so check its largest value.
+
+It acts on the convection of the momentum and of each quantity whose own scheme is `linear_upwind`; `turbulence.convection` is
+`upwind` by default and then stays as it is. The diffusion, the pressure gradient, the sources of the turbulence model and the
+neighbour values that bound the limiter do not change. Every algorithm but `compressible` takes it, on a moving mesh too, where
+the fit follows the cells. It is refused with variable density, `multiphase`, `mesh.overset`, `solids`,
+`periodic_scheme = "internal"` and `mesh.sliding.sector_as_annulus`.
+
+The set-up rule SV320 names this key before a run with `convection = "linear_upwind"` when at least half of the cells are
+tetrahedra.
 
 ## Gradient options of the energy and scalar diffusion term (`solver.gradient_*`)
 

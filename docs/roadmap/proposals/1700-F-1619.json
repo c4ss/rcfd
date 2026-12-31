@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1700",
+  "item": "F-1619",
+  "base": "2601a8afbf5e38c08f4523f01c12a4304e2c9483",
+  "status": "done",
+  "note": "ADR 1700, 2026-12-27, done: [loads.<name>] kind = \"surface_force\" puts a total force on a surface set as the uniform traction force / area, in every analysis that takes loads; the report names area, centre, traction and resultant.",
+  "follow_ups": []
+}

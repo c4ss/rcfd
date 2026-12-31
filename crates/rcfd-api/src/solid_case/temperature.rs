@@ -12,7 +12,7 @@ use rcfd_fem::thermal::temperature_field;
 use rcfd_io::vtk::FeArray;
 
 /// The tables a temperature does not go with.
-const REFUSED_TABLES: [&str; 7] = [
+pub(super) const REFUSED_TABLES: [&str; 7] = [
     "cyclic",
     "load_only",
     "mode_stress",
@@ -47,6 +47,13 @@ pub struct TemperatureSetup {
 pub fn temperature_schema() -> Schema {
     let kelvin = || Schema::float(0.0).dim(Dimension::TEMPERATURE);
     let numbers = |item: Schema, doc: &str| Schema::list(item).doc(doc);
+    // F-1640 (ADR 1721 D1)
+    let strength = |doc: &str| {
+        numbers(
+            Schema::float(0.0).dim(Dimension::PRESSURE),
+            &format!("{doc}; one value without `temperatures` is constant"),
+        )
+    };
     let material = Schema::object()
         .doc("Properties of the entry of [materials] of this name over temperature, linear between the entries")
         .field(
@@ -71,6 +78,29 @@ pub fn temperature_schema() -> Schema {
                 Schema::float(0.0).dim(Dimension::CONDUCTIVITY),
                 "The conductivity; one value without `temperatures` is constant",
             ),
+        )
+        .field(
+            "fatigue_strength",
+            strength("sigma_f of the Basquin curve in place of the number in [fatigue], or the strength at fatigue_strength_cycles"),
+        )
+        .field(
+            strength::CYCLES,
+            Schema::float(0.0).doc(
+                "The cycles N (not reversals) at which the column fatigue_strength holds: sigma_f = S / (2 N)^b. Without it \
+                 the column is sigma_f",
+            ),
+        )
+        .field(
+            "endurance",
+            strength("The endurance limit in place of the number in [fatigue]"),
+        )
+        .field(
+            "ultimate_strength",
+            strength("The ultimate strength of goodman and gerber in place of the number in [fatigue]"),
+        )
+        .field(
+            "yield_strength",
+            strength("The yield strength, for the safety against yield and for soderberg"),
         );
     let boundary = Schema::object()
         .doc("A given temperature, a flux, or a film with a gas temperature on a surface")
@@ -168,10 +198,16 @@ fn read_field(text: &str, n: usize) -> Result<Vec<f64>, String> {
 
 /// The key of an error of a static solve: `temperature` for a temperature outside a table, else `solver`.
 pub(super) fn key_of(setup: &SolidSetup, e: &FemError) -> &'static str {
+    let key = setup.temperature.as_ref().and_then(|_| table_of(e));
+    key.unwrap_or("solver")
+}
+
+/// `temperature` for an error that says that a temperature is outside a table.
+pub(super) fn table_of(e: &FemError) -> Option<&'static str> {
     match e {
-        FemError::Element { source, .. } => key_of(setup, source),
-        FemError::InvalidValue { key: "temperature", .. } if setup.temperature.is_some() => "temperature",
-        _ => "solver",
+        FemError::Element { source, .. } => table_of(source),
+        FemError::InvalidValue { key: "temperature", .. } => Some("temperature"),
+        _ => None,
     }
 }
 
@@ -198,7 +234,10 @@ impl SolidCase {
                 format!("does not apply to [analysis] type = \"{kind}\""),
             ));
         }
-        for k in ALL_ANALYSES.iter().chain(&REFUSED_TABLES).filter(|k| self.given(k)) {
+        // F-1640 (ADR 1721 D3): the states of [fatigue.states] take the field.
+        let taken = |k: &str| k == "fatigue" && self.fatigue_states();
+        let refused = ALL_ANALYSES.iter().chain(&REFUSED_TABLES);
+        for k in refused.filter(|k| self.given(k) && !taken(k)) {
             out.push(diag(t, "temperature", format!("does not apply with [{k}]")));
         }
         if self.given("mesh.excluded_sets") {
@@ -295,15 +334,24 @@ impl SolidCase {
         }
         let temperatures = floats(table, "temperatures");
         let mut columns = 0;
-        for key in COLUMNS.iter().map(|c| c.0).chain(["conductivity"]) {
+        let constant = |key: &str| ["conductivity", "expansion"].contains(&key) || strength::KEYS.contains(&key);
+        for key in COLUMNS
+            .iter()
+            .map(|c| c.0)
+            .chain(["conductivity"])
+            .chain(strength::KEYS)
+        {
             let at = format!("{path}.{key}");
             if !self.given(&at) {
                 continue;
             }
             columns += 1;
+            if strength::KEYS.contains(&key) && !self.fatigue_states() {
+                out.push(diag(t, &at, "applies to [fatigue.states]"));
+            }
             let values = floats(table, key);
             let n = match temperatures.len() {
-                0 if key == "conductivity" => 1,
+                0 if constant(key) => 1,
                 n => n,
             };
             if values.len() != n || n == 0 {
@@ -315,8 +363,25 @@ impl SolidCase {
                 "expansion" => (values.iter().all(|v| v.is_finite()), "finite"),
                 _ => (values.iter().all(|v| *v > 0.0 && v.is_finite()), "above 0"),
             };
+            if key == "expansion" && temperatures.is_empty() && self.given(&format!("materials.{name}.expansion")) {
+                out.push(diag(
+                    t,
+                    &at,
+                    format!("one value, and materials.{name}.expansion is given too: give one of them"),
+                ));
+            }
             if !ok {
                 out.push(diag(t, &at, format!("{values:?}: every value must be {what}")));
+            }
+        }
+        let at = format!("{path}.{}", strength::CYCLES);
+        if self.given(&at) {
+            let n = f64_at(table, strength::CYCLES);
+            if !(n > 0.0 && n.is_finite()) {
+                out.push(diag(t, &at, format!("{n}: a number of cycles above 0")));
+            }
+            if !self.given(&format!("{path}.fatigue_strength")) {
+                out.push(diag(t, &at, "applies to the column fatigue_strength of this table"));
             }
         }
         if columns == 0 {
@@ -343,8 +408,17 @@ impl SolidCase {
         if columns.is_empty() {
             return Ok(material);
         }
-        Material::tabulated(material, floats(table, "temperatures"), columns)
-            .map_err(|e| diag(&self.text, &path, e.to_string()))
+        let temperatures = floats(table, "temperatures");
+        // ADR 1720 D6: one value is the constant of the material
+        if let (Material::IsotropicElastic { e, nu, density, .. }, [(column, values)], true) =
+            (&material, &columns[..], temperatures.is_empty())
+        {
+            if let ("expansion", [expansion]) = (column.as_str(), &values[..]) {
+                return Material::isotropic_elastic(*e, *nu, *density, *expansion)
+                    .map_err(|e| diag(&self.text, &path, e.to_string()));
+            }
+        }
+        Material::tabulated(material, temperatures, columns).map_err(|e| diag(&self.text, &path, e.to_string()))
     }
 
     /// Adds a given field to the loads of `model`, or prepares the heat problem; `None` without the table.
@@ -502,18 +576,25 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     r.insert("temperature".into(), entry);
 }
 
-/// The `.vtu` text of a static result with the point array `temperature`; `None` without the table.
+/// The `.vtu` text of a static result with the point array `temperature` and those of the contacts (ADR 1677); `None`
+/// without either.
 pub(super) fn static_vtu(setup: &SolidSetup, result: &SolidResult) -> Option<rcfd_core::Result<String>> {
-    setup.temperature.as_ref()?;
-    let (values, _) = temperature_field(&setup.model).ok()??;
-    let array = FeArray {
-        name: "temperature",
-        components: 1,
-        values,
-    };
+    let mut arrays = Vec::new();
+    if setup.temperature.is_some() {
+        let (values, _) = temperature_field(&setup.model).ok()??;
+        arrays.push(FeArray {
+            name: "temperature",
+            components: 1,
+            values,
+        });
+    }
+    arrays.extend(setup.bodies.iter().flat_map(|b| b.arrays()));
+    if arrays.is_empty() {
+        return None;
+    }
     Some(rcfd_post::solid_output::solid_vtu_string_with(
         &setup.model,
         result,
-        &[array],
+        &arrays,
     ))
 }

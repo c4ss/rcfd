@@ -1,0 +1,35 @@
+{
+  "form": 1,
+  "adr": "1670",
+  "item": "F-1570",
+  "base": "94df1923ee2cb2c0fa3440a9c6e3788ebcd27870",
+  "status": "partial",
+  "note": "ADR 1670, 2026-12-27, partial. Steady linear_upwind on tetrahedra does not settle because its gradient is fitted to the four cells across the faces only. The opt-in key solver.linear_upwind_gradient = \"point_neighbours\" fits it to every cell that shares a point: the laminar sphere and crossed bodies settle in 156 and 157 iterations and a turbulent bend in 318, where the default runs away. With the limiter the runs still stand at 7e-5 to 3e-4. The set-up rule SV320 names the key before the run. Every default keeps its bits. It is no promise of a steady state on finer cells: in a trial on two turbulent ducts with a sharp edge one shape came to rest at 1.5 and 1.0 mm and kept moving at 0.75 mm, the other already moved at 1.0 mm (addendum 6).",
+  "gap": "The drag of the sphere at Re 100 on 226 000 cells is 9.2 % above the reference; the limit was 5 %, and about 3.6 % has no cause yet. Runs do not settle on every mesh: of two turbulent ducts none came to rest at 0.75 mm and one already moved at 1.0 mm; whether that is the flow or the scheme is open at 0.75 mm. With the limiter the residuals still stop near 1e-4.",
+  "follow_ups": [
+    {
+      "key": "steady-residual-level-on-tetrahedra",
+      "title": "Find what keeps the residuals of steady turbulent flow on tetrahedra from reaching their tolerance",
+      "deps": [
+        "F-1570"
+      ],
+      "acceptance": "A round duct with a bend of 90 degrees and a symmetry plane, k-omega SST with wall functions, Reynolds number 50 000, on two meshes of tetrahedra read from Gmsh files, the finer with at least 150 000 cells, with linear_upwind_gradient = \"point_neighbours\". If the runs reach 1e-6 there, the case is first changed, in a registered step, until one stands above 1e-5 for 500 iterations. The cause is named by runs that change one thing each: the turbulence held fixed, the switch of omega at y+ 5 removed, the limiting functions of the model frozen, the pressure correction on steep faces, the tolerance of the linear solves, single against double precision where it is used, and a run in time that shows whether the flow itself moves. Each run prints the cell with the largest residual and what changes in it. With the settings or the option that follow, reachable from a case file, both residuals fall below 1e-6 within 3000 iterations on both meshes; if the flow itself moves, the run says so in one message in place of a level without a reason. One question more: on the laminar sphere at Re 100 of ADR 1670, meshes S2 and S3, why coupled gives a drag 3.2 % above simplec on S2 with the same gradient; the record says whether the gap closes with the cells and names the term that makes it. Existing cases keep every bit; a new default is a question to the maintainer."
+    },
+    {
+      "key": "turbulence-linear-upwind-on-tetrahedra",
+      "title": "k and omega with linear_upwind do not diverge on tetrahedra",
+      "deps": [
+        "F-1570"
+      ],
+      "acceptance": "A round duct with a bend of 90 degrees, k-omega SST with wall functions, Reynolds number 50 000, on tetrahedra read from a Gmsh file, and the same duct on hexahedra as control, each with turbulence.convection = \"upwind\" and \"linear_upwind\" and with both values of solver.linear_upwind_gradient. In ADR 1670 the three runs on tetrahedra with linear_upwind for k and omega diverged at iteration 3 or 4 with omega at its floor. The cause is named by runs that change one thing each: the start from a settled upwind field, the relaxation of k and omega, a limiter on their gradients, and the wall cells left at upwind. Each run prints the first cell in which k or omega reaches its floor and the terms of its equation there. With the settings or the option that follow, reachable from a case file, the run on tetrahedra settles or stands with k and omega above their floors, and its pressure loss is given against upwind on two meshes. If no repair is found, the set-up says before the run that the combination diverges and names upwind. Every limit is registered before the runs. Existing cases keep every bit; no default changes."
+    },
+    {
+      "key": "limiter-bounds-from-point-neighbours",
+      "title": "The limiter of linear_upwind takes its bounds from the cells that share a point, opt-in",
+      "deps": [
+        "F-1570"
+      ],
+      "acceptance": "An opt-in choice, reachable from a case file, lets barth_jespersen take its bounds in the momentum equation from every cell that shares a point with the cell, together with linear_upwind_gradient = \"point_neighbours\". A linear field on tetrahedra is met at every inner face without the limiter acting. On the laminar sphere and crossed bodies and on the turbulent bend of ADR 1670 the residuals are given against the bounds from the faces and against no limiter; in ADR 1670 the bend settled with the wide bounds and the sphere stood at 6e-6, and the cause of that level is named. A case with a sharp corner and separated flow gives the greatest speed with the bounds of today, the wide ones and none. Limits are registered before the runs. The default keeps every bit."
+    }
+  ]
+}
