@@ -645,6 +645,10 @@ impl Workspace {
         if !grown.is_empty() {
             v["grown"] = json!(grown);
         }
+        // F-1597: what was read at a place is no entry either; `list_windows` has it
+        if let Some(n) = f.take_reading() {
+            v["readings"] = json!(n);
+        }
         Ok(v)
     }
 

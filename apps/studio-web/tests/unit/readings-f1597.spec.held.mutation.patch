@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/readings-f1597.spec.ts --project=unit --grep G16
+diff --git a/apps/studio-web/src/renderer/scene/reads.ts b/apps/studio-web/src/renderer/scene/reads.ts
+index 5b710ab1a..950ff5cf5 100644
+--- a/apps/studio-web/src/renderer/scene/reads.ts
++++ b/apps/studio-web/src/renderer/scene/reads.ts
+@@ -163,7 +163,7 @@ export class Following {
+     const newest = all.at(-1);
+     if (!newest) return null;
+     this.seen ??= Math.max(0, ...all.filter((r) => !(Date.parse(r.at) >= s.now - YOUNG_MS)).map((r) => r.n));
+-    if (this.paused(all, s) || !s.on || newest.n <= this.seen) return null;
++    if (this.looked !== null || !s.on || newest.n <= this.seen) return null;
+     const wait = this.went + LEAST_MS - s.now;
+     if (wait > 0) return { wait };
+     this.seen = newest.n;

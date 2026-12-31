@@ -28,6 +28,9 @@ pub const WINDOW_SELECTION: &str = "window_selection";
 pub const WINDOW_CONTROL: &str = "window_control";
 /// How long a replay takes that names neither its duration nor its speed, seconds.
 const REPLAY_S: f64 = 10.0;
+/// Whether the windows go to what is read (F-1597, ADR 1682 D7): `false` in the stage when the person has switched it off,
+/// else not there.
+pub(super) const FOLLOW: &str = "follow";
 /// Requests remembered, so that the same words do not count twice.
 const REQUESTS: usize = 100;
 /// Half the size of what is in view around a place, as a part of the scene's diagonal.
@@ -392,6 +395,9 @@ impl Workspace {
                 e.remove("was");
             }
             v["taken"] = json!(all);
+        }
+        if let Some(f) = stage.get(FOLLOW) {
+            v[FOLLOW] = f.clone();
         }
         if let Some(s) = stage.get("selection").filter(|s| s.is_object()) {
             let mut s = s.clone();
@@ -886,11 +892,15 @@ impl Workspace {
         let cells: Vec<usize> = match object {
             None => (0..st.mesh.n_cells()).collect(),
             Some(d) if d["show"] == "surface" => {
-                let p = d["patch"].as_str().and_then(|p| st.mesh.patch(p));
-                let faces = p.map_or(0..0, |p| p.start..p.start + p.size);
-                let all = st.mesh.patches().iter().map(|p| p.start).min().unwrap_or(0)..st.mesh.n_faces();
-                let faces = if faces.is_empty() { all } else { faces };
-                faces.map(|f| st.mesh.owner()[f]).collect()
+                let own = d["patch"].as_str().and_then(|p| surfaces::faces(&st.mesh, p));
+                let faces = own
+                    .filter(|f| !f.is_empty())
+                    .or_else(|| surfaces::faces_or_all(&st.mesh, None));
+                faces
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|f| st.mesh.owner()[f])
+                    .collect()
             }
             Some(_) => {
                 return no(
@@ -1129,6 +1139,24 @@ impl Workspace {
 }
 
 impl Workspace {
+    /// The person switches it on or off that the windows go to what is read (ADR 1682 D7): the switch in a window, or
+    /// `rcfd project window-follow`. It is not a tool.
+    pub fn follow_readings(&self, on: bool, reason: Option<String>) -> Result<Value, RpcError> {
+        self.commit_stage("follow_readings", reason, |mut stage, _| {
+            let was = stage.get(FOLLOW) != Some(&json!(false));
+            match on {
+                true => drop(stage.remove(FOLLOW)),
+                false => drop(stage.insert(FOLLOW.into(), json!(false))),
+            }
+            let line = line_of(json!({"follow_readings": on}), true, &None);
+            Ok(Change {
+                stage,
+                line: (was != on).then_some((WINDOW_CONTROL, line)),
+                answer: json!({"follow_readings": on, "changed": was != on}),
+            })
+        })
+    }
+
     /// The person's answer to an entry of `taken` (ADR 1556 D4, D5): seen, or with `back` its controls are theirs again, as
     /// they had them. A control they have touched since stays as it is. It is not a tool.
     pub fn answer_taken(&self, id: u64, back: bool, reason: Option<String>) -> Result<Value, RpcError> {

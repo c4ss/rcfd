@@ -40,7 +40,7 @@ export interface DrawnObject {
   /** The sides of cells drawn on it; or how many there are when they are too many to draw. */
   readonly edges?: number;
   readonly edges_over?: number;
-  /** The other kinds: the arguments of the engine's `derive_picture`. */
+  /** The other kinds, and a surface that is no patch of the store (F-1616): the arguments of the engine's `derive_picture`. */
   readonly derive?: Readonly<Record<string, unknown>>;
   /** F-1422: it cannot be made from this later snapshot of its run, and why: the picture is an earlier one. */
   readonly behind?: { readonly snapshot: number; readonly reason: string | null };
@@ -126,6 +126,45 @@ export interface Chart {
   readonly left_out?: readonly string[];
 }
 
+/** F-1597 (ADR 1682 D2, D5): one place of a reading with what was read there; a section and a patch have means. */
+export interface ReadingSample {
+  readonly point?: readonly [number, number, number];
+  readonly cell?: number | null;
+  readonly value?: number | null;
+  readonly mean?: number | null;
+  /** The parts in which the plane cuts the mesh; 0: it does not meet it. */
+  readonly parts?: number;
+  readonly area?: number;
+  /** The mesh has left this place at the time shown. */
+  readonly there?: false;
+}
+
+/** F-1597: what was read at a place, by the engine's record; `list_windows` with `readings`. Its texts are data. */
+export interface Reading {
+  readonly n: number;
+  /** The time of day. */
+  readonly at: string;
+  readonly by: string;
+  readonly client?: string;
+  readonly reason?: string;
+  readonly run: string;
+  readonly field: string;
+  readonly unit: string;
+  readonly snapshot: number;
+  readonly step: number;
+  readonly time: number;
+  readonly what: 'points' | 'line' | 'plane' | 'patch' | 'probe';
+  readonly samples: readonly ReadingSample[];
+  /** The closed lines around each section. */
+  readonly outlines?: readonly (readonly (readonly (readonly [number, number, number])[])[])[];
+  readonly line?: { readonly from: readonly [number, number, number]; readonly to: readonly [number, number, number] };
+  readonly patch?: string;
+  readonly probe?: string;
+  readonly window?: string;
+  /** A patch: its surface at the time shown. */
+  readonly draw?: DrawnObject;
+}
+
 /** One window of the project, open or closed. */
 export interface SceneWindow {
   readonly name: string;
@@ -135,7 +174,7 @@ export interface SceneWindow {
   readonly pinned?: boolean;
   readonly place?: string;
   /** What was asked; the opacity of an object is only here. */
-  readonly scene?: { readonly objects: Readonly<Record<string, { readonly opacity?: number }>> };
+  readonly scene?: { readonly run?: string; readonly objects: Readonly<Record<string, { readonly opacity?: number }>> };
   /** Read it by `viewOf`: `{}` until a window of a mesh has its first picture. */
   readonly view?: SceneView;
   readonly mesh?: MeshShown;
@@ -147,6 +186,8 @@ export interface SceneWindow {
   readonly curves?: Readonly<Record<string, SceneProbe>>;
   /** F-1532: what a window of a chart shows now, with its points as the session read them. */
   readonly chart?: Chart;
+  /** F-1597: what was read of its runs, oldest first. */
+  readonly readings?: readonly Reading[];
 }
 
 /** F-1456 (ADR 1595): what became of a run, as the engine says it (`value_states`). None of the words says that a value is
@@ -215,6 +256,9 @@ export const WINDOW_ENTRY = 'window_';
 
 /** A window's name as the engine takes it: it never begins with a '-', so it is never read as a switch. */
 export const isWindowName = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9_][a-z0-9_-]{0,31}$/.test(v);
+
+/** The page of the small window (F-1546, ADR 1625 addendum 3); after a `/` the name of the open project. */
+export const SMALL_HASH = '#/small';
 
 /** The page of a window. */
 export const WINDOW_HASH = '#/window/';
