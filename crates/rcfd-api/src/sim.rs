@@ -5795,6 +5795,7 @@ impl Simulation {
         self.watch_values(&mut summary);
         self.say_time_fallback(summary.index);
         self.watch_pressure_mode(&summary);
+        self.watch_squeeze(&summary);
         if summary.done {
             if let Some(w) = self.means.as_ref().and_then(|m| m.empty_warning()) {
                 self.landing_warnings.push(w);
@@ -5802,6 +5803,21 @@ impl Simulation {
         }
         self.last = Some(summary);
         summary
+    }
+
+    /// F-1686, ADR 1770: warns once of a squeezed cell of a moving mesh, and adds it to the message of a run that broke down or
+    /// whose mesh failed.
+    fn watch_squeeze(&mut self, step: &StepSummary) {
+        let broke = self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
+        let Some(dm) = &mut self.dynmesh else { return };
+        self.landing_warnings.extend(dm.look(&self.geom.mesh, step.time));
+        let Some(why) = self.failure.as_mut() else { return };
+        if broke || why.starts_with(crate::dynmesh::FAILURE) {
+            if let Some(note) = dm.squeeze_note() {
+                *why = format!("{why}; {note}");
+                self.stop_reason = Some(why.clone());
+            }
+        }
     }
 
     /// F-1315, ADR 1387: looks at the residuals of a steady iteration and hands out one warning when they have grown; with

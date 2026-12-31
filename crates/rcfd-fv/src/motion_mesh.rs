@@ -1209,6 +1209,8 @@ pub struct MovingMesh {
     pub own: Vec<(Vec<String>, RigidMap)>,
     /// The worst cell of the last points, once [`MovingMesh::watch_cells`] is called.
     pub worst: Option<WorstCell>,
+    /// The last mesh was refused for its worst cell (F-1686, ADR 1770).
+    pub refused: bool,
     /// The pyramids of the initial mesh when its cells are watched.
     first: Option<Vec<[f64; 2]>>,
 }
@@ -1249,6 +1251,7 @@ impl MovingMesh {
             independent: false,
             own: Vec::new(),
             worst: None,
+            refused: false,
             first: None,
         }
     }
@@ -1258,14 +1261,10 @@ impl MovingMesh {
         self.first = Some(face_pyramids(&self.mesh0, self.mesh0.points()));
     }
 
-    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`].
-    pub fn watched_points(&mut self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
-        let points = self.points(map)?;
-        let Some(first) = &self.first else {
-            return Ok(points);
-        };
+    /// The worst cell of the initial mesh with its points at `points`; `first`, the pyramids of the initial mesh.
+    pub fn squeeze(&self, first: &[[f64; 2]], points: &[Vec3]) -> WorstCell {
         let mesh = &self.mesh0;
-        let (cell, ratio) = worst_cell(mesh, first, &face_pyramids(mesh, &points));
+        let (cell, ratio) = worst_cell(mesh, first, &face_pyramids(mesh, points));
         let mean = |ids: &[usize]| {
             let sum = ids.iter().fold(vec3::ZERO, |s, &q| vec3::add(s, points[q]));
             vec3::scale(sum, 1.0 / ids.len() as f64)
@@ -1286,21 +1285,36 @@ impl MovingMesh {
                 }
             }
         }
-        let wall = wall.1.to_string();
-        if ratio <= WORST_CELL_LIMIT {
-            let [x, y, z] = position;
+        WorstCell {
+            cell,
+            ratio,
+            position,
+            wall: wall.1.to_string(),
+        }
+    }
+
+    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`].
+    pub fn watched_points(&mut self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
+        let points = self.points(map)?;
+        let Some(first) = &self.first else {
+            return Ok(points);
+        };
+        let worst = self.squeeze(first, &points);
+        self.refused = worst.ratio <= WORST_CELL_LIMIT;
+        if self.refused {
+            let WorstCell {
+                cell,
+                ratio,
+                position: [x, y, z],
+                wall,
+            } = worst;
             return Err(format!(
                 "cell {cell} at ({x:.4e}, {y:.4e}, {z:.4e}), next to the moving wall '{wall}', is down to {ratio:.3e} of its first \
                  size (the limit is {WORST_CELL_LIMIT}). The run ends here, before the cell turns over, and keeps the mesh of the \
                  step before. Let the walls move less far, or start from a mesh with more room between them"
             ));
         }
-        self.worst = Some(WorstCell {
-            cell,
-            ratio,
-            position,
-            wall,
-        });
+        self.worst = Some(worst);
         Ok(points)
     }
 

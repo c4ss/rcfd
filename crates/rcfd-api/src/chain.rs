@@ -72,9 +72,9 @@ impl std::fmt::Display for SetError {
     }
 }
 
-/// Apply one `dotted.path=<JSON value>` entry to `case`. A bare word that is not valid JSON is
+/// The path and the value of one `dotted.path=<JSON value>` entry. A bare word that is not valid JSON is
 /// taken as a string, so `solver.algorithm=piso` works as well as `solver.algorithm="piso"`.
-pub fn apply_set(case: &mut Case, entry: &str) -> Result<(), SetError> {
+pub(crate) fn split_set(entry: &str) -> Result<(&str, Value), SetError> {
     let Some((path, value)) = entry.split_once('=') else {
         return Err(SetError::Malformed(format!(
             "'{entry}': expected dotted.path=<JSON value>"
@@ -94,6 +94,12 @@ pub fn apply_set(case: &mut Case, entry: &str) -> Result<(), SetError> {
         }
         Err(e) => return Err(SetError::Malformed(format!("'{entry}': the value is not JSON ({e})"))),
     };
+    Ok((path, v))
+}
+
+/// Apply one entry of [`split_set`]'s form to `case`.
+pub fn apply_set(case: &mut Case, entry: &str) -> Result<(), SetError> {
+    let (path, v) = split_set(entry)?;
     case.set(path, v).map_err(|e| SetError::Invalid(format!("{path}: {e}")))
 }
 

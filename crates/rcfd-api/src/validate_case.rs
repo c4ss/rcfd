@@ -90,6 +90,63 @@ pub fn validate(input: &Input) -> Report {
     report
 }
 
+/// [`validate`] of the case as a run with the entries `set` (`dotted.path=<JSON value>`) sees it (F-1685, ADR 1769): a rule
+/// that asks whether a key is written finds the entries written. Lines are those of the file. A solid case takes no
+/// entries; entries that do not apply leave the file alone to be checked, and the caller refuses them.
+pub fn validate_as_run(input: &Input, set: &[String]) -> Report {
+    let written = if input.solid { None } else { with_entries(input, set) };
+    let Some((text, is_json)) = written else {
+        return validate(input);
+    };
+    let mut report = validate(&Input {
+        text: &text,
+        is_json,
+        ..*input
+    });
+    for d in &mut report.diagnostics {
+        let line = d["path"].as_str().and_then(|p| locate_line(input.text, p));
+        if let Some(o) = d.as_object_mut() {
+            o.remove("line");
+        }
+        if let Some(l) = line.filter(|_| !input.is_json) {
+            d["line"] = json!(l);
+        }
+    }
+    report
+}
+
+/// The case text with `set` written into it, and whether it is JSON: in the file's own lines, else as a JSON document,
+/// whichever reads to the settings of the run. `None` without entries, or when one does not apply.
+fn with_entries(input: &Input, set: &[String]) -> Option<(String, bool)> {
+    if set.is_empty() {
+        return None;
+    }
+    let read = |text: &str, is_json| read_flow(text, is_json, input.base_dir, Some(input.root)).ok();
+    let mut want = read(input.text, input.is_json)?;
+    let mut entries = Vec::new();
+    for e in set {
+        crate::chain::apply_set(&mut want, e).ok()?;
+        entries.push(crate::chain::split_set(e).ok()?);
+    }
+    let want = want.tree.to_json();
+    let same = |(text, is_json): &(String, bool)| read(text, *is_json).is_some_and(|c| c.tree.to_json() == want);
+    let lines = || {
+        let entries = entries.iter().map(|(p, v)| (*p, v));
+        Some((
+            crate::case_text::apply_sets(input.text, input.is_json, entries)?,
+            input.is_json,
+        ))
+    };
+    let document = || {
+        let mut doc = raw_of(input.text, input.is_json)?;
+        for (p, v) in &entries {
+            crate::case_text::json_set(&mut doc, p, v)?;
+        }
+        Some((doc.to_string(), true))
+    };
+    lines().filter(same).or_else(|| document().filter(same))
+}
+
 /// A diagnostic object (ADR 1007 D9).
 fn diag(
     code: &str,

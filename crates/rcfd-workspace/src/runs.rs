@@ -523,7 +523,7 @@ impl Workspace {
                     // except where the check reads a data file that this call has yet to write
                     let checked = self
                         .checkable(&nc)
-                        .map(|path| self.check_revision(&path, nc.bytes.clone()))
+                        .map(|path| self.check_revision(&path, nc.bytes.clone(), &timed_set(&timing, &set)))
                         .transpose()?;
                     if self.asks_run(site.as_deref()) && !checked.as_ref().is_some_and(|c| c.refuses()) {
                         admitted = Some(
@@ -552,7 +552,7 @@ impl Workspace {
                     let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
                     validation = Some(match checked {
                         Some(c) => self.pass(&c, Some(&created))?,
-                        None => self.gate(&path, Some(&created))?,
+                        None => self.gate(&path, &timed_set(&timing, &set), Some(&created))?,
                     });
                     (path, set, plan, Some(created), timing, None)
                 }
@@ -570,7 +570,17 @@ impl Workspace {
                 refuse_files("start_run", set_files(root, dir, &bytes, &path, &set))?;
                 let checked = match dry_run {
                     true => None,
-                    false => Some(self.check_revision(&path, bytes)?),
+                    false => {
+                        // F-1685 (ADR 1769 D2): the case as it will run; a run time that cannot be planned is refused below
+                        let timing = match run_time.is_some() {
+                            true => self
+                                .read_case_text(&path)
+                                .and_then(|(case, raw)| timed(&case, Some(&raw), &set, &self.rel(&path)))
+                                .unwrap_or_default(),
+                            false => None,
+                        };
+                        Some(self.check_revision(&path, bytes, &timed_set(&timing, &set))?)
+                    }
                 };
                 let plans = || -> Result<_, RpcError> {
                     let (timing, read) = if run_time.is_some() || dry_run {
@@ -712,7 +722,7 @@ impl Workspace {
             return Ok(None);
         }
         solid_takes(args, rel)?;
-        let validation = self.gate(&path, None)?;
+        let validation = self.gate(&path, &[], None)?;
         let rel = self.rel(&path);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;

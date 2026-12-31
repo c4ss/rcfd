@@ -111,7 +111,7 @@ impl Workspace {
             let case = self.parse_in_cases(text, json).map_err(|d| invalid(&what, d))?;
             return Ok(Read::Flow(Box::new(case)));
         }
-        let checked = self.check_revision(&self.project.root().join(rel), text.as_bytes().to_vec())?;
+        let checked = self.check_revision(&self.project.root().join(rel), text.as_bytes().to_vec(), &[])?;
         if checked.refuses() {
             let (named, data) = checked.found(json!({}));
             return Err(RpcError {
@@ -297,6 +297,14 @@ impl Workspace {
     pub(crate) fn new_case(&self, args: &Value) -> Result<Value, RpcError> {
         let reason = reason_arg(args)?;
         let nc = self.prepare_case(args)?;
-        self.write_case(&nc, "new_case", reason)
+        let mut out = self.write_case(&nc, "new_case", reason)?;
+        // F-1685 (ADR 1769 D4): the unit is asked for here, not first at the start
+        if let (Read::Flow(case), Ok(text)) = (&nc.read, std::str::from_utf8(&nc.bytes)) {
+            let root = self.project.root();
+            if crate::revisions::unit_not_stated(root, &root.join(&nc.rel), text, &case.tree.to_json()) {
+                out["hint"] = json!(crate::import_report::UNIT_HINT);
+            }
+        }
+        Ok(out)
     }
 }
