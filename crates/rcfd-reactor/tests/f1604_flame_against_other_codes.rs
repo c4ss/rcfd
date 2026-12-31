@@ -60,32 +60,30 @@ fn against_cantera(phi: f64, theirs: f64) {
 }
 
 #[test]
-#[ignore = "ADR 1689: waits for its one registered run"]
-fn k1_ratio_0_8() {
+#[ignore = "known miss of ADR 1689, addendum 2: 27.3103 against 26.86, limit 0.45"]
+fn k1_ratio_0_8_known_miss() {
     against_cantera(0.8, 26.86);
 }
 
 #[test]
-#[ignore = "ADR 1689: waits for its one registered run"]
-fn k1_ratio_1_2() {
+#[ignore = "known miss of ADR 1689, addendum 2: 33.504 against 32.85, limit 0.45"]
+fn k1_ratio_1_2_known_miss() {
     against_cantera(1.2, 32.85);
 }
 
 #[test]
-#[ignore = "ADR 1689: waits for its one registered run"]
-fn k1_ratio_1_4() {
+#[ignore = "known miss of ADR 1689, addendum 2: 14.1223 against 13.67, limit 0.45"]
+fn k1_ratio_1_4_known_miss() {
     against_cantera(1.4, 13.67);
 }
 
 #[test]
-#[ignore = "ADR 1689: waits for its one registered run"]
 fn k1_ratio_1_45() {
     against_cantera(1.45, 11.44);
 }
 
 /// Speeds computed by the authors of GRI-Mech 3.0 (targets F2, F1, F3). They state no uncertainty, so there is no limit.
 #[test]
-#[ignore = "ADR 1689: reports three differences without a limit; waits for its one registered run"]
 fn k2_differences_from_the_authors_of_the_mechanism() {
     for (phi, theirs) in [(1.43, 12.46), (0.98, 37.92), (0.67, 16.94)] {
         let Some(s) = gri_speed(P_STD, phi) else { return };

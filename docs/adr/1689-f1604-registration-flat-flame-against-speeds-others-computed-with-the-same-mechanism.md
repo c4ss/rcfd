@@ -170,3 +170,51 @@ At 0.8 and 1.4, K1 is missed by 0.0003 and 0.0023 cm/s, less than the reading er
 
 If K11 is met and K12 shows the shift, the miss of K6 is a change between versions and not our use, and K4 and K5 count. If K11 is missed, K6 stays unexplained and so do they.
 K5 stays missed as registered: the default start did not find the flame. K14 asks whether the start or the equations are at fault.
+
+## Addendum 3 (2026-12-31): second run, the reading, and a start that finds the flame
+
+Hosted runs 52975756055 (rcfd and Cantera 3.2.0) and 52976482490 (Cantera 2.3.0 and 2.4.0). No limit is changed.
+
+**K11 met, K12: the miss of K6 is explained.** Speeds in cm/s, methane, 1.0 bar, 300 K:
+
+| Ratio | Published, 2.3.0 | Our run of 2.3.0, about 1000 nodes | 2.4.0, about 1000 nodes | 3.2.0, about 1000 nodes | rcfd |
+|---|---|---|---|---|---|
+| 0.8 | 26.86 | 26.90 | 27.12 | 27.13 | 27.31 |
+| 1.2 | 32.85 | 32.99 | 33.26 | 33.28 | 33.50 |
+| 1.4 | 13.67 | 13.76 | 13.91 | not run | 14.12 |
+| 1.45 | 11.44 | 11.50 | 11.61 | not run | 11.77 |
+
+With the grid size of source B (at least 1200) the old version repeats its published speeds within 0.14. On 342 to 410 nodes it misses at 1.2 (+0.34). From 2.3.0 to 2.4.0 the speed rises by 0.12 to 0.27, in the version whose notes name the temperature dependence of rotational relaxation; that this one change is the reason was not tested alone. So K4 and K5 count. The misses of K1 compare rcfd with a version that lacks a part of the model; they stay misses.
+
+**K13, rcfd against the fine reference:** methane +0.18, +0.22 and, at 5 atm, +0.14 cm/s; propane at 0.8 and 1.3: -0.03 and +0.30 at 1 atm, +0.05 and +0.32 at 5 atm. All met.
+
+| Hydrogen | rcfd | Fine reference | Difference | K14, halving |
+|---|---|---|---|---|
+| 1 atm, 0.6 | 83.13 | 81.18 | +2.4 percent, **missed** (limit 1.5) | 2.0e-4 |
+| 1 atm, 1.0 | 233.9 | 232.9 | +0.4 percent, met | 1.1e-4 |
+| 1 atm, 2.0 | 301.8 | 301.5 | +0.1 percent, met | 4.2e-5 |
+| 5 atm, 1.0 | 196.1 | 193.6 | +1.3 percent, met | 5.4e-5 |
+
+At 0.6 the reference itself still moves with its grid: 80.31 on 346 nodes, 81.18 on 898, and its burnt gas warms by 9 K. That explains a part; the rest is open. The speeds of rcfd at 1.0, 2.0 and 5 atm come from a first speed of 2.5 m/s, not from the default.
+
+**Reading, by the split of addendum 1,** in cm/s, propane at ratio 0.8:
+
+| | rcfd minus same model | Same model minus fullest model | Fullest model minus measurement | Excess |
+|---|---|---|---|---|
+| 1 atm | -0.33 | +0.33 | +1.93 | +1.92 |
+| 5 atm | -0.16 | +0.06 | +4.59 | +4.49 |
+
+The last part holds more than half at both pressures. At the four other propane states rcfd is within 0.35 of the same model, against excesses of 1.2 to 3.9; the fullest model was not run there. **The excess for propane lies in the mechanism or in the measurement, not in our solver, our transport or our rates.** Causes B to G are excluded as the main cause: multicomponent diffusion changes the propane speeds by +0.1 to +0.2, thermal diffusion takes away 0.2 to 0.4, grid and domain give 0.02 percent and nothing, and no single rate differs by more than 1.4e-4. For hydrogen the simplification does matter: thermal diffusion takes away 8 percent.
+
+**Which mechanism next (no run, no item yet).** FFCM-2, 96 species. Its own pages print, for the same six states, 28.59, 39.66, 32.61, 17.89, 25.75 and 18.53 cm/s, all inside the measured uncertainty; C3MechCore is outside at three. Two things stand in the way. The model has no licence that I found: the MIT licence in its repositories is that of the web page theme. It also has two reactions with `SRI`, which the reader refuses. And it was fitted to these very measurements, so agreement would show that rcfd repeats its authors' numbers, not that they are right.
+To judge the measurement, speeds from a burner with a flat flame would help, because they need no correction for stretch. Goswami and others measured propane up to 4 atm, doi 10.1016/j.fuel.2015.11.013 (abstract seen, paper not read).
+
+**A fault for the user, found by K5:** with the default start, hydrogen and air at ratio 1.0 ends in "not converged after 600 steps in time". Decision: `solve` keeps its first start; only if that finds no flame does it try 4, 16 and 1/4 times the first speed. A case that has a solution today keeps every bit. If all fail, the error is that of the first start, and it takes up to four times as long to come.
+
+| # | Check, registered before its run | Limit |
+|---|---|---|
+| K15 | hydrogen and air at ratio 1.0, 1 atm, from the default start, against the flame from 2.5 m/s | found, and within 0.1 percent |
+| K16 | the closed-form flame of ADR 1668 (C1), started from 1/64, 1/16, 1/4, 1, 4 and 16 times its exact speed; runs in every pull request | found, and within 1e-3 of the exact flux |
+| K17 | methane at 0.8 and 1.2, 1.0 bar, default start | the bits of the second run: 27.310 and 33.504 cm/s as printed there |
+
+Planted fault, `f1604_start.mutation.patch`: the other starts repeat the first. K16 must fail.
