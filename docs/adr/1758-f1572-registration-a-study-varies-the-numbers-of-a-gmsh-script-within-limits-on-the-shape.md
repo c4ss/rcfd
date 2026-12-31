@@ -132,3 +132,27 @@ New file `crates/rcfd-api/tests/shape_limits_f1572.rs`:
 | K5 signature: another limit on the shape; a limit on a report | differs; equal to that without | D9 | code verification |
 
 **Planted faults:** (1) of the registration is caught by K3 and (2) by K2, in this process; both stay to be caught by E2 and L2 as well.
+
+## Amendment 2 (2026-12-31, with the code of the scripts, before any run)
+
+The code stands on `cad-into-surface` (F-1534), which this branch has merged. No limit above changes.
+
+**D4, the folders, are taken as an open question by recommendation** (rule 6): the maintainer has not chosen the form, and it can be changed before a release. What holds with it:
+
+- **A Gmsh script can start any program** (`SystemCall`). To put a folder in the list is as much trust as to run a program from it.
+- Without the setting no script ever starts, and the message says how to allow one.
+- A folder is resolved to its real place, and so is the script: neither a link nor `..` leads out of a folder. A relative entry, an empty one and one that is no folder allow nothing.
+- What a script brings in itself, with `Include`, `Merge` or in any other way, is **not checked** against the list. The refusal of D5 finds the plain words only, so that a mesh can be repeated; a script that wants to reach another file can.
+- No tool of the MCP server, no argument and no file of a project sets or widens the list. It is read from the environment of the process and from nowhere else.
+
+**S1, the link.** A project path refuses every link and `..` already, before the list is looked at. So the row "a link from an allowed folder to a script outside" expects that refusal, not the name of the setting. New rows: an entry of the list that is a link to the folder of the script, or names it by way of `..`, allows it; a folder whose name only begins like an allowed one does not. **Planted fault (3)** becomes: the places are compared as they are written. The row of the entry that is a link must fail.
+
+**S2** also looks at the tools of the MCP server: none has an argument with the name of the setting, and a server whose environment lacks it refuses the build.
+
+**C2, what "refused" is.** With a changed script the next `design_run_study` or `design_evaluate` ends before any candidate, says that the script is not the one of the base mesh, and leaves the store as it is. When the base mesh is built again from the new script, the signature is another and the store is refused as that of another study.
+
+**N1, the files of the base.** Metrics differ in their last digits between systems, so a committed store cannot be compared by its bytes on both. Instead: the signature of both studies and the name of a candidate's mesh file, as the base wrote them, stand in the test. The store, the ledger and the answers of both studies are compared once by hand on one machine, base against branch, with the result in an addendum.
+
+**The size and form of a script:** UTF-8 text of at most 16 MiB.
+
+**Files.** The stand-in and the script are in `crates/rcfd-workspace/tests/fixtures/gmsh_script/`. `duct.geo` is a real script of the same duct; the stand-in notes that it is there and does not read it. If `RCFD_GMSH` is set when `gmsh_study_f1572` starts, that Gmsh and this script are used in place of the stand-in: this is G1.
