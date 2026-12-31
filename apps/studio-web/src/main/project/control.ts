@@ -31,8 +31,11 @@ import { runnerStarterEnv } from './runner-lifetime.js';
 export interface ControlDeps {
   /** Starts the folder's run-control server: rcfd-mcp --project <folder>, not read-only. */
   startControlServer(folder: string): Promise<ProjectServerLike>;
-  /** `rcfd-runner ensure --project <folder>`: resolves when the runner holds the project, or with the reason it does not. */
-  ensureRunner(folder: string): Promise<{ readonly ok: true } | { readonly ok: false; readonly message: string }>;
+  /**
+   * `rcfd-runner ensure --project <folder>`: resolves when the runner holds the project, with the engine's warning when it
+   * calculates with another build of rcfd (F-1677), or with the reason it does not.
+   */
+  ensureRunner(folder: string): Promise<{ readonly ok: true; readonly warning?: string } | { readonly ok: false; readonly message: string }>;
   /**
    * F-848: `rcfd-runner <argv> --no-runner --project <folder>` (argv starts with `start` and holds `--site`): the run
    * queued for a site, or the engine's refusal. Without it a run on a site is refused.
@@ -328,7 +331,7 @@ export class RunControl {
             started.run,
           );
         }
-        result = { run: started.run, state: 'queued', site: p['site'] ?? null };
+        result = { run: started.run, state: 'queued', site: p['site'] ?? null, ...(r.warning ? { service: { warning: r.warning } } : {}) };
       } else {
         const r = await this.deps.ensureRunner(this.folder);
         if (!r.ok) {
@@ -342,9 +345,10 @@ export class RunControl {
             null,
           );
         }
-        result = { started: true };
+        result = { started: true, ...(r.warning ? { service: { warning: r.warning } } : {}) };
       }
       const answeredAt = this.clock();
+      const serviceWarning = strOrNull(obj(result['service'])['warning']);
       const request: RunRequest = {
         ...base,
         cli,
@@ -356,6 +360,7 @@ export class RunControl {
         settled: a.expect === 'runner',
         failure: null,
         store: storeOf(result['store']),
+        ...(serviceWarning !== null ? { serviceWarning } : {}),
       };
       return { ok: true, request, result };
     } catch (e) {
@@ -376,13 +381,14 @@ export class RunControl {
 /**
  * `rcfd-runner ensure --project <folder>`, as the engine's CLI does it. Its standard input and output are the null
  * device; its standard error is read until it exits (the runner it starts inherits the handle on Windows, ADR 0146, so the
- * stream is closed here at the exit rather than at its end).
+ * stream is closed here at the exit rather than at its end). F-1677: what it says on standard error with exit code 0 is
+ * its warning; the text can come a moment after the exit, so that a started runner costs 100 ms.
  */
-export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000): Promise<{ ok: true } | { ok: false; message: string }> {
+export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000): Promise<{ ok: true; warning?: string } | { ok: false; message: string }> {
   return new Promise((resolve) => {
     let err = '';
     let done = false;
-    const finish = (r: { ok: true } | { ok: false; message: string }) => {
+    const finish = (r: { ok: true; warning?: string } | { ok: false; message: string }) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
@@ -395,9 +401,17 @@ export function ensureRunnerCli(exe: string, folder: string, timeoutMs = 20_000)
       err = (err + d.toString('utf8')).slice(-4096);
     });
     child.once('error', (e) => finish({ ok: false, message: `${exe} could not be started (${e.message}); build it with cargo build --release -p rcfd-runner.` }));
-    child.once('exit', (code) =>
-      finish(code === 0 ? { ok: true } : { ok: false, message: err.trim().split(/\r?\n/).slice(-4).join(' ') || `rcfd-runner ensure ended with exit code ${code}` }),
-    );
+    const accepted = () => {
+      const w = /^rcfd-runner: warning: (.+)$/m.exec(err)?.[1]?.trim();
+      finish(w ? { ok: true, warning: w } : { ok: true });
+    };
+    child.once('close', (code) => {
+      if (code === 0) accepted();
+    });
+    child.once('exit', (code) => {
+      if (code === 0) setTimeout(accepted, 100);
+      else finish({ ok: false, message: err.trim().split(/\r?\n/).slice(-4).join(' ') || `rcfd-runner ensure ended with exit code ${code}` });
+    });
     const timer = setTimeout(() => finish({ ok: false, message: `rcfd-runner ensure did not end within ${timeoutMs / 1000} s` }), timeoutMs);
   });
 }

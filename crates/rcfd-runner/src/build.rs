@@ -34,11 +34,20 @@ fn ask(solver: &Path, args: &[&str]) -> Option<String> {
 pub fn describe(solver: &Path) -> Value {
     let exe_hash = rcfd_project::filehash::hash_path(solver).ok().map(|h| h.hash);
     let version = ask(solver, &["--version"]);
-    let git_rev = ask(solver, &["version", "--json"])
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v["git_rev"].as_str().map(String::from));
     json!({"path": solver.display().to_string(), "version": version,
-           "build": {"exe_hash": exe_hash, "git_rev": git_rev}})
+           "build": {"exe_hash": exe_hash, "git_rev": git_rev(solver)}})
+}
+
+fn git_rev(solver: &Path) -> Option<String> {
+    ask(solver, &["version", "--json"])
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v["git_rev"].as_str().map(String::from))
+}
+
+/// `{version, git_rev}` of `solver`, what a service writes about itself (ADR 1761 D2); the hash is left to the reader,
+/// since the file can change under a running service.
+pub fn version_facts(solver: &Path) -> Value {
+    json!({"version": ask(solver, &["--version"]), "git_rev": git_rev(solver)})
 }
 
 impl SolverFacts {

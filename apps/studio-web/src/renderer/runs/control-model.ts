@@ -66,8 +66,12 @@ const ASKED: Record<string, string> = {
   'site.run_case': 'Started on a site',
 };
 
-/** The sentence of a request in the run list: what was asked, when, and what it waits for. */
+/** The sentence of a request in the run list: what was asked, when, and what it waits for; then the engine's warning, if any. */
 export function requestWords(q: RunRequest): string {
+  return q.serviceWarning === undefined ? askedWords(q) : `${askedWords(q)} Warning: ${q.serviceWarning}.`;
+}
+
+function askedWords(q: RunRequest): string {
   const asked = ASKED[q.action] ?? getRunAction(q.action)?.title ?? q.action;
   if (q.outcome === 'refused') return `${asked.replace(/ requested$/, '')} refused: ${q.failure?.problem ?? 'the engine refused it.'}`;
   // ADR 0737: what the engine's store plan applies to a run the Studio started (the case set no store)

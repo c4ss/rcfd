@@ -662,6 +662,8 @@ export interface RunRequest {
    * actions or an answer without it.
    */
   readonly store?: { readonly applied: boolean; readonly snapshots: number | null; readonly estimatedBytes: number | null; readonly note: string | null } | null;
+  /** F-1677 (ADR 1761): the engine's sentence that the project's run service calculates with another build of rcfd; absent otherwise. */
+  readonly serviceWarning?: string;
   /** The same from Claude Code and from the CLI (G16, G17). */
   readonly mcp: { readonly tool: string; readonly arguments: Readonly<Record<string, unknown>> } | null;
   readonly cli: { readonly argv: readonly string[]; readonly cwd: string };

@@ -627,6 +627,28 @@ A shell that stores the command's output, or a CI step, reads it the same way; t
 
 On Linux the capturing caller returns as soon as the command exits.
 
+### After an update: a service of another version
+
+A run service stays when the program that started it ends, also when `rcfd` is updated meanwhile. The service of the old version
+would then go on calculating with the old `rcfd`. So each start of a run and each `rcfd-runner ensure` compares the `rcfd` of the
+service with the one of the tools, by the bytes of the two files (ADR 1761):
+
+* The same bytes, in the same folder or another: nothing happens.
+* Another build, and no run is queued, running or paused: the old service is shut down and one of the new version starts.
+* Another build with such a run: the old service stays and calculates the runs you start meanwhile too. `start_run`,
+  `rcfd-runner start` and `ensure` and the Studio say so in one sentence. The first start or `ensure` after those runs have ended
+  hands over. To change at once, run `rcfd-runner shutdown` and then `rcfd-runner ensure`, both of the new version: a run at work
+  is calculated to its end by the program it started with, and queued runs by the new one.
+
+`rcfd-runner config`, the tool `runner_config` and a dry run of `start_run` name the `rcfd` of the service at any time. Which one
+calculated a run is in its launch record, `runs/<id>/launch.json`, as `solver` with its path, version and hash. `solver_version` in
+`run.json` is written when the run is queued: the version of the service then alive, or `unknown` when that is not known.
+
+**Two versions on one project on purpose**, such as a trial beside the main version, do not replace each other in turn. A version
+that came to the project later takes over from an earlier one; the earlier one does not come back by itself and warns instead.
+`rcfd-runner ensure --take-over` of the version you want brings it back, when no run is queued, running or paused. The project
+keeps this in `.rcfd/service-order.json`. A version from before this rule does not look and uses any service it finds.
+
 ## Not implemented / deviations
 
 - No control-port socket as such: remote control of a running job is the service (`rcfd serve`,

@@ -70,3 +70,16 @@ Mutation: `service_build_f1677.mutation.patch` in the runner: another hash count
 - Tools of a version before this item: they do not look, and take any service as before.
 - A run that was queued under one version and is launched by another keeps the version text of its submission in `run.json`; the launch record is right.
 - Runs on a remote site: the site's engine calculates them. They count as runs that are not over.
+
+## Amendment 1 (2026-12-31, before any run of a check)
+
+The existing test `started_by_qrl2` fixes the keys of `runner.json`. So D2 is changed: the service writes the version text and `git_rev` of its solver to a file of its own, `.rcfd/service-solver.json`, `{pid, version, git_rev}`, before `runner.json`, and removes it at its clean shutdown. A reader takes it only when its `pid` is that of `runner.json`. In A6 the older service is one without this file. `runner.json` keeps its keys.
+
+## Amendment 2 (2026-12-31, before any run of a check)
+
+Two changes of D6, found while the code was written.
+
+- The list now holds the builds in the order of their first *service* on the project, not only of their hand-overs. A client that has started a service adds its build at the end when it is not there. Without this, old tools that are still open after an update could take the project back once from a new service that had started on a free project, since neither build was in the list.
+- A service without `service-solver.json`, so of a version before this item, can always be replaced when idle, also by a listed build. Its own tools take over from nobody, so this cannot go back and forth.
+
+The checks stay as they are; the table of A9 gets the second point.

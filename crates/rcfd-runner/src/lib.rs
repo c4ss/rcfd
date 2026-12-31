@@ -11,6 +11,7 @@ pub mod files;
 pub mod mesh;
 pub mod records;
 pub mod runner;
+pub mod service;
 pub mod site;
 pub mod started_by;
 pub mod store;

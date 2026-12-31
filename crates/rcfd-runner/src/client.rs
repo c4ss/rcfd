@@ -181,8 +181,11 @@ impl Client {
     ///
     /// A runner that holds the lock while a shutdown request is pending is waited for (at most 10 s), and another is
     /// started once it has let go: it would not scan a run queued just now (ADR 0229 D2). Likewise when a runner found
-    /// between its lock and its record dies there.
+    /// between its lock and its record dies there, and when the runner calculates with another build of the solver and
+    /// nothing runs or waits (the hand-over of ADR 1761, [`crate::service`]).
     pub fn ensure_runner_pid(&self) -> Result<Option<u32>, String> {
+        // ADR 1761: an idle service of another build lets go here, and this client's is started below
+        self.retire_other(false)?;
         let dot = dot_dir(self.project());
         let request = dot.join("shutdown");
         match wait_out_shutdown(|| self.runner_running(), || request.exists(), Duration::from_secs(10)) {
@@ -244,6 +247,7 @@ impl Client {
             sys::keep_started(child);
         }
         if held {
+            self.note_build();
             return Ok(Some(pid));
         }
         let see = log.as_ref().map_or_else(|| dot.join("runner.log"), |(p, _)| p.clone());
@@ -355,10 +359,14 @@ impl Client {
         self.submit_with(case, settings, &LaunchSettings::default(), tags)
     }
 
-    /// The `solver_version` a run submitted now records: the output of `rcfd --version` next to the runner, trimmed
-    /// (`None` when it does not run; the record then says `unknown`).
+    /// The `solver_version` a run submitted now records, that of the solver that will calculate it (ADR 1761 D3): of the
+    /// live service when it is of another build, else the output of `rcfd --version` of the tools' solver, trimmed
+    /// (`None` when it does not run or the service did not record it; the record then says `unknown`).
     pub fn solver_version(&self) -> Option<String> {
-        version_cmd(&sibling_of(&self.runner_exe, "rcfd"))
+        if let Some(theirs) = self.other_version() {
+            return theirs;
+        }
+        version_cmd(&self.tools_solver())
             .0
             .output()
             .ok()
@@ -369,6 +377,25 @@ impl Client {
     /// The solver beside the runner that the runs of this client use.
     pub fn solver(&self) -> PathBuf {
         sibling_of(&self.runner_exe, "rcfd")
+    }
+
+    /// The runner program this client starts.
+    pub(crate) fn runner_program(&self) -> &Path {
+        &self.runner_exe
+    }
+
+    /// The ids of the project's runs.
+    pub(crate) fn run_ids(&self) -> Result<Vec<String>, String> {
+        self.store.list_runs().map_err(err)
+    }
+
+    /// Before a run is queued: an idle service of another build hands over first, so that it does not take the run
+    /// (ADR 1761 D5). A project without a live service stays without one.
+    fn hand_over(&self) -> Result<(), String> {
+        if self.retire_other(false)? {
+            self.ensure_runner()?;
+        }
+        Ok(())
     }
 
     /// [`Client::submit_tagged`] with the run's launch settings (ADR 0200 S2): `continue_from` must be the id of a run
@@ -382,6 +409,7 @@ impl Client {
         tags: &RunTags,
     ) -> Result<String, String> {
         self.check_launch(launch)?;
+        self.hand_over()?;
         let version = self.solver_version();
         self.store
             .create_run_with(case, settings, launch, version, tags)
@@ -479,6 +507,7 @@ impl Client {
             settings.mem_mb = Some(m);
         }
         self.check_launch(&launch)?;
+        self.hand_over()?;
         let version = self.solver_version();
         self.store
             .create_rerun(&rec, &settings, &launch, version)

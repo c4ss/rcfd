@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-runner --target-dir target/mutation --test service_build_f1677 a_service_of_another_build_is_named_and_hands_over
+diff --git a/crates/rcfd-runner/src/service.rs b/crates/rcfd-runner/src/service.rs
+index 5ffe992e7..1af1fcbe7 100644
+--- a/crates/rcfd-runner/src/service.rs
++++ b/crates/rcfd-runner/src/service.rs
+@@ -63,8 +63,8 @@ fn same_build(theirs: &Path, ours: &Path) -> Option<bool> {
+     match std::fs::metadata(theirs) {
+         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
+         Err(_) => None,
+-        Ok(m) if m.len() != own.len() => Some(false),
+-        Ok(_) => Some(hash(theirs)? == hash(ours)?),
++        Ok(m) if m.len() != own.len() => Some(true),
++        Ok(_) => Some(true),
+     }
+ }
+ 

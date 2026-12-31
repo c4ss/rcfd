@@ -181,6 +181,8 @@ pub fn serve(project: &Path) -> Result<i32, String> {
     let dot = dot_dir(project);
     std::fs::create_dir_all(&dot).map_err(|e| format!("{}: {e}", dot.display()))?;
     let cfg = Config::load(project)?;
+    // ADR 1761: asked before the lock is taken, so that the record follows the lock as fast as before
+    let facts = crate::build::version_facts(&cfg.solver());
     // before the lock, so that who sees the lock held sees the sign too (F-1239)
     let _sign = sys::RunnerSign::hold(&dot);
     let lock = sys::acquire_lock(&dot.join("runner.lock")).map_err(|e| format!("runner lock: {e}"))?;
@@ -198,6 +200,7 @@ pub fn serve(project: &Path) -> Result<i32, String> {
     };
     let mut info = json!({"pid": std::process::id(), "started": records::now_iso(), "config": cfg,
                           "config_source": cfg_src, "rcfd_bin": cfg.solver()});
+    crate::service::note_solver(&dot, facts);
     // Q-RL-2 (ADR 0801): who started this runner, additive (G4); absent when the starter did not say
     if let Some(by) = crate::started_by::StartedBy::from_env() {
         by.record(&mut info);
@@ -231,6 +234,7 @@ pub fn serve(project: &Path) -> Result<i32, String> {
     if !gone {
         log(&format!("runner {} shut down cleanly", std::process::id()));
     }
+    let _ = std::fs::remove_file(dot.join(crate::service::SOLVER_FILE));
     let _ = std::fs::remove_file(dot.join("runner.json"));
     drop(lock);
     // after the lock: while this runner held it, the request told a start to wait for it (ADR 0229 D2)

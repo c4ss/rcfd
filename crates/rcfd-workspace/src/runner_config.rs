@@ -37,13 +37,15 @@ pub fn config_error(e: ConfigError) -> RpcError {
 
 impl Workspace {
     pub(crate) fn runner_config(&self) -> Result<Value, RpcError> {
-        let state = Config::state(self.project.root()).map_err(config_error)?;
+        let mut state = Config::state(self.project.root()).map_err(config_error)?;
         // F-1458 (ADR 1596 E3): the client has the file's values, if they are still those of this hash
         if let Ok(b) = atomic::read(&self.project.root().join(CONFIG_FILE)) {
             if state["hash"].as_str().is_some_and(|h| hash_matches(h, &b)) {
                 self.read_page(CONFIG_FILE, &b, 0, b.len());
             }
         }
+        // ADR 1761 D4: which solver the service calculates with
+        state["service"] = self.runs.service();
         Ok(state)
     }
 
