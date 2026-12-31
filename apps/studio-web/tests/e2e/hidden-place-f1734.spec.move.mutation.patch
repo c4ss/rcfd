@@ -1,14 +1,14 @@
 # expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/hidden-place-f1734.spec.ts --project=electron
 diff --git a/apps/studio-web/src/renderer/scene/Readings.tsx b/apps/studio-web/src/renderer/scene/Readings.tsx
-index 0bdfe4f96..5efbe656b 100644
+index 123e9de8a..940835c51 100644
 --- a/apps/studio-web/src/renderer/scene/Readings.tsx
 +++ b/apps/studio-web/src/renderer/scene/Readings.tsx
-@@ -65,7 +65,7 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
+@@ -74,7 +74,7 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
      const seen = labelled(r).map((i) => r.samples[i]!.point!);
      const now = picture.before(c.eye, seen);
      // a hidden place in the middle needs no move: the same direction would not free it (ADR 1790 D2)
 -    if (!may || (!picture.gliding && wellSeen(c, places, normal))) {
 +    if (!may || (!picture.gliding && now.length === 0 && wellSeen(c, places, normal))) {
-       picture.fade(now);
+       free(r, now);
        return false;
      }
