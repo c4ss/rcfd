@@ -1,6 +1,6 @@
 # ADR 1752: F-1670 registration: a contact solve that starts from a neighbouring load
 
-Status: **REGISTERED 2026-12-31**: the study is done and stands below with its numbers; what follows from it, the refusal, is registered before its tests have run. Results go in an addendum at the end.
+Status: **DONE 2026-12-31**: the study stands below with its numbers, and no start from another load is offered; S1 to S3 hold (addendum 1). The refusal was registered before its tests ran.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1670-neighbouring-load.md` ([the brief](briefs/f1670-neighbouring-load.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: the branch of F-1667 ([ADR 1749](1749-f1667-registration-the-contact-pressure-at-single-nodes-where-the-faces-do-not-match.md)).
 
@@ -71,3 +71,20 @@ The text of F-1670 in the plan (ADR 1738) judged such a start by the spread that
 **Decision rule.** Done if S1 to S3 hold and the fault is caught. The item then ends with the answer of the study.
 
 **Not covered.** A rule for the face opposite a point that does not jump, for instance a normal averaged over the faces, might leave one state only. That changes the results of every contact and is a question of its own. The cases measured have at most 5 thousand nodes and flat contact surfaces. How far the two states of a larger or a curved contact lie apart is not known.
+
+## Addendum 1 (2026-12-31): results
+
+[Run 52917128904](https://github.com/c4ss/rcfd/actions/runs/52917128904) on ubuntu-24.04, green.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| S1 | refused; the message names other loads, another state of equilibrium and `[fatigue.states]` | all three | yes |
+| S2 | refused; the message names friction and the way of the loading | both | yes |
+| S3 | the tests of F-1661 in `rcfd-api` and `rcfd-cli` pass, unedited; its known miss K7 stays ignored | pass | yes |
+| Fault | S1 fails: the run goes on in place of being refused | caught | yes |
+
+By the decision rule F-1670 is **done**, with the answer of the study: no start from the answer to another load. Not run on Windows; only the text of a message differs there from the base. Existing tests edited: none.
+
+A first run was cancelled before it did anything, because the new test did not compile.
+
+Size (actual): done; 0; 0; 0; not measured
