@@ -203,6 +203,33 @@ fn material_lines(report: &Value) -> Vec<String> {
     out
 }
 
+/// A line for each contact of the report with its force over its whole area, the closed share of that area and the largest
+/// pressure of the points that are not on the outline (F-1736, ADR 1792).
+fn contact_lines(report: &Value) -> Vec<String> {
+    let of = |(name, c): (&String, &Value)| {
+        let [mean, area, closed] = ["mean_pressure", "area", "closed_area_share"].map(|k| c[k].as_f64());
+        let mut line = format!(
+            "contact {name}: {:.4e} Pa as force over the whole area of {:.4e} m2, closed on {:.1} % of it",
+            mean?,
+            area?,
+            100.0 * closed?
+        );
+        if let Some(p) = c["largest_pressure_inside"].as_f64() {
+            line += &format!(", largest pressure off the outline {p:.4e} Pa");
+        }
+        if let Some(d) = c["drawn_distance_left_out"]["largest"].as_f64() {
+            line += &format!(", distance of the meshes left out: up to {:.3e} m", d.abs());
+        }
+        Some(line)
+    };
+    report["contacts"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(of)
+        .collect()
+}
+
 fn diagnostics_json(diags: &[Diagnostic]) -> Value {
     json!(diags)
 }
@@ -489,7 +516,7 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         for l in &lines {
             println!("{l}");
         }
-        for l in material_lines(report) {
+        for l in material_lines(report).into_iter().chain(contact_lines(report)) {
             println!("{l}");
         }
         for w in &written {

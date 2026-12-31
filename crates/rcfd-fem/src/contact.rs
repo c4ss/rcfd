@@ -128,7 +128,7 @@ pub enum QuadraticContactor {
 }
 
 /// A contact pair: the contactor surface set, the target, the penalty per unit area (N/m^3) and the initial-gap offsets.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct ContactPair {
     /// The contactor surface set (Hex8 faces).
     pub contactor: String,
@@ -146,6 +146,29 @@ pub struct ContactPair {
     pub friction: f64,
     /// The tangential penalty per unit area, N/m^3 (`None`: [`ContactPair::penalty`]); read with friction only.
     pub tangential_penalty: Option<f64>,
+    /// The distance of the two surfaces in the undeformed model counts as 0 (F-1736, ADR 1792; default `false`), so that the
+    /// gap is that of the offsets and the displacements alone. Needs [`ContactOptions::small_sliding`].
+    pub ignore_drawn: bool,
+}
+
+/// As derived, but silent on `ignore_drawn` where it is `false`: a saved state is known again by this text (F-1661), and one
+/// from before the field must still fit.
+impl std::fmt::Debug for ContactPair {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut s = f.debug_struct("ContactPair");
+        s.field("contactor", &self.contactor)
+            .field("target", &self.target)
+            .field("penalty", &self.penalty)
+            .field("initial_gaps", &self.initial_gaps)
+            .field("offset", &self.offset)
+            .field("place_gap", &self.place_gap)
+            .field("friction", &self.friction)
+            .field("tangential_penalty", &self.tangential_penalty);
+        if self.ignore_drawn {
+            s.field("ignore_drawn", &true);
+        }
+        s.finish()
+    }
 }
 
 impl ContactPair {
@@ -160,7 +183,13 @@ impl ContactPair {
             place_gap: None,
             friction: 0.0,
             tangential_penalty: None,
+            ignore_drawn: false,
         }
+    }
+    /// The same pair, whose surfaces count as lying on each other in the undeformed model (F-1736, ADR 1792).
+    pub fn ignore_drawn(mut self, ignore: bool) -> ContactPair {
+        self.ignore_drawn = ignore;
+        self
     }
     /// The same pair with the coefficient of friction `friction`.
     pub fn friction(mut self, friction: f64) -> ContactPair {
@@ -616,6 +645,8 @@ struct PairData {
     /// The coefficient of friction and the tangential penalty per unit area (F-1615).
     friction: f64,
     tangential_penalty: f64,
+    /// [`ContactPair::ignore_drawn`].
+    ignore_drawn: bool,
     /// The Gauss points (one per entry of `nodes`, whose entries are then their ids); `None` for node contactors. For a
     /// mortar pair every point of the contactor faces (`nodes` are then mesh nodes).
     points: Option<Vec<GaussPoint>>,
@@ -1419,6 +1450,12 @@ impl ContactSet {
                 });
             }
             friction::check_pair(k, p, options)?;
+            if p.ignore_drawn && !options.small_sliding {
+                return Err(FemError::InvalidValue {
+                    key: "ignore_drawn",
+                    reason: format!("pair {k}: needs small sliding, which keeps the places of the undeformed model"),
+                });
+            }
             let contactor = surface_faces(model, &p.contactor)?;
             let by_points = contactor.first().is_some_and(|f| f.shape.by_points());
             if contactor.iter().any(|f| f.shape.by_points() != by_points) {
@@ -1664,6 +1701,7 @@ impl ContactSet {
                 eps,
                 friction: p.friction,
                 tangential_penalty: p.tangential_penalty.unwrap_or(p.penalty),
+                ignore_drawn: p.ignore_drawn,
                 points,
                 mortar,
             });
@@ -1940,6 +1978,9 @@ impl ContactSet {
             return self.kin_at(pair, u, at, grid, held);
         };
         let mut kin = self.kin_at(pair, unmoved, at, grid, None)?;
+        if pair.ignore_drawn {
+            kin.gap = 0.0;
+        }
         for (&v, g) in kin.nodes.iter().zip(kin.grad.chunks_exact(3)) {
             kin.gap += dot(self.displacement(u, v), [g[0], g[1], g[2]]);
         }

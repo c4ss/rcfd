@@ -81,6 +81,10 @@ the Python functions, output formats or default numerical results; a patch versi
   where its stress is high" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[contact_solver] symmetric_points = true` in the solid case file steadies the contact pressure at single nodes where the faces of two
   bodies of 10-node tetrahedra do not match: on a press fit the worst node was 0.65 % off in place of 8 %. The default stays as it is.
+* The report of a solid case has for each contact the `area`, the `mean_pressure` over that whole area, the `closed_area_share` and the
+  largest pressure off the outline, and `rcfd solid` prints them. A press fit whose two meshes do not match on a round surface gets a
+  warning, since its pressure can be wrong by a multiple. `drawn_distance = "ignore"` in `[contacts.<name>]`, with `sliding = "small"`,
+  leaves the distance of the two meshes out, so that such a fit has the interference given and no more.
 * `[contact_solver] sliding = "small"` in the solid case file keeps for every contact point the place opposite of the undeformed model.
   Without friction a joint then has one answer, whatever the number of load steps. The default can lose points at an edge where the
   outlines nearly match; the report now warns of them. A contact solve without friction that goes round in a circle begins again by

@@ -17,7 +17,14 @@ pub struct JointFit {
     pub fit: SurfaceFit,
     /// The keys `gap` or `interference` change the gap of the mesh.
     given: bool,
+    /// The largest interference that the case gives, m; 0 without one.
+    interference: f64,
+    /// The contact leaves the gap of the mesh out: `drawn_distance = "ignore"`.
+    ignored: bool,
 }
+
+/// The part of the interference that the distance of the drawn meshes may have without a warning (F-1736, ADR 1792).
+const DRAWN: f64 = 0.1;
 
 fn overhang(o: &Overhang) -> Value {
     let mut v = json!({"points": o.nodes, "edge_points": o.edge_nodes, "beyond": o.beyond, "edge_points_beyond": o.edge_beyond});
@@ -40,6 +47,9 @@ impl JointFit {
         if let Some([low, high]) = f.gap {
             let one = |(value, place): (f64, [f64; 3])| json!({"value": value, "place": place});
             v["mesh_gap"] = json!({"smallest": one(low), "largest": one(high)});
+            if self.ignored {
+                v["mesh_gap"]["left_out"] = json!(true);
+            }
         }
         if let Some((value, place)) = f.angle {
             v["angle_from_parallel"] = json!({"largest": {"value": value, "place": place}, "mean": f.mean_angle});
@@ -60,6 +70,9 @@ impl JointFit {
                     high.0,
                     at(high.1)
                 );
+                if self.ignored {
+                    s += ", which `drawn_distance = \"ignore\"` leaves out";
+                }
                 if self.given {
                     s += ", without the gap or interference of the case";
                 }
@@ -113,6 +126,30 @@ impl JointFit {
             at(o.place)
         ))
     }
+
+    /// Says when the meshes themselves lie apart or into each other by more than a tenth of the interference: the contact
+    /// adds that distance to it (F-1736, ADR 1792).
+    pub fn drawn_warning(&self) -> Option<String> {
+        let [low, high] = self.fit.gap?;
+        let (drawn, place) = if low.0.abs() > high.0.abs() { low } else { high };
+        if self.ignored || !(self.interference > 0.0 && drawn.abs() > DRAWN * self.interference) {
+            return None;
+        }
+        Some(format!(
+            "the two meshes lie {} by up to {:.3e} m at {}, {:.0} % of the interference of {:.3e} m (limit {:.0} %). The contact \
+             adds this distance to the interference, so the pressure can be wrong by a multiple, and more so where heat takes a \
+             part of the interference away. The flat faces of two meshes with different cells on a round surface do this: give \
+             both surfaces the same nodes and faces, or, where they are meant to lie on each other, set `drawn_distance = \
+             \"ignore\"` for this contact and `sliding = \"small\"` in [contact_solver]. If the distance is meant, as with a crown, \
+             the result is the one of that shape",
+            if drawn < 0.0 { "into each other" } else { "apart" },
+            drawn.abs(),
+            at(place),
+            100.0 * drawn.abs() / self.interference,
+            self.interference,
+            100.0 * DRAWN
+        ))
+    }
 }
 
 impl SolidCase {
@@ -134,12 +171,20 @@ impl SolidCase {
             Value::Number(n) => n.as_f64() != Some(0.0),
             other => !other.is_null(),
         };
+        let pairs = bodies.contacts.iter().zip(&bodies.given_gaps);
+        let of_pair = pairs.map(|((name, pair), by_place)| match by_place {
+            Some(g) => (name.clone(), g.interference().unwrap_or(0.0)),
+            None => (name.clone(), -pair.offset),
+        });
+        let ignoring = |name: &str| bodies.contacts.iter().any(|(n, p)| n == name && p.ignore_drawn);
+        let interferences: BTreeMap<String, f64> = of_pair.collect();
         for table in ["contacts", "ties"] {
             for name in v[table].as_object().into_iter().flat_map(|t| t.keys()) {
                 let sets = v[table][name]["surfaces"].as_array();
                 let sets: Vec<&str> = sets.into_iter().flatten().filter_map(Value::as_str).collect();
                 let [first, second] = sets[..] else { continue };
                 let path = format!("{table}.{name}");
+                let interference = interferences.get(name).filter(|_| table == "contacts");
                 match surface_fit(setup.model.mesh(), first, second) {
                     Ok(fit) => {
                         let joint = JointFit {
@@ -149,7 +194,10 @@ impl SolidCase {
                             fit,
                             given: table == "contacts"
                                 && ["gap", "interference", "table"].iter().any(|k| given(name, k)),
+                            interference: interference.copied().unwrap_or(0.0),
+                            ignored: table == "contacts" && ignoring(name),
                         };
+                        said.extend(joint.drawn_warning().map(|m| diag(&self.text, &path, m)));
                         said.extend(joint.warning().map(|m| diag(&self.text, &path, m)));
                         bodies.fits.push(joint);
                     }

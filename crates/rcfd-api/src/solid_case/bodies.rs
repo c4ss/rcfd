@@ -158,6 +158,17 @@ pub fn bodies_schema() -> Schema {
         )
         .field("axis_point", len3().doc("A point of the axis (3 lengths); empty = the origin"))
         .field(
+            "drawn_distance",
+            Schema::enumeration("count", &["count", "ignore"])
+                .doc(
+                    "ignore takes the two surfaces as lying on each other in the mesh, so that a fit has the interference given \
+                     and no more, also where the faces do not match on a round surface; a gap or a crown in the mesh is ignored \
+                     too; needs contact_solver.sliding = \"small\"",
+                )
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "penalty",
             Schema::float(0.0)
                 .unit("N/m^3")
@@ -448,6 +459,15 @@ impl SolidCase {
             if self.given(&at("interference")) && self.given(&at("gap")) {
                 out.push(diag(t, &at("gap"), "one of: interference, gap"));
             }
+            if v["contacts"][&name]["drawn_distance"] == "ignore" {
+                if v["contact_solver"]["sliding"] != "small" {
+                    let m = "\"ignore\" needs `sliding = \"small\"` in [contact_solver], which keeps the places of the mesh";
+                    out.push(diag(t, &at("drawn_distance"), m));
+                }
+                if self.given(&at("gap")) {
+                    out.push(diag(t, &at("gap"), place_gaps::NOT_IGNORED));
+                }
+            }
         }
         out.extend(self.place_errors(v));
         if self.given("contacts") {
@@ -638,7 +658,8 @@ impl SolidCase {
             let offset = f64_at(c, "gap") - f64_at(c, "interference");
             let pair = ContactPair::new(&sets[0], Target::Surface(sets[1].clone()), penalty)
                 .offset(offset)
-                .friction(f64_at(c, "friction"));
+                .friction(f64_at(c, "friction"))
+                .ignore_drawn(c["drawn_distance"] == "ignore");
             pairs.push((name, pair));
         }
         let tolerance = match self.given("contact_solver.tolerance") {
@@ -1008,11 +1029,21 @@ pub(super) fn contact_fields(
         let (largest, at) = max_by_index(of_pair().map(|(_, p)| *p));
         let node = at.and_then(|i| of_pair().nth(i)).map(|(s, _)| s.node);
         let known = |x: f64| x.is_finite().then_some(x);
+        let normal_force: f64 = of_pair().map(|(s, _)| s.force).sum();
+        let area: f64 = of_pair().map(|(s, _)| s.area).sum();
+        let closed: f64 = of_pair().filter(|(s, _)| s.force > 0.0).map(|(s, _)| s.area).sum();
+        let outline = outline_nodes(model.mesh(), &pair.contactor);
+        let inside = of_pair().filter(|(s, _)| !outline.contains(&s.node));
+        let inside = inside.map(|(_, p)| *p).fold(f64::NEG_INFINITY, f64::max);
         let said = json!({
             "force": solved.forces[k],
-            "normal_force": of_pair().map(|(s, _)| s.force).sum::<f64>(),
+            "normal_force": normal_force,
             "largest_pressure": known(largest),
             "largest_pressure_node": node,
+            "largest_pressure_inside": inside.is_finite().then_some(inside),
+            "area": area,
+            "closed_area_share": closed / area,
+            "mean_pressure": normal_force / area,
             "smallest_gap": known(gaps().fold(f64::INFINITY, f64::min)),
             "largest_gap": known(gaps().fold(f64::NEG_INFINITY, f64::max)),
             "nodes": of_pair().count(),
@@ -1023,6 +1054,9 @@ pub(super) fn contact_fields(
         if let (Some(way), Some(entry)) = (slid.get(k), contacts.get_mut(name)) {
             if small {
                 entry["slid"] = json!({"length": way.length, "mean_edge_opposite": way.edge});
+            }
+            if let Some((length, place)) = set.left_out(k) {
+                entry["drawn_distance_left_out"] = json!({"largest": length, "place": place});
             }
             if way.lost > 0 {
                 entry["points_beside_the_other_surface"] = json!({"number": way.lost, "slid": way.lost_by});
@@ -1126,6 +1160,22 @@ fn uncertain_places(r: &mut Map<String, Value>, b: &BodiesSetup, s: &ContactFiel
     for m in said {
         shell_sections::warn(r, m);
     }
+}
+
+/// The nodes on the edges that only one face of the surface set has.
+fn outline_nodes(mesh: &SolidMesh, set: &str) -> std::collections::BTreeSet<usize> {
+    let mut edges: BTreeMap<[usize; 2], (usize, Vec<usize>)> = BTreeMap::new();
+    for &f in mesh.surface_set(set).unwrap_or(&[]) {
+        let nodes = mesh.face_nodes(f);
+        let corners = if nodes.len() % 3 == 0 { 3 } else { 4 };
+        for a in 0..corners {
+            let (p, q) = (nodes[a], nodes[(a + 1) % corners]);
+            let mut on = vec![p, q];
+            on.extend(nodes.get(corners + a));
+            edges.entry([p.min(q), p.max(q)]).or_insert((0, on)).0 += 1;
+        }
+    }
+    edges.into_values().filter(|e| e.0 == 1).flat_map(|e| e.1).collect()
 }
 
 /// What the report says of the load steps that got out of a circle or off a border of two faces (F-1681, ADR 1765;
