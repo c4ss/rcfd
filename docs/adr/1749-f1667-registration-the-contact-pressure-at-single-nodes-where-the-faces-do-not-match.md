@@ -127,3 +127,9 @@ The seconds are those of whole runs. Other programs were at work: the three runs
 **What stays.** Without the setting C5 is as far off as before. With it, faces that do not match still leave up to about 4 % at single nodes on the meshes tried; 144 points would leave 1.7 %.
 
 **For the maintainer: should `symmetric_points` be on by default?** It would change the results of every contact between faces of 10-node tetrahedra a little, and need recorded values again. The agent recommends it, as a change of its own: the default is up to 18 % off at single nodes by the order of the nodes in a file, which no user can see.
+
+## Amendment 2 (2026-12-31, after the results): with friction a solve may not converge
+
+Two pressed cylinders with friction (the case of `u1_the_coupled_tangent_on_the_cylinders`, F-1615) solve with the nine points of the load rule in 45 to 57 iterations a load step. With `symmetric_points` the second load step ends without an answer after 200 iterations, at contact tolerances from 1e-9 to 1e-12 m, by hand on Windows. The bolted joint with friction solves with either rule in about as many iterations. The checks above had friction on that joint only (Q7), so they did not see it. The cause is not known yet; F-1678 (ADR 1762) looks for it. Until then such a case leaves the key out.
+
+Addendum 2 says that `symmetric_points` as the default would "need recorded values again". That was not measured. Tried since with the default switched ([Windows](https://github.com/c4ss/rcfd/actions/runs/52932644361), [Linux](https://github.com/c4ss/rcfd/actions/runs/52942001396)): no recorded value of a result fails, but five tests do, that of the cylinders among them. The recommendation to make it the default is withdrawn until the cause is found.
