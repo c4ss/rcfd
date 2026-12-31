@@ -4,7 +4,7 @@
   "item": "F-1733",
   "base": "b4656dda6495cf175bb69a25140db741b4f6de90",
   "status": "partial",
-  "note": "ADR 1789, 2026-12-31, partial: rcfd post <folder> --along <points>, and sample_field and rcfd project sample with line {points, n, mean: \"flow\", against}, cut a finished run square to a smooth line and give for each cut the total pressure weighted with the mass flow, what is lost since the first cut, the flow and how much flows back, and the difference to another run. Constant density and ideal gas by the run's own case; other settings are refused. On closed forms the flow is within 1e-3 on hexahedra; in a straight channel with 32 cells across it misses with 1.2e-3 on tetrahedra and polyhedra. Run 53028506818.",
+  "note": "ADR 1789, 2026-12-31, partial: rcfd post <folder> --along <points>, and sample_field and rcfd project sample with line {points, n, mean: \"flow\", against}, cut a finished run square to a smooth line and give for each cut the total pressure weighted with the mass flow, what is lost since the first cut, the flow and how much flows back, and the difference to another run. Constant density and ideal gas by the run's own case; other settings are refused. On closed forms the flow is within 1e-3 on hexahedra; in a straight channel with 32 cells across it misses with 1.2e-3 on tetrahedra and polyhedra. The line may run through a solid part in the duct: the cut takes the gas round it. Run 53028506818.",
   "gap": "The flow through a cut of a straight channel with 32 cells across, on tetrahedra and polyhedra: 1.16e-3 and 1.13e-3 against the registered 1e-3 (A1).",
   "follow_ups": [
     {

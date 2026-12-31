@@ -3,6 +3,7 @@
 
 use rcfd_io::vtk::{write_vtu, VtkField, VtkValues};
 use rcfd_mesh::gen::{backward_step, box_mesh, Grading, StepSpec};
+use rcfd_mesh::Mesh;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -219,6 +220,54 @@ fn j_the_difference_of_two_runs() {
     assert!(head.contains(&"lost_difference"));
     assert!(csv.lines().all(|l| l.split(',').count() == head.len()), "{csv}");
     assert!(text(&rcfd(&d, &[&["post"], &two[..]].concat())).contains("d lost"));
+}
+
+/// Addendum 3, S: a line through a bar right across the channel, 5 x 3 x 1 cells without the middle one.
+#[test]
+fn s_a_bar_in_the_channel_is_said() {
+    let d = scratch("bar");
+    let point = |i: usize, j: usize, k: usize| i + 6 * (j + 4 * k);
+    let points = (0..48).map(|v| [v % 6, v / 6 % 4, v / 24].map(|x| x as f64)).collect();
+    let mut cells = Vec::new();
+    for (i, j) in (0..15).map(|c| (c % 5, c / 5)).filter(|c| *c != (2, 1)) {
+        let p = |v: usize| point(i + (v & 1), j + (v >> 1 & 1), v >> 2);
+        let sides = [
+            [0, 4, 6, 2],
+            [1, 3, 7, 5],
+            [0, 1, 5, 4],
+            [2, 6, 7, 3],
+            [0, 2, 3, 1],
+            [4, 5, 7, 6],
+        ];
+        cells.push(sides.map(|s| s.map(p).to_vec()).to_vec());
+    }
+    let m = Mesh::from_cell_faces(points, &cells, &[]).unwrap();
+    let (u, p) = (vec![[1.0, 0.0, 0.0]; m.n_cells()], vec![3.0; m.n_cells()]);
+    let fields = [("U", VtkValues::Vector(&u)), ("p", VtkValues::Scalar(&p))];
+    let fields = fields.map(|(name, values)| VtkField { name, values });
+    std::fs::create_dir_all(d.join("out")).unwrap();
+    write_vtu(d.join("out/solution.vtu"), &m, &fields).unwrap();
+    std::fs::write(d.join("case.toml"), "[mesh]\ngenerator = \"cavity_2d\"\n").unwrap();
+    let args = ["out", "--along", "[[0.4, 1.5, 0.5], [4.6, 1.5, 0.5]]", "--cuts", "3"];
+    let args = [&args[..], &["--case", "case.toml"]].concat();
+    let v = answer(&d, &args);
+    assert_eq!(of(&v["cuts"], "taken"), [1.0, 2.0, 1.0]);
+    assert_eq!(of(&v["cuts"], "parts"), [1.0, 2.0, 1.0]);
+    let away = of(&v["cuts"], "away");
+    assert!(away[0] == 0.0 && (away[1] - 0.5).abs() < 1e-9, "{away:?}");
+    let table = text(&rcfd(&d, &[&["post"], &args[..]].concat()));
+    for said in [
+        "in 1 of 3 cuts the line runs through a solid part",
+        "at most 5.000e-1 m",
+        "in 1 of 3 cuts a solid part splits the duct",
+    ] {
+        assert!(v["notes"].to_string().contains(said) && table.contains(said), "{table}");
+    }
+    let csv = text(&rcfd(&d, &[&["post"], &args[..], &["--format", "csv"]].concat()));
+    let head: Vec<&str> = csv.lines().next().unwrap().split(',').collect();
+    let row: Vec<&str> = csv.lines().nth(2).unwrap().split(',').collect();
+    let at = |name: &str| row[head.iter().position(|h| *h == name).unwrap()];
+    assert_eq!((at("taken"), at("away").parse::<f64>().unwrap()), ("2", away[1]));
 }
 
 #[test]

@@ -1,12 +1,13 @@
 //! ADR 1789 (F-1733), checks A to G: flow and total pressure on cuts along a duct, against closed forms, on hexahedra,
-//! tetrahedra and polyhedra, with the fields given as formulas at the cell centres.
+//! tetrahedra and polyhedra, with the fields given as formulas at the cell centres. O to V are the checks of its addendum 3: a
+//! solid part inside the duct, and a duct that parts.
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_mesh::polydual::tet_to_polydual;
 use rcfd_mesh::surface::TriSurface;
 use rcfd_mesh::tetmesh::{TetMesh, TetReport};
 use rcfd_mesh::Mesh;
-use rcfd_post::duct_line::{cuts, spread, Curve, Cut, Fields, Relation, Through, Values, MAX_CUTS};
+use rcfd_post::duct_line::{cuts, partings, spread, Curve, Cut, Fields, Relation, Through, Values, MAX_CUTS};
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_2, LN_2, PI};
 
@@ -389,4 +390,232 @@ fn the_line_through_points_of_a_circle() {
         assert!((r / 1.5 - 1.0).abs() < 1e-3, "{r}");
         assert!((p[0] * d[0] + p[1] * d[1]).abs() / r < 5e-3);
     }
+}
+
+/// Addendum 3, O and P: a ring of the inner radius 0.4 and the outer 1 over `turn`, 2 m long, its axis along z.
+fn ring(cells: &str, n: usize, turn: f64) -> Mesh {
+    let round = (6.0 * n as f64 * turn / (2.0 * PI)).round() as usize;
+    mesh(
+        cells,
+        [round, n, 6],
+        |_| true,
+        |p| {
+            let (r, a) = (1.0 - 0.6 * p[1], turn * p[0]);
+            [r * a.cos(), r * a.sin(), 2.0 * p[2]]
+        },
+    )
+}
+
+/// The laminar profile of the ring over its greatest pressure factor.
+fn laminar(r: f64) -> f64 {
+    1.0 - r * r - 0.84 * r.ln() / 0.4f64.ln()
+}
+
+/// The cuts of the ring on a line from end to end through `at`.
+fn in_ring(m: &Mesh, at: [f64; 2]) -> Vec<Cut> {
+    let f = fields(m, |c| [0.0, 0.0, laminar(c[0].hypot(c[1]))], |c| 5.0 - c[2]);
+    let line = Curve::new(&[[at[0], at[1], 0.0], [at[0], at[1], 2.0]]).unwrap();
+    cuts(m, &f, WATER, &line, 5, Values::Linear).unwrap()
+}
+
+/// Both lines have the same cuts, the first in a solid part `away` from the gas.
+fn same(solid: &[Cut], gas: &[Cut], away: f64) {
+    for (a, b) in solid.iter().zip(gas) {
+        let (a, b) = (through(a), through(b));
+        let near = |x: f64, y: f64| (x / y - 1.0).abs() <= 1e-9;
+        assert!(near(a.area, b.area) && near(a.net(), b.net()), "{a:?} {b:?}");
+        assert!(near(a.p_total.unwrap(), b.p_total.unwrap()), "{a:?} {b:?}");
+        assert!((a.away - away).abs() <= 1e-3 && b.away == 0.0, "{a:?} {b:?}");
+        assert_eq!((a.parts, a.taken), (b.parts, b.taken));
+    }
+}
+
+#[test]
+fn o_a_line_in_the_middle_of_a_ring() {
+    let over = |f: &dyn Fn(f64) -> f64| {
+        let h = 0.6 / 2000.0;
+        (0..2000).map(|i| f(0.4 + (i as f64 + 0.5) * h) * h).sum::<f64>()
+    };
+    let flow = over(&|r| 2.0 * PI * r * laminar(r));
+    let head = 0.5 * RHO * over(&|r| 2.0 * PI * r * laminar(r).powi(3)) / flow;
+    let mean = flow / (PI * 0.84);
+    let all = in_ring(&ring("hexahedra", 32, 2.0 * PI), [0.0, 0.0]);
+    let (q, p) = errors(&all, RHO * flow, 10.0 * RHO * mean * mean, |c| {
+        RHO * (5.0 - c.point[2]) + head
+    });
+    println!("O flow {q:.2e}, total pressure {p:.2e}");
+    assert!(q <= LIMIT && p <= LIMIT, "{q:e} {p:e}");
+    for cells in CELLS {
+        let m = ring(cells, 16, 2.0 * PI);
+        same(&in_ring(&m, [0.0, 0.0]), &in_ring(&m, [0.62, 0.21]), 0.4);
+    }
+}
+
+#[test]
+fn p_a_line_on_the_mirror_plane_of_half_a_ring() {
+    for cells in CELLS {
+        let m = ring(cells, 16, PI);
+        same(&in_ring(&m, [0.0, 0.0]), &in_ring(&m, [0.33, 0.61]), 0.4);
+    }
+}
+
+/// A channel of 4 x 1 x 1/4 m with a bar right across it from the cell `from` to the cell `to` of 32, in its middle quarter.
+fn barred(from: usize, to: usize) -> (Mesh, Fields) {
+    let m = mesh(
+        "hexahedra",
+        [32, 16, 2],
+        |c| !((from..to).contains(&c[0]) && (6..10).contains(&c[1])),
+        |p| [4.0 * p[0], p[1], p[2] / 4.0],
+    );
+    let beside = move |x: f64| x > from as f64 / 8.0 && x < to as f64 / 8.0;
+    let f = fields(&m, |c| [if beside(c[0]) { 4.0 / 3.0 } else { 1.0 }, 0.0, 0.0], |_| 7.0);
+    (m, f)
+}
+
+fn at_height((m, f): &(Mesh, Fields), y: f64) -> Vec<Cut> {
+    let line = Curve::new(&[[0.3, y, 0.1], [3.76, y, 0.1]]).unwrap();
+    cuts(m, f, WATER, &line, 5, Values::Linear).unwrap()
+}
+
+#[test]
+fn q_a_bar_right_across_the_channel() {
+    let case = barred(12, 20);
+    for y in [0.5, 0.55, 0.2, 0.9] {
+        for (i, c) in at_height(&case, y).iter().enumerate() {
+            let t = through(c);
+            assert!((t.net() / (RHO / 4.0) - 1.0).abs() <= 1e-9, "{y} {t:?}");
+            let (parts, u) = if i == 2 { (2, 4.0 / 3.0) } else { (1, 1.0) };
+            assert_eq!((t.parts, t.taken), (parts, parts), "{y} {i}");
+            let p = RHO * (7.0 + 0.5 * u * u);
+            assert!((t.p_total.unwrap() / p - 1.0).abs() <= 1e-9, "{y} {t:?}");
+            assert_eq!(t.away > 0.0, i == 2 && (0.375..0.625).contains(&y), "{y} {t:?}");
+        }
+        assert!(partings(&at_height(&case, y)).is_empty());
+    }
+}
+
+#[test]
+fn r_no_value_beside_a_duct_or_in_a_long_plate() {
+    let plate = barred(2, 30);
+    assert!(at_height(&plate, 0.5)[2]
+        .through
+        .as_ref()
+        .unwrap_err()
+        .contains("outside the duct"));
+    let t = through(&at_height(&plate, 0.2)[2]);
+    assert_eq!((t.parts, t.taken), (2, 1));
+    let bar = barred(12, 20);
+    for c in at_height(&bar, 1.02) {
+        assert!(c.through.unwrap_err().contains("outside the duct"));
+    }
+}
+
+/// U: a channel of 3 x 1 x 1/8 m that parts at x = 1.5 at a blunt wall from y = 10/32 to 12/32: 0.4 of the flow goes below it.
+/// The velocity is that of a stream function at the nodes, so that no cell has a source.
+fn parted(n: usize) -> (Mesh, Fields) {
+    let k = n / 32;
+    let (nx, start) = (3 * n, 3 * n / 2);
+    let wall = |j: usize| (10 * k..=12 * k).contains(&j);
+    let y = |j: usize| j as f64 / n as f64;
+    let mut psi = vec![vec![0.0; n + 1]; nx + 1];
+    for (i, row) in psi.iter_mut().enumerate() {
+        for (j, v) in row.iter_mut().enumerate() {
+            *v = if i < start {
+                y(j)
+            } else if j <= 10 * k {
+                0.4 * y(j) / y(10 * k)
+            } else {
+                (0.4 + 0.6 * (y(j) - y(12 * k)) / (1.0 - y(12 * k))).max(0.4)
+            };
+        }
+    }
+    for _ in 0..30 * n {
+        for i in 1..nx {
+            for j in (1..n).filter(|j| i < start || !wall(*j)) {
+                let mean = (psi[i - 1][j] + psi[i + 1][j] + psi[i][j - 1] + psi[i][j + 1]) / 4.0;
+                psi[i][j] += 1.9 * (mean - psi[i][j]);
+            }
+        }
+    }
+    let m = mesh(
+        "hexahedra",
+        [nx, n, 2],
+        |c| c[0] < start || !(10 * k..12 * k).contains(&c[1]),
+        |p| [3.0 * p[0], p[1], p[2] / 8.0],
+    );
+    let u = |c: Vec3| {
+        let (i, j) = ((c[0] * n as f64) as usize, (c[1] * n as f64) as usize);
+        let (a, b, c, d) = (psi[i][j], psi[i + 1][j], psi[i][j + 1], psi[i + 1][j + 1]);
+        let half = n as f64 / 2.0;
+        [(c - a + d - b) * half, -(b - a + d - c) * half, 0.0]
+    };
+    let f = fields(&m, u, |_| 0.0);
+    (m, f)
+}
+
+#[test]
+fn u_a_channel_that_parts_into_two() {
+    let lines = [
+        ("straight", [0.1, 0.69], [2.9, 0.69]),
+        ("set aside", [0.1, 0.5], [2.9, 0.5]),
+        ("a little oblique", [0.3, 0.9], [2.7, 0.5]),
+        ("oblique", [1.0, 0.45], [2.2, 0.95]),
+    ];
+    let worst = [32, 64].map(|n| {
+        let (m, f) = parted(n);
+        let mut worst: f64 = 0.0;
+        for (name, a, b) in lines {
+            let line = Curve::new(&[[a[0], a[1], 0.06], [b[0], b[1], 0.06]]).unwrap();
+            let all = cuts(&m, &f, WATER, &line, 25, Values::Linear).unwrap();
+            let off = |c: &Cut| {
+                let q = through(c).net() / (RHO / 8.0);
+                (q - 1.0).abs().min((q / 0.6 - 1.0).abs()).min((q / 0.4 - 1.0).abs())
+            };
+            let most = all.iter().max_by(|a, b| off(a).total_cmp(&off(b))).unwrap();
+            println!(
+                "U {n} {name}: {:.2e} at {:?}, {:?}",
+                off(most),
+                most.point,
+                through(most)
+            );
+            worst = worst.max(off(most));
+            // V: the place where the branch leaves is named
+            let said = partings(&all);
+            assert!(
+                said.len() == 1 && said[0].contains("a branch joins or leaves"),
+                "{said:?}"
+            );
+        }
+        worst
+    });
+    assert!(worst[0] <= 1e-2 && worst[1] < worst[0], "{worst:?}");
+}
+
+/// V, the other note: no branch, but a flow that is off where the area changes.
+#[test]
+fn v_the_least_sure_place_is_named() {
+    let row = |of: [(f64, f64); 4]| -> Vec<Cut> {
+        let cut = |(i, (area, out)): (usize, (f64, f64))| Cut {
+            s: i as f64,
+            point: [i as f64, 0.0, 0.0],
+            normal: [1.0, 0.0, 0.0],
+            through: Ok(Through {
+                area,
+                parts: 1,
+                taken: 1,
+                away: 0.0,
+                out,
+                back: 0.0,
+                p_total: Some(1.0),
+            }),
+        };
+        of.into_iter().enumerate().map(cut).collect()
+    };
+    let said = partings(&row([(1.0, 1.0), (1.0, 1.0), (1.3, 0.991), (1.3, 1.0)]));
+    assert!(
+        said.len() == 1 && said[0].contains("s = 2.0000e0 m (-0.68 %)"),
+        "{said:?}"
+    );
+    assert!(partings(&row([(1.0, 1.0), (1.0, 1.0), (1.0, 0.991), (1.0, 1.0)])).is_empty());
+    assert!(partings(&row([(1.0, 1.0), (1.0, 1.0), (1.3, 0.999), (1.3, 1.0)])).is_empty());
 }

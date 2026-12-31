@@ -9,6 +9,6 @@ index 9f98b6bb6..9695a8e4b 100644
          let s = part * length;
 -        let (point, normal) = line.at(s);
 +        let (point, normal) = (line.at(s).0, line.at(0.0).1);
-         let through = match section(mesh, point, normal)? {
+         let through = match duct_section(mesh, point, normal)? {
              None => Err("the plane across the line meets no cell here".to_string()),
-             Some(cut) if cut.away > off => Err(format!(
+             Some(cut) if cut.away > off && !cut.surrounds(point, normal) => Err(format!(

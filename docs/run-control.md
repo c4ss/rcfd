@@ -580,6 +580,7 @@ is a little oblique there, and a note says so. `--format` is `text`, `json` (als
 |---|---|
 | `s`, `point`, `normal` | place along the line (m), the place, and the direction of the line there |
 | `area`, `parts` | area of the cut, and into how many separate parts the whole plane cuts the mesh |
+| `taken`, `away` | how many of these parts are counted, and how far the gas is from the line (0 when the line is in the gas) |
 | `p_total` | total pressure (Pa), weighted with the mass flow through the cut |
 | `lost` | the first cut's `p_total` less this one's |
 | `mass_flow`, `out`, `back` | net mass flow along the line (kg/s), and the flow with and against it |
@@ -590,9 +591,15 @@ is a little oblique there, and a note says so. `--format` is `text`, `json` (als
 - **Flow that goes back.** Above 1 percent a note says so. The mean then stands for the net flow only and can lie outside the
   values in the cut. Judge a loss between two cuts without such flow.
 - **Only the duct with the line counts.** Of the plane's cut the connected part that holds the place on the line is taken. If the
-  place lies outside the mesh, the cut has no value and `why` says so.
+  place lies beside the duct, the cut has no value and `why` says so.
+- **A solid part in the duct**, a stem or a bar. The line may run through it: the cut takes the gas round it. Where the solid
+  splits the cut into pieces that meet again before and after it near by, all of them count, also for a line beside it. Notes say
+  so. A point in a wall between two ducts, or in a plate much longer than the duct is wide, still has no value.
 - **Ducts that join.** Before the join each duct has its own cuts. After it the cut goes through the common space, so flow and
-  area step up there; the spread then is no measure of error. End the line before the join to judge one branch.
+  area step up there; the spread then is no measure of error, and a note names the place. End the line before the join to judge one branch.
+- **Where a duct parts** the flow of a cut is still that of one branch or of both, never a part of one. It is a little less sure
+  there, since the flow changes much from cell to cell, and it matters little whether the line runs in the middle. A note names
+  the place when the spread is above 0.2 percent.
 - **Two runs.** With `--against` both are cut at the same places, each on its own mesh and with its own density.
   `difference` has `p_total` and `lost` of the first run less the other's.
 - **Liquid or gas.** The case of the run says how the total pressure follows from the static one: `p + rho u^2 / 2` at constant

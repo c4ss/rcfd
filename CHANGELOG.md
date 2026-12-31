@@ -40,7 +40,8 @@ the Python functions, output formats or default numerical results; a patch versi
 
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
-  flow, and how much flows back; `--against` compares with another run at the same places. The project tool `sample_field` and
+  flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
+  in the duct, such as a stem. The project tool `sample_field` and
   `rcfd project sample` give the same with `line: {points, mean: "flow"}`. See "Where along a duct the total pressure is lost" in
   [docs/run-control.md](docs/run-control.md).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and

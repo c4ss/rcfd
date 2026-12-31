@@ -199,3 +199,23 @@ The lead proposed the nearest piece within half the width of the duct. The rule 
 | U channel that parts into two at a blunt wall, potential flow without sources, 32 and 64 cells across; lines straight, set aside and oblique, 25 cuts each: flow of each cut against that of one branch or of both, whichever is nearer | 1 percent | acceptance: D13, one branch is 50 percent | 0.3 percent | 3 | code verification |
 | U2 the largest error of U from 32 to 64 cells | falls | D13: an error of the values | half | - | solution verification |
 | V the two notes of D13, and neither in a channel without branches | each | D13 | each | exact | code verification |
+
+## Addendum 4: results of the amendment (2026-12-31)
+
+O to V hold with the limits of addendum 3; the status of F-1733 stays **partial** because of A1. The numbers below are of the same functions run on a Windows desktop; the number of the hosted run is in the text of the pull request.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| O1 ring, flow | 1e-3 | 5.7e-4 | yes |
+| O2 ring, total pressure | 1e-3 | 4.9e-5 | yes |
+| O3, P line on the axis or on the mirror plane against a line in the gas, three kinds of cells | 1e-9 | within it | yes |
+| Q bar right across | 1e-9 | within it | yes, after the change below |
+| R, S, T, V | each | hold | yes |
+| U channel that parts, 32 cells across: straight, set aside, a little oblique, oblique | 1 percent | 0.16, 0.16, 0.09, 0.05 percent | yes |
+| U2 the largest error, 32 to 64 cells | falls | 1.63e-3 to 1.51e-3 | yes, barely |
+
+**One change of D11 after the first run.** The ball had twice the distance from the point to the farthest corner of the nearest piece as its radius. For a line at a fifth of the height that is too short to reach round the bar, so Q failed there: the same bar gave one answer from the axis and another from beside it. The radius is now twice the diagonal of the box round the nearest piece, wherever the point lies in it. No limit was changed.
+
+**Why the flow is less sure where a duct parts.** In U the velocity has no source in any cell, so all that is left is the error of the values between the cells. The largest is at the blunt nose between the branches in the two lines that are straight, and it is the same for the line set aside as for the straight one. It hardly falls with the mesh, since the flow has a sharp corner there. So a cut does not lose a part of a branch, and an oblique cut is no worse. A line set aside can still have a larger spread for the other reason of D13: beside a solid part the plane can have a small piece on its far side, which was left out before and is counted now. Which of the two it was in the user's run has not been looked at. In a run there is also the error of the solution, which U does not have.
+
+The planted fault still fits the code; only the lines round it have changed.

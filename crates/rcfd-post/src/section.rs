@@ -7,7 +7,8 @@ use crate::surfaces::{cut_plane, Surface};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::Result;
 use rcfd_mesh::Mesh;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::f64::consts::PI;
 
 /// Corners nearer than this part of the mesh's size are one corner: a facet culled as degenerate joins its neighbours too.
 const SAME: f64 = 1e-9;
@@ -22,6 +23,8 @@ pub struct Section {
     pub surface: Surface,
     /// How many separate parts the whole cut has.
     pub parts: usize,
+    /// How many of them it is: one, but for [`duct_section`].
+    pub taken: usize,
     /// How far the place is from it; 0 or rounding when it lies on it.
     pub away: f64,
     /// For each vertex the corner it is.
@@ -143,6 +146,49 @@ fn distance2(p: Vec3, [a, b, c]: [Vec3; 3]) -> f64 {
 
 /// The section of `mesh` at `place`, square to `normal`; `None` when the plane does not meet the mesh.
 pub fn section(mesh: &Mesh, place: Vec3, normal: Vec3) -> Result<Option<Section>> {
+    pieces(mesh, place, normal, false)
+}
+
+/// The section of the duct round `place`: as [`section`], with the other parts of the cut that a solid part in the duct splits
+/// off. Those are the parts that the cells near by join to the nearest one both before and after the plane.
+pub fn duct_section(mesh: &Mesh, place: Vec3, normal: Vec3) -> Result<Option<Section>> {
+    pieces(mesh, place, normal, true)
+}
+
+/// Which of the parts belong to the part `nearest`: those that the cells within `reach` of `place` join to it on both sides of
+/// the plane. `cells` has each cut cell with its part.
+fn of_one_duct(
+    mesh: &Mesh,
+    (place, normal): (Vec3, Vec3),
+    reach: f64,
+    cells: &[(usize, usize)],
+    nearest: usize,
+) -> HashSet<usize> {
+    let way: Vec<Vec3> = mesh.cell_centres().iter().map(|c| vec3::sub(*c, place)).collect();
+    let cut: HashSet<usize> = cells.iter().map(|(c, _)| *c).collect();
+    let mut taken: HashSet<usize> = cells.iter().map(|(_, p)| *p).collect();
+    for side in [1.0, -1.0] {
+        let on = |c: usize| {
+            cut.contains(&c) || side * vec3::dot(way[c], normal) > 0.0 && vec3::dot(way[c], way[c]) <= reach * reach
+        };
+        let mut up: Vec<usize> = (0..mesh.n_cells()).collect();
+        for f in 0..mesh.n_internal_faces() {
+            let (a, b) = (mesh.owner()[f], mesh.neighbour()[f]);
+            if on(a) && on(b) {
+                join(&mut up, a, b);
+            }
+        }
+        let roots = |up: &mut [usize], part: usize| -> HashSet<usize> {
+            let own = cells.iter().filter(|(_, p)| *p == part);
+            own.map(|(c, _)| root(up, *c)).collect()
+        };
+        let here = roots(&mut up, nearest);
+        taken.retain(|p| !roots(&mut up, *p).is_disjoint(&here));
+    }
+    taken
+}
+
+fn pieces(mesh: &Mesh, place: Vec3, normal: Vec3, whole_duct: bool) -> Result<Option<Section>> {
     let cut = cut_plane(mesh, place, normal)?;
     if cut.tris.is_empty() {
         return Ok(None);
@@ -172,6 +218,29 @@ pub fn section(mesh: &Mesh, place: Vec3, normal: Vec3) -> Result<Option<Section>
             nearest = (d, p);
         }
     }
+    let mut taken = HashSet::from([nearest.1]);
+    if whole_duct && all.len() > 1 {
+        // twice the size of the nearest part
+        let own = cut.tris.iter().zip(&part).filter(|(_, p)| **p == nearest.1);
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for p in own.flat_map(|(t, _)| t.map(|v| cut.points[v])) {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        let reach = 2.0 * vec3::norm(vec3::sub(hi, lo));
+        let cells: Vec<(usize, usize)> = cut
+            .tri_cell
+            .iter()
+            .zip(&part)
+            .filter_map(|(c, p)| Some(((*c)?, *p)))
+            .collect();
+        taken = of_one_duct(mesh, (place, normal), reach, &cells, nearest.1);
+    }
+    // all that is taken is one part from here on
+    let one = |p: &usize| if taken.contains(p) { nearest.1 } else { *p };
+    let part: Vec<usize> = part.iter().map(one).collect();
     let mut surface = Surface::default();
     let mut own = Vec::new();
     let mut new: HashMap<usize, usize> = HashMap::new();
@@ -190,12 +259,35 @@ pub fn section(mesh: &Mesh, place: Vec3, normal: Vec3) -> Result<Option<Section>
     Ok(Some(Section {
         surface,
         parts: all.len(),
+        taken: taken.len(),
         away: nearest.0.sqrt(),
         corner: own,
     }))
 }
 
 impl Section {
+    /// Whether the section lies round `place`, a point of its plane: whether no gap between the directions to its corners is
+    /// wider than half a turn. One degree more is allowed, for a place on the mirror plane of half a duct.
+    pub fn surrounds(&self, place: Vec3, normal: Vec3) -> bool {
+        let n = vec3::scale(normal, 1.0 / vec3::norm(normal));
+        let least = (0..3).fold(0, |a, b| if n[b].abs() < n[a].abs() { b } else { a });
+        let mut x = vec3::ZERO;
+        x[least] = 1.0;
+        let x = vec3::cross(n, x);
+        let y = vec3::cross(n, x);
+        let angle = |p: &Vec3| {
+            let d = vec3::sub(*p, place);
+            vec3::dot(d, y).atan2(vec3::dot(d, x))
+        };
+        let mut at: Vec<f64> = self.surface.points.iter().map(angle).collect();
+        at.sort_by(f64::total_cmp);
+        let (Some(first), Some(last)) = (at.first(), at.last()) else {
+            return false;
+        };
+        let round = first + 2.0 * PI - last;
+        at.windows(2).map(|w| w[1] - w[0]).fold(round, f64::max) <= PI + PI / 180.0
+    }
+
     /// The cell of each triangle.
     pub fn cells(&self) -> Vec<usize> {
         self.surface.tri_cell.iter().flatten().copied().collect()

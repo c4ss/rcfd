@@ -1,9 +1,10 @@
 //! Total pressure along a duct (F-1733, ADR 1789): a row of cuts square to a line that the user gives, and through each the
 //! flow and the total pressure weighted with it. The line is a smooth curve through the user's points ([`Curve`]); a cut is
-//! the connected part of a plane that holds the place on the line ([`crate::section`]).
+//! the part of a plane that holds the place on the line, or lies round it where a solid part is in the duct
+//! ([`crate::section::duct_section`]).
 
 use crate::derived::{total_pressure_incompressible, total_pressure_isentropic};
-use crate::section::{section, Section};
+use crate::section::{duct_section, Section};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{cancel, Error, Result};
 use rcfd_fv::cosim::symmetric_eigen;
@@ -181,6 +182,10 @@ pub struct Through {
     pub area: f64,
     /// How many separate parts the plane's whole cut has.
     pub parts: usize,
+    /// How many of them are one duct with the line, split by a solid part in it, and count here.
+    pub taken: usize,
+    /// How far the place on the line is from the gas [m]: 0 in the gas, more where the line runs through a solid part.
+    pub away: f64,
     /// Mass flow along the line [kg/s].
     pub out: f64,
     /// Mass flow against it, not negative.
@@ -250,14 +255,15 @@ pub fn cuts(mesh: &Mesh, f: &Fields, relation: Relation, line: &Curve, n: usize,
         let part = (i as f64 / (n - 1) as f64).clamp(INSIDE, 1.0 - INSIDE);
         let s = part * length;
         let (point, normal) = line.at(s);
-        let through = match section(mesh, point, normal)? {
+        let through = match duct_section(mesh, point, normal)? {
             None => Err("the plane across the line meets no cell here".to_string()),
-            Some(cut) if cut.away > off => Err(format!(
+            Some(cut) if cut.away > off && !cut.surrounds(point, normal) => Err(format!(
                 "the line is outside the duct here, {:.3e} m from the nearest cut",
                 cut.away
             )),
             Some(cut) => {
-                let t = flow(mesh, &fields, values, relation, &cut);
+                let mut t = flow(mesh, &fields, values, relation, &cut);
+                t.away = if cut.away > off { cut.away } else { 0.0 };
                 if [t.out, t.back, t.p_total.unwrap_or(0.0)].iter().all(|x| x.is_finite()) {
                     Ok(t)
                 } else {
@@ -363,6 +369,8 @@ fn flow(mesh: &Mesh, fields: &[Vec<f64>], values: Values, relation: Relation, cu
     Through {
         area,
         parts: cut.parts,
+        taken: cut.taken,
+        away: cut.away,
         out,
         back,
         p_total: (net.abs() > NET * (out + back) || !sum.is_finite()).then(|| sum / net),
@@ -394,4 +402,54 @@ pub fn spread(cuts: &[Cut]) -> Option<Spread> {
         max,
         spread: (mean != 0.0).then(|| (max - min) / mean.abs()),
     })
+}
+
+/// A step of the flow between two neighbouring cuts, as a part of the larger one, from which on a branch is there or gone.
+const STEP: f64 = 0.1;
+/// A part of the area by which a cut differs from its neighbour where the duct widens, narrows or parts.
+const WIDER: f64 = 0.1;
+/// The least spread of the flow that is worth a word.
+const SPREAD: f64 = 2e-3;
+
+/// What is to be said about where the duct parts: the places between which the flow steps, or else the place where the flow is
+/// farthest from the mean, when the area changes there too.
+pub fn partings(cuts: &[Cut]) -> Vec<String> {
+    let known: Vec<(f64, &Through)> = cuts
+        .iter()
+        .filter_map(|c| c.through.as_ref().ok().map(|t| (c.s, t)))
+        .collect();
+    let differ = |a: f64, b: f64, part: f64| (a - b).abs() >= part * a.abs().max(b.abs()) && a != b;
+    let steps: Vec<String> = known
+        .windows(2)
+        .filter(|w| differ(w[0].1.net(), w[1].1.net(), STEP))
+        .map(|w| format!("{:.4e} and {:.4e} m", w[0].0, w[1].0))
+        .collect();
+    if !steps.is_empty() {
+        return vec![format!(
+            "the flow steps between s = {}: a branch joins or leaves there, and the cuts on one side have the flow of one branch, \
+             on the other that of both; the spread of the flow counts this step and is no measure of error",
+            steps.join(", ")
+        )];
+    }
+    let Some(all) = spread(cuts).filter(|s| s.spread.is_some_and(|x| x > SPREAD)) else {
+        return Vec::new();
+    };
+    let off = |i: &usize| (known[*i].1.net() - all.mean).abs();
+    let worst = (0..known.len()).max_by(|a, b| off(a).total_cmp(&off(b)));
+    let area = |i: usize| known.get(i).map(|k| k.1.area);
+    worst
+        .filter(|&i| {
+            let beside = [i.checked_sub(1).and_then(area), area(i + 1)];
+            beside.into_iter().flatten().any(|a| differ(a, known[i].1.area, WIDER))
+        })
+        .map(|i| {
+            format!(
+                "the flow is farthest from the mean at s = {:.4e} m ({:+.2} %), where the duct widens, narrows or parts: the \
+                 values between the cells are least sure there",
+                known[i].0,
+                100.0 * (known[i].1.net() / all.mean - 1.0)
+            )
+        })
+        .into_iter()
+        .collect()
 }

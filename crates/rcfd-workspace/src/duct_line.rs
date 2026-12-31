@@ -5,7 +5,7 @@
 use crate::{err, RpcError, Workspace, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
 use rcfd_api::case::Case;
 use rcfd_io::vtu_volume::{read_volume, Volume};
-use rcfd_post::duct_line::{cuts, spread, Curve, Cut, Fields, Relation, Values, MAX_CUTS};
+use rcfd_post::duct_line::{cuts, partings, spread, Curve, Cut, Fields, Relation, Values, MAX_CUTS};
 use rcfd_project::Project;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -154,6 +154,8 @@ fn one(run: &Source, line: &Curve, n: usize) -> Result<(Value, Vec<Cut>, Relatio
             Ok(t) => {
                 row["area"] = json!(t.area);
                 row["parts"] = json!(t.parts);
+                row["taken"] = json!(t.taken);
+                row["away"] = json!(t.away);
                 row["p_total"] = json!(t.p_total);
                 row["lost"] = json!(t.p_total.zip(first).map(|(p, first)| first - p));
                 row["mass_flow"] = json!(t.net());
@@ -175,11 +177,28 @@ fn one(run: &Source, line: &Curve, n: usize) -> Result<(Value, Vec<Cut>, Relatio
     if through().any(|t| t.net() < 0.0) {
         notes.push("the flow runs against the line in some cuts: lost is then a gain along the flow".into());
     }
+    let solid: Vec<f64> = through().map(|t| t.away).filter(|a| *a > 0.0).collect();
+    if !solid.is_empty() {
+        notes.push(format!(
+            "in {} of {n} cuts the line runs through a solid part in the duct: the cut takes the gas round it, at most {:.3e} m \
+             from the line (away)",
+            solid.len(),
+            solid.iter().copied().fold(0.0, f64::max)
+        ));
+    }
+    let split = through().filter(|t| t.taken > 1).count();
+    if split > 0 {
+        notes.push(format!(
+            "in {split} of {n} cuts a solid part splits the duct: its pieces (taken) are counted together"
+        ));
+    }
     // a plane that is a little oblique to the end face of the mesh leaves it: the usual slip with a line from end to end
+    let mut inside = 0..n;
     for (end, next, which) in [(0, 1, "first"), (n - 1, n - 2, "last")] {
         if let (Ok(a), Ok(b)) = (&all[end].through, &all[next].through) {
             let less = |a: f64, b: f64| a.abs() < (1.0 - SHORT) * b.abs();
             if less(a.area, b.area) && less(a.net(), b.net()) {
+                inside = if end == 0 { 1..inside.end } else { inside.start..end };
                 notes.push(format!(
                     "the {which} cut has less area and less flow than the one beside it: the line may end where the mesh ends \
                      and the cut run out of it; let the line end a little inside the duct"
@@ -187,6 +206,7 @@ fn one(run: &Source, line: &Curve, n: usize) -> Result<(Value, Vec<Cut>, Relatio
             }
         }
     }
+    notes.extend(partings(&all[inside]));
     let off = all.iter().filter(|c| c.through.is_err()).count();
     if off > 0 {
         notes.push(format!("{off} of {n} cuts have no value; each says why"));
@@ -322,7 +342,7 @@ impl Workspace {
 
 /// The answer as CSV, one line for each cut.
 pub fn csv(v: &Value) -> String {
-    const OF: [&str; 8] = [
+    const OF: [&str; 10] = [
         "area",
         "parts",
         "p_total",
@@ -331,6 +351,8 @@ pub fn csv(v: &Value) -> String {
         "out",
         "back",
         "back_share",
+        "taken",
+        "away",
     ];
     let text = |v: &Value| if v.is_number() { v.to_string() } else { String::new() };
     let two = v.get("against").is_some();
