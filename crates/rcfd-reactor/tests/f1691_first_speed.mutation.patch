@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-reactor --release --target-dir target/mutation --test f1691_first_speed l3_the_rough_speed_of_the_closed_form_flame
+diff --git a/crates/rcfd-reactor/src/flame.rs b/crates/rcfd-reactor/src/flame.rs
+index ce8fad297..d114dc05b 100644
+--- a/crates/rcfd-reactor/src/flame.rs
++++ b/crates/rcfd-reactor/src/flame.rs
+@@ -850,7 +850,7 @@ pub fn rough_speed(mech: &Mechanism, model: &Model, fresh: &Fresh) -> Result<f64
+             .sum();
+         sum += q.max(0.0) / heat / N as f64;
+     }
+-    Ok((2.0 * alpha * sum).sqrt() / rho_u)
++    Ok((2.0 * sum).sqrt() / rho_u)
+ }
+ 
+ /// First profile: from the fresh gas to its equilibrium over the thickness that belongs to `opts.speed_guess`.
