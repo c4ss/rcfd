@@ -561,11 +561,12 @@ fn j_the_material_at_a_node_that_two_materials_share() {
         ..Default::default()
     };
     write_file(dir.join("m.rcfdmesh"), &native).unwrap();
-    // the right half has the lower strength, so it decides at the nodes they share too
+    // the right half has the lower strength, so it decides at the nodes they share too; its expansion, idle at the reference
+    // temperature, makes it another material for the stress, so that these nodes have a place for each
     let table = |n: &str, s: f64| format!("[temperature.materials.{n}]\nfatigue_strength = [{s:?}]\n\n");
     let text = "[mesh]\nsource = \"file\"\nfile = \"m.rcfdmesh\"\n\n".to_string()
         + &material("strong", "left", 0.0)
-        + &material("weak", "right", 0.0)
+        + &material("weak", "right", 1.2e-5)
         + &held(&[("xmin", "x"), ("ymin", "y"), ("zmin", "z")])
         + FILES
         + &traction("pull", "xmax", [PULL, 0.0, 0.0])

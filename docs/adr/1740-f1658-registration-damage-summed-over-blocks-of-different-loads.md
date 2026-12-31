@@ -108,3 +108,19 @@ Writing the code showed five things the text above does not say or says too stro
 - **D10, one number for `endurance`** beside a slope over temperature is refused, as it is beside a strength over temperature since F-1640.
 
 The check on the sandbox has a file of its own, `crates/rcfd-mcp/tests/damage_sandbox_f1658.rs`, since that program confines the files.
+
+## Results 1 (2026-12-31, Windows, hosted run 52867601832, 35 test files by name)
+
+179 tests passed, 5 are ignored in the source and 2 failed: check J of this record, and check F of ADR 1737 with its wrong hand value, which that record has corrected since. The three planted faults were caught.
+
+| Check | Result |
+| --- | --- |
+| A, B, C, E, F, G, H, I, K | hold |
+| D | holds: never above the samples by more than 4.0e-15; 6.3e-15 off the best row or end |
+| J | **failed** at the material of the worst node, which the report did not name: see amendment 2 |
+
+## Amendment 2 (2026-12-31, after results 1)
+
+**The case of J asked for more than D9 says.** Its two materials had the same elastic data and the same expansion and differed only in their strength. For the stress they are one material, so no node has a stress of its own for each, and by F-1665 the report names a material only where that is so. The damage itself was right: the lower strength decided at the shared nodes too.
+
+In the test the weaker material now has another expansion. The case stands at the reference temperature, so no stress changes. The built program then names it (`weak`), and does not without that change. No limit and no code of the program changed. The new J has not run as a test yet.
