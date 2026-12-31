@@ -81,3 +81,19 @@ A `stagnation` inlet at the opening is no way out: it takes the total pressure w
 **Planted fault:** the total pressure taken where gas leaves in place of where it comes in. I1 must fail.
 
 **Not claimed:** a measured port flow, turbulence, a real gas, an opening that moves, whether two diameters behind a bend is a good place for an opening (it is not).
+
+## Amendment 1, 2026-12-31, before the code and the runs of rows I8 and I9
+
+**Fault in the test of I1.** In hosted run 53028404119, with the planted fault in, I1 passed. Its measure took the largest deviation with a function that skips not-a-number, so a run that diverged would count as exact. That the faulty run diverged is an inference until the next hosted run. The test now fails when the change of a step is not finite. The limit stays. The fault made I2 fail in that run, which I2 was not meant to show. Until I1 fails with the fault, the fault counts as not caught.
+
+**D4. Two hints before a run**, severity `info`, shown where the rules are shown and never as a warning. Both need `density = "ideal_gas"`, `mode = "compressible"`, `algorithm = "pimple"` and an opening: `velocity = "zero_gradient"`, `pressure = "fixed"`, no `inlet`.
+
+- **SV324**, at `boundaries.<name>.backflow_pressure`: it is `static`, so nothing bounds the speed of gas that may come in there. Fix `total`. It cannot know whether gas will come in, and says so.
+- **SV325**, at `boundaries.<name>.temperature_inflow_only`: `temperature = "fixed"` at a value more than 5 percent away from `initial.temperature` and the key is off, so gas that leaves is held at that temperature too. Fix `true`. Not with a temperature given by an expression or a table, whose value the rule does not know.
+
+| Row | Check | Limit | Kind |
+|---|---|---|---|
+| I8 | the duct of ADR 1780 with cold gas outside and hot inside: both hints, as `info`, with their fixes; each goes away when its fix is set; none for a steady run, `low_mach`, `real_gas`, a wall, an inlet, or (SV325) a temperature 1 percent away | all | code verification |
+| I9 | with the hints the list of warnings of the same case is the one without them, and earlier tests of the rules pass unedited | same | no regression |
+
+**Planted fault:** SV324 also with `total`. I8 must fail.
