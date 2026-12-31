@@ -114,3 +114,7 @@ While the cases of the tests were tried with the built program, B, C, D and the 
 **The hand value of F was wrong for the case of the test.** There only the first bar grew with the heat. It then also grows by 1e-3 in width, and the other bar does not, so their ends no longer cover each other and the pressure is not even over the section. The formula of the table takes it as even. The force over the whole section agreed with the formula to 5e-8.
 
 Two runs of the built program show that this is the cause: the case of the test gives the same 6.520342e-4, and with the same expansion in both bars the difference is 3.0e-10. So in F both bars now have the expansion, and `p = E (a dT (L1 + L2) - d)/(L1 + L2)`. The limit stays at 1e-6, and no code of the program changed. The new F has not run as a test yet.
+
+## Results 2 (2026-12-31, Windows, hosted run 52871302202, the test file of check F)
+
+All tests of `solid_case_states_contact_f1656.rs` passed, F with the corrected hand value and the unchanged limit of 1e-6. With results 1, A to I, K and L hold and the three planted faults were caught. J holds for the 31 test files that ran by name; the whole list and Linux run in the pull request.
