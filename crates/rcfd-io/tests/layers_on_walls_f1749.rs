@@ -2,7 +2,8 @@
 //! mirror plane, inlet and outlet stay plane. Every shape is meshed with tetrahedra, written as a Gmsh file and read back;
 //! that mesh is the one brought. The checks measure the new mesh; where they use the report they say so.
 
-use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, unit, Vec3};
+use f1749::{facing, half_pipe, msh, quad, straight, Shape, Soup, RINGS};
+use rcfd_core::vec3::{add, dot, norm, scale, sub, unit, Vec3};
 use rcfd_io::gmsh;
 use rcfd_mesh::boundary_layers::{
     layers_on_mesh, tetrahedralize_with_layers, GroupReport, LayerLimit, RegionLayers, WallLayers,
@@ -10,62 +11,31 @@ use rcfd_mesh::boundary_layers::{
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface::{box_surface, icosphere, TriSurface};
-use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
+use rcfd_mesh::tetmesh::TetOptions;
 use rcfd_mesh::Mesh;
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
-use std::fmt::Write;
 
-type Soup = Vec<[Vec3; 3]>;
+mod f1749;
 
-/// A closed surface in named parts, meshed, written and read.
-struct Shape {
-    what: &'static str,
-    surface: TriSurface,
-    names: Vec<String>,
-    mesh: Mesh,
+fn layers(first: f64, growth: f64, count: usize) -> WallLayers {
+    WallLayers { first, growth, count }
 }
+const SIX: WallLayers = WallLayers {
+    first: 0.01,
+    growth: 1.2,
+    count: 6,
+};
+const NINE: WallLayers = WallLayers {
+    first: 0.005,
+    growth: 1.3,
+    count: 9,
+};
 
-/// A Gmsh file (MSH 2.2) of triangles with their groups and of tetrahedra.
-fn msh(points: &[Vec3], tris: &[([usize; 3], usize)], cells: &[[usize; 4]], names: &[String]) -> String {
-    let n = names.len();
-    let mut s = format!("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$PhysicalNames\n{}\n", n + 1);
-    for (i, name) in names.iter().enumerate() {
-        writeln!(s, "2 {} \"{name}\"", i + 1).unwrap();
-    }
-    writeln!(s, "3 {} \"fluid\"\n$EndPhysicalNames\n$Nodes\n{}", n + 1, points.len()).unwrap();
-    for (i, [x, y, z]) in points.iter().enumerate() {
-        writeln!(s, "{} {x} {y} {z}", i + 1).unwrap();
-    }
-    writeln!(s, "$EndNodes\n$Elements\n{}", tris.len() + cells.len()).unwrap();
-    for (i, ([a, b, c], g)) in tris.iter().enumerate() {
-        writeln!(s, "{} 2 2 {t} {t} {} {} {}", i + 1, a + 1, b + 1, c + 1, t = g + 1).unwrap();
-    }
-    for (i, [a, b, c, d]) in cells.iter().enumerate() {
-        let k = tris.len() + i + 1;
-        writeln!(s, "{k} 4 2 {t} {t} {} {} {} {}", a + 1, b + 1, c + 1, d + 1, t = n + 1).unwrap();
-    }
-    s + "$EndElements\n"
+trait Layers {
+    fn layers(&self, wanted: &[(&str, WallLayers)]) -> (Mesh, GroupReport);
 }
-
-impl Shape {
-    fn new(what: &'static str, parts: Vec<(&str, Soup)>) -> Shape {
-        let soup: Soup = parts.iter().flat_map(|p| p.1.clone()).collect();
-        let mut surface = TriSurface::from_soup(&soup, 0.0);
-        surface.tags = (0u32..).zip(&parts).flat_map(|(i, p)| vec![i; p.1.len()]).collect();
-        let names: Vec<String> = parts.iter().map(|p| p.0.to_string()).collect();
-        let tm = tetrahedralize(&surface, &TetOptions::default()).unwrap();
-        let tris = tm.surface.tris.iter().zip(&tm.surface.tags);
-        let tris: Vec<_> = tris.map(|(&t, &g)| (t, g as usize)).collect();
-        let mesh = gmsh::read_bytes(msh(&tm.points, &tris, &tm.cells, &names).as_bytes()).unwrap();
-        Shape {
-            what,
-            surface,
-            names,
-            mesh,
-        }
-    }
-
+impl Layers for Shape {
     fn layers(&self, wanted: &[(&str, WallLayers)]) -> (Mesh, GroupReport) {
         let wanted: BTreeMap<String, WallLayers> = wanted.iter().map(|(n, w)| (n.to_string(), *w)).collect();
         let (mesh, r) = layers_on_mesh(&self.mesh, &wanted, &TetOptions::default()).unwrap();
@@ -82,105 +52,6 @@ impl Shape {
         println!("  planes {:?}", r.planes);
         (mesh, r)
     }
-}
-
-/// The triangles of a quadrilateral, turned so that they look along `out`.
-fn quad(q: [Vec3; 4], out: Vec3) -> [[Vec3; 3]; 2] {
-    [facing([q[0], q[1], q[2]], out), facing([q[0], q[2], q[3]], out)]
-}
-
-fn facing(t: [Vec3; 3], out: Vec3) -> [Vec3; 3] {
-    if dot(cross(sub(t[1], t[0]), sub(t[2], t[0])), out) < 0.0 {
-        [t[0], t[2], t[1]]
-    } else {
-        t
-    }
-}
-
-fn layers(first: f64, growth: f64, count: usize) -> WallLayers {
-    WallLayers { first, growth, count }
-}
-const SIX: WallLayers = WallLayers {
-    first: 0.01,
-    growth: 1.2,
-    count: 6,
-};
-const NINE: WallLayers = WallLayers {
-    first: 0.005,
-    growth: 1.3,
-    count: 9,
-};
-
-/// Rings of the half disc, with 4 k sides on ring k.
-const RINGS: usize = 8;
-
-/// Point m of ring k of the half disc of radius 0.5 above y = 0.
-fn disc(k: usize, m: usize) -> [f64; 2] {
-    let r = 0.5 * k as f64 / RINGS as f64;
-    if m == 0 {
-        [r, 0.0]
-    } else if m == 4 * k {
-        [-r, 0.0]
-    } else {
-        let a = PI * m as f64 / (4 * k) as f64;
-        [r * a.cos(), r * a.sin()]
-    }
-}
-
-/// Half of a round pipe along `at(point of the disc, 0..=N)`: `wall` by the name of its side, `mirror`, `inlet`, `outlet`.
-fn half_pipe(
-    what: &'static str,
-    wall: fn(usize, usize) -> &'static str,
-    at: impl Fn([f64; 2], usize) -> Vec3,
-) -> Shape {
-    const N: usize = 32;
-    let mut parts: Vec<(&str, Soup)> = Vec::new();
-    let mut put = |name: &'static str, t: Vec<[Vec3; 3]>| match parts.iter_mut().find(|p| p.0 == name) {
-        Some(p) => p.1.extend(t),
-        None => parts.push((name, t)),
-    };
-    for j in 0..N {
-        for m in 0..4 * RINGS {
-            let (p, q) = (disc(RINGS, m), disc(RINGS, m + 1));
-            let out = sub(at(p, j), at([0.0, 0.0], j));
-            put(
-                wall(m, j),
-                quad([at(p, j), at(q, j), at(q, j + 1), at(p, j + 1)], out).to_vec(),
-            );
-        }
-        let line: Vec<[f64; 2]> = (0..=RINGS)
-            .rev()
-            .map(|k| disc(k, 4 * k))
-            .chain((1..=RINGS).map(|k| disc(k, 0)))
-            .collect();
-        for w in line.windows(2) {
-            let out = sub(at([0.0, 0.0], j), at([0.0, 0.5], j));
-            put(
-                "mirror",
-                quad([at(w[0], j), at(w[1], j), at(w[1], j + 1), at(w[0], j + 1)], out).to_vec(),
-            );
-        }
-    }
-    for (name, j, on) in [("inlet", 0, 1), ("outlet", N, N - 1)] {
-        let out = sub(at([0.0, 0.0], j), at([0.0, 0.0], on));
-        for k in 0..RINGS {
-            for s in 0..4 {
-                for i in 0..=k {
-                    let far = |i: usize| at(disc(k + 1, s * (k + 1) + i), j);
-                    let near = |i: usize| at(disc(k, s * k + i), j);
-                    put(name, vec![facing([far(i), far(i + 1), near(i)], out)]);
-                    if i < k {
-                        put(name, vec![facing([near(i), far(i + 1), near(i + 1)], out)]);
-                    }
-                }
-            }
-        }
-    }
-    Shape::new(what, parts)
-}
-
-fn straight([x, y]: [f64; 2], j: usize) -> Vec3 {
-    [x, y, 0.125 * j as f64]
 }
 
 fn pipe() -> Shape {
@@ -654,7 +525,7 @@ fn l10_refused_with_the_cause() {
         e
     };
     let e = refused(&s.mesh, "walls", SIX);
-    assert!(e.contains("no group 'walls'") && e.contains("'mirror'"), "{e}");
+    assert!(e.contains("is no group 'walls'") && e.contains("'mirror'"), "{e}");
     let e = refused(&s.mesh, "wall", layers(0.01, 0.9, 6));
     assert!(e.contains("'wall'") && e.contains("growth"), "{e}");
     let e = refused(&s.mesh, "wall", layers(0.0, 1.2, 6));

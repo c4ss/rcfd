@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-io --test layers_on_walls_f1749 l12_a_refinement_inside_survives
+diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+--- a/crates/rcfd-mesh/src/boundary_layers.rs
++++ b/crates/rcfd-mesh/src/boundary_layers.rs
+@@ -1593,7 +1593,7 @@
+     let (surface, names) = boundary_surface(mesh)?;
+     let wanted = by_tag(&names, wanted)?;
+     let opt = TetOptions {
+-        near: Some(Arc::new(NearSize::of(mesh))),
++        near: None,
+         ..opt.clone()
+     };
+     layers_on_groups(&surface, &wanted, &opt, &names)

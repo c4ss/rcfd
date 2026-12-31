@@ -2,6 +2,7 @@
 //! their places, the orientation of its shells, remeshing ([`crate::surface_remesh`]), tetrahedra ([`crate::tetmesh`])
 //! and the solver mesh with one patch per region.
 
+use crate::boundary_layers::{by_tag, layers_on_groups, GroupReport, WallLayers};
 use crate::overset::triangle_solid_angle;
 use crate::surface::{diagnose, edge_groups, DiagOptions, EdgeUse, TriSurface};
 use crate::surface_remesh::{remesh, RemeshOptions, RemeshReport, SizeField};
@@ -20,6 +21,8 @@ pub struct VolumeOptions {
     pub remesh: RemeshOptions,
     /// The tetrahedral mesher's options.
     pub tet: TetOptions,
+    /// Prism layers by the name of the patch (F-1749, ADR 1805 D8).
+    pub layers: BTreeMap<String, WallLayers>,
 }
 
 impl VolumeOptions {
@@ -32,6 +35,7 @@ impl VolumeOptions {
                 ..RemeshOptions::default()
             },
             tet: TetOptions::default(),
+            layers: BTreeMap::new(),
         }
     }
 }
@@ -47,6 +51,8 @@ pub struct Volume {
     pub remesh: RemeshReport,
     /// The tetrahedral mesher's counters.
     pub tet: TetReport,
+    /// What became of the layers, where some were asked for.
+    pub layers: Option<GroupReport>,
 }
 
 /// What is wrong with a surface.
@@ -323,10 +329,20 @@ pub fn fewest_cells(area: f64, size: f64) -> u64 {
 /// patch `names[k]`.
 pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOptions) -> Result<Volume> {
     let (surface, remesh) = remesh(s, &opt.size, &opt.remesh)?;
-    // prism layers that shrink the surface belong here
+    if !opt.layers.is_empty() {
+        let (mesh, r) = layers_on_groups(&surface, &by_tag(names, &opt.layers)?, &opt.tet, names)?;
+        return Ok(Volume {
+            mesh,
+            surface,
+            remesh,
+            tet: r.tet.clone(),
+            layers: Some(r),
+        });
+    }
     let tm = tetrahedralize(&surface, &opt.tet)?;
     let mesh = tm.to_mesh(names)?;
     Ok(Volume {
+        layers: None,
         mesh,
         surface,
         remesh,

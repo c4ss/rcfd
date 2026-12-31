@@ -103,8 +103,10 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
 ## Prism layers around any closed surface (`rcfd_mesh::boundary_layers`, F-1523, ADR 1627, part 1)
 
 `tetrahedralize_with_layers` meshes the inside of a closed surface with prism layers of a given first height, growth and count
-on the regions you name, and tetrahedra elsewhere, joined face to face. It is library only so far. All regions of one connected
-shell get layers or none: a body in a box can have them while the box has none, but not one side of the box alone.
+on the regions you name, and tetrahedra elsewhere, joined face to face. All regions of one connected shell get layers or none: a
+body in a box can have them while the box has none, but not one side of the box alone. `layers_on_groups` and `layers_on_mesh`
+(F-1749, ADR 1805) lift that: each group has its own stack, and a plane group beside a wall stays plane; `build_mesh` offers them as
+[`layers`](#prism-layers-on-named-walls-f-1749-adr-1805).
 
 - The wall keeps its shape, area and region names.
 - Where there is no room (a narrow gap, a concave corner) the growth gives way first, down to 1; then all heights shrink
@@ -649,6 +651,7 @@ rcfd project build-mesh <dir> duct --family surface --param file=duct.stl --para
 | `size_min` | the shortest edge a curved part may ask for, in metres | `size / 10` |
 | `curvature_angle` | the angle one edge may span on a curved part, in rad | 0.5 |
 | `feature_angle` | edges sharper than this are kept, in degrees | 40 |
+| `layers` | prism layers on named groups, see [below](#prism-layers-on-named-walls-f-1749-adr-1805) | none |
 
 The surface must bound the fluid: for the flow around a body it holds the outer box and the body. Shells are turned by their place, outward or inward, and the
 reply's `surface.turned` names those that were. A surface that is open, or not one sheet everywhere, is refused with the place, the extent and the region of each
@@ -658,8 +661,30 @@ The reply's `quality` has the largest angle between face normal and line of cent
 the largest skewness and the smallest cell. Every patch is of kind wall in the file; the case gives the condition, such as `inlet` or `symmetry`. A region of
 several faces can be split afterwards with `define_region`. With `verify` the mesh is built again from the surface, which must be the same file.
 
-There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted, and no sizes inside the volume. The time grows with the square of
+Without `layers` there are no wall layers, and a turbulent wall flow on such a mesh is not to be trusted. There are no sizes inside the volume. The time grows with the square of
 the number of triangles; the checked meshes have a few thousand cells.
+
+### Prism layers on named walls (F-1749, ADR 1805)
+
+`layers` gives each group that you name a stack of its own; the other groups get none:
+
+```json
+{"name": "duct", "family": "surface", "params": {"file": "imports/duct.msh",
+  "layers": {"wall": {"first": 1e-4, "growth": 1.2, "count": 8}, "floor": {"first": 5e-5, "growth": 1.3, "count": 10}}}}
+```
+
+`file` is a surface as above, or **a finished mesh of the project** as one file that a case can read (`.msh`, `.cas`, `.cgns`, `.exo`, `.e`, `.inp`,
+`.rcfdmesh`). With a mesh leave `unit` and the sizes out: its surface and its groups stay as they are, and the heights are in the unit of its coordinates.
+
+- **The inside of a finished mesh is made anew,** with tetrahedra whose edges follow the edge length that the mesh had at each place. A refinement inside
+  survives roughly; the cells themselves do not. `surface.cells_brought` is the number of cells before.
+- A mirror plane, an inlet or an outlet beside a wall stays in its plane; the points on the common edge move within it. `surface.layers.planes` gives the
+  largest distance from each plane. **Where such a group is not plane, the layers stop at its edge,** and the report names it. `import_mesh` and
+  `check_case_mesh` warn of a group that is nearly plane, with the point that is off.
+- For each wall `surface.layers.walls` has its area, the area with the full stack, the smallest and largest first and total height, and under `limits` every
+  reason for less, with the number of points and the place. Reasons are a sharp edge, a narrow place, a group beside it that is not plane, too little room in
+  the plane, and an edge shared with a wall of another stack. Read `area_full` against `area` before a run.
+- Refused with the cause: a mesh with quadrilaterals on its surface, with several cell zones or with periodic pairs, and a group that does not exist.
 
 ### STEP and IGES files (F-1534, ADR 1639)
 

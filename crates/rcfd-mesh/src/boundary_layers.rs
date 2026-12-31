@@ -1564,6 +1564,25 @@ pub fn layers_on_groups(
     Ok((mesh, report))
 }
 
+/// The tags of the groups that `wanted` names.
+pub fn by_tag(
+    names: &BTreeMap<u32, String>,
+    wanted: &BTreeMap<String, WallLayers>,
+) -> Result<BTreeMap<u32, WallLayers>> {
+    let mut out = BTreeMap::new();
+    for (name, &w) in wanted {
+        let Some((&tag, _)) = names.iter().find(|(_, n)| *n == name) else {
+            let have: Vec<&str> = names.values().map(String::as_str).collect();
+            return merr(format!(
+                "layers: there is no group '{name}'; there are '{}'",
+                have.join("', '")
+            ));
+        };
+        out.insert(tag, w);
+    }
+    Ok(out)
+}
+
 /// [`layers_on_groups`] for a finished mesh of tetrahedra: its boundary stays, its inside is made anew with the local edge
 /// length of the old one as the size wanted at each place. `wanted` names patches of the mesh.
 pub fn layers_on_mesh(
@@ -1572,20 +1591,10 @@ pub fn layers_on_mesh(
     opt: &TetOptions,
 ) -> Result<(Mesh, GroupReport)> {
     let (surface, names) = boundary_surface(mesh)?;
-    let mut by_tag = BTreeMap::new();
-    for (name, &w) in wanted {
-        let Some((&tag, _)) = names.iter().find(|(_, n)| *n == name) else {
-            let have: Vec<&str> = names.values().map(String::as_str).collect();
-            return merr(format!(
-                "layers: the mesh has no group '{name}'; it has '{}'",
-                have.join("', '")
-            ));
-        };
-        by_tag.insert(tag, w);
-    }
+    let wanted = by_tag(&names, wanted)?;
     let opt = TetOptions {
         near: Some(Arc::new(NearSize::of(mesh))),
         ..opt.clone()
     };
-    layers_on_groups(&surface, &by_tag, &opt, &names)
+    layers_on_groups(&surface, &wanted, &opt, &names)
 }
