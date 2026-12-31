@@ -82,3 +82,7 @@ For the lead: roadmap entries
 | J | the 16 other files of the run passed; the whole list runs in the pull request |
 
 **H.** The test file also held the values of the body with a gap against the values by hand, which the table does not ask. It took for the nodes at x = 1 the lower of both materials, as in A. In this body the halves stand apart, and those nine nodes are of the left half alone. The program gave the value of the left material, which is right. The test now says so; no limit and no code of the program changed. The part of H that the table names, no new entry in the report, comes after this in the test and has not run yet.
+
+## Results 2 (2026-12-31, Windows, hosted run 52863181332, the two new test files)
+
+All 8 tests passed, H with its part on the report too: a body of two materials without a shared node, and one of a single material, have no new entry. So A to I hold on Windows. Linux and the whole test list (J) are left to the pull request.
