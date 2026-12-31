@@ -129,3 +129,16 @@ Planted fault MU1: the gradient leaves out the slope of the projection; G1 must 
 F-1664. Contact: its forces come in as loads. Weight and spin as loads. A smallest gap. Meshes that are not boxes: a body of another shape is a box with a surface file as empty or full place. Several materials. Buckling, stress and natural frequency. That the result is the best possible one: for a penalty above 1 there are many local best layouts, and LWS and FS say the same.
 
 Taken on the maintainer's standing instruction of 2026-11-11 (take the recommendation): the volume on the part and not on the dilated one (D4), and a fixed number of rounds (D8).
+
+## Amendment 1, 2026-12-31: how the tests measure, written with them and before any run
+
+No limit is changed.
+
+- **T0** counts the memory as the most the whole process held (`VmHWM`), one candidate per process, since the library's preconditioners do not count theirs. The setup of a library solve is a solve to a residual of 0.999, assembly included.
+- **D3, D7:** a design cell at zero grows in the update as if it had 0.001, else it could never come back.
+- **D15** also refuses a block with a piece that can move: cells that hang together by their faces must hold all six rigid motions at their nodes. `cg` would not end, or only by chance.
+- **D12:** the time expected counts 15 iterations for each solve. T3 judges it.
+- **B2** is the half of a beam on two supports: symmetry on one side, the force at its top, the support at the lower end, half of the volume, wall 4 mm on cells of 1 mm and 0.5 mm. `J` of the fine slab, half as thick, is doubled. B4 counts pieces of empty cells that do not reach the edge.
+- **L1:** both forces act on the middle of the top of a slab of 48 x 48 cells whose lower side is held, one sideways, one down with weight 2.
+- **W1:** the wall is 4 cells, so the ball has a diameter of 2. That is a weak test for so coarse a grid; W2 has walls of 8.4 and 12.1 cells.
+- **rayon** becomes a dependency of `rcfd-fem`, where it was one of its tests only. `rcfd-linalg`, on which it depends, has it already.
