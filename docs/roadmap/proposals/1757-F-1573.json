@@ -5,6 +5,6 @@
   "base": "d88a3c4f689d7dcfdfdfcaacd2788036047e4f2e",
   "status": "partial",
   "note": "ADR 1757, 2026-12-31, partial: [mesh.reshape] in flow and solid cases moves named surfaces by a lattice of control points or by displacements at places; the mesh follows with its names and layers, a move that spoils a cell is spread over more cells and else refused with the place and the largest share that works, and a study can vary the numbers",
-  "gap": "The whole test list is still to run; the item's own checks passed on Linux. No entry in the feature registry, so list_features and set_feature do not know the table: three existing tests hold the number of features. No new cells where a move is too large. Not with moving, sliding, overset or adapted meshes, periodic surfaces that move, or several bodies. The ellipse is compared with a mesh made in the test, since the study over a Gmsh script is not begun.",
+  "gap": "The whole test list is still to run; the item's own checks passed on Windows and Linux. No entry in the feature registry, so list_features and set_feature do not know the table: three existing tests hold the number of features. No new cells where a move is too large. Not with moving, sliding, overset or adapted meshes, periodic surfaces that move, or several bodies. The ellipse is compared with a mesh made in the test, since the study over a Gmsh script (F-1572) is on another branch.",
   "follow_ups": []
 }

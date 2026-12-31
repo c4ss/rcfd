@@ -116,3 +116,9 @@ Run 52920490047 (Linux, 76db1ca8d, by name). All 12 tests of this item passed, D
 - `j2_the_memory_of_a_layout_is_that_of_its_own_solver` (F-1663) failed again. It does not come from this item and is corrected on another branch.
 
 After this change no test has run yet. No limit changes.
+
+## Addendum 3 (2026-12-31, the pair of runs on the last code)
+
+Runs 52928432888 (Windows) and 52928449796 (Linux), 4351b64d4, by name. On each 325 tests passed and one failed: `j2_the_memory_of_a_layout_is_that_of_its_own_solver` (F-1663), as in the runs before. It is not from this item and is corrected on another branch. All 12 tests of this item passed on both, and so did `l1b`, `l2b` and `l3c` of `feature_toggle_f1115` without the registry entry. The runs keep no output of a test that passes. The three planted faults were caught in run 52914489135 and were not run again.
+
+What is left for "done" is the whole test list in the pull request. No limit changed.
