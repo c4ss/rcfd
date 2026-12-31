@@ -89,7 +89,9 @@ the Python functions, output formats or default numerical results; a patch versi
   Without friction a joint then has one answer, whatever the number of load steps. The default can lose points at an edge where the
   outlines nearly match; the report now warns of them. A contact solve without friction that goes round in a circle begins again by
   itself with shorter steps. With this key and cells without nodes on their edges the outlines need not match: a node of the first
-  surface carries the part of its faces that lies opposite, and `contact_covered` in the `.vtu` shows that part. See
+  surface carries the part of its faces that lies opposite, and `contact_covered` in the `.vtu` shows that part. For such a
+  contact `contact_pressure` is the mean over the faces round a node, so that single nodes scatter less and the largest pressure is
+  lower than in trial versions before; nodes at an edge that hangs over change most. See
   [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[stress_error]` in the solid case file says how far the stress can be trusted: the likely error at every node, and a warning when the
   largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.

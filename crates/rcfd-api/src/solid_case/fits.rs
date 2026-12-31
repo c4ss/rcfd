@@ -23,6 +23,8 @@ pub struct JointFit {
     ignored: bool,
     /// Whether the contact takes the parts of the first faces that lie opposite (F-1699, ADR 1784).
     cut: bool,
+    /// Whether it would with cells without nodes on their edges.
+    untreated: bool,
 }
 
 /// The part of the interference that the distance of the drawn meshes may have without a warning (F-1736, ADR 1792).
@@ -121,9 +123,14 @@ impl JointFit {
         } else {
             "They bear nothing, and the pressure near them is not reliable"
         };
+        let untreated = if self.untreated {
+            ". `sliding = \"small\"` does not treat the outline of cells with nodes on their edges, such as ten-node tetrahedra"
+        } else {
+            ""
+        };
         Some(format!(
             "outlines do not match: {} of the {} points at the edge of surface '{first}', and {} of all its {}, lie beyond the \
-             outline of surface '{second}', by up to {:.3e} m or {:.2} edges of the faces there, at {}. {what}. Give the surface \
+             outline of surface '{second}', by up to {:.3e} m or {:.2} edges of the faces there, at {}. {what}{untreated}. Give the surface \
              that ends inside the other first, or give both the same outline, or end '{first}' in the mesh where '{second}' ends",
             o.edge_beyond,
             o.edge_nodes,
@@ -199,6 +206,8 @@ impl SolidCase {
                 let interference = interferences.get(name).filter(|_| table == "contacts");
                 match surface_fit(setup.model.mesh(), first, second) {
                     Ok(fit) => {
+                        let small = table == "contacts" && bodies.options.small_sliding;
+                        let corners = corners_only(setup.model.mesh(), first);
                         let joint = JointFit {
                             table,
                             name: name.clone(),
@@ -208,9 +217,8 @@ impl SolidCase {
                                 && ["gap", "interference", "table"].iter().any(|k| given(name, k)),
                             interference: interference.copied().unwrap_or(0.0),
                             ignored: table == "contacts" && ignoring(name),
-                            cut: table == "contacts"
-                                && bodies.options.small_sliding
-                                && corners_only(setup.model.mesh(), first),
+                            cut: small && corners,
+                            untreated: small && !corners,
                         };
                         said.extend(joint.drawn_warning().map(|m| diag(&self.text, &path, m)));
                         said.extend(joint.warning().map(|m| diag(&self.text, &path, m)));

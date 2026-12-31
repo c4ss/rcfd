@@ -343,6 +343,11 @@ pub(super) struct Cover {
 const SLIVER: f64 = 0.4;
 
 impl Cover {
+    /// The number of nodes that lean on others.
+    pub(super) fn leaning(&self) -> usize {
+        self.leans.iter().filter(|on| !on.is_empty()).count()
+    }
+
     /// The pressures of all nodes from those of the nodes that bear.
     pub(super) fn all(&self, bearing: &[f64]) -> Vec<f64> {
         let mean = |on: &Vec<(usize, f64)>| on.iter().map(|&(j, w)| w * bearing[j]).sum();

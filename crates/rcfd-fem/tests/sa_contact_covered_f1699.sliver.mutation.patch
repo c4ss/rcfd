@@ -2,7 +2,7 @@
 diff --git a/crates/rcfd-fem/src/contact/covered.rs b/crates/rcfd-fem/src/contact/covered.rs
 --- a/crates/rcfd-fem/src/contact/covered.rs
 +++ b/crates/rcfd-fem/src/contact/covered.rs
-@@ -418,7 +418,7 @@
+@@ -423,7 +423,7 @@
      for &i in &order {
          let near = shared[i].keys().filter_map(|&j| depth[j]).min();
          depth[i] = match near {

@@ -1,5 +1,6 @@
 //! F-1699 (ADR 1784): a block pressed by a rigid one that hangs over it on all sides, as a solid case. A1: the pressure, the
-//! areas and the marks in the `.vtu`; A2: what is told; A3: without `sliding = "small"` nothing of it.
+//! areas and the marks in the `.vtu`; A2: what is told; A3: without `sliding = "small"` nothing of it;
+//! A4: ten-node cells, whose outline is not treated, and that this is said.
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidRun};
 use std::path::{Path, PathBuf};
@@ -27,7 +28,7 @@ const YOUNG: f64 = 2.0e11;
 const DOWN: f64 = 1.0e-4;
 const PRESSURE: f64 = YOUNG * DOWN / 2.0;
 
-fn run(name: &str, solver: &str) -> SolidRun {
+fn run(name: &str, element: &str, solver: &str) -> SolidRun {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f1699").join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -38,13 +39,13 @@ vtu = "pair.vtu"
 report = "pair.json"
 
 [bodies.low]
-element = "hex8"
+element = "{element}"
 origin = [0.0, 0.0, 0.0]
 lengths = [5.0, 5.0, 2.0]
 divisions = [5, 5, 2]
 
 [bodies.up]
-element = "hex8"
+element = "{element}"
 origin = [{x:?}, {y:?}, 2.0]
 lengths = [6.0, 6.0, 1.0]
 divisions = [6, 6, 1]
@@ -117,7 +118,7 @@ fn share(place: f64, from: f64) -> f64 {
 #[test]
 fn a1_the_pressure_and_the_marks() {
     let mut c = Checks(Vec::new());
-    let r = run("small", "sliding = \"small\"");
+    let r = run("small", "hex8", "sliding = \"small\"");
     let said = &r.report["contacts"]["joint"];
     let number = |key: &str| said[key].as_f64().unwrap_or(f64::NAN);
     let off = |key: &str, right: f64| (number(key) / right - 1.0).abs();
@@ -151,7 +152,7 @@ fn a1_the_pressure_and_the_marks() {
 #[test]
 fn a2_what_is_told() {
     let mut c = Checks(Vec::new());
-    let r = run("told", "sliding = \"small\"");
+    let r = run("told", "hex8", "sliding = \"small\"");
     let said = r.report["warnings"].to_string();
     c.holds(
         "A2 the part that counts",
@@ -169,7 +170,7 @@ fn a2_what_is_told() {
 #[test]
 fn a3_without_small_sliding_nothing_changes() {
     let mut c = Checks(Vec::new());
-    let r = run("finite", "sliding = \"finite\"");
+    let r = run("finite", "hex8", "sliding = \"finite\"");
     let said = r.report["warnings"].to_string();
     c.holds("A3 the outlines", said.contains("outlines do not match"), &said);
     c.holds("A3 no mark", field(&r, "contact_covered").is_none(), "contact_covered");
@@ -179,5 +180,30 @@ fn a3_without_small_sliding_nothing_changes() {
         entry.get("covered_area").is_none(),
         &entry.to_string(),
     );
+    c.finish();
+}
+
+#[test]
+fn a4_ten_node_cells_are_not_treated() {
+    let mut c = Checks(Vec::new());
+    let r = run("ten", "tet10", "sliding = \"small\"");
+    let entry = &r.report["contacts"]["joint"];
+    let over = |key: &str, right: f64| entry[key].as_f64().unwrap_or(f64::NAN) / right;
+    // for the record: what a user gets there
+    println!(
+        "A4 force {:.4}, largest pressure {:.4} of the closed form",
+        over("normal_force", 25.0 * PRESSURE),
+        over("largest_pressure", PRESSURE)
+    );
+    c.holds("A4 the report", entry["outline_treated"] == false, &entry.to_string());
+    c.holds(
+        "A4 no covered area",
+        entry.get("covered_area").is_none(),
+        "covered_area",
+    );
+    c.holds("A4 no mark", field(&r, "contact_covered").is_none(), "contact_covered");
+    let said = r.report["warnings"].to_string();
+    c.holds("A4 the outlines", said.contains("outlines do not match"), &said);
+    c.holds("A4 not treated", said.contains("does not treat the outline"), &said);
     c.finish();
 }
