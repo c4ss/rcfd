@@ -119,7 +119,7 @@ Hosted run 53016744290 (Ubuntu 24.04, every step green) for S1 to S7 and S10. S8
 | S2 | 2.0e-15 (limit 1e-10) | met, after the miss of addendum 1 |
 | S3 | mole fractions 1.6e-12 of the largest, temperature 6e-14; 3.0 s for 3635 steps with 602 species | met |
 | S4 | delay new against dense: methane 6e-13, hydrogen 1.2e-7, propane 2.5e-9 (limit 1e-4) | met |
-| S5 | energy at most 3.0e-11, elements at most 1.7e-15; at most 2.6 times those of the dense way | met |
+| S5 | energy at most 3.0e-11, elements at most 1.7e-15; at most 3.3 times those of the dense way | met |
 | S7 | six runs of today, among them a stirred reactor and a flame: equal bits | met |
 | S8 | 9.5 s (limit 120 s), 815 steps, 0.03 GB (limit 0.2 GB); the delay is 4.651 ms | met |
 | S9 | delay with ten times smaller tolerances: 2e-9 away; energy of S8 3.2e-6, elements 2e-15 | met |

@@ -123,3 +123,8 @@ K15 and K17 of L7 were not run as tests of their own. Hydrogen at 1.0 in L5 is t
 **Decision:** F-1691 is `partial`. The key and the estimate are there and change no result of today. Three limits are missed: L4 for hydrogen at 0.6 and 1.4, L6, and L10 for hydrogen at 2.0.
 The earlier end of a failing search is not built, because no rule was found that spares the searches that succeed late.
 Open: whether `"estimate"` becomes the default. Hydrogen near ratio 1 would then take seconds instead of minutes, and every speed would move, on the list by at most 0.04 percent.
+
+## Addendum 4 (2026-12-31): the planted fault of F-1604 needs a second change
+
+In the check of pull request 1738 the planted fault of K16 (ADR 1689) was no longer caught: with the other first speeds switched off, the estimate that this ADR adds as the last start finds the flame. That is the purpose of the last start, but it hides the fault.
+The patch `f1604_start.mutation.patch`, which is not on main yet, now switches off both. K16 itself and its limit are unchanged. The hosted runs above planted only the fault of L3, so they could not show this.
