@@ -55,7 +55,7 @@ const same = (a, b) => (win ? path.resolve(a).toLowerCase() === path.resolve(b).
 
 console.log(`installed Studio: ${exe}`);
 check(existsSync(shippedMcp) && existsSync(shippedRcfd), `the engine is shipped in ${bin}`);
-const app = await electron.launch({ executablePath: exe, env, ...(process.platform === 'linux' ? { chromiumSandbox: true } : {}) });
+const app = await electron.launch({ executablePath: exe, args: ['--pages'], env, ...(process.platform === 'linux' ? { chromiumSandbox: true } : {}) });
 let servicePid = null;
 try {
   const page = await app.firstWindow();

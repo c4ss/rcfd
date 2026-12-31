@@ -2,9 +2,17 @@
   "form": 1,
   "adr": "1745",
   "item": "F-1663",
-  "base": "35cb3f8de7d69fe73318069ee7bb2969975ac54a",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
   "status": "partial",
   "note": "ADR 1745, 2026-12-31, partial: [layout] of the solid case file cuts a part out of a block by its loads: weighted load cases, share of the volume, smallest wall, places that stay full or empty, a stop that can go on. output.surface writes the part as a closed smooth STL with a region for each hold and load; it can be meshed and computed as it is. Two bars at 46.7 degrees (45 is exact); two meshes agree to 2 % in stiffness; a bore is round to 1e-12 cells.",
   "gap": "Five registered limits are missed: cells that differ between two meshes 0.111 (limit 0.10); thin places 0.080 (0.03), on a finer grid 0.033 (0.03); the control without the skin rule 1.07 times (2); and a static run on the smooth surface has 0.82 of the compliance of the layout (1 +- 0.1), so the layout is too soft by a fifth. The smallest wall is shown for a plate and not for a whole part.",
-  "follow_ups": []
+  "follow_ups": [
+    {
+      "title": "The volume mesher fills every sound closed surface",
+      "deps": [
+        "F-1663"
+      ],
+      "acceptance": "A registered set of closed surfaces without self-crossings, among them surfaces of layouts, thin walls and surfaces with nearly flat neighbouring triangles, is meshed at every registered cell size without turning an edge by hand or changing the size. Each mesh fills the volume of its surface and has no turned cell. A surface that crosses itself is refused with the place. Surfaces that mesh today keep their meshes bit for bit. A planted fault is caught."
+    }
+  ]
 }

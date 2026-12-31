@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1670",
   "item": "F-1570",
-  "base": "94df1923ee2cb2c0fa3440a9c6e3788ebcd27870",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "partial",
   "note": "ADR 1670, 2026-12-27, partial. Steady linear_upwind on tetrahedra does not settle because its gradient is fitted to the four cells across the faces only. The opt-in key solver.linear_upwind_gradient = \"point_neighbours\" fits it to every cell that shares a point: the laminar sphere and crossed bodies settle in 156 and 157 iterations and a turbulent bend in 318, where the default runs away. With the limiter the runs still stand at 7e-5 to 3e-4. The set-up rule SV320 names the key before the run. Every default keeps its bits. It is no promise of a steady state on finer cells: in a trial on two turbulent ducts with a sharp edge one shape came to rest at 1.5 and 1.0 mm and kept moving at 0.75 mm, the other already moved at 1.0 mm (addendum 6).",
   "gap": "The drag of the sphere at Re 100 on 226 000 cells is 9.2 % above the reference; the limit was 5 %, and about 3.6 % has no cause yet. Runs do not settle on every mesh: of two turbulent ducts none came to rest at 0.75 mm and one already moved at 1.0 mm; whether that is the flow or the scheme is open at 0.75 mm. With the limiter the residuals still stop near 1e-4.",

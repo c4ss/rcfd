@@ -1,0 +1,26 @@
+{
+  "form": 1,
+  "adr": "1625",
+  "item": "F-1521",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
+  "status": "done",
+  "note": "ADR 1625, 2026-12-27, done if the hosted checks of its pull request pass: rcfd-studio --screens <PROJECT_DIR> shows the project's open windows and no main window, and ends by itself 10 s after the last one is closed or when there is none. With no Studio open, open_window and place_probe start it so and wait for it at most 30 s: the Studio that the engine is installed in, or the one named by rcfd-mcp --studio, never a program of the project folder or of PATH, and one Studio for calls at the same time. Without such a program the answer stays 1002 and says what to do. The start without the switch is as before and no existing test was edited. A window of its own for the residuals and monitors of a run is a follow-up. The ADR proposes, page by page with the tests, how screens become the only start.",
+  "follow_ups": [
+    {
+      "key": "progress-screen",
+      "title": "A window that shows the progress of a run: its residuals, monitors, state and time",
+      "deps": [
+        "F-1521"
+      ],
+      "acceptance": "Each limit is registered before the code. open_window takes, in place of a scene, the progress of one run of the project, checked before anything is written, and rcfd project window-open does the same; the request list stays below its limit. The window shows the residuals and the watched values as they are read by read_residuals, live while the run computes, its state, the time so far, and what value_states says is unusual, in the words of F-1456; Stop is there as in the other windows. The values on the screen are those of the run's residuals.jsonl, digit by digit at the last step, and the last step is on the screen within the time registered after it was written. The person can pin and close it; it follows the four-window limit, comes back after a restart, and works in a Studio of screens only that open_window has started. Existing tests and window files stay as they are. A planted fault is caught."
+    },
+    {
+      "key": "screens-only-start",
+      "title": "Screens become the usual start of the Studio, the pages need a switch",
+      "deps": [
+        "new:progress-screen"
+      ],
+      "acceptance": "Only after the maintainer has approved the list of tests in ADR 1625, step 1. The start without a switch, with a project folder, shows the project's windows only; --pages brings the home back while pages are left. launchStudio in tests/support/studio.ts passes that switch, and the starts that do not use it are changed as listed; no other existing test is edited. docs/windows-trial.md, its script and the README say the new start. What a start without a project folder does is decided and registered."
+    }
+  ]
+}

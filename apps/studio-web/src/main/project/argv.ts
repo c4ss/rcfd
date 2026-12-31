@@ -1,7 +1,7 @@
 // The Studio's own command line: the project folder (F-837) and the engine switches (ADR 0801 Addendum 21, "Engine
 // found without setup"). No Electron import (the unit tests call it).
 //
-// F-837: `rcfd-studio <PROJECT_DIR>`, the removed egui Studio's start with a project: the packaged app opens the folder
+// F-837: `rcfd-studio --pages <PROJECT_DIR>`, the removed egui Studio's start with a project: the packaged app opens the folder
 // named on its command line, as Open project folder would (the engine's project server decides whether it is a project;
 // a folder that is not one shows the same failure as the dialog's).
 //
@@ -16,7 +16,12 @@
 //   --keep-runner            G7 as amended 2026-11-17: the project's runner keeps going after the Studio closes, as
 //                            the setting "Keep the runner going after the Studio closes" does (either one is enough)
 //
-// Each also takes the `--name=value` form. The arguments after the program (packaged) or after the app's path
+//   --pages                  the home and its pages (ADR 1625, addendum 2). Without it a folder shows only the windows of
+//                            the project that Claude has opened, or one small window that says how Claude opens one, as
+//                            a start without a folder does (addendum 3, src/main/screens.ts)
+//   --screens                the same as a folder without --pages, as a tool starts it (F-1521)
+//
+// Each with a value also takes the `--name=value` form. The arguments after the program (packaged) or after the app's path
 // (`electron .`), without Chromium's and Node's switches (`--inspect=0`, `--remote-debugging-port=0`, which Playwright
 // adds) and without the engine switches and their values: the first one left is the folder, resolved against the
 // working folder the Studio was started in.

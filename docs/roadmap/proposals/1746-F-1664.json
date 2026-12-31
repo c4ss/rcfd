@@ -2,9 +2,24 @@
   "form": 1,
   "adr": "1746",
   "item": "F-1664",
-  "base": "35cb3f8de7d69fe73318069ee7bb2969975ac54a",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
   "status": "partial",
   "note": "ADR 1746, 2026-12-31, the mould and the heat: [layout.mould] of the solid case file lets a mould of one or two sides leave the part along an axis of the block with a smallest draft; no line along the pull has an undercut, and 3 degrees asked give 3.1 to 3.2. [layout] takes a given temperature: the energy of the heat falls by 21 % on a hot beam held at both ends, with 0.3 % less stiffness. Both slopes agree with differences within 1e-5. On the smooth surface a mould of one side leaves no undercut. The study of a stress limit ended without a key: a norm of the stresses in the aim did not lower the largest stress of the finished part in both test cases.",
   "gap": "Missed limits: least draft on the smooth surface 2.1 degrees where 3 are asked (2.7); a mould of two sides leaves undercuts on 2.3 % of the area (0) and triangles without draft; the mould step costs up to 1.06 of the filter (1.0); the last 4 rounds of the hot beam still move by 1.09 % (1 %), without heat by 1.36 %. No way lowers the largest stress of a layout by itself; [growth] stops at once on a mesh of its surface.",
-  "follow_ups": []
+  "follow_ups": [
+    {
+      "title": "A mould of two sides parts at one height, or along a line that the user gives",
+      "deps": [
+        "F-1664"
+      ],
+      "acceptance": "With a mould of two sides [layout.mould] takes one height for the parting of the whole part, chosen by rcfd or given, or a parting line from the case. On the smooth surface of the registered parts no area is an undercut and every wall along the pull has the smallest draft, by the report of F-1571. The loss of stiffness against the free parting of today is reported. Without the new keys every bit stays. A planted fault is caught."
+    },
+    {
+      "title": "[growth] works on a mesh made from the surface of a layout",
+      "deps": [
+        "F-1664"
+      ],
+      "acceptance": "[growth] on a mesh of the smooth surface of a layout makes its rounds and does not stop before the first move because of a flat cell. On the registered parts the largest stress falls, the smallest wall and the limits of the move hold, and the report says what ended the rounds. When a cell is too flat to move, the message names it and what helps. Cases that run today keep every bit. A planted fault is caught."
+    }
+  ]
 }

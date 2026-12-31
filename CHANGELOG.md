@@ -61,6 +61,10 @@ the Python functions, output formats or default numerical results; a patch versi
   largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.
   With `[fatigue]` also for the smallest safety factor. See "How far the stress can be trusted" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
+* `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
+  turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
+  file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
+  [docs/meshing.md](docs/meshing.md).
 * A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
   `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
   and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in
@@ -123,7 +127,7 @@ the Python functions, output formats or default numerical results; a patch versi
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 1328 roadmap items, 850 are done, 314 partly done and 164 not started; a partly done item works for some
+comes with no warranty. Of the 1473 roadmap items, 879 are done, 335 partly done and 259 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
 ### Fixed

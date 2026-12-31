@@ -137,6 +137,8 @@ pub struct Feed {
     kept: VecDeque<Change>,
     next: u64,
     grown: BTreeSet<String>,
+    /// The newest reading that was told of (F-1597, ADR 1682 D4).
+    reading: Option<u64>,
 }
 
 /// The run id of `runs/<id>/<file>`.
@@ -324,6 +326,7 @@ impl Feed {
             kept: VecDeque::new(),
             next: 1,
             grown: BTreeSet::new(),
+            reading: None,
         })
     }
 
@@ -347,6 +350,12 @@ impl Feed {
     /// The runs whose field store changed since the last call.
     pub fn take_grown(&mut self) -> Vec<String> {
         std::mem::take(&mut self.grown).into_iter().collect()
+    }
+
+    /// The number of the newest reading when it is another than at the last call.
+    pub fn take_reading(&mut self) -> Option<u64> {
+        let n = crate::windows::readings::newest(&self.root)?;
+        (self.reading.replace(n) != Some(n)).then_some(n)
     }
 
     fn claim(&mut self, path: &str, hash: Option<String>, at: Instant) {

@@ -65,6 +65,8 @@ export interface StoreInfo {
    * `null` for `local`: store.rts does not write it (the engine's derived pictures name it, `length_unit` of their reply).
    */
   readonly lengthUnit: string | null;
+  /** F-1581: the mesh moves, so a surface belongs to one snapshot (`local` only; absent for a mesh at rest). */
+  readonly moves?: true;
 }
 
 /** One field of one snapshot, as `f32` (a field stored as `f64` is rounded to the nearest single, as `as f32` does). */
@@ -174,6 +176,7 @@ export type DataRequest =
   | ({ readonly op: 'surface'; readonly store: StoreRef } & Common)
   | ({ readonly op: 'surfaceField'; readonly store: StoreRef; readonly snapshot: number; readonly field: string } & Common)
   | ({ readonly op: 'patchSurface'; readonly store: StoreRef } & Common)
+  | ({ readonly op: 'patchSurfaceAt'; readonly store: StoreRef; readonly snapshot: number } & Common)
   | ({
       readonly op: 'difference';
       readonly store: StoreRef;
@@ -248,6 +251,8 @@ export interface SurfaceValuesBridge {
 export interface MeshPreviewBridge {
   /** The boundary surface of the store's mesh with the patch of each triangle (route `local` only). */
   surface(store: StoreRef, options?: DataOptions): Promise<DataReply<PatchSurfaceData>>;
+  /** F-1581: the same at one snapshot of a run whose mesh moves. */
+  surfaceAt(store: StoreRef, snapshot: number, options?: DataOptions): Promise<DataReply<PatchSurfaceData>>;
 }
 
 // ---- ADR 0738 (F-809, E-809d): derived pictures made by the engine ------------------------------------------------------
@@ -255,7 +260,9 @@ export interface MeshPreviewBridge {
 /** The pictures the Studio asks the engine for (`rcfd post derive --kind`). */
 // ADR 0854 D2: `slice` appended (F-984), drawn by the field view in its iso layer
 export const DERIVE_KINDS = ['cut_surface', 'iso', 'streamlines', 'slice'] as const;
-export type DeriveKind = (typeof DERIVE_KINDS)[number];
+/** F-1596 (ADR 1681), F-1616 (ADR 1699): those that only a window of a scene asks for; the field view offers DERIVE_KINDS. */
+export const WINDOW_DERIVE_KINDS = ['edges', 'surface', 'patch'] as const;
+export type DeriveKind = (typeof DERIVE_KINDS)[number] | (typeof WINDOW_DERIVE_KINDS)[number];
 
 /**
  * What `rcfd post derive` is asked to make of one snapshot (docs/mcp-tools.md, `derive_picture`). Main checks every
@@ -263,7 +270,9 @@ export type DeriveKind = (typeof DERIVE_KINDS)[number];
  * - `cut_surface`: the boundary surface the Studio draws, cut by `axis`/`at`/`keep` when given, with the arrows when
  *   `vectors` (the engine's T2 and T3, ADR 0738 P4);
  * - `iso`: where the cell field `field` (a stored cell field or `speed`) equals `level`;
- * - `streamlines`: from `rake` (`n` points from `p0` to `p1`), `direction`, at most `maxSteps` steps each.
+ * - `streamlines`: from `rake` (`n` points from `p0` to `p1`), `direction`, at most `maxSteps` steps each;
+ * - `edges` (F-1596): the sides of the outer faces, of `patch` alone when given;
+ * - `surface` (F-1596): the triangles a mesh maker handed over, kept in the folder of a scene.
  */
 export interface DeriveArgs {
   readonly kind: DeriveKind;
@@ -278,6 +287,12 @@ export interface DeriveArgs {
   readonly rake?: { readonly p0: readonly [number, number, number]; readonly p1: readonly [number, number, number]; readonly n: number };
   readonly direction?: 'forward' | 'backward' | 'both';
   readonly maxSteps?: number;
+  /** F-1596: `slice` only, the cells that the plane meets, whole. */
+  readonly whole?: boolean;
+  /** F-1596: `slice` and `patch` (F-1616), the sides of the cells too. */
+  readonly edges?: boolean;
+  /** F-1596: `edges` and `patch` (F-1616): one surface by its name. */
+  readonly patch?: string;
 }
 
 /** The engine's GLB and its reply (`kind`, `snapshot`, `bounds`, `length_unit`, the counts; JSON). */

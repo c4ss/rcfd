@@ -211,6 +211,7 @@ option is listed under its command.
 - `rcfd project estimate`
 - `rcfd project hash`
 - `rcfd project init`
+- `rcfd project mesh-making`
 - `rcfd project migrate-case`
 - `rcfd project refuse`
 - `rcfd project release`
@@ -224,6 +225,7 @@ option is listed under its command.
 - `rcfd project window-change`
 - `rcfd project window-close`
 - `rcfd project window-control`
+- `rcfd project window-follow`
 - `rcfd project window-list`
 - `rcfd project window-open`
 - `rcfd project window-pin`
@@ -290,6 +292,7 @@ The commands with options:
 - `rcfd project empty-trash`
 - `rcfd project estimate`
 - `rcfd project init`
+- `rcfd project mesh-making`
 - `rcfd project migrate-case`
 - `rcfd project restore`
 - `rcfd project sample`
@@ -298,6 +301,7 @@ The commands with options:
 - `rcfd project window-change`
 - `rcfd project window-close`
 - `rcfd project window-control`
+- `rcfd project window-follow`
 - `rcfd project window-open`
 - `rcfd project window-pin`
 - `rcfd project window-play`

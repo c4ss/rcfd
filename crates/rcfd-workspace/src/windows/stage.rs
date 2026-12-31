@@ -28,6 +28,9 @@ pub const WINDOW_SELECTION: &str = "window_selection";
 pub const WINDOW_CONTROL: &str = "window_control";
 /// How long a replay takes that names neither its duration nor its speed, seconds.
 const REPLAY_S: f64 = 10.0;
+/// Whether the windows go to what is read (F-1597, ADR 1682 D7): `false` in the stage when the person has switched it off,
+/// else not there.
+pub(super) const FOLLOW: &str = "follow";
 /// Requests remembered, so that the same words do not count twice.
 const REQUESTS: usize = 100;
 /// Half the size of what is in view around a place, as a part of the scene's diagonal.
@@ -320,7 +323,10 @@ impl Workspace {
     pub(super) fn moment(&self, files: &Files) -> Result<Moment, RpcError> {
         let (stage, _) = self.stage()?;
         let clock = stage.get("clock").cloned().unwrap_or(Value::Null);
-        let runs: Vec<String> = shown_runs(files).into_iter().map(|(_, r)| r).collect();
+        let runs: Vec<String> = shown_runs(&self.shown_files(files))
+            .into_iter()
+            .map(|(_, r)| r)
+            .collect();
         // a clock whose run no window shows any more says nothing about the others
         let own = clock["run"].as_str().filter(|r| runs.iter().any(|x| x == r));
         let mut report = json!({"mode": "live"});
@@ -389,6 +395,9 @@ impl Workspace {
                 e.remove("was");
             }
             v["taken"] = json!(all);
+        }
+        if let Some(f) = stage.get(FOLLOW) {
+            v[FOLLOW] = f.clone();
         }
         if let Some(s) = stage.get("selection").filter(|s| s.is_object()) {
             let mut s = s.clone();
@@ -468,7 +477,7 @@ impl Workspace {
                 "no window is open, so there is nothing to show at another moment: open one with open_window",
             ));
         }
-        let of = shown_runs(files);
+        let of = shown_runs(&self.shown_files(files));
         let mut shown: Vec<String> = of.iter().map(|(_, r)| r.clone()).collect();
         shown.dedup();
         if let Some(r) = args.get("run").filter(|v| !v.is_null()) {
@@ -697,7 +706,7 @@ impl Workspace {
         let files = self.window_files()?;
         let scenes: Named = open_ones(&files)
             .into_iter()
-            .filter(|(_, o)| !o.contains_key("curve"))
+            .filter(|(_, o)| !o.contains_key("curve") && chart::chart_of(o).is_none())
             .collect();
         let name = match args.get("window").filter(|v| !v.is_null()) {
             Some(_) => window_arg(args)?,
@@ -714,9 +723,17 @@ impl Workspace {
                 return Err(refused(&i));
             }
         };
-        let o = self.window_of(&files, &name)?;
-        if !is(&o, "open") || o.contains_key("curve") {
+        let o = self.as_shown(&name, &self.window_of(&files, &name)?);
+        if !is(&o, "open") || o.contains_key("curve") || chart::chart_of(&o).is_some() {
             return Err(err(BAD_STATE, format!("window '{name}' shows no scene now")));
+        }
+        if o["scene"].get("mesh").is_some()
+            && o["scene"].get("run").is_none()
+            && (to.get("object").is_none() || to.get("field").is_some())
+        {
+            let m =
+                format!("window '{name}' shows a mesh and no run yet: only an object of its scene is a place there");
+            return Err(err(BAD_STATE, m));
         }
         let (mut place, size) = self.place_in(&o, to, &self.moment(&files)?)?;
         place["window"] = json!(name);
@@ -875,11 +892,15 @@ impl Workspace {
         let cells: Vec<usize> = match object {
             None => (0..st.mesh.n_cells()).collect(),
             Some(d) if d["show"] == "surface" => {
-                let p = d["patch"].as_str().and_then(|p| st.mesh.patch(p));
-                let faces = p.map_or(0..0, |p| p.start..p.start + p.size);
-                let all = st.mesh.patches().iter().map(|p| p.start).min().unwrap_or(0)..st.mesh.n_faces();
-                let faces = if faces.is_empty() { all } else { faces };
-                faces.map(|f| st.mesh.owner()[f]).collect()
+                let own = d["patch"].as_str().and_then(|p| surfaces::faces(&st.mesh, p));
+                let faces = own
+                    .filter(|f| !f.is_empty())
+                    .or_else(|| surfaces::faces_or_all(&st.mesh, None));
+                faces
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|f| st.mesh.owner()[f])
+                    .collect()
             }
             Some(_) => {
                 return no(
@@ -1118,6 +1139,24 @@ impl Workspace {
 }
 
 impl Workspace {
+    /// The person switches it on or off that the windows go to what is read (ADR 1682 D7): the switch in a window, or
+    /// `rcfd project window-follow`. It is not a tool.
+    pub fn follow_readings(&self, on: bool, reason: Option<String>) -> Result<Value, RpcError> {
+        self.commit_stage("follow_readings", reason, |mut stage, _| {
+            let was = stage.get(FOLLOW) != Some(&json!(false));
+            match on {
+                true => drop(stage.remove(FOLLOW)),
+                false => drop(stage.insert(FOLLOW.into(), json!(false))),
+            }
+            let line = line_of(json!({"follow_readings": on}), true, &None);
+            Ok(Change {
+                stage,
+                line: (was != on).then_some((WINDOW_CONTROL, line)),
+                answer: json!({"follow_readings": on, "changed": was != on}),
+            })
+        })
+    }
+
     /// The person's answer to an entry of `taken` (ADR 1556 D4, D5): seen, or with `back` its controls are theirs again, as
     /// they had them. A control they have touched since stays as it is. It is not a tool.
     pub fn answer_taken(&self, id: u64, back: bool, reason: Option<String>) -> Result<Value, RpcError> {

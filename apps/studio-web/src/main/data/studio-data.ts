@@ -103,6 +103,8 @@ export class StudioData implements DataBackend {
           return this.local.surfaceField(p, r.snapshot, r.field);
         case 'patchSurface':
           return this.local.patchSurface(p);
+        case 'patchSurfaceAt':
+          return this.local.patchSurface(p, r.snapshot);
         case 'difference':
           if (r.other.route !== 'local') return failed('difference: both stores must be on the same route (local)');
           return this.local.difference(p, r.snapshot, r.other.path, r.otherSnapshot, r.field);
@@ -121,6 +123,7 @@ export class StudioData implements DataBackend {
         // F-819b: the service's data.* methods gather nothing; the page reads the whole field there (data.field)
         return failed('surfaceField: the service route has no surface values; read the whole field (data.field)');
       case 'patchSurface':
+      case 'patchSurfaceAt':
         // F-836: the mesh preview's store is a local file the engine wrote into the project
         return failed('patchSurface: the service route has no patch surface; the mesh preview reads its store locally');
       case 'difference':
