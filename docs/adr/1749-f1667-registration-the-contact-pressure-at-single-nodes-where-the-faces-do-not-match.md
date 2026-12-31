@@ -40,3 +40,63 @@ If R1 or R2 misses, the rule is not the cause or not the only one. The record th
 If both hold, the way is the cheapest of "alike" and "cut" that brings every node of C5 in all five orders within half its limit, 2.5 %; if neither does, "many" with the fewest divisions that do. The amendment registers its checks: C5, the spread between orders, the mean pressures of ADR 1677 and ADR 1732, a fit whose faces match, the time, the bits of today without the setting, a planted fault.
 
 **The default.** Existing results keep every byte. Whether the repaired rule becomes the default is for the maintainer; this item delivers it as a setting.
+
+## Addendum 1 (2026-12-31): the trial, by hand (Windows, 4 threads, bodies condensed)
+
+| Rule | C5, worst node over the five orders | C5, largest difference between two orders | C6, worst node | C6, difference | C5, seconds |
+|---|---|---|---|---|---|
+| today, 9 points | 8.2 % | 8.7 % | 0.60 % | 4e-6 | 1.2 to 1.3 |
+| alike, 12 points | **0.65 %** | **1e-11** | 0.60 % | 8e-12 | 1.2 to 1.4 |
+| cut, 9 points in each piece | 0.63 % | 0.04 % | 0.64 % | 0.14 % | 14 to 16 |
+| many, 576 points | 0.67 % | 0.14 % | 0.60 % | 0.10 % | 26 to 27 |
+
+- **R1 holds** (0.67 %, limit 2 %) and **R2 holds** (0.14 %, limit 0.5 %). The rule is the cause.
+- What spoils C5 is that the nine points favour one corner, not that they are few. With 12 points that treat the corners alike the order of the nodes does not count any more.
+- The mean pressure is within 1e-5 with every rule.
+
+**Other meshes,** tried after that and in no registered check: worst node in percent, for the order as written and one drawn at random; "many" with 144 points. Cells along the axis and round the quarter, shaft on ring:
+
+| Mesh | today | alike | many |
+|---|---|---|---|
+| 1 on 2, 32 on 32 | 16.7, 18.3 | 1.5, 1.6 | 0.6, 0.8 |
+| 2 on 3, 32 on 32 | 3.7, 5.5 | 2.3, 2.3 | 0.8, 0.7 |
+| 3 on 2, 32 on 32 | 12.2, 12.3 | 2.1, 2.1 | 1.0, 0.7 |
+| 3 on 1, 32 on 32 | 3.0, 4.1 | 2.2, 2.2 | 0.9, 0.9 |
+| 2 on 1, 32 on 28 | 3.5, 7.4 | 2.6, 2.6 | 1.6, 1.7 |
+| 2 on 1, 28 on 32 | 4.5, 13.1 | 3.4, 3.4 | 1.2, 1.2 |
+| 1 on 1, 40 on 32 | 3.7, 7.4 | 2.4, 2.4 | 0.9, 0.9 |
+| 2 on 2, 32 on 27 | 7.5, 8.8 | 3.9, 3.9 | 1.5, 1.5 |
+
+So 12 points are good to about 3 % on all of these, where today's nine miss by up to 18 %. More points would bring it to 1 %, at 5 to 20 times the time.
+
+## Amendment 1 (2026-12-31, after the trial, before any code that is committed): the way
+
+By the decision rule the way is "alike".
+
+- **W1.** A setting `symmetric_points` of `[contact_solver]`, `false` by default: a contact on triangular second-order faces is summed at the 12 points. In the library `ContactOptions::symmetric_points(true)`. Weighted gaps, areas, gaps by the place, friction and the pressure of the report all follow, since they take the points of the pair.
+- **W2.** It changes nothing on faces of hexahedra, whose nine points treat the corners alike already, nor on first-order faces, which have no points.
+- **W3.** A point keeps its weight, which was looked up again in the load rule before.
+
+The rows on C5, C6 and the other meshes were seen in the trial, so they are guards and not predictions.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| Q0 | without the setting: the contact tests of `rcfd-fem`, the case file tests with contacts and `baseline_hashes`, unedited | pass | rule 3 | pass | exact | unchanged default output |
+| Q1 | the rule: every monomial up to degree 6; the set of points and weights after the corners are exchanged | `<= 1e-15` | the integrals `i! j! / (i + j + 2)!` | 1e-17 | 100 | code verification |
+| Q2 | C5 with the setting, in the order as written and in two drawn at random: every nodal pressure | `<= 2.5 %` | half the limit of ADR 1732 | 0.65 %, seen | 4 | solution verification |
+| Q3 | the largest difference of a nodal pressure of Q2 between two orders | `<= 1e-6` | the order of the nodes is no input | 1e-11, seen | 1e5 | code verification |
+| Q4 | C6, faces that match, with the setting: every nodal pressure | `<= 1 %` | "gets no worse" | 0.60 %, seen | 1.7 | solution verification |
+| Q5 | 1 on 2, 3 on 2, and 28 on 32 round the quarter, with the setting: every nodal pressure | `<= 5 %` | limit of ADR 1732 | 1.6, 2.1, 3.4 %, seen | 1.5 | solution verification |
+| Q6 | C1 and C4 of ADR 1732 with the setting, Tet10: mean pressure | `<= 1 %`, `<= 2 %` | limits there | 0.2, 0.3 % | 5 | solution verification |
+| Q7 | the joint F1 of ADR 1724 with friction, with against without the setting: normal force and force of the bolt | `<= 1 %` | the same body and loads, another sum over the contact | 0.1 % | 10 | code verification |
+| Q8 | a press fit of Hex20 with against without the setting | equal bits | W2 | equal | exact | code verification |
+| Q9 | the setting with `condense` and without, on Q2: every nodal pressure | `<= 1e-6` | S2 of ADR 1724, a pressure loses a decade or two | 1e-9 | 1e3 | code verification |
+| Q10 | time of C5 and of J5 of ADR 1724, with over without the setting | `<= 1.25` | 12 points on 9, and the bodies take their share | 1.05 | 1.2 | code verification |
+
+Q10 by hand on the machine of the project, 4 threads, in turn, three rounds, the smallest of each.
+
+**Planted fault,** committed: the setting is read and today's points are taken. Q2 must fail. By hand: the weights of the two sets of three are exchanged; Q1 must fail.
+
+**Decision rule.** Done if Q0 to Q10 hold and both faults are caught. If Q1, Q3, Q6 or Q8 misses, nothing is delivered. Any other miss: partial, with the numbers. C5 without the setting stays the known miss of ADR 1732, since the default does not change; whether it should is asked of the maintainer.
+
+**Runs.** Linux and Windows, one job each.
