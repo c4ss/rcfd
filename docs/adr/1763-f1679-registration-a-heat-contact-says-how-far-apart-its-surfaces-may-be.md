@@ -85,3 +85,8 @@ For the lead: roadmap entries
 Written before a run of it. The limits above stay.
 
 - **Check I.** Two flat faces that touch, of ten-node cells of two sizes, the upper face 6 mm shorter than the lower one. The check refuses at the key of the contact and the run says the same; the message names the worst point, which lies beyond the edge, and its distance, which is that to the edge within 1e-11 m (geometry). With `tolerance` 0.1 % below that distance it is refused, 0.1 % above it is taken and the run solves it. Kind: input refusal. In `solid_case_check_f1679.rs`.
+
+## Addendum 2, 2026-12-31: check A missed by the fault of its own mesh
+
+- Hosted runs 52967810603 and 52967814610 (Windows, Linux; commit 3225b9218) missed A: the closed form gave the second slab its full thickness, though it is thinner by the gap. Corrected.
+- Runs 52980876543 and 52980881265 (commit 70f38f803) missed A again, by 1.325e-6 of the heat on both systems, limit 1e-9. The two slabs had 4 and 3 cells across the joint. The rule of points on the first surface does not integrate the shape functions of the second one exactly there, so the second slab is loaded a little unevenly and the series of three resistances is not exact. That is the reading of the code; the next run judges it. A and B now have 3 cells on both sides. **The limit stays.** F keeps cells that do not match, with a second slab of one temperature, where the series is exact.
