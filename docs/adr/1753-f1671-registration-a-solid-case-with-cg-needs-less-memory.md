@@ -59,6 +59,10 @@ C, M and T are run with the built programs on the development machine, Windows, 
 - `amg`: only D4 helps it.
 - Solves with linear constraints, contacts or preloads.
 
+## Amendment 1 (2026-12-31, with the code, before any run of a check)
+
+Checks A and B are in `crates/rcfd-api/tests/cg_memory_f1671.rs`, where a case file makes the Tet10 mesh. H uses the mesh of the smaller case of M with a constant conductivity and fewer constraints. No limit changed.
+
 For the lead: roadmap entries
 
 - F-1671: the proposal is `docs/roadmap/proposals/1753-F-1671.json`, written with the code.

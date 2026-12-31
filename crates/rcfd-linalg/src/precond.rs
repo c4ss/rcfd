@@ -659,7 +659,7 @@ pub struct IncompleteCholesky {
     n: usize,
     /// Strictly lower part of `L` (unit diagonal not stored), rows with sorted columns.
     row_ptr: Vec<usize>,
-    col: Vec<usize>,
+    col: Vec<u32>,
     l: Vec<f64>,
     inv_d: Vec<f64>,
     d: Vec<f64>,
@@ -671,90 +671,7 @@ pub struct IncompleteCholesky {
 impl IncompleteCholesky {
     /// Factorise; see [`IcOptions`].
     pub fn new(a: &CsrMatrix, options: &IcOptions) -> Result<Self, PrecondError> {
-        if a.n != a.ncols {
-            return Err(PrecondError::NotSquare {
-                rows: a.n,
-                cols: a.ncols,
-            });
-        }
-        let n = a.n;
-        let mut row_ptr = Vec::with_capacity(n + 1);
-        row_ptr.push(0);
-        let mut col = Vec::new();
-        let mut low = Vec::new();
-        let mut diag = vec![0.0; n];
-        for i in 0..n {
-            let mut has_diag = false;
-            for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-                let j = a.col[k];
-                if !a.val[k].is_finite() {
-                    return Err(PrecondError::NonFinite { row: i, col: j });
-                }
-                if j < i {
-                    col.push(j);
-                    low.push(a.val[k]);
-                } else if j == i {
-                    has_diag = true;
-                    diag[i] = a.val[k];
-                }
-            }
-            if !has_diag {
-                return Err(PrecondError::MissingDiagonal { row: i });
-            }
-            if diag[i] <= 0.0 {
-                return Err(PrecondError::NonPositiveDiagonal { row: i, value: diag[i] });
-            }
-            row_ptr.push(col.len());
-        }
-        let mut breakdowns = Vec::new();
-        let mut shift = options.initial_shift;
-        let mut marker = vec![usize::MAX; n];
-        let mut l = vec![0.0; low.len()];
-        let mut d = vec![0.0; n];
-        for attempt in 0..options.max_attempts {
-            match ic_attempt(
-                n,
-                &row_ptr,
-                &col,
-                &low,
-                &diag,
-                shift,
-                options.pivot_tolerance,
-                &mut marker,
-                &mut l,
-                &mut d,
-            ) {
-                Ok(()) => {
-                    return Ok(IncompleteCholesky {
-                        n,
-                        row_ptr,
-                        col,
-                        l,
-                        inv_d: d.iter().map(|v| 1.0 / v).collect(),
-                        d,
-                        shift,
-                        attempts: attempt + 1,
-                        breakdowns,
-                    })
-                }
-                Err((row, pivot)) => {
-                    breakdowns.push(IcBreakdown {
-                        shift,
-                        row,
-                        pivot,
-                        diagonal: (1.0 + shift) * diag[row],
-                    });
-                    if attempt + 1 < options.max_attempts {
-                        shift = (2.0 * shift).max(options.shift_step);
-                    }
-                }
-            }
-        }
-        Err(PrecondError::NoShift {
-            attempts: options.max_attempts,
-            last_shift: shift,
-            breakdowns,
-        })
+        Self::with_fill(a, 0, options)
     }
 
     /// The shift `alpha` of the factor (`L D L^T ~ A + alpha diag(A)`).
@@ -778,13 +695,13 @@ impl IncompleteCholesky {
     }
 }
 
-/// One attempt with the given shift; on breakdown the row and the pivot.
+/// One attempt with the given shift; on breakdown the row and the pivot. `l` holds the values of the matrix at the positions
+/// of the factor and takes those of the factor: each is read just before it is replaced (F-1671, ADR 1753 D3).
 #[allow(clippy::too_many_arguments)]
 fn ic_attempt(
     n: usize,
     row_ptr: &[usize],
-    col: &[usize],
-    low: &[f64],
+    col: &[u32],
     diag: &[f64],
     shift: f64,
     tol: f64,
@@ -796,15 +713,15 @@ fn ic_attempt(
         step(i);
         let (lo, hi) = (row_ptr[i], row_ptr[i + 1]);
         for p in lo..hi {
-            marker[col[p]] = p;
+            marker[col[p] as usize] = p;
         }
         let mut di = (1.0 + shift) * diag[i];
         let dshift = di;
         for p in lo..hi {
-            let k = col[p];
-            let mut s = low[p];
+            let k = col[p] as usize;
+            let mut s = l[p];
             for q in row_ptr[k]..row_ptr[k + 1] {
-                let j = col[q];
+                let j = col[q] as usize;
                 let mp = marker[j];
                 if mp != usize::MAX && mp < p {
                     s -= l[mp] * d[j] * l[q];
@@ -815,7 +732,7 @@ fn ic_attempt(
             di -= lik * lik * d[k];
         }
         for p in lo..hi {
-            marker[col[p]] = usize::MAX;
+            marker[col[p] as usize] = usize::MAX;
         }
         if di.is_nan() || di <= tol * dshift {
             return Err((i, di));
@@ -830,7 +747,7 @@ impl Preconditioner for IncompleteCholesky {
         for i in 0..self.n {
             let mut s = r[i];
             for p in self.row_ptr[i]..self.row_ptr[i + 1] {
-                s -= self.l[p] * z[self.col[p]];
+                s -= self.l[p] * z[self.col[p] as usize];
             }
             z[i] = s;
         }
@@ -840,7 +757,7 @@ impl Preconditioner for IncompleteCholesky {
         for i in (0..self.n).rev() {
             let xi = z[i];
             for p in self.row_ptr[i]..self.row_ptr[i + 1] {
-                z[self.col[p]] -= self.l[p] * xi;
+                z[self.col[p] as usize] -= self.l[p] * xi;
             }
         }
     }
@@ -851,12 +768,84 @@ impl Preconditioner for IncompleteCholesky {
 /// k`, the level `lev(i, k) + lev(k, j) + 1`, the minimum over `k` is kept, and positions of level `<= level` are kept
 /// (ILU(p) of Watts 1981, Saad section 10.3.3, on the symmetric pattern). `level = 0` is the stored lower pattern.
 pub fn ic_fill_pattern(a: &CsrMatrix, level: usize) -> (Vec<usize>, Vec<usize>) {
+    let (row_ptr, col) = fill_pattern(a, level);
+    (row_ptr, col.into_iter().map(|j| j as usize).collect())
+}
+
+/// [`ic_fill_pattern`] with columns of 4 bytes (F-1671, ADR 1753 D1, D2).
+fn fill_pattern(a: &CsrMatrix, level: usize) -> (Vec<usize>, Vec<u32>) {
+    assert!(
+        u32::try_from(a.n).is_ok(),
+        "incomplete factor: more unknowns than 32 bits number"
+    );
+    if level > 1 {
+        return deep_pattern(a, level);
+    }
+    let lower = |i: usize| {
+        a.col[a.row_ptr[i]..a.row_ptr[i + 1]]
+            .iter()
+            .copied()
+            .filter(move |&j| j < i)
+    };
+    // the stored rows below the diagonal of each column, ascending
+    let mut start = vec![0usize; a.n + 1];
+    for j in (0..a.n).filter(|_| level == 1).flat_map(lower) {
+        start[j + 1] += 1;
+    }
+    for j in 0..a.n {
+        start[j + 1] += start[j];
+    }
+    let mut rows = vec![0u32; start[a.n]];
+    let mut next = start.clone();
+    for i in (0..a.n).filter(|_| level == 1) {
+        for j in lower(i) {
+            rows[next[j]] = i as u32;
+            next[j] += 1;
+        }
+    }
+    drop(next);
+    // calls `take` once for each column of row `i`, in no order; `seen` holds the last row that met a column
+    let row = |i: usize, seen: &mut [u32], take: &mut dyn FnMut(u32)| {
+        let mut meet = |j: usize| {
+            if std::mem::replace(&mut seen[j], i as u32) != i as u32 {
+                take(j as u32);
+            }
+        };
+        lower(i).for_each(&mut meet);
+        for k in lower(i).filter(|_| level == 1) {
+            let below = rows[start[k]..start[k + 1]].iter().map(|&j| j as usize);
+            below.take_while(|&j| j < i).for_each(&mut meet);
+        }
+    };
+    // twice, so that the columns get their room at once
+    let mut seen = vec![u32::MAX; a.n];
+    let mut row_ptr = Vec::with_capacity(a.n + 1);
+    row_ptr.push(0);
+    let mut entries = 0;
+    for i in 0..a.n {
+        step(i);
+        row(i, &mut seen, &mut |_| entries += 1);
+        row_ptr.push(entries);
+    }
+    seen.fill(u32::MAX);
+    let mut col = Vec::with_capacity(entries);
+    for i in 0..a.n {
+        step(i);
+        row(i, &mut seen, &mut |j| col.push(j));
+        col[row_ptr[i]..].sort_unstable();
+    }
+    (row_ptr, col)
+}
+
+/// [`fill_pattern`] at the levels above 1, where the level of an entry is needed: beside the pattern the rows below the
+/// diagonal of each column with their levels.
+fn deep_pattern(a: &CsrMatrix, level: usize) -> (Vec<usize>, Vec<u32>) {
     let n = a.n;
     let mut row_ptr = Vec::with_capacity(n + 1);
     row_ptr.push(0);
-    let mut col = Vec::new();
+    let mut col: Vec<u32> = Vec::new();
     // Per column k: the finished rows j > k with (j, k) in the pattern, ascending j, with their level.
-    let mut below: Vec<Vec<(usize, usize)>> = vec![Vec::new(); n];
+    let mut below: Vec<Vec<(u32, u32)>> = vec![Vec::new(); n];
     let mut lev = vec![usize::MAX; n];
     let mut set = std::collections::BTreeSet::new();
     for i in 0..n {
@@ -872,7 +861,7 @@ pub fn ic_fill_pattern(a: &CsrMatrix, level: usize) -> (Vec<usize>, Vec<usize>) 
         while let Some(k) = next {
             let lk = lev[k];
             for &(j, ljk) in &below[k] {
-                let cand = lk + ljk + 1;
+                let (j, cand) = (j as usize, lk + ljk as usize + 1);
                 if cand <= level {
                     if lev[j] == usize::MAX {
                         set.insert(j);
@@ -883,8 +872,9 @@ pub fn ic_fill_pattern(a: &CsrMatrix, level: usize) -> (Vec<usize>, Vec<usize>) 
             next = set.range(k + 1..).next().copied();
         }
         for &k in &set {
-            col.push(k);
-            below[k].push((i, lev[k]));
+            col.push(k as u32);
+            // a level is below the number of rows
+            below[k].push((i as u32, lev[k] as u32));
             lev[k] = usize::MAX;
         }
         set.clear();
@@ -1027,34 +1017,35 @@ impl IncompleteCholesky {
                 return Err(PrecondError::NonPositiveDiagonal { row: i, value: diag[i] });
             }
         }
-        let (row_ptr, col) = ic_fill_pattern(a, level);
+        let (row_ptr, col) = fill_pattern(a, level);
         // The stored values at the positions of `a`, zero at the fill positions.
-        let mut low = vec![0.0; col.len()];
-        for i in 0..n {
-            step(i);
-            let mut p = row_ptr[i];
-            for k in a.row_ptr[i]..a.row_ptr[i + 1] {
-                let j = a.col[k];
-                if j >= i {
-                    break;
+        let fill = |l: &mut [f64]| {
+            for i in 0..n {
+                step(i);
+                let mut p = row_ptr[i];
+                for k in a.row_ptr[i]..a.row_ptr[i + 1] {
+                    let j = a.col[k];
+                    if j >= i {
+                        break;
+                    }
+                    while (col[p] as usize) < j {
+                        p += 1;
+                    }
+                    l[p] = a.val[k];
                 }
-                while col[p] < j {
-                    p += 1;
-                }
-                low[p] = a.val[k];
             }
-        }
+        };
         let mut breakdowns = Vec::new();
         let mut shift = options.initial_shift;
         let mut marker = vec![usize::MAX; n];
-        let mut l = vec![0.0; low.len()];
+        let mut l = vec![0.0; col.len()];
+        fill(&mut l);
         let mut d = vec![0.0; n];
         for attempt in 0..options.max_attempts {
             match ic_attempt(
                 n,
                 &row_ptr,
                 &col,
-                &low,
                 &diag,
                 shift,
                 options.pivot_tolerance,
@@ -1084,6 +1075,8 @@ impl IncompleteCholesky {
                     });
                     if attempt + 1 < options.max_attempts {
                         shift = (2.0 * shift).max(options.shift_step);
+                        l.fill(0.0);
+                        fill(&mut l);
                     }
                 }
             }

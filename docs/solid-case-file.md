@@ -159,7 +159,7 @@ While it runs, a case with a conduction writes a line for each step of it, and `
 one for the first iteration, one every 10 s and one at the end. They are on the error stream of `rcfd solid` and in the `log.txt` of a run in
 a project.
 
-The default preconditioner `ic_fill` is most of the memory of `cg`: on a large mesh of Tet10 it takes up to four times what the matrices take while it is made. With
+The default preconditioner `ic_fill` is most of the memory of `cg`: on a large mesh of Tet10 it takes up to three times what the matrix takes. With
 `fill_level = 0` it needs less, with `preconditioner = "block_jacobi"` next to nothing, both for more iterations.
 
 **A limit for the memory** (F-1668, [ADR 1750](adr/1750-f1668-registration-a-memory-limit-for-a-solid-run.md)):

@@ -421,6 +421,24 @@ pub fn reduce(k: &CsrMatrix, f: &[f64], prescribed: &[(usize, f64)]) -> Result<R
     })
 }
 
+/// The rows of `k` at the prescribed equations, every other row empty: all that [`reactions`] reads, in the same order
+/// (F-1671, ADR 1753 D4).
+pub fn prescribed_rows(k: &CsrMatrix, prescribed: &[(usize, f64)]) -> CsrMatrix {
+    let mut row_ptr = Vec::with_capacity(k.n + 1);
+    row_ptr.push(0);
+    let (mut col, mut val) = (Vec::new(), Vec::new());
+    let mut held = prescribed.iter().map(|p| p.0).peekable();
+    for i in 0..k.n {
+        if held.next_if_eq(&i).is_some() {
+            let row = k.row_ptr[i]..k.row_ptr[i + 1];
+            col.extend_from_slice(&k.col[row.clone()]);
+            val.extend_from_slice(&k.val[row]);
+        }
+        row_ptr.push(col.len());
+    }
+    CsrMatrix::rect(k.n, k.ncols, row_ptr, col, val)
+}
+
 /// Reactions `K u - f` at the prescribed equations, 0 at the free ones: the force the constraints exert on the body.
 pub fn reactions(k: &CsrMatrix, u: &[f64], f: &[f64], prescribed: &[(usize, f64)]) -> Vec<f64> {
     let mut ku = vec![0.0; k.n];
