@@ -352,3 +352,25 @@ Run 52979257436, `ubuntu-24.04`, release build; hashes on Windows. The rows of t
 **Inner loop.** ADR 1704 (D5a, D6a) judges velocity and temperature also by what `fluid.convective_diagonal = "kept"` holds back. k and omega need no such measure: their sweep always takes the whole mass balance out of the diagonal, with either value of the key, so that part is zero. Their production does stand on the right side with the value of the sweep before. A script without space (constant shear, loss by diffusion, one Euler step, F2 = 1) says what that costs: when the change of a sweep is below the tolerance, k and omega are at most one tolerance away from the end, for `omega dt` from 0.1 to 1000. What grows is the number of sweeps, about 25 at `omega dt` = 10 and 156 at 100 for a tolerance of 1e-8. The default allows 30, and such a step is then counted as not converged. This was not measured in a flow.
 
 **Change of mesh.** `VarDensitySolver::change_mesh` refuses a solver with a turbulence model or given sources, because it would drop them without a word. A case file cannot get there: turbulence on a moving mesh is refused before. F-1585 lifts it.
+
+## Amendment 9 (2026-12-31): a time step decides once which wall cells hold omega
+
+Amendments 7 and 8 belong to the heated plate and channel and follow with their tests.
+
+**What was wrong.** The omega of a wall cell is held at the wall value where y+ is above 5. The model decided that anew in every sweep. In a transient run a cell near y+ 5 could go to and fro for ever: the step ended at the largest number of inner iterations, with a mass error of up to 1.7e-7, the same with 100, 200 and 400 iterations. It showed in a valve on a moving mesh (F-1585, ADR 1774 amendment 3).
+
+**Change.** In a transient run the first sweep of a time step decides, and the step keeps it. This holds on a mesh that stands still too, so transient runs with walls near y+ 5 give slightly other numbers than before. Steady runs decide in every sweep as before and keep every bit.
+
+**A cell that crosses y+ 5 within a step** is treated for the rest of that step as at its beginning; the next step sees the new y+. The decision is therefore up to one step old, however long the step is.
+
+**How large that is.** The valve case, with `upwind`, compared over its whole run by the outflow over its peak:
+
+| | rms | worst |
+|---|---|---|
+| decided per sweep against per step, steps of 20 us | 3.9e-5 | 2.2e-4 |
+| the same, steps of 10 us | 3.1e-5 | 2.8e-4 |
+| steps of 20 against 10 us, decided per step | 4.5e-3 | 5.5e-2 |
+
+So it is about a hundredth of the error of the time step. It does **not** halve with the step. The comparison also holds what the steps that never settled add to the old numbers, so it is no clean measure of the delay alone. Stuck steps fell from 22 to 2 of 1358 (20 us) and from 10 to 0 of 2712 (10 us).
+
+**Not run again with this change:** the transient rows of this record (D1 to D4, K1 to K4 where they are transient). They run in the checks of the pull request.

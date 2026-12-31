@@ -222,6 +222,9 @@ pub struct VarDensitySst {
     wall_dist: Vec<f64>,
     f1: Vec<f64>,
     started: bool,
+    /// Which entries of `wall_cells` hold their omega in the time step in progress. The first sweep of the step decides: decided
+    /// anew in every sweep, a cell near the limit goes to and fro and the step never settles (ADR 1646, amendment 9).
+    holds: Option<Vec<bool>>,
 }
 
 impl VarDensitySst {
@@ -249,6 +252,7 @@ impl VarDensitySst {
             wall_dist,
             f1: vec![1.0; n],
             started: false,
+            holds: None,
             geom,
         })
     }
@@ -296,6 +300,7 @@ impl VarDensitySst {
 
     /// Start a time step ([`CarriedScalar::begin_step`]); its sweeps take the new eddy viscosity without under-relaxation.
     pub fn begin_step(&mut self, dt: f64, scheme: TimeScheme, rho: &[f64]) -> Result<()> {
+        self.holds = None;
         self.k.begin_step(dt, scheme, rho)?;
         self.omega.begin_step(dt, scheme, rho)
     }
@@ -379,7 +384,17 @@ impl VarDensitySst {
         let friction = map_costly(self.walls.len(), |i| self.friction(gas, &ub, self.walls[i].face));
         self.omega.held.clear();
         let mut wall_production: Vec<Option<f64>> = vec![None; n];
-        for &(c, i) in &self.wall_cells {
+        let above: Vec<bool> = (self.wall_cells.iter())
+            .map(|&(_, i)| {
+                let f = self.walls[i].face;
+                friction[i].0 * g.dn[f - g.n_internal] * gas.rho_face[f] / gas.mu_face[f] > self.omega_fix_y_plus
+            })
+            .collect();
+        let holds = match (&self.holds, &self.k.levels) {
+            (Some(of_step), Some(_)) => of_step.clone(),
+            _ => above,
+        };
+        for (&(c, i), &hold) in self.wall_cells.iter().zip(&holds) {
             let f = self.walls[i].face;
             let (ut, speed) = friction[i];
             if ut <= 0.0 {
@@ -389,13 +404,15 @@ impl VarDensitySst {
             let dy_du = self.law.dy_du(speed / ut);
             strain[c] = ut * ut / nu / dy_du;
             wall_production[c] = Some(ut * ut * (1.0 - 1.0 / dy_du) * strain[c]);
-            if ut * y / nu > self.omega_fix_y_plus {
+            if hold {
                 let viscous = 6.0 * nu / (BETA[0] * y * y);
                 let logarithmic = ut / (BETA_STAR.sqrt() * self.law.kappa * y);
                 let w = (viscous * viscous + logarithmic * logarithmic).sqrt();
                 self.omega.held.push((c, w));
             }
         }
+
+        self.holds = Some(holds);
 
         let gk = green_gauss(&g, &kv, &self.k.field.boundary_values(&g), 0);
         let gw = green_gauss(&g, &wv, &self.omega.field.boundary_values(&g), 0);
