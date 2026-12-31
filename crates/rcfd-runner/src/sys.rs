@@ -292,13 +292,12 @@ pub fn free_memory() -> Option<u64> {
     if !cfg!(windows) {
         return None;
     }
-    let mut cmd = Command::new("powershell");
+    let (mut cmd, _) = console("powershell", 0);
     cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
         .arg("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    no_window(&mut cmd);
     let mut child = cmd.spawn().ok()?;
     let t0 = std::time::Instant::now();
     loop {
