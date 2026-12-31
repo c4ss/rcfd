@@ -2,7 +2,7 @@
 diff --git a/crates/rcfd-fem/src/contact/covered.rs b/crates/rcfd-fem/src/contact/covered.rs
 --- a/crates/rcfd-fem/src/contact/covered.rs
 +++ b/crates/rcfd-fem/src/contact/covered.rs
-@@ -450,7 +450,7 @@
+@@ -455,7 +455,7 @@
      let mut lists = Vec::with_capacity(n);
      for (sum, a) in sums.into_iter().zip(&mut areas) {
          if !sum.is_empty() {

@@ -1808,6 +1808,11 @@ impl ContactSet {
         Some(c.whole.iter().zip(&c.part).map(|(w, a)| (*w, a / w)).collect())
     }
 
+    /// How many nodes of pair `pair` take the pressure of their neighbours, since only a sliver of their faces lies opposite.
+    pub fn leaning(&self, pair: usize) -> usize {
+        self.pairs[pair].cover.as_ref().map_or(0, covered::Cover::leaning)
+    }
+
     /// What stays the same in every state with small sliding.
     fn fixed(&self, unmoved: &[f64]) -> &[Fixed] {
         self.fixed.get_or_init(|| {

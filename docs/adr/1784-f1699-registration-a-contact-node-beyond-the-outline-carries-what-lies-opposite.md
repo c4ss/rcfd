@@ -74,3 +74,37 @@ The two rings of ADR 1792, irregular four-node cells, the drawn distance left ou
 | 24 against 20 | 2.15 | 1.34 |
 
 Friction on irregular facets, slid by 50 µm at 12 cells round the quarter: 5 % too much in place of 25 % with the same cells opposite, 33 % in place of 39 % against 10 cells. F-1744 (ADR 1800) goes on with it.
+
+## Amendment 1, 2026-12-31, before any hosted run was read
+
+The first run was stopped before it started. The lead asked for three additions.
+
+**The share of 0.4 in D3 is a number that was chosen.** By hand, the checks O with other shares:
+
+| Share | O2, pressure at a node | O6, largest pressure | O6, solves |
+| --- | --- | --- | --- |
+| 0.1 | 0.16 % | 1.18 | 3 |
+| 0.2 | 0.20 % | 1.19 | 3 |
+| 0.3 | 0.11 % | 1.14 | 3 |
+| 0.4 | 0.06 % | 1.14 | 2 |
+| 0.5 | 0.06 % | 1.13 | 2 |
+| 0.6 | 0.06 % | not known | one case of 13 does not end |
+
+- The force is the same to 0.0001 % with all of them, and O1 stays below 0.04 %. The two rings do not change in any printed digit, since all their nodes are covered.
+- At 0.6 one node misses the gap tolerance of 1e-8 m, by 7e-8 m, after 20 augmentations. Without the rule a sliver of a node holds one point fast (see "What was tried by hand"). So any share from 0.1 to 0.5 serves, and 0.4 stays.
+
+**The report** has `nodes_with_the_pressure_of_neighbours`, the number of nodes that lean, and the note says it. A1 also checks this number against the shares in the `.vtu` (limit: equal). It also has `outline_treated`, true or false, for every contact with `sliding = "small"`.
+
+**Ten-node cells.** The warning `outlines do not match` stays there and now says that `sliding = "small"` does not treat the outline of such cells.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| A4 | the rigid block of A1 with ten-node cells: `outline_treated` false, no `covered_area`, no mark, the warning with its new sentence | yes | D7 | yes | none | code verification |
+
+A4 prints its force and largest pressure for the record, without a limit. By hand they are 0.82 and 2.82 times the closed form: too little force on too few nodes, as before this record.
+
+**What users of `sliding = "small"` will see.** Their numbers differ from those of versions before this one.
+
+- `contact_pressure` is now the mean over the faces round a node, and no longer the force of the node over its area.
+- Single nodes scatter less. On two rings with a fit and irregular cells the largest one off the outline fell by 18 to 38 %. The mean pressure of these rings moved by less than 1 %.
+- Where the first surface hangs over the outline, the nodes at the edge now bear and those beside them bear less. A rigid block over an elastic one had 0.17 to 1.55 times the right pressure there, and now has it within 0.1 %.

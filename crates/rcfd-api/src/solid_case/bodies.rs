@@ -1066,9 +1066,11 @@ pub(super) fn contact_fields(
         if let (Some(way), Some(entry)) = (slid.get(k), contacts.get_mut(name)) {
             if small {
                 entry["slid"] = json!({"length": way.length, "mean_edge_opposite": way.edge});
+                entry["outline_treated"] = json!(covered.is_some());
             }
             if let Some(c) = &covered {
                 entry["covered_area"] = json!(c.iter().map(|(whole, share)| whole * share).sum::<f64>());
+                entry["nodes_with_the_pressure_of_neighbours"] = json!(set.leaning(k));
                 entry["nodes_partly_covered"] = json!(c.iter().filter(|c| c.1 > 0.0 && c.1 < 1.0 - 1e-9).count());
             }
             if let Some((length, place)) = set.left_out(k) {
@@ -1150,9 +1152,11 @@ fn uncertain_places(r: &mut Map<String, Value>, b: &BodiesSetup, s: &ContactFiel
             }
         }
         if let Some(number) = entry["nodes_partly_covered"].as_u64().filter(|n| *n > 0) {
+            let leaning = &entry["nodes_with_the_pressure_of_neighbours"];
             said.push(format!(
                 "contacts.{name}: {number} points of the first surface lie beside the other surface with a part of their faces; the \
-                 contact takes the part that lies opposite. `contact_covered` in the .vtu shows where"
+                 contact takes the part that lies opposite, and {leaning} of them, with little opposite, take the pressure of their \
+                 neighbours. `contact_covered` in the .vtu shows where"
             ));
         }
         let beside = &entry["points_beside_the_other_surface"];
