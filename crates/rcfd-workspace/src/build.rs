@@ -31,6 +31,7 @@ mod refined;
 mod registry;
 mod rotor_blade;
 mod rotor_head;
+mod script;
 mod solid;
 pub(crate) mod surface;
 pub mod variant;

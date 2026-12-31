@@ -680,6 +680,26 @@ rcfd project build-mesh <dir> duct --family surface --param file=duct.step --par
 - A conversion ends after 600 s; `RCFD_GMSH_TIMEOUT_S` sets another limit. The memory that Gmsh takes is not limited.
 - A file that is no STEP or IGES file by its content, or that refers to other files, is refused before Gmsh starts. That is no protection from a file made to break Gmsh's reader: use files whose origin you trust.
 
+### A Gmsh script with numbers (F-1572, ADR 1758)
+
+`file` may also be a Gmsh script, `.geo`. Then the mesh is the one that Gmsh makes, with the layers and sizes of the script. Physical surfaces become patches, physical volumes zones.
+
+**A Gmsh script can start any program on your computer** (`SystemCall`). So no script runs until you allow its folder: set `RCFD_GMSH_SCRIPTS` in the environment, before rcfd starts, to the absolute path of the folder, or to several as in `PATH`. To put a folder in this list is as much trust as to run a program from it. Keep only scripts there that you have read or wrote yourself, and remember that a project from somebody else brings its own scripts.
+
+- Without the setting no script ever starts. No argument, file of a project or MCP tool can set or widen it.
+- The folder is resolved to its real place; a link or `..` does not lead out of it. Folders below it are allowed too.
+- What the script itself brings in with `Include`, `Merge` or in another way is **not checked** against the list. rcfd refuses these words where it sees them, since the recipe's hash would not cover the other file. That is no protection.
+
+```
+export RCFD_GMSH_SCRIPTS=/home/me/duct/scripts
+rcfd project build-mesh <dir> duct --family surface --param file=scripts/duct.geo --param unit=mm --param s=1.2
+```
+
+- `unit` is required. Every other parameter is a number of the script and must stand in a `DefineConstant[ s = 1 ];` there. The recipe records the numbers that you give.
+- Each outer surface needs a `Physical Surface("name")`, and the volume cells a `Physical Volume`.
+- Gmsh itself, its time limit and its version in the recipe are as for STEP files above. `verify` runs the script again.
+- [design-loop.md](design-loop.md) says how a study varies the numbers.
+
 ## Where to go next
 
 * [mesh-quality.md](mesh-quality.md): the quality report, its measures and the library mesh editing operations.

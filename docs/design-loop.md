@@ -151,6 +151,26 @@ kill inside the very first write (an empty file or a torn header) leaves an empt
 belongs to a signature (base case fingerprint, parameters with targets, conditions, chaining, step cap; with a build parameter also
 the base mesh's recipe): another definition refuses to open it.
 
+### Limits on the shape (F-1572, ADR 1758)
+
+A constraint may be a value of the shape. It is measured on the surface of the candidate's mesh before any run, in m, m^2 and m^3:
+
+```json
+"constraints": [
+  {"metric": "shape:size_y", "cmp": "<=", "limit": 0.04},
+  {"metric": "shape:least_thickness", "cmp": ">=", "limit": 0.002},
+  {"metric": "shape:distance:inlet:outlet", "cmp": ">=", "limit": 0.1}
+]
+```
+
+* **Values:** `size_x`, `size_y`, `size_z`, `area`, `volume`, `least_thickness` and `greatest_thickness`, as [the shape report](shape-report.md)
+  defines them. `shape:<region>:<value>` is that of one patch (without `volume`), `shape:distance:<a>:<b>` the least distance of two. For a
+  flow mesh a thickness is the width of the passage.
+* **A shape that breaks a limit gets no run.** Its record has the status `shape_limit`, the measured values and a message with value and limit.
+  It is never the best record. The search still learns how far it is from the limit and comes back.
+* A value of the shape cannot be an objective. Another limit on the shape makes another study, since it decides which candidates have a run.
+* Give `scale` when the limit is small: without it the violation is divided by at least 1, whatever the unit.
+
 ### Build parameters (F-1292, ADR 1371)
 
 For a base case on a mesh that `build_mesh` wrote, a target may be a build parameter of that mesh, `recipe:<mesh>.<param>`, where
@@ -191,6 +211,21 @@ the records says how much it is; the results of the runs (`runs/<id>/output`) co
   own record.
 * Do not delete the store (`evaluations.jsonl`) to save space: it is small and it is the only place that says which mesh belongs to which result,
   unless you keep a ledger.
+
+### The numbers of a Gmsh script (F-1572, ADR 1758)
+
+A base mesh from a Gmsh script has the script's numbers as build parameters, so a study varies them in the same way:
+
+```json
+"parameters": [{"name": "s", "lo": 0.7, "hi": 1.6, "init": 1.4, "path": "recipe:duct.s"}],
+"constraints": [{"metric": "shape:size_y", "cmp": "<=", "limit": 0.04, "scale": 0.04}]
+```
+
+* Give each number that is to vary when you build the base mesh; the recipe holds only those.
+* The script must lie in a folder that you allow with `RCFD_GMSH_SCRIPTS`. **A Gmsh script can start any program**: read
+  [the section on scripts](meshing.md#a-gmsh-script-with-numbers-f-1572-adr-1758) first.
+* A shape for which Gmsh reports an error is a failed candidate with Gmsh's message. It has no run, and the study goes on.
+* A changed script is another study. Build the base mesh again and make a new study.
 
 ### Propose and record (ask/tell)
 

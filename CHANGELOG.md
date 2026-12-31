@@ -57,6 +57,10 @@ the Python functions, output formats or default numerical results; a patch versi
 * `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
   It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
   place and counts the nodes where they differ. The default is as before.
+* A design study can vary the numbers of a Gmsh script, and can keep limits on the shape: a constraint may be the extent, the area,
+  the volume or the thickness of a candidate's surface. A shape that breaks such a limit is recorded with the measured value and
+  costs no run. The script is a `.geo` file of the mesh family `surface`. A Gmsh script can start any program, so none runs until
+  you allow its folder in `RCFD_GMSH_SCRIPTS`. See [docs/meshing.md](docs/meshing.md) and [docs/design-loop.md](docs/design-loop.md).
 
 ## 0.1.0 - not yet released
 

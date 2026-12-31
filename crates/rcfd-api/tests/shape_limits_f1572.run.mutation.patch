@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test shape_limits_f1572 k2_a_broken_limit_costs_no_run
+diff --git a/crates/rcfd-api/src/design/case_eval.rs b/crates/rcfd-api/src/design/case_eval.rs
+index 8c273b52d..0304d3e50 100644
+--- a/crates/rcfd-api/src/design/case_eval.rs
++++ b/crates/rcfd-api/src/design/case_eval.rs
+@@ -387,7 +387,7 @@ impl Evaluator for CaseEvaluator {
+             Ok(s) => s,
+             Err(e) => return CondResult::all_failed(def, &e),
+         };
+-        if let Some(stopped) = shape.stopped(def) {
++        if let Some(stopped) = shape.stopped(def).filter(|_| def.name.is_empty()) {
+             return stopped;
+         }
+         let mut out = Vec::new();

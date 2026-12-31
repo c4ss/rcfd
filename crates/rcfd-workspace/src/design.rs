@@ -788,6 +788,27 @@ impl Evaluator for RunnerEvaluator<'_> {
         if let Err(e) = self.in_process.mesh_ready(def, x) {
             return CondResult::all_failed(def, &e);
         }
+        // ADR 1758 D8: nor does one whose shape breaks a limit
+        let shape = match self.in_process.shape(def, x) {
+            Ok(s) => s,
+            Err(e) => return CondResult::all_failed(def, &e),
+        };
+        if let Some(stopped) = shape.stopped(def) {
+            return stopped;
+        }
+        let mut out = self.runs_of(def, x, &key);
+        shape.add_to(&mut out);
+        out
+    }
+
+    fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
+        self.in_process.mesh_of(def, x)
+    }
+}
+
+impl RunnerEvaluator<'_> {
+    /// The runs of candidate `x`, one result per condition.
+    fn runs_of(&self, def: &StudyDef, x: &[f64], key: &str) -> Vec<CondResult> {
         let variant = variant_name(def, x);
         if self.chain && def.conditions.len() > 1 {
             let mut out = Vec::with_capacity(def.conditions.len());
@@ -825,17 +846,13 @@ impl Evaluator for RunnerEvaluator<'_> {
             .zip(&def.conditions)
             .enumerate()
             .map(|(i, (q, c))| match q {
-                Ok(id) => match self.q.ran(id, &launch, 0, (&key, i)) {
+                Ok(id) => match self.q.ran(id, &launch, 0, (key, i)) {
                     Ok(ran) => cond_result_from(&c.label, &ran.metrics, &ran.reason, ran.start_iteration),
                     Err(m) => Self::fail(&c.label, m),
                 },
                 Err(r) => r,
             })
             .collect()
-    }
-
-    fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
-        self.in_process.mesh_of(def, x)
     }
 }
 
