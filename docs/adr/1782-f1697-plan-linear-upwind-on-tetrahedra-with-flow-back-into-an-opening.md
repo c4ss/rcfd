@@ -117,3 +117,20 @@ So the key works with SST and on a mesh in motion, as long as the opening itself
 **A miss to expect in I4.** On the port of bricks, 312 of 600 steps used up their 100 inner iterations with `total`, laminar (limit 30). The estimate of 0 came from the round port. The mass was still kept to 4e-7. The row stays as registered.
 
 Two more runs of the plate, both with gas of 900 K at the start, 300 K given for gas that comes in (`temperature_inflow_only`) and `total`: laminar mass 3.7e-6, energy 4.5e-5; SST 3.0e-6 and 5.5e-5. They run to the end and stay below the 1e-4 from which a run is called not sound, but by a factor of 2 only; 32 and 25 of 1358 steps used up their inner iterations.
+
+## Amendment 2, 2026-12-31, before the code and the runs of rows I1 and I10
+
+**I1 has never held.** Hosted run 53031319438 printed for the program as it stood `p 0.00e0, u 0.00e0, T 9.97e-1`: the run had diverged in its first step and the measure had skipped every value that is no number. So the sentence of amendment 1, that a diverged run would count as exact, describes what had happened to the correct program too. Two causes, found by hand:
+
+1. **The start of the test.** The end of the duct goes from 0 to 50 m/s within the first step of 1 ms. That run diverges with `static` as well, so the key is not the reason; with steps of 0.1 ms, or with 20 m/s, it runs. The test now lets the speed grow over 50 steps of 1 ms and runs 300 steps. The steady state, the measure and the limit of 1e-6 stay.
+2. **A fault in the code.** With such a start the run settles at 98601.2 Pa where the formula gives 98561.6 Pa. The speed `v` of D1 was made from the mass flux with the density at the *total* pressure, not at the pressure of the face, so it was 1.4 percent too low and the drop of the pressure 2.8 percent too small at 50 m/s. The error of the drop grows with the square of the speed.
+
+**D1, made exact.** `p` and `v` hold together: `p = p0 (T / (T + v^2 / 2 cp))^(cp / R)` and `v = G R T / p` with the mass flux per area `G` of the face. The largest `G` that this pair allows lies at `v^2 = 2 cp T (gamma - 1) / (gamma + 1)`, just below the speed of sound; an iteration that asks for more gets the pressure of that point.
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+|---|---|---|---|---|---|
+| I10 | I1 at 200 m/s, where the old density would leave the drop of the pressure about 40 percent too small | 1e-6 | closed form | 1e-8 | code verification |
+
+The planted fault stays; I1 must fail with it, now with a start that the program without the fault survives.
+
+**What it touches.** The spreads and balances of the addenda were made with the fault in. The ports there have about 30 m/s at the opening, so the drop was about 1 percent off; the rows I3 to I5 are run again with the repair.
