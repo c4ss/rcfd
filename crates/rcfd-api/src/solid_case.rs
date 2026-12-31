@@ -158,6 +158,8 @@ mod strength;
 pub use strength::Strengths;
 mod temperature;
 pub use temperature::{temperature_schema, TemperatureSetup};
+mod cut_out;
+pub use cut_out::{cut_out_schema, CutOutSetup};
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
 mod progress;
@@ -655,6 +657,8 @@ pub struct SolidCase {
     gap_texts: BTreeMap<String, String>,
     /// F-1657 (ADR 1739): `[stress_error]` with its default; `None` without it.
     stress_error: Option<Value>,
+    /// F-1659 (ADR 1741): `[cut_out]` with its defaults and units read; `None` without it.
+    cut_out: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -715,6 +719,8 @@ pub struct SolidSetup {
     pub bodies: Option<BodiesSetup>,
     /// `[stress_error]` (ADR 1739); `None` without the table.
     pub stress_error: Option<StressErrorSetup>,
+    /// The displacements of a finished run on the cut faces (ADR 1741); `None` without `[cut_out]`.
+    pub cut_out: Option<CutOutSetup>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     text: String,
@@ -930,9 +936,11 @@ impl SolidCase {
         // F-1054 (ADR 1581): `[mode_stress]` likewise, first.
         // F-1575 (ADR 1669): `[temperature]` before it.
         // F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]` before that.
-        // F-1657 (ADR 1739): `[stress_error]` before all.
+        // F-1657 (ADR 1739): `[stress_error]` before all, then F-1659 (ADR 1741): `[cut_out]`.
         let (without_se, se) = stress_error::split(&raw);
         let rest = without_se.as_ref().unwrap_or(&raw);
+        let (without_co, co) = cut_out::split(rest);
+        let rest = without_co.as_ref().unwrap_or(rest);
         let (without_bo, mut bo) = bodies::split(rest);
         let gap_texts = bo.as_mut().map(places::take_texts).unwrap_or_default();
         let rest = without_bo.as_ref().unwrap_or(rest);
@@ -992,6 +1000,9 @@ impl SolidCase {
         }
         if let Some(se) = &se {
             collect_errors(&stress_error_schema(), se, "", &mut errs);
+        }
+        if let Some(co) = &co {
+            collect_errors(&cut_out_schema(), co, "", &mut errs);
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
@@ -1056,6 +1067,14 @@ impl SolidCase {
             }
             None => None,
         };
+        let cut_out = match &co {
+            Some(v) => {
+                let v = SettingsTree::from_json(cut_out_schema(), v)
+                    .map_err(|e| vec![diag(text, cut_out::TABLE, e.to_string())])?;
+                Some(v.to_json()[cut_out::TABLE].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -1071,6 +1090,7 @@ impl SolidCase {
             bodies,
             gap_texts,
             stress_error,
+            cut_out,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1081,6 +1101,7 @@ impl SolidCase {
         errs.extend(case.temperature_errors());
         errs.extend(case.bodies_errors());
         errs.extend(case.stress_error_errors());
+        errs.extend(case.cut_out_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -2074,8 +2095,11 @@ impl SolidCase {
         }
         let shell_sections = self.shell_sections_report(model.mesh());
         let mode_stress = self.mode_stress_setup(&model)?;
-        let temperature = self.temperature_setup(&mut model)?;
-        let bodies = self.bodies_setup(&mut model)?;
+        // F-1659 (ADR 1741): the finished run is looked up before its temperature is a load
+        let (cut_out, heat) = self.cut_out_setup(&model, &constraint_sets)?.unzip();
+        let temperature = self.temperature_setup(&mut model, heat.flatten())?;
+        let held = cut_out.as_ref().map_or(&[][..], |c| &c.prescribed);
+        let bodies = self.bodies_setup(&mut model, held)?;
         let o = &d["output"];
         Ok(SolidSetup {
             model,
@@ -2101,6 +2125,7 @@ impl SolidCase {
             temperature,
             bodies,
             stress_error: self.stress_error_setup(),
+            cut_out,
             ply_request: self.ply_request(),
             text: self.text.clone(),
         })
@@ -2529,7 +2554,7 @@ fn solve_setup(mut setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
         SolidAnalysis::Static(o) => {
             let (result, report) = match contact {
                 Some(solved) => solved,
-                None => solve_static_report(&setup.model, &[], &[], o)
+                None => solve_static_report(&setup.model, cut_out::prescribed(&setup), &[], o)
                     .map_err(|e| vec![diag(&setup.text, temperature::key_of(&setup, &e), e.to_string())])?,
             };
             SolidOutcome::Static { result, report }
@@ -2635,6 +2660,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
                 reactions.insert("total".into(), json!(sum(&mut (0..n))));
             }
             r.insert("reactions".into(), Value::Object(reactions));
+            cut_out::add_to_report(&mut r, setup, result)?;
             r.insert("unknowns".into(), json!(result.stats().map_or(0, |s| s.unknowns())));
             r.insert(
                 "solver".into(),

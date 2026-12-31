@@ -13,7 +13,7 @@ use super::places::{self, GivenGap};
 use super::preloads::{preload_schema, PreloadSetup};
 use super::stages::{self, FrictionFields, Stages};
 use super::*;
-use rcfd_fem::constraint::parts;
+use rcfd_fem::constraint::{parts, Prescribed};
 use rcfd_fem::contact::approach::{self, Approach, Until};
 use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
@@ -412,8 +412,12 @@ impl SolidCase {
     }
 
     /// Adds the ties to `model`, prepares the contacts and the preloads and refuses a body that nothing holds; `None` without
-    /// the tables.
-    pub(super) fn bodies_setup(&self, model: &mut SolidModel) -> Result<Option<BodiesSetup>, Vec<Diagnostic>> {
+    /// the tables. `held` are the displacements that a cut-out prescribes (ADR 1741).
+    pub(super) fn bodies_setup(
+        &self,
+        model: &mut SolidModel,
+        held: &[Prescribed],
+    ) -> Result<Option<BodiesSetup>, Vec<Diagnostic>> {
         let Some(v) = &self.bodies else {
             return Ok(None);
         };
@@ -471,7 +475,18 @@ impl SolidCase {
         };
         self.place_gaps(&v["contacts"], model, &mut setup)?;
         setup.stages = self.stages(&v["contact_solver"], &setup.contacts);
-        self.refuse_loose(model, &setup, "nothing holds it")?;
+        if held.is_empty() {
+            self.refuse_loose(model, &setup, "nothing holds it")?;
+        } else {
+            let mut with_cut = model.clone();
+            for p in held {
+                let row = vec![LinearTerm::new(p.node, p.component, 1.0)];
+                with_cut
+                    .add_constraint(Constraint::linear(row, p.value))
+                    .map_err(|e| vec![at_table(t, cut_out::TABLE, e.to_string())])?;
+            }
+            self.refuse_loose(&with_cut, &setup, "nothing holds it")?;
+        }
         setup.preloads = self.preload_sections(&v["preloads"], model.mesh())?;
         if !setup.preloads.is_empty() {
             // ADR 1697: while the sections are tightened their two sides move apart
@@ -633,17 +648,19 @@ fn name_bodies(model: &SolidModel, text: String) -> String {
 }
 
 impl BodiesSetup {
-    /// The contact solve; with `open_start` a body may start open, and what brought it to touch is added to `opened`.
+    /// The contact solve; with `open_start` a body may start open, and what brought it to touch is added to `opened`. The
+    /// values `held` of a cut-out do not go with `open_start`, which is refused at the key.
     fn solve(
         &self,
         model: &SolidModel,
+        held: &[Prescribed],
         forces: &[NodalForceAt],
         pairs: &[ContactPair],
         until: Until,
         opened: &mut Vec<Value>,
     ) -> rcfd_fem::Result<contact::ContactResult> {
         if !self.open_start {
-            return contact::solve(model, &[], forces, pairs, &self.options);
+            return contact::solve(model, held, forces, pairs, &self.options);
         }
         let (solved, way) = approach::solve(model, forces, pairs, &self.options, until)?;
         if !way.bodies.is_empty() {
@@ -735,7 +752,8 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
     let mut opened = Vec::new();
     let (solved, last) = match &bodies.stages {
         None => {
-            let run = || bodies.solve(&setup.model, &[], &pairs, Until::Touching, &mut opened);
+            let held = cut_out::prescribed(setup);
+            let run = || bodies.solve(&setup.model, held, &[], &pairs, Until::Touching, &mut opened);
             let solved = progress::told(&names, None, &setup.model, run);
             (solved.map_err(failed)?, None)
         }
@@ -828,7 +846,7 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
             progress::told(&names, parts.next(), m, || match (&bodies.stages, tightened.take()) {
                 (None, _) => {
                     let until = untils.next().unwrap_or(Until::Touching);
-                    bodies.solve(m, f, &pairs, until, &mut opened)
+                    bodies.solve(m, &[], f, &pairs, until, &mut opened)
                 }
                 // ADR 1698: the tightening is a stage of its own, and the loads go on from its end
                 (Some(_), None) => {

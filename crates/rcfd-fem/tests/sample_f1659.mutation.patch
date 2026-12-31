@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sample_f1659 e1_e3_a_linear_field_between_all_kinds
+diff --git a/crates/rcfd-fem/src/sample.rs b/crates/rcfd-fem/src/sample.rs
+--- a/crates/rcfd-fem/src/sample.rs
++++ b/crates/rcfd-fem/src/sample.rs
+@@ -309,7 +309,9 @@
+         }
+         let (n, inv, dn, left) = map(element, &x, xi, target)?;
+         let along = [0, 1, 2].map(|k| dot(inv[k], left));
+-        let weights = n.iter().zip(&dn).map(|(n, g)| n + dot(*g, along)).collect();
++        let along = along.map(|a| 0.0 * a);
++        let near = (0..n.len()).min_by(|&a, &b| norm(sub(x[a], target)).total_cmp(&norm(sub(x[b], target))));
++        let weights = (0..n.len()).map(|i| f64::from(u8::from(Some(i) == near)) + dot(dn[i], along)).collect();
+         let distance = norm(left);
+         let size = self.sizes[e];
+         Some(Place {

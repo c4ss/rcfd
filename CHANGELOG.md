@@ -53,6 +53,9 @@ the Python functions, output formats or default numerical results; a patch versi
   loads. The report names the friction force, the share that slides and the largest slip.
 * `rcfd solid` writes every iteration of a contact solve to its error stream. A solve that finds no solution says which test failed
   and where, and writes its last state.
+* `[cut_out]` in the solid case file: a small piece of a part on a fine mesh takes the displacements of a finished run on its cut faces,
+  and with `[temperature] cut_out = true` its temperature. The report compares the stress of both runs at the cut and lists what the
+  cut-out leaves out. See "A cut-out of a finished run" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * Fatigue of a hot part: a state of `[fatigue.states]` can name `temperature`, and `[temperature.materials.<name>]` takes the
   fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
   with the smallest values in the report. See "Fatigue and yield of a hot part" in

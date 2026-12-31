@@ -49,6 +49,7 @@ pub mod registry;
 pub mod stl;
 pub mod tecplot;
 pub mod vtk;
+pub mod vtu_read;
 pub mod xdmf;
 
 /// Read a `.msh` file of either family: Fluent (starts with a parenthesis) or Gmsh (`$MeshFormat`).

@@ -142,6 +142,10 @@ pub fn temperature_schema() -> Schema {
             "file",
             Schema::string("").doc("A CSV file `node,temperature` with every node of the mesh, from 0, in K"),
         )
+        .field(
+            "cut_out",
+            Schema::boolean(false).doc("true: the temperature of the finished run of [cut_out] at every node (F-1659)"),
+        )
         .field("materials", Schema::named(material).doc("Tables of the materials"))
         .field(
             "boundaries",
@@ -251,9 +255,9 @@ impl SolidCase {
                 "required: the temperature without thermal strain",
             ));
         }
-        let sources: Vec<&str> = ["uniform", "file", "boundaries"]
+        let sources: Vec<&str> = ["uniform", "file", "boundaries", "cut_out"]
             .into_iter()
-            .filter(|k| has(k))
+            .filter(|k| if *k == "cut_out" { v[k] == true } else { has(k) })
             .collect();
         match sources[..] {
             [] => out.push(diag(
@@ -421,10 +425,12 @@ impl SolidCase {
         Material::tabulated(material, temperatures, columns).map_err(|e| diag(&self.text, &path, e.to_string()))
     }
 
-    /// Adds a given field to the loads of `model`, or prepares the heat problem; `None` without the table.
+    /// Adds a given field to the loads of `model`, or prepares the heat problem; `None` without the table. `taken` is the field
+    /// of a finished run (ADR 1741).
     pub(super) fn temperature_setup(
         &self,
         model: &mut SolidModel,
+        taken: Option<Vec<f64>>,
     ) -> Result<Option<TemperatureSetup>, Vec<Diagnostic>> {
         let Some(v) = &self.temperature else {
             return Ok(None);
@@ -439,7 +445,9 @@ impl SolidCase {
             solved: None,
         };
         let n = model.mesh().nodes().len();
-        let field = if self.given("temperature.uniform") {
+        let field = if let Some(field) = taken {
+            field
+        } else if self.given("temperature.uniform") {
             vec![f64_at(v, "uniform"); n]
         } else if let Some((key, file)) = self.temperature_file() {
             let path = self.base_dir.join(file);
