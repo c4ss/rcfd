@@ -52,5 +52,8 @@ fn s1_other_loads_are_refused_with_the_reason_and_the_way_left() {
 #[test]
 fn s2_with_friction_the_way_of_the_loading_is_the_reason() {
     let said = refusal("F");
-    assert!(said.contains("friction") && said.contains("way of the loading"), "S2: {said}");
+    assert!(
+        said.contains("friction") && said.contains("way of the loading"),
+        "S2: {said}"
+    );
 }
