@@ -12,6 +12,23 @@ const HOLD: f64 = 1e-9;
 /// Changes of a face within one time step after which it keeps the zero gradient until the next.
 const MOST: u8 = 2;
 
+/// Static pressure over total pressure `q` of an ideal gas at a given static temperature: `q = (1 + a / q^2)^-k` with `k = cp / R` and
+/// `a = v^2 / (2 cp T)` for the speed `v` that the mass flux has at the density of the total pressure; the density at the face is lower
+/// by `q`. Beyond the largest mass flux that this allows, the share at that flux.
+fn static_share(a: f64, k: f64) -> f64 {
+    let least = (1.0 + 1.0 / (2.0 * k - 1.0)).powf(-k);
+    let mut q = 1.0;
+    // the steps go down to the solution from above
+    for _ in 0..200 {
+        let next = (1.0 + a / (q * q)).powf(-k).max(least);
+        if (q - next).abs() <= 1e-15 {
+            return next;
+        }
+        q = next;
+    }
+    q
+}
+
 /// The patches with such a temperature and the state of the boundary faces.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Inflow {
@@ -148,12 +165,10 @@ impl VarDensitySolver {
             let lowered = |f: usize| {
                 let i = f - g.n_internal;
                 let gas = self.gas_at(At::Edge(i), t[i]);
+                // the speed of this gas if it had the density of the total pressure
                 let v = vec3::norm(self.inflow_velocity(f, self.rho_eos(At::Edge(i), p0[i], t[i])));
-                [
-                    p0[i] * (t[i] / (t[i] + 0.5 * v * v / gas.cp)).powf(gas.cp / gas.r),
-                    0.0,
-                    0.0,
-                ]
+                let share = static_share(0.5 * v * v / (gas.cp * t[i]), gas.cp / gas.r);
+                [p0[i] * share, 0.0, 0.0]
             };
             let on = Box::new(FixedValue(Profile::PerFace(faces.clone().map(lowered).collect())));
             let bc = Switched {

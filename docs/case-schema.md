@@ -1435,6 +1435,12 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   heating. Above 1e-4 the run warns once (`gas_not_kept`), and the status (`gas_balance`), the reason for the end and the report say that
   the result is not sound. `gas_steps_open` comes when a quarter of the steps used up `fluid.inner_iterations` with a change of more than
   1e-4 left.
+* **Steps that use up their inner iterations are not solved.** The monitor `inner_iterations` then stands at `fluid.inner_iterations`, step
+  after step, and `res_u`, `res_p` and `res_T` stop falling within a step. Reports read from such steps can look steady and still be off;
+  do not take them. **Halve `solver.dt` first.** On a port of 1632 tetrahedra with a limited `linear_upwind`, 312 of 600 steps of 0.04 ms
+  stood at 100; with 0.02 ms none did, 7 iterations a step were enough, and the run was cheaper. More `fluid.inner_iterations` help only
+  while the change still falls: with 300 in place of 100 there, 309 steps stood at the limit. A larger `fluid.inner_tolerance` hides such
+  steps and does not solve them.
 * **An opening through which gas leaves takes `temperature = "zero_gradient"`.** With `temperature = "fixed"` the density of that temperature
   stands on a face that gas of another temperature goes through. The inner iterations then do not end: a duct with gas of 900 K, a moving
   end and 300 K fixed at the opening lost 1.4 percent of its mass in one cycle, with `zero_gradient` 1e-9. With `zero_gradient`, gas that
