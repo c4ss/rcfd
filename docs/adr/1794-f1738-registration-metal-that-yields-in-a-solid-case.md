@@ -121,3 +121,25 @@ F-422 missed two of these limits on a sphere: the rest stress (2.6 %) from the s
 For the lead: roadmap entries
 
 - F-1738: the proposal is `docs/roadmap/proposals/1794-F-1738.json`, written with the code.
+
+## Amendment 1 (2026-12-31, before any code and any run)
+
+The lead asked for the order of press fit and bolts, for the size that the first stage bears, and for open words on what F-422 missed.
+
+- **A1, press in first, then bolt up.** With `[yielding]` the tightening of a case with contacts and preloads has two stages, each with its own load steps. In the first the overlap is put on and each section has a hundredth of its force, since a section without any force leaves its body loose. In the second the forces grow to their full size. The report names them `press in` and `bolt up`. This replaces the third line of "Not covered". Both together are not offered; a case without `[yielding]` keeps its one tightening.
+- **A2, `[cut_out]` is taken,** and leaves the list of D9: a small piece on a fine mesh is the case that the first stage has the size for. With `[yielding]` it may have `stages`; the name `cut_out` in a stage puts the displacements of the finished run on the cut faces, and a stage without it holds these faces where they are undeformed. The finished run is elastic, so the yielding must stay away from the cut.
+- **A3, the size.** Without `condense` a solve factors the whole matrix in every iteration today, and a piece with about 90 000 unknowns of 4-node cells takes seconds per iteration. The first stage adds the work at the points and the search along a step, not another factor. It is measured on a general block of that size (check P). For the second stage there are two designs to weigh: the condensed elastic bodies as a preconditioner, or the cells that yield, with a ring of neighbours, kept beside the contact nodes, with a report or a wider zone when a cell outside begins to yield.
+- **A4, what F-422 missed** is not repaired here. On a sphere of irregular cells the rest stress at the bore was off by 2.6 % and the order of the iteration was 1.3 to 1.4. B3 and F2 are set up without the two causes, so they do not show that a general mesh meets these limits. The guide says so: one layer of cells across the plastic zone and its scatter cost some per cent of the rest stress; a load step in which the zone grows takes more iterations and not a wrong answer.
+- **A5, sources.** The figure of 150 C comes from the lead's brief. A search on 2026-12-31 gave an open paper on Al-Si-Cu-Mg castings after 500 h at 100 to 150 C (doi 10.3390/ma15082830); its page could not be opened, so nothing is taken from it.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| N a ring fit as C1 beside a separate preloaded bar: after `press in` the normal force of the fit equals that of the case without the bar; after `bolt up` the bar has its force | 1e-8 | tolerance table, one discrete problem by two routes | 1e-10 | 100 | code verification |
+| O a block pulled beyond yield and let go: `[cut_out]` in the stages `["cut_out"]`, `[]` against the same displacements by `[constraints]` | 1e-8 | as N | 1e-10 | 100 | code verification |
+| P a general block of 4-node cells with about 90 000 unknowns, a press fit and yielding: seconds per iteration and largest memory, beside the same case without `[yielding]` | none, reported | A3 | less than twice the time | - | measurement |
+
+A further planted fault is not added. `Size (agent)` stays as it is.
+
+## Sources read (2026-12-31)
+
+The figure of 150 C, which the text above calls a rule of thumb, has no source that was read (A5). Nothing in the design, the checks or their limits rests on it. The closed forms are derived in this text.
