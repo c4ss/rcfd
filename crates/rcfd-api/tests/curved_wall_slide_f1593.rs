@@ -200,6 +200,14 @@ const DOWN: &str = "moving_patches = [\"lid\"]\ndisplacement_expression_z = \"-0
 const TURN: &str = "moving_patches = [\"lid\"]\nrotation_angle_expression = \"0.8 [1/s] * t\"\n";
 const SLIDE: &str = "[dynamic_mesh.slide]\n";
 
+/// More steps than any of these runs needs: the step of one with a cell pressed flat goes to zero, and it has no end.
+const MOST: usize = 5000;
+
+/// The first `end` seconds of a motion that would press a cell of its coarse mesh flat later on (ADR 1678, amendment 4).
+fn until(end: f64) -> String {
+    GAS.replace("end_time = 0.5", &format!("end_time = {end}"))
+}
+
 fn simulation(text: &str) -> Simulation {
     let case = Case::parse_toml(text).unwrap_or_else(|d| panic!("{d:#?}\n{text}"));
     let errs = case.semantic_errors();
@@ -280,6 +288,11 @@ fn run(text: &str, off: impl Fn(Vec3) -> f64, exact: Option<&dyn Fn(f64) -> f64>
         let step = sim.step();
         assert!(sim.failure().is_none(), "{:?}", sim.failure());
         steps += 1;
+        assert!(
+            steps <= MOST,
+            "a cell is pressed flat: {steps} steps to t = {}",
+            step.time
+        );
         warnings.extend(sim.take_runtime_warnings());
         let last = liner(mesh_of(&sim), &start, &off);
         far = far.max(last);
@@ -408,7 +421,7 @@ fn c4_the_points_stay_on_the_wall_with_piso() {
 #[cfg_attr(debug_assertions, ignore = "heavy: run in release")]
 fn k1_a_turning_lid_leaves_the_points_on_the_cone_and_its_edge() {
     let file = MeshFile::new("k1", &vessel(cone_radius));
-    let text = format!("{}{GAS}{TURN}", file.section());
+    let text = format!("{}{}{TURN}", file.section(), until(0.17));
     let exact = |_: f64| PI / 3.0 * (R * R + R * TOP + TOP * TOP);
     let r = run(&format!("{text}{SLIDE}"), off_cone, Some(&exact));
     assert!(r.far <= EXACT, "K1: {:.3e}", r.far);
@@ -487,7 +500,7 @@ fn f1_the_points_of_any_other_wall_stay_on_its_first_triangles() {
         .collect();
     let query = SurfaceQuery::new(&wall);
     let r = run(
-        &format!("{}{GAS}{DOWN}{SLIDE}", file.section()),
+        &format!("{}{}{DOWN}{SLIDE}", file.section(), until(0.25)),
         |p| query.distance(p),
         None,
     );

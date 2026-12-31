@@ -61,6 +61,18 @@ fn poses() -> [[RigidMap; 5]; 2] {
     ]
 }
 
+/// The tolerance for the inverse distance: its diffusivity is 1e12 on the moving faces, and the tolerance of the solve is a share
+/// of that. At 1e-12 the points are 3.6e-4 m apart, a miss of C1, so the case tree refuses the key with it (amendment 3).
+const FINE: f64 = 1e-24;
+
+fn fitted(mesh: &Mesh, method: SmoothingMethod) -> MovingMesh {
+    let mut tech = technique(mesh, method);
+    if matches!(method, SmoothingMethod::InverseDistance(_)) {
+        tech.control.tol_rel = FINE;
+    }
+    tech
+}
+
 fn once(mut tech: MovingMesh) -> MovingMesh {
     tech.set_one_solve_per_motion(true);
     tech
@@ -85,9 +97,9 @@ fn c1_to_c3_the_points_are_those_of_a_solve_at_every_step() {
     for method in METHODS {
         for independent in [false, true] {
             for ((name, solves), poses) in [("A", 1), ("B", 5)].into_iter().zip(poses()) {
-                let mut each = technique(&mesh, method);
+                let mut each = fitted(&mesh, method);
                 each.set_independent_of_numbering(independent);
-                let mut one = once(technique(&mesh, method));
+                let mut one = once(fitted(&mesh, method));
                 one.set_independent_of_numbering(independent);
                 let (mut far, mut moved): (f64, f64) = (0.0, 0.0);
                 for map in &poses {

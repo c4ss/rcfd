@@ -124,3 +124,28 @@ What the fields are compared for (D1) gains whether the wall points are projecte
 | C15 | made anew | a technique that has fields: `start_from` with another mesh, and `hold` switched, each against a new technique with that state | 0 values with other bits | as C6 | 0 | exact | code verification |
 
 Planted faults: the wall points are not put back on their shapes when the fields are added up, C13 must fail; the fields are kept when the mesh is another, C15 must fail.
+
+## Addendum 1: the first hosted runs (2026-12-31)
+
+Runs 52917205757 (Windows) and 52917208443 (Ubuntu 24.04), the first in which these tests ran. C4 to C6, C10 and C15 hold. **C1 and C11 miss with the inverse distance**: 3.6e-4 m of 1.815 m (2.0e-4, limit 1e-9), and 2.5e-4 for two walls. C1 with `laplacian` has 4e-15. C7 to C9 and C12 to C14 did not run, because another test did not end.
+
+**Cause.** The estimate by hand forgot the diffusivity `1/l`. On the moving faces `l` is zero and is cut at 1e-12, so the equations beside them are 1e12 times the others, and a residual of 1e-12 of the first one says little about the inner cells. The sums are right: with a finer tolerance the two ways come together.
+
+| Tolerance of the solve | `laplacian` | `inverse_volume` | `inverse_distance` |
+|---|---|---|---|
+| 1e-12 (default) | 4.1e-15 m | 4.0e-15 m | **3.6e-4 m** |
+| 1e-16 | 8e-16 m | 7e-16 m | 8.3e-8 m |
+| 1e-20 | 8e-16 m | 1e-15 m | 5.6e-12 m |
+| 1e-24 | 8e-16 m | 1e-15 m | 2.1e-15 m |
+
+Own program on Windows, the box and motion B of C1, largest distance of a point between the two ways. At the default the solve at every step is off by 6.3e-4 m itself, and with the exponent 2 by 0.58 m. That is so without the key and on main too; it is no error of the flow, since any place of an inner point is allowed, but the mesh is not the one that the method describes.
+
+## Amendment 3 (2026-12-31), before its hosted run
+
+By the decision rule the key stays out where C1 fails. **`solves = "once"` is refused at the key with `method = "inverse_distance"`**, and stays for `laplacian` (the default) and `inverse_volume`.
+
+- C1 keeps its limit for all three methods; the inverse distance is solved to 1e-24 in both ways, which tests the sums. The miss at the default tolerance is the record above.
+- C11 uses `laplacian`.
+- C9 has one row more: `inverse_distance` is refused, `inverse_volume` is not.
+
+The default solve with the inverse distance is not changed here, since that would change stored results. It is proposed as a follow-up.

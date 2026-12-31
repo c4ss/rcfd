@@ -139,3 +139,27 @@ F-1509, ADR 1673, puts another file in the place of the first mesh during the ru
 **By hand, may the two files differ so little?** Chords of 64 even faces lack `(2 pi / 64)^2 / 6 = 1.6e-3` of the volume; the irregular pattern here is 0.1 of the spacing, which adds a tenth. Both are below 4e-3.
 
 **Mutation**, committed: the shapes of the first file are kept. G1 must fail. G1 and G2 join the rows of the decision.
+
+## Addendum 1: the first hosted runs (2026-12-31)
+
+Runs 52917205757 (Windows) and 52917208443 (Ubuntu 24.04), the first in which these tests ran. C1, C3, C4, G1, L1, N1, S1 and S2 failed; R1 and the box of W1 passed; F1 and K1 did not end and the runs were stopped at their limit of 340 minutes. There are two causes.
+
+**1. A fault of the code: a round wall was not recognised.** The volume mesher had split 62 edges of the wall of vessel C (286 points where the surface has 224). A new point is on the straight edge, up to 5.4e-3 m inside the cylinder. The fit wanted every point within 1e-5 of the size, so the wall was taken for `surface`, and a wall named `cylinder` was refused. Any mesh from the mesher of this project can have such points, so the table did not do on a real round wall what it promises.
+
+**2. The set-up of K1 and F1.** The motion presses a cell of the coarse mesh flat: in K1 after 0.15 rad (an inner cell, without the table too), in F1 after 0.24 m. The step of the compressible solver goes to zero with it, so the run has no end and says nothing.
+
+## Amendment 3 (2026-12-31), for cause 1, before its hosted run
+
+**Code.** When no shape fits all points, the shape is fitted to the points that are not in the middle of a straight edge or of a flat face (`corners` in `wall_shape.rs`). A named shape is fitted to these points and judged by them. The points left out keep their first distance from the shape, as every sliding point does.
+
+**What is measured.** "The radius of every point" in C1, C3, C4, K1, S2, G1, L2 becomes the change of its distance from the true shape since the first mesh, or since the new file. For a point on the wall this is the same. The limits stay.
+
+**S1** also asks that its mesh has split edges. New planted fault: no point is left out. S1 must fail.
+
+**Not covered.** A wall whose points are on the flat triangles of a coarser surface, and not in the middle of an edge, keeps its first triangles.
+
+## Amendment 4 (2026-12-31), for cause 2, before its hosted run
+
+K1 ends at 0.17 s (0.136 rad) and F1 at 0.25 s (0.15 m), before the cells are flat. These times were chosen with own runs of the two cases: at 0.167 s the least cell of K1 has 0.61 of its first volume, and without the table a point is about 1.1e-3 m off, close to the limit of N1, 1e-3 m, which stays. A run of more than 5000 steps fails. In the same runs the change of distance was 1.1e-16 m for C1 over its whole way, 1.1e-16 m for K1 and 2.8e-16 m for F1.
+
+**Open.** That a run with a cell pressed flat goes on for ever without a word is a trap for every user of `deformation = "smoothing"`; only `[dynamic_mesh.wall_motions]` ends such a run. It is a matter of its own and is proposed as a follow-up.

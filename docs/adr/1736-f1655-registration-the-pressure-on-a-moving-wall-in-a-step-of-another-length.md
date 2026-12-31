@@ -259,3 +259,7 @@ R14b is met, and with N6 it misses its limit of 0.05, so the test fails as it sh
 Batch 43 gives the variable-density solver a change of mesh (F-1509). Its change keeps the length of the last step and tells the solver that the faces are new. A mesh may have several separate spaces there, so the one number `s` of amendment 4 is found for each closed space from its own walls and its own volume; with one space nothing changes.
 
 R9 is run for this solver as registered: limit 1 within 0.05, `plain` above 1.25, low Mach and compressible. The set-up is the gas channel of R4 with uniform density, 20 x 4 cells, changed to 4 x 20 cells after ten steps of 0.01 s, then one step of 0.006 s. Both meshes have the same number of boundary faces. New planted fault **N8**: the change of mesh does not say that the faces are new. R9 must fail.
+
+## Amendment 7 (2026-12-31): the set-up of the variable-density half of R9
+
+In runs 52917205757 and 52917208443 this check failed before its first number: the two meshes did not fill the same space. `box_2d` makes a layer as deep as a cell is long, so the depth was 0.05 m with 20 cells and 0.25 m with 4. Both meshes now have the depth 0.05 m. Nothing else changes.

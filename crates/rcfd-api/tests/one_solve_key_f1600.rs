@@ -168,6 +168,7 @@ fn c9_the_key_is_refused_where_one_solve_does_not_hold() {
     };
     let other = |d: &str, key: &str| text(true, key).replace(SMOOTHING, &format!("deformation = \"{d}\""));
     let flap = "[motions.flap]\nkind = \"solved\"\naxis = [0.0, 0.0, 1.0]\norigin = [0.5, 0.1, 0.0]\ninertia = 0.5\n";
+    let by = |method: &str, key: &str| text(true, key).replace("\"laplacian\"", &format!("\"{method}\""));
     let build = |key: &str| {
         [
             ("rigid", other("rigid", key), "= \"smoothing\""),
@@ -184,6 +185,8 @@ fn c9_the_key_is_refused_where_one_solve_does_not_hold() {
                 with("", "[mesh.sliding]\nangular_velocity = 1.0\n", key),
                 "[mesh.sliding]",
             ),
+            // amendment 3
+            ("inverse distance", by("inverse_distance", key), "inverse_volume"),
         ]
     };
     for (id, t, why) in build(ONCE) {
@@ -197,7 +200,7 @@ fn c9_the_key_is_refused_where_one_solve_does_not_hold() {
     let flap = flap
         .replace("solved", "prescribed")
         .replace("inertia = 0.5", "angle_expression = \"0.1\"");
-    for t in [text(false, ONCE), text(true, ONCE)] {
+    for t in [text(false, ONCE), text(true, ONCE), by("inverse_volume", ONCE)] {
         assert!(at_key(&t).is_empty(), "C9: refused where it holds");
     }
     let turned = with("region_motion = \"flap\"", &flap, ONCE);

@@ -26,7 +26,7 @@ case section see [case-schema.md](case-schema.md); for the full decision record 
 * One smoothing solve per direction of motion (F-1600, ADR 1685): `[dynamic_mesh.smoothing] solves = "once"` solves the stretching once for
   each direction of a prescribed motion, at most five in a run, and adds the solutions up at every step. The points agree with a solve
   at every step to the tolerance of the solve; those of the moving walls are the same to the bit. A run shorter than its directions gets
-  slower. Refused at the key for bodies, solved motions, `[mesh.sliding]` and every `deformation` but `smoothing`. With
+  slower. Refused at the key for bodies, solved motions, `method = "inverse_distance"`, `[mesh.sliding]` and every `deformation` but `smoothing`. With
   `[dynamic_mesh.slide]` the wall points are still put on their shapes at every step, and a change of mesh solves anew.
 * Gas whose density changes with pressure and temperature (`fluid.density = "ideal_gas"` or `"real_gas"` with
   `solver.algorithm = "pimple"`) runs on a moving mesh too (F-1504, ADR 1663; see "Variable density on a stretching mesh" below).
@@ -290,7 +290,8 @@ on = "shape"
 
 The points then stay on the true shape of the wall. A patch is cut at edges sharper than 40 degrees, and each piece is recognised as a
 plane, a cylinder or a cone from its first points; any other piece keeps its first triangles. A point on the edge of two pieces stays on
-both, a corner of three stays where it is. With the table the run records the monitor `wall_distance`. It is not the default because it
+both, a corner of three stays where it is. A volume mesher may have split an edge of the wall; the new point lies on the straight edge,
+a little inside the round wall. The shape is then recognised from the other points, and such a point keeps its distance from it. With the table the run records the monitor `wall_distance`. It is not the default because it
 changes the results of such cases. A round wall of few flat sides needs its shape by name:
 
 ```toml

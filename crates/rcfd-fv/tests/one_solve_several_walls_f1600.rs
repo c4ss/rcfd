@@ -26,7 +26,7 @@ fn law(angle: f64, translation: Vec3) -> RigidMap {
 /// `xmax` moves by the pose, `xmin` by a motion of its own.
 fn two_walls(once: bool) -> MovingMesh {
     let mesh = tet_box(9);
-    let mut tech = technique(&mesh, SmoothingMethod::InverseDistance(1.0));
+    let mut tech = technique(&mesh, SmoothingMethod::Laplacian);
     let i = mesh.patches().iter().position(|p| p.name == "xmin").unwrap();
     tech.classes[i] = PatchClass::Prescribed;
     tech.moving.push("xmin".into());

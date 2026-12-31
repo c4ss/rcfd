@@ -164,6 +164,7 @@ fn run(text: &str, files: &[&Cut]) -> (Vec<Vec<Vec3>>, f64) {
         let pairs = radii(mesh).into_iter().zip(radii(file));
         far = pairs.map(|(a, b)| (a - b).abs()).fold(far, f64::max);
         all.push(mesh.points().to_vec());
+        assert!(all.len() <= 5000, "a cell is pressed flat, the run has no end");
         if done {
             return (all, far);
         }
