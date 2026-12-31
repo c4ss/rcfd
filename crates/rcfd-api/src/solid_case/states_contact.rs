@@ -4,6 +4,7 @@
 //! tightened bodies to each state, or from state to state in a cycle until it repeats.
 
 use super::bodies::{at_table, contact_fields, BodiesSetup, ContactFields};
+use super::damage::heats;
 use super::*;
 use rcfd_fem::contact::friction::ContactState;
 use rcfd_fem::contact::{self, ContactPair, ContactResult};
@@ -363,7 +364,11 @@ pub(super) fn solve(
     };
     let places = Places::of(&setup.model).map_err(|e| failed("the materials", e))?;
     let hot = analysis
-        .hot(&setup.model, &places)
+        .hot(
+            &setup.model,
+            &places,
+            heats(states.iter().map(|s| (&s.loads[..], s.field.as_ref()))),
+        )
         .map_err(|e| failed("the strengths", e))?;
     if let Some(h) = &hot {
         h.check(&setup.model, states)

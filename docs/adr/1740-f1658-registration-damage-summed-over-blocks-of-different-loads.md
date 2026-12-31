@@ -96,3 +96,15 @@ New files `crates/rcfd-api/tests/solid_case_damage_f1658.rs` and `crates/rcfd-fe
 For the lead: roadmap entries
 
 - F-1658: the proposal is `docs/roadmap/proposals/1740-F-1658.json`, written with the code.
+
+## Amendment 1 (2026-12-30, before any run of the checks)
+
+Writing the code showed five things the text above does not say or says too strongly. No limit changes.
+
+- **D14, where the damage need not grow with the factor.** The text says that it does without heat or preload. That holds for a block, but not for the cycle between blocks: it is counted while it is worse than every block, and a block with a high mean can overtake it as the loads grow; the sum then falls by the damage of one cycle. So the 16 steps are also taken where two states stand in no block together. A place where the sum rises above the allowed one and falls again within one such step is not seen.
+- **D13, given displacements** in `[constraints]` are no loads either. If one is not zero, its stress is part of `s0`.
+- **D2, a factor below 0** turns a load round. A centrifugal load has no such direction, so there it is refused.
+- **D9, names.** A block cannot be called `rate` or `per_pass`, since `damage_rate` and `damage_per_pass` are other arrays.
+- **D10, one number for `endurance`** beside a slope over temperature is refused, as it is beside a strength over temperature (ADR 1721).
+
+The check on the sandbox has a file of its own, `crates/rcfd-mcp/tests/damage_sandbox_f1658.rs`, since that program confines the files.

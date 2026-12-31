@@ -3,12 +3,10 @@
 //! report without that value stays as it is.
 
 use super::*;
-use rcfd_fem::fatigue::{signed_von_mises, sum_of_normal_stresses};
+use rcfd_fem::fatigue::{evaluate_lines, signed_von_mises, sum_of_normal_stresses};
 
 const MEASURE: &str = "sum of the normal stresses";
 const SIGNED: &str = "signed von Mises";
-/// How often the stress of a point is halved until its mean is below the strength (ADR 1737 D21).
-const HALVINGS: i32 = 60;
 
 /// The smallest safety factor of a node by both measures of the mean (F-1656, ADR 1737 D19).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,12 +30,16 @@ pub struct BothMeasures {
     pub lower: Vec<Lower>,
 }
 
-/// The safety factor of a pair by `spec`; a mean at or above the strength gives a factor below 1 (D21).
-fn factor(spec: &FatigueSpec, a: &[f64; 6], b: &[f64; 6]) -> Result<Option<f64>, FemError> {
+/// The safety factor of a pair by `judge`; a mean at or above the strength gives a factor below 1 (D21).
+fn factor(
+    judge: impl Fn(&[f64; 6], &[f64; 6]) -> Result<PointFatigue, FemError>,
+    a: &[f64; 6],
+    b: &[f64; 6],
+) -> Result<Option<f64>, FemError> {
     let mut first = None;
-    for k in 0..HALVINGS {
+    for k in 0..strength::HALVINGS {
         let part = 0.5_f64.powi(k);
-        match spec.evaluate_pair(&a.map(|s| s * part), &b.map(|s| s * part)) {
+        match judge(&a.map(|s| s * part), &b.map(|s| s * part)) {
             Ok(r) => return Ok(r.safety_factor.map(|f| f * part)),
             Err(e) => first = first.or(Some(e)),
         }
@@ -67,8 +69,11 @@ pub(super) fn both(
                 let pair = [i, j];
                 let (a, b) = (&states[i].stress[place], &states[j].stress[place]);
                 let found = match hot {
-                    Some(h) => factor(&*h.spec(&signed, place, pair)?, a, b)?,
-                    None => factor(&signed, a, b)?,
+                    Some(h) => {
+                        let lines = h.lines(&signed, place, pair)?;
+                        factor(|a, b| evaluate_lines(&lines, a, b).map(|r| r.point), a, b)?
+                    }
+                    None => factor(|a, b| signed.evaluate_pair(a, b), a, b)?,
                 };
                 let Some(factor) = found else { return Ok(None) };
                 if !least.is_some_and(|l| factor >= l.factor) {
@@ -132,7 +137,7 @@ impl BothMeasures {
         let mut entry = json!({"node": node, "position": mesh.nodes()[node], "safety_factor": l.factor,
                                "states": names, "mean_measure": measure});
         if let Some((h, spec)) = hot {
-            h.add_strengths(&mut entry, spec, l.place, l.pair);
+            h.add_strengths(&mut entry, spec, states, (l.place, l.pair), true);
         }
         Some(entry)
     }

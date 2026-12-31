@@ -154,6 +154,8 @@ mod mean_measure;
 pub use mean_measure::{BothMeasures, Lower};
 mod places;
 pub use places::{Deciding, Places};
+mod damage;
+pub use damage::{damage_schema, DamageBlock, DamageResult, DamageSetup};
 mod strength;
 pub use strength::Strengths;
 mod states_contact;
@@ -649,6 +651,8 @@ pub struct SolidCase {
     temperature: Option<Value>,
     /// F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]`; `None` without one of them.
     bodies: Option<Value>,
+    /// `[damage]` (F-1658, ADR 1740).
+    damage: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -924,8 +928,11 @@ impl SolidCase {
         // F-1054 (ADR 1581): `[mode_stress]` likewise, first.
         // F-1575 (ADR 1669): `[temperature]` before it.
         // F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]` before that.
-        let (without_bo, bo) = bodies::split(&raw);
-        let rest = without_bo.as_ref().unwrap_or(&raw);
+        // F-1658 (ADR 1740): `[damage]` first.
+        let (without_da, da) = damage::split(&raw);
+        let rest = without_da.as_ref().unwrap_or(&raw);
+        let (without_bo, bo) = bodies::split(rest);
+        let rest = without_bo.as_ref().unwrap_or(rest);
         let (without_te, te) = temperature::split(rest);
         let rest = without_te.as_ref().unwrap_or(rest);
         let (without_ms, ms) = mode_stress::split(rest);
@@ -979,6 +986,9 @@ impl SolidCase {
         }
         if let Some(bo) = &bo {
             collect_errors(&bodies_schema(), bo, "", &mut errs);
+        }
+        if let Some(da) = &da {
+            collect_errors(&damage_schema(), da, "", &mut errs);
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
@@ -1035,6 +1045,14 @@ impl SolidCase {
             ),
             None => None,
         };
+        let damage = match &da {
+            Some(v) => {
+                let v = SettingsTree::from_json(damage_schema(), v)
+                    .map_err(|e| vec![diag(text, "damage", e.to_string())])?;
+                Some(v.to_json()["damage"].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -1048,6 +1066,7 @@ impl SolidCase {
             mode_stress,
             temperature,
             bodies,
+            damage,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1057,6 +1076,7 @@ impl SolidCase {
         errs.extend(case.mode_stress_errors());
         errs.extend(case.temperature_errors());
         errs.extend(case.bodies_errors());
+        errs.extend(case.damage_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -6441,6 +6461,9 @@ pub enum Part2Analysis {
         fields: bool,
         /// The strengths over temperature; `None` without `[temperature]` (F-1640, ADR 1721).
         strengths: Option<Strengths>,
+        /// `[damage]`: the blocks of states; `states` then holds theirs, and after them those without loads (F-1658, ADR
+        /// 1740).
+        damage: Option<DamageSetup>,
     },
     /// `[rotating]` with `coriolis = true`.
     Coriolis {
@@ -6491,13 +6514,15 @@ impl Part2Analysis {
     }
 
     /// The strengths at the `places` of `model`, whose loads hold the temperature field of the case.
-    fn hot<'a>(&'a self, model: &'a SolidModel, places: &'a Places) -> Result<Option<strength::Hot<'a>>, FemError> {
+    /// `heats`: the temperature of each state.
+    fn hot<'a>(
+        &'a self,
+        model: &'a SolidModel,
+        places: &'a Places,
+        heats: Vec<strength::Heat<'a>>,
+    ) -> Result<Option<strength::Hot<'a>>, FemError> {
         match self {
-            Part2Analysis::FatigueStates {
-                states,
-                strengths: Some(s),
-                ..
-            } => strength::Hot::of(model, places, s, states),
+            Part2Analysis::FatigueStates { strengths: Some(s), .. } => strength::Hot::of(model, places, s, heats),
             _ => Ok(None),
         }
     }
@@ -6533,6 +6558,8 @@ pub enum Part2Outcome {
         yield_safety: Vec<(f64, usize)>,
         /// The safety by both measures of the mean, with `equivalent = "sines"` and a design life (F-1656, ADR 1737 D19).
         both: Option<BothMeasures>,
+        /// The damage of the blocks of `[damage]` (F-1658, ADR 1740).
+        damage: Option<DamageResult>,
         /// Where the part was judged (F-1665, ADR 1747).
         places: Places,
         /// The place that decides at every node.
@@ -7003,7 +7030,9 @@ impl SolidCase {
         if self.strength_number_needed("fatigue_strength") {
             required(&mut out, "fatigue.fatigue_strength", "sigma_f of the Basquin curve");
         }
-        required(&mut out, "fatigue.fatigue_exponent", "b of the Basquin curve");
+        if self.strength_number_needed(strength::EXPONENT) {
+            required(&mut out, "fatigue.fatigue_exponent", "b of the Basquin curve");
+        }
         let kind = str_at(v, "mean_stress");
         for (k, applies) in [
             ("ultimate_strength", kind == "goodman" || kind == "gerber"),
@@ -7115,15 +7144,14 @@ impl SolidCase {
                 ultimate: self.any_strength("ultimate_strength"),
             },
         };
-        let curve =
-            SnCurve::basquin(self.any_strength("fatigue_strength"), f64_at(v, "fatigue_exponent")).and_then(|c| {
-                let limit = self.any_strength("endurance");
-                if self.given("fatigue.endurance") || limit > 0.0 {
-                    c.with_endurance(limit)
-                } else {
-                    Ok(c)
-                }
-            });
+        let curve = SnCurve::basquin(self.any_strength("fatigue_strength"), self.any_exponent()).and_then(|c| {
+            let limit = self.any_strength("endurance");
+            if self.given("fatigue.endurance") || limit > 0.0 {
+                c.with_endurance(limit)
+            } else {
+                Ok(c)
+            }
+        });
         let equivalent = match str_at(v, "equivalent") {
             "max_principal" => Equivalent::MaxPrincipal,
             "sines" => Equivalent::Sines,
@@ -7317,17 +7345,41 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
             solver,
             frequency,
             spec,
+            damage,
             ..
         } => {
             let places = Places::of(model).map_err(err)?;
-            let hot = analysis.hot(model, &places).map_err(err)?;
             let failed =
                 |(key, m): (String, String)| vec![diag(t, &key, places.error(model, &setup.material_names, m))];
             let solved = match states_in_contact {
                 Some(solved) => solved,
-                None => fatigue_states::solve(states, solver, hot.as_ref(), (model, &places)).map_err(failed)?,
+                None => {
+                    let heats = damage::heats(states.iter().map(|s| (&s.loads[..], s.field.as_ref())));
+                    let hot = analysis.hot(model, &places, heats).map_err(err)?;
+                    fatigue_states::solve(states, solver, hot.as_ref(), (model, &places)).map_err(failed)?
+                }
             };
-            fatigue_states::judge(solved, *frequency, spec, hot.as_ref(), &places).map_err(failed)?
+            let mut solved = solved;
+            let unloaded = damage.as_ref().map_or_else(Vec::new, |d| solved.split_off(d.states));
+            // the solved model has more nodes where sections are cut
+            let heats: Vec<(Vec<String>, Option<Vec<f64>>)> =
+                solved.iter().map(|s| (s.loads.clone(), s.field.clone())).collect();
+            let hot = analysis
+                .hot(
+                    model,
+                    &places,
+                    damage::heats(heats.iter().map(|(l, f)| (&l[..], f.as_ref()))),
+                )
+                .map_err(err)?;
+            fatigue_states::judge(
+                (solved, unloaded),
+                damage.as_ref(),
+                *frequency,
+                spec,
+                hot.as_ref(),
+                &places,
+            )
+            .map_err(failed)?
         }
         Part2Analysis::Coriolis {
             speeds,
@@ -7472,11 +7524,13 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
             result,
             yield_safety,
             both,
+            damage,
             places,
             deciding,
         } => {
             temperature::add_to_report(&mut r, setup);
-            let hot = analysis.hot(model, places).ok().flatten();
+            let heats = damage::heats(states.iter().map(|s| (&s.loads[..], s.field.as_ref())));
+            let hot = analysis.hot(model, places, heats).ok().flatten();
             let hot = match (&hot, analysis) {
                 (Some(h), Part2Analysis::FatigueStates { spec, .. }) => Some((h, spec)),
                 _ => None,
@@ -7493,6 +7547,12 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
             let numbers = |entry: usize| !hot.is_some_and(|(h, _)| !h.uses_numbers(entry));
             places.add_to_report(&mut r, model, &setup.material_names, deciding, numbers);
             states_contact::add_to_report(&mut r, setup);
+            if let (Some(result), Part2Analysis::FatigueStates { damage: Some(d), .. }) = (damage, analysis) {
+                let material = |place: usize| places.material(model, &setup.material_names, place);
+                if let Some(v) = result.entry(d, mesh, states, hot.is_some(), material) {
+                    r.insert("damage".into(), v);
+                }
+            }
         }
         Part2Outcome::Coriolis { speeds, .. } => {
             r.insert("analysis".into(), json!("rotating_split"));
@@ -7617,14 +7677,18 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
             result,
             yield_safety,
             both,
+            damage,
             ..
         } => {
-            let fields = matches!(
-                run.setup.time_random,
-                Some(Part2Analysis::FatigueStates { fields: true, .. })
-            );
+            let (fields, blocks) = match &run.setup.time_random {
+                Some(Part2Analysis::FatigueStates { fields, damage, .. }) => (*fields, damage.as_ref()),
+                _ => (false, None),
+            };
             let field = rcfd_fem::thermal::temperature_field(model).ok().flatten().map(|f| f.0);
-            let contact = states_contact::arrays(&run.setup, states);
+            let mut more = states_contact::arrays(&run.setup, states);
+            if let (true, Some(result), Some(d)) = (fields, damage, blocks) {
+                more.extend(result.arrays(d));
+            }
             Some(fatigue_states::vtu(
                 model,
                 states,
@@ -7632,7 +7696,7 @@ pub fn part2_vtu_string(run: &Part2Run) -> Option<rcfd_core::Result<String>> {
                 fields,
                 (yield_safety, both.as_ref()),
                 field,
-                &contact,
+                &more,
             ))
         }
         _ => None,

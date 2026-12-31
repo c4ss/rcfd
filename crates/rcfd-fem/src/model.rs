@@ -867,6 +867,43 @@ pub enum Load {
 }
 
 impl Load {
+    /// The load `factor` times as large; a centrifugal one by its speed. Refuses a temperature, which is a state and no
+    /// load, and a centrifugal load with a factor below 0 (F-1658, ADR 1740 D2).
+    pub fn scaled(&self, factor: f64) -> Result<Load> {
+        let refuse = |reason: &str| {
+            Err(FemError::InvalidValue {
+                key: "factor",
+                reason: format!("{factor}: {reason}"),
+            })
+        };
+        if !factor.is_finite() {
+            return refuse("must be finite");
+        }
+        let all = |v: &mut Vec3| v.iter_mut().for_each(|x| *x *= factor);
+        let mut load = self.clone();
+        match &mut load {
+            Load::NodalForce { force: v, .. }
+            | Load::NodalMoment { moment: v, .. }
+            | Load::LineLoad { force: v, .. }
+            | Load::Traction { traction: v, .. }
+            | Load::Gravity { acceleration: v } => all(v),
+            Load::ShellPressure { pressure, .. }
+            | Load::ShellPressureAngleWeighted { pressure, .. }
+            | Load::ShellPressureCurvature { pressure, .. }
+            | Load::Pressure { pressure, .. } => *pressure *= factor,
+            Load::Centrifugal { omega, .. } => {
+                if factor < 0.0 {
+                    return refuse("a centrifugal load has no direction to turn round");
+                }
+                *omega *= factor.sqrt();
+            }
+            Load::BodyForceNodal { values } => values.iter_mut().for_each(all),
+            Load::NodalForces { values } => values.iter_mut().for_each(|(_, v)| all(v)),
+            Load::ShellTemperatureGradient { gradient } => gradient.iter_mut().for_each(|g| *g *= factor),
+            Load::Temperature { .. } => return refuse("a temperature is not a load to multiply"),
+        }
+        Ok(load)
+    }
     /// The same force on each node of a node set.
     pub fn nodal_force(set: &str, force: Vec3) -> Load {
         Load::NodalForce {

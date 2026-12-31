@@ -196,7 +196,7 @@ impl SolidCase {
         out
     }
 
-    /// The files `[transient.speed_history]`, `[temperature]` (ADR 1669) and `[bodies]` (ADR 1677) name, `(key, file)`, for a caller that confines them before the build (D10):
+    /// The files `[transient.speed_history]`, `[temperature]` (ADR 1669), `[damage]` (ADR 1740) and `[bodies]` (ADR 1677) name, `(key, file)`, for a caller that confines them before the build (D10):
     /// `file` and `flow_case` as written, and for `run` the folder of the run.
     pub fn speed_history_files(&self) -> Vec<(String, String)> {
         let table = &self.raw["transient"]["speed_history"];
@@ -212,6 +212,7 @@ impl SolidCase {
         named
             .chain(run)
             .chain(self.temperature_file())
+            .chain(self.damage_files())
             .chain(self.body_files())
             .collect()
     }

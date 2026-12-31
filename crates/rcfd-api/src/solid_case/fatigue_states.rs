@@ -4,6 +4,7 @@
 
 use super::strength::Hot;
 use super::*;
+use rcfd_fem::fatigue::evaluate_lines;
 
 const STATES: &str = "fatigue.states";
 const ASSUMPTIONS: &str = "one pass through the states is one cycle of the worst pair at the point, smaller cycles of a pass \
@@ -19,6 +20,8 @@ pub struct FatigueState {
     pub loads: Vec<String>,
     /// The model with these loads.
     pub model: Box<SolidModel>,
+    /// A temperature field of its own in place of that of the case (F-1658, ADR 1740 D3).
+    pub field: Option<Vec<f64>>,
 }
 
 /// A solved state: what the fatigue result and the files need, whatever solve it comes from (D10).
@@ -34,6 +37,8 @@ pub struct SolvedState {
     pub stress: Vec<[f64; 6]>,
     /// What the solver did.
     pub stats: Option<SolverStats>,
+    /// The temperature field of its own, at the nodes of the solved model.
+    pub field: Option<Vec<f64>>,
 }
 
 /// The schema of the key.
@@ -64,7 +69,7 @@ impl SolidCase {
     }
 
     /// The names of the states and the loads of each, both sorted.
-    fn state_loads(&self) -> Vec<(String, Vec<String>)> {
+    pub(super) fn state_loads(&self) -> Vec<(String, Vec<String>)> {
         let v = &self.raw["fatigue"]["states"];
         let of = |name: String| {
             let mut loads = strings(v, &name);
@@ -137,7 +142,21 @@ impl SolidCase {
         errs: &mut Vec<Diagnostic>,
     ) -> Option<Part2Analysis> {
         let mut states = Vec::new();
-        for (name, loads) in self.state_loads() {
+        let mut damage = None;
+        match self.damage_setup(unloaded, named_loads) {
+            Ok(None) => {}
+            Ok(Some((all, setup))) => (states, damage) = (all, Some(setup)),
+            Err(e) => {
+                errs.push(e);
+                return None;
+            }
+        }
+        let of_file = if damage.is_none() {
+            self.state_loads()
+        } else {
+            Vec::new()
+        };
+        for (name, loads) in of_file {
             let mut model = unloaded.clone();
             for (_, load) in named_loads.iter().filter(|(n, _)| loads.contains(n)) {
                 if let Err(e) = model.add_load(load.clone()) {
@@ -149,6 +168,7 @@ impl SolidCase {
                 name,
                 loads,
                 model: Box::new(model),
+                field: None,
             });
         }
         Some(Part2Analysis::FatigueStates {
@@ -161,6 +181,7 @@ impl SolidCase {
             spec,
             fields: self.fatigue_fields(),
             strengths: self.strengths(),
+            damage,
         })
     }
 }
@@ -185,6 +206,10 @@ pub(super) fn solved(
         displacement: result.displacement_values().to_vec(),
         stress,
         stats: result.stats().cloned(),
+        field: match (&state.field, rcfd_fem::thermal::temperature_field(model)?) {
+            (Some(_), Some((field, _))) => Some(field.to_vec()),
+            _ => None,
+        },
     })
 }
 
@@ -227,10 +252,14 @@ pub(super) fn solve(
     states.iter().enumerate().map(one).collect()
 }
 
+/// The states judged and those without loads of `[damage]` (ADR 1740 D13).
+pub(super) type Solved = (Vec<SolvedState>, Vec<SolvedState>);
+
 /// Judges the pairs of the solved states at the places (D3 to D5), with the strengths at the temperatures of the nodes where
 /// the case has a field (ADR 1721); a node has the worst of its places.
 pub(super) fn judge(
-    solved: Vec<SolvedState>,
+    (solved, unloaded): Solved,
+    damage: Option<&DamageSetup>,
     frequency: f64,
     spec: &FatigueSpec,
     hot: Option<&Hot>,
@@ -240,6 +269,11 @@ pub(super) fn judge(
     let hz = frequency / (2.0 * std::f64::consts::PI);
     let failed = |e: FemError| ("fatigue".to_string(), e.to_string());
     let mut result = match hot {
+        Some(h) if h.sloped() => StatesFatigue::evaluate_by(
+            |place, pair, a, b| evaluate_lines(&h.lines(spec, place, pair)?, a, b).map(|r| r.point),
+            &stresses,
+            hz,
+        ),
         Some(h) => StatesFatigue::evaluate_with(|place, pair| h.spec(spec, place, pair), &stresses, hz),
         None => StatesFatigue::evaluate(spec, &stresses, hz),
     }
@@ -257,7 +291,12 @@ pub(super) fn judge(
         deciding.yielding = places.decide(|a, b| yield_safety[b].0 < yield_safety[a].0);
         yield_safety = deciding.yielding.iter().map(|&p| yield_safety[p]).collect();
     }
+    let damage = damage
+        .map(|d| damage::judge(d, spec, hot, (&solved, &unloaded), places))
+        .transpose()
+        .map_err(|e| ("damage".to_string(), e.to_string()))?;
     Ok(Part2Outcome::FatigueStates {
+        damage,
         states: solved,
         result,
         yield_safety,
@@ -297,7 +336,7 @@ pub(super) fn report(
         let mut worst = damage_entry(mesh, field, p);
         worst["states"] = json!(names(result.pairs[p]));
         if let Some((h, spec)) = hot {
-            h.add_strengths(&mut worst, spec, deciding.life[p], result.pairs[p]);
+            h.add_strengths(&mut worst, spec, states, (deciding.life[p], result.pairs[p]), false);
         }
         r.insert("largest_damage".into(), worst);
     }
@@ -305,7 +344,13 @@ pub(super) fn report(
         let mut least = json!({"node": p, "position": mesh.nodes()[p], "safety_factor": field.points[p].safety_factor,
                                "states": names(result.safety_pairs[p])});
         if let Some((h, spec)) = hot {
-            h.add_strengths(&mut least, spec, deciding.safety[p], result.safety_pairs[p]);
+            h.add_strengths(
+                &mut least,
+                spec,
+                states,
+                (deciding.safety[p], result.safety_pairs[p]),
+                true,
+            );
         }
         r.insert("smallest_safety_factor".into(), least);
     }
@@ -317,7 +362,7 @@ pub(super) fn report(
     }
 }
 
-/// The `.vtu` text (D8); `contact`: more point arrays (ADR 1737 D12).
+/// The `.vtu` text (D8); `contact`: more point arrays (ADR 1737 D12, ADR 1740 D9).
 pub(super) fn vtu(
     model: &SolidModel,
     states: &[SolvedState],

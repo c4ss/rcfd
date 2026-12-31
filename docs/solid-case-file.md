@@ -68,7 +68,8 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
-| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
+| `[damage]` | with `[fatigue.states]`: `blocks.<name>` (`states`, `cycles`, `factors`, `uniform_temperature` or `temperature_file`), `below_endurance` = `same_slope` / `no_damage` (required with an endurance limit), `allowed_sum` (default 1) ([below](#damage-summed-over-blocks-of-different-loads)) |
+| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `fatigue_exponent`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
@@ -1050,7 +1051,11 @@ yield_strength = ["370 MPa", "340 MPa", "210 MPa"]
   every entry with the `fatigue_exponent` of the case. The number counts full cycles, not reversals: one cycle has two reversals,
   which is the 2 in the formula. By hand, with `b` = -0.09: `(2 x 1e7)^-0.09` = 0.2202, so `sigma_f` = 100 / 0.2202 = 454 MPa.
   The number in `[fatigue]` is always `sigma_f`.
-- **An `endurance` number** beside a table of `fatigue_strength` is refused, because it would hide the fall of the strength. Give it
+- **The slope** `fatigue_exponent` can be a column too (F-1658, [ADR 1740](adr/1740-f1658-registration-damage-summed-over-blocks-of-different-loads.md)),
+  and `fatigue_strength_cycles` then uses the exponent of the row. A pair of states with different temperatures is judged at both and
+  at every row between them, each with its own line, and the shortest life and the lowest safety count. The report names that
+  temperature and its `fatigue_exponent`.
+- **An `endurance` number** beside a table of `fatigue_strength` or `fatigue_exponent` is refused, because it would hide the fall of the strength. Give it
   as a table too.
 - **Two states with different temperatures** pass a node through all temperatures between them. Each strength is the smallest value
   of its table on that way. When the strength falls with temperature, this is the value of the hotter state.
@@ -1101,6 +1106,51 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
 
 Not covered: `[nonlinear]` beside the states, tightening in an order, the stress on the way between two states, a coefficient of
 friction that changes, wear.
+
+### Damage summed over blocks of different loads
+
+`[fatigue.states]` counts one cycle of the worst pair. A part that sees few hard cycles and many soft ones needs a sum over both
+(F-1658, [ADR 1740](adr/1740-f1658-registration-damage-summed-over-blocks-of-different-loads.md)):
+
+```text
+[fatigue.states]
+loaded = ["press", "temperature"]
+rest = ["temperature"]
+
+[damage]
+below_endurance = "same_slope"      # required with an endurance limit
+allowed_sum = 1.0                   # the default
+
+[damage.blocks.hard]
+states = ["loaded", "rest"]
+cycles = 2.0e3
+factors = { press = 1.5 }
+uniform_temperature = 450.0         # or temperature_file = "hard.csv"
+
+[damage.blocks.soft]
+states = ["loaded", "rest"]
+cycles = 1.0e6
+```
+
+- **A block** has two states or more, its `cycles` in one pass through all blocks, `factors` on single loads, and if needed a
+  temperature field of its own in place of that of `[temperature]`, for its states that name `temperature`. Every state has to be in
+  a block.
+- **The sum.** At every node the worst pair of each block gives `cycles / N`, with the strengths at its temperature, and these are
+  added. A larger cycle from a state of one block to a state of another is counted once more for each pass, the largest only.
+- **`below_endurance`** says whether cycles below the endurance limit count. `"same_slope"` counts them along the same line: after
+  larger cycles a metal has no safe limit any more. `"no_damage"` leaves them out, which fits only where no larger cycles come.
+- **`allowed_sum`** is the sum at which the life ends. Tests with mixed loads often end below 1, so take it from tests of your
+  material if you have them.
+- **The report** has `damage` at the worst node: `per_pass`, `passes` (the life), for each of the `blocks` its `share`, `life`,
+  `amplitude`, `mean` and `states`, the cycle `between` the blocks or `null`, and `factor_on_loads`. All `[loads]` of all blocks
+  times that factor give the allowed sum in one pass; temperature, preload and given displacements stay as they are. With `[contacts]` there is
+  no such factor, and `factor_note` says why. With `fields = true` the `.vtu` gets `damage_per_pass`, `passes` and `damage_<block>`.
+- **The states to solve.** A state with a factor or a field of its own is one more state, named `<block>.<state>`. With contacts each
+  has its own contact solve. The other entries of the report, such as `largest_damage` and `smallest_safety_factor`, are over all of
+  these states: the largest cycle of the whole pass, and no sum.
+
+Not covered: smaller cycles inside a block, more than one cycle between the blocks for each pass, the order of the blocks, and
+friction with `state_path = "cycle"`, which is refused.
 
 ### Fatigue where two materials meet
 

@@ -153,6 +153,11 @@ impl Places {
         self.entries[place].iter().map(of).collect::<Vec<_>>().join(" and ")
     }
 
+    /// The name of the material of a place where different materials share nodes; `None` elsewhere.
+    pub(super) fn material(&self, model: &SolidModel, names: &[(String, String)], place: usize) -> Option<String> {
+        self.shared().then(|| self.name(model, names, place))
+    }
+
     /// The text of an error whose point is a place: with the node, and the material at a shared node (D7).
     pub(super) fn error(&self, model: &SolidModel, names: &[(String, String)], text: String) -> String {
         let number = |rest: &str| rest.split(|c: char| !c.is_ascii_digit()).next()?.parse::<usize>().ok();
