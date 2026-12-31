@@ -3304,7 +3304,7 @@ fn drive(
             from = Some((f.clone(), Vec::new()));
         }
     }
-    let condensation = cache.condensed.map(|c| c.told).or(condensation);
+    let condensation = cache.condensed.map(condense::Condensed::leave).or(condensation);
     if let (Some(prints), false) = (prints, ended) {
         let state = keep::KeptSolve {
             prints,
