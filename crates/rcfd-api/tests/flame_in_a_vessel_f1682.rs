@@ -98,7 +98,8 @@ struct Vessel {
     speed: f64,
     /// More keys of `[flame]`.
     flame: String,
-    spark: (Vec3, f64, f64),
+    /// Middle, radius, time and duration.
+    spark: (Vec3, f64, f64, f64),
     tolerance: f64,
 }
 
@@ -107,7 +108,7 @@ const STICK: &str = "velocity = \"fixed\"";
 
 impl Vessel {
     fn text(&self, gas: &Gas) -> String {
-        let (at, radius, time) = self.spark;
+        let (at, radius, time, duration) = self.spark;
         let mut s = format!(
             "[mesh]\n{}\n[solver]\nalgorithm = \"pimple\"\ntime_scheme = \"euler\"\ndt = {:?}\nend_time = 1.0\n\
              convection = \"tvd_van_leer\"\nmomentum_rel_tol = 1e-3\npressure_rel_tol = 1e-3\npressure_abs_tol = 1e-20\n\
@@ -115,7 +116,8 @@ impl Vessel {
              [fluid]\ndensity = \"ideal_gas\"\nviscosity = 1.8e-5\nconductivity = 0.03\ninner_iterations = 200\n\
              inner_tolerance = {:?}\nthermo_text = '''\n{}'''\n\
              [flame]\nmodel = \"progress_variable\"\nspeed = {:?}\n{}\n\
-             [flame.sparks.one]\nposition = [{:?}, {:?}, {:?}]\nradius = {radius:?}\ntime = {time:?}\n",
+             [flame.sparks.one]\nposition = [{:?}, {:?}, {:?}]\nradius = {radius:?}\ntime = {time:?}\n\
+             duration = {duration:?}\n",
             self.mesh,
             self.dt,
             self.tolerance,
@@ -339,7 +341,7 @@ fn closed_box(gas: &Gas, wall: &str, tolerance: f64) -> (Vessel, f64) {
         dt: 5e-5,
         speed: 2.0,
         flame: String::new(),
-        spark: ([0.03, 0.02, 0.0], 0.008, 0.0),
+        spark: ([0.03, 0.02, 0.0], 0.008, 0.0, 0.0),
         tolerance,
     };
     (v, gas.end.p)
@@ -463,7 +465,7 @@ fn plane(gas: &Gas, name: &str, mesh: Result<Mesh, String>, h: f64, flame: &str)
         speed: 2.0,
         flame: flame.into(),
         // a ball so large that its surface is a plane at 8 percent of the length
-        spark: ([0.08 * length - 100.0, 0.0, 0.0], 100.0, 0.0),
+        spark: ([0.08 * length - 100.0, 0.0, 0.0], 100.0, 0.0, 8e-4),
         tolerance: 1e-7,
     };
     let mut sim = v.start(gas);
@@ -570,7 +572,7 @@ fn ball(
             "{flame}\npressure_exponent = {:?}\ntemperature_exponent = {:?}",
             power[0], power[1]
         ),
-        spark: ([0.0; 3], 0.006_f64.max(4.0 * h), 0.0),
+        spark: ([0.0; 3], 0.006_f64.max(4.0 * h), 0.0, 0.0),
         tolerance: 1e-7,
     };
     let mut sim = v.start(gas);

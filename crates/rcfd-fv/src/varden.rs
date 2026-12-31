@@ -1743,7 +1743,10 @@ impl VarDensitySolver {
             if compressible {
                 if f < n_int {
                     let (o, nb) = (mesh.owner()[f], mesh.neighbour()[f]);
-                    let up = if q[f] >= 0.0 { o } else { nb };
+                    // the side that the matrix takes for `phid`. By the sign of `q` the equation misses `phid (p_o - p_nb)` where
+                    // the two signs differ, and the mass of a cell is off by it. A gas without species keeps its bits.
+                    let ahead = if s.mixture.is_some() { v_prev[f] } else { q[f] };
+                    let up = if ahead >= 0.0 { o } else { nb };
                     phid[f] = self.psi_eos(At::Cell(up), p_old[up], self.t.values[up]) * v_prev[f];
                     p_up_old[f] = p_old[up];
                 } else {
