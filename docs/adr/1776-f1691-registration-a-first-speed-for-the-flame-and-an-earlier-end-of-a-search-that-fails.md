@@ -106,3 +106,20 @@ Hosted run 52999076591.
 For rich hydrogen a number for `first_speed` is the better choice. The miss stays as an ignored test.
 
 The run ended before the planted fault and before the bits of L5; both are in the third run, whose code differs only in the tests.
+
+## Addendum 3 (2026-12-31): third run and decision
+
+Hosted run 53000624215, both jobs green.
+
+| Row | Result | |
+|---|---|---|
+| L5 | speed, nodes and steps of all thirteen states equal those of 7d439b921 | met |
+| L9 and the four states of L10 | as in the second run, after 2 to 13 s | met |
+| K16 | met | met |
+| Planted fault | L3 fails | caught |
+
+K15 and K17 of L7 were not run as tests of their own. Hydrogen at 1.0 in L5 is the flame of K15, with the same bits; the two flames of K17 are at 1.0 bar and take the unchanged first search.
+
+**Decision:** F-1691 is `partial`. The key and the estimate are there and change no result of today. Three limits are missed: L4 for hydrogen at 0.6 and 1.4, L6, and L10 for hydrogen at 2.0.
+The earlier end of a failing search is not built, because no rule was found that spares the searches that succeed late.
+Open: whether `"estimate"` becomes the default. Hydrogen near ratio 1 would then take seconds instead of minutes, and every speed would move, on the list by at most 0.04 percent.
