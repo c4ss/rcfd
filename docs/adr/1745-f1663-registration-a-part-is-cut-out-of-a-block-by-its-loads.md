@@ -190,3 +190,16 @@ The last is kept. With 200 rounds in place of 80 the fine beam ends at 1.199, so
 
 - **D12:** T1 needed 28 iterations for each solve on average, not 15. The time expected now counts 28. T3 judges it as before.
 - **P1** also looks at D18: a part that carries its load, and one of which only the pads are left.
+
+## Amendment 4, 2026-12-31: three misses, and W1b before its run
+
+Runs 52890814171 (Linux) and 52890817209 (Windows) with the library of amendment 3 missed three limits, with the same values on both:
+
+- **B3**: 0.111 against 0.10. `J`, the holes and the picture agree; the surfaces differ by about half a coarse cell.
+- **W1**: 0.080 against 0.03, and **N2**: 1.07 times W1 against 2. A look at the part of W1 on the development machine: of the 130 cells that the ball leaves out, 124 have two or three free faces, so they are at its edges and corners. Cubes of 2 x 2 x 2 cells cover 99.3 percent of the part. With a wall of 4 cells the measure cannot tell an edge from a thin wall, with or without the skin rule.
+
+The limits stand. B3, W1 and N2 become ignored `known_miss` tests, and the item is partial for them.
+
+**W1b, new, registered here before its run:** the block of W1 with cells of 0.5 mm, so that the wall of 4 mm has 8 cells: share of the part's cells that no ball with half of the wall as its diameter, inside the part, covers. Limit 3 %. Estimate 1 %, margin 3. It does not replace W1.
+
+The report also says why the rounds ended (`ended`: `rounds` or `stopped`), a name agreed on with F-1662.
