@@ -124,6 +124,33 @@ fn r5_a_studio_that_could_not_read_the_project_is_said() {
     assert!(!refused(&mut c).contains("could not read"));
 }
 
+/// Four that look without a pause while a Studio registers, 40 times: each of them counts (ADR 1773, addendum 1).
+#[test]
+fn r12_a_studio_that_registers_while_others_look_counts() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (dir, _) = proj("r12");
+    let root = rcfd_project::Project::open(&dir).unwrap().root().to_path_buf();
+    let over = AtomicBool::new(false);
+    let lost = std::thread::scope(|s| {
+        for _ in 0..4 {
+            s.spawn(|| {
+                while !over.load(Ordering::Relaxed) {
+                    rcfd_workspace::view::live_canvases(&root);
+                }
+            });
+        }
+        let lost = (0..40).filter(|_| {
+            let mut studio = canvas(&root.display().to_string());
+            studio.request("tools/list", json!({}));
+            rcfd_workspace::view::live_canvases(&root) != 1
+        });
+        let lost = lost.count();
+        over.store(true, Ordering::Relaxed);
+        lost
+    });
+    assert_eq!(lost, 0, "of 40 Studios");
+}
+
 /// An error that the engine answers is given as the reason. Rights that forbid the listing of a folder: Unix only.
 #[cfg(unix)]
 #[test]

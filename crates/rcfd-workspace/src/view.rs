@@ -1357,12 +1357,18 @@ pub(crate) fn tell_reading(root: &Path, reading: Option<Option<&str>>) {
         Some(Some(why)) => drop(body.insert("failed".into(), json!(why))),
         None => {}
     }
-    // whole or not at all: an entry that cannot be read is taken away by whoever looks. Not made in the folder itself,
-    // where every file is an entry
-    let made = dir.with_extension(format!("{pid}.tmp"));
-    if std::fs::write(&made, Value::Object(body).to_string()).is_err() || std::fs::rename(&made, &file).is_err() {
+    let _ = write_entry(&dir, &file, &Value::Object(body));
+}
+
+/// Write this process's entry whole or not at all: whoever looks takes away an entry that cannot be read (ADR 1773,
+/// addendum 1). It is not made in the folder itself, where every file is an entry.
+fn write_entry(dir: &Path, file: &Path, body: &Value) -> std::io::Result<()> {
+    let made = dir.with_extension(format!("{}.tmp", std::process::id()));
+    let r = std::fs::write(&made, body.to_string()).and_then(|()| std::fs::rename(&made, file));
+    if r.is_err() {
         let _ = std::fs::remove_file(&made);
     }
+    r
 }
 
 /// Register this process as a canvas of the project at canonical `root` (`rcfd-mcp --canvas`).
@@ -1396,7 +1402,7 @@ fn register(root: &Path, screens: bool) -> std::io::Result<Canvas> {
     if screens {
         body["screens"] = json!(true);
     }
-    std::fs::write(&file, body.to_string())?;
+    write_entry(&dir, &file, &body)?;
     Ok(Canvas { file })
 }
 

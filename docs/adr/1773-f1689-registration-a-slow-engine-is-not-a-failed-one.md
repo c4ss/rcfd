@@ -74,3 +74,15 @@ No tool description and no argument changes.
 - An engine that is alive and never answers: the small window (or Cancel) is the way out, since a hung engine cannot be told from a slow one.
 - `project_info` still reads every run's events, and the lists still come before the windows. With screens only nobody sees the lists, so they could come afterwards; that changes the order for every reader of the view and is left as a follow-up.
 - A person who closes the Studio while it reads: the engine is then ended after 2 s, and for 10 minutes a tool may hear that the last Studio could not read the project because its engine ended.
+
+## Addendum 1 (2026-12-31): the registry lost a Studio, and row R12
+
+The first hosted run of ten test binaries on Linux (52977925091, commit 0d91db25e) passed R1 to R5 and failed one existing test, `k8_four_callers_at_once_start_one_studio` of `screens_f1521`: the started Studio was not counted for 30 s.
+
+Cause, read from the code and not reproduced: a Studio's entry in the registry was created empty and then filled, and whoever looks takes away an entry without a process id. Four callers that look during the start can hit the moment between. The Studio then runs and never counts. That is older than F-1689, but D8 relies on this registry. An entry is now made beside the folder and moved into it whole.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R12 | 40 Studios register one after the other while four threads look without a pause | 40 of 40 are counted | each Studio counts (ADR 0805 D3) | 40 | exact | code verification |
+
+R12 and the correction were written before R12 has run. **Done** now needs R12 too.
