@@ -2,12 +2,18 @@
 
 use rcfd_io::vtk::{vtu_string, VtkField, VtkValues};
 use rcfd_io::vtu_volume::read_volume;
-use rcfd_mesh::gen::{backward_step, circular_duct_ogrid, StepSpec};
+use rcfd_mesh::gen::{backward_step, box_mesh, warp, Grading, StepSpec};
 use rcfd_mesh::polydual::tet_to_polydual;
 use rcfd_mesh::surface::TriSurface;
 use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
 use rcfd_mesh::Mesh;
 use std::collections::BTreeMap;
+
+/// A box bent about z.
+fn turned() -> Mesh {
+    let m = box_mesh([6, 4, 3], [1.5, 1.0, 0.7], [Grading::Uniform; 3]).unwrap();
+    warp(&m, |p| [(2.0 - p[1]) * p[0].cos(), (2.0 - p[1]) * p[0].sin(), p[2]]).unwrap()
+}
 
 fn meshes() -> Vec<(&'static str, Mesh)> {
     let points = (0..8).map(|i| [0, 1, 2].map(|d| f64::from(i >> d & 1) * 1.1)).collect();
@@ -38,10 +44,7 @@ fn meshes() -> Vec<(&'static str, Mesh)> {
         depth: 0.5,
     };
     vec![
-        (
-            "hexahedra of a pipe",
-            circular_duct_ogrid(4, 3, 5, 0.5, 0.5, 2.0).unwrap(),
-        ),
+        ("hexahedra of a bend", turned()),
         ("one layer", backward_step(step).unwrap()),
         ("tetrahedra", tets.to_mesh(&names).unwrap()),
         ("polyhedra", tet_to_polydual(&tets, &names).unwrap()),
@@ -97,7 +100,7 @@ fn h_the_file_gives_mesh_and_fields_back() {
 
 #[test]
 fn a_file_that_is_not_whole_or_of_another_kind_is_refused() {
-    let m = circular_duct_ogrid(2, 1, 2, 0.5, 0.5, 2.0).unwrap();
+    let m = turned();
     let p = vec![1.0; m.n_cells()];
     let text = write(&m, &[("p", VtkValues::Scalar(&p))]);
     assert!(read_volume(&text).is_ok());
