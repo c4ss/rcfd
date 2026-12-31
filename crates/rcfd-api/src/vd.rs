@@ -11,8 +11,8 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::realgas::RealGas;
 use rcfd_fv::simple::Coupling;
 use rcfd_fv::varden::{
-    DensityMode, DensityScheme, IdealGas, Property, StagnationInlet, TransientSettings, VarDensitySolver, VdInfo,
-    VdSettings,
+    DensityMode, DensityScheme, IdealGas, Property, StagnationInlet, StepInfo, TransientSettings, VarDensitySolver,
+    VdInfo, VdSettings,
 };
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::PatchKind;
@@ -396,6 +396,8 @@ pub(crate) struct VdState {
     flame_warnings: Vec<serde_json::Value>,
     /// The warning that the front passes more than a cell in a step was given.
     told_step: bool,
+    /// The warning of a step whose inner iterations did not end has been given.
+    told_open: bool,
 }
 
 /// Convection scheme of a `solver.convection` name, upwind if unknown.
@@ -595,6 +597,7 @@ impl VdState {
             burning,
             flame_warnings,
             told_step: false,
+            told_open: false,
         })
     }
 
@@ -681,6 +684,31 @@ impl VdState {
                 self.solver.time
             ),
             "species": name, "cell": cell, "temperature": t, "time": self.solver.time,
+        }))
+    }
+
+    /// Once in a run: the warning that a step of a gas of several species ended with the inner iterations far from their end. Mass
+    /// and energy are then not kept (ADR 1693, amendment 5).
+    pub fn open_step_warning(&mut self, step: &StepInfo) -> Option<serde_json::Value> {
+        const FAR: f64 = 1e-4;
+        if self.told_open
+            || self.solver.y.is_empty()
+            || step.converged
+            || !step.change.is_finite()
+            || step.change <= FAR
+        {
+            return None;
+        }
+        self.told_open = true;
+        Some(serde_json::json!({
+            "kind": "species_step_open",
+            "message": format!(
+                "the step to time {:.4e} s ended after {} inner iterations with a change of {:.1e} left: mass and energy of the species are \
+                 not kept in such a step; use a smaller solver.dt, a solver.alpha_u of 0.7, solver.convection = \"tvd_van_leer\", or more \
+                 fluid.inner_iterations (said once in a run)",
+                step.time, step.inner, step.change
+            ),
+            "inner_iterations": step.inner, "change": step.change, "time": step.time,
         }))
     }
 

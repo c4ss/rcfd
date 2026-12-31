@@ -381,7 +381,12 @@ fn g20_hot_gases_between_cold_walls_lose_the_heat_that_leaves() {
         let light = if x[0] < half { 1.0 } else { 0.0 };
         (3000.0, vec![light, 1.0 - light])
     };
-    let mut sol = BOX.solver(Some(&mix), BOX.settings(air()), start);
+    // amendment 5: with the default of 0.9 the inner iterations of this box do not end
+    let settings = VdSettings {
+        alpha_u: 0.7,
+        ..BOX.settings(air())
+    };
+    let mut sol = BOX.solver(Some(&mix), settings, start);
     let g = sol.geom.clone();
     for w in WALLS {
         sol.t.set_bc(&g, w, Box::new(FixedValue::scalar(400.0))).unwrap();
@@ -928,4 +933,20 @@ fn a_temperature_outside_the_data_is_said_once() {
     // both are there by then: helium has diffused into the hot half
     assert!(of[0]["species"] == "CO2" || of[0]["species"] == "HE");
     println!("{}", of[0]["message"]);
+}
+
+#[test]
+fn g21_a_step_that_ends_far_from_its_end_is_said_once() {
+    let warned = |inner: &str| {
+        let text = changed(&[("inner_iterations = 300", inner)], "");
+        let case = parse(&text).unwrap_or_else(|e| panic!("{}", said(&e)));
+        let mut sim = Simulation::new(&case).unwrap_or_else(|e| panic!("{}", said(&e)));
+        sim.run(4);
+        let mut all = sim.take_runtime_warnings();
+        all.retain(|w| w["kind"] == "species_step_open");
+        all
+    };
+    let (open, closed) = (warned("inner_iterations = 1"), warned("inner_iterations = 300"));
+    println!("G21 {open:?}");
+    assert!(open.len() == 1 && closed.is_empty(), "G21: {open:?}, {closed:?}");
 }

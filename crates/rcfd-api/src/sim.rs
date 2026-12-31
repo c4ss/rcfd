@@ -5155,6 +5155,7 @@ impl Simulation {
                         }
                         self.landing_warnings.extend(v.range_warning());
                         self.landing_warnings.extend(v.flame_warnings());
+                        self.landing_warnings.extend(v.open_step_warning(&si));
                         self.monitors.push("res_T", "", si.time, l.res_h);
                         for (y, res) in v.solver.y.iter().zip(&v.solver.res_y) {
                             self.monitors.push(&format!("res_{}", y.name), "", si.time, *res);
