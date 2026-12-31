@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test uneven_steps_f1655 r1_the_pressure_of_a_half_step_is_that_of_an_even_one
+--- a/crates/rcfd-fv/src/uneven.rs
++++ b/crates/rcfd-fv/src/uneven.rs
+@@ -137,7 +137,7 @@ impl StepWatch {
+         for (d, g) in d.iter_mut().zip(wall_dpdn.iter_mut()) {
+             *d *= share;
+             if g.is_finite() {
+-                *g += *d / dt;
++                *g += 0.0 * *d / dt;
+             }
+         }
+         self.walls = Some(wall_dpdn.to_vec());

@@ -1523,6 +1523,11 @@ impl MeshTechnique for MovingMesh {
             wall_dpdn: corrected.then_some(self.wall_dpdn.as_slice()),
             wall_stress: s.settings.wall_stress,
         };
+        // F-1655, ADR 1736: the gradients that the last step used, where it changed them
+        let load = WallLoad {
+            wall_dpdn: load.wall_dpdn.map(|w| s.retimed_walls().unwrap_or(w)),
+            ..load
+        };
         let (force, moment) = patch_force_moment_offset(
             &s.geom,
             &s.u,

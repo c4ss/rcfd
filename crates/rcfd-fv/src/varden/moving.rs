@@ -19,7 +19,8 @@ use crate::convection::face_flux;
 use crate::ddt::TimeScheme;
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::pressure::{boundary_values_pbc, face_interpolate, PressureBc};
+use crate::pressure::{boundary_values_pbc, face_interpolate, PressureBc, PressureControls};
+use crate::uneven::{self, FalsePart, Shift, UnevenSteps};
 use rcfd_core::vec3;
 use rcfd_core::Result;
 
@@ -38,6 +39,8 @@ pub(super) struct MovingStep {
     wall_dpdn: Vec<f64>,
     /// Boundary faces nothing goes through: the following walls, the slip planes and the walls at rest.
     sealed: Vec<bool>,
+    /// The change of the old momentum in a step of another length (F-1655, ADR 1736); its defect is in `defect`.
+    pub(super) shift: Option<Shift>,
 }
 
 impl MovingStep {
@@ -87,7 +90,7 @@ impl VarDensitySolver {
                 *m = 0.0;
             }
         }
-        let wall_dpdn = if wall_dpdn.is_empty() {
+        let mut wall_dpdn = if wall_dpdn.is_empty() {
             vec![f64::NAN; nb]
         } else {
             wall_dpdn
@@ -109,13 +112,19 @@ impl VarDensitySolver {
         let fo = face_flux(&old, &l.u, &vec![[0.0; 3]; nb]);
         let rf = face_interpolate(&old, &l.rho);
         let (own, nei) = (new.mesh.owner(), new.mesh.neighbour());
-        let defect = (0..n_int)
+        let mut defect: Vec<f64> = (0..n_int)
             .map(|f| {
                 let w = new.weights[f];
                 let m_old = self.mesh_flux.get(f).copied().unwrap_or(0.0);
                 (w * ratio[own[f]] + (1.0 - w) * ratio[nei[f]]) * (l.phi[f] - rf[f] * (fo[f] - m_old))
             })
             .collect();
+        let shift = self.retime(dt, &new, &mesh_flux, &mut wall_dpdn);
+        if let Some(q) = &shift {
+            for (d, q) in defect.iter_mut().zip(&q.defect) {
+                *d += q;
+            }
+        }
         // every other term of the old level holds `V1 rho_old`: this makes it `V0 rho_old`
         for (r, v) in self.levels[0].rho.iter_mut().zip(&ratio) {
             *r *= v;
@@ -143,11 +152,49 @@ impl VarDensitySolver {
             defect,
             wall_dpdn,
             sealed,
+            shift,
         });
         let info = self.advance(dt);
         self.wall_work = dt * self.wall_power();
         self.mesh_flux = self.moving.take().map(|m| m.mesh_flux).unwrap_or_default();
         info
+    }
+
+    /// What a moving step of another length than the one before does (F-1655, ADR 1736); [`UnevenSteps::Plain`] for a new solver.
+    pub fn set_uneven_steps(&mut self, mode: UnevenSteps) {
+        self.uneven.mode = mode;
+    }
+
+    /// The first step whose pressure at an accelerating wall has a false part above 1 percent, once ([`UnevenSteps::Plain`]).
+    pub fn take_false_part(&mut self) -> Option<FalsePart> {
+        self.uneven.told.take()
+    }
+
+    /// The change of the old momentum of the step `dt` onto `new`, with `wall_dpdn` changed to fit.
+    fn retime(&mut self, dt: f64, new: &FvGeometry, mesh_flux: &[f64], wall_dpdn: &mut [f64]) -> Option<Shift> {
+        let jump = self.uneven.begin(self.time, dt, new, mesh_flux, wall_dpdn)?;
+        let pbc = self.effective_pbc();
+        // where the pressure moves the density: `1/(rho c^2)` over the square of the step
+        let stiff: Option<Vec<f64>> = (self.settings.mode == DensityMode::Compressible).then(|| {
+            let cells = self.p.values.iter().zip(&self.t.values).zip(&self.rho);
+            cells
+                .map(|((&p, &t), rho)| 1.0 / (rho * (self.sound_speed_eos(p, t) * dt).powi(2)))
+                .collect()
+        });
+        let ctl = PressureControls {
+            p_ref: self.settings.p_ref,
+            non_orth_correctors: 0,
+            solver: self.settings.pressure_solver,
+            amg: new.n_cells() > 2000,
+            linear: Default::default(),
+        };
+        Some(uneven::solve(
+            new,
+            &pbc,
+            &jump,
+            Some((&self.rho, stiff.as_deref())),
+            &ctl,
+        ))
     }
 
     /// The boundary faces nothing goes through; an error names the patch of a fixed face that the mesh pushes through.

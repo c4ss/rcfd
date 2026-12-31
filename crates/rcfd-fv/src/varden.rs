@@ -373,6 +373,8 @@ pub struct VarDensitySolver {
     pub wall_work: f64,
     /// Thermodynamic pressure of every space of a mesh with several ([`FvGeometry::spaces`]); empty with one.
     p_spaces: Vec<f64>,
+    /// The last moving steps, for a step of another length (F-1655, ADR 1736).
+    uneven: crate::uneven::StepWatch,
 }
 
 fn invert3(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
@@ -499,6 +501,7 @@ impl VarDensitySolver {
             mesh_flux: Vec::new(),
             wall_work: 0.0,
             p_spaces: Vec::new(),
+            uneven: Default::default(),
         };
         sol.set_levels(&p_th);
         sol.rec_inv = sol.build_reconstruction();
@@ -1509,6 +1512,10 @@ impl VarDensitySolver {
                     let (r2, u2) = l2.map_or((0.0, 0.0), |l| (l.rho[c], l.u[c][k]));
                     m.a.diag[c] -= vol[c] * (c1 * l1.rho[c] + c2 * r2);
                     m.b[c] -= vol[c] * (c1 * l1.rho[c] * l1.u[c][k] + c2 * r2 * u2);
+                }
+                if let Some(q) = self.moving.as_ref().and_then(|mv| mv.shift.as_ref()) {
+                    // `c1` is `-1/dt`: the moving step is implicit Euler
+                    q.add_to(&mut m, vol, k, -1.0 / c1);
                 }
             }
             m.relax(s.alpha_u, &cells);

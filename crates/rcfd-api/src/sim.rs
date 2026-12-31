@@ -2798,6 +2798,15 @@ impl Simulation {
             _ => None,
         };
         let dynmesh = crate::dynmesh::DynMesh::from_case(case, &geom)?;
+        // F-1655, ADR 1736
+        if dynmesh.is_some() {
+            let mode = crate::dynmesh::uneven_steps(case);
+            match &mut engine {
+                Engine::Transient(s) => s.set_uneven_steps(mode),
+                Engine::VarDensity(v) => v.solver.set_uneven_steps(mode),
+                _ => {}
+            }
+        }
         // F-259, ADR 0191 W2: a transient compressible run moves its mesh too
         let moving_compressible = matches!(&engine, Engine::Compressible(c) if !c.steady);
         if dynmesh.is_some() && matches!(engine, Engine::Compressible(_)) && !moving_compressible {
@@ -3711,6 +3720,9 @@ impl Simulation {
     /// wall shear (F-1260, ADR 1351). A case file with both tables is this run (F-1259, ADR 1309; F-1291, ADR 1354).
     pub fn set_dynamic_mesh_of(&mut self, moving: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
         let (case, dynmesh) = dynmesh_turb::moved(self, moving)?;
+        if let Engine::Transient(s) = &mut self.engine {
+            s.set_uneven_steps(crate::dynmesh::uneven_steps(&case));
+        }
         self.case = case;
         self.dynmesh = Some(dynmesh);
         Ok(())
@@ -3995,6 +4007,14 @@ impl Simulation {
             out.push(w);
         }
         out.extend(self.take_wall_warnings());
+        // F-1655, ADR 1736: the first uneven step beside an accelerating wall
+        let uneven = match (&mut self.overset, &mut self.engine) {
+            (Some(o), _) => o.take_false_part(),
+            (None, Engine::Transient(s)) => s.take_false_part(),
+            (None, Engine::VarDensity(v)) => v.solver.take_false_part(),
+            _ => None,
+        };
+        out.extend(uneven.map(|p| crate::dynmesh::uneven_warning(&p)));
         let Engine::Transient(s) = &self.engine else {
             return out;
         };

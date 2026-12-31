@@ -1555,6 +1555,8 @@ pub struct PimpleSolver {
     pub(crate) ale_bdf2_opt_in: bool,
     /// What the next BDF2 moving step needs of the last one (ADR 0379 D5); `None` without the opt-in.
     pub(crate) ale_bdf2: Option<moving::AleHistory>,
+    /// The last moving steps, for a step of another length (F-1655, ADR 1736).
+    pub(crate) uneven: crate::uneven::StepWatch,
     /// The old Rhie-Chow defects of the side seams of a sliding step (ADR 1350); empty without `sliding_seam_ddt`.
     seam_ddt: moving::SeamDefect,
     /// The turbulence closure of a sliding step in progress (F-1046, ADR 1273 D1); empty otherwise.
@@ -1686,6 +1688,7 @@ impl PimpleSolver {
             ale: None,
             ale_bdf2_opt_in: false,
             ale_bdf2: None,
+            uneven: Default::default(),
             seam_ddt: Default::default(),
             closure: Default::default(),
             fs_q: Vec::new(),
@@ -1735,6 +1738,7 @@ impl PimpleSolver {
             ale: None,
             ale_bdf2_opt_in: self.ale_bdf2_opt_in,
             ale_bdf2: self.ale_bdf2.clone(),
+            uneven: Default::default(),
             seam_ddt: Default::default(),
             closure: Default::default(),
             fs_q: self.fs_q.clone(),
@@ -2686,6 +2690,9 @@ impl PimpleSolver {
                             a.fix_ddt_bdf2(&mut m, &vol, &self.hist_u[k].old, older, c1, c2, dt)
                         }
                         _ => a.fix_ddt(&mut m, &vol, &self.hist_u[k].old, dt),
+                    }
+                    if let Some(q) = &a.shift {
+                        q.add_to(&mut m, &vol, k, dt);
                     }
                 }
                 if let Some(ts) = &transposed {

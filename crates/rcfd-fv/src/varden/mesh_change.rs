@@ -116,6 +116,9 @@ impl VarDensitySolver {
         if !self.mesh_flux.is_empty() {
             next.mesh_flux = vec![0.0; next.phi.len()];
         }
+        // F-1655, ADR 1736: the length of the last step stays, the wall fluxes belong to the old faces
+        next.uneven = std::mem::take(&mut self.uneven);
+        next.uneven.faces_changed();
         next.rho_ref = self.rho_ref;
         next.time = self.time;
         next.iteration = self.iteration;
