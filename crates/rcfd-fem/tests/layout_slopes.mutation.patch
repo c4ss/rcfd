@@ -2,7 +2,7 @@
 diff --git a/crates/rcfd-fem/src/layout.rs b/crates/rcfd-fem/src/layout.rs
 --- a/crates/rcfd-fem/src/layout.rs
 +++ b/crates/rcfd-fem/src/layout.rs
-@@ -509,7 +509,7 @@
+@@ -530,7 +530,7 @@
              let of_filtered: Vec<f64> = (0..x.len())
                  .into_par_iter()
                  .map(|c| match keep[c] {
