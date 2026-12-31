@@ -30,7 +30,9 @@ impl VarDensitySolver {
             return refuse("the variable-density solver changes its mesh with an ideal gas only");
         }
         if self.closure.is_some() || self.sources.is_some() {
-            return refuse("the variable-density solver does not carry a turbulence model or given sources to another mesh yet");
+            return refuse(
+                "the variable-density solver does not carry a turbulence model or given sources to another mesh yet",
+            );
         }
         let (g, new) = (&self.geom, &change.new);
         let gas = self.settings.gas;
