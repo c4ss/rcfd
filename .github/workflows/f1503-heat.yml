@@ -35,7 +35,7 @@ jobs:
           for a, b in (
               ("let nu = gas.mu_face[f] / gas.rho_face[f];", "let own = g.mesh.owner()[f]; let nu = gas.mu[own] / gas.rho[own];"),
               ("(gas.rho_face[f], gas.mu_face[f], g.dn[f - g.n_internal])", "(gas.rho[g.mesh.owner()[f]], gas.mu[g.mesh.owner()[f]], g.dn[f - g.n_internal])"),
-              ("(gas.mu_face[f] / gas.rho_face[f], g.dn[f - g.n_internal])", "(gas.mu[c] / gas.rho[c], g.dn[f - g.n_internal])"),
+              ("let (nu, y) = (gas.mu_face[f] / gas.rho_face[f],", "let (nu, y) = (gas.mu[c] / gas.rho[c],"),
           ):
               assert s.count(a) == 1, (s.count(a), a)
               s = s.replace(a, b)
