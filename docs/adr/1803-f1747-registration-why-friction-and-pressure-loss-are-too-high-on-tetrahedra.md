@@ -39,3 +39,37 @@ Each case is small and has a closed form. All use the meshes above unless said o
 - The cause counts as found when one change of one term, in a trial program, takes the error of the default at 16 cells below 2 percent on both kinds of tetrahedra, and the case that isolates that term shows the error by itself.
 - "A finer mesh does not cure it" is said only if the error at 24 cells is more than half of the error at 8.
 - No cure is part of this record. A cure gets its own registration with limits before its code.
+
+## Addendum 1, 2026-12-31: the cause
+
+**The mass flux of a face takes the velocity at the point where the line between the two cell centres meets the face, not at the centre of the face** (`face_flux` in `crates/rcfd-fv/src/convection.rs`). On tetrahedra the two lie apart by a fifth of the distance of the centres. The exact flow then has a divergence that does not become smaller with the mesh. The pressure removes it with cross-flows from cell to cell. Their size falls with the cell, their slope does not, and their friction is the extra loss.
+
+From the mesh alone, without the solver, the exact parabola on the cells, rms divergence:
+
+| mesh, cells across | as the solver takes it | at the centre of the face |
+|---|---|---|
+| split bricks, 8 and 16 | 1.05 and 1.06 | 0.041 and 0.022 |
+| free mesh, 8 and 16 | 0.89 and 0.95 | 0.12 and 0.067 |
+
+In the solver, case A on split bricks: largest cross-velocity 0.027 and 0.016, range of the pressure 0.21 and 0.24 to both sides where it should be 0. On bricks both are 0.
+
+A trial program that moves the velocity to the centre of the face, by the gradient of the last iteration, and changes nothing else (`simplec`, constant density, `linear_upwind`), percent:
+
+| case | split bricks, 8 | 16 | free mesh, 8 | 16 | bricks, 8 | 16 |
+|---|---|---|---|---|---|---|
+| A, mean speed, before | -6.3 | -5.7 | -5.5 | no result | +3.1 | +0.8 |
+| A, mean speed, trial | -2.2 | -1.5 | +0.5 | no result | +3.1 | +0.8 |
+| inflow, loss, before | +6.2 | +5.8 | +6.3 | +6.6 | | |
+| inflow, loss, trial | +1.9 | +1.4 | -0.5 | -0.3 | | |
+| inflow, friction, before | +4.7 | +5.0 | +8.0 | +9.8 | | |
+| inflow, friction, trial | +0.1 | +0.3 | -1.5 | -0.5 | | |
+
+The rule of this record is met: below 2 percent at 16 cells on both kinds, and the case that isolates the term (the divergence from the mesh alone) shows it by itself. Case A on the free mesh at 16 cells diverges without the change; with it the run did not end within the time given. With `skew_corrected` in addition the loss moves by 0.05 at most.
+
+The third size, before: split bricks 6.2, 5.8, 5.6 and free mesh 6.3, 6.6, 6.6 at 8, 16 and 24 cells. A finer mesh does not cure it.
+
+**Case C.** The friction read from the exact flow is 3.1 and 1.6 percent low on split bricks and 3.3 and 1.7 on the free mesh: an error of reading that a finer mesh cures.
+
+**Case F, prisms at the plates.** Mean speed below that on bricks of the same layout: 1.9 and 2.9 percent at 8 and 16 cells.
+
+**Open.** Case D: friction and force differ by 0.9 to 1.6 percent with the trial too, so this has another cause. The other solvers have the same function but were not tried. The part that `upwind`, `central` and `blended` leave out, and that the coupled solver always leaves out, is separate (ADR 1801).
