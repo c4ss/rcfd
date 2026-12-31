@@ -234,6 +234,11 @@ pub struct ContactOptions {
     /// Whether the contactor of Tet10 faces is summed at points that treat the three corners alike ([`points::rule`], F-1667);
     /// `false`, the default, takes the load rule.
     pub symmetric_points: bool,
+    /// Whether every contactor point keeps the place opposite and the normal that it has in the undeformed model (F-1681, ADR
+    /// 1765 amendment 2). Without friction the end state is then a single one, whatever the way to it. For bodies that slide
+    /// little against the size of a face; [`ContactSet::slid`] says how far they did. The linear body alone; `false`, the
+    /// default, looks for the place in the deformed state.
+    pub small_sliding: bool,
     /// With [`Kinematics::TotalLagrangian`]: an iteration whose exact tangent fails the pivot test is taken with the contact
     /// matrix without its curvature part, `eps G G^T` (ADR 0570 D3; `false`, the default, keeps the refusal). The linear
     /// body always does this (ADR 0507 amendment 2) and does not read the option.
@@ -266,6 +271,7 @@ impl ContactOptions {
             search_method: SearchMethod::Buckets,
             quadratic_contactor: QuadraticContactor::GaussPoints,
             symmetric_points: false,
+            small_sliding: false,
             curvature_fallback: false,
             coupled_friction: false,
             condense: condense::Condense::Off,
@@ -281,6 +287,11 @@ impl ContactOptions {
     /// The same options with the points of triangular faces that treat the corners alike, or not (F-1667, ADR 1749).
     pub fn symmetric_points(mut self, on: bool) -> ContactOptions {
         self.symmetric_points = on;
+        self
+    }
+    /// The same options with the places opposite taken from the undeformed model, or not (F-1681, ADR 1765 amendment 2).
+    pub fn small_sliding(mut self, on: bool) -> ContactOptions {
+        self.small_sliding = on;
         self
     }
     /// The same options with a handle for the states of the solves (F-1661, ADR 1743 D9).
@@ -500,6 +511,24 @@ pub struct ContactResult {
     pub condensation: Option<condense::Condensation>,
 }
 
+/// The part of the mean edge of the opposite faces up to which [`ContactOptions::small_sliding`] serves (F-1681, ADR 1765
+/// amendment 2).
+pub const SMALL_SLIDE: f64 = 0.2;
+
+/// What [`ContactSet::slid`] says of a pair.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Slid {
+    /// The longest way of a closed point along the opposite surface, m.
+    pub length: f64,
+    /// The mean edge of the opposite faces, m; 0 for a rigid target.
+    pub edge: f64,
+    /// The points that lie in the other body by their places in the undeformed model, found no face in the deformed one, so
+    /// that they bear nothing, and slid by at most [`SMALL_SLIDE`] of `edge`.
+    pub lost: usize,
+    /// The longest way of these, m.
+    pub lost_by: f64,
+}
+
 /// ADR 0571 (F-638): the traction of a mortar pair recovered at one load-rule point of a contactor face.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecoveredTraction {
@@ -671,6 +700,8 @@ pub struct ContactSet {
     /// ADR 0570 D3: whether the set offers the driver its tangent without the curvature part.
     fallback: bool,
     symmetric_points: bool,
+    /// Zeros, one per unknown, with [`ContactOptions::small_sliding`]: the state in which the places are looked for.
+    unmoved: Option<Vec<f64>>,
     /// The tangential state of the pairs with friction (F-1615); `None` without one.
     friction: Option<RefCell<Track>>,
 }
@@ -1648,6 +1679,7 @@ impl ContactSet {
             held: RefCell::new(Vec::new()),
             fallback: options.curvature_fallback,
             symmetric_points: options.symmetric_points,
+            unmoved: options.small_sliding.then(|| vec![0.0; model.dof_map().n_equations()]),
         })
     }
 
@@ -1884,8 +1916,10 @@ impl ContactSet {
         }
     }
 
-    /// The grid of buckets of a pair at `u` (ADR 0540 D1); `None` for the all-faces loop.
+    /// The grid of buckets of a pair at `u` (ADR 0540 D1), or for the undeformed model with small sliding; `None` for the
+    /// all-faces loop.
     fn grid(&self, pair: &PairData, u: &[f64]) -> Option<Grid> {
+        let u = self.unmoved.as_deref().unwrap_or(u);
         match (&pair.target, self.method) {
             (TargetData::Faces(faces), SearchMethod::Buckets) => {
                 Grid::build(faces.iter().map(|f| self.face_geo(u, f)).collect())
@@ -1894,7 +1928,69 @@ impl ContactSet {
         }
     }
 
+    /// The kinematics of `at` at `u`. With small sliding the face, the place on it and the normal are those of the undeformed
+    /// model, so the gap is linear in `u`.
     fn kin(&self, pair: &PairData, u: &[f64], at: At, grid: Option<&Grid>, held: Option<usize>) -> Option<Kin> {
+        let Some(unmoved) = &self.unmoved else {
+            return self.kin_at(pair, u, at, grid, held);
+        };
+        let mut kin = self.kin_at(pair, unmoved, at, grid, None)?;
+        for (&v, g) in kin.nodes.iter().zip(kin.grad.chunks_exact(3)) {
+            kin.gap += dot(self.displacement(u, v), [g[0], g[1], g[2]]);
+        }
+        kin.hess = None;
+        Some(kin)
+    }
+
+    /// How far the points of each pair slid along the opposite surface at `u`, against their places in the undeformed model.
+    /// `nodes` are those of a solve with these pairs, and the set is one with [`ContactOptions::small_sliding`].
+    pub fn slid(&self, u: &[f64], nodes: &[ContactNode]) -> Result<Vec<Slid>> {
+        let mut out = Vec::with_capacity(self.pairs.len());
+        for (k, (p, states)) in self.pairs.iter().zip(self.evaluate_all(u)?).enumerate() {
+            let mut slid = Slid::default();
+            let mut lost = Vec::new();
+            for (e, s) in states.iter().zip(nodes.iter().filter(|s| s.pair == k)) {
+                let Some(kin) = &e.kin else { continue };
+                let along = self.along(kin, u);
+                if s.force > 0.0 {
+                    slid.length = slid.length.max(along);
+                } else if s.gap.is_none() && kin.gap <= 0.0 {
+                    lost.push(along);
+                }
+            }
+            if let TargetData::Faces(faces) = &p.target {
+                let edges = |f: &TargetFace| -> f64 {
+                    let (x, n) = (&f.nodes, f.shape.corners());
+                    let edge = |a: usize| norm(sub(self.reference[x[(a + 1) % n]], self.reference[x[a]]));
+                    (0..n).map(edge).sum::<f64>() / n as f64
+                };
+                slid.edge = faces.iter().map(edges).sum::<f64>() / faces.len().max(1) as f64;
+            }
+            lost.retain(|&a| a <= SMALL_SLIDE * slid.edge);
+            slid.lost = lost.len();
+            slid.lost_by = lost.into_iter().fold(0.0, f64::max);
+            out.push(slid);
+        }
+        Ok(out)
+    }
+
+    /// The length by which a point moved along the opposite surface, against its place there.
+    fn along(&self, kin: &Kin, u: &[f64]) -> f64 {
+        // the gradient of the gap is the normal times the share of each node; the mean normal of a mortar node is no unit one
+        let square = dot(kin.normal, kin.normal);
+        let mut moved = [0.0; 3];
+        for (&v, g) in kin.nodes.iter().zip(kin.grad.chunks_exact(3)) {
+            let share = dot([g[0], g[1], g[2]], kin.normal) / square;
+            for (m, d) in moved.iter_mut().zip(self.displacement(u, v)) {
+                *m += share * d;
+            }
+        }
+        let across = dot(moved, kin.normal) / square;
+        norm(std::array::from_fn(|i| moved[i] - across * kin.normal[i]))
+    }
+
+    /// The face opposite, the place on it and the gap of `at` at `u`.
+    fn kin_at(&self, pair: &PairData, u: &[f64], at: At, grid: Option<&Grid>, held: Option<usize>) -> Option<Kin> {
         match (&pair.target, at) {
             (TargetData::Plane { point, normal }, At::Node(node)) => Some(Kin {
                 nodes: vec![node],
@@ -3076,6 +3172,12 @@ fn drive(
     let n = dofs.n_equations();
     let tl = options.kinematics == Kinematics::TotalLagrangian;
     if tl {
+        if options.small_sliding {
+            return Err(FemError::InvalidValue {
+                key: "small_sliding",
+                reason: "the total Lagrangian contact looks for the places in the deformed state".into(),
+            });
+        }
         for (i, c) in model.constraints().iter().enumerate() {
             if let Constraint::Displacement {
                 set, component, value, ..

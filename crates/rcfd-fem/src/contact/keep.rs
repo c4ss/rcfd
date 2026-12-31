@@ -348,6 +348,7 @@ impl Prints {
                 o.search_distance,
                 o.search_method,
                 o.coupled_friction,
+                o.small_sliding,
             ),
             (
                 o.quadratic_contactor,
@@ -378,7 +379,7 @@ impl Prints {
             (self.constraints != other.constraints, "another constraint or tie"),
             (
                 self.contacts != other.contacts,
-                "another contact (its surfaces, penalty, gap, friction, tolerance or search distance)",
+                "another contact (its surfaces, penalty, gap, friction, tolerance search distance or `sliding`)",
             ),
         ]
         .into_iter()
