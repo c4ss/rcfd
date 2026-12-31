@@ -358,6 +358,11 @@ fn p1_full_and_empty_places_and_r1_a_stopped_run() {
         assert!(full.iter().all(|&c| rho[c] == 1.0));
         assert!(empty.iter().all(|&c| rho[c] == 0.0));
     }
+    // a part that carries its load, and one of which only the pads and the places are left
+    assert_eq!(end.connected, [true]);
+    let mut nothing = layout.start();
+    nothing.x.fill(0.0);
+    assert_eq!(layout.finish(&nothing).unwrap().connected, [false]);
     // R1: a state that was kept after 7 rounds
     let mut again = layout.start();
     for _ in 0..7 {

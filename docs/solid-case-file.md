@@ -1221,7 +1221,8 @@ radius = "8 mm"
 - **The block** may be larger than the part. Where the part must not be, give `[layout.empty.<name>]`; where it must be, such as a
   seat or a flange, `[layout.full.<name>]`. A cell belongs to a place if its centre is in it, and empty wins over full. A place can be
   a closed surface: `by = "surface_file"` with `file` (`.stl` or `.obj`) and `unit`; `outside = true` takes the cells that are not in
-  the shape. The cells at a loaded node always stay full.
+  the shape. The cells within half of
+  the smallest wall of a loaded node always stay full, and so do those at the nodes of a bolt hole that are held in all directions.
 - **`volume_share`** is the volume of the part over that of the block without its empty places. The full places count.
 - **Loads** are those of `[loads]`, or total forces on a node set, which act through `at` (default: the middle of the nodes) with a
   `moment` if you give one. Loads that never act at the same time belong in cases of their own. Without `[layout.cases]` all loads
@@ -1238,6 +1239,10 @@ radius = "8 mm"
   every surface moved inwards. Show the cells above `half_density` of the report to see the part.
 - **The report** has `layout`: for each case the compliance of the part and that of the full block, the volume and its share, the
   mass if the material has a `density`, and the history of the rounds.
+- **`carried`** in the report says for each case whether the part reaches from its loads to its supports. If it does not, there is a
+  warning, and the compliance means nothing. A small `volume_share` with a large `smallest_wall` can cause it.
+- **Near a load, a bolt hole or a support that covers a part of a side**, a wall along the edge of the block can be thinner than
+  `smallest_wall`, down to half of it.
 - **Refused:** other meshes than a box of `hex8`, more than one material or one that is not elastic, prescribed displacements other
   than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]` and
   `[output]`.

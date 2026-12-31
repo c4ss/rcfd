@@ -168,3 +168,25 @@ Run 52876334571 (Linux) was the first with the library. No limit is changed. The
 **L1** asks for a ratio below 1 and got 1.0000002 against the part for the sideways force alone: that force decides the part by itself, so the case says little. It stays as it is. **L1b** is new, registered here before its run: 1000 N sideways and 4000 N down, both with weight 1; limit below 1 against each single part; estimate 0.8.
 
 **W1** (0.059 against 0.03) and **N2** (1.2 times against 2) were missed. The change of D17 acts on them too, since the force of that case stands on one node. They run again as they are.
+
+## Amendment 3, 2026-12-31: the hold of the part, found with B2
+
+No limit is changed. After amendment 2 (run 52880350218) F1, W2, L1 and L1b were met. B2 was worse, 2.10. The program built from this branch then ran the two beams of B2 as case files on the development machine, to find the cause:
+
+- **The load was cut off in both grids.** `J` was 3800 and 3983 J, where the full block has 0.51 and 0.26 J. B2 compared two parts that carry nothing. The pads of D17 were too narrow for the filter, and the beam ended one cell before its foot in the corner of the block.
+- **D17 now:** for the cells within `R` of a pad, or of a support that covers a part of a side, everything where no material can be is left out of the sum: the outside of the block on every side, and empty places. A side that is held as a whole (a clamped end, a plane of symmetry, the faces of a slab) stays under D6. The price: near a load or such a support a wall along the edge can be thinner, down to half of the smallest wall. The user documentation says so.
+- **D18, new: the report says if a part carries nothing.** For each case it is looked up whether all loaded nodes are on pieces of the part that cannot move. The report has `carried`, and a warning says what to do if it is false.
+- **D6, the first half of the rounds.** While the projection is soft (`beta = 1`), the outside of the block is left out of every sum. With D6 from the start the material went away from the edges and did not come back.
+
+The two beams of B2 on the development machine, 80 rounds:
+
+| Variant | `J` coarse, J | 2 x `J` fine, J | B2 | B3 | Holes |
+| --- | --- | --- | --- | --- | --- |
+| amendment 2 | 3799 | 7966 | 2.10 | 0.251 | 2, 3 |
+| D17 as above | 1.188 | 1.211 | 1.019 | 0.132 | 2, 2 |
+| with the change of D6 as well | 1.175 | 1.198 | 1.020 | 0.111 | 2, 2 |
+
+The last is kept. With 200 rounds in place of 80 the fine beam ends at 1.199, so the schedule of D8 stays.
+
+- **D12:** T1 needed 28 iterations for each solve on average, not 15. The time expected now counts 28. T3 judges it as before.
+- **P1** also looks at D18: a part that carries its load, and one of which only the pads are left.

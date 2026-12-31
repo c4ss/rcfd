@@ -30,7 +30,7 @@ const ROUND_TOLERANCE: f64 = 1e-5;
 /// The relative residual of the last solves.
 const LAST_TOLERANCE: f64 = 1e-8;
 /// The iterations of a solve that the time told before the start counts with.
-const EXPECTED_ITERATIONS: f64 = 15.0;
+const EXPECTED_ITERATIONS: f64 = 28.0;
 
 pub(crate) fn failed(reason: impl Into<String>) -> FemError {
     FemError::Solver {
@@ -323,6 +323,8 @@ pub struct Layout {
     problem: Problem,
     options: Options,
     filter: Filter,
+    /// The filter of the rounds before the projection sharpens: the outside of the block is left out of every sum.
+    early: Filter,
     /// The stiffness of a full cell.
     matrix: Vec<f64>,
     /// The volume asked for, in cells.
@@ -399,6 +401,7 @@ impl Layout {
             g.cells_near(node, radius).into_iter().for_each(|c| holds[c] = true);
         }
         let goes_on = |c: usize, side: usize| open[c] >> side & 1 == 1;
+        let early = Filter::new(&g, radius, |_, _| true);
         let filter = Filter::with_holds(&g, radius, goes_on, &holds, |c| keep[c] == Keep::Empty);
         let corners = Grid::CORNERS.map(|c| [0, 1, 2].map(|a| c[a] as f64 * g.cell[a]));
         let elasticity = isotropic_elasticity(problem.youngs_modulus, problem.poisson_ratio);
@@ -408,6 +411,7 @@ impl Layout {
             problem,
             options,
             filter,
+            early,
             volume,
         })
     }
@@ -425,6 +429,14 @@ impl Layout {
     /// The filter.
     pub fn filter(&self) -> &Filter {
         &self.filter
+    }
+
+    fn filter_of(&self, sharpness: f64) -> &Filter {
+        if sharpness > 1.0 {
+            &self.filter
+        } else {
+            &self.early
+        }
     }
 
     /// The start: one number for all design cells, with the volume asked for.
@@ -460,7 +472,7 @@ impl Layout {
                 Keep::Empty => 0.0,
             })
             .collect();
-        let filtered = self.filter.apply(&given);
+        let filtered = self.filter_of(sharpness).apply(&given);
         let at = |threshold: f64| {
             filtered
                 .par_iter()
@@ -522,7 +534,7 @@ impl Layout {
                     _ => 0.0,
                 })
                 .collect();
-            let mut s = self.filter.apply_transposed(&of_filtered);
+            let mut s = self.filter_of(stage.sharpness).apply_transposed(&of_filtered);
             s.iter_mut().zip(keep).for_each(|(s, k)| {
                 if *k != Keep::Design {
                     *s = 0.0;
@@ -667,6 +679,7 @@ impl Layout {
         let per_case = 2 * 8 * self.problem.held.len();
         Ok(stiffness.bytes()
             + self.filter.bytes()
+            + self.early.bytes()
             + 12 * 8 * self.problem.keep.len()
             + self.problem.cases.len() * per_case)
     }

@@ -206,6 +206,7 @@ fn c1_a_case_file_against_the_library() {
     println!("C1 {l:#}");
     assert_eq!(l["rounds"], 12);
     assert_eq!(l["cases"]["pull"]["weight"], 2.0);
+    assert_eq!(l["cases"]["pull"]["carried"], r.outcome.connected[1]);
     let share = l["volume_share"].as_f64().unwrap();
     assert!((share / 0.4 - 1.0).abs() < 1e-3, "{share}");
     let mass = l["mass"].as_f64().unwrap();
