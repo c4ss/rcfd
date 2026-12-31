@@ -8,6 +8,7 @@ use rcfd_fem::conduction::Conduction;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
 use rcfd_fem::contact::condense::{most_kept, Condense};
 use rcfd_fem::contact::fields::closed_entries;
+use rcfd_fem::mpc::wide::{row_blocks, wide_unknowns, Border};
 use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_fem::nonlinear::add_triplets;
 use rcfd_fem::solve::{node_blocks, CgPreconditioner, IcOrdering};
@@ -157,6 +158,9 @@ struct Matrix {
     /// Two coupled copies of the matrix stand for the real one: a sector at an index between the ends (D2).
     pair: bool,
     envelope: Option<(usize, f64)>,
+    /// The matrix without the border of its wide unknowns, and the entries of the border: what `cg` makes its preconditioner
+    /// from with linear equations (ADR 1756 D9); `None` where that is `a`.
+    rest: Option<(CsrMatrix, usize)>,
 }
 
 impl Matrix {
@@ -177,12 +181,21 @@ impl Matrix {
                 value: 0.0,
             }));
         }
+        let mut rest = None;
         let (a, blocks) = if uses_transformation(model) {
             k.val.fill(1.0);
             let t = transformation(model, &extra).ok()?;
             let a = t.reduce(&k, &vec![0.0; t.n_unknowns()]).ok()?.0;
-            let rows = (0..=a.n).collect();
-            (a, rows)
+            // before there is a copy
+            drop(k);
+            let wide = wide_unknowns(&t);
+            if !wide.is_empty() {
+                let mut own = a.clone();
+                let border = Border::take(&mut own, &wide);
+                rest = Some((own, border.entries()));
+            }
+            let blocks = row_blocks(rest.as_ref().map_or(&a, |r| &r.0), &t, model);
+            (a, blocks)
         } else {
             let fixed = prescribed_equations(model, &extra).ok()?;
             let system = eliminate(&k, &vec![0.0; k.n], &fixed).ok()?;
@@ -194,6 +207,7 @@ impl Matrix {
             blocks,
             pair: false,
             envelope: None,
+            rest,
         })
     }
 
@@ -247,8 +261,10 @@ impl Matrix {
 
     /// The solve by conjugate gradients with `p` (amendment 6).
     fn preconditioned(&self, p: &CgPreconditioner) -> Preconditioned {
-        let (n, nz) = (self.a.n as u64, self.a.col.len() as u64);
-        let count = |level, rcm| ic_fill_count(&self.a, &self.blocks, level, rcm);
+        // an entry of the border takes as much as one of the matrix
+        let (a, beside) = self.rest.as_ref().map_or((&self.a, 0), |r| (&r.0, r.1));
+        let (n, nz) = (a.n as u64, (a.col.len() + beside) as u64);
+        let count = |level, rcm| ic_fill_count(a, &self.blocks, level, rcm);
         let (name, entries, made, counted) = match p {
             CgPreconditioner::BlockJacobi => ("block_jacobi", 0, 24 * n, true),
             CgPreconditioner::IncompleteCholesky(_) => {
@@ -449,7 +465,7 @@ impl Cost {
                 SolidAnalysis::Static(o) => {
                     c.solve(&mut m, "the stiffness", o);
                     if !c.iterative {
-                        c.help = (!uses_transformation(&setup.model)).then_some(CG);
+                        c.help = Some(CG);
                     }
                 }
                 SolidAnalysis::Modal(_) => c.push(m.eigen("the modes")),
@@ -579,10 +595,10 @@ impl Cost {
                 self.push(f);
                 self.help = Some(STATES);
             }
-            Part2Analysis::FatigueStates { states, solver, .. } => {
+            Part2Analysis::FatigueStates { solver, .. } => {
                 self.solve(m, "the states", solver);
                 if !self.iterative {
-                    self.help = states.iter().all(|s| !uses_transformation(&s.model)).then_some(CG);
+                    self.help = Some(CG);
                 }
             }
             Part2Analysis::Coriolis { options, sector, .. } => {

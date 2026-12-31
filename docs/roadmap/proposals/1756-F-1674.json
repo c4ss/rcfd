@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1756",
+  "item": "F-1674",
+  "base": "63609d721fe2f879a9e95912e72087d2ba4e700b",
+  "status": "partial",
+  "note": "ADR 1756, 2026-12-31, partial: [solver] method = \"cg\" takes flat faces, ties, linear constraints, rigid sets and supports with every preconditioner; an unknown that more than 100 others follow stays out of the preconditioner; --check refuses what the solver refuses.",
+  "gap": "The pull request has not yet run the whole list. Not taken by cg: contacts and preloads, which have a factor of their own, and shells or beams with the multigrid preconditioners. The time of a cg run is not estimated.",
+  "follow_ups": []
+}

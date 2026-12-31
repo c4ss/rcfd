@@ -13,6 +13,7 @@ use crate::error::{FemError, Result};
 use crate::loads::{nodal_load_vector, NodalForceAt};
 use crate::model::DofMap;
 use crate::model::{SolidModel, SolidResult, SolverStats};
+use crate::mpc::wide::Border;
 use crate::progress::{say, Said, Telling};
 use rcfd_core::cancel::{point, Aside};
 use rcfd_linalg::precond::{BlockJacobi, IcBreakdown, IcOptions, IncompleteCholesky, PrecondError};
@@ -22,7 +23,7 @@ use rcfd_linalg::sparse_chol::SparseLdlt;
 // ADR 0503 (F-529): nested dissection and the supernodal L D L^T.
 use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, SparseOptions, SparseOrdering, SupernodalLdlt};
 use rcfd_linalg::vecops::norm2;
-use rcfd_linalg::{cg, CsrMatrix, Jacobi, Preconditioner, SolveControl};
+use rcfd_linalg::{cg, CsrMatrix, Jacobi, LinearOperator, Preconditioner, SolveControl};
 // ADR 0357 (F-460): fill levels and the node-wise ordering of the incomplete Cholesky.
 use rcfd_linalg::precond::Permuted;
 use rcfd_linalg::reorder::block_rcm_order;
@@ -162,6 +163,9 @@ pub struct StaticOptions {
     /// Steps of iterative refinement of the direct solve with the residual in compensated arithmetic (ADR 0397; 0, the
     /// default, solves as before). Refused with another solver and on the transformation path.
     pub refinement: usize,
+    /// Whether [`StaticSolver::PreconditionedCg`] also takes a model with linear constraints, rigid sets or elastic supports
+    /// ([`crate::mpc::wide`], ADR 1756); off by default, when it refuses one. [`solve_static`] and its like read it.
+    pub linear_equations: bool,
 }
 
 impl StaticOptions {
@@ -171,7 +175,13 @@ impl StaticOptions {
             solver,
             threads: None,
             refinement: 0,
+            linear_equations: false,
         }
+    }
+    /// The same options, whose preconditioned CG also takes a model with linear equations (ADR 1756).
+    pub fn linear_equations(mut self) -> StaticOptions {
+        self.linear_equations = true;
+        self
     }
     /// The same options with a thread count for the assembly.
     pub fn threads(mut self, threads: usize) -> StaticOptions {
@@ -283,42 +293,15 @@ fn static_report(
     // ADR 0417 D4, ADR 0432 D3, ADR 0435 D1: the elimination path and the transformation path take beams and shells (the
     // transformation has its own check). ADR 0452 D6: the elimination path also takes the per-point materials.
     model.check_supported_with_materials()?;
-    if options.refinement > 0 {
-        check_refinement(model, options)?;
-    }
+    check_solver(model, options)?;
     // ADR 0296 D6: a linear constraint, a rigid set or an elastic support takes the transformation u = T q + g.
     if crate::mpc::uses_transformation(model) {
+        if let StaticSolver::PreconditionedCg { .. } = options.solver {
+            return crate::mpc::wide::static_cg(model, prescribed, forces, options);
+        }
         return crate::mpc::static_mpc(model, prescribed, forces, &[], options, kept).map(|s| (s.result, s.report));
     }
     let dofs = model.dof_map();
-    if let StaticSolver::PreconditionedCg {
-        preconditioner: CgPreconditioner::SmoothedAggregation(_),
-        ..
-    } = &options.solver
-    {
-        // ADR 0417 D4, ADR 0432 D3: the rigid-body modes of the multigrid are those of three-unknown nodes.
-        use crate::mesh::ElementKind::{Beam2, Shell3, Shell4};
-        if let Some(b) = model
-            .mesh()
-            .blocks()
-            .iter()
-            .position(|b| matches!(b.kind(), Beam2 | Shell4 | Shell3))
-        {
-            let kind = model.mesh().blocks()[b].kind();
-            return Err(FemError::NotYetSupported {
-                item: "element kind",
-                variant: kind.name(),
-                location: format!("block {b}, solver cg-amg-rbm"),
-                package: if kind == Beam2 {
-                    crate::beam::FOLLOW_UP
-                } else if kind == Shell4 {
-                    crate::shell::FOLLOW_UP
-                } else {
-                    crate::shell3::FOLLOW_UP
-                },
-            });
-        }
-    }
     let f = nodal_load_vector(model, forces)?;
     let fixed = prescribed_equations(model, prescribed)?;
     check_rigid_body_motions(model, &fixed)?;
@@ -370,17 +353,28 @@ fn static_report(
                 preconditioner,
                 tolerance,
                 max_iterations,
-            } => preconditioned_cg(
-                &sys.matrix,
-                &sys.rhs,
-                sys.free(),
-                &dofs,
-                model.mesh().nodes(),
-                preconditioner,
-                *tolerance,
-                *max_iterations,
-                &mut report,
-            )?,
+            } => {
+                let at = |r: usize| dofs.node_component(sys.free()[r]).expect("free equation exists");
+                let rows = Rows {
+                    at: &at,
+                    place: &|r| model.mesh().nodes()[at(r).0],
+                    blocks: &|| node_blocks(sys.free(), &dofs),
+                    rotations: false,
+                };
+                let system = System {
+                    matrix: &sys.matrix,
+                    border: None,
+                };
+                preconditioned_cg(
+                    &system,
+                    &sys.rhs,
+                    &rows,
+                    preconditioner,
+                    *tolerance,
+                    *max_iterations,
+                    &mut report,
+                )?
+            }
         }
     };
     let relative_residual = residual_norm(&sys.matrix, &sys.rhs, &u_free);
@@ -394,7 +388,7 @@ fn static_report(
     Ok((result, report))
 }
 
-fn solver_name(s: &StaticSolver) -> &'static str {
+pub(crate) fn solver_name(s: &StaticSolver) -> &'static str {
     match s {
         StaticSolver::Direct => "skyline-ldlt",
         StaticSolver::SparseDirect => SPARSE_NAME,
@@ -421,6 +415,46 @@ fn solver_name(s: &StaticSolver) -> &'static str {
             ..
         } => STRUCTURAL_AMG_NAME,
     }
+}
+
+/// What a static solve refuses of `model` for its solver, before anything is assembled: the first thing that it asks, and
+/// what a check of a case can ask without a run (ADR 1756 D8).
+pub fn check_solver(model: &SolidModel, options: &StaticOptions) -> Result<()> {
+    if options.refinement > 0 {
+        check_refinement(model, options)?;
+    }
+    if crate::mpc::uses_transformation(model) {
+        crate::mpc::check_transformation_solver(model, options, options.linear_equations)?;
+    }
+    if let StaticSolver::PreconditionedCg {
+        preconditioner: CgPreconditioner::SmoothedAggregation(_),
+        ..
+    } = &options.solver
+    {
+        // ADR 0417 D4, ADR 0432 D3: the rigid-body modes of the multigrid are those of three-unknown nodes.
+        use crate::mesh::ElementKind::{Beam2, Shell3, Shell4};
+        if let Some(b) = model
+            .mesh()
+            .blocks()
+            .iter()
+            .position(|b| matches!(b.kind(), Beam2 | Shell4 | Shell3))
+        {
+            let kind = model.mesh().blocks()[b].kind();
+            return Err(FemError::NotYetSupported {
+                item: "element kind",
+                variant: kind.name(),
+                location: format!("block {b}, solver cg-amg-rbm"),
+                package: if kind == Beam2 {
+                    crate::beam::FOLLOW_UP
+                } else if kind == Shell4 {
+                    crate::shell::FOLLOW_UP
+                } else {
+                    crate::shell3::FOLLOW_UP
+                },
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The solver name of [`CgPreconditioner::SmoothedAggregationStructural`] (ADR 0552).
@@ -529,10 +563,34 @@ pub fn smoothed_aggregation_structural(
     ElasticAmg::new(a, &node_blocks(free, dofs), &modes, settings)
 }
 
-fn precond_reason(e: &PrecondError, free: &[usize], dofs: &DofMap) -> String {
-    let at = |row: usize| match free.get(row).and_then(|&q| dofs.node_component(q)) {
-        Some((n, c)) => format!(" (node {n} component {c})"),
-        None => String::new(),
+/// The multigrid of [`smoothed_aggregation`] or, with `rotations`, of [`smoothed_aggregation_structural`] for `rows`.
+fn multigrid(
+    a: &CsrMatrix,
+    rows: &Rows,
+    rotations: bool,
+    settings: &ElasticAmgSettings,
+) -> std::result::Result<ElasticAmg, rcfd_linalg::amg_elastic::ElasticAmgError> {
+    let points: Vec<[f64; 3]> = (0..a.n).map(rows.place).collect();
+    let components: Vec<usize> = (0..a.n).map(|r| (rows.at)(r).1).collect();
+    point();
+    let modes = match rotations {
+        true => structural_rigid_body_modes(&points, &components),
+        false => rigid_body_modes(&points, &components),
+    };
+    let blocks = (rows.blocks)();
+    // ADR 0370 D2: the geometric aggregation takes the point of each node block.
+    if settings.aggregation != Aggregation::Greedy {
+        let starts = &blocks[..blocks.len().saturating_sub(1)];
+        let block_points: Vec<[f64; 3]> = starts.iter().map(|&s| points[s]).collect();
+        return ElasticAmg::with_points(a, &blocks, &modes, &block_points, settings);
+    }
+    ElasticAmg::new(a, &blocks, &modes, settings)
+}
+
+fn precond_reason(e: &PrecondError, at: &dyn Fn(usize) -> (usize, usize)) -> String {
+    let at = |row: usize| {
+        let (n, c) = at(row);
+        format!(" (node {n} component {c})")
     };
     let row = match e {
         PrecondError::MissingDiagonal { row }
@@ -545,13 +603,64 @@ fn precond_reason(e: &PrecondError, free: &[usize], dofs: &DofMap) -> String {
     format!("{e}{}", row.map_or(String::new(), at))
 }
 
-#[allow(clippy::too_many_arguments)]
-fn preconditioned_cg(
-    a: &CsrMatrix,
+/// What the preconditioners ask of the rows of a matrix.
+pub(crate) struct Rows<'a> {
+    /// The node and the component of a row.
+    pub(crate) at: &'a dyn Fn(usize) -> (usize, usize),
+    /// The point of a row.
+    pub(crate) place: &'a dyn Fn(usize) -> [f64; 3],
+    /// Where the blocks of the rows start and end, as [`node_blocks`] gives it.
+    pub(crate) blocks: &'a dyn Fn() -> Vec<usize>,
+    /// Whether a row may be a rotation, also for [`CgPreconditioner::SmoothedAggregation`].
+    pub(crate) rotations: bool,
+}
+
+/// A symmetric matrix, with the entries that are kept beside it.
+pub(crate) struct System<'a> {
+    pub(crate) matrix: &'a CsrMatrix,
+    pub(crate) border: Option<&'a Border>,
+}
+
+impl System<'_> {
+    fn residual(&self, b: &[f64], x: &[f64], r: &mut [f64]) {
+        match self.border {
+            None => self.matrix.residual(b, x, r),
+            Some(_) => {
+                self.apply(x, r);
+                r.iter_mut().zip(b).for_each(|(r, b)| *r = b - *r);
+            }
+        }
+    }
+
+    /// `|b - A x| / |b|`, 0 without a load.
+    pub(crate) fn relative_residual(&self, b: &[f64], x: &[f64]) -> f64 {
+        let mut r = vec![0.0; b.len()];
+        self.residual(b, x, &mut r);
+        let load = norm2(b);
+        if load > 0.0 {
+            norm2(&r) / load
+        } else {
+            0.0
+        }
+    }
+}
+
+impl LinearOperator for System<'_> {
+    fn size(&self) -> usize {
+        self.matrix.n
+    }
+    fn apply(&self, x: &[f64], y: &mut [f64]) {
+        self.matrix.matvec(x, y);
+        if let Some(border) = self.border {
+            border.add_product(x, y);
+        }
+    }
+}
+
+pub(crate) fn preconditioned_cg(
+    system: &System,
     b: &[f64],
-    free: &[usize],
-    dofs: &DofMap,
-    nodes: &[rcfd_core::vec3::Vec3],
+    rows: &Rows,
     preconditioner: &CgPreconditioner,
     tolerance: f64,
     max_iterations: usize,
@@ -562,28 +671,27 @@ fn preconditioned_cg(
         tolerance,
         max_iterations,
     });
+    let (a, at) = (system.matrix, rows.at);
     say(|| Said::Start { unknowns: a.n });
     let mut entries = None;
     let m: Box<dyn Preconditioner + Send> = match preconditioner {
         CgPreconditioner::BlockJacobi => {
-            Box::new(
-                BlockJacobi::new(a, &node_blocks(free, dofs)).map_err(|e| FemError::Solver {
-                    solver,
-                    reason: precond_reason(&e, free, dofs),
-                })?,
-            )
+            Box::new(BlockJacobi::new(a, &(rows.blocks)()).map_err(|e| FemError::Solver {
+                solver,
+                reason: precond_reason(&e, at),
+            })?)
         }
         CgPreconditioner::IncompleteCholesky(o) => {
             let ic = IncompleteCholesky::new(a, o).map_err(|e| FemError::Solver {
                 solver,
-                reason: precond_reason(&e, free, dofs),
+                reason: precond_reason(&e, at),
             })?;
             report.shift = Some(ic.shift());
             report.breakdowns = ic
                 .breakdowns()
                 .iter()
                 .map(|bd| {
-                    let (n, c) = dofs.node_component(free[bd.row]).expect("free equation exists");
+                    let (n, c) = at(bd.row);
                     (n, c, *bd)
                 })
                 .collect();
@@ -604,27 +712,24 @@ fn preconditioned_cg(
         } => {
             // ADR 0357 D5: rows of the factor are mapped to free equations through the ordering.
             let order = match ordering {
-                IcOrdering::NodeReverseCuthillMcKee => Some(block_rcm_order(a, &node_blocks(free, dofs))),
+                IcOrdering::NodeReverseCuthillMcKee => Some(block_rcm_order(a, &(rows.blocks)())),
                 _ => None,
             };
-            let free_p: Vec<usize> = match &order {
-                Some(o) => o.iter().map(|&r| free[r]).collect(),
-                None => free.to_vec(),
-            };
+            let at_p = |row: usize| at(order.as_ref().map_or(row, |o| o[row]));
             let factored = match &order {
                 Some(o) => IncompleteCholesky::with_fill(&a.permute_symmetric(o), *level, options),
                 None => IncompleteCholesky::with_fill(a, *level, options),
             };
             let ic = factored.map_err(|e| FemError::Solver {
                 solver,
-                reason: precond_reason(&e, &free_p, dofs),
+                reason: precond_reason(&e, &at_p),
             })?;
             report.shift = Some(ic.shift());
             report.breakdowns = ic
                 .breakdowns()
                 .iter()
                 .map(|bd| {
-                    let (n, c) = dofs.node_component(free_p[bd.row]).expect("free equation exists");
+                    let (n, c) = at_p(bd.row);
                     (n, c, *bd)
                 })
                 .collect();
@@ -645,18 +750,17 @@ fn preconditioned_cg(
             }
         }
         CgPreconditioner::SmoothedAggregation(settings) => {
-            let amg = smoothed_aggregation(a, free, dofs, nodes, settings).map_err(|e| FemError::Solver {
+            let amg = multigrid(a, rows, rows.rotations, settings).map_err(|e| FemError::Solver {
                 solver,
                 reason: e.to_string(),
             })?;
             Box::new(amg)
         }
         CgPreconditioner::SmoothedAggregationStructural(settings) => {
-            let amg =
-                smoothed_aggregation_structural(a, free, dofs, nodes, settings).map_err(|e| FemError::Solver {
-                    solver,
-                    reason: e.to_string(),
-                })?;
+            let amg = multigrid(a, rows, true, settings).map_err(|e| FemError::Solver {
+                solver,
+                reason: e.to_string(),
+            })?;
             Box::new(amg)
         }
     };
@@ -679,12 +783,12 @@ fn preconditioned_cg(
             max_iter: max_iterations - used,
         };
         let s = if report.restarts == 0 {
-            cg(a, b, &mut x, &Telling::new(&**m, load, used), &control)
+            cg(system, b, &mut x, &Telling::new(&**m, load, used), &control)
         } else {
             // ADR 0282 amendment 2 (D5'): a restart is a step of iterative refinement; the correction of the true
             // residual `r` is iterated from zero, so its roundings are those of the correction, and `x` is rounded once.
             let mut delta = vec![0.0; b.len()];
-            let s = cg(a, &r, &mut delta, &Telling::new(&**m, load, used), &control);
+            let s = cg(system, &r, &mut delta, &Telling::new(&**m, load, used), &control);
             for (xi, di) in x.iter_mut().zip(&delta) {
                 *xi += di;
             }
@@ -697,7 +801,7 @@ fn preconditioned_cg(
                 reason: format!("non-finite iterate after {used} iterations"),
             });
         }
-        a.residual(b, &x, &mut r);
+        system.residual(b, &x, &mut r);
         let true_res = norm2(&r);
         if true_res <= target {
             say(|| Said::Iteration {
