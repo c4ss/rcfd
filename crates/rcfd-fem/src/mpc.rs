@@ -348,8 +348,11 @@ impl Transformation {
         // K_r row alpha = sum_p T(p, alpha) A(p, :).
         let mut acc = vec![0.0f64; nq];
         let mut mark = vec![usize::MAX; nq];
-        let mut row_ptr = vec![0usize];
-        let (mut col, mut val) = (Vec::new(), Vec::new());
+        let mut row_ptr = Vec::with_capacity(nq + 1);
+        row_ptr.push(0usize);
+        // about as many entries as K has, so that the lists do not grow by doubling
+        let room = k.col.len();
+        let (mut col, mut val) = (Vec::with_capacity(room), Vec::with_capacity(room));
         let (mut own_cols, mut own_vals) = (Vec::new(), Vec::new());
         for (alpha, column) in tt.iter().enumerate() {
             let mut cols = Vec::new();

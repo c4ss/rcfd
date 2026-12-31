@@ -81,6 +81,12 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
 `amg_quadratic` (ADR 0370) and `amg_quadratic_smoothed` (ADR 0375) for Tet10 meshes.
 
+`cg` also takes `[linear_constraints]`, `[rigid_sets]`, `[supports]`, `[flat_faces]` and `[ties]`, with each of these
+preconditioners (F-1674, [ADR 1756](adr/1756-f1674-registration-flat-faces-with-the-preconditioned-conjugate-gradients.md)). An unknown
+that more than 100 others follow, as the displacement of a flat face, stays out of the preconditioner: it costs a few iterations and no
+memory. `[contacts]` and `[preloads]` have a factor of their own and do not take `[solver]`. What the solver refuses of a case, `rcfd solid --check`
+refuses too.
+
 `validate_case` warns (SD103, ADR 1597) of a material whose `sqrt(youngs_modulus / density)` is above 3e4 m/s, faster than sound in any solid: a density of 7.85 for steel is g/cm^3, not kg/m^3.
 
 ## A mesh file with second-order cells
@@ -1631,6 +1637,7 @@ force = 0.0                     # N, the total force along the direction; 0 = fr
   tie does not let it be told from the force of the tie, as with `method = "mortar"` between meshes that do not match at the face.
 - **It goes with** static cases, `[fatigue.states]` and, without a `force`, `[analysis] type = "modal"`; with `[temperature]`, `[bodies]`,
   `[ties]`, `[contacts]`, `[preloads]`, `[linear_constraints]` and `[supports]` where these are taken.
+- **The solver** may be `direct` or `cg` with any preconditioner. With `cg` the case takes hardly more memory than with the face held.
 - **Refused:** every other analysis, the tables `[temperature]` refuses, `[rigid_sets]`, a face that a constraint or another flat face
   already holds along its direction, and a section of a preload through its nodes.
 

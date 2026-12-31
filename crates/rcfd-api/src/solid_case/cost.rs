@@ -409,11 +409,7 @@ impl Cost {
             };
             if b.contacts.is_empty() {
                 // the states have one factor, unless their temperatures change the stiffness
-                let times = first + if setup.temperature.is_some() { n } else { 1 };
-                match &setup.time_random {
-                    Some(Part2Analysis::FatigueStates { solver, .. }) => c.cut_sections(&mut m, times, solver),
-                    _ => return None,
-                }
+                c.cut_sections(&mut m, first + if setup.temperature.is_some() { n } else { 1 });
             } else {
                 c.contact(&mut m, passes.map(|p| (first + p * n) * b.options.steps), b);
                 dense = condensed_bytes(setup, b);
@@ -452,10 +448,7 @@ impl Cost {
             dense = condensed_bytes(setup, b);
         } else if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
             // tightened, then under load, each on its own cut model
-            match &setup.analysis {
-                SolidAnalysis::Static(o) => c.cut_sections(&mut m, 2, o),
-                SolidAnalysis::Modal(_) => return None,
-            }
+            c.cut_sections(&mut m, 2);
         } else {
             match &setup.analysis {
                 SolidAnalysis::Static(o) => {
@@ -513,13 +506,10 @@ impl Cost {
         self.push(m.factor(what, kind, None, 1, [2, 0]));
     }
 
-    /// `times` linear solves of a model with cut sections by the options of `[solver]`.
-    fn cut_sections(&mut self, m: &mut Matrix, times: usize, o: &StaticOptions) {
+    /// `times` linear solves of a model with cut sections.
+    fn cut_sections(&mut self, m: &mut Matrix, times: usize) {
         self.approximate = true;
         let what = "the stiffness with the cut sections";
-        if let StaticSolver::PreconditionedCg { .. } = o.solver {
-            return self.solve(m, what, o);
-        }
         self.push(m.factor(what, Kind::Supernodal, Some(times), 1, [2, 0]));
     }
 

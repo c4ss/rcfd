@@ -60,3 +60,10 @@ New files `crates/rcfd-api/tests/solid_case_cg_equations_f1674.rs` and `crates/r
 For the lead: roadmap entries
 
 - F-1674: the proposal is `docs/roadmap/proposals/1756-F-1674.json`, written with the code.
+
+## Amendment 1 (2026-12-31, before any run of the checks)
+
+Small runs of the built program showed the following. No limit changes.
+
+- **`[preloads]` were wrongly named in "The problem".** A case file with `[preloads]` or `[contacts]` refuses `[solver]` when it is read, also in `--check`, since these solves have a factor of their own. That stays. In check F the pairs with `[preloads]` are refused by both, at `preloads`.
+- **D5, the room of the reduced matrix.** Its lists grew by doubling and were copied while the whole matrix was still there. They now start with the room of the whole matrix.
