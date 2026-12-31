@@ -169,10 +169,12 @@ impl VarDensitySolver {
     fn retime(&mut self, dt: f64, new: &FvGeometry, mesh_flux: &[f64], wall_dpdn: &mut [f64]) -> Option<Shift> {
         let jump = self.uneven.begin(self.time, dt, new, mesh_flux, wall_dpdn)?;
         let pbc = self.effective_pbc();
-        // where the pressure moves the density: `d rho/d p` over the square of the step
+        // where the pressure moves the density: `1/(rho c^2)` over the square of the step
         let stiff: Option<Vec<f64>> = (self.settings.mode == DensityMode::Compressible).then(|| {
-            let cells = self.p.values.iter().zip(&self.t.values);
-            cells.map(|(&p, &t)| self.psi_eos(p, t) / (dt * dt)).collect()
+            let cells = self.p.values.iter().zip(&self.t.values).zip(&self.rho);
+            cells
+                .map(|((&p, &t), rho)| 1.0 / (rho * (self.sound_speed_eos(p, t) * dt).powi(2)))
+                .collect()
         });
         let ctl = PressureControls {
             p_ref: self.settings.p_ref,
@@ -181,7 +183,13 @@ impl VarDensitySolver {
             amg: new.n_cells() > 2000,
             linear: Default::default(),
         };
-        Some(uneven::solve(new, &pbc, &jump, Some((&self.rho, stiff.as_deref())), &ctl))
+        Some(uneven::solve(
+            new,
+            &pbc,
+            &jump,
+            Some((&self.rho, stiff.as_deref())),
+            &ctl,
+        ))
     }
 
     /// The boundary faces nothing goes through; an error names the patch of a fixed face that the mesh pushes through.

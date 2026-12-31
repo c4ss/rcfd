@@ -6,9 +6,11 @@
 //! the momentum at the start of the step to the right time by a potential `q`, which leaves the velocity at its end alone:
 //!
 //! ```text
-//! div(grad q) = psi q/h2^2 + rho s,   dq/dn = rho d on the moved walls,   q = 0 where the pressure is given
+//! div(grad q/rho) = q/(rho c^2 h2^2) + s,   dq/dn = rho d on the moved walls,   q = 0 where the pressure is given
 //! d = (w1 - w0) (h1 - h2)/(h1 + h2),  rho0 u0 -> rho0 u0 + grad q,        dp/dn -> dp/dn + rho d/h2
 //! ```
+//!
+//! `c` is the speed of sound where the pressure moves the density, else infinite; `s` is one number in a closed space, else zero.
 
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
@@ -171,7 +173,7 @@ impl Shift {
 }
 
 /// The equation of `q` on `geom`: its boundary coefficients under the pressure conditions `pbc` and its source per cell,
-/// `-V rho s` in a space that no pressure is given to. `rho = None` is a density of one.
+/// `-V s` in a space that no pressure is given to. `rho = None` is a density of one.
 pub(crate) fn equation(
     geom: &FvGeometry,
     pbc: &PressureBc,
@@ -196,15 +198,9 @@ pub(crate) fn equation(
     }
     let sf = geom.mesh.face_area_vectors();
     let faces = jump.0.iter().enumerate();
-    let net: f64 = faces
-        .map(|(i, d)| density(own[ni + i]) * d * vec3::norm(sf[ni + i]))
-        .sum();
-    let mass: f64 = vol.iter().enumerate().map(|(c, v)| density(c) * v).sum();
-    let source = vol
-        .iter()
-        .enumerate()
-        .map(|(c, v)| -density(c) * v * net / mass)
-        .collect();
+    let net: f64 = faces.map(|(i, d)| d * vec3::norm(sf[ni + i])).sum();
+    let whole: f64 = vol.iter().sum();
+    let source = vol.iter().map(|v| -v * net / whole).collect();
     (bc, source)
 }
 
@@ -241,8 +237,7 @@ pub(crate) fn shift(
     Shift { cells, defect }
 }
 
-/// Solve for the shift of `jump`. `density`: the cell density with `d rho/d p` over the square of the step length, the latter
-/// where the pressure moves the density.
+/// Solve for the shift of `jump`. `density`: the cell density, with `1/(rho c^2 h^2)` where the pressure moves the density.
 pub(crate) fn solve(
     geom: &FvGeometry,
     pbc: &PressureBc,
@@ -268,10 +263,13 @@ pub(crate) fn solve(
     };
     let mut q = vec![0.0; geom.n_cells()];
     let still = vec![0.0; geom.mesh.n_faces()];
-    let one = vec![1.0; geom.mesh.n_faces()];
+    let gamma = match density {
+        Some((rho, _)) => face_interpolate(geom, &rho.iter().map(|r| 1.0 / r).collect::<Vec<f64>>()),
+        None => vec![1.0; geom.mesh.n_faces()],
+    };
     solve_pressure_parts_src_k(
         geom,
-        &one,
+        &gamma,
         &bc,
         &still,
         &mut q,

@@ -213,3 +213,16 @@ The limits of R4 and R5 stay. Two checks are added, since the ones before did no
 | R6b | the closed box of R6 with the density of R4, both modes | 0.05; `plain` above 0.25 |
 
 If one of the two misses in `compressible` mode, the rule of amendment 2 for R5 and R6 holds for it too.
+
+## Addendum 4: the runs with the equation of amendment 4 (2026-12-31)
+
+| Id | `plain` | `corrected` | Limit | |
+|---|---|---|---|---|
+| R4 `low_mach`, density falls by half | 1.503 | 1.0021 | 1 within 0.02 | met |
+| R5 `compressible`, uniform | 1.455 | 1.0472 | 1 within 0.05 | met, by little |
+| R5b `compressible`, density falls by half | 1.471 | 1.0335 | 1 within 0.05 | met |
+| R6 `low_mach`; `compressible` | 0.503; 0.492 | 0.0021; 0.0136 | 0.05 | met |
+| R6b `low_mach`; `compressible` | 0.503; 0.494 | 0.0026; 0.0116 | 0.05 | met |
+| R7 | 0.00925 | 0.00922 | 1.1 of `plain` | met |
+
+The rows of addendum 3 for constant density and overset are the same as before. In R5 sound crosses the channel only 1.7 times in the half step, so its pressure is not that of the closed form to better than some percent.

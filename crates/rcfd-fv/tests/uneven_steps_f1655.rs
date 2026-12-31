@@ -234,6 +234,10 @@ fn r9(mode: UnevenSteps) -> f64 {
     let u = vec![[speed, 0.0, 0.0]; geom.n_cells()];
     let p = geom.mesh.cell_centres().iter().map(|x| slope * (x[0] - 1.0)).collect();
     let phi = geom.mesh.face_area_vectors().iter().map(|a| speed * a[0]).collect();
+    // the wall has other faces, so its speed is given as one value
+    let old = s.geom.clone();
+    s.u.set_bc(&old, "xmin", Box::new(FixedValue::vector([speed, 0.0, 0.0])))
+        .unwrap();
     s.replace_mesh(geom, u, p, phi).unwrap();
     dts.push(0.6 * H);
     step_to(&mut s, bent(&points, t + 0.6 * H, 0.0), &["xmin"], 0.6 * H);
@@ -344,15 +348,17 @@ fn r4_a_density_that_falls_along_the_channel_low_mach() {
 
 #[test]
 fn r5_the_channel_in_compressible_mode() {
-    let [even, plain, fixed] = r4_r5(DensityMode::Compressible, 0.0);
-    println!("R5: even {even:.4}, plain {plain:.4} (above 1.25), corrected {fixed:.4} (limit 1 within 0.05)");
-    assert!(plain > 1.25 && (fixed - 1.0).abs() <= 0.05);
+    for (id, fall) in [("R5", 0.0), ("R5b", 0.5)] {
+        let [even, plain, fixed] = r4_r5(DensityMode::Compressible, fall);
+        println!("{id}: even {even:.4}, plain {plain:.4} (above 1.25), corrected {fixed:.4} (limit 1 within 0.05)");
+        assert!(plain > 1.25 && (fixed - 1.0).abs() <= 0.05, "{id}");
+    }
 }
 
 /// A closed box: the error of the pressure less its mean, over the acceleration, plain and corrected.
-fn r6(mode: DensityMode) -> [f64; 2] {
+fn r6(mode: DensityMode, fall: f64) -> [f64; 2] {
     let run = |uneven, last| {
-        let mut s = gas(mode, uneven, 20, 0.0, true);
+        let mut s = gas(mode, uneven, 20, fall, true);
         run_gas(&mut s, &steps(last), way);
         over(&less_mean(&s.p.values), acceleration_of(&steps(last)))
     };
@@ -363,9 +369,11 @@ fn r6(mode: DensityMode) -> [f64; 2] {
 #[test]
 fn r6_a_closed_box_of_gas() {
     for mode in [DensityMode::LowMach, DensityMode::Compressible] {
-        let [plain, fixed] = r6(mode);
-        println!("R6 {mode:?}: plain {plain:.4} (above 0.25), corrected {fixed:.4} (limit 0.05)");
-        assert!(plain > 0.25 && fixed <= 0.05, "{mode:?}");
+        for (id, fall) in [("R6", 0.0), ("R6b", 0.5)] {
+            let [plain, fixed] = r6(mode, fall);
+            println!("{id} {mode:?}: plain {plain:.4} (above 0.25), corrected {fixed:.4} (limit 0.05)");
+            assert!(plain > 0.25 && fixed <= 0.05, "{id} {mode:?}");
+        }
     }
 }
 

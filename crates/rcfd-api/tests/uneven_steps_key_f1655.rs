@@ -105,7 +105,7 @@ fn run(text: &str) -> (Vec<f64>, Vec<f64>, Vec<serde_json::Value>) {
         let x = sim.geom.mesh.cell_centres();
         let by = |a: &usize, b: &usize| x[*a][0].total_cmp(&x[*b][0]);
         let (i, j) = ((0..x.len()).min_by(by).unwrap(), (0..x.len()).max_by(by).unwrap());
-        ratios.push((p.values[i] - p.values[j]) / (x[j][0] - x[i][0]) / a);
+        ratios.push((p[i] - p[j]) / (x[j][0] - x[i][0]) / a);
         dts.push(dt);
         let warnings = sim.take_runtime_warnings();
         told.extend(warnings.into_iter().filter(|w| w["kind"] == "uneven_steps"));

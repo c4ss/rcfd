@@ -1,0 +1,12 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test uneven_steps_f1655 r9_the_first_step_on_another_mesh
+--- a/crates/rcfd-fv/src/uneven.rs
++++ b/crates/rcfd-fv/src/uneven.rs
+@@ -147,7 +147,7 @@ impl StepWatch {
+     /// The mesh has other faces from now on; the length of the last step stays.
+     pub(crate) fn faces_changed(&mut self) {
+         for e in &mut self.ends {
+-            e.flux = None;
++            let _ = &e.flux;
+         }
+     }
+ }
