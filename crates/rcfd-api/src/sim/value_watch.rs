@@ -100,6 +100,7 @@ impl Simulation {
                             widen(&mut g.pressure, [t.p0]);
                             widen(&mut g.temperature, [t.t0]);
                         }
+                        CompBc::MassFlow(m) => widen(&mut g.temperature, [m.t0]),
                         CompBc::PressureOutlet { p }
                         | CompBc::NonReflecting { p, .. }
                         | CompBc::Impedance { p, .. } => widen(&mut g.pressure, [*p]),
