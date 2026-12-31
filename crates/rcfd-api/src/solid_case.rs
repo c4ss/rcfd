@@ -584,7 +584,7 @@ pub fn schema() -> Schema {
         )
         .field(
             "surface",
-            Schema::string("")
+            opt_in(Schema::string(""))
                 .doc("With [layout]: the part as a closed smooth surface, an .stl file in metres (empty: none)"),
         );
     let superelement = Schema::object()
