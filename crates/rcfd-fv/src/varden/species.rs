@@ -553,19 +553,24 @@ impl VarDensitySolver {
         };
         let (m, _) = self.mixture_energy_equation(&mix);
         let vol = self.geom.mesh.cell_volumes();
-        let mass = |c: usize| vol[c] * self.rho[c];
         let n = vol.len();
-        let mean = (0..n).map(|c| mass(c) * self.h.values[c]).sum::<f64>() / (0..n).map(mass).sum::<f64>();
+        let mass: Vec<f64> = (0..n).map(|c| vol[c] * self.rho[c]).collect();
+        let total: f64 = mass.iter().sum();
+        let mean = (0..n).map(|c| mass[c] * self.h.values[c]).sum::<f64>() / total;
         let div = divergence(&self.geom, &self.phi);
-        // the equation has the error of continuity taken out with the enthalpy of the cell: the mean in its place keeps the sum
-        let rest = m
-            .residual(&self.h.values)
-            .iter()
-            .enumerate()
-            .map(|(c, r)| {
+        // the equation has the error of continuity taken out with the enthalpy of the cell. These errors add up to no mass, but to
+        // an energy, which each cell takes by its mass; a uniform gas has none (amendment 7)
+        let made: f64 = (0..n)
+            .map(|c| {
                 let old = c1 * self.levels[0].rho[c] + self.levels.get(1).map_or(0.0, |l| c2 * l.rho[c]);
-                dt * (mean * (vol[c] * (c0 * self.rho[c] + old) + div[c]) - r)
+                (self.h.values[c] - mean) * (vol[c] * (c0 * self.rho[c] + old) + div[c])
             })
+            .sum();
+        let left = m.residual(&self.h.values);
+        let rest = left
+            .iter()
+            .zip(&mass)
+            .map(|(r, m)| dt * (made * m / total - r))
             .collect();
         self.energy_rest = rest;
     }
