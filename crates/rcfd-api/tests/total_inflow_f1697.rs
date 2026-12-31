@@ -142,8 +142,8 @@ fn i8_i9_a_hint_before_the_run_and_no_new_warning() {
     assert!(!warned.iter().any(|id| id == "SV324" || id == "SV325"), "{warned:?}");
     let end = "temperature_value = 300.0\n";
     let with = |more: &str| hints(&[(end, &format!("{end}{more}"))]).0;
-    assert_eq!(with(TOTAL), [only.clone()]);
-    assert_eq!(with("temperature_inflow_only = true\n"), [total.clone()]);
+    assert_eq!(with(TOTAL), std::slice::from_ref(&only));
+    assert_eq!(with("temperature_inflow_only = true\n"), std::slice::from_ref(&total));
     assert_eq!(hints(&[("temperature = 900.0", "temperature = 303.0")]).0, [total]);
     for (from, to) in [
         ("\"pimple\"", "\"simplec\""),
