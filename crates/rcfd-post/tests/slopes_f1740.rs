@@ -8,7 +8,9 @@ use rcfd_mesh::polydual::tet_to_polydual;
 use rcfd_mesh::surface::TriSurface;
 use rcfd_mesh::tetmesh::{tetrahedralize, TetMesh, TetOptions, TetReport};
 use rcfd_mesh::Mesh;
+use rcfd_post::interpolate::{InterpMode, Interpolator};
 use rcfd_post::slopes::poorly_surrounded;
+use rcfd_post::structural::node_values;
 use rcfd_post::surfaces::{cell_gradients, cut_plane, PointCloud};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -282,5 +284,55 @@ fn e_one_layer_oblique_to_the_axes() {
     for g in cell_gradients(&m, &at_cells(&m, linear)) {
         let off = vec3::norm(vec3::sub(g, within));
         assert!(off <= SAME * vec3::norm(SLOPE), "{g:?} {within:?}");
+    }
+}
+
+/// The field on another mesh as `interpolate.rs` had it before F-1740: with the slopes of [`before`], clipped to the values of
+/// the source cell and its neighbours.
+fn put_before(m: &Mesh, v: &[f64], nearest: &[usize], target: &Mesh) -> Vec<f64> {
+    let g = before(m, v);
+    let one = |(&c, x): (&usize, &Vec3)| {
+        let (mut lo, mut hi) = (v[c], v[c]);
+        for n in m.cell_neighbours(c) {
+            (lo, hi) = (lo.min(v[n]), hi.max(v[n]));
+        }
+        (v[c] + vec3::dot(g[c], vec3::sub(*x, m.cell_centres()[c]))).clamp(lo, hi)
+    };
+    nearest.iter().zip(target.cell_centres()).map(one).collect()
+}
+
+#[test]
+fn f_a_field_on_another_mesh() {
+    let target = box_mesh([17; 3], [1.0; 3], [Grading::Uniform; 3]).unwrap();
+    for (name, m, _) in meshes() {
+        let v = at_cells(&m, wave);
+        let on = Interpolator::new(&m, &target).unwrap();
+        let now = on.scalar(&v, InterpMode::NonConservative).unwrap();
+        let old = put_before(&m, &v, on.nearest_cells(), &target);
+        let changed: BTreeSet<usize> = poorly_surrounded(&m).iter().map(|f| f.cell).collect();
+        let mut worst = [0.0f64; 2];
+        for (i, x) in target.cell_centres().iter().enumerate() {
+            if changed.contains(&on.nearest_cells()[i]) {
+                worst = [
+                    worst[0].max((now[i] - wave(*x)).abs()),
+                    worst[1].max((old[i] - wave(*x)).abs()),
+                ];
+            } else {
+                assert_eq!(now[i].to_bits(), old[i].to_bits(), "{name} {i}");
+            }
+        }
+        println!("F {name}: error {:.3}, before {:.3}", worst[0], worst[1]);
+        if name == "own tetrahedra of 0.08" {
+            assert!(worst[0] < 0.41 && worst[0] < worst[1], "{worst:?}");
+        }
+    }
+}
+
+#[test]
+fn g_node_values_of_a_linear_field() {
+    for (name, m, _) in meshes() {
+        for (v, p) in node_values(&m, &at_cells(&m, linear)).unwrap().iter().zip(m.points()) {
+            assert!((v - linear(*p)).abs() <= SAME * 6.5, "{name} {p:?}: {v}");
+        }
     }
 }
