@@ -41,7 +41,7 @@ use crate::assemble::{stiffness, stiffness_with_materials};
 use crate::constraint::{prescribed_equations, reduce, Prescribed};
 use crate::element::ElementState;
 use crate::error::{FemError, Result, SetKind};
-use crate::loads::{face_rule, face_shape_functions, nodal_load_vector, NodalForceAt};
+use crate::loads::{face_shape_functions, nodal_load_vector, NodalForceAt};
 use crate::mesh::{ElementKind, FaceRef};
 use crate::model::{Constraint, DofMap, Material, SolidModel, SolidResult, SolverStats};
 use crate::mpc::{transformation, uses_transformation, Transformation};
@@ -64,6 +64,7 @@ pub mod condense;
 pub mod fields;
 pub mod friction;
 pub mod place;
+pub mod points;
 pub mod watch;
 
 use friction::{ContactState, FrictionNode, Slide, Stage, Track, Updates};
@@ -230,6 +231,9 @@ pub struct ContactOptions {
     /// The contactor of Hex20 and Tet10 faces (ADR 0551 D4): [`QuadraticContactor::GaussPoints`] (the default) or
     /// [`QuadraticContactor::Mortar`]; Hex8 and Tet4 contactor faces keep their node contactors either way.
     pub quadratic_contactor: QuadraticContactor,
+    /// Whether the contactor of Tet10 faces is summed at points that treat the three corners alike ([`points::rule`], F-1667);
+    /// `false`, the default, takes the load rule.
+    pub symmetric_points: bool,
     /// With [`Kinematics::TotalLagrangian`]: an iteration whose exact tangent fails the pivot test is taken with the contact
     /// matrix without its curvature part, `eps G G^T` (ADR 0570 D3; `false`, the default, keeps the refusal). The linear
     /// body always does this (ADR 0507 amendment 2) and does not read the option.
@@ -261,6 +265,7 @@ impl ContactOptions {
             factor: DirectFactor::SparseMinimumDegree,
             search_method: SearchMethod::Buckets,
             quadratic_contactor: QuadraticContactor::GaussPoints,
+            symmetric_points: false,
             curvature_fallback: false,
             coupled_friction: false,
             condense: condense::Condense::Off,
@@ -271,6 +276,11 @@ impl ContactOptions {
     /// The same options with the linear bodies condensed or not (F-1643, ADR 1724 D4).
     pub fn condense(mut self, c: condense::Condense) -> ContactOptions {
         self.condense = c;
+        self
+    }
+    /// The same options with the points of triangular faces that treat the corners alike, or not (F-1667, ADR 1749).
+    pub fn symmetric_points(mut self, on: bool) -> ContactOptions {
+        self.symmetric_points = on;
         self
     }
     /// The same options with a handle for the states of the solves (F-1661, ADR 1743 D9).
@@ -558,6 +568,8 @@ struct GaussPoint {
     local: [f64; 2],
     nodes: Vec<usize>,
     weights: Vec<f64>,
+    /// The weight of the point in the rule on the reference face.
+    share: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -763,10 +775,6 @@ impl ContactSet {
                     pressure += l * ph;
                 }
                 let (_, d) = face_shape_functions(g.nodes.len(), g.local)?;
-                let wq = face_rule(g.nodes.len())?
-                    .into_iter()
-                    .find(|(uv, _)| *uv == g.local)
-                    .map_or(f64::NAN, |(_, w)| w);
                 let mut a1 = [0.0; 3];
                 let mut a2 = [0.0; 3];
                 let mut position = [0.0; 3];
@@ -783,7 +791,7 @@ impl ContactSet {
                     face: g.face,
                     local: g.local,
                     position,
-                    weight: wq * norm(cross(a1, a2)),
+                    weight: g.share * norm(cross(a1, a2)),
                     pressure,
                 });
             }
@@ -1382,7 +1390,7 @@ impl ContactSet {
                 let mut acc: BTreeMap<usize, (f64, Vec<(usize, f64)>)> = BTreeMap::new();
                 for f in &contactor {
                     let x: Vec<Vec3> = f.nodes.iter().map(|&v| reference[v]).collect();
-                    for (uv, wq) in face_rule(f.nodes.len())? {
+                    for (uv, wq) in points::rule(f.nodes.len(), options.symmetric_points)? {
                         let (n, d) = face_shape_functions(f.nodes.len(), uv)?;
                         let mut a1 = [0.0; 3];
                         let mut a2 = [0.0; 3];
@@ -1405,6 +1413,7 @@ impl ContactSet {
                             local: uv,
                             nodes: f.nodes.clone(),
                             weights: n,
+                            share: wq,
                         });
                     }
                 }
@@ -1434,7 +1443,7 @@ impl ContactSet {
                 let mut pts = Vec::new();
                 for f in &contactor {
                     let x: Vec<Vec3> = f.nodes.iter().map(|&v| reference[v]).collect();
-                    for (uv, wq) in face_rule(f.nodes.len())? {
+                    for (uv, wq) in points::rule(f.nodes.len(), options.symmetric_points)? {
                         let (n, d) = face_shape_functions(f.nodes.len(), uv)?;
                         let mut a1 = [0.0; 3];
                         let mut a2 = [0.0; 3];
@@ -1452,6 +1461,7 @@ impl ContactSet {
                             local: uv,
                             nodes: f.nodes.clone(),
                             weights: n,
+                            share: wq,
                         });
                     }
                 }
