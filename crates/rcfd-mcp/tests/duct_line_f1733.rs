@@ -20,14 +20,28 @@ fn project(name: &str) -> PathBuf {
     common::project(&format!("f1733-{name}"))
 }
 
-/// A run of the cavity case with `more` settings, whose result is one state on a box of 2 x 1 x 1 m; p is `P` less `fall` for each
+/// A run of the cavity case with `more` settings, after `<algorithm>:` when it is not simplec, whose result is one state on a box of 2 x 1 x 1 m; p is `P` less `fall` for each
 /// metre. Without `fall` there is no result file.
 fn run(dir: &Path, more: &str, fall: Option<f64>) -> String {
-    let text = common::cavity(12, 30);
-    let text = match more.strip_prefix("[physics]\n") {
-        Some(keys) => text.replace("[physics]\n", &format!("[physics]\n{keys}")),
-        None => format!("{text}\n{more}"),
-    };
+    let mut base = common::cavity(12, 30);
+    if more.is_empty() {
+        base = base.replace("[physics]\n", "[physics]\nrho = 1.25\n");
+    }
+    // the density-based solver has no force report
+    if more.starts_with("compressible") {
+        let (from, to) = (base.find("[reports").unwrap(), base.find("[output]").unwrap());
+        base.replace_range(from..to, "");
+    }
+    let (algorithm, more) = more.split_once(':').unwrap_or(("simplec", more));
+    let mut text = base.replace("\"simplec\"", &format!("\"{algorithm}\"")) + more;
+    if more.contains("[mesh.overset]") {
+        text = text
+            .replace("cavity_2d", "box_2d")
+            .replace("boundaries.lid", "boundaries.ymax");
+        text = text
+            .replace("boundaries.walls", "boundaries.xmin")
+            .replace("\"lid\"", "\"ymax\"");
+    }
     std::fs::write(dir.join("cases/cavity.toml"), text).unwrap();
     let p = rcfd_project::Project::open(dir).unwrap();
     let id = p.create_run("cases/cavity.toml", None, "test", json!({})).unwrap().id;
@@ -71,9 +85,8 @@ fn printed(o: &Output) -> Value {
 #[test]
 fn k_the_tool_and_the_two_commands_say_the_same() {
     let d = project("k");
-    let water = "[physics]\nrho = 1.25\n";
-    let a = run(&d, water, Some(50.0));
-    let b = run(&d, water, Some(20.0));
+    let a = run(&d, "", Some(50.0));
+    let b = run(&d, "", Some(20.0));
     let mut c = Mcp::start(&["--project", &d.display().to_string()]);
     let mut args = ask(&a);
     args["line"]["against"] = json!(b);
@@ -119,35 +132,36 @@ fn k_the_tool_and_the_two_commands_say_the_same() {
     assert_eq!(tool["against"]["cuts"], post["against"]["cuts"]);
 }
 
+/// A gas for the solvers that take one.
+const GAS: &str = "[energy]\nenabled = true\n[fluid]\ngamma = 1.3\ngas_constant = 250.0\ndensity = \"ideal_gas\"\n";
+
 #[test]
 fn l_the_relation_is_that_of_the_run() {
     let d = project("gas");
-    let vd = "[fluid]\ndensity = \"ideal_gas\"\ngamma = 1.3\ngas_constant = 250.0\n";
     let mut c = Mcp::start(&["--project", &d.display().to_string()]);
     let m2 = U * U / (1.3 * 250.0 * T);
     let total = |p: f64| p * (1.0 + 0.15 * m2).powf(1.3 / 0.3);
-    let gas = run(&d, vd, Some(0.0));
-    let v = common::ok(&c.call("sample_field", ask(&gas)));
-    let cut = &v["cuts"][2];
-    assert!(
-        (cut["p_total"].as_f64().unwrap() / total(P_ABS) - 1.0).abs() < 1e-9,
-        "{cut}"
-    );
-    let flow = P_ABS / (250.0 * T) * U;
-    assert!((cut["mass_flow"].as_f64().unwrap() / flow - 1.0).abs() < 1e-9, "{cut}");
-    let gas = run(&d, "[compressible]\ngamma = 1.3\ngas_constant = 250.0\n", Some(0.0));
-    // the same case as a density-based run
-    let p = rcfd_project::Project::open(&d).unwrap();
-    let snapshot = p.run_dir(&gas).unwrap().join("case.snapshot");
-    let text = std::fs::read_to_string(&snapshot).unwrap();
-    std::fs::write(&snapshot, text.replace("\"simplec\"", "\"compressible\"")).unwrap();
-    let v = common::ok(&c.call("sample_field", ask(&gas)));
-    let cut = &v["cuts"][2];
-    assert!(
-        (cut["p_total"].as_f64().unwrap() / total(P) - 1.0).abs() < 1e-9,
-        "{cut}"
-    );
-    assert!(v["notes"].to_string().contains("a run in time"), "{}", v["notes"]);
+    let dense = "compressible:[compressible]\ngamma = 1.3\ngas_constant = 250.0\n";
+    for (settings, p) in [(GAS, P_ABS), (dense, P)] {
+        let v = common::ok(&c.call("sample_field", ask(&run(&d, settings, Some(0.0)))));
+        let cut = &v["cuts"][2];
+        assert!(
+            (cut["p_total"].as_f64().unwrap() / total(p) - 1.0).abs() < 1e-9,
+            "{cut}"
+        );
+        let flow = p / (250.0 * T) * U;
+        assert!((cut["mass_flow"].as_f64().unwrap() / flow - 1.0).abs() < 1e-9, "{cut}");
+        assert_eq!(
+            v["relation"],
+            json!({"density": "ideal_gas", "gamma": 1.3, "gas_constant": 250.0})
+        );
+        assert_eq!(
+            v["notes"].to_string().contains("a run in time"),
+            settings == dense,
+            "{}",
+            v["notes"]
+        );
+    }
 }
 
 #[test]
@@ -160,11 +174,16 @@ fn l_what_is_refused_and_why() {
         let said = r["structuredContent"]["error"]["message"].as_str().unwrap().to_string();
         assert!(said.contains(part), "{args}: {said}");
     };
+    let two_fluids = "piso:[multiphase]\nenabled = true\ndensity_1 = 1000.0\ndensity_2 = 1.0\nviscosity_1 = 0.001\nviscosity_2 = 1e-5\n[multiphase.initial]\nshape = \"half_space\"\nnormal = [0.0, 1.0, 0.0]\npoint = [0.0, 0.5, 0.0]\n";
+    let real = GAS.replace(
+        "gas_constant = 250.0",
+        "critical_temperature = 150.0\ncritical_pressure = 5e6\nmolar_mass = 0.04",
+    );
     for (more, part) in [
-        ("[fluid]\ndensity = \"real_gas\"\n", "real_gas"),
-        ("[multiphase]\nenabled = true\n", "two fluids"),
+        (real.replace("ideal_gas", "real_gas").as_str(), "real_gas"),
+        (two_fluids, "two fluids"),
         ("[sources.spin]\ntype = \"rotating_frame\"\n", "rotating frame"),
-        ("[mesh.overset]\nn_theta = 64\n", "lie over each other"),
+        ("piso:[mesh.overset]\nn_theta = 64\n", "lie over each other"),
     ] {
         no(ask(&run(&d, more, Some(0.0))), part);
     }

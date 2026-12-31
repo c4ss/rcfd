@@ -18,14 +18,14 @@ const VALUE_OPTS: [&str; 7] = [
 
 /// Exit 0 with the table, JSON or CSV on stdout or in `--out`; 1 when there is no answer; 2 on a usage error.
 pub(crate) fn cmd_along(args: &[String]) -> u8 {
-    let pos = positionals(args, &VALUE_OPTS);
-    let [dir] = pos[..] else {
-        return usage_error("post --along takes exactly one results directory");
-    };
     let known = |a: &&String| !a.starts_with("--") || VALUE_OPTS.contains(&a.as_str()) || a.as_str() == "--json";
     if let Some(a) = args.iter().find(|a| !known(a)) {
         return usage_error(&format!("post --along has no option '{a}'"));
     }
+    let pos = positionals(args, &VALUE_OPTS);
+    let [dir] = pos[..] else {
+        return usage_error("post --along takes exactly one results directory");
+    };
     if let Some(name) = VALUE_OPTS.iter().find(|o| flag(args, o) && opt(args, o).is_none()) {
         return usage_error(&format!("{name} needs a value"));
     }

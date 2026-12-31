@@ -204,6 +204,16 @@ fn j_the_difference_of_two_runs() {
     assert!((v["cuts"][3]["mass_flow"].as_f64().unwrap() - 2.5).abs() < 1e-9);
     assert!((v["against"]["cuts"][3]["mass_flow"].as_f64().unwrap() - 2.0).abs() < 1e-9);
     assert!(v["notes"].to_string().contains("different density settings"));
+    // a line that ends at the end of the mesh a little oblique to it: the last cut runs out of the mesh, and that is said
+    let slant = "[[0.2, 0.45, 0.5], [4, 0.55, 0.5]]";
+    let v = answer(&d, &["a", "--along", slant, "--case", "a.toml"]);
+    let area = of(&v["cuts"], "area");
+    assert!(area[19] < 0.6 * area[18], "{area:?}");
+    let notes = v["notes"].to_string();
+    assert!(
+        notes.contains("the last cut has less area") && !notes.contains("the first cut"),
+        "{notes}"
+    );
     let csv = text(&rcfd(&d, &[&["post"], &two[..], &["--format", "csv"]].concat()));
     let head: Vec<&str> = csv.lines().next().unwrap().split(',').collect();
     assert!(head.contains(&"lost_difference"));

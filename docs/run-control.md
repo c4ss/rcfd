@@ -573,7 +573,8 @@ rcfd post runs/<id> --along line.json --against runs/<other id> --format csv --o
 
 `--along` takes the points in metres as JSON or the name of a file with it. A smooth line goes through them, and the cuts (2 to
 50, 20 when `--cuts` is left out) stand at equal steps along it, each square to it. In a bend three to five points are enough. The
-line should run near the middle of the duct. `--format` is `text`, `json` (also `--json`) or `csv`.
+line should run near the middle of the duct, and begin and end a little inside it: a cut at the very end runs out of the mesh when it
+is a little oblique there, and a note says so. `--format` is `text`, `json` (also `--json`) or `csv`.
 
 | Column | Meaning |
 |---|---|

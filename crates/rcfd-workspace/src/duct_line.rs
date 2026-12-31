@@ -18,6 +18,8 @@ pub const CUTS: usize = 20;
 pub const MAX_POINTS: usize = 200;
 /// A share of flow back above which the answer has a note.
 const BACK: f64 = 0.01;
+/// How much less area and flow than its neighbour the first or the last cut may have without a note.
+const SHORT: f64 = 0.02;
 /// The result file of a run.
 const FILE: &str = "solution.vtu";
 
@@ -172,6 +174,18 @@ fn one(run: &Source, line: &Curve, n: usize) -> Result<(Value, Vec<Cut>, Relatio
     }
     if through().any(|t| t.net() < 0.0) {
         notes.push("the flow runs against the line in some cuts: lost is then a gain along the flow".into());
+    }
+    // a plane that is a little oblique to the end face of the mesh leaves it: the usual slip with a line from end to end
+    for (end, next, which) in [(0, 1, "first"), (n - 1, n - 2, "last")] {
+        if let (Ok(a), Ok(b)) = (&all[end].through, &all[next].through) {
+            let less = |a: f64, b: f64| a.abs() < (1.0 - SHORT) * b.abs();
+            if less(a.area, b.area) && less(a.net(), b.net()) {
+                notes.push(format!(
+                    "the {which} cut has less area and less flow than the one beside it: the line may end where the mesh ends \
+                     and the cut run out of it; let the line end a little inside the duct"
+                ));
+            }
+        }
     }
     let off = all.iter().filter(|c| c.through.is_err()).count();
     if off > 0 {
