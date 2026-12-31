@@ -70,3 +70,22 @@ New file `crates/rcfd-api/tests/solid_case_table_over_heat_f1675.rs`. The precon
 For the lead: roadmap entries
 
 - F-1675: the proposal is `docs/roadmap/proposals/1759-F-1675.json`, written with the code.
+
+## Addendum 1 (2026-12-31): results
+
+**Hosted,** on 6f1fad1be: runs 52936493259 (Windows) and 52936511860 (Linux), 73 of 73 tests each. These are the new file and ten existing files of the solid case: flat faces, `cg` with equations, temperature (two), strength over temperature, damage, states with contact, growth, cut-out and the error of the stress. So A, A2, B, B2, C, C2 and D hold on both systems.
+
+**By hand** with the built program on Windows, the same cases as in A and B:
+
+| Check | Limit | Largest value |
+| --- | --- | --- |
+| A, `direct` | 1e-6 | 6.3e-15 |
+| A, `cg` with the six preconditioners | 1e-6 | 2.8e-10 |
+| B, `direct` | 1e-9 | 6.1e-15 |
+| B2, `cg` | 1e-6 | 3.6e-11 |
+| C2, 14 of the cases | 1e-9 | 0 |
+
+- **The table again after the change:** of 490 pairs of a check and a run 484 are taken by both. The other 6 are the four-node case with friction.
+- **D3:** the `.vtu` of every case that ran before is the same, byte for byte.
+
+**Open:** the whole list (E) and the planted fault have not run yet; the pull request runs both. Until then the item is partial.
