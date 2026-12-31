@@ -140,3 +140,27 @@ The code is written; **no test of it has run.** Choices that the record above le
 - **G1** runs with a first cell centre at 1e-5 m and at 2e-3 m; the y+ of both is printed. If it is not below 1 and above 30, the row has not been checked as registered and that is written down.
 
 The refusal of the other models on a moving mesh keeps its words. The registry condition `dm_meshes_turbulence` lets `k_omega_sst` with `ideal_gas` through.
+
+## Amendment 3 (2026-12-31, before the first run of V1 to V4 and T1)
+
+**1. A step that never settled, and its cause.** A flat valve of my own, a case file run by the program, showed single time steps that end at the largest number of inner iterations with a mass error of up to 1.7e-7. With 100, 200 and 400 iterations the error is the same, so it is not slow convergence. Without turbulence 1 to 2 steps do so, with it 22 (`upwind`) and 74 (`linear_upwind` with the limiter). The model holds omega of a wall cell at the wall value where y+ is above 5, and decided that anew in every sweep: a cell near y+ 5 goes to and fro.
+
+**D1.** In a transient run the first sweep of a time step decides which wall cells hold omega, and the step keeps that. A steady run decides in every sweep, as before.
+
+| Largest number of iterations reached, of 1358 steps | before | with D1 |
+|---|---|---|
+| `upwind` | 22 steps, mass error up to 8.8e-8 | 2 steps, 4.5e-11 |
+| `linear_upwind`, `barth_jespersen` | 74 steps, 1.7e-7 | 8 steps, 6.5e-9, three of them above 1e-10 |
+
+The 8 steps left are not explained. The same solver without turbulence has 2 such steps with the limiter.
+
+**2. Convection scheme of V1 to V4.** Not named so far. Momentum and energy take `solver.convection = "linear_upwind"` with `solver.linear_upwind_limiter = "barth_jespersen"`. The default has no limiter and diverges in a closing gap, with and without turbulence (F-1697). `upwind` runs beside it and is **reported, without a limit**: at full lift of the flat valve it passes about 10 percent more. **V2 keeps its limit of 1e-10. From the table above I expect that it may miss.**
+
+**3. New row O1**, the flat valve: open, shut and open again in one run, from a case file. Two chambers in two dimensions, a plate over a seat 5 mm wide; gap 0.4 to 4.4 mm and back in 12 ms, shut for 3 ms, the same again; total pressure 102.5 kPa below, 100 kPa above; steps of 0.02 ms; later meshes from a list. **Not blind:** the case has run, and the results are the last column.
+
+| Id | Check | Limit | Kind | Known result |
+|---|---|---|---|---|
+| O1a | `upwind`: change of the mass in a step less what the ends pass, over the mass | 1e-10 | code verification | 4.5e-11 |
+| O1b | `upwind`: energy inside at the end less at the start, with enthalpy through the ends, heat through the inlet and the work of the plate, over the sum of the work | 1 percent | code verification | 0.05 percent |
+| O1c | the gas is in two spaces while the valve is shut and in one before and after | exact | code verification | as said |
+| O1d | O1a to O1c with `barth_jespersen` | reported | | mass 6.5e-9 |
