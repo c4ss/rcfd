@@ -76,4 +76,42 @@ Found while the tests were written; no limit changes.
 
 ## Amendment 2, 2026-12-31, before the check it concerns gave a number
 
-- **N7, `open_start`:** `J1` with a gap is refused before any solve, since the bolt and the head tied to the open cover have no contact of their own. That is a limit of `open_start` ([ADR 1742](1742-f1660-registration-a-gap-by-the-place-and-a-body-that-starts-open.md)) and not of this item. The case becomes `A2` of that record: a block that starts 30 micrometres from a held one, and beside them a post with a preload.
+- **N7, `open_start`:** `J1` with a gap is refused before any solve, since the bolt and the head tied to the open cover have no contact of their own. That is a limit of `open_start` ([ADR 1742](1742-f1660-registration-a-gap-that-depends-on-the-place-and-a-body-that-starts-open.md)) and not of this item. The case becomes `A2` of that record: a block that starts 30 micrometres from a held one, and beside them a post with a preload.
+
+## Addendum 1 (2026-12-31): results
+
+Commit be35e3939. Linux: [run 52898546459](https://github.com/c4ss/rcfd/actions/runs/52898546459); every step is green but that of `rcfd-fem`, red with six tests whose hashes were recorded on Windows and which stand on the list of tests skipped on Linux (docs/investigations/f1311-linux-gate/skip-list.tsv). Windows: [run 52898603498](https://github.com/c4ss/rcfd/actions/runs/52898603498), green in every step, those six among them. No existing test is edited.
+
+The seconds by hand on the machine of the project (Windows, 4 threads, other programs at work), three rounds, old and new in turn, the smallest of each:
+
+| Case | Condensing, old and new, s | Ratio | All matrix work, old and new, s | Ratio | Peak, old and new, MB | Ratio |
+|---|---|---|---|---|---|---|
+| J20 | 25.8, 14.0 | 0.54 | 34.1, 22.6 | 0.66 | 1401, 1392 | 0.99 |
+| J5 | 1.96, 0.89 | 0.45 | 3.01, 1.93 | 0.64 | 244, 243 | 1.00 |
+| B20 | 8.1, 8.0 | 0.98 | 9.1, 9.0 | 0.98 | 1170, 1158 | 0.99 |
+| W20, both loads | 13.3, 12.9 | 0.97 | 22.5, 21.7 | 0.97 | 1449, 1443 | 1.00 |
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| N0 | pass; without `condense` the recorded hashes | pass | yes |
+| N1 | J1, J5, O1, D1: at most 2.0e-14 | 1e-8 | yes |
+| N2 | F1: at most 3.3e-14 | 1e-6 | yes |
+| N3 | A1: at most 7.0e-12, the life | 1e-7 | yes |
+| N4 | one condensation in each of the six runs | 1 | yes |
+| N5 | at most 1.1e-11, J5 | 1e-10 | yes |
+| N6 | one and four threads, and four twice | equal bits | yes |
+| N7 | another material and the start with springs: "the stiffness of the bodies is another than in the solve before"; a side freed: "other unknowns are held or tied than in the solve before"; displacement at most 4.6e-15 | told; 1e-8 | yes |
+| N8 | J20: 0.54 | 0.6 | yes |
+| N9 | J20: 0.66 | 0.75 | yes |
+| N10 | B20 0.98, W20 0.97 | 1.1 | yes |
+| N11 | J20 0.99, J5 1.00 | 1.05 | yes |
+| Faults | committed: the solve of J1 with condensed bodies ends in an error, so N1 fails; the stiffness not compared: N7 fails, no condensation where one is due | caught | yes |
+
+By hand, in no registered check: J20 against the run without `condense` 2.0e-14, and F5 6.1e-15.
+
+- **Where the bodies are still condensed again:** a body that starts open. Its springs change the stiffness from solve to solve: 7 condensations in the small case of N7.
+- **The fault patch of F-1669** did not apply any more after the merge of the trial branch. It plants the same fault at the new lines; its test is unedited.
+- The estimate of memory counts the two unknowns per section. The saved state of F-1661 has the form number 2.
+- The 14 ms of L9 of ADR 1751 did not fall out of this work and were not looked at.
+
+**By the decision rule F-1672 is done.**

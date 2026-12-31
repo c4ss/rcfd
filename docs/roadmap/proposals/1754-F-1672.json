@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1754",
+  "item": "F-1672",
+  "base": "9f48bee4ef734192ff5389a34396bd0ae9fdb5e0",
+  "status": "done",
+  "note": "ADR 1754, 2026-12-31, done: with condensed bodies the tightening of the preloads, the loads and all load states share one condensation. On a bolted joint of 20 thousand nodes condensing takes 0.54 and all matrix work 0.66 of the time of F-1669, at the same peak memory. Same answers as without condensing (2e-14, limit 1e-8), equal bits on 1 and 4 threads. A body that starts open is condensed again, and the report says why."
+}
