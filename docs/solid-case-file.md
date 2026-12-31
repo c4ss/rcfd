@@ -1600,13 +1600,20 @@ interference = 2.0e-5          # m
   places (below 0 an overlap; `gap` and `interference` are not in it), the largest and the mean angle from parallel, and how many
   points of each surface lie beyond the outline of the other, with the largest overhang in metres and in mean edges of the faces
   there. `--json` and the tool `solid_check` have it as `contacts` and `ties`, each by name.
-  - A point of the **first** surface beyond the outline of the second has nothing opposite and bears nothing; the points beside
-    it bear too much. `outlines do not match` in the `warnings` of the check, the run and its report says it. The surface that ends inside
-    the other goes first; surfaces that should end at the same line need the same outline in both meshes.
+  - A point of the **first** surface beyond the outline of the second has nothing opposite and bears nothing.
+  - **By half a face or more** that is the shape, such as the seat of a bolt head over a clearance hole: the edge of the other
+    surface carries there. The line says it, without a warning. The row of points at that edge still loses a part of its
+    area, so single pressures in it are not reliable; the mean and the points further in are. A line of nodes in the first mesh
+    where the second surface ends cures it.
+  - **By less than half a face** most of the area around the point lies on the other surface and is lost, and the points beside
+    it bear too much. `outlines do not match` in the `warnings` of the check, the run and its report says it; `--json` has the
+    number as `a_little_beside`. Give both surfaces the same outline, or let them differ by half a face or more. The surface
+    that ends inside the other goes first.
   - A second surface that is larger is no fault: its number is in the line, without a warning.
   - This is the undeformed mesh. Points that slide beyond the edge under load are told after the run, with another number.
-    The two can differ: this one counts every point beyond the outline before anything moves, the one after the run only
-    points that would bear at the solved state and lie a little beyond the edge.
+    The numbers can differ: the line of the check counts every point beyond the outline before anything moves, its warning only those
+    a little beside, and the one after the run only points that would bear at the solved state and lie at most 5 % of a face beyond
+    the edge.
 - **The report** has `ties` (rows, largest distance) and `contacts`: per contact the `force` on its first surface (N, a vector), the
   `normal_force`, the largest pressure with its node, the smallest and the largest gap, the number of `closed_nodes` and the penalty;
   the `area` of the first surface, `mean_pressure` (`normal_force` over that whole area, open parts too), `closed_area_share`, and

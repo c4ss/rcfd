@@ -1,6 +1,7 @@
 //! F-1694 (ADR 1779): how two surfaces lie to each other in the mesh. F1 parallel, F2 tilted and F3 curved surfaces against
 //! closed forms; F4 equal outlines; F5 outlines shifted by known parts of a cell and F6 holes of different size, against
-//! nodes counted by hand; F7 the time for a large pair. Every value is printed.
+//! nodes counted by hand; F7 the time for a large pair; F12 and F13 the seat of a head over a hole, F14 and F15 which points
+//! are a little beside. Every value is printed.
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
@@ -32,6 +33,7 @@ fn block(face: usize, cells: usize) -> SolidMesh {
         4 => hex_box([0.0; 3], size, n).unwrap(),
         8 => upgrade_to_hex20(&hex_box([0.0; 3], size, n).unwrap()).unwrap().0,
         6 => upgrade_to_tet10(&tet_box([0.0; 3], size, n).unwrap()).unwrap().0,
+        3 => tet_box([0.0; 3], size, n).unwrap(),
         _ => unreachable!(),
     }
 }
@@ -233,6 +235,77 @@ fn f6_holes() {
     assert_eq!([f.first.beyond, f.first.edge_beyond, f.first.edge_nodes], [8, 8, 40]);
     close("F6 length", f.first.length, CELL, 1e-9);
     none_beyond("F6 second", &f.second);
+}
+
+/// A quarter of a ring from radius `a` to `b`, mm, with `n` cells along the radius and around.
+fn ring(face: usize, a: f64, b: f64, n: [usize; 2], z: f64) -> SolidMesh {
+    let (size, n) = ([1.0; 3], [n[0], n[1], 1]);
+    let flat = match face {
+        3 => tet_box([0.0; 3], size, n).unwrap(),
+        4 => hex_box([0.0; 3], size, n).unwrap(),
+        6 => upgrade_to_tet10(&tet_box([0.0; 3], size, n).unwrap()).unwrap().0,
+        _ => upgrade_to_hex20(&hex_box([0.0; 3], size, n).unwrap()).unwrap().0,
+    };
+    moved(&flat, |p| {
+        let (r, t) = (1e-3 * (a + (b - a) * p[0]), std::f64::consts::FRAC_PI_2 * p[1]);
+        [r * t.cos(), r * t.sin(), 1e-3 * (p[2] + z)]
+    })
+}
+
+/// The seat of a head, a ring from 5 to 9 mm in cells of 0.4 mm along the radius, over a hole of radius `hole`.
+fn seat(face: usize, hole: f64) -> Overhang {
+    let (head, plate) = (
+        ring(face, 5.0, 9.0, [10, 16], 0.0),
+        ring(face, hole, 14.0, [14, 20], 1.0),
+    );
+    let o = fit(&head, &plate).first;
+    println!("{face} nodes, hole {hole}: {o:?}");
+    o
+}
+
+#[test]
+fn f12_a_head_over_a_wide_hole() {
+    // the rows at 5.0 and 5.4 mm, and between them the middle nodes; on the outline the inner ring and the two cuts
+    for (face, want) in [(3, [34, 19]), (4, [34, 19]), (6, [99, 37]), (8, [83, 37])] {
+        let o = seat(face, 5.5);
+        assert_eq!([o.beyond, o.edge_beyond], want, "{face}");
+        assert_eq!(o.beside.nodes, 0, "{face}");
+    }
+}
+
+#[test]
+fn f13_a_head_a_little_over_a_hole() {
+    for (face, inner) in [(3, 17), (4, 17), (6, 33), (8, 33)] {
+        let o = seat(face, 5.1);
+        assert_eq!([o.beyond, o.edge_beyond, o.beside.nodes], [inner; 3], "{face}");
+        assert_eq!((o.beside.length, o.beside.place), (o.length, o.place));
+    }
+}
+
+/// The points of a block that are a little beside the same block shifted by `x` cells.
+fn beside(face: usize, x: f64) -> usize {
+    let b = block(face, N);
+    let o = fit(&b, &above(&b, x * CELL, 0.0, 1e-4)).first;
+    println!("{face} nodes, shift {x}: {o:?}");
+    o.beside.nodes
+}
+
+#[test]
+fn f14_the_border_is_half_a_face() {
+    for face in [3, 4] {
+        let got = [0.2, 0.45, 0.55, 1.0].map(|x| beside(face, x));
+        assert_eq!(got, [N + 1, N + 1, 0, 0], "{face}");
+    }
+    // from 0.5 cells on the middle nodes go over the edge too, first by less than 5 %
+    for face in [6, 8] {
+        let got = [0.2, 0.45, 0.65, 1.0].map(|x| beside(face, x));
+        assert_eq!(got, [2 * N + 1, 2 * N + 1, 0, 0], "{face}");
+    }
+}
+
+#[test]
+fn f15_a_row_behind_an_overhang() {
+    assert_eq!([1.03, 1.1].map(|x| beside(4, x)), [N + 1, 0]);
 }
 
 #[test]
