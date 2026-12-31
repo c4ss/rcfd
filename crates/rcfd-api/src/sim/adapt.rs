@@ -749,6 +749,7 @@ impl Simulation {
         }
         self.done = true;
         self.converged = summary.converged;
+        self.watch_finite(&mut summary);
         self.last = Some(summary);
         summary
     }
