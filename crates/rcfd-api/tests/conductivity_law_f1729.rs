@@ -56,11 +56,11 @@ fn k1_k2_the_heat_between_two_plates_is_the_closed_form_at_second_order() {
 
 /// A closed box with walls of 300 K; `gas` are the keys of `[fluid]` and the tables after them.
 fn box_with_cold_walls(gas: &str) -> String {
-    let mut s = format!(
+    let mut s = String::from(
         "[mesh]\ngenerator = \"box_2d\"\nnx = 20\nny = 4\nlx = 0.1\nly = 0.02\n[solver]\nalgorithm = \"pimple\"\n\
          time_scheme = \"euler\"\ndt = 5e-5\nend_time = 1.0\nalpha_u = 0.7\nalpha_p = 1.0\nmomentum_rel_tol = 1e-8\n\
          pressure_rel_tol = 1e-8\npressure_max_iter = 20000\n[energy]\nenabled = true\nrelax = 1.0\n\
-         [initial]\npressure = 1e5\ntemperature = 900.0\n"
+         [initial]\npressure = 1e5\ntemperature = 900.0\n",
     );
     for w in ["xmin", "xmax", "ymin", "ymax"] {
         s += &format!("[boundaries.{w}]\nvelocity = \"fixed\"\ntemperature = \"fixed\"\ntemperature_value = 300.0\n");
