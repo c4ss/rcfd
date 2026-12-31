@@ -48,6 +48,7 @@ pub mod import_report;
 mod init;
 pub mod inventory;
 pub mod journal;
+pub mod making;
 pub mod meshes;
 pub mod person;
 pub mod plan;
@@ -61,6 +62,7 @@ pub mod series;
 pub mod set_feature;
 pub mod shape;
 pub mod solid_run;
+pub mod studio;
 pub mod templates;
 pub mod trash;
 mod unread;
@@ -208,6 +210,10 @@ pub struct Workspace {
     seen: Mutex<unread::Known>,
     /// The most cells of a mesh the project tools build (F-1365, ADR 1448 D3); `usize::MAX` = no limit.
     max_cells: usize,
+    /// The Studio program a tool may start (F-1521, ADR 1625 D5).
+    studio: Option<PathBuf>,
+    /// The server only reads the project: no picture of a mesh is made or removed (F-1596, ADR 1681 R1).
+    read_only: bool,
 }
 
 impl std::fmt::Debug for Workspace {
@@ -233,7 +239,15 @@ impl Workspace {
             actor: None,
             seen: Mutex::default(),
             max_cells: usize::MAX,
+            studio: std::env::current_exe().ok().and_then(|p| studio::beside(&p)),
+            read_only: false,
         })
+    }
+
+    /// Only read the project: what a window needs and is not there is said, not made (ADR 1681 R1).
+    pub fn with_read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
     }
 
     /// Start runs with the runner executable `exe` instead.

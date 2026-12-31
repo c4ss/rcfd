@@ -713,7 +713,8 @@ a file agree to `1e-12`, whatever the displacement (ADR 1297).
 ## Case tree
 
 The section is `dynamic_mesh`; keys, defaults and unset values are in `docs/case-schema.md`. Static errors are located at the
-key; incompatible sections are reported at `dynamic_mesh.enabled`.
+key; incompatible sections are reported at `dynamic_mesh.enabled`. How the time-series field store keeps a moving mesh is in
+[run control](run-control.md#field-store-adr-0124) (F-1580, ADR 1666).
 
 The force, moment and force-coefficient reports take, on the following and resting walls, the face pressure of
 `sixdof::patch_force_moment_wall_gradient` with the fixed-flux gradient of the last step, which the driver keeps; the run
@@ -735,9 +736,11 @@ a `velocity = "symmetry"` side beside a moving end.
 - In a closed volume the pressure level follows from the mass, which a moving wall does not change. The gas gets the work of the
   wall: `VarDensitySolver::wall_work` holds the work it gives to the walls in a step.
 - If the mesh pushes through a wall that the case does not name as moving, the run stops and names the patch.
-- On meshes with very flat tetrahedra set `solver.convection = "upwind"`, or `"tvd_minmod"` for second order. The default
-  `linear_upwind` has no limiter in this solver, and there the run can break off with "diverged", also with a mesh at rest. A
-  round cylinder of tetrahedra in which gas is compressed is such a case (ADR 1663, amendment 2).
+- On meshes with very flat tetrahedra set `solver.linear_upwind_limiter = "barth_jespersen"`, or `solver.convection = "tvd_minmod"`,
+  or `"upwind"` (first order). The default `linear_upwind` without a limiter can end the run there as diverged, also with a mesh
+  at rest. The warning SV323 names such a mesh at the start
+  ([ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)). It looks at the start mesh only; one that becomes
+  flat on the way is named by the message of the divergence.
 - In the library: `VarDensitySolver::advance_moving` with a step of `rcfd_fv::ale::move_mesh`.
 
 ## Layering and compressible ALE (F-230, ADR 0090; case tree F-259, ADR 0191)

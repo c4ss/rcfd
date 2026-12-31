@@ -1152,6 +1152,11 @@ impl Workspace {
         })
     }
 
+    /// The mesh of the file or folder `rel` in `meshes/`; `None` for solid elements only (F-1596).
+    pub(crate) fn mesh_of_file(&self, rel: &str) -> Result<Option<Mesh>, RpcError> {
+        self.inspect_path(rel).map(|(mesh, ..)| mesh)
+    }
+
     fn inspect_path(&self, given: &str) -> Result<(Option<Mesh>, Value, Tags, Option<NativeMesh>), RpcError> {
         let p = self.project.resolve(given).map_err(perr)?;
         let rel = self.rel(&p);

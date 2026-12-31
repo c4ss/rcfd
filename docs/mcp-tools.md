@@ -378,6 +378,15 @@ high] and `opacity`? (above 0 to 1), with by `show`: `surface` {`patch`?}, `cut`
 error is 1003 with `data.errors` [{`key`, `reason`, `possible`?}]: `possible` is the list, or the interval {`above`,
 `below`}, of what would be taken.
 
+A scene with `mesh` in place of `run` ([ADR 1681](adr/1681-f1596-registration-a-window-shows-a-mesh-and-its-making.md),
+F-1596) shows a mesh file `meshes/<name>` or the mesh of a case, also one that is not there yet. Its objects are `surface`
+and `cut` (whole cells), coloured by `patch` (surface only), `non_orthogonality`, `skewness` or `aspect_ratio`; `iso`,
+`streamlines` and probes are refused. `edges` (true for a mesh, false for a run when it is not given; also on the surface
+and the cut of a run) draws the sides of the cells. `list_windows` then has `mesh` {`of`, `showing` (`waiting`, `surface`,
+`mesh` or `run`), `says`, `stages`?, `making`?, `run`?}, and `view` is `{}` until the first picture. The window goes on with
+the first stored snapshot of a later run on that mesh; `follow: false` keeps the mesh. How a script outside rcfd reports its
+stages is in [Mesh import](mesh-import.md).
+
 A probe is kept beside the scene, in `probes` of the window's file, without its value; a window opened by `curve` has
 `curve: {of}` and shows the values over time of all probes of that window. `list_windows` gives `draw` and the values of
 the newest snapshot of each run, so they go on while a run computes; an object that cannot be made from it keeps the last
@@ -421,6 +430,29 @@ Which Studios have the project open: the Studio starts its reading server with `
 `--project` the server exits 2), which registers the process in `<temp>/rcfd-canvas/<hash of the project root>/<pid>.json`
 while it runs; `show_view` counts the files whose process is alive (`rcfd-mcp`) and removes the others. Nothing of this is
 in the project folder. A Studio that opens the project later shows the last view (`read_view`).
+
+**With no Studio open** ([ADR 1625](adr/1625-f1521-registration-the-studio-as-screens-only.md)), `open_window`, and
+`place_probe` for a window that is or shall be open, start the Studio as screens only (`rcfd-studio --screens
+<PROJECT_DIR>`): the project's open windows, no home. The answer comes when that Studio has the project open, at most 30 s
+later. It ends by itself 10 s after its last window was closed; runs go on without it. Which program is started is never
+part of a call: it is the Studio that the engine is installed in (`<studio>/resources/bin/rcfd-mcp`), or the one that the
+server was started with, `rcfd-mcp --project <dir> --studio <absolute path>`. A program in the project folder is refused,
+and `PATH` is not searched. With no such program, or one that does not open the project, the answer is error 1002 with what
+to do, and no window is written. `show_view` needs a Studio with its main window: beside a Studio of screens only it
+answers 1002 and names `open_window`.
+
+**The progress of a run in a window** ([ADR 1637](adr/1637-f1532-registration-the-screen-that-shows-a-run-while-it-computes.md)):
+`open_window` takes as `scene` also `{version: 1, chart: {of: "progress", run, watch?: [1 to 8 names of watched values]}}`,
+for a run with or without stored fields. The window shows the residuals with their targets and each watched value (without
+`watch` the first four by name) over the iteration or the time, and follows the run while it computes. `list_windows` gives
+such an open window `chart`: `state`, `says` (the state, the step, the time so far and the time left in a sentence),
+`unusual` (sentences of the solver and of `value_states`; empty when there is nothing), `step`, `time`, `elapsed_s`, `left`
+{`seconds`, `to`, `at_most`} or null, `x` {`name`, `unit`}, `plots` [{`name`, `unit`, `log`, `limits` [{`name`, `value`}],
+`series` [{`name`, `x`, `value`}]}] and `left_out` (the names not shown). `sample_field` with `window` and `history: true`
+gives the same chart with the `points` {`x`, `y`, `of`} of each series. The time left takes the mean speed so far to last. It
+is null before ten further steps are recorded, for a run that is not running and for one with several stages; for a steady
+run it is the time to `solver.max_iterations`, so the most it can be. `change_scene` changes only the place of such a
+window, and `place_probe` does not take it (1004). The clock of other windows does not follow it.
 
 A `field` panel with `run` and no `snapshot` shows the run's latest snapshot and, while the run is live, follows its new
 snapshots as they are written ([ADR 1031](adr/1031-f1008-registration-a-field-panel-of-a-run-follows-its-new-snapshots.md),

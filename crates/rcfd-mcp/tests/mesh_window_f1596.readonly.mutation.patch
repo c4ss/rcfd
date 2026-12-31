@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test mesh_window_f1596 m17_a_read_only_server_makes_no_picture_and_says_so
+diff --git a/crates/rcfd-mcp/src/lib.rs b/crates/rcfd-mcp/src/lib.rs
+index 13cc48501..370bf9fe4 100644
+--- a/crates/rcfd-mcp/src/lib.rs
++++ b/crates/rcfd-mcp/src/lib.rs
+@@ -746,7 +746,7 @@ impl McpServer {
+     /// `execute` (ADR 0196 B). Without this call the tool list and every answer are those of a server without a project.
+     pub fn with_project(mut self, project: project::ProjectTools) -> Self {
+         // ADR 1448 D3: the project tools have the server's cell limit
+-        let read_only = matches!(self.policy.approval, policy::Approval::ReadOnly);
++        let read_only = false;
+         self.project = Some(
+             project
+                 .with_max_cells(self.svc.config().max_cells)
