@@ -1833,6 +1833,68 @@ hardening_rule = "kinematic"
 - **Refused:** `[fatigue.states]`, `open_start`, `condense = "on"`, a `force` in `[flat_faces]`, `--checkpoint`, orthotropic materials that
   yield, `[properties]`, and every analysis but the static one.
 
+### An example: press in, bolt up, heat and load, cool down
+
+A steel liner is pressed into an aluminium housing, and a bolt beside them stands between fixed ends. Then the whole is heated to
+250 C with 30 MPa in the bore, and cooled again without load, three times. The model is a quarter; of the case file only what
+matters here is shown.
+
+```toml
+[contacts.fit]
+surfaces = ["housing_bore", "liner_rim"]
+interference = 1.6e-4                          # on a bore of 20 mm radius
+
+[preloads.bolt]
+element_set = "bolt"
+surface = "bolt_mid"
+force = 150000.0
+
+[loads.gas]
+kind = "pressure"
+set = "liner_bore"
+pressure = "30 MPa"
+
+[contact_solver]
+sliding = "small"
+stages = [["temperature", "gas"], []]          # after the pressing in and the bolting up, which come by themselves
+
+[temperature]
+reference = 293.15
+uniform = 523.15
+
+[temperature.materials.housing]
+temperatures = [293.15, 423.15, 573.15]        # to a little above the hottest temperature
+youngs_modulus = ["72 GPa", "67 GPa", "57 GPa"]
+yield_strength = ["200 MPa", "170 MPa", "90 MPa"]
+
+[yielding]
+cycles = 3                                     # both stages, three times
+
+[yielding.materials.housing]
+hardening = "1 GPa"
+hardening_rule = "kinematic"
+```
+
+The report has under `yielding.stages`:
+
+| `loads` | `added_plastic_strain` | `contacts.fit.normal_force` |
+| --- | --- | --- |
+| `press in` | 4.2e-3 | 17 983 N |
+| `bolt up` | 3e-7 | 17 983 N |
+| `temperature`, `gas` | 7.2e-4 | 11 353 N |
+| none | 0 | 15 587 N |
+| `temperature`, `gas` | 5e-8 | 11 353 N |
+| none | 0 | 15 587 N |
+| `temperature`, `gas` | 8e-11 | 11 353 N |
+| none | 0 | 15 587 N |
+
+- The pressing in alone makes the housing yield; `materials.housing.yielded_share` says 80 % of its volume at the end.
+- The first time hot, it yields a little more. Cold again, 87 % of the force of the fit is left.
+- The second and third cycle add nothing that counts, so `verdict` is `settled`: the force stays at 11 353 N hot and 15 587 N cold.
+- `preloads.bolt` gives the force of the bolt at the end, 150 000 N as after the tightening: the bolt did not yield.
+
+This says nothing of creep and ageing, which at 250 C take away more of the fit of an aluminium part with time.
+
 ## How far the stress can be trusted
 
 The largest stress of a run is a number whether the mesh can give it or not. `[stress_error]` says which
