@@ -24,6 +24,7 @@ pub mod dynmesh;
 pub mod electric;
 pub mod errors;
 pub mod exprs;
+mod face_velocity_opt;
 pub mod facts;
 pub mod fan_case;
 pub mod feature_catalogue;

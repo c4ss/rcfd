@@ -2338,6 +2338,10 @@ impl Simulation {
             solver.simplec_boundary_compensation = get_b(case, "solver.simplec_boundary_compensation");
             // ADR 0193 (opt-in): the pressure-interpolation variant
             solver.pressure_interpolation = pressure_interpolation(case);
+            // F-1747, ADR 1803 (opt-in)
+            if crate::face_velocity_opt::on(case) {
+                solver.take_velocity_at_face_centres();
+            }
             let bf = get_v(case, "physics.body_force", [0.0; 3]);
             if vec3::norm(bf) > 0.0 {
                 let b = BodyForce::uniform(&geom, bf);

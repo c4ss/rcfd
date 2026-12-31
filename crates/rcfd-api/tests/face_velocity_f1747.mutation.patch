@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test face_velocity_f1747 v1_the_loss_on_a_free_mesh_of_tetrahedra
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index fdb81b4..4474f22 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -802,7 +802,8 @@ impl SimpleSolver {
+             self.take_velocity_at_face_centres();
+         }
+         if let Some((_, at)) = &self.face_centres {
+-            let grads = crate::overset::GeometryCorrections::vector_gradients(g, u, ub, None);
++            let grads = crate::overset::GeometryCorrections::vector_gradients(g, u, ub, None)
++                .map(|c| c.iter().map(|v| vec3::scale(*v, -1.0)).collect());
+             at.add_flux_correction(g, &grads, phi);
+         }
+     }

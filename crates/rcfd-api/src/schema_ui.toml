@@ -1017,6 +1017,10 @@ advanced = "Fine control of adaptive time stepping; the Courant target alone is 
 [keys."solver.extrapolate_initial"]
 advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits most runs."
 
+[keys."solver.face_velocity"]
+see = "case-schema.md#point-of-the-face-velocity-solverface_velocity-f-1747-adr-1803"
+advanced = "Only for a mesh of tetrahedra or other skewed cells; the default keeps earlier results."
+
 [keys."solver.fractional_boundary"]
 advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits most runs."
 

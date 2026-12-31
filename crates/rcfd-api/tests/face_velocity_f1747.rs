@@ -1,0 +1,148 @@
+//! F-1747, ADR 1803: `solver.face_velocity`. The rows V1 to V5, V7 and V8 and their limits are those of the registration; the meshes are two
+//! kinds of tetrahedra and bricks between two plates, 8 cells across. Every case text is a `format!` template, so `rules_w19c` E2
+//! does not evaluate it.
+
+use rcfd_api::case::Case;
+use rcfd_api::sim::Simulation;
+
+const KEY: &str = "solver.face_velocity";
+const CENTRE: &str = "face_velocity = \"face_centre\"\n";
+const NU: f64 = 0.1;
+
+/// Flow between plates at y = 0 and 1 over the length 2, mean speed 1, with the parabola at the inlet.
+fn plates(mesh: &str, solver: &str) -> String {
+    let file = format!("{}/tests/data/f1747_{mesh}.msh", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
+    let wall = |w: &str| {
+        format!(
+            "[boundaries.{w}]\nvelocity = \"fixed\"\n[reports.{w}]\ntype = \"force\"\npatch = \"{w}\"\n\
+             component = \"viscous\"\ndirection = [1.0, 0.0, 0.0]\n"
+        )
+    };
+    format!(
+        "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n[physics]\nnu = {NU}\nrho = 1.0\n[initial]\nvelocity = [1.0, 0.0, 0.0]\n\
+         [solver]\nalgorithm = \"simplec\"\nmax_iterations = 1500\ntolerance_u = 1e-9\ntolerance_p = 1e-9\n{solver}\
+         [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_expression_x = \"6 [m/s] * (y / 1 [m]) * (1 - y / 1 [m])\"\n\
+         [boundaries.xmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n{}{}\
+         [boundaries.zmin]\nvelocity = \"symmetry\"\n[boundaries.zmax]\nvelocity = \"symmetry\"\n\
+         [reports.p]\ntype = \"volume_average\"\nfield = \"p\"\n",
+        wall("ymin"),
+        wall("ymax"),
+    )
+}
+
+fn parse(text: &str) -> Case {
+    Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}\n{text}"))
+}
+
+/// The settled run, and how far its pressure loss and its friction are above the closed form.
+fn run(mesh: &str, solver: &str) -> (Simulation, [f64; 2]) {
+    let mut sim = Simulation::new(&parse(&plates(mesh, solver))).unwrap_or_else(|e| panic!("{e:?}"));
+    sim.run(1500);
+    assert!(sim.failure().is_none(), "{:?}", sim.failure());
+    let depth = sim.geom.mesh.cell_volumes().iter().sum::<f64>() / 2.0;
+    let value = |name: &str| {
+        let all = sim.report_values();
+        let found = all.iter().find(|r| r.0 == name).expect(name);
+        found.1.as_ref().unwrap_or_else(|e| panic!("{e:?}")).value
+    };
+    let loss = value("p") / (12.0 * NU) - 1.0;
+    let friction = (value("ymin") + value("ymax")).abs() / (24.0 * NU * depth) - 1.0;
+    println!("{mesh} {solver:?}: loss {loss:+.2e}, friction {friction:+.2e}");
+    assert!(loss.is_finite() && friction.is_finite());
+    (sim, [loss, friction])
+}
+
+#[test]
+fn v1_the_loss_on_a_free_mesh_of_tetrahedra() {
+    let [loss, friction] = run("free_tetrahedra", CENTRE).1;
+    assert!(loss.abs() <= 2e-2, "V1: loss {loss:.2e}");
+    assert!(friction.abs() <= 3e-2, "V1: friction {friction:.2e}");
+}
+
+#[test]
+fn v1c_without_the_key_it_is_far_off() {
+    let [loss, _] = run("free_tetrahedra", "").1;
+    assert!(loss >= 4e-2, "V1c: {loss:.2e}");
+}
+
+#[test]
+fn v2_the_loss_on_split_bricks_with_and_without_the_key() {
+    let [loss, friction] = run("split_bricks", CENTRE).1;
+    let [without, _] = run("split_bricks", "").1;
+    assert!(loss.abs() <= 3e-2, "V2: loss {loss:.2e}");
+    assert!(friction.abs() <= 2e-2, "V2: friction {friction:.2e}");
+    assert!(without >= 4e-2, "V2c: {without:.2e}");
+}
+
+#[test]
+fn v3_bricks_do_not_see_the_key() {
+    let ([with, _], [without, _]) = (run("bricks", CENTRE).1, run("bricks", "").1);
+    let off = ((1.0 + with) / (1.0 + without) - 1.0).abs();
+    assert!(off <= 1e-7, "V3: {off:.2e}");
+}
+
+#[test]
+fn v4_the_default_written_out_changes_nothing() {
+    let [plain, written] = ["", "face_velocity = \"centre_line\"\n"].map(|k| parse(&plates("free_tetrahedra", k)));
+    assert_eq!(plain.tree.content_hash(), written.tree.content_hash());
+    assert_eq!(plain.to_toml(), written.to_toml());
+    assert!(!plain.to_toml().contains("face_velocity"));
+    let with = parse(&plates("free_tetrahedra", CENTRE));
+    assert_ne!(plain.tree.content_hash(), with.tree.content_hash());
+    assert!(with.to_toml().contains("face_velocity"));
+    let [a, b] = [plain, written].map(|case| {
+        let mut sim = Simulation::new(&case).unwrap();
+        sim.run(20);
+        sim.field("ux").unwrap().iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    });
+    assert_eq!(a, b);
+}
+
+#[test]
+fn v5_refused_where_it_was_not_tried() {
+    let base = plates("free_tetrahedra", CENTRE);
+    let algorithm = |name: &str| base.replace("\"simplec\"", &format!("\"{name}\""));
+    let cases = [
+        ("coupled", algorithm("coupled")),
+        ("piso", algorithm("piso")),
+        ("pimple", algorithm("pimple")),
+        ("compressible", algorithm("compressible")),
+        ("fluid.density", format!("{base}[fluid]\ndensity = \"ideal_gas\"\n")),
+        ("multiphase.enabled", format!("{base}[multiphase]\nenabled = true\n")),
+        (
+            "frozen_flow",
+            base.replace(CENTRE, &format!("{CENTRE}frozen_flow = true\n")),
+        ),
+        ("mrf", format!("{base}[sources.turning]\ntype = \"mrf\"\n")),
+        ("fan", format!("{base}[components.fan]\ntype = \"fan\"\n")),
+    ];
+    for (what, text) in cases {
+        let found = Case::parse_toml(&text).expect_err(what);
+        let mine: Vec<_> = found.iter().filter(|d| d.path == KEY).collect();
+        assert_eq!(mine.len(), 1, "V5 {what}: {found:?}");
+        assert!(mine[0].message.contains(what), "V5 {what}: {}", mine[0].message);
+    }
+    parse(&base);
+}
+
+#[test]
+fn v7_the_correction_with_the_face_flux_gives_the_same_loss() {
+    let [plain, _] = run("free_tetrahedra", CENTRE).1;
+    let [other, _] = run(
+        "free_tetrahedra",
+        &format!("{CENTRE}velocity_correction = \"face_flux\"\n"),
+    )
+    .1;
+    let off = ((1.0 + other) / (1.0 + plain) - 1.0).abs();
+    println!("V7: {off:.2e} (1e-6)");
+    assert!(off <= 1e-6, "V7: {off:.2e}");
+}
+
+#[test]
+fn v8_the_keys_that_are_used_on_tetrahedra_together() {
+    let keys = "velocity_correction = \"face_flux\"\nlinear_upwind_gradient = \"point_neighbours\"\n\
+                linear_upwind_limiter = \"none\"\nalpha_u = 0.8\n";
+    let [loss, friction] = run("free_tetrahedra", &format!("{CENTRE}{keys}")).1;
+    assert!(loss.abs() <= 2e-2, "V8: loss {loss:.2e}");
+    assert!(friction.abs() <= 3e-2, "V8: friction {friction:.2e}");
+}

@@ -38,6 +38,11 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `solver.face_velocity = "face_centre"` takes the velocity of the mass flux at the centre of each face, not beside it. On meshes of
+  tetrahedra the steady solver of constant density (`simple`, `simplec`) otherwise shows too much pressure loss, also on finer
+  meshes: about 6 percent in laminar flow between two plates, which becomes 0.3 to 2 percent. Off by default; other solvers refuse
+  the key. How much it changes turbulent flow is not settled. See "Point of the face velocity" in
+  [docs/case-schema.md](docs/case-schema.md).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part

@@ -645,6 +645,10 @@ pub struct SimpleSolver {
     /// cell gradients and, for `BodyForceWeighted`, the non-orthogonal correction gradients and the body-force part of the face flux.
     /// `Linear` (default) leaves the solver unchanged.
     pub pressure_interpolation: PressureInterpolation,
+    /// The mass flux of an internal face takes the velocity at the centre of the face (F-1747, ADR 1803, case value
+    /// `solver.face_velocity`); `false` (default) takes it where the line between the cell centres meets the face. Set it with
+    /// [`Self::take_velocity_at_face_centres`].
+    face_centres: Option<(Arc<FvGeometry>, crate::overset::GeometryCorrections)>,
     /// Gradient options of the explicit non-orthogonal flux of the momentum Laplacian (ADR 0204, case value
     /// `solver.gradient_equations.momentum` with the `solver.gradient_*` keys); `None` (default) assembles the plain Laplacian.
     pub gradient_momentum: Option<GradientOptions>,
@@ -779,6 +783,30 @@ impl SimpleSolver {
         out
     }
 
+    /// F-1747, ADR 1803 K1: from now on the mass flux of an internal face takes the velocity at the centre of the face. Faces of
+    /// periodic pairs keep theirs (K4).
+    pub fn take_velocity_at_face_centres(&mut self) {
+        let of = crate::overset::GeometryCorrections::new(&self.geom);
+        self.face_centres = Some((self.geom.clone(), of));
+    }
+
+    /// Whether [`Self::take_velocity_at_face_centres`] was called.
+    pub fn takes_velocity_at_face_centres(&self) -> bool {
+        self.face_centres.is_some()
+    }
+
+    /// Adds to the flux `phi` of the internal faces what the way to the face centre adds to the velocity, with the gradients of
+    /// `u`, the velocity of the last iteration, and its boundary values `ub`.
+    fn move_to_face_centres(&mut self, g: &Arc<FvGeometry>, u: &[Vec3], ub: &[Vec3], phi: &mut [f64]) {
+        if self.face_centres.as_ref().is_some_and(|(of, _)| !Arc::ptr_eq(of, g)) {
+            self.take_velocity_at_face_centres();
+        }
+        if let Some((_, at)) = &self.face_centres {
+            let grads = crate::overset::GeometryCorrections::vector_gradients(g, u, ub, None);
+            at.add_flux_correction(g, &grads, phi);
+        }
+    }
+
     /// Green-Gauss cell gradient of the pressure `p` with the face pressures of [`Self::pressure_interpolation`] (ADR 0193):
     /// `Linear` is `green_gauss(p, gradient_wall_values, 0)` as before, `SkewCorrected` one skewness pass, `BodyForceWeighted`
     /// (with `bfw` built for a body force) V2-a and V2-b.
@@ -848,6 +876,7 @@ impl SimpleSolver {
             high_order_mask_test_only: None,
             deferred_correction_relaxation_test_only: None,
             pressure_interpolation: PressureInterpolation::Linear,
+            face_centres: None,
             gradient_momentum: None,
             wall_cell_offset: false,
             gradient_pressure: None,
@@ -1422,6 +1451,7 @@ impl SimpleSolver {
         // HbyA at boundary faces: prescribed velocity or owner value
         let hb = boundary_hby_a(&g, &pbc, ub_mass, &hby_a0);
         let mut phi_hby_a = face_flux(&g, &hby_a0, &hb);
+        self.move_to_face_centres(&g, &u_old, &ub, &mut phi_hby_a);
         // ADR 0234 D1 to D3: the flux of the fluid-solid faces at the surface crossing, the volume source of the solid cells
         let ib_src = self.immersed.as_ref().and_then(|ib| {
             let plain = bfw.is_none()
