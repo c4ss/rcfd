@@ -45,3 +45,9 @@ The fields of a run do not depend on this function. The balance of ADR 1780 does
 **Planted fault:** the slanted part with the other sign. H1 must fail.
 
 **Not claimed:** that the gradient at the wall is well resolved, or anything about measured heat transfer.
+
+## Amendment 1, 2026-12-31: H1 and H1c with a temperature that changes along the wall too
+
+The run with the planted faults (53044023686) showed that H1 cannot fail and H1c cannot hold: with the fault planted H1 passed, and H1c, which asks for an error of 1e-3, read 6.7e-16. The slanted part of a wall face lies in the plane of the wall. A temperature that changes along x alone has no slope there, so at the two walls normal to x the part is zero with either sign and with either scheme. H2 failed with the fault, as it should.
+
+Both rows now put `T = 300 + 100 x + 50 y` in. The heat through the two walls stays `k 100 A`. The slope from the cell centre alone is then 25 percent off on this mesh (computed from the mesh, without the solver). Limits, scheme and mesh stay, and the planted fault too. This is written before the changed test ran.
