@@ -79,3 +79,9 @@ New files `crates/rcfd-fem/tests/conduction_apart_f1679.rs` and `crates/rcfd-api
 For the lead: roadmap entries
 
 - F-1679: the proposal is `docs/roadmap/proposals/1763-F-1679.json`, written with the code.
+
+## Addendum 1, 2026-12-31: a check of edges that miss each other
+
+Written before a run of it. The limits above stay.
+
+- **Check I.** Two flat faces that touch, of ten-node cells of two sizes, the upper face 6 mm shorter than the lower one. The check refuses at the key of the contact and the run says the same; the message names the worst point, which lies beyond the edge, and its distance, which is that to the edge within 1e-11 m (geometry). With `tolerance` 0.1 % below that distance it is refused, 0.1 % above it is taken and the run solves it. Kind: input refusal. In `solid_case_check_f1679.rs`.

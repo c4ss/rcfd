@@ -1,6 +1,7 @@
 //! F-1679 (ADR 1763): what a run ends with before its first solve is said when the case is built. Boxes with one fault each,
 //! in the check and in the run (E), several faults at once (D), a second surface larger than the first (F) and the default
-//! tolerance written out (G). Every message is printed.
+//! tolerance written out (G), and flat faces of ten-node cells of two sizes whose edges miss each other (I). Every message is
+//! printed.
 
 use rcfd_api::case::Diagnostic;
 use rcfd_api::solid_case::{run_solid_case_any, SolidCase};
@@ -216,4 +217,44 @@ fn f_g_the_larger_second_surface_and_the_default() {
         .0
         .unwrap_err();
     assert!(bad[0].path == "temperature.contacts.j.tolerance", "{bad:?}");
+}
+
+#[test]
+fn i_edges_that_miss_each_other() {
+    let length = 0.394;
+    // 6 mm of the lower face have nothing over them; its cells are a quarter as long as those of the upper one
+    let start = boxes(0.0, length)
+        .replace("tet4", "tet10")
+        .replacen("[6, 3, 4]", "[24, 2, 4]", 1)
+        .replacen("[6, 3, 4]", "[6, 2, 3]", 1);
+    let with = |joint: &str| start.clone() + CONTACT + PUSH + &heat(&ENDS, joint);
+    let (check, run) = both("i", &with(JOINT));
+    let (check, run) = (check.unwrap_err(), run.unwrap_err());
+    println!("I {check:?}");
+    assert_eq!(check[0], run[0], "the run says another");
+    assert_eq!(check[0].path, "temperature.contacts.j");
+    let said = &check[0].message;
+    assert!(said.contains("'low.ymax'") && said.contains("'up.ymin'") && said.contains("`tolerance`"));
+    let between = |a: &str, b: &str| {
+        said.split(a)
+            .nth(1)
+            .and_then(|s| s.split(b).next())
+            .unwrap()
+            .to_string()
+    };
+    let place = between("the worst is [", "]");
+    let place: Vec<f64> = place.split(',').map(|x| x.trim().parse().unwrap()).collect();
+    let distance: f64 = between("m from it, at ", " m").parse().unwrap();
+    // the nearest point of the upper face is on its edge, straight in x
+    println!("I at {place:?}, {distance:e} m");
+    assert!(
+        place[0] > length && place[0] < 0.4 && (place[1] - 0.05).abs() < 1e-12,
+        "{place:?}"
+    );
+    assert!((distance - (place[0] - length)).abs() < 1e-11, "{distance:e}");
+    let given = |t: f64| both("i_given", &with(&format!("{JOINT}tolerance = {t:?}\n")));
+    assert!(given(0.999 * distance).0.is_err());
+    let (check, run) = given(1.001 * distance);
+    assert!(check.is_ok(), "{check:?}");
+    run.unwrap();
 }

@@ -172,7 +172,7 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
   `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
 - A case with `[contacts]` or `[preloads]` gets it at every size, a small one without a time (F-1680,
   [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
-- With `[contacts]`, `memory_range_bytes` says how much measured runs of this kind took for such an estimate: 0.6 to 1.0 times it with
+- With `[contacts]`, `memory_range_bytes` says how much runs of this kind, measured on Windows, took for such an estimate: 0.6 to 1.0 times it with
   `condense = "on"`, 1.0 to 1.5 times it without. The largest of these runs had 78000 unknowns; a larger one can lie outside, with
   `condense` rather below. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
 - Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a

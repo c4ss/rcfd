@@ -1034,7 +1034,7 @@ pub fn ended(held: u64, limit: u64) -> String {
 /// The range of [`Cost::memory_range`] in words.
 fn measured(least: u64, most: u64) -> String {
     format!(
-        "measured runs of this kind, up to {MEASURED_TO} unknowns, took {} to {} for such an estimate",
+        "measured runs of this kind on Windows, up to {MEASURED_TO} unknowns, took {} to {} for such an estimate",
         gb(least),
         gb(most)
     )
