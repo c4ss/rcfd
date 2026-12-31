@@ -48,6 +48,9 @@ the Python functions, output formats or default numerical results; a patch versi
 
 * **`rcfd solid --check` refuses a temperature outside a table** of `[temperature.materials.<name>]` where the file says it: `uniform`,
   and `reference` for a table with `expansion`. Until now only the run did. The error names `[temperature]` and its line.
+* A heat contact (`[temperature.contacts.<name>]`) joins a point that lies beyond the edge of the second surface with the nearest
+  point of that edge. Until now it could be a place a little aside, and the distance was then given too large: a contact could be
+  refused though it was within its tolerance. Contacts whose points all lie over the second surface keep every bit.
 
 ### Added
 

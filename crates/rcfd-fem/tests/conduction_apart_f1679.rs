@@ -1,10 +1,11 @@
 //! F-1679 (ADR 1763): a heat contact whose surfaces lie apart. Two slabs in closed form with a gap (A), the tolerance on both
-//! sides of the gap (B), what is said of a gap like a wedge (C) and of several faults at once (D), and surfaces of different
-//! size (F). Every value is printed.
+//! sides of the gap (B), what is said of a gap like a wedge (C) and of several faults at once (D), surfaces of different size
+//! (F), and points beyond a slanted and a curved edge (J). Every value is printed.
 
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::builders::hex_box;
 use rcfd_fem::conduction::{Boundary, Conduction, Conductivity, HeatContact, Place};
+use rcfd_fem::hex20::upgrade_to_hex20;
 use rcfd_fem::tie::assemble_parts;
 use rcfd_fem::SolidMesh;
 
@@ -178,4 +179,45 @@ fn f_surfaces_of_different_size() {
     let said = turned.solve(&mesh).unwrap_err().to_string();
     println!("F {said}");
     assert!(said.contains("give the smaller surface first"), "{said}");
+}
+
+#[test]
+fn j_points_beyond_a_slanted_edge() {
+    let gap = 1e-3;
+    // the upper edge of the second surface is y = SIDE + slant z + bend z^2
+    for (name, slant, bend) in [("straight", 0.5, 0.0), ("curved", 0.3, 12.0)] {
+        let edge = |z: f64| SIDE + slant * z + bend * z * z;
+        let mut second = hex_box([THICK + gap, 0.0, 0.0], [THICK, SIDE, SIDE], [2, 2, 2]).unwrap();
+        if bend != 0.0 {
+            second = upgrade_to_hex20(&second).unwrap().0;
+        }
+        let moved = second.nodes().iter().map(|p| [p[0], p[1] + edge(p[2]) - SIDE, p[2]]);
+        let second = second.with_nodes(moved.collect()).unwrap();
+        let (low, wide) = ([edge(0.5 * SIDE) + 0.05 * SIDE, 0.4 * SIDE], 0.1 * SIDE);
+        let first = hex_box([0.0, low[0], low[1]], [THICK, wide, wide], [1, 1, 1]).unwrap();
+        let mesh = assemble_parts(&[("a", &first), ("b", &second)]).unwrap();
+        let said = joined().faults(&mesh, &[Some(1e-6)]).remove(0).error.to_string();
+        println!("J {name} {said}");
+        let told: f64 = {
+            let rest = said.split(" m from it, at ").nth(1).unwrap();
+            rest.split(' ').next().unwrap().parse().unwrap()
+        };
+        let out = 0.5 * 0.6f64.sqrt();
+        let mut worst = 0.0f64;
+        for y in [-out, 0.0, out].map(|t| low[0] + wide * (0.5 + t)) {
+            for z in [-out, 0.0, out].map(|t| low[1] + wide * (0.5 + t)) {
+                assert!(y > edge(z), "the point is not beyond the edge");
+                // finer and finer steps along the edge
+                let far = |t: f64| (gap * gap + (y - edge(t)).powi(2) + (z - t).powi(2)).sqrt();
+                let (mut at, mut step) = (0.5 * SIDE, SIDE / 100.0);
+                while step > 1e-13 {
+                    let near = (-60..=60).map(|k| (at + step * f64::from(k)).clamp(0.0, SIDE));
+                    at = near.min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap();
+                    step *= 0.1;
+                }
+                worst = worst.max(far(at));
+            }
+        }
+        at_most(&format!("J {name}"), (told - worst).abs() / worst, 1e-9);
+    }
 }
