@@ -3094,6 +3094,12 @@ mod tests {
     /// E3 of ADR 1772: a displacement that was not solved to its aim is said once.
     #[test]
     fn e3_a_displacement_that_is_not_solved_is_said_once() {
+        // the wall turns, so its rim leaves the sides, and that has a warning of its own (amendment 3)
+        let said = |dm: &mut DynMesh| {
+            let mut all = dm.take_wall_warnings();
+            all.retain(|w| w["kind"] == "displacement_unsettled");
+            all
+        };
         let mesh = rcfd_mesh::gen::box_2d(8, 8, 1.0, 1.0, false, false).unwrap();
         let geom = FvGeometry::new(Arc::new(mesh)).unwrap();
         for method in ["laplacian", "inverse_volume", "inverse_distance"] {
@@ -3106,15 +3112,14 @@ mod tests {
             let case = Case::parse_toml(&text).unwrap();
             let mut dm = DynMesh::from_case(&case, &geom).unwrap().unwrap();
             dm.new_points(0.1).unwrap();
-            assert!(dm.take_wall_warnings().is_empty(), "{method}");
+            assert!(said(&mut dm).is_empty(), "{method}");
             dm.tech.control.max_iter = 2;
             dm.new_points(0.2).unwrap();
-            let said = dm.take_wall_warnings();
-            assert_eq!(said.len(), 1, "{method}: {said:?}");
-            assert_eq!(said[0]["kind"], "displacement_unsettled");
-            assert!(said[0]["left"].as_f64().unwrap() > 0.0);
+            let first = said(&mut dm);
+            assert_eq!(first.len(), 1, "{method}: {first:?}");
+            assert!(first[0]["left"].as_f64().unwrap() > 0.0);
             dm.new_points(0.3).unwrap();
-            assert!(dm.take_wall_warnings().is_empty(), "{method}: said once");
+            assert!(said(&mut dm).is_empty(), "{method}: said once");
         }
     }
 
