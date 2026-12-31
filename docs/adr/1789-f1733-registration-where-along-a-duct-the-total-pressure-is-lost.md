@@ -96,3 +96,64 @@ A mesh of tetrahedra may miss A1: the estimate is that of hexahedra. A miss is r
 ## Open questions for the maintainer
 
 1. Shall the description of `sample_field` name `mean: "flow"`? (a) Yes, with the words of the addendum and the golden record of the list; (b) no, only the documentation has it. Recommended: (a) when the size of the list allows it.
+
+## Addendum 1: results (2026-12-31)
+
+**partial**, by the rule above: A1 misses its limit on tetrahedra and polyhedra. Everything else holds. Hosted run 53028506818 (Linux, 17 test files by name, 0 failed) at 5aafc0d23. The rest of the suite has not been run.
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| A1 flow, hexahedra | 1e-3 | 4.9e-4 | yes |
+| A1 flow, tetrahedra / polyhedra | 1e-3 | 1.16e-3 / 1.13e-3 | **no** |
+| A2 total pressure, hexahedra / tetrahedra / polyhedra | 1e-3 | 5.0e-5 / 1.2e-4 / 1.2e-4 | yes |
+| A3 order | 1.5 | 2.00 | yes |
+| B1 flow in the bend, the three kinds | 1e-3 | 2.9e-4 / 4.0e-5 / 3.6e-5 | yes |
+| B2 total pressure in the bend | 1e-3 | 5.1e-5 / 2.9e-5 / 3.5e-5 | yes |
+| C to H | as registered | hold | yes |
+| I spread of the flow | 1e-3 | 5.0e-5 | yes |
+| I loss, 2.2371 Pa against 2.2500 | 1 percent | 0.58 percent | yes |
+| J, K, L | as registered | hold | yes |
+| M list of tools; existing tests | equal; 0 failed | unchanged; the 13 neighbours that were run pass | as far as run |
+| N sudden enlargement, a report | none | lost 0.838 Pa; less 0.567 of friction in the straight parts leaves 0.271; Borda and Carnot 0.156; spread of the flow 0.16 percent; largest `back_share` 0.06 | - |
+
+The miss is an ignored test, `a1_flow_on_tetrahedra_and_polyhedra_known_miss`; the ordinary test holds the two kinds to 2e-3.
+
+**N** is laminar with a parabola at both ends, for which the formula of even speeds does not hold; nothing is claimed from it.
+
+**D10.** Linear reconstruction is used: its largest error over A and B is 1.16e-3, that of cell values 2.84e-3. Cell values are better in some cases, for example the flow of A on tetrahedra with 3.6e-4.
+
+**What changed on the way.** The registration left open which cells the least squares go over. Three forms were run, all on A and B with the limits as they stand:
+
+1. `cell_gradients` of `surfaces.rs`, over the cells across the faces: errors of 1e9 on tetrahedra. Where a tetrahedron's neighbours lie in one plane with it, the fit has no answer, and the check for that looks at the axes only.
+2. All cells that share a point: A1 on hexahedra rose to 1.76e-3; tetrahedra 9.8e-4, polyhedra 1.13e-3.
+3. The cells across the faces, and all that share a point where those are spread in some direction less than a tenth of the most. This is what is used. The second form was not kept, although tetrahedra pass with it: hexahedra then miss, and polyhedra miss with both.
+
+Only `duct_line.rs` has the new fit. `cell_gradients` is unchanged and still has the fault for its other callers, see the follow-up.
+
+The reader does not use `Mesh::from_cell_faces`. That guesses the outside of a cell from its shape and refuses the polyhedra of H, which are not all convex. The file gives each face as seen from outside, so nothing need be guessed.
+
+**One addition.** A line from end to end of a duct is a little oblique to the end face as a rule, and its last cut then runs out of the mesh. In a trial it had half the area and flow, and the spread was 40 percent. When the first or last cut has at least 2 percent less area and less flow than its neighbour, a note now says so, and the documentation says to let the line end a little inside.
+
+**Planted fault.** All cuts with the direction of the first: B1 fails with 0.59, and so do C and the comparison of D10. F does not see it, since its total pressure is the same everywhere.
+
+**Time.** 1 million hexahedra on a busy desktop: about 10 s to read the file and 2.7 s for each cut.
+
+Size, actual: partial; 0; 0; 1; about 300000.
+
+## For the lead: roadmap entries
+
+> F-1733 is not in the roadmap yet. Title: "Where along a duct the total pressure is lost". Status: partial.
+
+> Note: ADR 1789, 2026-12-31, partial: `rcfd post <folder> --along <points>`, and `sample_field` and `rcfd project sample` with `line: {points, n, mean: "flow", against}`, cut a finished run square to a smooth line and give for each cut the total pressure weighted with the mass flow, what is lost since the first cut, the flow and how much flows back, and the difference to another run. Constant density and ideal gas by the run's own case; other settings are refused. On closed forms the flow is within 1e-3 on hexahedra; in a straight channel with 32 cells across it misses with 1.2e-3 on tetrahedra and polyhedra. Run 53028506818.
+
+> Gap: the flow of A1 on tetrahedra and polyhedra, 1.16e-3 and 1.13e-3 against 1e-3.
+
+> Follow-up: `rcfd_post::surfaces::cell_gradients` gives values without bound beside tetrahedra whose neighbours lie in one plane with them. Acceptance: the fit of a linear field is exact to 1e-9 in every cell of a tetrahedral box, and results on meshes without such cells keep every bit.
+
+> Follow-up: a Studio screen for the row of cuts: the line drawn in the scene, the curve of `lost` and of the flow, and two runs together.
+
+## The words for the tool's description
+
+The list has 98,908 bytes of 99,200 now. These 171 bytes fit; they need the golden record of the list:
+
+` line {points, n, mean: \"flow\", against: run} with field p_total: where along a duct total pressure is lost, on cuts square to a smooth line, with the flow through each.`
