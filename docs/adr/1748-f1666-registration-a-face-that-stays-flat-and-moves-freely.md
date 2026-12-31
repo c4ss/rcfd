@@ -84,3 +84,16 @@ Small runs of the built program with the cases of the table showed three things.
 - **Check H, the bar.** The mode solver wants more unknowns than modes, so the bar has two elements. With `m = omega^2 rho (L/2)^2/(6 E)` its first mode has `m = (sqrt(2) - 1)/(1 + 2 sqrt(2))`.
 
 The two materials of check C are two bodies with a tie of matching meshes, since a box has no element sets.
+
+## Results 1 (2026-12-31, Windows, hosted run 52871457496, 33 test files by name)
+
+183 tests passed, 6 are ignored in the source, none failed. The three planted faults were caught.
+
+| Check | Result |
+| --- | --- |
+| A to J with their limits, A2 and C3 as negative controls | hold |
+| K, the existing tests of the solid case file, unedited | hold, for the 32 files named; the whole list has not run |
+
+The log of a passed test keeps no values, so none are given here. In the run with the third fault the displacement of C2, which that fault leaves alone, was 1.0e-15 off its reference (limit 1e-9).
+
+**Decision.** Partial: Linux and the whole list have not run. Both run in the pull request.
