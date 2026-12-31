@@ -362,3 +362,23 @@ The lead gave the word for these runs: two hosted runs at most. The table leaves
 - **F2, fourth fault:** properties of the cell in place of those of the wall face, in friction and in heat, judged with C4. I expect that C4 does **not** catch it: the first cell lies at y+ 0.5, where the two temperatures are close, and the limit is 20 percent. It will be named either way.
 
 **Known beforehand:** nothing of these rows has been run, not even on a coarse mesh. The estimates of the table stand.
+
+## Results of hosted run 52985495594 (2026-12-31), Linux: A2 and C1 to C5, first run
+
+| Row | Result | Limit | Holds |
+|---|---|---|---|
+| A2 | friction off by 0.37 percent, speed by 0.09 percent | 1 % | yes |
+| C1 | Stanton number 6.8, 5.1 and 3.9 percent below Eq. 6.111 | 11 % | **miss**: inside the limit, but the run did not settle. The temperature kept changing by 6e-10 to 1.3e-9 per iteration, the rule asks for 1e-9 |
+| C2 | 0.9, 0.5 and 0.9 percent above Eq. 6.111, y+ 34 to 30 | 11 % | yes |
+| C3 | still running when this was written | reported | |
+| C4 | Nusselt number 63 percent above the formula at Tw/T_in 1.05, 74 to 81 percent at 2 | 20 % | **miss** |
+| C5 | friction factor 2.14 and 2.22 to 2.26 times Eq. 7.42 | reported | |
+| F2, fourth fault | cannot be judged, because C4 fails without the fault too; the two runs print the same numbers to three digits, so C4 would very probably not see it | caught or named | **not caught** |
+
+**Why C4 misses: a setting of the test.** The upper boundary of the channel is a symmetry plane. `VdSettings` averages the momentum diagonal of the three directions unless `component_diag_correction` is on, and beside such a plane that brakes the flow like a wall. [ADR 0074](0074-wave34c-symmetry-and-sst-convergence.md) (part A) and the case schema say so. A case file has the correction on by default (`solver.component_diagonal = "corrected"`); my test sets the solver up directly and leaves it off. I overlooked it.
+
+**What supports that, and what does not yet.** The same model equations, solved on the same wall mesh in one dimension by a script of its own, give 1.05 times the friction factor and, with an even wall heat flux, 1.15 times the Nusselt number. Marched from the inlet of the test they give the same friction from 120 half heights on. So neither the model nor the entrance explains the factor of 2. **That the setting explains all of it is a conclusion from reading; no run has shown it.**
+
+The plates have the same plane, far above the wall layer. A2 compares two solvers with the same setting. C1 and C2 may shift a little with the setting on.
+
+**Why C1 does not settle** is not known.
