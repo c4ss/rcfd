@@ -21,9 +21,7 @@ fn d_a_count_that_fails_says_why() {
     let other = Constraint::displacement("xmin", 0, 1e-3);
     setup.model.add_constraint(other).unwrap();
     let cost = Cost::counted(&setup);
-    let Err(why) = cost.clone() else {
-        panic!("a count")
-    };
+    let Err(why) = cost.clone() else { panic!("a count") };
     println!("D {why}");
     assert!(why.contains("prescribed twice"), "{why}");
     let reply = checked(&cost).unwrap();
