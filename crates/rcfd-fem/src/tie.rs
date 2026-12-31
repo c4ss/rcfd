@@ -538,6 +538,51 @@ pub(crate) struct Weights {
     pub(crate) face_size: f64,
 }
 
+/// Diagnosis only: ends a test in which the repair of F-1698 would change something.
+fn touched(
+    mesh: &SolidMesh,
+    masters: &[Face],
+    slaves: &[usize],
+    buckets: &Buckets,
+    tolerance: f64,
+    method: TieMethod,
+) -> Result<()> {
+    let (mut moved, mut aside, mut over, mut freed, mut told) = (0, 0.0f64, 0.0f64, 0, 0);
+    for &s in slaves {
+        let p = mesh.nodes()[s];
+        let mut best: [Option<(bool, f64, Vec3)>; 2] = [None, None];
+        for &k in buckets.near(p) {
+            let (uv, d, inside) = masters[k].project(p)?;
+            for (b, (uv, d)) in best.iter_mut().zip([(uv, d), masters[k].nearest(p)?]) {
+                if b.map_or(true, |b| (inside && !b.0) || (inside == b.0 && d < b.1)) {
+                    *b = Some((inside, d, masters[k].eval(uv)?.0));
+                }
+            }
+        }
+        let [Some(old), Some(new)] = best else { continue };
+        if old.1 > tolerance && new.1 <= tolerance {
+            freed += 1;
+        } else if new.1 > tolerance {
+            told += usize::from((old.1 - new.1).abs() > 1e-12);
+        } else if distance(old.2, new.2) > 1e-9 * tolerance {
+            moved += 1;
+            aside = aside.max(distance(old.2, new.2));
+            over = over.max(new.1);
+        }
+    }
+    assert!(
+        moved + freed + told == 0,
+        "TOUCHED {method:?}: {moved} of {} nodes move by at most {aside:e} at {over:e} over the edge, {freed} refusals fall, {told} distances told",
+        slaves.len()
+    );
+    Ok(())
+}
+
+/// Diagnosis only.
+pub fn face_shape_functions_of(n: usize, uv: [f64; 2]) -> (Vec<f64>, Vec<[f64; 2]>) {
+    face_shape_functions(n, uv).unwrap()
+}
+
 /// The weights of the slave surface `slave` on the master surface `master` with its nodes mapped by `map` (the identity for
 /// a tie, the rotation by `2 pi / N` for a cyclic boundary). `prescribed` holds the slave (node, component) pairs without
 /// a row of their own; `components` the components that get rows.
@@ -584,6 +629,10 @@ pub(crate) fn weights(
     };
     let buckets = Buckets::new(&masters, face_size, tolerance);
     // The projection of every slave node.
+    let how = std::env::var("RCFD_F1698").unwrap_or_default();
+    if how.is_empty() {
+        touched(mesh, &masters, &slave_nodes, &buckets, tolerance, options.method)?;
+    }
     let mut projections = Vec::with_capacity(slave_nodes.len());
     let mut weights_of: Vec<Vec<(usize, f64)>> = Vec::with_capacity(slave_nodes.len());
     for &s in &slave_nodes {
@@ -591,6 +640,7 @@ pub(crate) fn weights(
         let mut best: Option<(bool, f64, usize, [f64; 2])> = None;
         for &k in buckets.near(p) {
             let (uv, d, inside) = masters[k].project(p)?;
+            let (uv, d) = if how == "new" { masters[k].nearest(p)? } else { (uv, d) };
             let better = match best {
                 None => true,
                 Some((bi, bd, _, _)) => (inside && !bi) || (inside == bi && d < bd),
