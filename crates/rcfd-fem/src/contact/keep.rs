@@ -194,6 +194,7 @@ stored!(condense::Condensation {
     unknowns,
     refused,
     reused,
+    again,
     dense_factors,
     steps
 });

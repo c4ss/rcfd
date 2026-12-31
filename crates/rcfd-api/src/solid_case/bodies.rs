@@ -885,6 +885,12 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let r = preload::solve(&setup.model, &preloads, run, |(r, _)| r).map_err(failed)?;
         (r.model, r.sections, r.service.0, r.service.1, None)
     } else {
+        if bodies.options.condense != Condense::Off {
+            // ADR 1754 D1: one condensation serves the tightening and the loads
+            let sections: Vec<_> = preloads.iter().map(|p| p.section.clone()).collect();
+            let cut = CutModel::new(&setup.model, &sections).map_err(failed)?;
+            bodies.options.kept_bodies.keep_also(cut.lengths());
+        }
         let mut last = None;
         let mut tightened = None;
         let mut opened = Vec::new();
@@ -1016,6 +1022,8 @@ pub(super) fn contact_fields(
                 "contact_unknowns": c.unknowns.1,
                 "dense_factors": c.dense_factors,
                 "steps_between": c.steps,
+                "reused": c.reused,
+                "again": c.again,
             })
         }),
     })

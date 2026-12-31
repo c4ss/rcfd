@@ -3,7 +3,8 @@
 //! With these unknowns `c` eliminated last, `K_ii = L D L^T` and `S = K_cc - K_ci K_ii^-1 K_ic` are made once. The linear
 //! system of an iteration with the contact entries `C` is then `(S + C) x_c = r_c - K_ci K_ii^-1 r_i` and one
 //! back-substitution. The dense factor of an earlier iteration serves as the preconditioner of conjugate gradients while few
-//! points change (D3), with a change of low rank where more do (F-1669, ADR 1751).
+//! points change (D3), with a change of low rank where more do (F-1669, ADR 1751). One condensation serves the tightening of
+//! a preload, the loads and further loads, as long as they differ in the length of a section alone (F-1672, ADR 1754).
 
 use super::*;
 use rcfd_linalg::sparse_chol::{
@@ -35,6 +36,8 @@ pub struct Condensation {
     pub refused: Option<String>,
     /// Whether the condensed bodies of an earlier solve were used.
     pub reused: bool,
+    /// Why those of an earlier solve could not be used; `None` when there were none or they were used.
+    pub again: Option<String>,
     /// The dense factors made.
     pub dense_factors: usize,
     /// The steps of conjugate gradients between them.
@@ -50,6 +53,7 @@ impl Condensation {
             unknowns: (unknowns, 0),
             refused: Some(why),
             reused: false,
+            again: None,
             dense_factors: 0,
             steps: 0,
         }
@@ -59,7 +63,19 @@ impl Condensation {
 /// The condensed bodies of the last solve, for the next with the same matrix and contact nodes (D6). Clones share them. It
 /// holds no choice, so any two are equal.
 #[derive(Debug, Clone, Default)]
-pub struct KeptBodies(Arc<Mutex<Option<Kept>>>);
+pub struct KeptBodies {
+    last: Arc<Mutex<Option<Kept>>>,
+    /// Unknowns to keep beside those that a contact can touch, as node and component.
+    also: Arc<Mutex<Vec<(usize, usize)>>>,
+}
+
+impl KeptBodies {
+    /// Names the unknowns, as node and component, in which the next solves differ though no contact touches them: the
+    /// lengths of the sections of a preload, [`crate::preload::CutModel::lengths`] (ADR 1754 D1).
+    pub fn keep_also(&self, unknowns: Vec<(usize, usize)>) {
+        *self.also.lock().unwrap_or_else(PoisonError::into_inner) = unknowns;
+    }
+}
 
 impl PartialEq for KeptBodies {
     fn eq(&self, _: &KeptBodies) -> bool {
@@ -71,7 +87,8 @@ impl PartialEq for KeptBodies {
 #[derive(Debug)]
 struct Kept {
     bodies: Arc<Bodies>,
-    factor: Option<Factored>,
+    /// The dense factor, and how its solve saw the bodies.
+    factor: Option<(Factored, Option<View>)>,
 }
 
 /// The contact entries at the contact unknowns, row at least column, in order, each place once.
@@ -87,9 +104,131 @@ struct Factored {
 
 #[derive(Debug)]
 struct Bodies {
-    matrix: CsrMatrix,
+    /// Of all unknowns, before the constraints.
+    stiffness: CsrMatrix,
+    held: Held,
+    /// Of the independent unknowns, ascending.
     kept: Vec<usize>,
     factor: CondensedLdlt,
+}
+
+/// The constraints of a solve without their values: `x = T q`.
+#[derive(Debug, PartialEq)]
+struct Held {
+    /// The rows of `T`, each ascending.
+    rows: Places,
+    /// The unknowns that are the `q`.
+    independent: Vec<usize>,
+}
+
+/// How a solve sees bodies that were condensed under other constraints (ADR 1754 D2): `T2 = T1 B`.
+#[derive(Debug, PartialEq)]
+struct View {
+    /// The kept unknowns of this solve, ascending.
+    kept: Vec<usize>,
+    /// The rows of `B` at the kept unknowns of the bodies, by the places in `kept`.
+    basis: Places,
+    /// The place of each eliminated unknown in the bodies and in this solve.
+    inner: Vec<(usize, usize)>,
+}
+
+const OTHER_HELD: &str = "other unknowns are held or tied than in the solve before";
+
+impl View {
+    /// The bodies `b` seen by a solve with `stiffness` and `held` whose contacts can touch the unknowns `touched`; `None`
+    /// when it sees them as they were condensed, and the reason when it cannot use them.
+    fn of(
+        b: &Bodies,
+        stiffness: &CsrMatrix,
+        held: &Held,
+        touched: &[usize],
+    ) -> std::result::Result<Option<View>, &'static str> {
+        const TOUCHED: &str = "a contact can touch other nodes than in the solve before";
+        let (k, l) = (&b.stiffness, stiffness);
+        let same = k.row_ptr == l.row_ptr
+            && k.col == l.col
+            && k.val.iter().zip(&l.val).all(|(x, y)| x.to_bits() == y.to_bits());
+        if !same {
+            return Err("the stiffness of the bodies is another than in the solve before");
+        }
+        let within = |kept: &[usize]| touched.iter().all(|t| kept.binary_search(t).is_ok());
+        if b.held == *held {
+            return if within(&b.kept) { Ok(None) } else { Err(TOUCHED) };
+        }
+        let whole = |i: usize| &held.rows[b.held.independent[i]];
+        let mut row: Vec<(usize, f64)> = Vec::new();
+        for (then, now) in b.held.rows.iter().zip(&held.rows) {
+            row.clear();
+            for &(i, ti) in then {
+                for &(j, bj) in whole(i) {
+                    match row.iter_mut().find(|e| e.0 == j) {
+                        Some(e) => e.1 += ti * bj,
+                        None => row.push((j, ti * bj)),
+                    }
+                }
+            }
+            row.retain(|e| e.1 != 0.0);
+            row.sort_unstable_by_key(|e| e.0);
+            if !row.iter().eq(now.iter().filter(|e| e.1 != 0.0)) {
+                return Err(OTHER_HELD);
+            }
+        }
+        let mut eliminated = vec![false; held.independent.len()];
+        let mut inner = Vec::with_capacity(b.held.independent.len() - b.kept.len());
+        for i in (0..b.held.independent.len()).filter(|i| b.kept.binary_search(i).is_err()) {
+            match whole(i)[..] {
+                [(j, 1.0)] if !eliminated[j] => {
+                    eliminated[j] = true;
+                    inner.push((i, j));
+                }
+                _ => return Err(OTHER_HELD),
+            }
+        }
+        let kept: Vec<usize> = (0..eliminated.len()).filter(|&j| !eliminated[j]).collect();
+        if !within(&kept) {
+            return Err(TOUCHED);
+        }
+        let place = |&(j, v): &(usize, f64)| kept.binary_search(&j).ok().map(|j| (j, v));
+        let basis: Option<Places> = b.kept.iter().map(|&i| whole(i).iter().map(place).collect()).collect();
+        let basis = basis.ok_or(OTHER_HELD)?;
+        Ok(Some(View { kept, basis, inner }))
+    }
+
+    /// `Bc x`.
+    fn spread(&self, x: &[f64]) -> Vec<f64> {
+        let of = |row: &Vec<(usize, f64)>| row.iter().map(|&(j, v)| v * x[j]).sum();
+        self.basis.iter().map(of).collect()
+    }
+
+    /// `y <- y + Bc^T x`.
+    fn gather(&self, x: &[f64], y: &mut [f64]) {
+        for (row, x) in self.basis.iter().zip(x) {
+            row.iter().for_each(|&(j, v)| y[j] += v * x);
+        }
+    }
+
+    /// `Bc^T S Bc`, packed as `S` is.
+    fn dense(&self, schur: &[f64]) -> Vec<f64> {
+        let (m1, m) = (self.basis.len(), self.kept.len());
+        let mut a = vec![0.0; m * (m + 1) / 2];
+        for c in 0..m1 {
+            for r in c..m1 {
+                let s = schur[packed_place(r, c, m1)];
+                for &(i, vi) in &self.basis[r] {
+                    for &(j, vj) in &self.basis[c] {
+                        // both places of the entry in the full matrix, of which the lower triangle is held
+                        if i >= j {
+                            a[packed_place(i, j, m)] += vi * s * vj;
+                        }
+                        if r != c && j >= i {
+                            a[packed_place(j, i, m)] += vi * s * vj;
+                        }
+                    }
+                }
+            }
+        }
+        a
+    }
 }
 
 /// The matrix work of the contact solves on this thread (S7, S8 of ADR 1724).
@@ -154,6 +293,8 @@ type Places = Vec<Vec<(usize, f64)>>;
 /// The condensed bodies in one contact solve.
 pub(super) struct Condensed {
     bodies: Arc<Bodies>,
+    /// `None` when the constraints are those under which the bodies were condensed.
+    view: Option<View>,
     places: Places,
     /// The factor of `S + C` of an earlier iteration, or of the solve before.
     earlier: Option<Factored>,
@@ -199,11 +340,6 @@ pub(super) fn condensed(
     options: &ContactOptions,
 ) -> Result<std::result::Result<Condensed, Condensation>> {
     let begun = Instant::now();
-    let zero = vec![0.0; k.n];
-    let matrix = match ties {
-        None => reduce(k, &zero, &fixed.iter().map(|&(eq, _)| (eq, 0.0)).collect::<Vec<_>>())?.matrix,
-        Some(tr) => tr.reduce(k, &vec![0.0; tr.n_unknowns()])?.0,
-    };
     // the reduced unknowns of each touched equation
     let of: Places = match ties {
         None => {
@@ -226,15 +362,42 @@ pub(super) fn condensed(
             (0..k.n).map(row).collect()
         }
     };
-    let touched = touched(set);
-    let mut kept: Vec<usize> = touched.iter().flat_map(|&eq| of[eq].iter().map(|e| e.0)).collect();
+    let independent = match ties {
+        None => {
+            let mut free = vec![true; k.n];
+            fixed.iter().for_each(|&(eq, _)| free[eq] = false);
+            (0..k.n).filter(|&eq| free[eq]).collect()
+        }
+        Some(tr) => tr.independent().to_vec(),
+    };
+    let n = independent.len();
+    let mut held = Held { rows: of, independent };
+    let among = |equations: Vec<usize>| {
+        let mut own: Vec<usize> = equations
+            .into_iter()
+            .flat_map(|eq| held.rows[eq].iter().map(|e| e.0))
+            .collect();
+        own.sort_unstable();
+        own.dedup();
+        own
+    };
+    let touched = among(touched(set));
+    let also = options
+        .kept_bodies
+        .also
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let also = also.into_iter().filter_map(|(v, c)| set.dofs.equation(v, c)).collect();
+    let mut kept = [touched.clone(), among(also)].concat();
     kept.sort_unstable();
     kept.dedup();
     let m = kept.len();
     let mut told = Condensation {
-        unknowns: (matrix.n, m),
+        unknowns: (n, m),
         refused: None,
         reused: false,
+        again: None,
         dense_factors: 0,
         steps: 0,
     };
@@ -249,31 +412,40 @@ pub(super) fn condensed(
     if others {
         return refuse(told, "the solve has contributions other than the contact".into());
     }
-    if m == 0 || m > MOST {
+    if touched.is_empty() || m > MOST {
         return refuse(
             told,
             format!("{m} unknowns at the contacts, and 1 to {MOST} are possible"),
         );
     }
-    let kept_bodies = &options.kept_bodies.0;
+    let kept_bodies = &options.kept_bodies.last;
     let last = kept_bodies.lock().unwrap_or_else(PoisonError::into_inner).take();
-    let same = |b: &Arc<Bodies>| {
-        let (a, b) = (&b.matrix, &matrix);
-        a.row_ptr == b.row_ptr && a.col == b.col && a.val.iter().zip(&b.val).all(|(x, y)| x.to_bits() == y.to_bits())
+    let seen = last.map(|l| View::of(&l.bodies, k, &held, &touched).map(|view| (l, view)));
+    let seen = match seen {
+        Some(Err(why)) => {
+            told.again = Some(why.to_string());
+            None
+        }
+        Some(Ok(s)) => Some(s),
+        None => None,
     };
-    let last = match last.filter(|k| k.bodies.kept == kept && same(&k.bodies)) {
-        Some(b) => {
+    let (last, view) = match seen {
+        Some(s) => {
             told.reused = true;
             watch::note(&format!(
-                "condensed bodies of the solve before used again: {m} of {} unknowns are at the contacts",
-                matrix.n
+                "condensed bodies of the solve before used again: {m} of {n} unknowns are at the contacts"
             ));
-            b
+            s
         }
         None => {
             let place = |e: SkylineError| FemError::Solver {
                 solver: SOLVER_NAME,
                 reason: format!("condensing the bodies: {e}"),
+            };
+            let zero = vec![0.0; k.n];
+            let matrix = match ties {
+                None => reduce(k, &zero, &fixed.iter().map(|&(eq, _)| (eq, 0.0)).collect::<Vec<_>>())?.matrix,
+                Some(tr) => tr.reduce(k, &vec![0.0; tr.n_unknowns()])?.0,
             };
             let analysis = CondensedAnalysis::new(&matrix, &kept).map_err(place)?;
             if options.condense == Condense::Auto {
@@ -285,13 +457,17 @@ pub(super) fn condensed(
                     let whole = ITERATIONS * today;
                     return refuse(
                         told,
-                        format!("it would take about {once:.1e} multiply-adds, and {whole:.1e} without ({m} of {} unknowns are at the contacts)", matrix.n),
+                        format!("it would take about {once:.1e} multiply-adds, and {whole:.1e} without ({m} of {n} unknowns are at the contacts)"),
                     );
                 }
             }
+            drop(matrix);
+            let why = told
+                .again
+                .as_ref()
+                .map_or(String::new(), |w| format!(" again, since {w}"));
             watch::note(&format!(
-                "condensing the bodies: {m} of {} unknowns are at the contacts",
-                matrix.n
+                "condensing the bodies{why}: {m} of {n} unknowns are at the contacts"
             ));
             let factor = match CondensedLdlt::factor(analysis) {
                 Ok(f) => f,
@@ -309,27 +485,41 @@ pub(super) fn condensed(
                 w.seconds += seconds;
             });
             watch::note(&format!("bodies condensed in {seconds:.1} s"));
-            Kept {
-                bodies: Arc::new(Bodies { matrix, kept, factor }),
+            let bodies = Bodies {
+                stiffness: k.clone(),
+                held: Held {
+                    rows: held.rows.clone(),
+                    independent: std::mem::take(&mut held.independent),
+                },
+                kept,
+                factor,
+            };
+            let last = Kept {
+                bodies: Arc::new(bodies),
                 factor: None,
-            }
+            };
+            (last, None)
         }
     };
-    let bodies = last.bodies;
+    let Kept { bodies, factor } = last;
+    // ADR 1754 D3: a factor of a solve that saw the bodies otherwise is no start
+    let earlier = factor.filter(|f| f.1 == view).map(|f| f.0);
     // the bodies stay for the next solve even if this one fails
     *kept_bodies.lock().unwrap_or_else(PoisonError::into_inner) = Some(Kept {
         bodies: bodies.clone(),
         factor: None,
     });
-    let mut places = of;
+    let mut places = held.rows;
+    let own = view.as_ref().map_or(&bodies.kept, |v| &v.kept);
     places.iter_mut().flatten().for_each(|e| {
         // an unknown away from the contacts gets a place that no entry may use
-        e.0 = bodies.kept.binary_search(&e.0).unwrap_or(usize::MAX);
+        e.0 = own.binary_search(&e.0).unwrap_or(usize::MAX);
     });
     Ok(Ok(Condensed {
         bodies,
+        view,
         places,
-        earlier: last.factor,
+        earlier,
         home: options.kept_bodies.clone(),
         told,
     }))
@@ -338,16 +528,21 @@ pub(super) fn condensed(
 impl Condensed {
     /// Leaves the factor to the next solve with these bodies.
     pub(super) fn leave(self) -> Condensation {
-        *self.home.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Kept {
+        *self.home.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(Kept {
             bodies: self.bodies,
-            factor: self.earlier,
+            factor: self.earlier.map(|f| (f, self.view)),
         });
         self.told
     }
 
+    /// The number of the contact unknowns.
+    fn kept(&self) -> usize {
+        self.view.as_ref().map_or(self.bodies.kept.len(), |v| v.kept.len())
+    }
+
     /// `contact`, of the full unknowns, at the contact unknowns.
     fn entries(&self, contact: &[(usize, usize, f64)]) -> Entries {
-        let m = self.bodies.kept.len();
+        let m = self.kept();
         let mut rows = vec![Vec::new(); m];
         for &(r, c, v) in contact {
             for &(i, ti) in &self.places[r] {
@@ -384,12 +579,29 @@ impl Condensed {
         contact: &[(usize, usize, f64)],
         rhs: &[f64],
     ) -> std::result::Result<Vec<f64>, SkylineError> {
-        let m = self.bodies.kept.len();
+        let m = self.kept();
         let c = self.entries(contact);
-        let (g, inner) = self.bodies.factor.condense(rhs);
+        let (g, inner) = match &self.view {
+            None => self.bodies.factor.condense(rhs),
+            Some(v) => {
+                let mut of_bodies = vec![0.0; v.inner.len() + v.basis.len()];
+                v.inner.iter().for_each(|&(i, j)| of_bodies[i] = rhs[j]);
+                let (left, inner) = self.bodies.factor.condense(&of_bodies);
+                let mut g: Vec<f64> = v.kept.iter().map(|&j| rhs[j]).collect();
+                v.gather(&left, &mut g);
+                (g, inner)
+            }
+        };
         let schur = self.bodies.factor.schur();
         let times = |x: &[f64]| {
-            let mut y = packed_times(schur, x);
+            let mut y = match &self.view {
+                None => packed_times(schur, x),
+                Some(v) => {
+                    let mut y = vec![0.0; m];
+                    v.gather(&packed_times(schur, &v.spread(x)), &mut y);
+                    y
+                }
+            };
             for &(i, j, v) in &c {
                 y[i] += v * x[j];
                 if i != j {
@@ -422,7 +634,7 @@ impl Condensed {
                 self.earlier = None;
                 self.told.dense_factors += 1;
                 count(|w| w.dense_factors += 1);
-                let mut a = schur.to_vec();
+                let mut a = self.view.as_ref().map_or_else(|| schur.to_vec(), |v| v.dense(schur));
                 c.iter().for_each(|&(i, j, v)| a[packed_place(i, j, m)] += v);
                 let l = PackedLdlt::factor(m, a)?;
                 let x = l.solve(&g);
@@ -434,7 +646,16 @@ impl Condensed {
                 x
             }
         };
-        Ok(self.bodies.factor.expand(inner, &x))
+        Ok(match &self.view {
+            None => self.bodies.factor.expand(inner, &x),
+            Some(v) => {
+                let of_bodies = self.bodies.factor.expand(inner, &v.spread(&x));
+                let mut du = vec![0.0; rhs.len()];
+                v.inner.iter().for_each(|&(i, j)| du[j] = of_bodies[i]);
+                v.kept.iter().zip(&x).for_each(|(&j, x)| du[j] = *x);
+                du
+            }
+        })
     }
 }
 
