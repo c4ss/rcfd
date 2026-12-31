@@ -415,3 +415,5 @@ Q1 to Q8 hold, so the condition of the merge in amendment 6 is met. Linux and th
 ## Amendment 7 (2026-12-31, after hosted run 52885255551 of F-1668 on Linux)
 
 `rcfd-runner/no_window_scan` failed: `free_memory` started PowerShell with `Command::new` and the no-window flag set afterwards. The scan accepts only `sys::console`, which sets the same flag. The start now goes through it; nothing else changed. The runs of this item had not named that test file.
+
+The planted fault of the level (`solid_cost_cg_f1632.level.mutation.patch`) is written with less text around it, so that it still applies when the formula of the memory below it changes. The fault is the same: the levels of the factor are counted as 0. It runs again with F-1671.
