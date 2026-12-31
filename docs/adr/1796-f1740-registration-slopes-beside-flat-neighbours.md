@@ -75,3 +75,27 @@ Planted fault, committed as a patch: no cell counts as poorly surrounded. A must
 
 - The clipping in `interpolate.rs`. It limits a linear field too, on every mesh.
 - The fit of F-1733 (ADR 1789) along a line through a duct, which has its own rules. It can take this module when both are on main.
+
+## Addendum 1: results (2026-12-31)
+
+A to G hold, run as a program on a Windows desktop:
+
+| Check | Limit | Measured | Met |
+|---|---|---|---|
+| A linear field, the six meshes | 1e-9 | 7e-14 at most (absolute, slope 3.7) | yes |
+| B slice and points | 1e-9 | within it | yes |
+| C slope over the steepest to a cell of the fit | 30 | 1.09 at most | yes |
+| D all other cells | equal bits | equal | yes |
+| E oblique layer | 1e-9 | within it | yes |
+| F other mesh, own tetrahedra of 0.08 m | below 0.41; equal bits | 0.060, before 0.409; equal | yes |
+| G `node_values` | 1e-9 | within it | yes |
+
+Poorly surrounded are 48 of 3072 and 335 of 9187 tetrahedra, and none of the polyhedra, hexahedra, one-layer and stretched meshes. The largest error of F at targets from such cells is now 0.077 on tetrahedra of a grid (0.205 before) and 0.064 on own tetrahedra of 0.15 m (0.217 before).
+
+Existing tests that go through the changed code: in `rcfd-post` `w26c_catalogue`, `turbo`, `interpolate`, `remap_w19c`, `w27c_structural`; in `rcfd-api` `interpolate`, `restart_w19c`, `chain_w19c`, `init_methods`, `w39c_coarse_step`; in `rcfd-cli` `interpolate`, `w19c_run_control`; in `rcfd-mcp` `coarse_pipe_sweep_f1285`, `refine_built_mesh_f1099`; and the restarts on another mesh of the fan and turbulence tests, whose numbers can move only if their first mesh has poorly surrounded cells.
+
+## For the lead: roadmap entries
+
+> F-1740 is not in the roadmap yet. Title: "Slopes of a cell field beside tetrahedra whose neighbours lie in one plane". Status: done, once the hosted run of H is clean.
+
+> Note: ADR 1796, 2026-12-31, done: cells whose face neighbours are spread less than 0.01 in some main direction are fitted to all cells that share a point with them, without a slope in a direction that those do not carry either. A linear field comes out exactly in every cell of tetrahedra, polyhedra and hexahedra, and all other cells keep every bit. Used by cell_gradients, by the transfer of a field to another mesh and by node_values. No command or picture showed the values without bound; a restart on another mesh was clipped there.
