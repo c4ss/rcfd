@@ -1,1 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test total_inflow_f1697 i8_i9_a_hint_before_the_run_and_no_new_warning
+diff --git a/crates/rcfd-api/src/vd.rs b/crates/rcfd-api/src/vd.rs
+index f5d003359..ffa1b370c 100644
+--- a/crates/rcfd-api/src/vd.rs
++++ b/crates/rcfd-api/src/vd.rs
+@@ -442,7 +442,7 @@ pub(crate) fn opening_hints(case: &Case) -> Vec<RuleDiagnostic> {
+         if !is(&at("velocity"), "zero_gradient") || !is(&at("pressure"), "fixed") || !is(&at("inlet"), "none") {
+             continue;
+         }
+-        if is(&at("backflow_pressure"), "static") {
++        if !is(&at("backflow_pressure"), "") {
+             hint(
+                 "SV324",
+                 at("backflow_pressure"),
