@@ -239,4 +239,17 @@ Runs with the printed values shown, on a branch made for the run only (3a2efcc99
 - **V15 with two facets** also gives another radius, 74.9, at the ends of the arc. It is above 3, as amendment 4 asks, and it says little about the part: the report shows a radius there only because two facets are not enough for one.
 - **V25:** the time per facet is 0.45 ms at 5 120 facets and 0.72 ms at 20 480 on Linux, 0.65 and 1.21 ms on Windows. So it still grows, by 1.6 to 1.8 for four times the facets, though the facets measured in a query hardly do. The rest was not looked at.
 - **Q of part one** was answered by pull request 1534, which is in main.
-- **Planted faults** (FAULTS)
+- **Planted faults, each caught by the test it names** (Linux):
+  - the weights of D11 left out: V13, 2.689 of 3; V14 fails too (run 52937801771). The first form of this patch did not compile, because a number had no type (run 52937270557), and it was corrected before this run.
+  - half of the best distance as the bound: V23, a facet is not found; V24 fails too (run 52937801771).
+  - part one, no step of the ball: V4, 120 of 10; V6 fails too (run 52940676115). **Clippy refuses the patch as it stands in main** (`0..0` is an empty range), so the run used the same fault written as `(0..100).take(0)`. The patch in main is not edited here; the change waits for the maintainer.
+
+By the registered rule, V1 to V22 are met, and V23 to V25 with them: F-1571 is **done**.
+
+Not measured, as said in the design: a radius on triangles that do not lie in rows is an estimate and no bound.
+
+Size (actual): done; 4 further registrations; 0 heavy runs on the shared machine; 1 question (the patch in main); bytes read not measured.
+
+**For the lead: roadmap entries**
+
+> F-1571: done, ADR 1675. `rcfd shape` and the argument `shape` of `inspect_mesh` report the walls, gaps, draft, undercut, inner radii, roundness, area and volume of a closed surface, of a mesh, and of a deformed solid result, with the place of each extreme. All registered limits are met. The proposal is `docs/roadmap/proposals/1675-F-1571.json`.
