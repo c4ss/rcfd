@@ -67,7 +67,8 @@ the Python functions, output formats or default numerical results; a patch versi
   smallest and the largest gap or overlap with the place, how far from parallel they are, and how far one goes beyond the outline
   of the other. Points of the first surface with nothing opposite are a warning, also in the report of the run.
 * `rcfd solid --check` and `solid_check` say the memory of every case with contacts or preloads, also of a small one, and how often
-  `condense` condenses the bodies. Where the memory cannot be known they say why.
+  `condense` condenses the bodies. Where the memory cannot be known they say why. A start that `--max-memory` refuses
+  for a case with contacts names the smallest limit that lets it start.
 * `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows
   without being made again. A study can vary the numbers. Where a move would spoil a cell it is spread over more cells first; if that
   does not help, the message names the cell, its place and the largest share of the move that still works. See "A surface shaped by a
