@@ -2777,6 +2777,9 @@ fn solve_setup(mut setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
         ),
     };
     stress_error::of_static(&mut setup, &outcome)?;
+    if let SolidOutcome::Static { result, .. } = &outcome {
+        bodies::press_ties(&mut setup, result)?;
+    }
     let report = report_json(&setup, &outcome).map_err(|e| vec![diag(&setup.text, "output.report", e)])?;
     Ok(SolidRun {
         setup,

@@ -86,6 +86,8 @@ the Python functions, output formats or default numerical results; a patch versi
   loads. The report names the friction force, the share that slides and the largest slip.
 * A load step with friction needs hardly more iterations on a fine mesh than on a coarse one. The answers and the tolerances stay.
   A state saved by `--checkpoint` before this change is refused by `--continue-from`.
+* `[ties.<name>]` takes an `interference`, as `[contacts.<name>]` does: a press fit that stays closed in one linear solve. The report
+  gives the pressure in the joint and warns when part of it is pulled, where a contact is needed.
 * `rcfd solid` writes every iteration of a contact solve to its error stream. A solve that finds no solution says which test failed
   and where, and writes its last state.
 * `[cut_out]` in the solid case file: a small piece of a part on a fine mesh takes the displacements of a finished run on its cut faces,

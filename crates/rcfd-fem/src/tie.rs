@@ -15,6 +15,9 @@
 //!
 //! A slave node farther than the tolerance from every master face is refused ([`FemError::TieGap`]).
 //!
+//! With [`TieOptions::interference`] the two surfaces are joined but pushed apart by an overlap along the normal, as in a press
+//! fit that stays closed: `u_s - u_m = -d n` (F-1737, ADR 1793). [`tie_pressure`] gives what the joint then carries.
+//!
 //! Joints ([`beam_to_solid`], [`shell_to_solid`]): a node with six unknowns follows the least-squares rigid motion of a set
 //! of solid nodes (unit weights; ADR 0456 arithmetic 4), with the rows in solved form; for a set on one line (the column
 //! of a shell node) the rotation about the line stays free. [`beam_to_solid_with`] and [`shell_to_solid_with`] (ADR 0460,
@@ -29,6 +32,9 @@ use crate::model::{Constraint, LinearTerm, SolidModel};
 use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
+
+mod interference;
+pub use interference::{tie_pressure, TiePressure, NORMAL_ANGLE, TENSION_NOISE};
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -60,6 +66,9 @@ pub struct TieOptions {
     pub method: TieMethod,
     /// The absolute gap tolerance, m; `None`: [`GAP_FACTOR`] times the mean master face size.
     pub tolerance: Option<f64>,
+    /// How far the two parts overlap along the normal of the slave surface, m; 0: the surfaces are joined as they lie (ADR
+    /// 1793). The distance of the drawn surfaces does not count.
+    pub interference: f64,
 }
 
 impl TieOptions {
@@ -68,11 +77,17 @@ impl TieOptions {
         TieOptions {
             method,
             tolerance: None,
+            interference: 0.0,
         }
     }
     /// The same with an absolute tolerance.
     pub fn tolerance(mut self, tolerance: f64) -> TieOptions {
         self.tolerance = Some(tolerance);
+        self
+    }
+    /// The same with an interference (ADR 1793).
+    pub fn interference(mut self, interference: f64) -> TieOptions {
+        self.interference = interference;
         self
     }
 }
@@ -106,6 +121,8 @@ pub struct TieReport {
     pub face_size: f64,
     /// The number of terms of all rows (the fill of the transformation).
     pub terms: usize,
+    /// The direction of the interference at each slave node; empty without one (ADR 1793 D2).
+    pub normals: BTreeMap<usize, Vec3>,
 }
 
 impl TieReport {
@@ -939,6 +956,18 @@ pub(crate) fn prescribed_pairs(model: &SolidModel) -> BTreeSet<(usize, usize)> {
 /// ([`FemError::TieGap`]) and a node on both surfaces.
 pub fn tie(model: &SolidModel, slave: &str, master: &str, options: &TieOptions) -> Result<TieReport> {
     let prescribed = prescribed_pairs(model);
+    let overlap = options.interference;
+    if !(overlap >= 0.0 && overlap.is_finite()) {
+        return Err(FemError::InvalidValue {
+            key: "interference",
+            reason: format!("tie interference {overlap} must not be negative"),
+        });
+    }
+    let normals = if overlap > 0.0 {
+        interference::normals(model.mesh(), slave, &prescribed)?
+    } else {
+        BTreeMap::new()
+    };
     let w = weights(
         model.mesh(),
         slave,
@@ -965,7 +994,9 @@ pub fn tie(model: &SolidModel, slave: &str, master: &str, options: &TieOptions) 
             t.push(LinearTerm::new(a, *c, -coef));
         }
         terms += t.len();
-        constraints.push(Constraint::linear(t, 0.0));
+        // ADR 1793 D1: no share of the held components, whose part of the normal is 0
+        let value = normals.get(s).map_or(0.0, |n| -overlap * n[*c]);
+        constraints.push(Constraint::linear(t, value));
     }
     Ok(TieReport {
         constraints,
@@ -974,6 +1005,7 @@ pub fn tie(model: &SolidModel, slave: &str, master: &str, options: &TieOptions) 
         tolerance: w.tolerance,
         face_size: w.face_size,
         terms,
+        normals,
     })
 }
 
