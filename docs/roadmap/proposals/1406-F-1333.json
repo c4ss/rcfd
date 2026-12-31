@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1406",
   "item": "F-1333",
-  "base": "3684111790c63674025bbd7eb763ec730d8d4414",
+  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
   "status": "partial",
   "note": "ADR 1406, 2026-12-23, partial. solver.oblique_symmetry = \"closed\" closes symmetry and slip planes at any angle in simple, simplec, piso, pimple and variable density, with k-epsilon, SST, energy and scalars, in 2-D, 3-D and on a curved patch: flux through the plane at most 3e-16, turned and aligned runs equal to 1e-10. The default stays \"open\" and keeps every bit; coupled refuses by name. The warning SV308 names every open plane before a run, unless SV316 names it, whose remedy closes it too. No shipped case has one; the fault is as old as the first commit. With the default flipped no existing test fails. Relaxed pimple misses T1 (2.1e-5 against 1e-7). Open to the maintainer: make \"closed\" the default (recommended).",
   "gap": "T1 is missed by pimple with alpha_u below 1: turned and aligned differ by up to 2.1e-5 (limit 1e-7), because the flux of a relaxed outer iteration depends on alpha_u (F-885). The branch is merged with the main of 2026-12-27 and has not run there yet.",

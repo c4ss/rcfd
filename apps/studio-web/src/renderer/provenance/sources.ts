@@ -145,6 +145,23 @@ export function probeValue(o: {
   };
 }
 
+/** F-1597: a mean over a section or a patch, as `sample_field` gave it. */
+export function readingMean(o: { run: string; field: string; over: string; shown: string; value: number; unit: string; area: number | null; snapshot: number; of: number; step: number; time: number }): NumberSource {
+  const file = `runs/${o.run}/fields/store.rts`;
+  return {
+    quantity: `mean of ${o.field} over ${o.over}`,
+    shown: o.shown,
+    exact: String(o.value),
+    unit: { kind: 'engine', unit: o.unit, from: `${file} (the field’s unit)` },
+    run: o.run,
+    snapshot: { index: o.snapshot, of: o.of, step: o.step, time: o.time },
+    step: o.step,
+    file,
+    readBy: 'sample_field (rcfd-mcp) or rcfd project sample: the mean by area of the stored values of the cells',
+    more: o.area === null ? [] : [['Area', `${o.area} m²`]],
+  };
+}
+
 /** A number of the run's status.json or its run list entry (steps, time, the solver's process, exit code). */
 export function statusValue(o: {
   run: string;

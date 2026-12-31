@@ -17,7 +17,7 @@ pub const SHOWS_OF_MESH: [&str; 2] = ["surface", "cut"];
 pub const PATCH: &str = "patch";
 
 /// Length and time of a file or folder; `None` when it is not there.
-type Stamp = Option<(u64, SystemTime)>;
+pub(super) type Stamp = Option<(u64, SystemTime)>;
 
 /// What was read of a target, as long as `files` are as they were.
 pub(crate) struct Kept {
@@ -49,7 +49,7 @@ pub(super) struct Target {
     drawn: bool,
 }
 
-fn stamp(p: &Path) -> Stamp {
+pub(super) fn stamp(p: &Path) -> Stamp {
     let m = std::fs::metadata(p).ok()?;
     let own = (m.len(), m.modified().ok()?);
     if !m.is_dir() {
@@ -404,9 +404,13 @@ impl Workspace {
     /// its surface, the newest there is, and `mesh: {of, showing, says, stages?, making?, run?}`. Any other window as it is.
     pub(super) fn as_shown(&self, name: &str, o: &Map<String, Value>) -> Map<String, Value> {
         let mut out = o.clone();
-        let Some(of) = o["scene"].get("mesh").filter(|_| is(o, "open")) else {
+        let Some(of) = o["scene"].get("mesh") else {
             return out;
         };
+        if !is(o, "open") {
+            self.probes_on(&mut out, None);
+            return out;
+        }
         let mut says: Vec<String> = Vec::new();
         let target = self.target(of);
         let file = match &target {
@@ -500,6 +504,7 @@ impl Workspace {
         let (showing, draw) = shown.unwrap_or(("waiting", json!({})));
         mesh["showing"] = json!(showing);
         mesh["says"] = json!(says);
+        self.probes_on(&mut out, mesh["run"].as_str());
         out.insert("draw".into(), draw);
         out.insert("mesh".into(), mesh);
         self.first_view(name, &mut out);

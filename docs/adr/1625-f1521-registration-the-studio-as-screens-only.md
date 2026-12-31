@@ -107,3 +107,46 @@ A person who opens the normal Studio on a project whose screens are shown sees t
 Step 1 above names six e2e files that start the Studio without `launchStudio`. That is wrong in three places, by the source: `actions-rcfd` and `undo-rcfd` start no Studio, and `f837` starts one, in "a project folder given on the command line opens at start". The files are five: `shell`, `theme`, `primitives`, `f837` and `trial-f1423`. With the switch `--pages` in them and in `launchStudio`, `windows-f1421` needs no change either.
 
 The maintainer has approved that switch in these six files on 2026-12-27: "yes to all three studio changes". It goes to `main` in a pull request of its own, before the default changes.
+
+## Addendum 2 (2026-12-27): step 1 registered, screens are the usual start
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`) before its code and before any run of its checks. It is F-1546, the follow-up `screens-only-start`.
+
+**E1, the start.** `rcfd-studio <PROJECT_DIR>` shows the open windows of the project and no home, as `--screens` does. `rcfd-studio --pages <PROJECT_DIR>` is the start of before. `--screens` stays, and wins over `--pages`. A start without a folder shows the home, with or without `--pages`, until the pages go: there is no project whose windows could be shown.
+
+**E2, nothing to show.** A person who starts the Studio on a project without an open window would see nothing for ten seconds and then an end. So when it ends without having shown a window, none is open and no other Studio has the project, it says so in a message of the system: no window is open, Claude opens them, and how to reach the pages. The start by a tool (`--screens`) stays silent.
+
+**E3, what a folder on the command line loses.** A folder that is no project, or a Studio without an engine, is said in the message of a failed start (D3), not on the home. The Studio starts no service then.
+
+**E4, the trial.** `scripts/windows-trial.mjs` starts the Studio with `--pages`: the trial compares the windows with the pages, and its Studio has to wait for Claude.
+
+| Check | What | Limit |
+|---|---|---|
+| S1 (unit) | the rule of E1 for each combination of folder, `--pages` and `--screens`, packaged and by `electron .` | all |
+| S2 (e2e) | started with the folder alone, on a project with an open window: that window and no other was ever there; it ends by itself after the close | all |
+| S3 (e2e) | started with the folder alone, on a project without one: no window was ever there, the message is said, exit code 0 | all |
+| S4 (e2e) | started with `--pages` and the folder: the home of the project | all |
+| S5 | existing tests | none edited beyond the approved six |
+
+Planted fault: the rule that does not read `--pages` (S1). In a test the message goes to the error output, as no dialog is shown there; how the dialog looks is not checked.
+
+## Addendum 3 (2026-12-27): a small window where there is nothing to show, registered before its code
+
+The lead's order for F-1546. It replaces two points of addendum 2, of which nothing has been merged: the home at a start without a folder (E1) and the message of the system before a silent end (E2).
+
+**G1, without a project.** `rcfd-studio` alone shows one small window: what this program is, and that Claude opens its windows when it is asked in a project folder. It has no link, no button and no way to the pages, and no engine or service is started. Closing it ends the program. `rcfd-studio --pages` is the home, as it was.
+
+**G2, in a project without an open window.** The same small window, with the name of the project. Whether one is open is asked of the engine (`rcfd project window-list`), since the view of the project says nothing before its first reading. The Studio counts as open meanwhile, so a window that Claude opens comes here and the small one goes. When the person closes the small one, the program looks once more for open windows, as before every end (D3), and ends. Once a window has been shown the small one does not come back: after the last close the 10 s of D3 hold.
+
+**G3, what stays.** The start by a tool (`--screens`) shows no small window and ends silently (D2, K2). A folder that is no project is said in the message of a failed start (E3). `--pages` gives the pages, unchanged.
+
+**G4, scripts.** Those under `apps/studio-web/scripts` that need the home start with `--pages`: the measurements, the gallery, the field view and the check of an installed Studio.
+
+| Check | What | Limit |
+|---|---|---|
+| S3 (e2e), new text | started with the folder alone, on a project without an open window: the small window alone, with the project's name; `open_window` brings the window into the same process and the small one is gone | all |
+| S6 (e2e) | started without a folder: the small window alone, no home, no link and no button; its close ends the program with code 0 | all |
+| S7 (unit) | the rule of G2: shown once, only with nothing open; not after a window was shown; gone when one opens; its close by hand ends at once; never for `--screens` | all |
+| S8 (unit) | which start shows it, for each combination of folder, `--pages` and `--screens` | all |
+
+S1, S2, S4 and S5 stay. Planted fault: the small window that stays when a window opens (S7).
