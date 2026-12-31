@@ -146,3 +146,5 @@ The lead agreed to amendment 2, with D13. Two parts of it are made exact.
 - **F14** runs with faces of 3 and 4 nodes as registered. Faces of 6 and 8 nodes take 0.65 for 0.55, since between 0.5 and 0.55 cells their middle nodes lie beyond by less than 5 % and D10 warns rightly. F12 by hand: 34 points and 19 on the outline for 3 and 4 nodes, 99 and 37 for 6, 83 and 37 for 8.
 
 **Planted fault,** a third patch: a point of the outline is a little beside whatever lies opposite its edges. F12 and F14 must fail. No limit changes.
+
+By hand on Windows with the head of amendment 2: over the hole of 5.5 mm 34 of 187 points beyond and none a little beside, the line and no warning; over that of 5.1 mm all 17 a little beside and one warning, the same in the check and in the report. The reports of the two runs differ from those before in their warnings alone. The tests have not run yet.
