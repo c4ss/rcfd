@@ -225,3 +225,41 @@ Size (actual): partial; 0 further registrations, 6 amendments; 0 heavy runs on t
 **For the lead: roadmap entries**
 
 > F-1664 (partial): `[layout.mould]` makes the part that is cut out of a block fit for a mould that opens along an axis, one or two sided with a smallest draft, and `[layout]` takes a given temperature, whose stress then counts beside the stiffness. Open: the report of F-1571 on the smooth surface (after the second part of F-1663), and the study of a stress limit, which needs the same surface. Known misses: the cost of the mould step (0.92 and 1.06 of the filter on Windows, 0.53 on Linux, limit 1.0) and how much the last rounds still move (1.09 %, limit 1 %, and 1.36 % without heat).
+
+## Amendment 7, 2026-12-31: registration of the third part, the study of a stress limit, before any code and any run of it
+
+The question: **at the same volume, does looking at the stress already in the layout give a part with a lower largest stress than what the program can do today?** Today a layout gives the shape, and `[growth]` (F-1662, ADR 1744) then evens the stress on its surface. The end is open: "no, use `[growth]`" is a result.
+
+It judges by a static run of Tet10 on a mesh of the smooth surface (ADR 1745, amendment 5) and not by the cells, whose steps have no stress that means anything. If S3 of ADR 1745 is missed, the study waits until its cause is known.
+
+### What was read
+
+- Deng, Vulimiri, To, arXiv 2104.01210: equations 4 to 7 (the stress of the solid material times a power of the density, so that a cell that goes away has none), equations 8 and 9 (the p-norm of the cells stands for the largest stress and is above it), and the text after them (above p = 30 the way swings). Its examples in section 6 use the powers 3 and 0.5 and p = 10 with the update MMA. Its program is not used.
+- McBane, Choi, Willcox, arXiv 2205.09629: section 3.3.1 (the same relaxation with the root of the density), and section 4.2.1 with table 1: the largest stress of the finished shape of an L-shaped bracket differs from that seen by the optimiser, and exceeds the limit in some runs. So the finished shape has to be computed again.
+
+### The two cases
+
+1. **L**: a block of 48 x 48 x 8 cells whose upper right part, from cell 20 on along both axes, is an empty place; the top held, a force down on a patch at the far end. The inner corner is where the stress of a stiff part stands.
+2. **Bore**: a block of 48 x 24 x 8 cells with a round bore held at one end and a force across on a patch at the other.
+
+Volume share 0.4, smallest wall 4 cells, 60 rounds.
+
+### What is measured
+
+- **Peak**: the largest nodal von Mises stress of the static run, without the nodes within 3 cells of a held region or a loaded one, where the way of holding makes the stress. Beside it the stress that 0.1 % of the nodes exceed.
+- **Noise**: the peak on meshes with edges of 1 and of 0.7 cells; their difference over the finer one.
+- `J` and volume of the same run.
+
+### Steps and rules, in this order
+
+| Step | What | Rule |
+| --- | --- | --- |
+| P1 | both cases with the layout as it is, on both meshes | noise above 15 % in a case: its peak cannot be judged. If that is so in both, the study ends with this |
+| P2 | the surface of P1, then `[growth]` on the region `free`, 15 rounds, the volume kept | the peak at least 15 % lower in both cases: the documentation tells users to go this way |
+| P3 | only after P1 and P2 are read: a term in the aim, `J / J_0 + w S / S_0`, with `S` the p-norm (p = 8) over the cells and load cases of `rho^0.5` times the von Mises stress of the solid material in the middle of the cell, `rho` without the skin; `w` 0.3 and 1; its slope by one more solve for each case; the update of T4, which takes slopes of both signs | slope against differences 1e-5, else no result counts |
+
+**A key for the stress is made only if** for one `w` the peak of P3 is at least 15 % below P1 in both cases, by more than twice the noise, with `J` at most 10 % higher, **and** it is below the peak of P2, or as low with less time. Else there is no key, and the result says which way is the better one. A limit in MPa is promised in neither case: table 1 of the second source shows that the finished shape does not keep it.
+
+P1 and P2 need no new code in the library, only a test that prints and is ignored in the gate. At most two hosted runs for P1 and P2, and two for P3.
+
+Size (agent): partial; 1; 0; 0; 300000
