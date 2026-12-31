@@ -414,3 +414,32 @@ So the static run has converged and the layout is too soft: a grey cell counts w
 - **S4** is met as registered (6e-15 cells): D29 draws the held points of the plane into their neighbours. So the known miss that amendment 6 announced for it is not needed, and its second form is taken out.
 
 Decision: with S3 missed, the second part is partial, and that miss is named beside the four of the first part.
+
+## Addendum 5, 2026-12-31: results of the second part, the smooth surface
+
+Commit 633459490 with the printed values: Windows 52950943965, Linux 52953440992. In both 17 passed, 0 failed, 3 ignored, which are the known misses. The systems agree to 5e-4.
+
+| Check | Measured | Limit | Met |
+| --- | --- | --- | --- |
+| S1 beam, random numbers with random full and empty cells, plane, bore, island, two moulds | every edge once each way, no triangle without area, taken by the report | all | yes |
+| S2 volume | 1.6e-3 | 1 % | yes |
+| S3 `J` of the static run over that of the layout | 0.824 and 0.825 | 1 +- 0.1 | **no** |
+| S3b (amendment 7) | 0.824 and 0.825 | 0.7 to 1.1 | yes |
+| S4 slanted plane | 6.0e-15 cells | 1e-9 | yes |
+| S5 round bore | 6.2e-13 cells; no point held near an end | 1e-6 | yes |
+| S6 held side; loaded square | 1.0000; 1.0000 | 1 +- 0.1 | yes |
+| S7 island; hollow | one left out; one counted | both | yes |
+| S8 case file | file, regions and bits equal to the library, with 1 and 4 threads; bore 6e-13 cells; nothing new without the key | all | yes |
+| S1 of ADR 1746 | [addendum 2 there](1746-f1664-registration-a-part-cut-out-by-its-loads-can-be-cast.md) | | **no** |
+
+- **Planted fault MS1** (one point for all edges that begin at a point of the lattice): S1 fails with 45 458 wrong edges (run 52937801771, on 42aa8f1da).
+- **The first form of the surface** (amendment 5) failed S3, S4 and S8, the second (amendment 6) S3 and S6. Their numbers stand in amendments 6 and 7.
+- **S2** is 1.6e-3 and not 6e-7 as at first, since D29 moves the surface a little. The report gives the volume of the file.
+
+**Decision:** S3 is missed, so the second part is partial, and F-1663 stays partial with five misses.
+
+Size (actual): partial; 2 further registrations (amendments 6 and 7); 0 heavy runs on the shared machine; 0 questions; bytes read not measured. The trial program outside the repository was run about fifteen times, for at most two minutes each.
+
+**For the lead: roadmap entries**
+
+> F-1663: partial, ADR 1745. `[layout]` cuts a part out of a block by its loads, and `output.surface` writes it as a closed smooth STL with a region for each hold and load, which `build_mesh` and `rcfd shape` read. Missed: B3 0.111 (0.10), W1 0.080 (0.03), W1b 0.033 (0.03), N2 1.07 (2), S3 0.82 (1 +- 0.1: the part is stiffer than the layout says). The proposal is `docs/roadmap/proposals/1745-F-1663.json`.

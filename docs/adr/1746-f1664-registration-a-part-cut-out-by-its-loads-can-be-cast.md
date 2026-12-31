@@ -263,3 +263,17 @@ Volume share 0.4, smallest wall 4 cells, 60 rounds.
 P1 and P2 need no new code in the library, only a test that prints and is ignored in the gate. At most two hosted runs for P1 and P2, and two for P3.
 
 Size (agent): partial; 1; 0; 0; 300000
+
+## Addendum 2, 2026-12-31: S1, the report of F-1571 on the smooth surface
+
+The beam with a mould of 3 degrees along z, 40 rounds; runs 52950943965 (Windows) and 52953440992 (Linux), equal to six digits. The surface is that of ADR 1745, amendments 6 and 7.
+
+| Region `free` | One side | Two sides | Limit |
+| --- | --- | --- | --- |
+| undercut | **0** | 22.2 mm^2, 2.3 % of its area | 0 |
+| least draft of a triangle | 2.11 degrees | 0 | 2.7 degrees |
+
+- **One side** has no undercut on any triangle. In the trial 1 % of the area had less than the 2.7 degrees asked and none less than 2.
+- **Two sides miss both.** Each column of cells has its own height where the halves part. Between two columns that part at different heights the wall is nearly vertical and waves a little to both sides, so some triangles lean the wrong way for either half. In the trial 1.6 % of the area had less than 1 degree. A single parting height, or a parting line that the user gives, would avoid it; that is a change of the sweep (M2) and not of the surface, and it is not registered here.
+
+S1 is **missed**. The tests hold the half that is met; the others are the known misses `m1_two_sides_leave_no_undercut_known_miss` and `m1_the_least_draft_of_the_surface_known_miss`.
