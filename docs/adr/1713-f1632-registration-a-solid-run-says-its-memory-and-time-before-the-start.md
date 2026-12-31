@@ -411,3 +411,7 @@ Q1 to Q3 and Q6 to Q8 with the two planted faults need the hosted run.
 | Planted faults: the contact left out of the pattern, the rate, the level of the factor, the conduction | 4 of 4 caught |
 
 Q1 to Q8 hold, so the condition of the merge in amendment 6 is met. Linux and the whole test list have not run; both run in the pull request.
+
+## Amendment 7 (2026-12-31, after hosted run 52885255551 of F-1668 on Linux)
+
+`rcfd-runner/no_window_scan` failed: `free_memory` started PowerShell with `Command::new` and the no-window flag set afterwards. The scan accepts only `sys::console`, which sets the same flag. The start now goes through it; nothing else changed. The runs of this item had not named that test file.
