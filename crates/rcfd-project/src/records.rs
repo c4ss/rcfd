@@ -212,7 +212,8 @@ pub struct RunStatus {
     /// Solver exit code (from its finish event or the process).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i32>,
-    /// What ended a failed run, where the solver says it: `mesh_squeezed` for a moving mesh that was pressed flat (F-1739, ADR 1795).
+    /// What ended a failed run, where the solver says it: `mesh_squeezed` for a moving mesh that was pressed flat (F-1739,
+    /// ADR 1795), `time_step_collapsed` for a run whose time stood still (F-1748, ADR 1804).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_kind: Option<String>,
 }

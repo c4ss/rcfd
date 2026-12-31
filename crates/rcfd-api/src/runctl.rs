@@ -21,7 +21,8 @@ pub const STATUS_VERSION: u32 = 1;
 pub mod exit {
     /// Finished: converged, or a transient run reached its end time.
     pub const OK: u8 = 0;
-    /// Runtime or I/O failure, or a moving mesh that was pressed flat ([`super::MESH_SQUEEZED`]).
+    /// Runtime or I/O failure, a moving mesh that was pressed flat ([`super::MESH_SQUEEZED`]), or a time step that
+    /// collapsed ([`crate::time_watch::TIME_STEP_COLLAPSED`]).
     pub const FAIL: u8 = 1;
     /// Usage error (bad command line).
     pub const USAGE: u8 = 2;
@@ -88,7 +89,8 @@ pub struct RunOutcome {
     /// The first turbulence quantity that left its range (ADR 1534): the numbers are then not a solution, whatever the state
     /// and the exit code say. `None` for a run in range.
     pub turbulence_runaway: Option<crate::turbulence_range::Runaway>,
-    /// What ended a `failed` run, where a program should know it: [`MESH_SQUEEZED`].
+    /// What ended a `failed` run, where a program should know it: [`MESH_SQUEEZED`] or
+    /// [`TIME_STEP_COLLAPSED`](crate::time_watch::TIME_STEP_COLLAPSED).
     pub end_kind: Option<&'static str>,
 }
 
@@ -427,7 +429,11 @@ pub fn drive(
     let finish = |state: &'static str, code: u8, reason: String| {
         let g = lock_sim(sim);
         RunOutcome {
-            end_kind: (state == "failed" && g.mesh_squeezed()).then_some(MESH_SQUEEZED),
+            end_kind: match state {
+                "failed" if g.mesh_squeezed() => Some(MESH_SQUEEZED),
+                "failed" if g.time_step_collapsed() => Some(crate::time_watch::TIME_STEP_COLLAPSED),
+                _ => None,
+            },
             exit_code: code,
             state,
             iterations: g.iteration(),
