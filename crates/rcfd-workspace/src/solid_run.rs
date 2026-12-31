@@ -317,15 +317,7 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     let failed = |d: Vec<Diagnostic>| (EXIT_FAIL, diag_text(&d));
     let case = load(a).map_err(invalid)?;
     let setup = case.build().map_err(invalid)?;
-    let cost = Cost::of(&setup);
-    if let Some(m) = over(a, cost.as_ref()) {
-        return Err((MEMORY_LIMIT.into(), m));
-    }
     let out = a.out.clone().unwrap_or_else(|| PathBuf::from("."));
-    // ADR 1713 D6: the line of a run that needs more memory than is free, before its solve
-    if let Some(w) = cost.and_then(|c| c.warning(c.free_memory())) {
-        eprintln!("warning: {w}");
-    }
     if is_plain(&setup) {
         return solve_plain(a, &case, setup, &out);
     }
@@ -340,12 +332,26 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
             }]
         })
     };
+    ask_memory(a, &setup)?;
     let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
     Ok(Done {
         monitors: monitors(report),
         reason: format!("{what} analysis of the solid case done") + &floor_text(report),
     })
+}
+
+/// Before the solve: a run above its memory limit is refused (ADR 1750 D2), one that needs more than is free says so in a line
+/// (ADR 1713 D6).
+fn ask_memory(a: &Args, setup: &SolidSetup) -> Result<(), (i32, String)> {
+    let cost = Cost::of(setup);
+    if let Some(m) = over(a, cost.as_ref()) {
+        return Err((MEMORY_LIMIT.into(), m));
+    }
+    if let Some(w) = cost.and_then(|c| c.warning(c.free_memory())) {
+        eprintln!("warning: {w}");
+    }
+    Ok(())
 }
 
 /// Why the run of `a` may not start under its memory limit (ADR 1750 D2).
@@ -377,6 +383,7 @@ fn monitors(report: &Value) -> Map<String, Value> {
 
 /// A static or a modal case, as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
 fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
+    ask_memory(a, &setup)?;
     let vtu = setup.vtu.clone();
     let mut r = run(setup).map_err(|mut d| {
         // ADR 1720 D4: the last state of a contact solve without a solution, under a name that says so
