@@ -30,10 +30,10 @@ Four rules on each triangle of the first surface:
 
 Reported for each: the lowest and the highest nodal pressure against the closed form, the largest difference of a nodal pressure between two orders, the mean, the points and the time.
 
-| Id | Decision | Limit | Estimate |
-|---|---|---|---|
-| R1 | the rule is the cause: with "many", the worst node of C5 in every order | `<= 2 %` | 1 %, as where the faces match |
-| R2 | and the largest difference of a nodal pressure of C5 between two orders with "many" | `<= 0.5 %` of the closed form | 0.2 % |
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R1 | the rule is the cause: with "many", the worst node of C5 in every order | `<= 2 %` | 2.5 times under the limit of C5, 4 times under the miss | 1 %, 0.6 % where the faces match | 2 | solution verification |
+| R2 | and the largest difference of a nodal pressure of C5 between two orders with "many" | `<= 0.5 %` of the closed form | small beside R1 | 0.2 % | 2.5 | solution verification |
 
 If R1 or R2 misses, the rule is not the cause or not the only one. The record then says so with the numbers, and the item ends there.
 

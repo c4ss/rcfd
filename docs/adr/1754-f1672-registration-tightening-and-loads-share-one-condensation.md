@@ -76,4 +76,4 @@ Found while the tests were written; no limit changes.
 
 ## Amendment 2, 2026-12-31, before the check it concerns gave a number
 
-- **N7, `open_start`:** `J1` with a gap is refused before any solve, since the bolt and the head tied to the open cover have no contact of their own. That is a limit of `open_start` ([ADR 1742](1742-f1660-registration-a-gap-by-the-place-and-a-body-that-starts-open.md)) and not of this item. The case becomes `A2` of that record: a block that starts 30 micrometres from a held one, and beside them a post with a preload.
+- **N7, `open_start`:** `J1` with a gap is refused before any solve, since the bolt and the head tied to the open cover have no contact of their own. That is a limit of `open_start` ([ADR 1742](1742-f1660-registration-a-gap-that-depends-on-the-place-and-a-body-that-starts-open.md)) and not of this item. The case becomes `A2` of that record: a block that starts 30 micrometres from a held one, and beside them a post with a preload.
