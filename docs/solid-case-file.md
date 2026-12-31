@@ -68,12 +68,13 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
-| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
+| `[damage]` | with `[fatigue.states]`: `blocks.<name>` (`states`, `cycles`, `factors`, `uniform_temperature` or `temperature_file`), `below_endurance` = `same_slope` / `no_damage` (required with an endurance limit), `allowed_sum` (default 1) ([below](#damage-summed-over-blocks-of-different-loads)) |
+| `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `fatigue_exponent`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out) ([below](#a-cut-out-of-a-finished-run)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
-| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
@@ -146,11 +147,41 @@ traction = [0.0, 0.0, "-100 kPa"]
 - Where elements of two materials share a node, the nodal stress is averaged over each material alone, weighted by the element volumes, and
   the arrays and the report show the material whose average has the largest von Mises stress there (the first in the order of the tables if
   equal; [ADR 1333](adr/1333-f1256-registration-nodal-stress-per-material-in-a-static-solid-case.md)). The stress jumps across such an interface;
-  the element stress shows both sides. `[fatigue]` still refuses such a mesh.
+  the element stress shows both sides. For `[fatigue]` see [below](#fatigue-where-two-materials-meet).
 - The report (`format` = `rcfd-solid-report/1`): `mesh` counts, `unknowns`; static: `displacement` (largest magnitude and its
   node, componentwise minimum and maximum), `stress` (largest nodal and element von Mises), `reactions` (per constraint the sum
   of the reaction vectors over its set's nodes, and `total`), `solver` (name, iterations, restarts, relative residual, shift,
   breakdowns); modal: `frequencies` (Hz), `eigenvalues`, `solver` (iterations, shift, residuals); `outputs` (paths written).
+
+## Memory and time
+
+A direct solve keeps a factor of the matrix in memory, and for a large part that factor is what the run needs. Its size follows from the
+mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR 1713](adr/1713-f1632-registration-a-solid-run-says-its-memory-and-time-before-the-start.md)).
+
+- `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
+  when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
+  `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- A run that needs more memory than is free says so on its error stream before the solve, and goes on. In a project the line is in the
+  run's `log.txt`.
+- In a project the runner books this memory. A run that needs more than the whole budget books the whole budget: it starts when no other
+  run is active, and it is never refused for its size. A `mem_mb` given with the run is booked instead.
+- `rcfd project estimate` and a budget of time use the same numbers.
+
+As an example, a part of 49 thousand Tet10 nodes has 148 thousand equations. A real factor of it takes about 3.5 GB and four minutes, a
+complex one 7 GB and more than 20 minutes.
+
+What the numbers do not hold:
+
+- The time is `null` where the number of factorisations is not known before: eigenvalues, `[nonlinear]`, creep. `why` says so, and the
+  range of one factorisation is given. The steps of a linear transient run are not counted either.
+- The time of a factorisation comes from a trial of the solver's own loops for 0.3 s, with what else the machine does at that moment.
+  Building the matrix and ordering it are not in it.
+- With `cg` there is no factor. The matrices are counted, the preconditioner is not, and the time is not known.
+- `approximate` is `true` for the harmonic indices of a sector and for superelements.
+- What is free is asked once. Other programs can take memory later.
+
+To need less: `[solver] method = "cg"` for a static case, `[fatigue.states]` with `cg` for fatigue, `[nonlinear] factor = "supernodal"`,
+or a coarser mesh.
 
 ## The hyperelastic material
 
@@ -1002,6 +1033,11 @@ With `sines` the report has `mean_measure`, in `largest_damage` and `smallest_sa
 (`mean_sum_of_normal_stresses`, `mean_signed_von_mises`), and `nodes_with_larger_signed_mean`: the number of nodes where pull and
 push are mixed, so that the mean of `von_mises` is larger in size than the sum. There the two choices give different answers.
 
+**Both measures in one run.** With `[fatigue.states]`, `equivalent = "sines"` and `design_life` the safety is also taken with the signed
+von Mises mean, and the lower of both decides. The report has it as `smallest_safety_factor_of_both`, whose `mean_measure` says
+which one it was; with `fields = true` the `.vtu` has `safety_factor_von_mises` and `safety_factor_lower` beside `safety_factor`, which
+stays that of `sines`. A von Mises mean above the strength gives a factor below 1 and no error.
+
 ### Fatigue and yield of a hot part
 
 A state can name `temperature`: it then has the field of [`[temperature]`](#temperature-and-steady-heat-conduction) and its heat
@@ -1043,7 +1079,11 @@ yield_strength = ["370 MPa", "340 MPa", "210 MPa"]
   every entry with the `fatigue_exponent` of the case. The number counts full cycles, not reversals: one cycle has two reversals,
   which is the 2 in the formula. By hand, with `b` = -0.09: `(2 x 1e7)^-0.09` = 0.2202, so `sigma_f` = 100 / 0.2202 = 454 MPa.
   The number in `[fatigue]` is always `sigma_f`.
-- **An `endurance` number** beside a table of `fatigue_strength` is refused, because it would hide the fall of the strength. Give it
+- **The slope** `fatigue_exponent` can be a column too (F-1658, [ADR 1740](adr/1740-f1658-registration-damage-summed-over-blocks-of-different-loads.md)),
+  and `fatigue_strength_cycles` then uses the exponent of the row. A pair of states with different temperatures is judged at both and
+  at every row between them, each with its own line, and the shortest life and the lowest safety count. The report names that
+  temperature and its `fatigue_exponent`.
+- **An `endurance` number** beside a table of `fatigue_strength` or `fatigue_exponent` is refused, because it would hide the fall of the strength. Give it
   as a table too.
 - **Two states with different temperatures** pass a node through all temperatures between them. Each strength is the smallest value
   of its table on that way. When the strength falls with temperature, this is the value of the hotter state.
@@ -1057,8 +1097,108 @@ The `.vtu` gains `temperature` and, with `fields = true`, `yield_safety_factor` 
 other strengths used and, with `design_life`, `strength_at_design_life`: the amplitude the curve allows there without a mean stress. `smallest_yield_safety_factor` has `node`, `position`, `safety_factor`, `state`,
 `temperature`, `yield_strength` and `von_mises`.
 
-Not covered: contact and bolt preload together with fatigue, since the states are linear solves; creep, relaxation and the phase
-between temperature and stress. Use strengths measured after the time at temperature that the part sees.
+With contacts and preloads see [the next section](#fatigue-with-contacts-friction-and-preloads). Not covered: creep, relaxation and the phase
+between temperature and stress. Use strengths measured after the time at temperature that the part sees. The estimate of memory and
+time does not count the heat solution of the case.
+
+### Fatigue with contacts, friction and preloads
+
+`[fatigue.states]` works in a case with `[bodies]`, `[ties]`, `[contacts]` and `[preloads]`, also with `[temperature]` (F-1656,
+[ADR 1737](adr/1737-f1656-registration-fatigue-states-with-contacts-friction-and-preloads.md)). All bodies are judged in one run,
+each with the strengths of its material. The bolts are tightened once, then each state is solved with its loads and the
+sections locked. With contact the stress is no sum of the stresses of single loads, so `mean_loads` and `alternating_loads` stay
+refused there.
+
+Without friction a state depends on its loads only. **With friction the way to it counts**, so the file has to say what is meant:
+
+```text
+[contact_solver]
+steps = 10
+state_path = "cycle"            # or "separate"
+cycle = ["fired", "idle"]       # all states, in the order of one pass
+```
+
+- **`"separate"`**: each state is reached on its own from the tightened bodies, or from the bodies without load. This is a part
+  that is loaded once.
+- **`"cycle"`**: the states follow one another in the order of `cycle`, again and again, until they repeat. This is a part in
+  service. The two can differ much: in a bar pulled over a rough floor the amplitude is a third smaller at one place, and zero
+  instead of an eighth of the pull at another.
+- **It repeats** when the stress of no state changes from one pass to the next by more than `repeat_tolerance` (default 1e-3) of the
+  largest difference between two states. Without that after `max_passes` (default 20) the run ends with an error: friction can carry a
+  part a little further in every pass, and there is no cycle then.
+- **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
+  refused, since the states are the stages.
+- **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
+  the `number` and the last `change`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
+- **Time.** Each state is a contact solve, and `"cycle"` goes through all of them two times or more.
+
+Not covered: `[nonlinear]` beside the states, tightening in an order, the stress on the way between two states, a coefficient of
+friction that changes, wear.
+
+### Damage summed over blocks of different loads
+
+`[fatigue.states]` counts one cycle of the worst pair. A part that sees few hard cycles and many soft ones needs a sum over both
+(F-1658, [ADR 1740](adr/1740-f1658-registration-damage-summed-over-blocks-of-different-loads.md)):
+
+```text
+[fatigue.states]
+loaded = ["press", "temperature"]
+rest = ["temperature"]
+
+[damage]
+below_endurance = "same_slope"      # required with an endurance limit
+allowed_sum = 1.0                   # the default
+
+[damage.blocks.hard]
+states = ["loaded", "rest"]
+cycles = 2.0e3
+factors = { press = 1.5 }
+uniform_temperature = 450.0         # or temperature_file = "hard.csv"
+
+[damage.blocks.soft]
+states = ["loaded", "rest"]
+cycles = 1.0e6
+```
+
+- **A block** has two states or more, its `cycles` in one pass through all blocks, `factors` on single loads, and if needed a
+  temperature field of its own in place of that of `[temperature]`, for its states that name `temperature`. Every state has to be in
+  a block.
+- **The sum.** At every node the worst pair of each block gives `cycles / N`, with the strengths at its temperature, and these are
+  added. A larger cycle from a state of one block to a state of another is counted once more for each pass, the largest only.
+- **`below_endurance`** says whether cycles below the endurance limit count. `"same_slope"` counts them along the same line: after
+  larger cycles a metal has no safe limit any more. `"no_damage"` leaves them out, which fits only where no larger cycles come.
+- **`allowed_sum`** is the sum at which the life ends. Tests with mixed loads often end below 1, so take it from tests of your
+  material if you have them.
+- **The report** has `damage` at the worst node: `per_pass`, `passes` (the life), for each of the `blocks` its `share`, `life`,
+  `amplitude`, `mean` and `states`, the cycle `between` the blocks or `null`, and `factor_on_loads`. All `[loads]` of all blocks
+  times that factor give the allowed sum in one pass; temperature, preload and given displacements stay as they are. With `[contacts]` there is
+  no such factor, and `factor_note` says why. With `fields = true` the `.vtu` gets `damage_per_pass`, `passes` and `damage_<block>`.
+- **The states to solve.** A state with a factor or a field of its own is one more state, named `<block>.<state>`. With contacts each
+  has its own contact solve. The other entries of the report, such as `largest_damage` and `smallest_safety_factor`, are over all of
+  these states: the largest cycle of the whole pass, and no sum.
+
+Not covered: smaller cycles inside a block, more than one cycle between the blocks for each pass, the order of the blocks, and
+friction with `state_path = "cycle"`, which is refused.
+
+### Fatigue where two materials meet
+
+A node that joins cells of two materials, at an insert or a liner for example, is judged once for each material (F-1665,
+[ADR 1747](adr/1747-f1665-registration-fatigue-at-a-node-where-two-materials-meet.md)), with `[fatigue.states]` and with `mean_loads` and
+`alternating_loads`:
+
+- **The stress** is averaged over the cells of that material alone, since the stress jumps across the joint.
+- **The strengths** are those of its table in `[temperature.materials]`, at the temperature of the node. The numbers in `[fatigue]`
+  hold for every material without a table of its own. Two different materials seldom have the same strength, so give each its
+  table; without a temperature field write `uniform` equal to `reference`.
+- **The node** shows the shorter life, the higher damage and the lower safety. Fatigue and yield can come from different
+  materials at the same node.
+
+If materials share nodes, the entries of the report for the worst places have `material`, and `material_interface` has the number of
+shared `nodes`, a `note`, and `same_strengths`: the materials there that use the numbers of `[fatigue]`, if there are two or more.
+At the edge where a joint of two materials meets a free surface the stress grows with every finer mesh. A worst node there says
+more of the mesh than of the part. Whether the joint itself holds is not judged.
+
+Two material tables with equal elastic data count as one material; where their strengths differ, the smaller one counts.
 
 ### Damage rate and life of a random stress
 
@@ -1257,7 +1397,7 @@ interference = 2.0e-5          # m
   A gap is known to about 1e-16 of the size of a face, and the penalty makes a force of that. Under some hundredths of a newton this
   can be more than 1e-10 of the load. A solve then takes all its iterations and ends if the residual falls no more and is at most
   1e-8. Above that it is refused: use a smaller `penalty`, or a larger load.
-- **Refused:** every analysis but `[analysis] type = "static"`, and the tables `[temperature]` refuses; with contacts also `[solver]`
+- **Refused:** every analysis but `[analysis] type = "static"` and [`[fatigue.states]`](#fatigue-with-contacts-friction-and-preloads), and the tables `[temperature]` refuses; with contacts also `[solver]`
   (the contact has a direct solve of its own), `[rigid_sets]`, `[supports]`, `[linear_constraints]`, `[cyclic]`, `[mesh_map]` and
   `[properties]`.
 
@@ -1305,7 +1445,10 @@ the case is solved once more. That last solve is the result, so nothing but cont
   of the tightening, in which the load does not act yet: there the springs stay.
 - **Constraints are still needed** for the motions that no contact stops. A pin without friction still turns and slides along its axis.
   It is refused by name, as are a body whose load moves it away from every contact and one that no load moves.
-- **Refused:** `friction` and `stages`, since the result would depend on a path that is not known, and a body on no contact surface.
+- **With `[fatigue.states]`** each state is brought to touch by its own loads, so two states can lie on opposite sides. The entry of each
+  state in the report has its own `open_start`; that of the report itself is the tightening of the preloads.
+- **Refused:** `friction` and `stages`, since the result would depend on a path that is not known, `[cut_out]`, and a body on no contact
+  surface.
 - **It takes time:** the approach is a row of contact solves. When only one direction matters, moving the mesh into touch is quicker.
 
 ## Friction and the stages of a loading

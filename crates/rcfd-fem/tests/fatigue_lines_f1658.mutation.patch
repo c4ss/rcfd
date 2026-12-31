@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test fatigue_lines_f1658 d_the_worst_line_on_the_way_is_that_of_a_row_or_an_end
+diff --git a/crates/rcfd-fem/src/fatigue.rs b/crates/rcfd-fem/src/fatigue.rs
+--- a/crates/rcfd-fem/src/fatigue.rs
++++ b/crates/rcfd-fem/src/fatigue.rs
+@@ -875,7 +875,7 @@
+             let mut spec = base.clone();
+             let missing = |what: &str| invalid(CURVE, format!("the table has no {what}"));
+             let strength = self.at(&self.strength, t)?.ok_or_else(|| missing("strength"))?;
+-            let b = self.at(&self.exponent, t)?.ok_or_else(|| missing("exponent"))?;
++            let b = self.at(&self.exponent, hi)?.ok_or_else(|| missing("exponent"))?;
+             let sigma_f = self.cycles.map_or(strength, |n| strength / (2.0 * n).powf(b));
+             spec.curve = SnCurve::basquin(sigma_f, b)?;
+             if let Some(e) = self.at(&self.endurance, t)? {

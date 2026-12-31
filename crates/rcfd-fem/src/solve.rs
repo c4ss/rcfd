@@ -187,12 +187,28 @@ pub fn solve_static(model: &SolidModel, options: &StaticOptions) -> Result<Solid
     solve_static_with(model, &[], &[], options)
 }
 
-/// The envelope factor of a direct static solve, kept with its matrix for the next model of [`solve_static_kept`] (F-1628,
-/// ADR 1709 D13).
+/// The factor of a direct static solve, kept with its matrix for the next model of [`solve_static_kept`] (F-1628,
+/// ADR 1709 D13): that of the envelope or, for a model with linear constraints, the supernodal one (F-1656).
 #[derive(Debug, Default)]
 pub struct KeptFactor {
-    kept: Option<(CsrMatrix, SkylineLdlt)>,
+    kept: Option<(CsrMatrix, OwnFactor)>,
     made: usize,
+}
+
+/// A factor that [`KeptFactor`] can hold.
+#[derive(Debug)]
+pub(crate) enum OwnFactor {
+    Envelope(SkylineLdlt),
+    Supernodal(Box<SupernodalLdlt>),
+}
+
+impl OwnFactor {
+    fn solve(&self, b: &[f64]) -> Vec<f64> {
+        match self {
+            OwnFactor::Envelope(f) => f.solve(b),
+            OwnFactor::Supernodal(f) => f.solve(b),
+        }
+    }
 }
 
 impl KeptFactor {
@@ -202,7 +218,7 @@ impl KeptFactor {
     }
 
     /// The factor of `a`: the kept one when its matrix has the same entries, else a new one by `make`.
-    fn of(&mut self, a: &CsrMatrix, make: impl FnOnce() -> Result<SkylineLdlt>) -> Result<&SkylineLdlt> {
+    fn of(&mut self, a: &CsrMatrix, make: impl FnOnce() -> Result<OwnFactor>) -> Result<&OwnFactor> {
         if !matches!(&self.kept, Some((m, _)) if m == a) {
             // the old factor goes before the new one is made
             self.kept = None;
@@ -213,12 +229,12 @@ impl KeptFactor {
         Ok(&self.kept.as_ref().expect("made above").1)
     }
 
-    /// `A x = b` by `make`'s factor, kept in `kept` when there is one.
+    /// `A x = b` by `make`'s factor, kept in `kept` when there is one. The solves of one `kept` have one solver.
     pub(crate) fn solve(
         kept: Option<&mut KeptFactor>,
         a: &CsrMatrix,
         b: &[f64],
-        make: impl FnOnce() -> Result<SkylineLdlt>,
+        make: impl FnOnce() -> Result<OwnFactor>,
     ) -> Result<Vec<f64>> {
         Ok(match kept {
             Some(k) => k.of(a, make)?.solve(b),
@@ -227,8 +243,8 @@ impl KeptFactor {
     }
 }
 
-/// As [`solve_static`], for models that differ in their loads: with [`StaticSolver::Direct`] and no refinement the factor
-/// is kept in `kept` and used again for a model with the same matrix. The result has the bits of [`solve_static`].
+/// As [`solve_static`], for models that differ in their loads: with [`StaticSolver::Direct`] and no refinement, and with
+/// [`StaticSolver::SupernodalDirect`] for a model with linear constraints, the factor is kept in `kept` and used again for a model with the same matrix. The result has the bits of [`solve_static`].
 pub fn solve_static_kept(model: &SolidModel, options: &StaticOptions, kept: &mut KeptFactor) -> Result<SolidResult> {
     static_report(model, &[], &[], options, Some(kept)).map(|(r, _)| r)
 }
@@ -729,7 +745,7 @@ fn direct(
     dofs: &DofMap,
     kept: Option<&mut KeptFactor>,
 ) -> Result<(Vec<f64>, DirectFactor)> {
-    let x = KeptFactor::solve(kept, a, b, || direct_factor(a, free, dofs))?;
+    let x = KeptFactor::solve(kept, a, b, || direct_factor(a, free, dofs).map(OwnFactor::Envelope))?;
     Ok((x, DirectFactor::Envelope))
 }
 

@@ -663,6 +663,23 @@ impl<S: RunStore> Runner<S> {
             .unwrap_or(Value::Null);
         if code.success() && ev["ok"] == true {
             let cells = ev["cells"].as_u64().unwrap_or(0);
+            // ADR 1713 D7: a solid run with a large factor says its memory; it books at most the whole budget, so it waits
+            // until it is alone and is not refused
+            if let Some(need) = ev["mem_mb"].as_u64() {
+                let booked = need.min(self.cfg.mem_budget_mb);
+                note(
+                    "event",
+                    self.store.append_event(
+                        &p.id,
+                        event_line(
+                            "estimate",
+                            json!({"cells": cells, "mem_mb": need, "booked_mb": booked,
+                                   "rule": "the factors of the solid case, at most the whole budget"}),
+                        ),
+                    ),
+                );
+                return Ok(Some(booked));
+            }
             let mb = self.cfg.mem_base_mb + cells as f64 * self.cfg.mem_kb_per_cell / 1024.0;
             note(
                 "event",

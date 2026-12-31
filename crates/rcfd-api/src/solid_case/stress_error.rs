@@ -220,25 +220,38 @@ pub(super) fn of_fatigue(
         return Ok(None);
     };
     let limit = own.limit;
-    let hot = analysis.hot(&setup.model)?;
+    // the strengths of the states at the places where they were judged (ADR 1747), each with its temperature (ADR 1740)
+    let hot = match outcome {
+        Part2Outcome::FatigueStates { states, places, .. } => {
+            let heats = damage::heats(states.iter().map(|s| (&s.loads[..], s.field.as_ref())));
+            analysis.hot(&setup.model, places, heats)?
+        }
+        _ => None,
+    };
     // each stress field on its own: its name, its model with its loads, its displacement
     let mut parts: Vec<(String, SolidModel, &[f64])> = Vec::new();
-    // the node of the smallest safety factor and the fields that make it
+    // the node of the smallest safety factor, its place there and the fields that make it
+    let mut deciding = 0;
     let (least, spec) = match (analysis, outcome) {
         (
-            Part2Analysis::FatigueStates { states, spec, .. },
+            Part2Analysis::FatigueStates { spec, .. },
             Part2Outcome::FatigueStates {
-                states: solved, result, ..
+                states: solved,
+                result,
+                deciding: at,
+                ..
             },
         ) => {
-            for (k, (state, s)) in states.iter().zip(solved).enumerate() {
-                let mut model = (*state.model).clone();
+            for (k, s) in solved.iter().enumerate() {
+                // the solved mesh, whose sections of preloads are cut (ADR 1737); of the loads only heat counts here
+                let mut model = setup.model.without_loads();
                 if let Some(h) = &hot {
                     model.add_load(h.load(k))?;
                 }
                 parts.push((s.name.clone(), model, &s.displacement));
             }
             let node = result.smallest_safety_factor();
+            deciding = node.map_or(0, |p| at.safety.get(p).copied().unwrap_or(p));
             (node.map(|p| (p, result.field.points[p].safety_factor)), spec)
         }
         (
@@ -248,7 +261,9 @@ pub(super) fn of_fatigue(
                 spec,
                 ..
             },
-            Part2Outcome::Fatigue { mean, response, field },
+            Part2Outcome::Fatigue {
+                mean, response, field, ..
+            },
         ) => {
             parts.push(("mean".into(), (**with_mean).clone(), mean.displacement_values()));
             parts.push(("alternating".into(), (**alternating).clone(), &response.re));
@@ -292,26 +307,28 @@ pub(super) fn of_fatigue(
     let mut v = json!({"limit": limit, "relative_error_of_model": of_model, "not_judged": not_judged, "note": NOTE,
                        "states": entries});
     if let Some((n, factor)) = least {
-        let (mine, errors, point, spec) = match outcome {
+        let (mine, errors, point, lines) = match outcome {
             Part2Outcome::FatigueStates { states, result, .. } => {
                 let [i, j] = result.safety_pairs[n];
-                let own = match &hot {
-                    Some(h) => h.spec(spec, n, [i, j])?.into_owned(),
-                    None => spec.clone(),
+                let lines: Vec<FatigueSpec> = match &hot {
+                    Some(h) => h.lines(spec, deciding, [i, j])?.into_iter().map(|l| l.spec).collect(),
+                    None => vec![spec.clone()],
                 };
                 let (x, y) = (&kept[i], &kept[j]);
                 let errors = adverse(
-                    own.equivalent,
+                    spec.equivalent,
                     &mix(x, 0.5, y, -0.5),
                     &mix(x, 0.0, y, 0.0),
                     &mix(x, 0.5, y, 0.5),
                 );
-                let point = own.evaluate_pair(&states[i].stress[n], &states[j].stress[n])?;
-                (vec![i, j], errors, point, own)
+                let of =
+                    |line: &FatigueSpec| line.evaluate_pair(&states[i].stress[deciding], &states[j].stress[deciding]);
+                let point = of(&lines[0])?;
+                (vec![i, j], errors, point, lines)
             }
             Part2Outcome::Fatigue { field, .. } => {
                 let errors = adverse(spec.equivalent, &kept[1], &kept[2], &kept[0]);
-                (vec![0, 1], errors, field.points[n], spec.clone())
+                (vec![0, 1], errors, field.points[n], vec![spec.clone()])
             }
             _ => return Ok(None),
         };
@@ -321,7 +338,9 @@ pub(super) fn of_fatigue(
         // a mean that reaches the strength with its error has no safety factor
         let with_error = spec.design_life.and_then(|life| {
             let [a, m] = errors;
-            safety_factor(&spec.curve, &spec.mean, point.amplitude + a, point.mean + m, life).ok()
+            let of = |s: &FatigueSpec| safety_factor(&s.curve, &s.mean, point.amplitude + a, point.mean + m, life);
+            let all: Result<Vec<f64>, _> = lines.iter().map(of).collect();
+            all.ok()?.into_iter().reduce(f64::min)
         });
         let judged = kept.iter().all(|k| !k.is_empty());
         v["smallest_safety_factor"] = json!({

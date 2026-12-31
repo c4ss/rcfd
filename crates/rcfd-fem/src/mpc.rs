@@ -39,7 +39,7 @@ use crate::mass::consistent_with;
 use crate::modal::{ModalOptions, ModalResult};
 use crate::model::{Constraint, ElasticSupport, SolidModel, SolidResult, SolverStats};
 use crate::solve::{
-    DirectFactor, KeptFactor, SolveReport, StaticOptions, StaticSolver, PIVOT_TOLERANCE, SUPERNODAL_NAME,
+    DirectFactor, KeptFactor, OwnFactor, SolveReport, StaticOptions, StaticSolver, PIVOT_TOLERANCE, SUPERNODAL_NAME,
 };
 // ADR 0509 (F-594): the supernodal L D L^T on the transformation path.
 use rcfd_core::vec3::{cross, norm, Vec3};
@@ -1503,9 +1503,14 @@ pub(crate) fn static_mpc(
                 let (q, it) = conjugate_gradient(&kr, &fr, *tolerance, *max_iterations)?;
                 ("cg-jacobi", q, it)
             }
-            StaticSolver::SupernodalDirect => (SUPERNODAL_NAME, supernodal(&kr, &fr, &tr, model)?, 0),
+            StaticSolver::SupernodalDirect => {
+                let make = || supernodal(&kr, &tr, model).map(|f| OwnFactor::Supernodal(Box::new(f)));
+                (SUPERNODAL_NAME, KeptFactor::solve(kept, &kr, &fr, make)?, 0)
+            }
             _ => {
-                let q = KeptFactor::solve(kept, &kr, &fr, || direct_factor(&kr, &tr, model))?;
+                let q = KeptFactor::solve(kept, &kr, &fr, || {
+                    direct_factor(&kr, &tr, model).map(OwnFactor::Envelope)
+                })?;
                 ("skyline-ldlt", q, 0)
             }
         }
@@ -1631,7 +1636,7 @@ fn direct_factor(a: &CsrMatrix, tr: &Transformation, model: &SolidModel) -> Resu
 
 /// The supernodal `L D L^T` of `K_r` after nested dissection by level structures, with the pivot checks of [`direct_factor`]
 /// (ADR 0509 D5).
-fn supernodal(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel) -> Result<Vec<f64>> {
+fn supernodal(a: &CsrMatrix, tr: &Transformation, model: &SolidModel) -> Result<SupernodalLdlt> {
     let diag = a.diag();
     let ldlt = SupernodalLdlt::factor(a).map_err(|e| match e {
         SkylineError::Pivot { row, pivot, .. } => singular(tr, model, row, pivot, diag[row]),
@@ -1645,7 +1650,7 @@ fn supernodal(a: &CsrMatrix, b: &[f64], tr: &Transformation, model: &SolidModel)
             return Err(singular(tr, model, row, d, diag[row]));
         }
     }
-    Ok(ldlt.solve(b))
+    Ok(ldlt)
 }
 
 fn conjugate_gradient(a: &CsrMatrix, b: &[f64], tolerance: f64, max_iterations: usize) -> Result<(Vec<f64>, usize)> {

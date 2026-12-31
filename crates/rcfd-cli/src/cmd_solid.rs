@@ -5,6 +5,7 @@
 
 use crate::{usage_error, FAIL, INVALID, OK};
 use rcfd_api::case::Diagnostic;
+use rcfd_api::solid_case::cost::{say, Cost};
 use rcfd_api::solid_case::{run_solid_case_any, watching, CaseRun, SolidAnalysis, SolidCase, SolidSetup, SolveLine};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -202,23 +203,38 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     // F-1651 (ADR 1732 D4)
     let left_out = setup.mesh_warning_texts();
     // D1 step 2: --check solves nothing and writes nothing
+    let cost = Cost::of(&setup);
+    drop(setup);
     if check {
+        let mut v = json!({"ok": true, "exit_code": OK, "analysis": analysis,
+                           "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []});
+        let estimate = cost.and_then(|c| c.reply());
         if as_json {
-            let mut reply = json!({"ok": true, "exit_code": OK, "analysis": analysis,
-                       "mesh": {"nodes": nodes, "elements": elements}, "diagnostics": []});
-            if !left_out.is_empty() {
-                reply["warnings"] = json!(left_out);
+            if let Some(e) = estimate {
+                v["estimate"] = e;
             }
-            println!("{reply}");
+            if !left_out.is_empty() {
+                v["warnings"] = json!(left_out);
+            }
+            println!("{v}");
         } else {
             println!("{path}: ok ({analysis}, {nodes} nodes, {elements} elements)");
             for w in &left_out {
                 eprintln!("warning: {w}");
             }
+            if let Some(e) = estimate {
+                println!("{}", say(&e));
+                if let Some(w) = e["warning"].as_str() {
+                    eprintln!("warning: {w}");
+                }
+            }
         }
         return OK;
     }
-    drop(setup);
+    // ADR 1713 D5: before the solve
+    if let Some(w) = cost.and_then(|c| c.warning(c.free_memory())) {
+        eprintln!("warning: {w}");
+    }
     // D1 step 3: the library entry writes the files; a failure of the run or of a file is exit 1
     if let Some(dir) = out {
         if let Err(e) = std::fs::create_dir_all(dir) {

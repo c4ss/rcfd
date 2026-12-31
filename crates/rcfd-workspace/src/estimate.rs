@@ -7,6 +7,8 @@ use crate::person::{age_s, computed, say_time};
 use crate::runs::RunService;
 use rcfd_api::cancel;
 use rcfd_api::case::Case;
+use rcfd_api::solid_case::cost::{Cost, Time};
+use rcfd_api::solid_case::SolidCase;
 use rcfd_project::records::hash_bytes;
 use rcfd_project::RunRecord;
 use rcfd_runner::client::Client;
@@ -34,6 +36,8 @@ pub enum From {
     Run(String),
     /// A trial of so many steps.
     Trial(usize),
+    /// The factorisations of a solid case (F-1632, ADR 1713 D3).
+    Factorisations,
     /// No time, and why.
     None(String),
 }
@@ -51,6 +55,8 @@ pub struct Estimate {
     pub from: From,
     /// The field store, bytes (its own estimate).
     pub disk: Option<u64>,
+    /// Memory and factorisations of a solid case (ADR 1713 D5).
+    pub solid: Option<Value>,
 }
 
 impl Estimate {
@@ -61,6 +67,7 @@ impl Estimate {
             seconds: None,
             from: From::None(why.into()),
             disk,
+            solid: None,
         }
     }
 
@@ -74,10 +81,15 @@ impl Estimate {
         let from = match &self.from {
             From::Run(id) => json!({"kind": "earlier_run", "run": id}),
             From::Trial(n) => json!({"kind": "trial", "steps": n}),
+            From::Factorisations => json!({"kind": "factorisations"}),
             From::None(why) => json!({"kind": "none", "why": why}),
         };
-        json!({"cells": self.cells, "steps_at_most": self.steps, "seconds": self.seconds,
-            "seconds_range": self.seconds.map(|s| [s / FACTOR, s * FACTOR]), "from": from, "disk_bytes": self.disk})
+        let mut v = json!({"cells": self.cells, "steps_at_most": self.steps, "seconds": self.seconds,
+            "seconds_range": self.seconds.map(|s| [s / FACTOR, s * FACTOR]), "from": from, "disk_bytes": self.disk});
+        for (k, x) in self.solid.iter().filter_map(Value::as_object).flatten() {
+            v[k] = x.clone();
+        }
+        v
     }
 
     /// `2100000 cells, at most 4000 steps, about 3 h to 12 h (from a trial of 17 steps), 12 GB`.
@@ -92,9 +104,13 @@ impl Estimate {
         v.push(match (&self.from, self.seconds) {
             (From::Run(id), Some(s)) => format!("{} (from the earlier run {id})", range(s)),
             (From::Trial(n), Some(s)) => format!("{} (from a trial of {n} steps)", range(s)),
+            (From::Factorisations, Some(s)) => format!("{} (from its factorisations)", range(s)),
             (From::None(why), _) => format!("time not known ({why})"),
             _ => "time not known".into(),
         });
+        if let Some(m) = self.solid.as_ref().and_then(|s| s["memory_bytes"].as_f64()) {
+            v.push(format!("{:.1} GB of memory", m / 1e9));
+        }
         if let Some(b) = self.disk {
             v.push(if b < 1_000_000_000 {
                 format!("{} MB", b.div_ceil(1_000_000))
@@ -180,6 +196,15 @@ impl Planned<'_> {
         Some(c)
     }
 
+    /// The cost of a solid case; `None` for another case and for one that does not build.
+    fn solid_cost(&self) -> Option<Cost> {
+        if !rcfd_runner::mesh::solid_case(self.bytes, Path::new(&self.rel)) {
+            return None;
+        }
+        let text = std::str::from_utf8(self.bytes).ok()?;
+        Cost::of(&SolidCase::parse_toml_in(text, &self.dir).ok()?.build().ok()?)
+    }
+
     /// The case's mesh file and its hash, found as the run's record finds them; `None` for a mesh the case generates.
     fn mesh(&self) -> Option<Option<String>> {
         let m = rcfd_runner::mesh::case_mesh(self.bytes, Path::new(&self.rel), &self.dir, &self.settings.set)?;
@@ -225,8 +250,27 @@ pub(crate) fn estimate(runs: &RunService, origin: &Origin, p: &Planned<'_>, vers
     if p.site.is_some() {
         return Estimate::none("it runs on another machine", p.disk);
     }
+    let cost = p.solid_cost();
+    let solid = cost.as_ref().map(|c| c.to_json(c.free_memory()));
     if let Some(e) = earlier(root, p, version) {
-        return e;
+        return Estimate { solid, ..e };
+    }
+    if let Some(c) = cost {
+        let (seconds, from) = match c.time() {
+            Time::Known(s) => (Some(s), From::Factorisations),
+            Time::Unknown(one, why) => {
+                let one = one.map(|s| format!("; one factorisation takes {}", range(s)));
+                (None, From::None(why + &one.unwrap_or_default()))
+            }
+        };
+        return Estimate {
+            cells: None,
+            steps: None,
+            seconds,
+            from,
+            disk: p.disk,
+            solid,
+        };
     }
     let Some(case) = p.case(root) else {
         return Estimate::none("it is not a flow case", p.disk);
@@ -283,6 +327,7 @@ fn earlier(root: &Path, p: &Planned<'_>, version: Option<&str>) -> Option<Estima
             seconds: Some(seconds),
             from: From::Run(id),
             disk: p.disk,
+            solid: None,
         })
     })
 }
@@ -440,6 +485,7 @@ fn from_trial(ev: &[Value], ended: Option<f64>, case: &Case, p: &Planned<'_>) ->
         seconds: Some(seconds),
         from: From::Trial(k),
         disk: p.disk,
+        solid: None,
     };
     if let (true, Some(t)) = (done, ended) {
         // the trial was the whole run

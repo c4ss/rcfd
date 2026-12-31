@@ -23,6 +23,7 @@ use crate::{
 use rcfd_api::cancel::{self, begin_write};
 use rcfd_api::case::Case;
 use rcfd_api::facts::{InText, RunTime};
+use rcfd_api::solid_case::cost::Cost;
 use rcfd_runner::client::Client;
 use rcfd_runner::files::set_files;
 use rcfd_runner::records::{LaunchSettings, RunSettings, RunState, RunStatus};
@@ -755,6 +756,13 @@ impl Workspace {
             false => None,
         };
         let (validation, created) = ready()?;
+        // ADR 1713 D5; a case that does not build is refused by the runner's check, as before
+        let estimate = || {
+            let text = std::str::from_utf8(bytes).ok()?;
+            let solid = rcfd_api::solid_case::SolidCase::parse_toml_in(text, dir).ok()?;
+            Cost::of(&solid.build().ok()?)?.reply()
+        };
+        let estimate = admitted.is_none().then(estimate).flatten();
         let (id, cost) = self.submit_admitted(admitted, Some(path), reason.clone(), |runs| {
             runs.submit_launch(path, &settings, &launch)
                 .map_err(|e| err(INTERNAL, e))
@@ -773,6 +781,9 @@ impl Workspace {
         }
         if show_validation {
             out["validation"] = validation;
+        }
+        if let Some(e) = estimate {
+            out["estimate"] = e;
         }
         add_cost(&mut out, cost);
         Ok(out)

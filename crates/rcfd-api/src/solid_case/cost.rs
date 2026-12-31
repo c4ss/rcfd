@@ -1,0 +1,604 @@
+//! F-1632 (ADR 1713): what a built solid case will cost before it runs: the factorisations of its analysis, their memory from
+//! the pattern of the matrix alone, and their time from a short trial of the solver's own loops.
+
+use super::states_contact::StatePath;
+use super::*;
+use rcfd_fem::assemble::pattern;
+use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
+use rcfd_fem::contact::fields::closed_entries;
+use rcfd_fem::mpc::{transformation, uses_transformation};
+use rcfd_fem::nonlinear::add_triplets;
+use rcfd_linalg::skyline::rcm_envelope;
+use rcfd_linalg::sparse_chol::{FrontWork, SupernodalAnalysis};
+
+/// The memory of a run beside its matrices, bytes: the base of the runner's rule.
+const BASE: u64 = 64 << 20;
+/// A reply names the cost from this memory on, bytes (D5).
+pub const TELL_BYTES: u64 = 1_000_000_000;
+/// A reply names the cost when the upper end of its time is at least this, s (D5).
+pub const TELL_SECONDS: f64 = 60.0;
+/// The range of the time goes from the value over this to the value times this.
+pub const RANGE: f64 = 2.0;
+/// Below this work, multiply-adds, a case with little memory gets no trial.
+const TRIAL_WORK: f64 = 2e9;
+/// The longest trial of one kind of factor, s (D3).
+const TRIAL_S: f64 = 0.3;
+/// The trial of a supernodal factor, s (amendment 4).
+const FRONT_TRIAL_S: f64 = 0.9;
+
+/// How often a contact solve factors its matrix in a load step, as a rule, least and most (ADR 1713, amendment 3).
+const CONTACT_SOLVES: [usize; 2] = [10, 40];
+/// The usual passes through a cycle of states until it repeats (ADR 1737 D15).
+const CYCLE_PASSES: [usize; 2] = [2, 4];
+
+/// The kind of a factor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// The envelope after reverse Cuthill-McKee, real.
+    Envelope,
+    /// The envelope after reverse Cuthill-McKee, complex.
+    ComplexEnvelope,
+    /// The supernodal factor after nested dissection.
+    Supernodal,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Envelope => "envelope",
+            Kind::ComplexEnvelope => "complex envelope",
+            Kind::Supernodal => "supernodal",
+        }
+    }
+}
+
+/// The bytes of an envelope factor with `entries` below the diagonal of `unknowns` rows: its values and its three lists of
+/// indices.
+pub fn envelope_bytes(unknowns: usize, entries: usize, complex: bool) -> u64 {
+    let value = if complex { 16 } else { 8 };
+    value * (unknowns + entries) as u64 + 8 * (3 * unknowns as u64 + 1)
+}
+
+/// One factorisation of an analysis (D1).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Factorisation {
+    /// What is factorised.
+    pub what: &'static str,
+    /// The kind of the factor.
+    pub kind: Kind,
+    /// Rows of the matrix.
+    pub unknowns: usize,
+    /// Entries of the factor below the diagonal.
+    pub entries: usize,
+    /// Multiply-adds of one factorisation.
+    pub operations: f64,
+    /// How often it is made; `None` when the run decides.
+    pub times: Option<usize>,
+    /// How many of these factors are held at once.
+    pub held: usize,
+    /// Bytes of one factor, with the largest fronts of the supernodal one.
+    pub bytes: u64,
+    /// Bytes of the matrices beside it.
+    pub matrices: u64,
+    /// What the numbers of a supernodal factor take, for the trial of its kernel.
+    pub fronts: Option<FrontWork>,
+    /// How often a run makes it as a rule, least and most, where `times` is `None` and there is such a rule.
+    pub usual: Option<[usize; 2]>,
+    /// What could change it.
+    pub note: Option<&'static str>,
+}
+
+/// The cost of a case (D1, D2).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cost {
+    /// The factorisations, in the order of the run.
+    pub factorisations: Vec<Factorisation>,
+    /// A solve by iteration is part of the analysis: it has no factor.
+    pub iterative: bool,
+    /// The pattern is not that of the solver.
+    pub approximate: bool,
+    /// The most memory at once, bytes.
+    pub memory_bytes: u64,
+    /// What makes the largest factorisation smaller, for this case.
+    help: Option<&'static str>,
+}
+
+/// The time of a cost (D3).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Time {
+    /// All factorisations, s.
+    Known(f64),
+    /// Not known: the longest single factorisation, s, if there is one, and why.
+    Unknown(Option<f64>, String),
+}
+
+impl Time {
+    /// The time that is known at least, s.
+    fn least(&self) -> Option<f64> {
+        match self {
+            Time::Known(s) => Some(*s),
+            Time::Unknown(one, _) => *one,
+        }
+    }
+}
+
+/// The pattern of the free equations of a model, with the counts made of it so far.
+struct Matrix {
+    a: CsrMatrix,
+    /// Two coupled copies of the matrix stand for the real one: a sector at an index between the ends (D2).
+    pair: bool,
+    envelope: Option<(usize, f64)>,
+}
+
+impl Matrix {
+    /// The free equations of `model`, also without those of the node set `held`; through the transformation of the solver
+    /// where it takes that. The contacts of `bodies` join the surfaces that may meet (amendment 5).
+    fn of(model: &SolidModel, held: Option<&str>, bodies: Option<&BodiesSetup>) -> Option<Matrix> {
+        let dofs = model.dof_map();
+        let mut k = pattern(model.mesh(), &dofs);
+        if let Some(b) = bodies.filter(|b| !b.contacts.is_empty()) {
+            let entries = closed_entries(model, &b.pairs(), &b.options).ok()?;
+            add_triplets(&mut k, &entries);
+        }
+        let mut extra = Vec::new();
+        for &node in held.and_then(|s| model.mesh().node_set(s)).unwrap_or_default() {
+            extra.extend((0..dofs.components(node)).map(|component| Prescribed {
+                node,
+                component,
+                value: 0.0,
+            }));
+        }
+        let a = if uses_transformation(model) {
+            k.val.fill(1.0);
+            let t = transformation(model, &extra).ok()?;
+            t.reduce(&k, &vec![0.0; t.n_unknowns()]).ok()?.0
+        } else {
+            let fixed = prescribed_equations(model, &extra).ok()?;
+            eliminate(&k, &vec![0.0; k.n], &fixed).ok()?.matrix
+        };
+        Some(Matrix {
+            a,
+            pair: false,
+            envelope: None,
+        })
+    }
+
+    /// `matrices`: how many real and complex matrices lie beside the factor.
+    fn factor(
+        &mut self,
+        what: &'static str,
+        kind: Kind,
+        times: Option<usize>,
+        held: usize,
+        matrices: [u64; 2],
+    ) -> Factorisation {
+        let (mut unknowns, mut stored) = (self.a.n, self.a.col.len() as u64);
+        let (mut entries, mut operations, mut supernodal, mut fronts) = (0, 0.0, 0, None);
+        match kind {
+            Kind::Envelope | Kind::ComplexEnvelope => {
+                (entries, operations) = *self.envelope.get_or_insert_with(|| rcm_envelope(&self.a));
+            }
+            Kind::Supernodal => {
+                if let Ok(s) = SupernodalAnalysis::nested_dissection(&self.a) {
+                    (entries, operations) = (s.factor_entries(), s.operations());
+                    fronts = Some(s.front_work());
+                    supernodal = (s.storage_bytes() + s.peak_front_bytes(8)) as u64;
+                }
+            }
+        }
+        if self.pair {
+            unknowns *= 2;
+            stored *= 4;
+            entries *= 4;
+            operations *= 8.0;
+        }
+        Factorisation {
+            what,
+            kind,
+            unknowns,
+            entries,
+            operations,
+            times,
+            held,
+            bytes: match kind {
+                Kind::Supernodal => supernodal,
+                _ => envelope_bytes(unknowns, entries, kind == Kind::ComplexEnvelope),
+            },
+            matrices: stored * (16 * matrices[0] + 24 * matrices[1]),
+            fronts,
+            usual: None,
+            note: None,
+        }
+    }
+
+    /// The solve for eigenvalues: the shifted matrix and the Sturm count, both held at the end, more when a shift or a
+    /// count is refused.
+    fn eigen(&mut self, what: &'static str) -> Factorisation {
+        self.factor(what, Kind::Envelope, None, 2, [6, 0])
+    }
+}
+
+const ABOVE: &str = "above the first natural frequency a complex factor is made in its place, with twice the memory";
+const STEPS: &str = "the time of the steps is not counted";
+const CG: &str = "[solver] method = \"cg\" makes no factor";
+const STATES: &str = "[fatigue.states] with [solver] method = \"cg\" makes no factor";
+const SUPERNODAL: &str = "[nonlinear] factor = \"supernodal\" is smaller on most large meshes";
+
+/// The number of states of a fatigue check with contacts or preloads, and its bodies.
+fn states_of(setup: &SolidSetup) -> Option<(usize, &BodiesSetup)> {
+    let Some(Part2Analysis::FatigueStates { states, .. }) = &setup.time_random else {
+        return None;
+    };
+    let b = setup.bodies.as_ref()?;
+    (!(b.contacts.is_empty() && b.preloads.is_empty())).then_some((states.len(), b))
+}
+
+impl Cost {
+    /// The cost of a built case. `None` when its equations cannot be counted; the run then says why.
+    pub fn of(setup: &SolidSetup) -> Option<Cost> {
+        let mut c = Cost {
+            factorisations: Vec::new(),
+            iterative: false,
+            approximate: false,
+            memory_bytes: 0,
+            help: None,
+        };
+        let held = setup.reduction.as_ref().map(|r| r.interface.as_str());
+        let mut m = Matrix::of(&setup.model, held, setup.bodies.as_ref())?;
+        let mut dense = 0;
+        if let Some(r) = &setup.reduction {
+            let interior = m.a.n;
+            let interface = Matrix::of(&setup.model, None, None)?.a.n.saturating_sub(interior);
+            // the coupling blocks of the stiffness and the mass, both ways, and the constraint modes
+            dense = 5 * 8 * (interior * interface) as u64;
+            c.push(m.factor("the interior stiffness", Kind::Envelope, Some(1), 1, [4, 0]));
+            if (r.options.modes > 0 || r.options.cutoff.is_some()) && interior > r.options.dense_limit {
+                let mut f = m.eigen("the modes with the interface held");
+                f.held = 3;
+                c.push(f);
+            }
+        } else if !setup.superelements.is_empty() {
+            c.approximate = true;
+            match &setup.analysis {
+                SolidAnalysis::Static(o) => c.solve(&mut m, "the combined stiffness", o),
+                SolidAnalysis::Modal(_) => c.push(m.eigen("the modes of the combined model")),
+            }
+        } else if let Some((n, b)) = states_of(setup) {
+            // ADR 1737 D15: tightened once, then each state; a cycle goes through them again until it repeats
+            let first = usize::from(!b.preloads.is_empty());
+            let passes = match b.path {
+                StatePath::Cycle { .. } => CYCLE_PASSES,
+                StatePath::Separate => [1, 1],
+            };
+            if b.contacts.is_empty() {
+                // the states have one factor, unless their temperatures change the stiffness
+                c.cut_sections(&mut m, first + if setup.temperature.is_some() { n } else { 1 });
+            } else {
+                c.contact(&mut m, passes.map(|p| (first + p * n) * b.options.steps));
+            }
+        } else if let Some(a) = &setup.time_random {
+            c.part2(a, &mut m);
+        } else if let Some(AdvancedAnalysis::DirectHarmonic { frequencies, .. }) = &setup.advanced {
+            let n = Some(frequencies.len());
+            c.push(m.factor("the matrix of one frequency", Kind::ComplexEnvelope, n, 1, [2, 1]));
+        } else if let Some(a) = &setup.dynamic {
+            c.dynamic(a, &mut m);
+        } else if let Some(a) = &setup.intermediate {
+            match a {
+                IntermediateAnalysis::Buckling { static_options, .. } => {
+                    c.solve(&mut m, "the static solve before", static_options);
+                    c.push(m.eigen("the load factors"));
+                }
+                IntermediateAnalysis::PrestressedModal { static_options, .. } => {
+                    c.solve(&mut m, "the static solve before", static_options);
+                    c.push(m.eigen("the modes"));
+                }
+                IntermediateAnalysis::Rotating { options, .. } => c.rotating(&mut m, options),
+            }
+        } else if let Some(n) = &setup.nl_transient {
+            c.push(m.factor("the mass matrix", Kind::Envelope, Some(1), 1, [2, 0]));
+            c.newton(&mut m, "the tangent of one iteration", n.options.newton.factor);
+        } else if let Some(n) = &setup.nonlinear {
+            c.newton(&mut m, "the tangent of one iteration", n.options.factor);
+            if n.options.factor == DirectFactor::Envelope {
+                c.help = Some(SUPERNODAL);
+            }
+        } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
+            // a preload is tightened first and then loaded
+            let stages = if b.preloads.is_empty() { 1 } else { 2 };
+            c.contact(&mut m, [stages * b.options.steps; 2]);
+        } else if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
+            // tightened, then under load, each on its own cut model
+            c.cut_sections(&mut m, 2);
+        } else {
+            match &setup.analysis {
+                SolidAnalysis::Static(o) => {
+                    c.solve(&mut m, "the stiffness", o);
+                    c.help = (!uses_transformation(&setup.model)).then_some(CG);
+                }
+                SolidAnalysis::Modal(_) => c.push(m.eigen("the modes")),
+            }
+        }
+        let largest = c.factorisations.iter().map(|f| f.held as u64 * f.bytes + f.matrices);
+        let matrices = 16 * 2 * m.a.col.len() as u64;
+        c.memory_bytes = BASE + dense + largest.max().unwrap_or(0).max(matrices);
+        Some(c)
+    }
+
+    fn push(&mut self, f: Factorisation) {
+        self.factorisations.push(f);
+    }
+
+    /// A static solve by the options of `[solver]`.
+    fn solve(&mut self, m: &mut Matrix, what: &'static str, o: &StaticOptions) {
+        match o.solver {
+            StaticSolver::Direct => self.push(m.factor(what, Kind::Envelope, Some(1), 1, [2, 0])),
+            StaticSolver::SupernodalDirect => self.push(m.factor(what, Kind::Supernodal, Some(1), 1, [2, 0])),
+            _ => self.iterative = true,
+        }
+    }
+
+    fn newton(&mut self, m: &mut Matrix, what: &'static str, factor: DirectFactor) {
+        let kind = match factor {
+            DirectFactor::SupernodalNestedDissection => Kind::Supernodal,
+            _ => Kind::Envelope,
+        };
+        self.push(m.factor(what, kind, None, 1, [2, 0]));
+    }
+
+    /// `times` linear solves of a model with cut sections.
+    fn cut_sections(&mut self, m: &mut Matrix, times: usize) {
+        self.approximate = true;
+        let what = "the stiffness with the cut sections";
+        self.push(m.factor(what, Kind::Supernodal, Some(times), 1, [2, 0]));
+    }
+
+    /// The Newton iterations of a contact, each with a factor of the whole stiffness; `steps`: the load steps of the run,
+    /// least and most.
+    fn contact(&mut self, m: &mut Matrix, steps: [usize; 2]) {
+        // a contact that stays open has fewer entries than the pattern
+        self.approximate = true;
+        let mut f = m.factor(
+            "the stiffness of one contact iteration",
+            Kind::Supernodal,
+            None,
+            1,
+            [2, 0],
+        );
+        f.usual = Some([0, 1].map(|k| CONTACT_SOLVES[k] * steps[k]));
+        self.push(f);
+    }
+
+    fn rotating(&mut self, m: &mut Matrix, o: &RotatingOptions) {
+        if o.stress_stiffening {
+            self.solve(m, "the static solve of the speed", &o.static_options);
+        }
+        self.push(m.eigen("the modes of one speed"));
+    }
+
+    fn dynamic(&mut self, a: &DynamicAnalysis, m: &mut Matrix) {
+        match a {
+            DynamicAnalysis::CyclicModal { harmonics, .. } => {
+                m.pair = harmonics.iter().any(|&k| k > 0);
+                self.approximate = m.pair;
+                self.push(m.eigen("the modes of one harmonic index"));
+            }
+            DynamicAnalysis::Harmonic { static_correction, .. } => {
+                self.push(m.eigen("the modes"));
+                if *static_correction {
+                    self.push(m.factor("the static correction", Kind::Envelope, Some(1), 1, [2, 0]));
+                }
+            }
+            DynamicAnalysis::Transient { modal, .. } => {
+                if modal.is_some() {
+                    self.push(m.eigen("the modes of the start"));
+                }
+                let what = "the matrix of a step and the mass matrix";
+                let mut f = m.factor(what, Kind::Envelope, Some(2), 2, [5, 0]);
+                f.note = Some(STEPS);
+                self.push(f);
+            }
+        }
+    }
+
+    fn part2(&mut self, a: &Part2Analysis, m: &mut Matrix) {
+        match a {
+            Part2Analysis::TimeStepping { options, .. } => {
+                self.newton(m, "the tangent of one iteration", options.newton.factor);
+            }
+            Part2Analysis::Fatigue { alternating, .. } => {
+                self.push(m.factor("the mean case", Kind::Envelope, Some(1), 1, [2, 0]));
+                let lossy = |(_, x): &(String, Material)| matches!(x, Material::Viscoelastic { .. });
+                let mut f = if alternating.materials().iter().any(lossy) {
+                    m.factor("the alternating case", Kind::ComplexEnvelope, Some(1), 1, [2, 1])
+                } else {
+                    m.factor("the alternating case", Kind::Envelope, Some(1), 1, [3, 1])
+                };
+                f.note = (f.kind == Kind::Envelope).then_some(ABOVE);
+                self.push(f);
+                self.help = Some(STATES);
+            }
+            Part2Analysis::FatigueStates { states, solver, .. } => {
+                self.solve(m, "the states", solver);
+                self.help = states.iter().all(|s| !uses_transformation(&s.model)).then_some(CG);
+            }
+            Part2Analysis::Coriolis { options, sector, .. } => {
+                m.pair = *sector;
+                self.approximate = *sector;
+                self.rotating(m, options);
+            }
+            Part2Analysis::Random { harmonic, .. } => {
+                self.push(m.eigen("the modes"));
+                if harmonic.static_correction {
+                    self.push(m.factor("the static correction", Kind::Envelope, Some(1), 1, [2, 0]));
+                }
+            }
+        }
+    }
+
+    /// The factorisation with the most memory.
+    fn largest(&self) -> Option<&Factorisation> {
+        self.factorisations.iter().max_by_key(|f| f.held as u64 * f.bytes)
+    }
+
+    /// The time by the rates of this machine, from a trial of the loops of each kind (D3).
+    pub fn time(&self) -> Time {
+        let each = self.factorisations.iter().map(seconds);
+        let each: Vec<f64> = each.collect();
+        let longest = each.iter().copied().reduce(f64::max);
+        if self.iterative {
+            return Time::Unknown(longest, "the number of iterations of cg is not known before".into());
+        }
+        let mut sum = 0.0;
+        for (f, s) in self.factorisations.iter().zip(&each) {
+            match f.times {
+                Some(_) if f.note == Some(STEPS) => return Time::Unknown(longest, STEPS.into()),
+                Some(n) => sum += n as f64 * s,
+                None => {
+                    let mut why = format!("how often {} is factorised is not known before", f.what);
+                    if let (Some([a, b]), Some([from, to])) = (f.usual, self.usual_seconds(*s)) {
+                        why += &format!(", as a rule {a} to {b} times, {from:.0} s to {to:.0} s for the run");
+                    }
+                    return Time::Unknown(longest, why);
+                }
+            }
+        }
+        Time::Known(sum)
+    }
+
+    /// The time of the run, s, least and most, from that of its only factorisation, `one`, and how often it is made as a rule.
+    pub fn usual_seconds(&self, one: f64) -> Option<[f64; 2]> {
+        match &self.factorisations[..] {
+            [f] => f.usual.map(|[a, b]| [a as f64 * one / RANGE, b as f64 * one * RANGE]),
+            _ => None,
+        }
+    }
+
+    /// One sentence when `free` bytes are less than the case needs (D6).
+    pub fn warning(&self, free: Option<u64>) -> Option<String> {
+        let free = free.filter(|&f| f < self.memory_bytes)?;
+        let what = match self.largest() {
+            Some(f) => format!(
+                "the largest factorisation is that of {} with {} unknowns, {} a factor",
+                f.what,
+                f.unknowns,
+                gb(f.bytes)
+            ),
+            None => "the matrix alone takes that".into(),
+        };
+        let help = self.help.map(|h| format!("{h}; ")).unwrap_or_default();
+        Some(format!(
+            "this run needs about {} of memory and {} are free: {what}; {help}a coarser mesh needs less",
+            gb(self.memory_bytes),
+            gb(free)
+        ))
+    }
+
+    /// The free memory, asked only for a case that needs [`TELL_BYTES`].
+    pub fn free_memory(&self) -> Option<u64> {
+        (self.memory_bytes >= TELL_BYTES)
+            .then(rcfd_runner::sys::free_memory)
+            .flatten()
+    }
+
+    /// The memory, the factorisations and the warning, as every reply holds them (D5).
+    pub fn to_json(&self, free: Option<u64>) -> Value {
+        let of = |f: &Factorisation| {
+            let mut v = json!({"what": f.what, "kind": f.kind.name(), "unknowns": f.unknowns, "entries": f.entries,
+                "bytes": f.bytes, "times": f.times});
+            if let Some(n) = f.note {
+                v["note"] = json!(n);
+            }
+            if let Some(n) = f.usual {
+                v["usual_times"] = json!(n);
+            }
+            v
+        };
+        let mut v = json!({"memory_bytes": self.memory_bytes, "free_memory_bytes": free,
+            "factorisations": self.factorisations.iter().map(of).collect::<Vec<_>>(),
+            "warning": self.warning(free)});
+        if self.approximate {
+            v["approximate"] = json!(true);
+        }
+        if self.iterative {
+            v["iterative"] = json!("cg makes no factor: the matrices alone are counted, its preconditioner is not");
+        }
+        v
+    }
+
+    /// `estimate` of a reply, for a case above the limits of D5.
+    pub fn reply(&self) -> Option<Value> {
+        let much = self.memory_bytes >= TELL_BYTES;
+        let work: f64 = self.factorisations.iter().map(|f| f.operations).sum();
+        if !much && work < TRIAL_WORK {
+            return None;
+        }
+        let time = self.time();
+        if !much && time.least().unwrap_or(0.0) * RANGE < TELL_SECONDS {
+            return None;
+        }
+        let mut v = self.to_json(self.free_memory());
+        add_time(&mut v, &time);
+        if let Time::Unknown(Some(one), _) = time {
+            if let Some(range) = self.usual_seconds(one) {
+                v["usual_seconds_range"] = json!(range);
+            }
+        }
+        Some(v)
+    }
+}
+
+/// `seconds` and its range, or why there is none and the time of one factorisation.
+fn add_time(v: &mut Value, time: &Time) {
+    let range = |s: f64| json!([s / RANGE, s * RANGE]);
+    match time {
+        Time::Known(s) => {
+            v["seconds"] = json!(s);
+            v["seconds_range"] = range(*s);
+        }
+        Time::Unknown(one, why) => {
+            v["seconds"] = Value::Null;
+            v["why"] = json!(why);
+            if let Some(s) = one {
+                v["one_factorisation_seconds_range"] = range(*s);
+            }
+        }
+    }
+}
+
+/// The `estimate` of a reply as one line.
+pub fn say(e: &Value) -> String {
+    let span = |v: &Value| -> Option<String> {
+        let [a, b] = [v[0].as_f64()?, v[1].as_f64()?];
+        Some(format!("{a:.0} s to {b:.0} s"))
+    };
+    let time = match (span(&e["seconds_range"]), span(&e["one_factorisation_seconds_range"])) {
+        (Some(s), _) => s,
+        (None, Some(s)) => format!("{s} for one factorisation, {}", e["why"].as_str().unwrap_or_default()),
+        _ => format!("time not known, {}", e["why"].as_str().unwrap_or_default()),
+    };
+    let about = if e["approximate"] == true {
+        "approximately"
+    } else {
+        "about"
+    };
+    format!(
+        "{about} {} of memory, {time}",
+        gb(e["memory_bytes"].as_u64().unwrap_or(0))
+    )
+}
+
+/// `3.5 GB`.
+fn gb(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / 1e9)
+}
+
+/// The time of the factor `f` on this machine, s (D3).
+fn seconds(f: &Factorisation) -> f64 {
+    let width = f.entries / f.unknowns.max(1);
+    match (f.kind, &f.fronts) {
+        (Kind::Supernodal, Some(w)) => w.seconds(FRONT_TRIAL_S),
+        (Kind::ComplexEnvelope, _) => f.operations / rcfd_linalg::cskyline::row_rate(width, TRIAL_S, f.operations),
+        _ => f.operations / rcfd_linalg::skyline::row_rate(width, TRIAL_S, f.operations),
+    }
+}

@@ -14,6 +14,7 @@ use rcfd_api::cancel::{self, Token};
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::INTERRUPTED;
 use rcfd_api::runctl::make_event;
+use rcfd_api::solid_case::cost::{Cost, TELL_BYTES};
 use rcfd_api::solid_case::{
     is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, watching, write_last_state,
     write_mass_properties, write_whole, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine, AT_FLOOR,
@@ -186,11 +187,15 @@ pub fn main_args(args: &[String]) -> i32 {
             (Some(r), _) => json!({"ok": false, "diagnostics": [{"path": "", "line": null,
                 "message": format!("{r}: a solid case file takes no {r}")}]}),
             (None, Ok((_, s))) => {
-                let mut line = json!({"ok": true, "cells": s.model.mesh().n_elements()});
+                let mut v = json!({"ok": true, "cells": s.model.mesh().n_elements()});
                 if !s.mesh_warnings.is_empty() {
-                    line["warnings"] = json!(s.mesh_warning_texts());
+                    v["warnings"] = json!(s.mesh_warning_texts());
                 }
-                line
+                // ADR 1713 D7: the runner books it
+                if let Some(m) = Cost::of(&s).map(|c| c.memory_bytes).filter(|&m| m >= TELL_BYTES) {
+                    v["mem_mb"] = json!(m.div_ceil(1 << 20));
+                }
+                v
             }
             (None, Err(d)) => json!({"ok": false, "diagnostics": diag_json(&d)}),
         };
@@ -280,6 +285,7 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
         })
     };
     let left_out = mesh_warnings(&setup);
+    warn_memory(&setup);
     let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
     let (what, report) = r.analysis();
     let mut reason = format!("{what} analysis of the solid case done");
@@ -300,6 +306,13 @@ fn mesh_warnings(setup: &SolidSetup) -> Vec<String> {
         eprintln!("warning: {w}");
     }
     left_out
+}
+
+/// ADR 1713 D6: the line of a run that needs more memory than is free, before its solve.
+fn warn_memory(setup: &SolidSetup) {
+    if let Some(w) = Cost::of(setup).and_then(|c| c.warning(c.free_memory())) {
+        eprintln!("warning: {w}");
+    }
 }
 
 /// The warning of modes taken at the rounding floor, for the finish event (ADR 1607, amendment 2); empty without it.
@@ -327,6 +340,7 @@ fn monitors(report: &Value) -> Map<String, Value> {
 /// A static or a modal case, as ADR 0840 runs it, with its file of `[mass_properties]` (ADR 1605 D1, D2).
 fn solve_plain(a: &Args, case: &SolidCase, setup: SolidSetup, out: &Path) -> Result<Done, (i32, String)> {
     let of_mesh = mesh_warnings(&setup);
+    warn_memory(&setup);
     let vtu = setup.vtu.clone();
     let mut r = run(setup).map_err(|mut d| {
         // ADR 1720 D4: the last state of a contact solve without a solution, under a name that says so

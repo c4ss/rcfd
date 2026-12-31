@@ -12,6 +12,7 @@
 use super::place_gaps::{self, GivenGap};
 use super::preloads::{preload_schema, PreloadSetup};
 use super::stages::{self, FrictionFields, Stages};
+use super::states_contact::{self, FoundStates, StatePath};
 use super::*;
 use rcfd_fem::constraint::{parts, Prescribed};
 use rcfd_fem::contact::approach::{self, Approach, Until};
@@ -57,18 +58,22 @@ pub struct BodiesSetup {
     pub open_start: bool,
     /// The stages of the loading, for a case that needs its path (ADR 1698); `None` for any other.
     pub(super) stages: Option<Stages>,
+    /// The way to the states of `[fatigue.states]` (ADR 1737).
+    pub(super) path: StatePath,
+    /// What the solves of those states found; `None` before them and in any other case.
+    pub(super) found: Option<FoundStates>,
     /// The result of the contact solve; `None` before it and without a contact.
     solved: Option<ContactFields>,
 }
 
 /// The result of a contact solve at the nodes, and what the report says of it.
 #[derive(Debug, Clone, PartialEq)]
-struct ContactFields {
-    pressure: Vec<f64>,
+pub(super) struct ContactFields {
+    pub(super) pressure: Vec<f64>,
     gap: Vec<f64>,
-    status: Vec<f64>,
-    contacts: Value,
-    steps: Value,
+    pub(super) status: Vec<f64>,
+    pub(super) contacts: Value,
+    pub(super) steps: Value,
     friction: Option<FrictionFields>,
     /// How the bodies came to touch, one entry per solve with a body that did not (ADR 1742).
     open_start: Vec<Value>,
@@ -186,6 +191,7 @@ pub fn bodies_schema() -> Schema {
             "open_start",
             Schema::boolean(false).doc("A body that touches nothing at the start is brought to touch by its load"),
         );
+    let solver = states_contact::fields(solver);
     Schema::object()
         .doc("The bodies, ties, contacts and preloads of a solid case file (F-1576, ADR 1677; F-1614, ADR 1697)")
         .field(
@@ -313,10 +319,12 @@ impl SolidCase {
                     format!("does not apply to [analysis] type = \"{kind}\""),
                 ));
             }
+            // ADR 1737: the states of [fatigue.states] are static solves, with contacts and preloads too
+            let taken = |k: &str| k == "fatigue" && self.fatigue_states();
             for k in ALL_ANALYSES
                 .iter()
                 .chain(&temperature::REFUSED_TABLES)
-                .filter(|k| self.given(k))
+                .filter(|k| self.given(k) && !taken(k))
             {
                 let states = *k == "fatigue" && self.fatigue_states();
                 let why = if states {
@@ -411,6 +419,7 @@ impl SolidCase {
         if self.given("contacts") {
             out.extend(self.not_with("contacts"));
             out.extend(self.stage_errors(&v["contact_solver"]));
+            out.extend(self.state_path_errors(v));
         } else if self.given("contact_solver") {
             out.push(diag(t, "contact_solver", "applies to [contacts.<name>]"));
         }
@@ -489,6 +498,8 @@ impl SolidCase {
             given_gaps: Vec::new(),
             open_start: v["contact_solver"]["open_start"] == true,
             stages: None,
+            path: self.state_path(&v["contact_solver"]),
+            found: None,
             solved: None,
         };
         self.place_gaps(&v["contacts"], model, &mut setup)?;
@@ -653,7 +664,7 @@ fn body_name(mesh: &SolidMesh, part_of: &[Option<usize>], root: usize) -> Option
 }
 
 /// `text` with the names of the bodies in the place of their smallest nodes.
-fn name_bodies(model: &SolidModel, text: String) -> String {
+pub(super) fn name_bodies(model: &SolidModel, text: String) -> String {
     let Some((before, after)) = text.split_once("the body of node ") else {
         return text;
     };
@@ -668,7 +679,7 @@ fn name_bodies(model: &SolidModel, text: String) -> String {
 impl BodiesSetup {
     /// The contact solve; with `open_start` a body may start open, and what brought it to touch is added to `opened`. The
     /// values `held` of a cut-out do not go with `open_start`, which is refused at the key.
-    fn solve(
+    pub(super) fn solve(
         &self,
         model: &SolidModel,
         held: &[Prescribed],
@@ -687,7 +698,7 @@ impl BodiesSetup {
         Ok(solved)
     }
 
-    fn names(&self) -> Vec<String> {
+    pub(super) fn names(&self) -> Vec<String> {
         self.contacts.iter().map(|(name, _)| name.clone()).collect()
     }
 
@@ -696,7 +707,7 @@ impl BodiesSetup {
     }
 
     /// The table to blame for an error of the solve.
-    fn table(&self) -> &'static str {
+    pub(super) fn table(&self) -> &'static str {
         match (self.contacts.is_empty(), self.ties.is_empty()) {
             (false, _) => "contacts",
             (true, false) => "ties",
@@ -714,6 +725,13 @@ impl BodiesSetup {
             }
         }
         text
+    }
+
+    /// Adds the entry `ties` of the report; nothing without one.
+    pub(super) fn add_ties(&self, r: &mut Map<String, Value>) {
+        if !self.ties.is_empty() {
+            r.insert("ties".into(), Value::Object(self.ties.clone()));
+        }
     }
 
     /// The point arrays of the contact solve; none before it.
@@ -783,7 +801,7 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
         }
     };
     let model = last.as_ref().unwrap_or(&setup.model);
-    let mut fields = contact_fields(model, bodies, &pairs, &solved, None).map_err(failed)?;
+    let mut fields = contact_fields(model, bodies, bodies.stages.as_ref(), &pairs, &solved, None).map_err(failed)?;
     fields.open_start = opened;
     let report = contact_report(&solved.result, bodies);
     if let Some(b) = &mut setup.bodies {
@@ -883,7 +901,8 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let r = preload::solve(&setup.model, &preloads, run, |c| &c.result).map_err(failed)?;
         let model = last.unwrap_or(r.model);
         let earlier = bodies.stages.as_ref().map(|_| &r.tightened);
-        let mut fields = contact_fields(&model, bodies, &pairs, &r.service, earlier).map_err(failed)?;
+        let fields = contact_fields(&model, bodies, bodies.stages.as_ref(), &pairs, &r.service, earlier);
+        let mut fields = fields.map_err(failed)?;
         fields.open_start = opened;
         let report = contact_report(&r.service.result, bodies);
         (model, r.sections, r.service.result, report, Some(fields))
@@ -898,10 +917,12 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
     Ok((result, report))
 }
 
-/// The nodal arrays and the entries of the report of the contact solve `solved`, whose path began with `earlier`.
-fn contact_fields(
+/// The nodal arrays and the entries of the report of the contact solve `solved` through `stages`, whose path began with
+/// `earlier`.
+pub(super) fn contact_fields(
     model: &SolidModel,
     bodies: &BodiesSetup,
+    stages: Option<&Stages>,
     pairs: &[ContactPair],
     solved: &contact::ContactResult,
     earlier: Option<&contact::ContactResult>,
@@ -944,7 +965,7 @@ fn contact_fields(
             given.add_to(entry);
         }
     }
-    let friction = match &bodies.stages {
+    let friction = match stages {
         None => None,
         Some(s) => s.fields(&set, bodies, solved, earlier, &mut contacts)?,
     };
@@ -956,7 +977,7 @@ fn contact_fields(
             "penetration": s.solves.last().map(|x| x.penetration),
             "force": s.nodes.iter().map(|x| x.force).sum::<f64>(),
         });
-        if bodies.stages.is_some() {
+        if stages.is_some() {
             said["stage"] = json!(s.stage);
         }
         said
@@ -975,11 +996,10 @@ fn contact_fields(
 /// Adds the entries `ties`, `preloads`, `contacts` and `contact_steps` of the report; nothing without the tables.
 pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     let Some(b) = &setup.bodies else { return };
-    if !b.ties.is_empty() {
-        r.insert("ties".into(), Value::Object(b.ties.clone()));
-    }
+    b.add_ties(r);
     if !b.preloads.is_empty() {
-        r.insert("preloads".into(), super::preloads::report(&b.preloads));
+        let states: Vec<_> = b.preloads.iter().filter_map(|p| p.state).collect();
+        r.insert("preloads".into(), super::preloads::report(&b.preloads, &states));
     }
     if let Some(s) = &b.solved {
         r.insert("contacts".into(), s.contacts.clone());
