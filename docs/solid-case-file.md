@@ -1444,7 +1444,8 @@ radius = "8 mm"
   of the part, the sides of the block are flat, and places in `[layout.full]` and `[layout.empty]` are cut at their own shape, so a
   bore is round. The file has a region for each node set with a hold or a load, `free` for the surface that the loads have shaped, and
   `fixed` for the rest. `build_mesh` with the family `surface` and `unit = "m"` makes a mesh of tetrahedra from it, whose patches
-  have these names. Then compute that mesh with the same holds, and with `kind = "surface_force"` for the loads: the layout does not
+  have these names. With a mould of one side the surface has no undercut and its least draft is somewhat below that asked; with two
+  sides it can have shallow undercuts where the halves meet, so look at `rcfd shape --pull` before a tool is made. Then compute that mesh with the same holds, and with `kind = "surface_force"` for the loads: the layout does not
   look at stress. `layout.surface` in the report has the volume, the areas of the regions, and the wall thickness and draft as
   [`rcfd shape`](shape-report.md) gives them. Pieces that carry nothing are left out and closed hollows are counted, each with a
   warning.
@@ -1477,7 +1478,7 @@ radius = "8 mm"
   than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]`,
   `[temperature]` and `[output]`.
 
-Not covered yet: the smooth surface of the part as a file, limits on stress, and a mould of more than two parts. The table
+Not covered yet: limits on stress, and a mould of more than two parts. The table
 has a schema of its own (`layout_schema`).
 
 ## Several bodies, ties and contact

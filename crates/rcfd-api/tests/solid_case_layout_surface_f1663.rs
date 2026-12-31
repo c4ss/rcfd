@@ -85,14 +85,20 @@ fn s8_the_file_the_regions_and_the_report() {
         assert_eq!(read.patches[read.surface.tags[i] as usize], own.regions[tag as usize]);
     }
 
-    // the bore is round where cells lie on both sides of its wall
-    let near: Vec<f64> = own
-        .surface
-        .points
+    // the bore is round: the triangles of `fixed` inside the block are its wall
+    let fixed = own.regions.iter().position(|r| r == "fixed").unwrap() as u32;
+    let mut wall: Vec<usize> = (own.surface.tris.iter().zip(&own.surface.tags))
+        .filter(|(_, &tag)| tag == fixed)
+        .flat_map(|(t, _)| *t)
+        .collect();
+    wall.sort_unstable();
+    wall.dedup();
+    let near: Vec<f64> = wall
         .iter()
+        .map(|&v| own.surface.points[v])
         .filter(|p| p[1] > 1e-6 && p[1] < 0.011_999)
         .map(|p| ((p[0] - 0.012).powi(2) + (p[2] - 0.006).powi(2)).sqrt())
-        .filter(|r| *r < 0.002_6)
+        .filter(|r| *r < 0.004)
         .collect();
     let off = near.iter().map(|r| (r - 0.0025).abs()).fold(0.0, f64::max) / 1e-3;
     println!("S8 {} points of the bore, off by at most {off:.2e} cells", near.len());

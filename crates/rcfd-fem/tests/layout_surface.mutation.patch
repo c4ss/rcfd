@@ -2,9 +2,9 @@
 diff --git a/crates/rcfd-fem/src/layout/surface.rs b/crates/rcfd-fem/src/layout/surface.rs
 --- a/crates/rcfd-fem/src/layout/surface.rs
 +++ b/crates/rcfd-fem/src/layout/surface.rs
-@@ -360,7 +360,7 @@
-         let mut surface = TriSurface::new(Vec::new(), Vec::new());
-         lattice.triangles(level, |t| {
+@@ -576,7 +576,7 @@ impl Layout {
+         let mut sheets = Vec::new();
+         lattice.triangles(level, |t, side| {
              let tri = t.map(|e| {
 -                *numbers.entry(e).or_insert_with(|| {
 +                *numbers.entry((e.0, 7)).or_insert_with(|| {

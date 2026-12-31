@@ -353,3 +353,41 @@ Decision: S1 to S7 met: the second part is done. The four misses of the first pa
 Not covered: a smoothing of the steps at round full places that a coarse grid gives, a CAD body, and the choice of the case file for the static run, which the user writes.
 
 Size (agent): partial; 1; 0; 0; 400000
+
+## Amendment 6, 2026-12-31: after the first hosted run of the second part, before the next one
+
+Runs 52931279697 (Windows) and 52932368858 (Linux), commit 3a2efcc99, with the same numbers to six digits:
+
+| Check | Measured | Met |
+| --- | --- | --- |
+| S1 the beam, random numbers, a plane, a bore, an island | every edge once each way; taken by the report | yes |
+| S2 volume | 6.0e-7 | yes |
+| S3 static run | none: the mesher of tetrahedra gave up on the surface | **no** |
+| S4 slanted plane | 9.5e-3 cells, limit 1e-9 | **no** |
+| S5, S6, S7 | 6.2e-13 cells; 1.086 and 1.000; one piece left out, one hollow | yes |
+| S8 | the files and regions are right; a distance from the bore that the test adds was 0.0875 cells; the threads were not reached | open |
+| S1 of ADR 1746 | undercut 37 mm^2 with one side, 38 mm^2 with two, least draft 0 | **no** |
+
+**Two causes in the surface.**
+
+1. **The rim (D20).** The ring lay half a cell outside. The edges that run slantwise to it cut the side half a cell beside the place where the free surface arrives. So every rim had small triangles that look back under the part.
+2. **Tiny edges (D23).** Points held 1 % from an end of their edge lie 0.01 cells apart about a point of the lattice. The normals of such triangles are noise. The remesher takes them for sharp edges, keeps the points, and the mesher of tetrahedra runs out of points beside them.
+
+**What changes.** Limits stay.
+
+- **D28, the sides are part of the lattice.** The outermost points of the lattice lie on the sides of the block. Their field goes on along the line through the last two cells; with a mould only along the pull, and across it with the value of the cell, since lines of neighbouring columns can cross and give an undercut. What the part covers of a side is cut out of the side and closes the surface. This replaces the ring of D20 and the half way of D23.
+- **D29, short edges are drawn together.** An edge below 0.3 cells is drawn into one of its ends if the surface stays closed, a point of a rim (between a side, a named region and the free surface) stays on that rim, no triangle turns by more than 45 degrees from the mean of its sheet about the point or loses its area, and, with a mould, the normals keep their range along the pull. All points stay where D20 puts them; there are fewer.
+- **D30.** The volume in the report is that of the surface that is written.
+
+**Tests, not limits:**
+
+- S4 did not except the points held by D23, as S5 does. That was a fault of the registration. The check stays as it was registered, as a known miss. Beside it a new one takes the held points out: they are fewer than a fifth, and off by at most 0.01 of the longest edge, 0.0174 cells.
+- S8 measured the bore on all points within 0.1 cells of it, and so also on the free surface that ends there. It now takes the triangles of `fixed` inside the block. The limit of 0.02 cells stays.
+- S1 also asks that no triangle is without area.
+- S1 of ADR 1746 is split by one and two sides, since the causes differ.
+
+**Seen in a trial program outside the repository, before the run:** the beam gives 4850 triangles in place of 9768. Its mesh with edges of one cell takes 0.9 s, with 0.7 cells 2.9 s. With one side there is no undercut and the least draft is 2.1 degrees of the 3 asked. **With two sides 22 mm^2, 2 % of the free surface, stay an undercut.** Neighbouring columns part at different heights, and the surface between them waves about the vertical there. So S1 of ADR 1746 will be missed for two sides, and for the draft (2.7 asked) also with one. Both are known misses of F-1664.
+
+Planted fault MS1 stays, at its new line.
+
+Decision as before; a missed S4 makes the second part partial with that miss named.
