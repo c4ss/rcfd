@@ -3339,6 +3339,12 @@ turn and drift apart, also with `simplec_boundary_compensation = true`. The limi
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
 
+**SV324** and **SV325** (info, `boundaries`; [ADR 1782](adr/1782-f1697-plan-linear-upwind-on-tetrahedra-with-flow-back-into-an-opening.md)) need the case only and look at an opening of an `ideal_gas` run in
+time in the compressible mode: `velocity = "zero_gradient"`, a fixed pressure, no `inlet`. SV324, at `backflow_pressure`, says that the
+speed of gas that comes in there has no bound with `static` (fix `total`). SV325, at `temperature_inflow_only`, says that a fixed
+`temperature_value` more than 5 percent away from `initial.temperature` also holds the gas that leaves (fix `true`). They are information
+and not warnings, since the case does not show which way the gas will flow.
+
 **SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
 silent for a frozen flow, with pseudo-time, with variable density, and where the start is already the flow (air at rest, or a uniform stream that every patch repeats). A lower `alpha_u` with `alpha_p` 1 was not measured, and the rule does not speak there.

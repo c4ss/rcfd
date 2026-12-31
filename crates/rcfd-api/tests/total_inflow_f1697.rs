@@ -1,10 +1,11 @@
-//! F-1697, ADR 1782: `backflow_pressure = "total"` at an opening of a gas. The rows I3 to I6 and their limits are those of the
-//! registration.
+//! F-1697, ADR 1782: `backflow_pressure = "total"` at an opening of a gas. The rows I3 to I6, I8 and I9 and their limits are
+//! those of the registration and of amendment 1.
 
 mod gas_duct;
 
 use gas_duct::{bent_port, Duct, Setting, FREE};
 use rcfd_api::case::Case;
+use rcfd_api::rules::{check_case, Severity};
 use rcfd_api::sim::Simulation;
 
 const LIMITED: &str = "convection = \"linear_upwind\"\nlinear_upwind_limiter = \"barth_jespersen\"\n";
@@ -105,5 +106,58 @@ fn i6_the_key_is_refused_where_it_means_nothing() {
         ),
     ] {
         assert!(refused(fluid, open), "I6: {what}");
+    }
+}
+
+/// The hints of a gas run in time with these settings of the opening, as rule and value of the fix, and the ids of its warnings.
+fn hints(edits: &[(&str, &str)]) -> (Vec<(String, String)>, Vec<String>) {
+    let mut text = "[mesh]\ngenerator = \"box_2d\"\n[fluid]\ndensity = \"ideal_gas\"\n[energy]\nenabled = true\n\
+                    [initial]\ntemperature = 900.0\npressure = 1e5\n[solver]\nalgorithm = \"pimple\"\n\
+                    [boundaries.xmin]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\npressure_value = 1e5\n\
+                    temperature = \"fixed\"\ntemperature_value = 300.0\n"
+        .to_string();
+    for (from, to) in edits {
+        assert!(text.contains(from), "{from}");
+        text = text.replace(from, to);
+    }
+    let all = check_case(&Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}")), None);
+    let mine = |id: &str| id == "SV324" || id == "SV325";
+    let mut found = Vec::new();
+    for d in all.iter().filter(|d| mine(&d.id)) {
+        assert_eq!(d.severity, Severity::Info, "{}", d.id);
+        let fix = d.fix.as_ref().unwrap();
+        assert_eq!(fix["path"], d.path.as_str());
+        found.push((d.id.clone(), fix["value"].to_string()));
+    }
+    let warned = all.iter().filter(|d| d.severity == Severity::Warning);
+    (found, warned.map(|d| d.id.clone()).collect())
+}
+
+#[test]
+fn i8_i9_a_hint_before_the_run_and_no_new_warning() {
+    let pair = |id: &str, value: &str| (id.to_string(), value.to_string());
+    let (total, only) = (pair("SV324", "\"total\""), pair("SV325", "true"));
+    let (both, warned) = hints(&[]);
+    assert_eq!(both, [total.clone(), only.clone()]);
+    assert!(!warned.iter().any(|id| id == "SV324" || id == "SV325"), "{warned:?}");
+    let end = "temperature_value = 300.0\n";
+    let with = |more: &str| hints(&[(end, &format!("{end}{more}"))]).0;
+    assert_eq!(with(TOTAL), [only.clone()]);
+    assert_eq!(with("temperature_inflow_only = true\n"), [total.clone()]);
+    assert_eq!(hints(&[("temperature = 900.0", "temperature = 303.0")]).0, [total]);
+    for (from, to) in [
+        ("\"pimple\"", "\"simplec\""),
+        ("\"ideal_gas\"\n", "\"ideal_gas\"\nmode = \"low_mach\"\n"),
+        (
+            "\"ideal_gas\"\n",
+            "\"real_gas\"\neos = \"peng_robinson\"\nspecies = \"N2\"\n",
+        ),
+        ("\"zero_gradient\"\npressure", "\"fixed\"\npressure"),
+        (
+            "pressure = \"fixed\"\n",
+            "inlet = \"stagnation\"\ntotal_pressure_value = 1.1e5\n",
+        ),
+    ] {
+        assert_eq!(hints(&[(from, to)]).0, [], "{to}");
     }
 }
