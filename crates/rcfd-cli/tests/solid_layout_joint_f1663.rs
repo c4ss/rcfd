@@ -98,10 +98,9 @@ fn j2_the_memory_of_a_layout_is_that_of_its_own_solver() {
         (o.status.code(), text(&o))
     };
     let (code, said) = check("", "1GB");
-    assert!(
-        code == Some(9) && said.contains("does not start"),
-        "a direct solve: {said}"
-    );
+    // by the estimate, or by the watch on the memory while the check counts the factor
+    let refused = said.contains("does not start") || said.contains("it has ended itself");
+    assert!(code == Some(9) && refused, "a direct solve: {said}");
     let (code, said) = check(LAYOUT, "1GB");
     assert_eq!(code, Some(0), "{said}");
     let o = solid(
