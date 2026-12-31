@@ -1354,7 +1354,7 @@ impl VarDensitySolver {
 
     /// The balance of the step in progress at its final values; it only reads.
     fn step_rest(&self, dt: f64) -> StepRest {
-        let (Some((c0, _, c2)), None) = (self.coef, &self.settings.mixture) else {
+        let (Some((c0, ..)), None) = (self.coef, &self.settings.mixture) else {
             return StepRest::default();
         };
         let g = &self.geom;
@@ -1364,7 +1364,7 @@ impl VarDensitySolver {
         let s = &self.settings;
         let plain = s.mode == DensityMode::Compressible
             && s.real.is_none()
-            && c2 == 0.0
+            && s.transient.is_some_and(|t| t.scheme == TimeScheme::ImplicitEuler)
             && s.heat_source == 0.0
             && !s.viscous_heating
             && vec3::norm(s.gravity) == 0.0;
