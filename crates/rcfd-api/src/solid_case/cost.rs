@@ -124,6 +124,8 @@ pub struct Cost {
     pub memory_bytes: u64,
     /// The conduction takes the most memory.
     conduction_most: bool,
+    /// A layout: it solves by levels, without a factor, and says the time of its rounds when they begin (ADR 1745 D13).
+    layout: bool,
     /// What makes the largest factorisation smaller, for this case.
     help: Option<&'static str>,
 }
@@ -362,10 +364,16 @@ impl Cost {
             preconditioned: None,
             conduction: None,
             conduction_most: false,
+            layout: false,
             approximate: false,
             memory_bytes: 0,
             help: None,
         };
+        if let Some(l) = &setup.layout {
+            c.layout = true;
+            c.memory_bytes = BASE + mesh_bytes(&setup.model) + l.layout.bytes().ok()? as u64;
+            return Some(c);
+        }
         let held = setup.reduction.as_ref().map(|r| r.interface.as_str());
         let mut m = Matrix::of(&setup.model, held, setup.bodies.as_ref())?;
         let mut dense = 0;
@@ -597,6 +605,9 @@ impl Cost {
 
     /// The time by the rates of this machine, from a trial of the loops of each kind (D3).
     pub fn time(&self) -> Time {
+        if self.layout {
+            return Time::Unknown(None, "a layout says the time of its rounds when they begin".into());
+        }
         let each = self.factorisations.iter().map(seconds);
         let each: Vec<f64> = each.collect();
         let longest = each.iter().copied().reduce(f64::max);
@@ -647,6 +658,7 @@ impl Cost {
                     "the preconditioner {} has {} entries beside a matrix of {} unknowns",
                     p.name, p.entries, p.unknowns
                 ),
+                _ if self.layout => "the matrices and the fields of the block take that".into(),
                 _ => "the matrix alone takes that".into(),
             },
         };
@@ -780,7 +792,7 @@ pub fn say(e: &Value) -> String {
 pub fn ended(held: u64, limit: u64) -> String {
     format!(
         "the run held {} of memory and could have passed its limit of {} at the next moment: it has ended itself, and nothing of the solve is \
-         kept but what --checkpoint saved; the check of the case says what it needs and what needs less",
+         kept but what --checkpoint saved, or the state of the last round of a run in rounds; the check of the case says what it needs and what needs less",
         gb(held),
         gb(limit)
     )
