@@ -1471,11 +1471,16 @@ cut_out = true
   give each state its `result`. Every state needs an entry. Two states may have the same loads here, when a load acts outside the
   piece. All states have one temperature; files with different ones are refused. The report has `result`, `field` and `surfaces` for each
   state under `cut_out.states`.
+
+  **With friction in the piece** the states follow one another, as they do in the finished run: `state_path = "cycle"` and the same
+  `cycle` in both, for example `["fitted", "hot", "loaded", "unloaded"]` with `"temperature"` in the last three. Between two states the
+  cut faces move in a straight line; a state half way between them in both files is closer to the finished run. A warning says when the
+  finished run (`case`) has no friction at a contact that has it here. Nodes of a contact on the cut that are left out bear no friction.
 - **A node that is also in `[constraints]`**, as on a plane of symmetry, keeps the value there if the finished run agrees.
 - **The report** has `cut_out`: the nodes on the cut faces, how many lay outside and how far, and for each surface its `force` (N; with
   that of a constraint at the nodes they share), `stress_difference`, and the largest difference in Pa with its place.
-- **Refused:** every analysis but `[analysis] type = "static"` and `[fatigue.states]` with `[cut_out.states]`, the tables `[temperature]` refuses, `[preloads]`, `friction` and
-  `stages` in the cut-out (the finished run may have them), `[rigid_sets]`, `[linear_constraints]`, `[flat_faces]` and `mesh.excluded_sets`.
+- **Refused:** every analysis but `[analysis] type = "static"` and `[fatigue.states]` with `[cut_out.states]`, the tables `[temperature]` refuses, `[preloads]`, `friction` without
+  `[cut_out.states]` and `stages` in the cut-out (the finished run may have them), `[rigid_sets]`, `[linear_constraints]`, `[flat_faces]` and `mesh.excluded_sets`.
 
 Not covered: finished runs with prisms, shells or large rotations, and a temperature for each state. The table has a schema of its
 own (`cut_out_schema`).

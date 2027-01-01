@@ -13,9 +13,11 @@ const FREE_AT_NODE: f64 = 0.45;
 
 impl ContactSet {
     /// Leaves out from here on the closed conditions of `all` whose gap misses `tolerance` and that the prescribed
-    /// unknowns `fixed` give, wholly or for the greater part; whether there were any.
+    /// unknowns `fixed` give, wholly or for the greater part; with friction also those within it. Whether there were any.
     pub(super) fn leave_out_given(&self, all: &[Vec<Eval>], fixed: &[(usize, f64)], tolerance: f64) -> bool {
-        let misses = |e: &Eval| e.active && e.gap.abs() > tolerance;
+        // a given slip pulls as a given gap presses, so with friction it is enough that the condition bears (ADR 1846 D10)
+        let rough = self.friction.is_some();
+        let misses = |e: &Eval| e.active && (rough || e.gap.abs() > tolerance);
         if !all.iter().flatten().any(misses) {
             return false;
         }

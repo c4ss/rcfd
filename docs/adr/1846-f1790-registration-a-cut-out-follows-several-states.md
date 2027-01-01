@@ -115,7 +115,7 @@ The users need it: on a round part with a press fit, friction changes the swing 
 
 **D9, stages.** A loading in order is `[fatigue.states]` with `state_path = "cycle"`: each state follows the one before with the friction it left, `temperature` is on or off by its name in the state, and the run ends when the cycle repeats. A run with `[contact_solver] stages` writes only its end, so it can not be the source, and no second way to write stages is made.
 
-**D10, friction at the cut.** A condition that the cut gives for the greater part (ADR 1828, D11) bears no friction either: there a slip is given as the gap is, and would pull at the free nodes beside it. In a contact with friction such a condition is left out whenever it bears, also when its gap is within the tolerance. What is lost is a force below the penalty times the tolerance.
+**D10, friction at the cut.** A condition that the cut gives for the greater part (ADR 1828, D11) bears no friction either: there a slip is given as the gap is, and would pull at the free nodes beside it. In a case with friction such a condition is left out whenever it bears, also when its gap is within the tolerance. What is lost is a force below the penalty times the tolerance.
 
 **D11, the way on the cut** between two states is a straight line in `steps` equal steps, in the first pass from no displacement.
 
