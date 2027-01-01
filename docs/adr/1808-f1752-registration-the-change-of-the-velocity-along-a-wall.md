@@ -122,3 +122,30 @@ Same channel, same keys as P3, with the real keys. Reference: bricks at the same
 - **P6**, half-height Reynolds number 5000, split bricks and free mesh, 16 cells: the same.
 
 The limit is twice what split bricks showed at 8 cells (-1.4 percent), rounded up, since the free mesh is less regular. A miss is written down as such and makes the item partial.
+
+## Amendment 4, 2027-01-01: P5 is missed at 16 cells; four rows that separate the possible causes, before their runs
+
+**P5, free mesh, as far as it has run** (half-height Reynolds number 1000, all three keys, given force, settled, friction within 0.03 percent of the force):
+
+| Cells | Mean y+ | Mean speed | Bricks at that y+ | Off |
+|---|---|---|---|---|
+| 8 | 60.75 | 20.237 | 19.64 | +3.0 % |
+| 16 | 30.85 | 20.793 | 19.41 | +7.1 % |
+
+The limit was 3 percent, so **P5 is missed at 16 cells**. The distance grows when the mesh gets finer. On split bricks with the same keys it was -1.6 percent at 8 cells (19.325). The three keys together do not cure the free mesh, and the item is partial at best.
+
+**A correction to amendment 2.** It said that a better convection of `k` and `omega` counts for nothing in this flow. That is wrong on tetrahedra: the flow along the channel crosses slanted faces. The work on F-1746 separated the two at 8 cells on split bricks. With `upwind` the slanted part changes the mean speed from 19.182 to 19.185, with `linear_upwind` from 19.311 to 19.325. So the gain of `linear_upwind` there comes from the convection, not from the slanted diffusion. From here on the switch is called "convection scheme and slanted part together". "The third error is F-1746", as amendment 2 puts it, no longer follows from P3 and P4.
+
+**What could be the cause.** At 16 cells the mean y+ is about 31, and the cells of a free mesh differ in height. Part of them then lie below y+ 30, where a wall law is weak on every mesh. Bricks of even height may hide that. Before looking for another error in the equations, these rows are run:
+
+| Row | Case | Limit | What it says |
+|---|---|---|---|
+| S1 | turbulent, half-height Reynolds number 5000, free mesh, 8 and 16 cells, all keys | within 3 % of bricks at the same y+ at both, and at 16 no further off than at 8 | if it holds and every first cell lies above y+ 30: the cause at 1000 is the wall law at low y+, not the slanted cells. If it fails: it is not |
+| S2 | no turbulence model: the viscosity is given as a + 0.4 y (1 - y), with a = 0.05 and 0.02, force 2, free mesh, 8 and 16 cells, all keys | error against the exact mean speed (2.01911 and 3.45949) at 16 cells at most twice that of bricks with 16 cells plus 5e-3, and smaller than at 8 | tests the momentum equation alone, without `k`, `omega` and the wall law |
+| S3 | laminar, free mesh, 8 and 16 cells: mean speed with all keys against none | 1e-2, 5e-3 | as V6 |
+| S3e | the same against the exact value 1, with all keys | 3e-2, 2e-2 | twice what split bricks showed, rounded |
+| S4 | lowest, mean and highest y+ of the first cells beside every turbulent row | none | shows whether S1 may be read as above |
+
+"Against none" in S3 also holds the change that F-1747 makes, which is wanted; if S3 is missed, the row with `change_along_wall` alone left out decides which key it was.
+
+The rows run on GitHub with the program of this branch (run 53061048864, queued when this was written).
