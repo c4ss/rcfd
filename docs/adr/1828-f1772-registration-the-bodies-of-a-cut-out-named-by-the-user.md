@@ -234,3 +234,11 @@ The rule of D11 leaves out what it recognises. Another cause gives the same wron
 | Q3 the fit with quadratic cells, 2 times finer, 30 um in the piece and 20 um in the finished run: warning, one line, `pressure_at_cut`; 20 um in both: none | there; not there | D14 | 30 times; 1.3 times | 15; 1.5 | code verification |
 
 Not covered: linear cells in the case of Q3 lose the conditions at the cut by D11, and the run says how large the overlap there is.
+
+### Addendum to amendments 8 and 9, 2027-01-01: local runs
+
+The press fit of P with "small" sliding and 6 facets, 4 and 6 layers and the surfaces both ways round: all four runs end, with 4 MPa on the cut, 12 to 13 in the next row and 13 further in (whole model 13). Deep in the piece the pressure is off by at most 0.3 % and the von Mises stress by 2 %; 1 or 2 nodes are left out. With 3 facets in the finished run: 7 to 12 on the cut, 19 to 30 in the next row, 14 further in; off by at most 9 % and 13 %. None of them gives the warning of D14.
+
+**The second half of Q3 misses.** With quadratic cells and the same interference in both runs the nodes on the cut that bear have 33 MPa and the second row 13: 2.5 times, so the warning comes. The estimate of 1.3 took all nodes of the cut and not only those that bear. The pressure there is wrong, so the measure and the limit stay and the check is an ignored known miss. With 30 um it is 1193 MPa against 17.
+
+Also seen: where the second row bears nothing, any pressure on the cut gives the warning. Of 8 pieces with two contacts one did, with 3 MPa on the cut.
