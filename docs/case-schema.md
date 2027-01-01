@@ -1484,7 +1484,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 ## Other solver and physics settings
 
 * `physics.body_force` (m/s^2); steady incompressible algorithms only (rejected with piso, pimple and compressible).
-* `solver.bulk_velocity` and `solver.bulk_direction`: mean-velocity driver for periodic channels (steady algorithms only).
+* `solver.bulk_velocity` and `solver.bulk_direction`: mean-velocity driver for periodic channels (steady algorithms only). In turbulent
+  flow set `solver.bulk_velocity_control = "damped"`, see [below](#a-given-mean-speed-solverbulk_velocity_control-f-1755-adr-1811).
 * `solver.h_operator` = `default` | `from_solution` | `previous_iterate`.
 * `solver.component_diagonal` = `corrected` (default) | `averaged` (ADR 0010, 1386) | `per_component` (below): `corrected` makes the H operator consistent
   with the component-averaged diagonal where a symmetry plane (or any component-specific condition) gives the velocity
@@ -4662,6 +4663,19 @@ It acts in `k_epsilon`, `k_omega_sst` and `spalart_allmaras`, and in `smagorinsk
 changed the friction of a whole wall by half a per cent with `k_omega_sst` and by less than 1e-4 with the others; single faces near a
 corner can change more. Nothing changes where no cell has two equally near walls. See
 [ADR 1810](adr/1810-f1754-registration-two-walls-equally-near-a-cell.md).
+
+## A given mean speed (`solver.bulk_velocity_control`, F-1755, ADR 1811)
+
+`solver.bulk_velocity` drives a periodic channel at a given mean speed: after every iteration the solver corrects a uniform force until
+the speed is right. `solver.bulk_velocity_control` says how:
+
+- `plain` (default): today's correction. In turbulent flow the force and the speed can swing with a period of six iterations for as long as
+  the run lasts. The mean speed looks right while the wall friction is wrong, and the residual stays near 0.5. Laminar channels settle.
+- `damped`: the correction follows the solved momentum equation and takes back the last step of the speed. The force it ends with is the
+  one that holds the flow at the given speed.
+
+With `damped`, `solver.h_operator` acts as it does without a drive; `plain` always takes the velocity of the last iteration there. The key
+does nothing without `bulk_velocity`. See [ADR 1811](adr/1811-f1755-registration-a-channel-driven-at-a-fixed-mean-speed-does-not-settle.md).
 
 ## Limited linear-upwind extrapolation (`solver.linear_upwind_limiter`)
 

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test bulk_velocity_control_f1755 r1_r2_r3_turbulent_bricks
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -947,7 +947,7 @@
+         let s = self.settings.clone();
+         self.iteration += 1;
+         let u_old = copied(&self.u.values);
+-        let h_from_solution = s.h_from_solution && (self.driver.is_none() || self.driver_damped);
++        let h_from_solution = s.h_from_solution && self.driver.is_none();
+ 
+         // ---- momentum predictor ------------------------------------------
+         let gamma_nu = match &self.nu_face {
