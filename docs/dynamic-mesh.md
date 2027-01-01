@@ -405,7 +405,12 @@ adaptive time step, velocity expressions and user functions.
 
 * **Most time steps with a moving valve do not settle.** In the round poppet valve of the checks (22344 cells, steps of 1e-4 s, at
   most 100 passes) nearly every step used up all its passes with `barth_jespersen`, and about half with `convection = "upwind"`. The
-  valve held still did the same. The reason is not known (F-1793).
+  valve held still did the same. In a short part of the opening (3 to 4 mm, F-1793) it was the second-order convection of speed and
+  energy with its limiter that kept steps from settling. Three times the passes did not change the flow there.
+* **Advice for now: keep the limiter and set `fluid.pressure_upwind = "flux"`.** It does not settle in every step (78 instead of 51
+  percent in that part), but it closes the mass of every cell, and Cd is unchanged within 0.11 percent in the test case. First-order
+  convection settles nearly every step but gives 6.7 percent more flow; how much of that is its error is being measured. Do not set
+  `solver.alpha_u = 1`: almost no step settled.
 * **The run says so.** `unsettled_steps` counts such steps and names the worst one ([run control](run-control.md)). If it is there, the
   mass balance and the values of those steps may be wrong. When it was more than half of the steps, the run ends with a warning in the
   log, the report and the status: how many, how large the last change was, and what to compare before you use the result.
