@@ -224,7 +224,12 @@ box_max = [0.1, 1.0, 1.0]
     at 17 diameters.
   - Tetrahedra in the core with a wall function and `linear_upwind`: 8 % low with four prism layers, 4 % low with seven.
   - **Tetrahedra in the core with fine prism layers from y+ 1: up to a quarter too low**, and the friction 8 % low. The heat balance closes
-    all the same, so nothing in the run shows it. The cause is open (F-1808).
+    all the same, so nothing in the run shows it. In a developed pipe at a Reynolds number of 50 000 the friction was about 9 % and the
+    heat about 15 % lower than on bricks with the same layers: k and the eddy viscosity drop in the first tetrahedra above the layers. The
+    likely cause, not proven, is false transport of k there; second order for k and omega (`turbulence.convection = "tvd_van_leer"`) takes back
+    only a part (F-1808).
+  - On bricks too, a first cell with its centre at y+ 1 gave about 7 % too little friction and 4 % too little heat. Finer cells
+    at the wall should help, which has not been measured with this program yet.
 
   Until then use bricks where the value itself matters. On tetrahedra with fine layers read only the ratio of two places, and only where
   both have the same kind of mesh. Flow that separates or turns sharply was not tried.
@@ -239,9 +244,36 @@ box_max = [0.1, 1.0, 1.0]
 - On very slanted cells (about 80 degrees between the normal of a face and the line between its cells) the temperature can grow from iteration
   to iteration. Such a run ends with a message that names the place. **Set `solver.velocity_correction = "face_flux"` on such layers**: with the
   default the flow itself diverges there, with or without temperature. Two cases with faces of 80 and 82 degrees failed with the default and
-  settled with `"face_flux"`. A lower `energy.relax` can help too.
+  settled with `"face_flux"`. On tetrahedra with `linear_upwind` set `solver.linear_upwind_gradient = "point_neighbours"` as well
+  ([ADR 1670](adr/1670-f1570-registration-why-steady-flow-on-tetrahedra-does-not-settle.md)). A lower `energy.relax` can help too.
 - A restart file holds the temperature. A file of the same flow without temperature can start a run that has it: the flow is then settled
   from the first iteration on, and the temperature starts from its initial value, which the run says in a warning.
+
+**Developed flow on a short piece of a pipe.** The ends can be a [periodic pair](#periodic-pairs-of-a-mesh-file-meshperiodic_pairsname-f-1029-adr-1021):
+a body force drives the flow, and a heat source that follows the speed stands for the heat which the fluid would carry along a long pipe. The
+profile here is an estimate of that speed. For a pipe of radius 0.5 m along x, with the mesh 1 m long:
+
+```toml
+[mesh.periodic_pairs.ends]
+a = "inlet"
+b = "outlet"
+type = "translational"
+offset = [1.0, 0.0, 0.0]
+
+[physics]
+body_force = [0.01, 0.0, 0.0]         # m/s2; balances the friction at the wall
+
+[zone_sources.heating]
+target = "temperature"
+value_expression = "1000 [W/m^3] * (1 - sqrt(y^2 + z^2) / 0.5 [m])^(1/7)"
+
+[boundaries.wall]
+velocity = "fixed"
+temperature = "fixed"                 # the heat has to leave somewhere
+temperature_value = 300.0
+```
+
+When the run has settled, the wall gives off what the source puts in.
 
 Refused at `turbulence.model`: other turbulence models, other algorithms, `energy.buoyancy = true`, `[solids]`,
 `temperature = "convection"`, `solver.frozen_flow`, radiation, phase change, chemistry, `[properties]`, a conductivity from a user function, and

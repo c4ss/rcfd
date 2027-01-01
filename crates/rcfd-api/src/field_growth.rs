@@ -1,6 +1,22 @@
 //! The one rule for a carried quantity that grows from sweep to sweep without limit (F-1796, ADR 1852 D8). It knows numbers only:
 //! the values before and after each sweep go in, a verdict comes out. The caller names the quantity and ends the run.
 
+use crate::case::Case;
+use rcfd_mesh::Mesh;
+
+/// What to do first about a quantity that grows while the flow carries it, for the message; empty where nothing is known. `steep` counts
+/// the steep faces of a flow without `solver.velocity_correction = "face_flux"`, and is 0 with it.
+pub(crate) fn advice(case: &Case, mesh: &Mesh, steep: usize) -> String {
+    let mut text = String::new();
+    if steep > 0 {
+        text += "if the flow itself runs away on the steep faces, set solver.velocity_correction = \"face_flux\" first (ADR 0084); ";
+    }
+    if crate::upwind_gradient_opt::rule(case, mesh).is_some() {
+        text += "on tetrahedra also set solver.linear_upwind_gradient = \"point_neighbours\" (ADR 1670); ";
+    }
+    text
+}
+
 /// Watches one field. A new or continued run starts with a new one.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FieldGrowth {
@@ -68,7 +84,41 @@ impl FieldGrowth {
 
 #[cfg(test)]
 mod tests {
-    use super::FieldGrowth;
+    use super::{advice, FieldGrowth};
+    use crate::case::Case;
+    use rcfd_mesh::{gen, Mesh};
+
+    /// D8, amendment 11: each line of the advice where it holds, and only there.
+    #[test]
+    fn l2_the_advice_names_what_the_run_lacks() {
+        let case = |more: &str| {
+            Case::parse_toml(&format!(
+                "[boundaries.lid]\nvelocity = \"fixed\"\n[boundaries.walls]\nvelocity = \"fixed\"\n\
+                 [solver]\nalgorithm = \"simplec\"\nconvection = \"linear_upwind\"\n{more}"
+            ))
+            .unwrap()
+        };
+        let bricks = gen::box_mesh([2, 2, 2], [1.0; 3], [gen::Grading::Uniform; 3]).unwrap();
+        let corners = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let faces = vec![vec![1, 2, 3], vec![0, 3, 2], vec![0, 1, 3], vec![0, 2, 1]];
+        let side = rcfd_mesh::BoundarySpec {
+            name: "side".into(),
+            kind: rcfd_mesh::PatchKind::Wall,
+            faces: faces.clone(),
+        };
+        let tetrahedron = Mesh::from_cell_faces(corners, &[faces], &[side]).unwrap();
+        let (plain, points) = (case(""), case("linear_upwind_gradient = \"point_neighbours\"\n"));
+        assert_eq!(advice(&plain, &bricks, 0), "");
+        let flow = advice(&plain, &bricks, 3);
+        assert!(
+            flow.contains("face_flux") && !flow.contains("point_neighbours"),
+            "{flow}"
+        );
+        let both = advice(&plain, &tetrahedron, 3);
+        assert!(both.find("face_flux") < both.find("point_neighbours"), "{both}");
+        assert!(both.contains("face_flux"), "{both}");
+        assert_eq!(advice(&points, &tetrahedron, 0), "");
+    }
 
     /// The sweep at which a field of range 1 is seen to grow, when a cell in its middle swings by `change(n)` in sweep `n`.
     fn seen(change: impl Fn(usize) -> f64) -> Option<usize> {
