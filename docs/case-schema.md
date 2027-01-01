@@ -1459,7 +1459,12 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   takes `mu/rho` of the start. An `inlet` of `stagnation` or `mass_flow` needs `turbulence_spec = "values"`, because its speed is
   a result. Fields `k`, `omega`, `nut`, `wall_distance`, `y_plus`; report `y_plus`; monitor `res_nut`, which a steady run holds
   against `solver.tolerance_u` too. The production of omega in the wall cells is always the `bounded` one of
-  `turbulence.wall_omega_production`, whatever that key says. `solver.linear_upwind_limiter` does not act on k and omega. Errors:
+  `turbulence.wall_omega_production`, whatever that key says. A cell with two walls equally near takes the one along which the
+  gas moves faster. In time, with `linear_upwind` and no limiter, single steps can use up `fluid.inner_iterations` with the eddy
+  viscosity of a wall cell still changing by some percent or more; the monitor `inner_iterations` shows it. `barth_jespersen` or upwind
+  convection avoided it in the box studied. `fluid.convective_diagonal = "kept"` is no cure: a step still did not settle, and in a
+  coarse compressible box it changed the friction of a wall face by 11 percent of the largest (ADR 1646, amendment 14).
+  `solver.linear_upwind_limiter` does not act on k and omega. Errors:
   other models, `real_gas`, `sst_variant = "bsl"`, `wall_omega = "low_re"`, `roughness_height`, `time_fallback = "euler"`,
   `solver.time_scheme = "bdf2_bounded"`, laminar regions. Settings of a running simulation cannot be changed. It also runs on a
   moving mesh (`deformation = "smoothing"`, implicit Euler) and through `[dynamic_mesh.meshes]` (F-1585, ADR 1774; not all of its
