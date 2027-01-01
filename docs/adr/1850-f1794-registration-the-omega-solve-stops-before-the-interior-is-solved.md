@@ -87,3 +87,35 @@ Seen before this was written: the script was tried with the program of today, so
 ## Note, 2027-01-01: one more place
 
 #1572 (F-1503), not on `main` when the table above was made, brings k-omega SST into the variable-density solver. `rcfd-turb/src/sst/variable_density.rs` holds omega in wall cells with the same 1e8 times the diagonal. So once it is on `main` the gas solver belongs to the table too, and the key of this item does not reach it.
+
+## Results, first hosted study, 2027-01-01
+
+[Run 53153169062](https://github.com/c4ss/rcfd/actions/runs/53153169062) (Linux). "Left" is the residual of the free rows when the solve stops, over its start.
+
+| Row | Result | Limit | Verdict |
+|---|---|---|---|
+| R1, R2 | only the program with the planted fault ran here: R2 reads 0.60 and the test fails, so the fault is caught, by R2 and not by R1. The test without it is in run 53152797313 | 1e-6, 1e-12 | open |
+| R4, bend 10 | the same loss, 0.421050; no cell is held | 1e-4 | passed, and says nothing |
+| R4, bend W | 0.323562 with `penalty`, 0.322612 with `exact`: 0.29 percent apart | 1e-4 | **missed** |
+| R5 | 0.110 both ways, ratio 1.0; no cell is held | 0.1 | **missed** |
+| R6, bend W | left with `penalty` 4 to 6 percent in the first iterations, 2 percent from iteration 100 to the end; with `exact` 1e-7 to 1e-6 throughout | reported | |
+| R6, tiny mesh, bends 10 and 20 | no cell held, left 1e-7 to 1e-6 both ways | reported | |
+| R7, bend W | velocity residual below 1e-4 after 2849 iterations with `penalty`, 166 with `exact`. Neither reaches 1e-5 in 8000 | reported | |
+| R8, bend 20 | the last 500 iterations: loss 0.4291 to 0.4348, mean 0.4319, residual 5.0e-3, as before | reported | |
+| R9 | 0.0000 percent in all four quantities; the 80 wall cells are held in every step | 0.1 percent | passed |
+| R10 | 1, 2 and 5 passes: both ways equally far off (mean eddy viscosity 39.7 and 39.9, 13.1 and 12.9, 0.001 percent); with a tolerance the same number of passes, 3.80 and 4.76 | reported | no gain |
+
+**What is shown.** Where cells are held, the solve with the scaled rows does stop early: it leaves a few percent of the free rows. Where none are held, as in the bends of ADR 1845, the key cannot change anything, and it did not.
+
+**The guess behind R5 was wrong.** The unevenness of omega on the tiny mesh after one iteration has another source. No cell is held there and the solve is good to 1e-7. That `low_re` makes it a hundred times smaller is still unexplained.
+
+**Why R4 is missed on bend W is open.** Neither run came to rest, so the two states compared are not settled ones, as the row requires. In 45 of 50 iterations the number of held cells changes (4186 to 4202 of them with `penalty`, 4200 to 4207 with `exact`), because a cell is held only above y+ 5 and some lie near it. From iteration 200 each run circles in a band of its own, 0.32346 to 0.32369 and 0.32260 to 0.32270. The bands do not touch. Two readings are possible: the rows that stay unsolved shift the result, or the switch has more than one cycle and the start decides.
+
+## Amendment 2, 2027-01-01, before the runs
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R11 | bend W, 2000 iterations, `penalty` with a relative tolerance of 1e-12 for k and omega (a trial build, not for main) against `exact`: mean loss of the last 500 | 3e-4 of the loss | a tenth of the 0.29 percent, and the width of the band with `exact` | 1e-5 | 30 | solution verification |
+| R12 | steady channel of R9 with a constant inflow, every wall cell held, both ways to a velocity and pressure residual of 1e-6: loss and mean eddy viscosity | 1e-4 | as R4 | 1e-6 | 100 | solution verification |
+
+If R11 holds, the unsolved rows shift the result on bend W, and the answer of `penalty` there is the less accurate one. If it is missed, the switch at y+ 5 decides, and the key is no cure for that. R12 is R4 on a case that can settle. The question of the default waits for both.
