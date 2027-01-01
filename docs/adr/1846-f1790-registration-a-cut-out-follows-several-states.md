@@ -104,3 +104,7 @@ Planted fault for part 2: the cut faces of the last state are kept for all. G mu
 ## Amendment 1, 2027-01-01: two points found while reading the code; before any code and any run
 
 No limit is changed. First, `[fatigue.states]` refuses two states with the same loads, since they would be one state. In a piece they can differ by the cut faces alone, for example when the pressure acts outside of it. With `[cut_out.states]` the same loads are allowed. Second, the file of each state is checked against the project folder by the tools as `cut_out.result` is. Check E covers both; the second by a new test beside `cut_out_sandbox_f1659`.
+
+## Amendment 2, 2027-01-01: a contact that the cut goes through, in states; before any run
+
+The rule of ADR 1828, amendment 6, holds for each state by itself, with friction too: a condition of linear cells that the cut gives for the greater part is left out in every state where it misses the tolerance. A node can so bear in one state and not in another. It lies on the cut, where no stress is to be read. No limit changes.

@@ -151,7 +151,9 @@ pub(super) fn solve(
 ) -> rcfd_fem::Result<ContactResult> {
     let stage = |m| Stage::new(m, options.steps).prescribed(prescribed.to_vec());
     let stages: Vec<Stage> = models.iter().map(stage).collect();
-    solve_stages(&stages, pairs, options, start)
+    // ADR 1828 amendment 6: as in `BodiesSetup::solve`
+    let options = options.clone().leave_out_given(!prescribed.is_empty());
+    solve_stages(&stages, pairs, &options, start)
 }
 
 /// The stage of the tightening: `model` under the forces `pull` on its sections.
