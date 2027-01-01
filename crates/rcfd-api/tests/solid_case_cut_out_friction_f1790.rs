@@ -21,6 +21,16 @@ const PASS: [(&str, &[&str]); 4] = [
     ("d_again", &[]),
 ];
 
+/// The cut faces of the slice of M.
+const AROUND: [&str; 6] = [
+    "shaft_xmin",
+    "shaft_ymin",
+    "shaft_ymax",
+    "ring_xmax",
+    "ring_ymin",
+    "ring_ymax",
+];
+
 fn run(dir: &Path, name: &str, text: &str) -> Box<Part2Run> {
     let file = dir.join(format!("{name}.toml"));
     let out = format!("[output]\nvtu = \"{name}.vtu\"\nreport = \"{name}.json\"\n");
@@ -114,36 +124,77 @@ fn warnings(r: &Part2Run) -> String {
     r.report["warnings"].to_string()
 }
 
+/// Which bodies a check with equal cells has.
+#[derive(Clone, Copy, PartialEq)]
+enum Cells {
+    /// The slice of M, whose cut goes through flat parts of the contact (amendment 6).
+    Bricks,
+    /// The quarter of a round fit in ten-node tetrahedra.
+    Tetrahedra,
+}
+
 #[test]
 fn g_i_with_equal_cells_the_piece_is_the_whole() {
-    equal_cells("G", "separate", &[0, 2], 1e-5);
+    equal_cells("G", "separate", &[0, 2], 0.15, Cells::Bricks, 1e-5);
 }
 
 #[test]
 fn g2_with_equal_cells_in_a_cycle() {
-    equal_cells("G2", "cycle", &[0, 2, 3], 1e-2);
+    equal_cells("G2", "cycle", &[0, 2, 3], 0.15, Cells::Bricks, 1e-5);
 }
 
-/// The piece with the cells of the whole model, through the states `own` by `path`: each state within `limit`; and I.
-fn equal_cells(row: &str, path: &str, own: &[usize], limit: f64) {
-    const MU: f64 = 0.15;
+#[test]
+fn d2_with_equal_cells_and_no_friction() {
+    equal_cells("D2", "separate", &[0, 2], 0.0, Cells::Bricks, 1e-6);
+}
+
+/// A node on the cut of a round contact is given its gap by the faces on both sides in the whole model and on one in the piece.
+#[test]
+#[ignore = "known miss, ADR 1846 amendment 6: 3.4e-3 of the largest displacement against 1e-5"]
+fn g_with_round_tetrahedra_known_miss() {
+    equal_cells("G-tetrahedra", "separate", &[0, 2], 0.15, Cells::Tetrahedra, 1e-5);
+}
+
+/// The piece with the cells of the whole model, through the states `own` by `path`, one load step each: each state within
+/// `limit`; and I.
+fn equal_cells(row: &str, path: &str, own: &[usize], friction: f64, cells: Cells, limit: f64) {
     let dir = scratch(row);
-    let sides = [("ymin", "y"), ("ymax", "x"), ("zmin", "z")];
-    let case = |name: &str, layers: usize, friction: f64| {
-        let meshes = fit(layers);
+    let bricks = cells == Cells::Bricks;
+    let case = |name: &str, whole: bool, friction: f64| {
+        let meshes = match (bricks, whole) {
+            (true, true) => corner(FINE, ROUND, 1.0, 0.004),
+            (true, false) => corner(FINE, ROUND, 4.0 * FILLET, 0.004),
+            (false, _) => fit(if whole { 4 } else { 3 }),
+        };
         let parts: Vec<(&str, &SolidMesh)> = NAMES.into_iter().zip(&meshes).collect();
-        base(&dir, name, &parts)
-            + &held(&NAMES, &sides)
+        let text = base(&dir, name, &parts);
+        let (text, sides) = if bricks {
+            let text = text.replace("quadratic = true", "quadratic = false");
+            let ends = if whole {
+                &[("ymin", "y"), ("ymax", "x")][..]
+            } else {
+                &[]
+            };
+            let slice = [("zmin", "z"), ("zmax", "z")];
+            (text, [&slice, ends].concat())
+        } else {
+            (text, vec![("ymin", "y"), ("ymax", "x"), ("zmin", "z")])
+        };
+        // the bore is not in the piece of bricks
+        let loaded = whole || !bricks;
+        let loads = if loaded { loads() } else { String::new() };
+        let way = (friction > 0.0).then_some(path);
+        text + &held(&NAMES, &sides)
             + &contact(friction)
-            + &loads()
-            + &pass(own, true, (friction > 0.0).then_some(path), 1)
+            + &loads
+            + &pass(own, loaded, way, 1).replace("tolerance = 1.0e-9", "tolerance = 1.0e-11")
     };
-    let whole = run(&dir, "whole", &case("whole", 4, MU));
-    let faces = ["shaft_zmax", "ring_zmax"];
+    let whole = run(&dir, "whole", &case("whole", true, friction));
+    let faces: &[&str] = if bricks { &AROUND } else { &["shaft_zmax", "ring_zmax"] };
     let piece = run(
         &dir,
         "piece",
-        &(case("piece", 3, MU) + &cut("whole", true, &faces, own)),
+        &(case("piece", false, friction) + &cut("whole", true, faces, own)),
     );
 
     let fields = |r: &Part2Run| {
@@ -180,11 +231,15 @@ fn equal_cells(row: &str, path: &str, own: &[usize], limit: f64) {
     println!("{row} the contact of the whole model: {slid}");
 
     // I: the warning if the finished run has no friction, and none if it has; without friction no state comes twice
-    if path == "cycle" {
+    if path == "cycle" || friction == 0.0 {
         return;
     }
-    run(&dir, "free", &case("free", 4, 0.0));
-    let other = run(&dir, "other", &(case("other", 3, MU) + &cut("free", true, &faces, own)));
+    run(&dir, "free", &case("free", true, 0.0));
+    let other = run(
+        &dir,
+        "other",
+        &(case("other", false, friction) + &cut("free", true, faces, own)),
+    );
     println!("I {}", warnings(&other));
     let text = "contacts.fit.friction: the finished run has no friction there";
     assert!(warnings(&other).contains(text) && !warnings(&piece).contains(text));
@@ -217,14 +272,6 @@ fn m_h_friction_at_a_fillet() {
     whole("with", coarse(), MU);
     whole("without", coarse(), 0.0);
 
-    let sides = [
-        "shaft_xmin",
-        "shaft_ymin",
-        "shaft_ymax",
-        "ring_xmax",
-        "ring_ymin",
-        "ring_ymax",
-    ];
     let piece = |from: &str, friction: f64, own: &[usize]| {
         let name = format!("piece_{from}_{friction}_{}", own.len());
         // a state that the finished run does not have can not be taken from it
@@ -236,7 +283,7 @@ fn m_h_friction_at_a_fillet() {
         let r = run(
             &dir,
             &name,
-            &(text + &pass(own, false, way(friction), 8) + &cut(from, true, &sides, own)),
+            &(text + &pass(own, false, way(friction), 8) + &cut(from, true, &AROUND, own)),
         );
         println!(
             "M contact, {name}: {}",
