@@ -94,3 +94,51 @@ Hosted run 53069694939 (ubuntu): B1 to B5 hold, and so do the tests of B7 that w
 Hosted run 53075607364 (ubuntu, run-only branch, since deleted): with the sign of the change along the wall reversed, B1 fails as registered, 5.35e-2 on split bricks against the limit 1e-3. B2 fails on both meshes (0.316 on split bricks, 0.207 on the free mesh) and B5 fails as well. B3, B4 and B6 hold, as they should: layers stand upright at the wall, bricks are not aside of anything, and the hint does not read the friction. B6 is the test corrected in amendment 2, so it is green for the first time here.
 
 The list of tests is made by the run-only branch `gate/f1751-list`: every test binary of `rcfd-api`, both keys on wherever the case allows them. It cannot tell a test that writes the old value of a key from one that leaves the key out. The tests of the two keys themselves (ADR 1313, ADR 1583) can therefore appear on the list without being moved by a new default; they are marked there.
+
+## Addendum, 2027-01-01: the list of tests that would move
+
+**Runs (ubuntu).** 53076857533, branch `gate/f1751-list` (226d72bfb, since deleted): all 633 test binaries of `rcfd-api` with both keys on wherever a case allows them; 80 tests red. 53091259407, the same 55 binaries with a red test, on this branch without the change: 40 of the 80 are red there too, none else. So **40 tests move**.
+
+**The more important result: a new default would also change the flow.** `stress` moves reports and loads alone. `cell_offset = "corrected"` also completes the momentum equation where nothing else does: with `upwind`, `central` and every other scheme without a gradient at `non_orthogonal_correctors = 0`, and with the coupled solver. That is described in the docs and in ADR 1583, and is meant. But "friction alone is reported better" does not hold for such cases. One runaway case of the tests now converges, another ends in NaN at iteration 47 where it ran to its cap.
+
+**1. Moved because they read the setting itself (17).** They compare the setting with its default, or are controls that need the default. The list run cannot tell a test that writes the old value from one that leaves the key out, so some of these would stay green with a real new default.
+
+| Binary | Tests |
+|---|---|
+| `wall_loads_key_f1271` | `the_key_is_the_setter`, `the_key_reaches_the_wall_of_a_coupling` |
+| `wall_offset_case_f1447` | `k1_the_key_is_the_setter_and_reaches_every_solver`, `k1_the_key_reaches_the_wall_of_a_coupling`, `r2_the_forces_on_the_smoothed_mesh_agree` |
+| `wall_velocity_consumers_f1271` | `h_the_reports_against_the_formula`, `l1_a_body_with_the_loose_coupling`, `l2_a_body_with_the_strong_coupling`, `l3_a_sliding_rotor`, `l4_a_rotating_frame`, `l5_the_wall_of_a_coupling`, `m_a_wall_that_turns_with_the_mesh`, `s_a_wall_that_turns_over_a_fixed_mesh` |
+| `wall_velocity_stress_f1246` | `f_fast_rotation_against_the_discrete_closed_form` |
+| `cosim_case_f444` | `k2_the_case_built_participant_starts_as_the_hand_built_one` |
+| `wall_friction_balance_f1751` (this item) | the controls of `b1_…` and `b2_…` |
+
+**2. Moved by friction, as intended (9).** Only a load, or a motion that follows the load, is different.
+
+| Binary | Tests |
+|---|---|
+| `cosim_frame_case_f1440` | `s_the_participant_is_the_case_without_the_table` (forces 3.6e-2; velocity and pressure equal to 1e-14) |
+| `f1145_wall_force_report_component` | `c1_…`, `c2_…` (7.2e-3) |
+| `f870_time_march_b1`, `f885_check_h_outer_record` | the short runs of a pump, torque 2e-5 and 2e-4 off the record |
+| `postprocessing` | `p4_wall_shear_and_y_plus_of_couette_flow` (the last digit) |
+| `turning_wall_shaft_f1224` | `sa_…`, `sd_…`, `so_…` (speed of a shaft that the friction drives) |
+
+**3. Moved because the flow changes (9).** All use `upwind` or `central` without a corrector, or the coupled solver.
+
+| Binary | Tests | Change |
+|---|---|---|
+| `baseline_hashes` | `cavity_paths_match_registered_hashes` | the coupled cavity has other bits, same number of steps |
+| `outer_criterion_keys_f692` | `b1_…` | bits |
+| `wall_pressure_defaults_flip` | `x1_explicit_old_value_equals_the_old_default` | bits |
+| `porous_edge_f1445` | `a7_a_strong_resistance` | `simplec` ends 1.7e-6 off |
+| `pressure_mode_near_faces_f1346` | `e1a_the_whole_mesh_as_a_part` | growth factor in the fifth digit |
+| `pressure_mode_notice_f1346` | `t1_…` | runs away at step 132, not 125 |
+| `residual_growth_f1315` | `a5_…`, `a6_…` | **converges** after 226 iterations, where the test needs a run that does not |
+| `w35b_steady_guard` | `a6_…` | **NaN at iteration 47**, where the test needs a run that reaches its cap |
+
+**4. Not separated (5).** `si_solid_coupled` (3 tests), `six_dof_initial_rate_f1278` (`s1_…`) and `motion_mesh_bits_f1065` (`d2_…`) use `central` without a corrector and a body that moves. Load and momentum equation can both have changed; the log does not say which.
+
+**5. Red without the change too (40).** 27 of them print exactly the same with and without it: solid cases, optimiser records, sliding meshes. **13 print something else with it**, so they would move too where they are green today: `f249_default_bits`, `f286_default_bits`, `f294_default_bits`, `f295_default_bits`, `f295_seam_diffusivity`, `f296_default_bits`, `f296_seam_diffusivity`, `f300_default_bits`, `f302_default_bits`, `f302_seam_diffusivity` (bits of turbulent channels), `f885_kept_gradient_lag`, and two of `naca0012_17_degrees_steady_f884` (lift 2e-4 and 2e-5 apart). Why these 40 are red on GitHub at all was not looked at; most compare bits that were recorded on another machine.
+
+**What I take from it.** With gradient schemes the two keys repair the report and nothing else. Making both the default is a change of the flow for `upwind`, `central` and the coupled solver, edits at least one line of `baseline_hashes.rs`, and turns two runaway cases into other ones. `stress` alone as a default would not change a flow, but one key alone is worse than none in the laminar channel (1.5 percent too little). The decision is the maintainer's; my recommendation is to leave the default and keep the hint.
+
+**Not covered:** other crates, and ignored tests. Also, the report does not follow `solver.periodic_gradient = "partner_cell"` (ADR 1825, addendum 3; F-1774).
