@@ -14,6 +14,13 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Changed
 
+* **The verdict of `[yielding]` says where, and leaves out a cut.** Each cycle in the report now names the place that yields most and the
+  volume that still yields. With `[cut_out]`, `yielding.verdict` no longer counts the three layers of cells next to the cut faces, whose
+  displacements come from an elastic run; they have their own verdict in `yielding.at_cut`. Without `[cut_out]` the verdict is the
+  same as before.
+* **The largest and smallest pressure of a tie with an `interference`** leave out nodes with almost no area. `left_out` in the report
+  says how many, and the largest force among them.
+
 * **Results change for flows beside a symmetry plane.** `solver.component_diagonal` is now `"corrected"` when a case does not
   write it; it was `"averaged"`. This concerns the segregated solvers (`simple`, `simplec`, `piso`, `pimple`, also with variable
   density, sliding, moving, adapted or overset meshes) in cases with a boundary of `velocity = "symmetry"`, `"partial_slip"`,

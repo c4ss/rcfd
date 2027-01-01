@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1815",
+  "item": "F-1759",
+  "base": "1f82be8a9709910474f466bc2087b38fd3bddd4c",
+  "status": "partial",
+  "note": "ADR 1815, 2027-01-01: each cycle of [yielding] says where the metal yields most and how much volume still yields; with [cut_out] the verdict leaves out three layers of cells at the cut, which have their own verdict; the extremes of the pressure in a tie leave out nodes with almost no area and say how many and with what force.",
+  "gap": "An error at the cut that is two cells wide reaches past the three layers, and the rest then reads not_settled_yet. T1 (force at a node with a hundredth of the area) is a known miss.",
+  "follow_ups": []
+}

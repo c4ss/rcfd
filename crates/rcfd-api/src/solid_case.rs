@@ -190,6 +190,7 @@ mod preloads;
 pub use preloads::PreloadSetup;
 mod stress_error;
 pub use stress_error::{stress_error_schema, StressErrorSetup};
+mod yield_verdict;
 mod yielding;
 pub use yielding::{yielding_schema, YieldingSetup};
 mod checkpoint;

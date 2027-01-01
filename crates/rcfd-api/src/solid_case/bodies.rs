@@ -86,6 +86,10 @@ struct PressedTie {
 /// The share of the area of a tie under tension above which the report warns that the joint would open (ADR 1793 D6).
 const TENSION_SHARE: f64 = 0.02;
 
+/// A node of a tie whose area is below this share of that of its neighbours is left out of the extremes of the pressure
+/// (ADR 1815 D5).
+const LEAST_AREA: f64 = 0.05;
+
 /// The result of a contact solve at the nodes, and what the report says of it.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ContactFields {
@@ -970,16 +974,38 @@ pub(super) fn press_ties(setup: &mut SolidSetup, result: &SolidResult) -> Result
                 bodies.tie_pressure[node] = x;
             }
         }
-        let (largest, at) = max_by_index(p.nodes.iter().map(|n| n.1));
-        let (smallest, low) = max_by_index(p.nodes.iter().map(|n| -n.1));
-        let node = |i: Option<usize>| i.map(|i| p.nodes[i].0);
+        // a node with almost no area has no pressure to go by, but its force counts (ADR 1815 D5)
+        let (kept, left): (Vec<usize>, Vec<usize>) = (0..p.nodes.len()).partition(|&i| p.area_shares[i] >= LEAST_AREA);
+        let outline = outline_nodes(setup.model.mesh(), &tie.first);
+        let inside: Vec<usize> = kept
+            .iter()
+            .copied()
+            .filter(|&i| !outline.contains(&p.nodes[i].0))
+            .collect();
+        let extreme = |of: &[usize], sign: f64| {
+            let (x, at) = max_by_index(of.iter().map(|&i| sign * p.nodes[i].1));
+            (at.map(|_| sign * x), at.map(|i| p.nodes[of[i]].0))
+        };
+        let ((largest, at), (smallest, low)) = (extreme(&kept, 1.0), extreme(&kept, -1.0));
+        let (_, strongest) = max_by_index(left.iter().map(|&i| p.forces[i].abs()));
+        let strongest = strongest.map(|i| left[i]);
         let said = [
             ("normal_force", json!(p.force)),
             ("mean_pressure", json!(p.force / p.area)),
             ("largest_pressure", json!(largest)),
-            ("largest_pressure_node", json!(node(at))),
-            ("smallest_pressure", json!(-smallest)),
-            ("smallest_pressure_node", json!(node(low))),
+            ("largest_pressure_node", json!(at)),
+            ("smallest_pressure", json!(smallest)),
+            ("smallest_pressure_node", json!(low)),
+            ("largest_pressure_inside", json!(extreme(&inside, 1.0).0)),
+            ("smallest_pressure_inside", json!(extreme(&inside, -1.0).0)),
+            (
+                "left_out",
+                json!({
+                    "nodes": left.len(),
+                    "largest_force": strongest.map(|i| p.forces[i]),
+                    "largest_force_node": strongest.map(|i| p.nodes[i].0),
+                }),
+            ),
             ("tension_share", json!(p.tension_share)),
         ];
         for (key, value) in said {

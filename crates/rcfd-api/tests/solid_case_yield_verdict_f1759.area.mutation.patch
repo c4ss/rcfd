@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_yield_verdict_f1759 t_a_node_with_almost_no_area_does_not_make_the_extremes
+--- a/crates/rcfd-api/src/solid_case/bodies.rs
++++ b/crates/rcfd-api/src/solid_case/bodies.rs
+@@ -975,7 +975,7 @@
+             }
+         }
+         // a node with almost no area has no pressure to go by, but its force counts (ADR 1815 D5)
+-        let (kept, left): (Vec<usize>, Vec<usize>) = (0..p.nodes.len()).partition(|&i| p.area_shares[i] >= LEAST_AREA);
++        let (kept, left): (Vec<usize>, Vec<usize>) = (0..p.nodes.len()).partition(|&i| p.area_shares[i] >= 0.0 * LEAST_AREA);
+         let outline = outline_nodes(setup.model.mesh(), &tie.first);
+         let inside: Vec<usize> = kept
+             .iter()
