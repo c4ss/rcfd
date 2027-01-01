@@ -1835,6 +1835,10 @@ with one difference: an imbalance below 1e-12 of the terms that balance (pressur
 force is not called converged too early, unless the force that drives it is itself less than about 1e-9 of the other one (at 1e-10 the velocity was 3 % off); then put the large force into the pressure instead. A layer heated from below that does not move satisfies the equations; no residual
 norm tells that it is unstable. The norm changes the reported residuals and the end of the run, not the flow.
 
+A run that this stall keeps from converging says so at its end and names the key (F-1819, ADR 1875): a velocity component whose largest value is at most
+1e-9 of the largest speed, as across a wedge or along an axis on which nothing happens, while the other components are below `solver.tolerance_u`. The
+warning that a residual has grown leaves such a component out too.
+
 **When a closed box of one row of cells never converges with `algorithm = "coupled"`: `solver.residual_norm = "speed"` (F-1487, ADR 1615).** `res_p` of this solver is the missing mass over the flux through the faces. In a box one cell deep whose
 walls let nothing through there is no flux, so `res_p` stays near 0.1 to 1 however well the case is solved. With `speed` the divisor is at least 1e-4 of what the largest speed would carry through all faces. Where the flux is larger than that, nothing
 changes. The value is an error with any other algorithm. It does not help a fluid at rest, nor a run that `res_u` keeps open.

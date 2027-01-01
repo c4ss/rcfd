@@ -33,12 +33,12 @@ Seen by hand with the program of main 3544a8f66 (Windows), a wedge of a pipe wit
 
 | Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
 |---|---|---|---|---|---|---|
-| G1 | the turbulent wedge above, without temperature, 600 iterations: `residual_growth()` and the log | no growth reported; the message of D4 names z and `residual_norm` | D3, D4 | | not stated | code verification (behaviour) |
+| G1 | the turbulent wedge above, 600 iterations, targets 1e-6: `residual_growth()` and the log | no growth reported; the message of D4 names z and `residual_norm` | D3, D4 | | not stated | code verification (behaviour) |
 | G2 | the same run is a case at all: `res_u` of its monitor after its lowest value | rises more than 10 times | the factor of ADR 1387 | 42 | 4 | code verification (control) |
 | N1 | laminar wedge, 600 iterations: the messages at the end | names z and the key; not `flow_abs_tol` | D4 | | not stated | code verification (behaviour) |
 | N2 | N1 with the key that the message names | converges, no message; largest difference of the velocity to N1 over the largest speed at most 1e-6 | tolerance 1e-8 of the run, two orders for the error against the residual | 1e-9 | 1000 | code verification |
 | N3 | periodic laminar wedge: as N1, and with the key as N2 | as N1 and N2 | as N1 and N2 | as there | not stated | code verification |
-| F1 | a flow that truly leaves its solution in such a wedge: the mesh of G1 with the default velocity correction and the guard off, 200 iterations | growth is reported | D3 must not hide it | | not stated | code verification (control) |
+| F1 | a true growth beside a component at rest, by the functions themselves: residuals 1e-6 for 100 iterations, then 1e-3, beside 0.9 of the component at rest | growth is reported; from `res_u` alone it is not | D3 must not hide it | | not stated | code verification (control) |
 | F2 | a component that is slow but not at rest: 1e-7 of the speed across, its residual 0.5, by the function itself | counts as moving | D2 | exact | exact | code verification |
 | B1 | `baseline_hashes`, `residual_growth_f1315`, `flow_abs_tol_f1647`, `residual_balance_f1428` | unedited, green | default unchanged | green | not stated | unchanged default output |
 
@@ -47,6 +47,8 @@ Seen by hand with the program of main 3544a8f66 (Windows), a wedge of a pipe wit
 **Decision rule.** Done when every row holds. A miss of B1 or F1: nothing is merged, since a real warning would be lost. Another miss: partial. No limit changes after a run.
 
 **Not covered:** solvers in time, variable density and VOF have the same norm; they have no such warning and do not end on it. The coupled solver refuses oblique symmetry planes, so its part is tested by F2 only.
+
+**A second harm, seen while looking for a case for F1.** The flow of the first case, continued from iteration 500 with the default velocity correction, truly leaves its solution: continuity 3e-13, then 2 after 80 iterations and 1e40 after 280. The watch of today reports nothing, because `res_u` was 0.9 before and is 0.6 after. So the noise hides a real growth as well. No whole run was found that is settled for 50 iterations and then leaves within a short test, so F1 uses the functions; `residual_growth_f1315` keeps the whole run in two dimensions.
 
 ## Sources
 
