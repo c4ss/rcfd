@@ -185,4 +185,4 @@ These limits were set after the values of the last column were known. Their sour
 | coarse, with | with | -24.9 % | -23.6 % | -17 % |
 | fine, with | with | 0.0 % | 0.0 % | 0.0 % |
 
-Without friction the swing is more than twice as large, so a life from it is far off. With friction in both runs it is the nearest. The rest of the error comes from the coarse finished run, which has one flat face where the piece has ten: every piece of it warns that the stress at the cut differs by 12 to 37 %. **H holds:** a state half way changes nothing here (-24.9, -23.6 and -17 % with and without it), and nothing with equal cells.
+Without friction the swing is more than twice as large, so a life from it is far off. With friction in both runs it is the nearest. The rest of the error comes from the coarse finished run, which has one flat face where the piece has ten: every piece of it warns that the stress at the cut differs by 12 to 81 %, by state and face. **H holds:** a state half way changes nothing here (-24.9, -23.6 and -17 % with and without it), and nothing with equal cells.
