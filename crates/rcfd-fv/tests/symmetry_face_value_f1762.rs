@@ -169,7 +169,7 @@ fn errors(prisms: bool, turned: bool, face_centre: bool) -> [f64; 3] {
 fn f1_a_change_along_the_plane_is_exact() {
     for (prisms, turned) in [(false, false), (false, true), (true, false), (true, true)] {
         let (cell, centre) = (errors(prisms, turned, false), errors(prisms, turned, true));
-        println!("F1 prisms {prisms} turned {turned}: cell {cell:.2e?}, face_centre {centre:.2e?}");
+        println!("F1 prisms {prisms} turned {turned}: cell {cell:?}, face_centre {centre:?}");
         assert!(centre.iter().all(|e| *e <= 1e-11), "F1 {centre:?}");
         assert!(
             cell.iter().all(|e| *e >= 1e-3),
