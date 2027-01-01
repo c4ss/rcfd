@@ -296,3 +296,11 @@ So the miss does not come from this key. It has two other causes: the mass flux 
 **The set-up of V5 is changed, its limit is not:** it takes `face_velocity = "face_centre"` as well, and the exact speed on `zmin` and `zmax`. As registered it would have tested these two faults and not the key. This was decided after seeing the result, and the first result stays on record as a miss.
 
 **Open:** the fault of the symmetry planes is not part of this item. All channel rows here have two symmetry planes, so it is in their numbers too; how much it adds is not known.
+
+## Amendment 10, 2027-01-01: the percentages on split bricks are doubtful
+
+All bricks of the split meshes here are cut the same way, so these meshes have a preferred direction. Made periodic across, in place of the two symmetry planes, the flow in them drifts: at 8 cells, width 8, all keys, 21.744 along and -3.515 across. The planes turn that drift back into a roll. **So every mean speed of a turbulent channel on split bricks in this record, and the verdicts S1 to S3 and P that rest on one, is doubtful, with planes as well as without.** The held profiles (V1, V2, T4, T5) and the laminar rows with an exact solution do not drift from turbulence and are not concerned by this remark.
+
+The free mesh has no such direction. Periodic in both directions, 8 cells: three keys 20.682 along and -0.09 across, none 21.566 and -0.08, against 20.237 and 21.637 with planes on another free mesh. The percentages on free meshes stay, give or take about 2 percent.
+
+**24 cells, read from the hosted run 53061048864.** Free mesh, half-height Reynolds number 1000: with all three keys, also without F-1752 or with `tvd_van_leer`, `omega` runs away in the 4th or 5th iteration. Without keys 24.33 and with F-1747 alone 29.27, both still moving. Reynolds number 5000: all keys above 27.08, none above 28.59, both still moving. Split bricks, Reynolds number 1000, doubtful as said: all 19.687, without F-1752 20.226, both settled; F-1747 alone above 23.23, none 21.70. Split bricks, 16 cells, Reynolds number 5000, doubtful too, none settled: all 22.43, without F-1752 23.46, without F-1746 23.36, F-1747 alone 24.04, none 26.76.
