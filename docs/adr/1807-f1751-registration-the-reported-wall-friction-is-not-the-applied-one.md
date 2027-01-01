@@ -88,3 +88,9 @@ The lines "Size (agent)" and "Brief", the column "Margin" and the wording of the
 ## Amendment 2, 2027-01-01: first run
 
 Hosted run 53069694939 (ubuntu): B1 to B5 hold, and so do the tests of B7 that were run (`baseline_hashes`, the rules of F-1570 and F-1649). B6 failed on the order of the names alone: the message says "ymax, ymin", the test wanted "ymin, ymax". The order means nothing to the reader, so the test now asks for both names.
+
+## Amendment 3, 2027-01-01: the planted fault
+
+Hosted run 53075607364 (ubuntu, run-only branch, since deleted): with the sign of the change along the wall reversed, B1 fails as registered, 5.35e-2 on split bricks against the limit 1e-3. B2 fails on both meshes (0.316 on split bricks, 0.207 on the free mesh) and B5 fails as well. B3, B4 and B6 hold, as they should: layers stand upright at the wall, bricks are not aside of anything, and the hint does not read the friction. B6 is the test corrected in amendment 2, so it is green for the first time here.
+
+The list of tests is made by the run-only branch `gate/f1751-list`: every test binary of `rcfd-api`, both keys on wherever the case allows them. It cannot tell a test that writes the old value of a key from one that leaves the key out. The tests of the two keys themselves (ADR 1313, ADR 1583) can therefore appear on the list without being moved by a new default; they are marked there.
