@@ -172,3 +172,15 @@ A turbulent channel can now be driven either way. Whether `damped` becomes the d
 ## First hosted run (53100857750, Linux, 2027-01-01): no test ran
 
 The test file did not pass clippy, which the run treats as an error: R9 dropped a value that is only copied. I had reported clippy as clean before; that run most likely took older build output for up to date. The line is changed, nothing else in the test.
+
+## Second hosted run (53107639457, Windows, ccbbadadb, 2027-01-01): all rows hold
+
+| Row | Result |
+|---|---|
+| R1, R2, R3 | held on turbulent bricks, split bricks and free tetrahedra, laminar, with `alpha_u` 0.7 and with `simple` |
+| R4, R6, R7 | held: the same bits and the same case hash without the key |
+| R5 | the existing tests `periodic`, `physics_schema`, `rules_w19c`, both registry tests and both restart tests are green, unedited |
+| R8 | held: the laminar force within 5e-3 |
+| R9 | held: a continued run keeps every bit |
+
+Nine test files were selected; this was no full gate. **Open:** whether `damped` becomes the default, for the maintainer.
