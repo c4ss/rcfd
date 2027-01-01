@@ -301,3 +301,17 @@ The same case files, run by hand with this code and the repair of F-1777 (ADR 18
 | mirrored, 16 | 5000 | `linear_upwind` | 27.451 (+14.74 %) | 27.448 (+14.73 %) |
 
 **Both verdicts stay:** W2 holds on the free mesh, 3.5 percent off at most, and is missed on mirrored bricks, by 11.6 to 14.7 percent. The error of F-1777 is 0.31 points at most, and 0.11 or less with 16 cells. On the free mesh with 8 cells it hid a little of the real error. The rows with 16 cells at the Reynolds number 5000 still move by 0.1 to 0.4 percent over the last quarter of the run, before and after. Two of the old rows were repeated with this code without the repair and gave the same numbers.
+
+## Addendum 4, 2027-01-01: W5 is open on its mesh; the two coarser ones; how it goes on
+
+Hosted run 53081879522 of F-1746, free meshes of tetrahedra, `point_neighbours`, `k_omega_sst`, `velocity_correction = "face_flux"`, 5000 iterations. Reattachment behind the step, measured 6.26, in step heights:
+
+| Mesh | Cells | no key | key | distance with the key less the one without |
+|---|---|---|---|---|
+| 0.12 | 60048 | 6.907 | 5.703 | -0.09 |
+| 0.08 | 154566 | 6.888 | 5.633 | 0.00 |
+| 0.055, the registered one | about 415000 | 7.325, not settled (residual 5.3e-4), does not count | no answer, time limit of 6 hours | **open** |
+
+**No verdict on W5.** The two coarser meshes are a report; there the limit of 0.2 would hold. The key moves the point from 0.6 too long to 0.6 too short, so it does no harm by this measure and it does not help either. The step has planes of symmetry at its sides, so the error of F-1777 is not in these numbers.
+
+**How the registered mesh is run,** fixed before the run: both settings start from their own result on the 0.08 mesh (`--interpolate-case`) and go on from a checkpoint in up to three jobs of 5 hours each. A run counts when the velocity residual is below 1e-5, as in ADR 1802, or when the point has moved by less than 0.05 over the last 2000 iterations. The second way is new and is said with the result, if it is the one that counts. If neither is met after three jobs, W5 stays open and no further run follows. The start cannot decide the result of a run that has settled.
