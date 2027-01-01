@@ -112,3 +112,5 @@ Status: **DONE.** Code of f9de2305b; later commits change only the layout of the
 So a new default would change four records of bits and most tests of a fit on a round surface. It stays off.
 
 Size (actual): six commits of the agent; three hosted runs; not measured.
+
+Correction to the list: of `sa_contact_supernodal_f615` one test is named, v2; a second line of its log came from a thread without a name.
