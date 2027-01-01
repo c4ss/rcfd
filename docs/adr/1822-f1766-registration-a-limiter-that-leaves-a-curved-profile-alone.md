@@ -183,3 +183,15 @@ So on these flat cells it is not the slope of the speed that ends a run, and **i
 Settling in the 20 combinations that go through: without a limiter all meet the tolerance, with `barth_jespersen` none, with the new value 2. The residual at the end is lower with the new value than with `barth_jespersen` in 18 of the 20.
 
 **K1 at 8 cells**, 20000 iterations, settled: 18.937 with the new value, 18.940 without a limiter, 0.01 percent apart. **Holds.**
+
+## Amendment 8, 2027-01-01: a correction, and the case of ADR 0081, before its run
+
+**Addendum 3 is wrong in one point.** It says that `barth_jespersen` was not shown to protect a steady run of constant density. [ADR 0081](0081-wave36b-solver-robustness-follow-ups.md) did show that: on the sector mesh of its fan case (L1a laminar, L1b with a turbulence model) the run without a limiter ends at iteration 7 and the limited one is stable. I had not looked there when I wrote K4. Addendum 3 holds for the box of tetrahedra only.
+
+Amendment 7 said that no third search follows. This is no search: it is the one case on record in which the old value is known to be needed, and the new one has to be tried on it.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K4c | the set-ups L1a and L1b of ADR 0081 (`w35b_common::laminar` and `sst`), unchanged but for the limiter, 300 iterations | stable by the criterion of ADR 0081: no early end; largest cell speed from iteration 10 to 300 at most 3 times the largest speed on a boundary face (40.03); continuity from 200 to 300 not above its value at 10 | ADR 0081 | stable: the cells are hexahedra, where the wider range is a weaker bound, but still a bound | not stated | code verification (robustness) |
+
+`none` and `barth_jespersen` run beside it. If `none` does not end early or `barth_jespersen` is not stable, the set-up is not that of ADR 0081 and the row has no answer. K4c takes the place of K4 in the decision rule: if it is missed, the item stays todo.
