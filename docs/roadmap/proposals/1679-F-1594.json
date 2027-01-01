@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1679",
+  "item": "F-1594",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "partial",
+  "note": "ADR 1679, 2026-12-31, partial: the flow step of the compressible solver on a moving mesh uses its threads from 32 768 cells on, and the moved mesh takes a quarter of its time. On 105 456 cells the flow step takes 0.41 (Linux) and 0.54 (Windows) of its time with 4 threads. Every bit is the same as before and for 1, 2 and 4 threads. Runs 52973576151 and 52973579928.",
+  "gap": "T1 is missed: a whole step with 4 threads takes 1.10 and 1.25 times that with one, limit 0.75, because the smoothing solve is 85 to 95 percent of it and gets slower with threads, on main too. T2 is missed by a hair (0.954, limit 0.95). Against main the whole run gains 6 to 7 percent at 4 threads and 2 at one. The times come from one job per system, not from six.",
+  "follow_ups": [
+    {
+      "key": "smoothing-solve-threads",
+      "title": "The displacement solve of a stretched mesh does not lose time with more threads",
+      "deps": [
+        "F-1594"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. The displacement solve of the bench of ADR 1679 with 105 456 cells takes with 4 threads at most 0.75 of its time with one, and at 4374 cells no more than with one. The cause of today's loss (1.19 on Linux, 1.36 on Windows) is named with a measurement. The points keep their bits for every number of threads, and against before, or the change is an option."
+    }
+  ]
+}

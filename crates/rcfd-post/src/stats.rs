@@ -158,9 +158,34 @@ pub fn vector_flux(mesh: &Mesh, patch: &str, phi: &[f64], face_vectors: &[Vec3])
 }
 
 /// Flux-weighted average `sum phi q / sum phi` over a patch. The signed flux is the weight, so inflow and outflow
-/// patches both give the mean of `q` for a one-signed flux; a net flux that cancels (below `1e-12` of the absolute
-/// flux sum) is an error because the ratio is then meaningless.
+/// patches both give the mean of `q` for a one-signed flux; a net flux that cancels ([`net_part`]) is an error because the
+/// ratio is then meaningless.
 pub fn mass_weighted_average(mesh: &Mesh, patch: &str, phi: &[f64], face_values: &[f64]) -> Result<f64> {
+    flow_mean(mesh, patch, phi, face_values)?.map_err(|part| {
+        bad(format!(
+            "no value: the net flow through {patch} is {:.0} % of the flow both ways, less than a third; a mean weighted with it says nothing",
+            100.0 * part
+        ))
+    })
+}
+
+/// The least net flow, as a part of the flow both ways, that a mean weighted with the flow is given for (ADR 1791 D1). Below
+/// it the ratio can lie further outside the values than these are apart: by `(1 - r) / (2 r)` times their spread.
+const LEAST_NET: f64 = 1.0 / 3.0;
+
+/// `|net| / both` when it is too small for a mean weighted with the flow (0 without any flow), `None` when it is not.
+pub(crate) fn net_part(net: f64, both: f64) -> Option<f64> {
+    if both == 0.0 {
+        Some(0.0)
+    } else if net.abs() < LEAST_NET * both {
+        Some(net.abs() / both)
+    } else {
+        None
+    }
+}
+
+/// [`mass_weighted_average`]; the inner error is the part of the net flow when that is too small for a mean.
+pub fn flow_mean(mesh: &Mesh, patch: &str, phi: &[f64], face_values: &[f64]) -> Result<std::result::Result<f64, f64>> {
     let r = patch_range(mesh, patch)?;
     let ni = mesh.n_internal_faces();
     if phi.len() != mesh.n_faces() || face_values.len() != mesh.n_faces() - ni {
@@ -174,12 +199,10 @@ pub fn mass_weighted_average(mesh: &Mesh, patch: &str, phi: &[f64], face_values:
         den += phi[f];
         abs += phi[f].abs();
     }
-    if den.abs() <= 1e-12 * abs || abs == 0.0 {
-        return Err(bad(format!(
-            "mass_weighted_average: the net flux through patch {patch} is zero"
-        )));
-    }
-    Ok(num / den)
+    Ok(match net_part(den, abs) {
+        Some(part) => Err(part),
+        None => Ok(num / den),
+    })
 }
 
 /// Force component along `dir` and the remainder: `(F . d, F - (F . d) d)` with `d = dir / |dir|`.

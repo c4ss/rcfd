@@ -148,3 +148,10 @@ The lead agreed to amendment 2, with D13. Two parts of it are made exact.
 **Planted fault,** a third patch: a point of the outline is a little beside whatever lies opposite its edges. F12 and F14 must fail. No limit changes.
 
 By hand on Windows with the head of amendment 2: over the hole of 5.5 mm 34 of 187 points beyond and none a little beside, the line and no warning; over that of 5.1 mm all 17 a little beside and one warning, the same in the check and in the report. The reports of the two runs differ from those before in their warnings alone. The tests have not run yet.
+
+## Results of amendments 2 and 3 (2026-12-31, Linux, hosted runs 53040764201 and 53044702186)
+
+- **F1 to F9 and F11 to F15** hold (3a8005e5b, 20 names, 95 of 96 tests). The one that fails is `a_the_peak_of_a_joint_against_the_estimate`, as before; its repair is not in this branch.
+- **The third planted fault** was caught: F12 and F14 fail, and F15 with them.
+
+No limit was changed. **Decision:** done on Linux.

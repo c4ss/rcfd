@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_list_f1509 w3_a_gas_is_pushed_together_through_two_changes_compressible
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -176,7 +176,7 @@
+ 
+     /// From now on the maps are of the points as they stand at the time `t` (F-1509, ADR 1673); `None`: as the motion gives them.
+     pub fn start_at(&mut self, t: Option<f64>) {
+-        self.start = t.map(|t| ((self.angle)(t), (self.translation)(t)));
++        self.start = t.and(None);
+     }
+ 
+     /// The rigid map at the time `t`.

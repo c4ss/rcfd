@@ -208,3 +208,9 @@ Written down without a limit: how far from the cut each row differs by more than
 N1 to N4 stay, N2 with the option on. Fourth planted fault: the limit of 1e-6 for every condition. P must fail.
 
 Not covered: bricks that differ around a round face. Two polygons with other corners differ there by far more than an interference, with or without a cut. A run that goes on from a kept state in the middle looks for these conditions again and can differ in the last digits.
+
+## Amendment 7, 2027-01-01: one more solve after a condition is left out, and another base; before any hosted run of amendment 6
+
+Found while reading the code. The state at which a condition is left out was solved with its force, and a small part of that force acts on free nodes. Without a further solve the run could take that state as its end, out of balance. So one more solve follows each time; it does not count as an augmentation. No limit changes.
+
+The branch now has request D of the solid line in it (F-1744, F-1758, F-1763). With `sliding = "small"` the normal of a flat face on a round surface is now that of a smooth surface (ADR 1800). The trial runs behind amendment 6 were made without that.

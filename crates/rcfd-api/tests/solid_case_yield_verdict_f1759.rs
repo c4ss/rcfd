@@ -390,7 +390,7 @@ fn joint(name: &str, share: f64, table: &str) -> (Value, usize, f64, [f64; 3]) {
         body("b"),
         hold("a_zmin"),
         hold("b_zmax"),
-        // the default follows the smallest face, which is not the same in the two shapes
+        // with the default the node with almost no area does not settle within 20 passes (F-1767)
         if table == "contacts" {
             "[contact_solver]\ntolerance = 1.0e-8\n"
         } else {

@@ -2,7 +2,7 @@
 //! preload cut end on one plane: a face for each (A) and one for all (B), against closed forms; two faces on one block (C); the
 //! selectors (D), the refusals (E) and a case without the key (F). Every value is printed.
 
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidSetup};
+use rcfd_api::solid_case::{run_solid_case_any, schema, CaseRun, SolidCase, SolidSetup};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -360,4 +360,109 @@ fn f_without_the_key() {
     println!("F {}", case.tree.content_hash());
     assert!(!text.contains("\"body\""), "{text}");
     assert_eq!(case.tree.content_hash(), HASH);
+}
+
+/// Takes `keys` out of the table of the schema at `path`.
+fn without(v: &mut Value, path: &str, keys: &[&str]) {
+    let table = v.pointer_mut(path).unwrap();
+    for key in keys {
+        let gone = table["properties"].as_object_mut().unwrap().remove(*key);
+        assert!(gone.is_some(), "{path} {key}");
+        if let Some(needed) = table.get_mut("required").and_then(Value::as_array_mut) {
+            needed.retain(|x| x != key);
+        }
+    }
+}
+
+/// Amendment 1 of ADR 1799: every checksum of the settings list that other tests hold is again the one from before `body`
+/// when `body` is taken out.
+#[test]
+fn i_the_old_checksums_without_the_key() {
+    let sets = "/properties/node_sets/additionalProperties";
+    let (tables, reduction) = (
+        ("", &["superelements", "reduction"][..]),
+        (
+            "/properties/reduction",
+            &["cutoff", "residual_vectors", "load_patterns"][..],
+        ),
+    );
+    let fan = [
+        ("/properties/mesh", &["fan", "blade"][..]),
+        (
+            "/properties/loads/additionalProperties",
+            &["axis", "origin", "speed"][..],
+        ),
+    ];
+    let kinds = [
+        ("/properties/mesh/properties/generator/enum", "fan_blade"),
+        (
+            "/properties/loads/additionalProperties/properties/kind/enum",
+            "centrifugal",
+        ),
+    ];
+    let hyperelastic = (
+        "/properties/materials/additionalProperties",
+        &["kind", "energy", "mu", "kappa", "c10", "c01", "formulation"][..],
+    );
+    let selectors = ["by", "origin", "axis", "radius", "axial", "r_min", "r_max", "surface"];
+    // the tests that hold it, what they take out themselves, with the fan blade or without, and the checksum
+    let held = [
+        ("f973 f1142 f1010 f1074", vec![], false, 0xbfcd_9be1_8dfa_0856_u64),
+        ("f616", vec![tables], false, 0x1129_3a67_ee4d_f4cb),
+        ("f889", vec![reduction], false, 0x1e77_d7be_988e_7cf9),
+        (
+            "f1080",
+            vec![("/properties/analysis", &["free_free"][..])],
+            false,
+            0x7c91_81ed_8d0a_edfa,
+        ),
+        ("f1028", vec![(sets, &selectors[..])], false, 0xcd49_9e04_13a3_99a3),
+        ("f593 as f616", vec![tables], true, 0x5864_4d2a_8737_5794),
+        ("f593 as f889", vec![reduction], true, 0x6f93_4f8d_bfae_ec70),
+        ("f621 as f616", vec![hyperelastic, tables], false, 0x93a2_ca89_842e_7d3e),
+        (
+            "f621 as f889",
+            vec![hyperelastic, reduction],
+            false,
+            0xf12c_7025_cef4_9246,
+        ),
+        (
+            "f621 as f593 as f616",
+            vec![hyperelastic, tables],
+            true,
+            0xaa9d_f32d_b592_95f5,
+        ),
+        (
+            "f621 as f593 as f889",
+            vec![hyperelastic, reduction],
+            true,
+            0xeb05_22e5_ae77_36ff,
+        ),
+    ];
+    let digest = |v: &Value| {
+        v.to_string().bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+    };
+    let mut missed = 0;
+    for (name, out, no_fan, old) in held {
+        let mut v = schema().to_json_schema();
+        if no_fan {
+            for (path, kind) in kinds {
+                v.pointer_mut(path)
+                    .unwrap()
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|x| x != kind);
+            }
+            fan.iter().for_each(|(path, keys)| without(&mut v, path, keys));
+        }
+        out.iter().for_each(|(path, keys)| without(&mut v, path, keys));
+        let now = digest(&v);
+        without(&mut v, sets, &["body"]);
+        let less = digest(&v);
+        println!("I {name}: {now:#018x}; without `body` {less:#018x}, before {old:#018x}");
+        missed += usize::from(less != old);
+    }
+    assert_eq!(missed, 0);
 }

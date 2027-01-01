@@ -100,8 +100,20 @@ impl ProjectMeshes {
         for (p, v) in set {
             params.insert(p.clone(), v.clone());
         }
-        let text = json!({"family": step.family, "params": params}).to_string();
-        let hash = hash_bytes(text.as_bytes());
+        let mut key = json!({"family": step.family, "params": params});
+        // ADR 1758 D9: the numbers belong to one script
+        if let Some((script, hash)) = step.script() {
+            let now = self.ws.project.resolve(script).map_err(|e| e.to_string())?;
+            let now = std::fs::read(now).map_err(|e| format!("{script}: {e}"))?;
+            if hash_bytes(&now) != hash {
+                return Err(format!(
+                    "{script} is not the script that mesh.file {old} was made from; build that mesh again under a new \
+                     name and make a new study"
+                ));
+            }
+            key["script"] = json!(hash);
+        }
+        let hash = hash_bytes(key.to_string().as_bytes());
         let stem = Path::new(&old).file_stem().and_then(|s| s.to_str()).unwrap_or_default();
         let name = format!("{stem}_v{}", hash.trim_start_matches("fnv64:"));
         let folder = old.rfind(['/', '\\']).map_or("", |i| &old[..=i]);

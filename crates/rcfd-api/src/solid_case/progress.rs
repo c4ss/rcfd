@@ -144,13 +144,10 @@ pub(super) fn told<T>(
         if let Some(sink) = &sink {
             let of = of_note.as_ref().map_or(String::new(), |s| format!(", {s}"));
             let text = named(text.to_string(), &names_of_note);
-            let mut value = json!({ "note": text });
-            if let Some(s) = &of_note {
-                value["stage"] = json!(s);
-            }
+            // no `stage`, so that who counts the lines of a stage counts its iterations
             (sink.borrow_mut())(&SolveLine {
                 text: format!("contact{of}: {text}"),
-                value,
+                value: json!({ "note": text }),
             });
         }
     };

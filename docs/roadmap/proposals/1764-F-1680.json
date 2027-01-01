@@ -5,6 +5,6 @@
   "base": "d0a3b2073e3c97a569b247a358d0b672932ae1a1",
   "status": "partial",
   "note": "ADR 1764, 2026-12-31, partial: --check says the memory of every case with contacts or preloads, or why it is not known, and how often condense condenses the bodies; a contact solve no longer holds two factors at a time.",
-  "gap": "The pull request has not yet run the whole list. The time of a run with contacts stays unknown, and the time of the condensations is not counted.",
+  "gap": "The pull request has not yet run the whole list. H missed on Linux: with condense on ten-node cells 4 of 12 runs took less than the told range of 0.5 to 1.0 of the estimate, down to 0.38, so a memory limit that is enough can be refused there; on Windows all lie inside. The time of a run with contacts stays unknown, and the time of the condensations is not counted.",
   "follow_ups": []
 }

@@ -12,6 +12,7 @@ pub mod filter;
 pub mod heat;
 pub mod mould;
 pub mod multigrid;
+pub mod surface;
 
 use crate::error::{FemError, Result};
 use crate::hex8x::element_stiffness;

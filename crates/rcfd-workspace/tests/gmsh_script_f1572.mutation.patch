@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test gmsh_script_f1572 s1_a_script_runs_only_from_a_folder_that_the_user_allows
+diff --git a/crates/rcfd-workspace/src/build/script.rs b/crates/rcfd-workspace/src/build/script.rs
+--- a/crates/rcfd-workspace/src/build/script.rs
++++ b/crates/rcfd-workspace/src/build/script.rs
+@@ -35,10 +35,10 @@
+     let list = std::env::var_os(FOLDERS_VAR).filter(|v| !v.is_empty());
+     let list = list.ok_or_else(|| format!("no Gmsh script is allowed to run; {how}"))?;
+     // the real places, so that neither a link nor `..` leads out of a folder
+-    let real = path.canonicalize().map_err(|e| e.to_string())?;
++    let real = path.to_path_buf();
+     let inside = std::env::split_paths(&list)
+         .filter(|d| d.is_absolute())
+-        .filter_map(|d| d.canonicalize().ok())
++        .map(|d| d)
+         .any(|d| d.is_dir() && real.starts_with(&d));
+     match inside {
+         true => Ok(real),

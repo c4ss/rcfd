@@ -641,11 +641,19 @@ pub fn drive(
         }
         if opts.status_monitors {
             // opt-in (ADR 0130 D5): the report values this step appended to the monitor store
-            let m: serde_json::Map<String, Value> = lock_sim(sim)
+            let sim = lock_sim(sim);
+            let mut m: serde_json::Map<String, Value> = sim
                 .step_report_values()
                 .into_iter()
                 .map(|(k, v)| (k, json!(v)))
                 .collect();
+            // ADR 1791 D3: a mean weighted with a flow that cancels
+            m.extend(
+                sim.step_reports_without_value()
+                    .iter()
+                    .map(|k| (k.clone(), Value::Null)),
+            );
+            drop(sim);
             body["monitors"] = Value::Object(m);
         }
         if step.index <= 5 || step.index % every == 0 || step.done {
@@ -664,13 +672,9 @@ pub fn drive(
             break finish("diverged", exit::DIVERGED, why);
         }
         if !step.res_u.is_finite() || !step.res_p.is_finite() {
-            let why = {
-                let g = lock_sim(sim);
-                g.diverged()
-                    .then(|| g.failure().map(String::from))
-                    .flatten()
-                    .unwrap_or_else(|| "residuals are not finite".into())
-            };
+            // F-1686, ADR 1770 D1: whatever ended the step, such as an error of the moving mesh, is said
+            let why = lock_sim(sim).failure().map(String::from);
+            let why = why.unwrap_or_else(|| "residuals are not finite".into());
             break finish("diverged", exit::DIVERGED, why);
         }
         let failed = {
@@ -729,6 +733,14 @@ pub fn drive(
     if let Some(f) = &outlet {
         outcome.reason = format!("{}; {}", outcome.reason, f.message());
     }
+    // F-1623, ADR 1704 D7 and F-1644, ADR 1725 D4, and F-1646, ADR 1727 D4: a run that is not right in time says so;
+    // F-1647, ADR 1728 D5: and a steady run that the floor of its pressure solves kept from converging
+    let lagging = lock_sim(sim).time_notices();
+    let bad = matches!(outcome.state, "diverged" | "failed");
+    let lagging = if bad { Vec::new() } else { lagging };
+    for l in &lagging {
+        outcome.reason = format!("{}; {}", outcome.reason, l.message);
+    }
     if let Some(h) = store {
         if let Err(m) = h.finish(&lock_sim(sim)) {
             sink(&event(
@@ -768,6 +780,9 @@ pub fn drive(
     }
     if let Some(f) = outlet {
         body["rotor_outlet"] = f.to_json();
+    }
+    for l in lagging {
+        body[l.key] = l.fields;
     }
     if let Some(c) = lock_sim(sim).outer_summary() {
         // ADR 1388 D5: only with solver.outer_tolerance
