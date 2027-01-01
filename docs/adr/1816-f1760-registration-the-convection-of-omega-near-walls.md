@@ -5,6 +5,10 @@
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
 - Branch `f1760-convection-of-omega`, on `f1746-diffusion-of-turbulence` (ADR 1802), on `f1752-change-along-the-wall` (ADR 1808)
 
+Size (agent): medium, one pull request
+
+Brief: [docs/adr/briefs/f1760-convection-of-omega.md](briefs/f1760-convection-of-omega.md)
+
 ## The error
 
 Near a wall `omega` falls like 1/y. On tetrahedra a flow along the wall crosses slanted faces. The value of `omega` at such a face, taken from the cell upstream or rebuilt with its gradient, is far off, and what flows in and out of a cell no longer cancels. In a channel, where the convection is zero, it reaches 11 to 24 times the destruction in single cells. `omega` comes out 1.4 to 1.75 times too high, the eddy viscosity too low, and the channel up to 10 percent too fast. ADR 1808, amendments 5 to 8, has the search and the numbers.
@@ -53,20 +57,20 @@ The `omega` equation alone, `u`, `k` and `nu_t` of the log layer held, 8 cells; 
 
 "All keys" means `solver.face_velocity = "face_centre"`, `solver.change_along_wall = "wall"`, `linear_upwind_gradient = "point_neighbours"`, seam `pair`, and this key. Channel rows are driven by a given force and count only when friction and force agree within 1 percent and the value has stopped moving. The reference is bricks at the same mean y+, between two brick meshes by a straight line in the logarithm of y+.
 
-| Row | Check | Limit | Source of the limit | Expected | Kind |
-|---|---|---|---|---|---|
-| W1 | the held log layer, solved with the code: `omega` over the exact value, 8 cells, free mesh and split bricks, `upwind`, `linear_upwind` and `tvd_van_leer` | 1.15 in both classes | the script, rounded up | 1.01 to 1.10 | code verification |
-| W1c | the same without the key, free mesh | at least 1.3 | shows that W1 can fail | 1.65 | control |
-| W2 | turbulent channel, all keys, free mesh and split bricks, 8 and 16 cells, half-height Reynolds numbers 1000 and 5000, `linear_upwind` and `upwind` with `slanted_diffusion = "always"`: mean speed against bricks | 5 %; at 16 no more than 1 % further off than at 8 | half of the error without keys at 8 cells | too slow by 0 to 5 %: the shear (F-1761) gives too much `k` and is no longer hidden | solution verification |
-| W3 | layers from y+ 1 and tetrahedra, half-height Reynolds number 1000: distance of the mean speed from bricks with the same layers, with the key against without | not larger by more than 0.5 % | "must not get worse" | 0.1 % | no harm |
-| W4 | channel of bricks: mean speed with the key against without | 1e-6 | along the wall nothing changes from cell to cell, so the convection is zero both ways | 1e-9 | no harm |
-| W5 | backward-facing step of ADR 1802: reattachment length against the measured 6.26, with the key against without | not further off by more than 0.2 step heights | the limit of ADR 1802 | 0.1 | validation, no harm |
-| W6 | a stream with a given `omega` at the inlet that decays between slip walls, one wall far below: error against the exact decay, with the key over without | 1.5 | "does not harm" | 1.0 | solution verification |
-| W7 | kinked duct of ADR 1801 and 1803 with wall functions, tetrahedra: pressure loss against fine bricks, with the key against without | not further off by more than 1 % | "does not harm" | nearer | no harm |
-| W8 | free mesh, 8 cells, each of the three schemes, with and without `slanted_diffusion`: no run ends early, `omega` above zero everywhere | none | | | robustness |
-| W9 | default against the written default: hash, text, fields; `baseline_hashes` unedited | same bits | D1 | same | no regression |
-| W10 | every refusal of D5 at the key | an error there | D5 | | behaviour |
-| W11 | `linear_upwind` with and without `slanted_diffusion`, key set | same bits | D6: the part must not count twice | same | code verification |
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W1 | the held log layer, solved with the code: `omega` over the exact value, 8 cells, free mesh and split bricks, `upwind`, `linear_upwind` and `tvd_van_leer` | 1.15 in both classes | the script, rounded up | 1.01 to 1.10 | not stated | code verification |
+| W1c | the same without the key, free mesh | at least 1.3 | shows that W1 can fail | 1.65 | not stated | code verification (control) |
+| W2 | turbulent channel, all keys, free mesh and split bricks, 8 and 16 cells, half-height Reynolds numbers 1000 and 5000, `linear_upwind` and `upwind` with `slanted_diffusion = "always"`: mean speed against bricks | 5 %; at 16 no more than 1 % further off than at 8 | half of the error without keys at 8 cells | too slow by 0 to 5 %: the shear (F-1761) gives too much `k` and is no longer hidden | not stated | solution verification |
+| W3 | layers from y+ 1 and tetrahedra, half-height Reynolds number 1000: distance of the mean speed from bricks with the same layers, with the key against without | not larger by more than 0.5 % | "must not get worse" | 0.1 % | not stated | solution verification (no harm) |
+| W4 | channel of bricks: mean speed with the key against without | 1e-6 | along the wall nothing changes from cell to cell, so the convection is zero both ways | 1e-9 | not stated | solution verification (no harm) |
+| W5 | backward-facing step of ADR 1802: reattachment length against the measured 6.26, with the key against without | not further off by more than 0.2 step heights | the limit of ADR 1802 | 0.1 | not stated | validation (no harm) |
+| W6 | a stream with a given `omega` at the inlet that decays between slip walls, one wall far below: error against the exact decay, with the key over without | 1.5 | "does not harm" | 1.0 | not stated | solution verification |
+| W7 | kinked duct of ADR 1801 and 1803 with wall functions, tetrahedra: pressure loss against fine bricks, with the key against without | not further off by more than 1 % | "does not harm" | nearer | not stated | solution verification (no harm) |
+| W8 | free mesh, 8 cells, each of the three schemes, with and without `slanted_diffusion`: no run ends early, `omega` above zero everywhere | none | | | not stated | code verification (robustness) |
+| W9 | default against the written default: hash, text, fields; `baseline_hashes` unedited | same bits | D1 | same | not stated | unchanged default output |
+| W10 | every refusal of D5 at the key | an error there | D5 | | not stated | code verification (behaviour) |
+| W11 | `linear_upwind` with and without `slanted_diffusion`, key set | same bits | D6: the part must not count twice | same | not stated | code verification |
 
 **Planted fault:** the distance of the upstream cell in place of that of the face. W1 must fail.
 
@@ -118,3 +122,7 @@ On the free mesh with 24 cells and a half-height Reynolds number of 1000, `omega
 | W12 | that mesh and Reynolds number, this key alone, and with the three older keys (`linear_upwind`, and `upwind` with `slanted_diffusion`): the run does not end early, `omega` stays above zero | no run ends early in 3000 iterations | holds with `upwind`. With `linear_upwind` open: the rebuilt value of `omega d` can still fall below zero where the gradient is steep | robustness |
 
 A miss leaves the item todo, as W8.
+
+## Note on the form, 2027-01-01
+
+The lines "Size (agent)" and "Brief", the column "Margin" and the wording of the column "Kind" were brought into the form of `docs/process/agent-rules.md` after the registration. No check, limit, source or expectation was changed. The margins were not stated when the rows were registered.
