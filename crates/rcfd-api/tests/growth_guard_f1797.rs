@@ -92,6 +92,7 @@ fn ended(r: &Run, what: &str, field: &str, most: usize, parts: &[&str]) {
     let fixed = [
         what,
         " in cell ",
+        " degrees",
         "start and set values",
         "largest source",
         "steep cells",

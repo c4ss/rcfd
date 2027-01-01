@@ -225,13 +225,13 @@ pub(crate) struct Notice {
 
 impl Notice {
     /// The sentence for the user. `what` is the quantity, `section` the table that holds its `relax`, `at` the iteration or step.
-    pub(crate) fn message(&self, what: &str, section: &str, at: &str, centre: [f64; 3]) -> String {
+    pub(crate) fn message(&self, what: &str, section: &str, at: &str, centre: [f64; 3], steepest: f64) -> String {
         let [x, y, z] = centre;
         let given = self
             .given
             .map_or("none".into(), |[lo, hi]| format!("{lo:.4e} to {hi:.4e}"));
         let facts = format!(
-            "{what} grows from one {} to the next: {:.3e} in cell {} at ({x:.4e}, {y:.4e}, {z:.4e}) at {at}; start and set values \
+            "{what} grows from one {} to the next: {:.3e} in cell {} at ({x:.4e}, {y:.4e}, {z:.4e}) at {at}; steepest face of this cell {steepest:.1} degrees; start and set values \
              {given}, largest source {:.3e}",
             if self.factor.is_some() { "iteration" } else { "step" },
             self.value,

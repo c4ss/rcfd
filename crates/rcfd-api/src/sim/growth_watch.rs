@@ -3,6 +3,7 @@
 
 use super::{Engine, Simulation, StepSummary};
 use crate::growth_guard::extremes;
+use rcfd_core::vec3;
 use serde_json::{json, Value};
 
 impl Simulation {
@@ -21,7 +22,13 @@ impl Simulation {
             format!("step {}, time {:.6e}", step.index, step.time)
         };
         for (section, what, n) in said {
-            let why = n.message(&what, &section, &at, self.geom.mesh.cell_centres()[n.cell]);
+            let why = n.message(
+                &what,
+                &section,
+                &at,
+                self.geom.mesh.cell_centres()[n.cell],
+                self.steepest_face(n.cell),
+            );
             if n.relax.is_some() {
                 let mut w = n.to_json(&what, &why);
                 w["iteration"] = json!(step.index);
@@ -34,6 +41,18 @@ impl Simulation {
                 return;
             }
         }
+    }
+
+    /// The largest angle between the line of two cells (at the boundary: cell and face) and the normal of a face of `cell`, in degrees.
+    fn steepest_face(&self, cell: usize) -> f64 {
+        let (g, own, nei) = (&self.geom, self.geom.mesh.owner(), self.geom.mesh.neighbour());
+        let of_cell =
+            |f: &usize| (own[*f] == cell || nei.get(*f) == Some(&cell)) && (*f < g.n_internal || !g.empty[*f]);
+        let least = (0..own.len())
+            .filter(of_cell)
+            .map(|f| vec3::dot(g.delta[f], g.normal(f)) / vec3::norm(g.delta[f]))
+            .fold(1.0, f64::min);
+        least.acos().to_degrees()
     }
 
     /// Hands out the warnings of lowered relaxations, for a caller that does not take all warnings of a step.
