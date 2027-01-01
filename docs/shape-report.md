@@ -20,6 +20,7 @@ rcfd shape housing.stl --unit mm --within 20 --pull 0,0,1 --between boss,flange
 | `--between a,b` | give the least distance of two regions; may come more than once |
 | `--spacing <l>` | how close the surface points lie; default: the diagonal of the bounding box divided by 150 |
 | `--weld <l>` | join points nearer than this first, for a file whose triangles do not meet exactly |
+| `--size <l>` | name the places that are narrow for cells of this size, see below |
 | `--json`, `--out <file>` | print the report as JSON; write it to a file |
 
 **Every length goes in and comes out in the unit of the file**, so a place can be found in the drawing.
@@ -45,6 +46,27 @@ of the first. A region need not be closed; it then has no volume of its own.
 | distance | between the triangles of the two regions; 0 where they touch or cross |
 
 The least and greatest of a region are over its own surface points; the walls opposite may belong to any region.
+
+## Narrow places, before you mesh
+
+`--size` is the cell size you want. The report then lists every place whose width is at most a quarter of it (F-1765,
+[ADR 1821](adr/1821-f1765-registration-narrow-places-of-a-surface-before-it-is-meshed.md)), with the width, a point, the length and the region:
+
+| Kind | What it is |
+| --- | --- |
+| `ledge` | a strip between an outward and an inward edge, as where two parts do not quite meet |
+| `groove` | the floor of a slot |
+| `bevel` | a strip between two other edges, such as a chamfer |
+| `edge` | a sharp edge that is short, and no end of a strip |
+| `thickness` | the rim of a plate or a fin. It is usually meant and gives no warning |
+
+The mesher keeps both edges of such a strip, so the cells there get small or flat. If you did not mean the strip, take it out in the
+CAD program; if you did, ask for cells of about its width. Nothing is changed or refused.
+
+Edges count as sharp above 40 degrees, as in the mesher. A fillet has none, so it is never named, nor is a strip that lies in one
+plane with its neighbours. `build_mesh` with a surface file gives the same list for its `size` as `surface.narrow`, and
+`inspect_mesh` gives up to five places as `narrow` for a mesh whose boundary faces are triangles; it takes the size from those faces.
+In both the surface is that of the fluid, so a slot is one in the wall beside it.
 
 ## How exact it is
 
