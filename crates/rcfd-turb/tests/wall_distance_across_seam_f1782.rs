@@ -62,8 +62,8 @@ fn bricks(
                 let behind = [
                     Some(place(i + N[0] - 1, j, k)),
                     Some(place(i + 1, j, k)),
-                    Some(place(i, j + N[1] - 1, k)).filter(|_| both || j > 0),
-                    Some(place(i, j + 1, k)).filter(|_| both || j + 1 < N[1]),
+                    (both || j > 0).then(|| place(i, j + N[1] - 1, k)),
+                    (both || j + 1 < N[1]).then(|| place(i, j + 1, k)),
                     (k > 0).then(|| place(i, j, k.saturating_sub(1))),
                     (k + 1 < N[2]).then(|| place(i, j, k + 1)),
                 ];

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-turb --test wall_distance_across_seam_f1782 two_pairs
+diff --git a/crates/rcfd-turb/src/wall.rs b/crates/rcfd-turb/src/wall.rs
+--- a/crates/rcfd-turb/src/wall.rs
++++ b/crates/rcfd-turb/src/wall.rs
+@@ -640,7 +640,7 @@ fn distance_and_ways(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Resul
+             nearer |= image < *d * (1.0 - 1e-9);
+             *d = d.min(image);
+         }
+-        if !nearer {
++        if !nearer || seen.len() > 1 {
+             return Ok((d, seen));
+         }
+         ring = next;
