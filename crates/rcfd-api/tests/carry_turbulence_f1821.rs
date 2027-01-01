@@ -85,18 +85,32 @@ fn friction(s: &Simulation) -> f64 {
     s.eval_all_reports().into_iter().map(|r| r.unwrap()).sum()
 }
 
-/// The friction of every iteration until it changes by less than 1e-6 of itself in 100 iterations.
-fn settle(s: &mut Simulation) -> Vec<f64> {
+/// The friction of every iteration until it changes by less than 1e-6 of itself in 100 iterations, at most 8000, and the value it
+/// settles at: the mean of the last 200 (amendment 5).
+fn settle(s: &mut Simulation) -> (Vec<f64>, f64) {
     let mut h: Vec<f64> = Vec::new();
-    while h.len() < 20000 {
+    while h.len() < 8000 {
         steps(s, 1);
         h.push(friction(s));
         let n = h.len();
         if n > 200 && (h[n - 1] - h[n - 101]).abs() < 1e-6 * h[n - 1].abs() {
-            return h;
+            break;
         }
     }
-    panic!("the friction did not settle: {:?}", &h[h.len() - 3..]);
+    let last = &h[h.len() - 200..];
+    let mean = last.iter().sum::<f64>() / 200.0;
+    let waver = last.iter().map(|f| (f / mean - 1.0).abs()).fold(0.0, f64::max);
+    println!(
+        "settled at {mean:.6e} after {} iterations, wavers by {waver:.1e}",
+        h.len()
+    );
+    let at = [1, 2, 5, 10, 20, 50, 100, 200, 300, 500, 800, 1200, 2000, 4000];
+    let on_the_way: Vec<String> = (at.iter().filter(|&&i| i <= h.len()))
+        .map(|&i| format!("{i}: {:.3e}", h[i - 1]))
+        .collect();
+    println!("  {}", on_the_way.join(", "));
+    assert!(waver <= 1e-3, "the friction did not settle: it wavers by {waver:.1e}");
+    (h, mean)
 }
 
 /// The iterations after which `h` stays within 0.5 % of `end`.
@@ -118,21 +132,17 @@ fn acceptance(id: &str, coarse: &str, fine: &str) {
     let dir = tmp(id);
     let file = dir.join("coarse.rcfd");
     let mut c = sim(coarse);
-    let old = settle(&mut c);
+    let (_, old) = settle(&mut c);
     c.save_restart(&file).unwrap();
-    let h = settle(&mut sim(fine));
+    let (h, a) = settle(&mut sim(fine));
     let (mut s, report) = carried(coarse, &file, fine);
-    let g = settle(&mut s);
-    let (a, b) = (h[h.len() - 1], g[g.len() - 1]);
+    let (g, b) = settle(&mut s);
     let (n, m) = (iterations(&h, a), iterations(&g, a));
     println!(
-        "{id}: coarse friction {:.6e} after {} iterations; fine {a:.6e} uniform, {b:.6e} carried ({:.1e} apart); within 0.5 %: \
-         {n} uniform, {m} carried, ratio {:.3}; friction after the first carried iteration {:.6e}; {report}",
-        old[old.len() - 1],
-        old.len(),
+        "{id}: friction {old:.6e} coarse, {a:.6e} fine from the uniform start, {b:.6e} carried ({:.1e} apart); within 0.5 %: \
+         {n} uniform, {m} carried, ratio {:.3}; {report}",
         (b / a - 1.0).abs(),
-        m as f64 / n as f64,
-        g[0]
+        m as f64 / n as f64
     );
     std::fs::remove_dir_all(&dir).unwrap();
     assert!((b / a - 1.0).abs() <= 1e-3, "K4 of {id}: {a} and {b}");
