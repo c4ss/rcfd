@@ -192,7 +192,7 @@ fn t3_silent_elsewhere() {
     let bricks = format!(
         "[mesh]\ngenerator = \"{}\"\nnx = 8\nny = 8\n[physics]\nnu = {NU:?}\n[boundaries.lid]\nvelocity = \"fixed\"\n\
          velocity_value = [1.0, 0.0, 0.0]\nturbulence = \"wall\"\n[boundaries.walls]\nvelocity = \"fixed\"\n[solver]\nalgorithm = \"simplec\"\n\
-         [turbulence]\n{SST}\n",
+         [turbulence]\n{start}\n",
         "cavity_2d"
     );
     assert!(found(&bricks, "SV330").is_none(), "bricks");
