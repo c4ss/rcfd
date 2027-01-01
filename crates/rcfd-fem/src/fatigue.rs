@@ -1177,12 +1177,16 @@ impl StatesFatigue {
                         Some(_) => worst = None,
                         None => {}
                     }
+                    // neither amplitude has an end: the larger mean decides
+                    if worst.is_some_and(|(w, _)| w.is_beyond_strength() && r.has_larger_amplitude_than(&w)) {
+                        worst = None;
+                    }
                     if let Some(f) = r.safety_factor {
                         if !safety.is_some_and(|(least, _)| f >= least) {
                             safety = Some((f, [i, j]));
                         }
                     }
-                    if !worst.is_some_and(|(w, _)| !r.has_larger_amplitude_than(&w)) {
+                    if !worst.is_some_and(|(w, _)| r.equivalent_amplitude <= w.equivalent_amplitude) {
                         worst = Some((r, [i, j]));
                     }
                 }
