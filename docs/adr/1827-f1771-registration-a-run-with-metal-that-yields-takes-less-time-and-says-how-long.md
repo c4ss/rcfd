@@ -95,3 +95,7 @@ The steps come from the contact points that open and close more than from the me
 **Planted faults.** (1) The rule for cells with nodes on their edges is taken for all: E1 must fail. (2) The two ranges are multiplied again: E3 must fail.
 
 **Decision rule.** Step A is done if E1 to E7 hold. If E1, E2 or E4 is missed, the number stays as it is, the miss is written down, and step A is partial.
+
+## Amendment 3 (2027-01-01, before the larger run): its stages
+
+On a coarse mesh one stage that warms and loads at once does not yield at all, since the warm seat grows away from the ring. The larger run therefore has two stages of two steps: pressed in, then warm. On meshes of 7 900 and about 16 000 unknowns 5.8 and 6.4 % yield, with 17 and 18 factors. Prediction and rule of amendment 1 stay.

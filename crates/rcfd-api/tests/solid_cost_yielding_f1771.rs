@@ -7,8 +7,7 @@ mod curved_ring;
 
 use curved_ring::{msh, rings, Ring};
 use rcfd_api::solid_case::cost::Cost;
-use rcfd_api::solid_case::progress::watching;
-use rcfd_api::solid_case::{run, SolidCase, SolidSetup};
+use rcfd_api::solid_case::{run, watching, SolidCase, SolidSetup};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
