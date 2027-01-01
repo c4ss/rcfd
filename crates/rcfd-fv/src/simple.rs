@@ -605,6 +605,11 @@ pub struct SimpleSolver {
     /// Momentum least-squares gradient on coupled (periodic) faces from the partner cell mapped into the owner's frame instead of the
     /// interpolated face value (ADR 0077 F-H0; exact for linear fields where the cells are not aligned across the seam). Default `false`.
     pub periodic_gradient_partner: bool,
+    /// Treat the coupled (periodic) faces as the internal faces of the mesh continued across the seam (F-1784, ADR 1840; what
+    /// `coupled_non_orth` with `coupled_convection` is for the transient solver, ADR 1544): the scheme's own face value, the limiter
+    /// with the partner cell's value, the gradients with the partner cell as the point, the non-orthogonal part of momentum and
+    /// pressure, and the SIMPLEC flux compensation. Default `false`.
+    pub coupled_scheme: bool,
     /// Slope limiter of the `linear_upwind` face extrapolation of the momentum equation (ADR 0081 part L): the cell gradient of each
     /// velocity component is multiplied by its limiter factor in the convection term only (the Laplacian's non-orthogonal correction
     /// keeps the unlimited gradient). `None` (default) leaves the solver unchanged; ignored for other schemes.
@@ -842,6 +847,7 @@ impl SimpleSolver {
             face_jump: None,
             impermeable: None,
             periodic_gradient_partner: false,
+            coupled_scheme: false,
             linear_upwind_limiter: None,
             reconstructed_correction: false,
             simplec_boundary_compensation: false,
@@ -1089,6 +1095,35 @@ impl SimpleSolver {
             Some(o) => self.phi.iter().zip(o).map(|(p, o)| p - o).collect(),
             None => copied(&self.phi),
         };
+        // F-1784 (ADR 1840, opt-in): the periodic faces as internal ones
+        type Slopes = [Option<Vec<Vec3>>; 3];
+        let seam: Option<(crate::pressure::CoupledNonOrth, Slopes, Slopes)> = self.coupled_scheme.then(|| {
+            assert!(
+                self.gradient_momentum.is_none()
+                    && self.gradient_pressure.is_none()
+                    && self.pressure_interpolation != PressureInterpolation::BodyForceWeighted
+                    && !self.implicit_non_orth_pressure
+                    && self.frozen_limiter.is_none()
+                    && self.conv_gradient_hook.is_none()
+                    && self.high_order_mask_test_only.is_none()
+                    && self.immersed.is_none(),
+                "coupled_scheme: not supported with the gradient options, the body-force-weighted or implicit pressure equation, \
+                 a frozen limiter, an immersed solid and the diagnostic hooks (ADR 1840)"
+            );
+            let cn = crate::pressure::CoupledNonOrth::build(&g, |pi| self.u.bc(pi).is_coupled());
+            let cells = [0, 1, 2].map(|k| u_old.iter().map(|v| v[k]).collect::<Vec<f64>>());
+            let bvals = [0, 1, 2].map(|k| ub.iter().map(|v| v[k]).collect::<Vec<f64>>());
+            let grads = cn.vector_gradients(&g, &u_old, &cells, &bvals);
+            let mut own = grads.clone();
+            if let (Some(kind), ConvScheme::LinearUpwind) = (self.linear_upwind_limiter, s.convection) {
+                for (k, gr) in own.iter_mut().enumerate() {
+                    let Some(gr) = gr else { continue };
+                    let psi = cn.vector_limiter(&g, &u_old, k, &bvals[k], gr, kind);
+                    gr.iter_mut().zip(&psi).for_each(|(v, f)| *v = vec3::scale(*v, *f));
+                }
+            }
+            (cn, grads, own)
+        });
         let partners = if self.periodic_gradient_partner {
             crate::gradient::periodic_partner_points(&g, &self.u, &u_old)
         } else {
@@ -1117,12 +1152,15 @@ impl SimpleSolver {
             // ADR 1670 amendment 3 (opt-in): the convection's gradient over the point neighbours
             let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &pk);
             let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
-                Some(least_squares_partner(&g, &cells, &bvals, &pk))
+                match &seam {
+                    Some((_, grads, _)) => grads[k].clone(),
+                    None => Some(least_squares_partner(&g, &cells, &bvals, &pk)),
+                }
             } else {
                 None
             };
             let mut limited = match (self.linear_upwind_limiter, wide.as_ref().or(grad.as_ref())) {
-                (Some(kind), Some(gr)) if s.convection == ConvScheme::LinearUpwind => {
+                (Some(kind), Some(gr)) if s.convection == ConvScheme::LinearUpwind && seam.is_none() => {
                     let psi = match &self.frozen_limiter {
                         Some(f) => f[k].clone(),
                         None => crate::gradient::limiter(&g, &cells, &bvals, gr, kind),
@@ -1143,6 +1181,10 @@ impl SimpleSolver {
                 limited = Some(v);
             }
             let mut m = match &ho_masks {
+                None if seam.is_some() && s.convection.needs_gradient() => {
+                    let (cn, _, own) = seam.as_ref().expect("checked");
+                    cn.vector_convection(&g, &phi_conv, &u_old, k, &bc, s.convection, own)
+                }
                 None => convection(
                     &g,
                     &phi_conv,
@@ -1198,6 +1240,9 @@ impl SimpleSolver {
                     grad.as_deref(),
                     fl,
                 )),
+            }
+            if let (Some((cn, grads, _)), true) = (&seam, grad.is_some()) {
+                cn.add_vector_rhs(&mut m.b, k, &gamma_nu, grads);
             }
             if self.wall_cell_offset && grad.is_none() {
                 crate::wall_offset::add_to_rhs(&g, &gamma_nu, &bc, &cells, &bvals, &mut m.b);
@@ -1486,16 +1531,37 @@ impl SimpleSolver {
             let corr = self.simplec_flux_correction(&r_au, &r_atu, own_dr, &self.p.values);
             each_entry(&mut phi_hby_a[..n_int], |f, phi| *phi += corr[f]);
             if s.simplec_non_orth_compensation && s.non_orth_correctors > 0 {
-                let corr = self.simplec_non_orth_flux_correction(&r_au, &r_atu, own_dr, &pbc, bfw.as_ref());
+                let seam_gradient = seam.as_ref().map(|(cn, ..)| {
+                    let p = &self.p.values;
+                    cn.scalar_gradient(&g, p, &boundary_values_pbc(&g, &pbc, p))
+                });
+                let corr = self.simplec_non_orth_flux_correction(
+                    &r_au,
+                    &r_atu,
+                    own_dr,
+                    &pbc,
+                    bfw.as_ref(),
+                    seam_gradient.as_deref(),
+                );
                 for f in 0..n_int {
                     phi_hby_a[f] += corr[f];
                 }
+                if let (Some((cn, ..)), Some(gr)) = (&seam, &seam_gradient) {
+                    let less: Vec<f64> = r_au.iter().zip(&r_atu).map(|(a, t)| a - t).collect();
+                    let less = match own_dr {
+                        Some(d) => d.iter().map(|d| -d).collect(),
+                        None => face_interpolate(&g, &less),
+                    };
+                    cn.fix_flux(&mut phi_hby_a, &crate::pressure::coupled_gamma(&g, &pbc, &less), gr);
+                }
             }
-            if self.simplec_boundary_compensation {
+            if self.simplec_boundary_compensation || seam.is_some() {
                 let old = lagged.as_ref().map_or(&pbc, |l| &l.0);
                 let corr = self.simplec_boundary_flux_correction(&r_au, &r_atu, own_dr, old);
                 for f in n_int..mesh.n_faces() {
-                    phi_hby_a[f] += corr[f];
+                    if self.simplec_boundary_compensation || pbc.coupled[f - n_int].is_some() {
+                        phi_hby_a[f] += corr[f];
+                    }
                 }
             }
         }
@@ -1552,6 +1618,12 @@ impl SimpleSolver {
                     Some(&grad),
                 );
                 (r, it, None)
+            }
+            (None, None) if seam.is_some() => {
+                let (cn, ..) = seam.as_ref().expect("checked");
+                crate::pressure::solve_pressure_parts_coupled(
+                    &g, &gamma_p, &pbc, &phi_hby_a, &mut p_new, &controls, want_parts, cn,
+                )
             }
             (None, None) => solve_pressure_parts_src(
                 &g,
@@ -1620,7 +1692,19 @@ impl SimpleSolver {
         // ADR 0193 V2-c: with the body-force-weighted variant the non-orthogonal part takes its gradient
         // ADR 0204 K3: with the pressure equation's gradient options the internal faces follow them too
         let flux_of = |p: &[f64]| match (&bfw, gp) {
-            (None, None) => corrected_flux(&g, &gamma_p, &pbc, &phi_hby_a, p, ub_mass, s.non_orth_correctors > 0),
+            (None, None) => match &seam {
+                Some((cn, ..)) => crate::pressure::corrected_flux_coupled(
+                    &g,
+                    &gamma_p,
+                    &pbc,
+                    &phi_hby_a,
+                    p,
+                    ub_mass,
+                    s.non_orth_correctors > 0,
+                    cn,
+                ),
+                None => corrected_flux(&g, &gamma_p, &pbc, &phi_hby_a, p, ub_mass, s.non_orth_correctors > 0),
+            },
             (Some(w), None) => {
                 let grad = (s.non_orth_correctors > 0).then(|| Self::bfw_least_squares(&g, &pbc, w, p));
                 crate::pressure::corrected_flux_with(&g, &gamma_p, &pbc, &phi_hby_a, p, ub_mass, grad.as_deref())
@@ -1912,15 +1996,17 @@ impl SimpleSolver {
         own_dr: Option<&[f64]>,
         pbc: &PressureBc,
         bfw: Option<&BodyForceWeighting>,
+        seam_gradient: Option<&[Vec3]>,
     ) -> Vec<f64> {
         let g = &self.geom;
         let mesh = &g.mesh;
         let (own, nei) = (mesh.owner(), mesh.neighbour());
         let sf = mesh.face_area_vectors();
         // ADR 0193 V2-c: the body-force-weighted gradient with that variant
-        let gr = match bfw {
-            Some(w) => Self::bfw_least_squares(g, pbc, w, &self.p.values),
-            None => {
+        let gr = match (bfw, seam_gradient) {
+            (Some(w), _) => Self::bfw_least_squares(g, pbc, w, &self.p.values),
+            (None, Some(gr)) => gr.to_vec(),
+            (None, None) => {
                 let bv = boundary_values_pbc(g, pbc, &self.p.values);
                 least_squares(g, &self.p.values, &bv)
             }

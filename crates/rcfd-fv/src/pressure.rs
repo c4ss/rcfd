@@ -1427,23 +1427,38 @@ pub fn solve_pressure_coupled(
     ctl: &PressureControls,
     cn: &CoupledNonOrth,
 ) -> (f64, usize) {
+    let (r, it, _) = solve_pressure_parts_coupled(geom, gamma_p, bc, phi_hby_a, p, ctl, false, cn);
+    (r, it)
+}
+
+/// [`solve_pressure_coupled`] with the parts of the first residual (F-1784).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn solve_pressure_parts_coupled(
+    geom: &FvGeometry,
+    gamma_p: &[f64],
+    bc: &PressureBc,
+    phi_hby_a: &[f64],
+    p: &mut [f64],
+    ctl: &PressureControls,
+    want_parts: bool,
+    cn: &CoupledNonOrth,
+) -> (f64, usize, Option<crate::simple::ResidualParts>) {
     let gf = |x: &[f64]| cn.scalar_gradient(geom, x, &boundary_values_pbc(geom, bc, x));
-    let (r, it, _) = solve_pressure_inner(
+    solve_pressure_inner(
         geom,
         gamma_p,
         bc,
         phi_hby_a,
         p,
         ctl,
-        false,
+        want_parts,
         None,
         None,
         Some(&gf),
         None,
         Some(cn),
         None,
-    );
-    (r, it)
+    )
 }
 
 /// [`corrected_flux`] with the explicit non-orthogonal correction of the coupled faces (F-744, ADR 0667), the flux of
