@@ -171,13 +171,12 @@ fn d_e_the_way_to_a_state_counts() {
 }
 
 #[test]
-fn g_a_cycle_that_does_not_repeat_is_no_result() {
+fn g_a_cycle_that_does_not_repeat_says_so() {
     let keys = format!("{CYCLE}max_passes = 2\nrepeat_tolerance = 1.0e-300\n");
-    let done = run_solid_case_any(case("no_repeat", &bar(22, &keys, FATIGUE)), None);
-    let d = done.expect_err("a cycle that repeats within 1e-300");
-    println!("G {d:?}");
-    let m: &str = &d[0].message;
-    assert_eq!(d[0].path, "contact_solver");
+    let (r, _) = run("no_repeat", &bar(22, &keys, FATIGUE));
+    let m = r.report["warnings"][0].as_str().unwrap();
+    println!("G {m}");
+    assert_eq!(r.report["passes"]["verdict"], "not repeated");
     assert!(
         m.contains("do not repeat after 2 passes") && m.contains("still changes by"),
         "{m}"
