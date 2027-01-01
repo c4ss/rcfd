@@ -327,6 +327,16 @@ impl Mesh {
         Ok(m)
     }
 
+    /// The same mesh with its points at these places, which must be as many, before [`Mesh::validate`]; everything named
+    /// stays (F-1573, ADR 1757 D9).
+    pub fn at_points(&self, points: Vec<Vec3>) -> Mesh {
+        assert_eq!(points.len(), self.n_points(), "one place for every point");
+        let mut m = self.clone();
+        m.topo.points = points;
+        m.compute_geometry();
+        m
+    }
+
     /// The mesh of a topology with its derived geometry, before [`Mesh::validate`].
     fn derive(topo: MeshTopology) -> Result<Mesh> {
         let n_faces = topo.owner.len();

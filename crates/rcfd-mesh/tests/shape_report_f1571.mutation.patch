@@ -8,7 +8,7 @@ index bdc5e4c13..8d82db731 100644
          let mut r = 0.5 * reach;
          let mut cut = false;
 -        for _ in 0..100 {
-+        for _ in 0..0 {
++        for _ in (0..100).take(0) {
              let centre = sub(p, scale(n, r));
              let Some((_, i, q)) = self.nearest(centre, r * (1.0 - 1e-9)) else {
                  break;

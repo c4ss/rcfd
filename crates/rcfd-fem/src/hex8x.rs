@@ -507,6 +507,24 @@ pub fn element_stiffness_at(formulation: SolidFormulation, coords: &[Vec3], ds: 
     }
 }
 
+/// Twice the elastic energy of the `Incompatible` element whose nodes are held under a thermal strain `eth[q]` at each of the
+/// eight points: `sum_q w_q eps_th,q . D_q eps_th,q - f_a . K_aa^{-1} f_a`, since its modes are free to follow (ADR 1746 T2).
+pub fn element_thermal_energy(coords: &[Vec3], ds: &[Matrix6], eth: &[[f64; 6]]) -> Result<f64> {
+    check_ds(ds)?;
+    check_eth(Some(eth))?;
+    let m = modes(coords)?;
+    let mut energy = 0.0;
+    for q in 0..m.w.len() {
+        let s = apply6(&ds[q], &eth[q]);
+        energy += m.w[q] * s.iter().zip(&eth[q]).map(|(s, e)| s * e).sum::<f64>();
+    }
+    let (_, _, kaa) = mode_matrices(&m, ds);
+    let load = mode_load(&m, ds, eth);
+    let mut x = load;
+    cholesky_solve(&cholesky(&kaa)?, &mut x);
+    Ok(energy - load.iter().zip(&x).map(|(f, x)| f * x).sum::<f64>())
+}
+
 /// The equivalent nodal load (24 values, node-major) of a thermal strain `eth[q]` at each of the eight points (ADR 0525 D1):
 /// `Full` and `BBar` `sum_q w_q B_q^T D_q eps_th,q` with the standard or the B-bar matrix, `Incompatible` the condensed load
 /// `f_u - K_ua K_aa^{-1} f_a`. Refuses lists that are not of eight.

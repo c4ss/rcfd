@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_contact_gap_f1660 g2_g4_g5_an_interference_along_the_axis_against_moved_nodes
+diff --git a/crates/rcfd-fem/src/contact/place.rs b/crates/rcfd-fem/src/contact/place.rs
+--- a/crates/rcfd-fem/src/contact/place.rs
++++ b/crates/rcfd-fem/src/contact/place.rs
+@@ -58,8 +58,8 @@
+         };
+         let average = |list: &Vec<(usize, f64)>| {
+             let first = list.first().map_or(0.0, |&(g, _)| values[g]);
+-            if list.iter().all(|&(g, _)| values[g] == first) {
+-                first
++            if !list.is_empty() {
++                -first
+             } else {
+                 list.iter().map(|&(g, c)| c * values[g]).sum()
+             }

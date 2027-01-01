@@ -91,6 +91,14 @@ pub fn temperature_schema() -> Schema {
             ),
         )
         .field(
+            strength::EXPONENT,
+            numbers(
+                Schema::float(0.0),
+                "The exponent b of the Basquin curve in place of the number in [fatigue]; one value without `temperatures` \
+                 is constant (F-1658, ADR 1740)",
+            ),
+        )
+        .field(
             "endurance",
             strength("The endurance limit in place of the number in [fatigue]"),
         )
@@ -142,6 +150,10 @@ pub fn temperature_schema() -> Schema {
             "file",
             Schema::string("").doc("A CSV file `node,temperature` with every node of the mesh, from 0, in K"),
         )
+        .field(
+            "cut_out",
+            Schema::boolean(false).doc("true: the temperature of the finished run of [cut_out] at every node (F-1659)"),
+        )
         .field("materials", Schema::named(material).doc("Tables of the materials"))
         .field(
             "boundaries",
@@ -170,7 +182,7 @@ pub(super) fn split(raw: &Value) -> (Option<Value>, Option<Value>) {
 }
 
 /// The nodal temperatures of a CSV text with the header `node,temperature`, each of the `n` nodes once.
-fn read_field(text: &str, n: usize) -> Result<Vec<f64>, String> {
+pub(super) fn read_field(text: &str, n: usize) -> Result<Vec<f64>, String> {
     let mut lines = text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty());
     let header = lines.next().map_or("", |(_, l)| l);
     if header.split(',').map(str::trim).ne(["node", "temperature"]) {
@@ -251,9 +263,9 @@ impl SolidCase {
                 "required: the temperature without thermal strain",
             ));
         }
-        let sources: Vec<&str> = ["uniform", "file", "boundaries"]
+        let sources: Vec<&str> = ["uniform", "file", "boundaries", "cut_out"]
             .into_iter()
-            .filter(|k| has(k))
+            .filter(|k| if *k == "cut_out" { v[k] == true } else { has(k) })
             .collect();
         match sources[..] {
             [] => out.push(diag(
@@ -334,19 +346,22 @@ impl SolidCase {
         }
         let temperatures = floats(table, "temperatures");
         let mut columns = 0;
-        let constant = |key: &str| ["conductivity", "expansion"].contains(&key) || strength::KEYS.contains(&key);
+        let constant = |key: &str| {
+            ["conductivity", "expansion", strength::EXPONENT].contains(&key) || strength::KEYS.contains(&key)
+        };
         for key in COLUMNS
             .iter()
             .map(|c| c.0)
             .chain(["conductivity"])
             .chain(strength::KEYS)
+            .chain([strength::EXPONENT])
         {
             let at = format!("{path}.{key}");
             if !self.given(&at) {
                 continue;
             }
             columns += 1;
-            if strength::KEYS.contains(&key) && !self.fatigue_states() {
+            if (strength::KEYS.contains(&key) || key == strength::EXPONENT) && !self.fatigue_states() {
                 out.push(diag(t, &at, "applies to [fatigue.states]"));
             }
             let values = floats(table, key);
@@ -361,6 +376,7 @@ impl SolidCase {
             let (ok, what) = match key {
                 "poisson_ratio" => (values.iter().all(|v| *v > -1.0 && *v < 0.5), "between -1 and 0.5"),
                 "expansion" => (values.iter().all(|v| v.is_finite()), "finite"),
+                strength::EXPONENT => (values.iter().all(|v| *v < 0.0 && v.is_finite()), "below 0"),
                 _ => (values.iter().all(|v| *v > 0.0 && v.is_finite()), "above 0"),
             };
             if key == "expansion" && temperatures.is_empty() && self.given(&format!("materials.{name}.expansion")) {
@@ -421,10 +437,12 @@ impl SolidCase {
         Material::tabulated(material, temperatures, columns).map_err(|e| diag(&self.text, &path, e.to_string()))
     }
 
-    /// Adds a given field to the loads of `model`, or prepares the heat problem; `None` without the table.
+    /// Adds a given field to the loads of `model`, or prepares the heat problem; `None` without the table. `taken` is the field
+    /// of a finished run (ADR 1741).
     pub(super) fn temperature_setup(
         &self,
         model: &mut SolidModel,
+        taken: Option<Vec<f64>>,
     ) -> Result<Option<TemperatureSetup>, Vec<Diagnostic>> {
         let Some(v) = &self.temperature else {
             return Ok(None);
@@ -439,7 +457,9 @@ impl SolidCase {
             solved: None,
         };
         let n = model.mesh().nodes().len();
-        let field = if self.given("temperature.uniform") {
+        let field = if let Some(field) = taken {
+            field
+        } else if self.given("temperature.uniform") {
             vec![f64_at(v, "uniform"); n]
         } else if let Some((key, file)) = self.temperature_file() {
             let path = self.base_dir.join(file);
@@ -576,8 +596,8 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     r.insert("temperature".into(), entry);
 }
 
-/// The `.vtu` text of a static result with the point array `temperature` and those of the contacts (ADR 1677); `None`
-/// without either.
+/// The `.vtu` text of a static result with the point array `temperature`, those of the contacts (ADR 1677) and those of the
+/// error of the stress (ADR 1739); `None` without any.
 pub(super) fn static_vtu(setup: &SolidSetup, result: &SolidResult) -> Option<rcfd_core::Result<String>> {
     let mut arrays = Vec::new();
     if setup.temperature.is_some() {
@@ -589,6 +609,13 @@ pub(super) fn static_vtu(setup: &SolidSetup, result: &SolidResult) -> Option<rcf
         });
     }
     arrays.extend(setup.bodies.iter().flat_map(|b| b.arrays()));
+    // F-1657 (ADR 1739 D7)
+    let errors = setup.stress_error.iter().flat_map(|s| s.arrays());
+    arrays.extend(errors.map(|(name, values)| FeArray {
+        name,
+        components: 1,
+        values,
+    }));
     if arrays.is_empty() {
         return None;
     }

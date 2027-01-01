@@ -6,6 +6,10 @@
 //! the tangent is symmetric; the updates after each solve carry the current normal force into it. With
 //! [`ContactOptions::coupled_friction`] the bound follows the normal force inside the Newton solve, and the tangent is not
 //! symmetric.
+//!
+//! With the bound held the Newton method is the primal-dual one (F-1673, ADR 1755): the tangent of a sliding point takes the
+//! friction force from [`Dual`], which follows the steps taken, in the place of the direction of the present trial force. The
+//! two agree at the end. Before, the points of a fine mesh took many iterations to find their directions.
 
 use super::*;
 
@@ -46,6 +50,8 @@ pub struct Stage<'a> {
     pub forces: Vec<NodalForceAt>,
     /// The load steps of the stage, at least 1.
     pub steps: usize,
+    /// The springs that hold a body that does not touch yet (F-1660, ADR 1742); those of the first stage are in the stiffness.
+    pub(super) hold: Option<super::approach::Hold>,
 }
 
 impl<'a> Stage<'a> {
@@ -56,6 +62,7 @@ impl<'a> Stage<'a> {
             prescribed: Vec::new(),
             forces: Vec::new(),
             steps,
+            hold: None,
         }
     }
     /// The same stage with prescribed values besides those of the model.
@@ -67,6 +74,13 @@ impl<'a> Stage<'a> {
     pub fn forces(mut self, forces: Vec<NodalForceAt>) -> Stage<'a> {
         self.forces = forces;
         self
+    }
+    /// The loads `f` with those of the springs.
+    pub(super) fn held_loads(&self, mut f: Vec<f64>) -> Vec<f64> {
+        if let Some(h) = &self.hold {
+            h.add_loads(&mut f);
+        }
+        f
     }
 }
 
@@ -148,6 +162,8 @@ impl Anchor {
 
 /// The tangential state of a contact set.
 pub(super) struct Track {
+    /// Per pair and point, within a Newton solve with the bound held: the friction force of the tangent.
+    dual: Vec<Vec<Option<Dual>>>,
     coupled: bool,
     start: Vec<f64>,
     anchors: Vec<Vec<Option<Anchor>>>,
@@ -166,7 +182,7 @@ pub(super) struct Track {
 /// closes, sticks or slides anew, an update is close to a linear map of the forces, and one after the other they shrink the
 /// error by the same share. The next forces are therefore the mix of the last ones whose change would be the least
 /// (Anderson 1965). Only the start of the next solve comes from here: what a step must meet to be done stays as it is.
-#[derive(Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Updates {
     states: Vec<(bool, bool)>,
     /// The forces found and their change, by update.
@@ -178,6 +194,33 @@ pub(super) struct Updates {
     /// Whether every point sticks in the first solve of the load step.
     sticks: bool,
 }
+
+stored!(Updates {
+    states,
+    past,
+    mixed,
+    plain,
+    sticks
+});
+
+/// What the tangential state carries besides what [`ContactSet::begin_step`] finds again from the start of the step.
+#[derive(Debug, Clone)]
+pub(super) struct TrackState {
+    tangential: Vec<Vec<Vec3>>,
+    slip: Vec<Vec<Vec3>>,
+    work: Vec<Vec<f64>>,
+    unknown: Vec<bool>,
+    adrift: Vec<bool>,
+    dual: Vec<Vec<Option<Dual>>>,
+}
+stored!(TrackState {
+    tangential,
+    slip,
+    work,
+    unknown,
+    adrift,
+    dual
+});
 
 /// What a load step starts from beside the displacement, for a second try without the mix.
 pub(super) struct Before {
@@ -241,7 +284,19 @@ pub(super) struct Slide {
     /// 1 while the point sticks, `b/|t*|` while it slides.
     share: f64,
     sliding: bool,
+    /// `t*`, the force of a point that sticks, and `b`, the most that it bears.
+    trial: Vec3,
+    bound: f64,
 }
+
+/// The friction force of a point in the tangent, and the trial force of the iterate it belongs to.
+#[derive(Debug, Clone)]
+struct Dual {
+    force: Vec3,
+    trial: Vec3,
+    sliding: bool,
+}
+stored!(Dual { force, trial, sliding });
 
 fn tangential(v: Vec3, n: Vec3) -> Vec3 {
     let a = dot(v, n);
@@ -270,6 +325,7 @@ impl Track {
     /// The state without any slip; `None` when no pair has friction.
     pub(super) fn new(pairs: &[PairData], unknowns: usize, coupled: bool) -> Option<Track> {
         pairs.iter().any(|p| p.friction > 0.0).then(|| Track {
+            dual: pairs.iter().map(|p| vec![None; p.nodes.len()]).collect(),
             coupled,
             start: vec![0.0; unknowns],
             anchors: pairs.iter().map(|p| p.nodes.iter().map(|_| None).collect()).collect(),
@@ -456,7 +512,51 @@ impl ContactSet {
             direction: if size > 0.0 { trial.map(|t| t / size) } else { [0.0; 3] },
             share,
             sliding,
+            trial,
+            bound,
         })
+    }
+
+    /// Takes the friction force of the tangent to the iterate with the state `all`: where the tangent of the iterate before
+    /// puts it for the step taken, no longer than the bound (ADR 1755 D2).
+    pub(super) fn follow(&self, all: &[Vec<Eval>]) {
+        let Some(track) = &self.friction else { return };
+        let track = &mut *track.borrow_mut();
+        if track.coupled {
+            return;
+        }
+        for (k, states) in all.iter().enumerate() {
+            for (i, e) in states.iter().enumerate() {
+                let dual = &mut track.dual[k][i];
+                let Some(s) = &e.slide else {
+                    *dual = None;
+                    continue;
+                };
+                let force = match &*dual {
+                    None => track.tangential[k][i],
+                    Some(d) if !d.sliding => s.trial,
+                    Some(d) => {
+                        let size = norm(d.trial);
+                        let along = d.trial.map(|t| t / size);
+                        let change = sub(s.trial, d.trial);
+                        let part = dot(along, change);
+                        std::array::from_fn(|j| {
+                            s.bound * along[j] + s.bound / size * (change[j] - d.force[j] / s.bound * part)
+                        })
+                    }
+                };
+                let size = norm(force);
+                *dual = Some(Dual {
+                    force: if size > s.bound {
+                        force.map(|f| f * s.bound / size)
+                    } else {
+                        force
+                    },
+                    trial: s.trial,
+                    sliding: s.sliding,
+                });
+            }
+        }
     }
 
     /// Adds the friction of the state `all` to the force and the triplets, by the sign rule of the normal force.
@@ -487,10 +587,19 @@ impl ContactSet {
                 };
                 let (n, s) = (anchor.normal, slide.direction);
                 let stiffness = p.tangential_penalty * p.areas[i] * slide.share;
+                // `l/b`, which is `s` at the end of the solve; `s` where the bound follows the normal force
+                let l = match &track.dual[k][i] {
+                    Some(d) if slide.sliding => d.force.map(|f| f / slide.bound),
+                    _ => s,
+                };
                 let block: [[f64; 3]; 3] = std::array::from_fn(|a| {
                     std::array::from_fn(|b| {
                         let unit = if a == b { 1.0 } else { 0.0 };
-                        let along = if slide.sliding { s[a] * s[b] } else { 0.0 };
+                        let along = if slide.sliding {
+                            0.5 * (l[a] * s[b] + s[a] * l[b])
+                        } else {
+                            0.0
+                        };
                         if anchor.still[a] || anchor.still[b] {
                             return 0.0;
                         }
@@ -522,10 +631,12 @@ impl ContactSet {
         }
     }
 
-    /// Forgets which pairs slid as a whole: a new Newton solve.
+    /// Forgets which pairs slid as a whole, and the friction forces of the tangent: a new Newton solve.
     pub(super) fn forget_sliding(&self) {
         if let Some(track) = &self.friction {
-            track.borrow_mut().adrift.fill(false);
+            let track = &mut *track.borrow_mut();
+            track.adrift.fill(false);
+            track.dual.iter_mut().flatten().for_each(|d| *d = None);
         }
     }
 
@@ -749,6 +860,32 @@ impl ContactSet {
             }
         }
         out
+    }
+
+    /// The tangential state for [`keep`](super::keep); `None` without friction.
+    pub(super) fn track_state(&self) -> Option<TrackState> {
+        let t = self.friction.as_ref()?.borrow();
+        Some(TrackState {
+            tangential: t.tangential.clone(),
+            slip: t.slip.clone(),
+            work: t.work.clone(),
+            unknown: t.unknown.clone(),
+            adrift: t.adrift.clone(),
+            dual: t.dual.clone(),
+        })
+    }
+
+    /// Puts back a tangential state of the same pairs.
+    pub(super) fn set_track_state(&self, s: &TrackState) {
+        if let Some(track) = &self.friction {
+            let t = &mut *track.borrow_mut();
+            t.tangential.clone_from(&s.tangential);
+            t.slip.clone_from(&s.slip);
+            t.work.clone_from(&s.work);
+            t.unknown.clone_from(&s.unknown);
+            t.adrift.clone_from(&s.adrift);
+            t.dual.clone_from(&s.dual);
+        }
     }
 
     /// The multipliers of the set with the displacement and the load they balance.

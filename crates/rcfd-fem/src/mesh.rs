@@ -614,6 +614,20 @@ impl SolidMesh {
         })
     }
 
+    /// The same mesh, with its properties and sets, with its nodes at other places. Refuses another number of nodes and a
+    /// non-finite coordinate. The elements are NOT checked: see [`SolidMesh::jacobians_at`] (F-1662, ADR 1744).
+    pub fn with_nodes(&self, nodes: Vec<Vec3>) -> Result<SolidMesh> {
+        if nodes.len() != self.nodes.len() {
+            return Err(FemError::InvalidValue {
+                key: "nodes",
+                reason: format!("{} places for {} nodes", nodes.len(), self.nodes.len()),
+            });
+        }
+        let mut out = self.clone();
+        out.nodes = SolidMesh::new(nodes)?.nodes;
+        Ok(out)
+    }
+
     /// Adds a block of elements of one kind; returns the block index. Each element is checked: nodes in range, no node
     /// twice, `det J > 0` at every node.
     pub fn add_block(&mut self, kind: ElementKind, connectivity: Vec<usize>) -> Result<usize> {
@@ -929,6 +943,12 @@ impl SolidMesh {
     /// `det J` at every node of an element, in its node order.
     pub fn jacobians_at_nodes(&self, element: usize) -> Vec<f64> {
         self.jacobians_of(self.element_kind(element), self.element_nodes(element))
+    }
+
+    /// `det J` of an element at reference points.
+    pub fn jacobians_at(&self, element: usize, points: &[[f64; 3]]) -> Vec<f64> {
+        let (kind, conn) = (self.element_kind(element), self.element_nodes(element));
+        points.iter().map(|&xi| self.jacobian_at(kind, conn, xi)).collect()
     }
 
     /// Volume of an element: exact for Tet4, for Hex8 (2 x 2 x 2 Gauss) and for Tet10 (a rule exact to degree 3); NaN for

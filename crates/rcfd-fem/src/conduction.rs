@@ -14,6 +14,7 @@ use crate::error::{FemError, Result, SetKind};
 use crate::loads::{face_rule, face_shape_functions};
 use crate::mat_table::interpolate;
 use crate::mesh::{ElementKind, SolidMesh};
+use crate::progress::{say, Said};
 use crate::tie::{facing_points, FacingPoint};
 use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
@@ -417,6 +418,50 @@ impl Conduction {
         Ok(s)
     }
 
+    /// Whether every conductivity is the same at all temperatures: the matrix is then made once.
+    pub fn is_linear(&self) -> bool {
+        self.conductivity.iter().all(|(_, k)| k.temperatures.is_empty())
+    }
+
+    /// The matrix of [`Conduction::solve`] with values 0, the nodes of its rows, and the number of element entries that a
+    /// step sums into it (F-1632, ADR 1713 amendment 6).
+    pub fn pattern(&self, mesh: &SolidMesh) -> Result<(CsrMatrix, Vec<usize>, usize)> {
+        let p = self.prepare(mesh)?;
+        let free: Vec<usize> = (0..p.equation.len()).filter(|&a| p.equation[a].is_some()).collect();
+        let mut rows: Vec<Vec<usize>> = vec![Vec::new(); free.len()];
+        let mut summed = 0;
+        let mut join = |nodes: &mut dyn Iterator<Item = usize>, times: usize| {
+            let at: Vec<usize> = nodes.filter_map(|a| p.equation[a]).collect();
+            summed += times * at.len() * at.len();
+            for &i in &at {
+                rows[i].extend_from_slice(&at);
+            }
+        };
+        for e in 0..mesh.n_elements() {
+            step(e);
+            join(&mut mesh.element_nodes(e).iter().copied(), 1);
+        }
+        for ((_, boundary), faces) in self.boundaries.iter().zip(&p.faces) {
+            if matches!(boundary, Boundary::Film { .. }) {
+                for (ids, points) in faces {
+                    join(&mut ids.iter().copied(), points.len());
+                }
+            }
+        }
+        for point in p.contacts.iter().flat_map(|(_, points)| points) {
+            join(&mut point.first.iter().chain(&point.second).map(|n| n.0), 1);
+        }
+        let (mut row_ptr, mut col) = (vec![0], Vec::new());
+        for mut row in rows {
+            row.sort_unstable();
+            row.dedup();
+            col.append(&mut row);
+            row_ptr.push(col.len());
+        }
+        let val = vec![0.0; col.len()];
+        Ok((CsrMatrix::rect(free.len(), free.len(), row_ptr, col, val), free, summed))
+    }
+
     /// Solves the problem on `mesh`.
     pub fn solve(&self, mesh: &SolidMesh) -> Result<ConductionResult> {
         let p = self.prepare(mesh)?;
@@ -439,7 +484,7 @@ impl Conduction {
             })
             .collect();
         let free: Vec<usize> = (0..t.len()).filter(|&a| p.equation[a].is_some()).collect();
-        let constant = self.conductivity.iter().all(|(_, k)| k.temperatures.is_empty());
+        let constant = self.is_linear();
         let mut order: Option<Vec<usize>> = None;
         let mut factor: Option<SupernodalLdlt> = None;
         let mut steps = 0;
@@ -501,6 +546,13 @@ impl Conduction {
                 change = change.max(d.abs());
             }
             steps += 1;
+            say(|| Said::Conduction {
+                step: steps,
+                change,
+                unknowns: ldlt.n(),
+                entries: ldlt.factor_entries(),
+                bytes: ldlt.storage_bytes() + ldlt.peak_front_bytes(),
+            });
             stands = change <= TOLERANCE * t.iter().fold(0.0f64, |m, v| m.max(v.abs()));
             factor = constant.then_some(ldlt);
         }

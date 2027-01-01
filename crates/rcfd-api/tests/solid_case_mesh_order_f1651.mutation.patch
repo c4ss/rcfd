@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_mesh_order_f1651 w1_the_nodes_left_out_are_said_with_both_counts_and_the_key
+diff --git a/crates/rcfd-io/src/gmsh_solid.rs b/crates/rcfd-io/src/gmsh_solid.rs
+index 18c229367..09fdaacc4 100644
+--- a/crates/rcfd-io/src/gmsh_solid.rs
++++ b/crates/rcfd-io/src/gmsh_solid.rs
+@@ -115,7 +115,7 @@ fn left_out(raw: &Raw) -> Option<LeftOut> {
+     let mut cells: BTreeMap<i64, usize> = BTreeMap::new();
+     for e in &raw.elems {
+         if let Class::Cell(_, nc) = classify(e.etype) {
+-            all.extend(&e.nodes);
++            all.extend(&e.nodes[..nc]);
+             corners.extend(&e.nodes[..nc]);
+             *cells.entry(e.etype).or_default() += 1;
+         }

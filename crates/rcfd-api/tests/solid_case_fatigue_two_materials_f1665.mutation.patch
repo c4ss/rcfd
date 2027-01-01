@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_fatigue_two_materials_f1665 a_f_side_by_side_each_material_has_its_own_strengths
+diff --git a/crates/rcfd-api/src/solid_case/strength.rs b/crates/rcfd-api/src/solid_case/strength.rs
+index 4383162fa..08cda4091 100644
+--- a/crates/rcfd-api/src/solid_case/strength.rs
++++ b/crates/rcfd-api/src/solid_case/strength.rs
+@@ -201,7 +201,7 @@ impl<'a> Hot<'a> {
+ 
+     /// The strengths of the materials at a place, `None` for one without a table.
+     fn materials(&self, place: usize) -> impl Iterator<Item = Option<&Material>> {
+-        let entries = self.places.entries(place).iter();
++        let entries = self.places.entries(self.places.node(place)).iter();
+         entries.map(|&e| self.strengths.materials.get(self.of_set[e]))
+     }
+ 

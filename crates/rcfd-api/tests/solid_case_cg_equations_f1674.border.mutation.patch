@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cg_equations_f1674 a_a_free_face_with_each_preconditioner
+diff --git a/crates/rcfd-fem/src/mpc/wide.rs b/crates/rcfd-fem/src/mpc/wide.rs
+index 3c10b127b..d54071032 100644
+--- a/crates/rcfd-fem/src/mpc/wide.rs
++++ b/crates/rcfd-fem/src/mpc/wide.rs
+@@ -72,7 +72,7 @@ impl Border {
+             let mut sum = 0.0;
+             for &(j, v) in row {
+                 sum += v * x[j];
+-                y[j] += v * x[*w];
++                y[j] += 0.99 * v * x[*w];
+             }
+             y[*w] += sum;
+         }

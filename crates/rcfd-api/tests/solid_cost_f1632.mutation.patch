@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_cost_f1632 a_the_plan_has_the_size_of_the_factor
+diff --git a/crates/rcfd-api/src/solid_case/cost.rs b/crates/rcfd-api/src/solid_case/cost.rs
+index 841bae7a1..d2d7f21cb 100644
+--- a/crates/rcfd-api/src/solid_case/cost.rs
++++ b/crates/rcfd-api/src/solid_case/cost.rs
+@@ -48,7 +48,7 @@ impl Kind {
+ /// The bytes of an envelope factor with `entries` below the diagonal of `unknowns` rows: its values and its three lists of
+ /// indices.
+ pub fn envelope_bytes(unknowns: usize, entries: usize, complex: bool) -> u64 {
+-    let value = if complex { 16 } else { 8 };
++    let value = if complex { 8 } else { 8 };
+     value * (unknowns + entries) as u64 + 8 * (3 * unknowns as u64 + 1)
+ }
+ 

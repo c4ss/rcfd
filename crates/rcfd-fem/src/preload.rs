@@ -450,6 +450,13 @@ impl CutModel {
         self.model.on_mesh(mesh, constraints, cold.collect())
     }
 
+    /// The unknowns, as node and component, that carry the length of each section: free while it is tightened, and moving as
+    /// one when it is locked.
+    pub fn lengths(&self) -> Vec<(usize, usize)> {
+        let of = |(n, pairs): &Sides| [(pairs[0].0, largest(*n)), (pairs[0].1, largest(*n))];
+        self.sections.iter().flat_map(of).collect()
+    }
+
     /// The forces that pull the sides of each section together, one of `forces` each.
     pub fn pull(&self, forces: &[f64]) -> Vec<NodalForceAt> {
         let of = |((n, pairs), &f): (&Sides, &f64)| {
@@ -519,25 +526,58 @@ pub fn solve<T>(
     let sections: Vec<Section> = preloads.iter().map(|p| p.section.clone()).collect();
     let forces: Vec<f64> = preloads.iter().map(|p| p.force).collect();
     let cut = CutModel::new(model, &sections)?;
-    let tightened = run(&cut.tightening(), &cut.pull(&forces))?;
-    let shortenings = cut.shortenings(result(&tightened));
-    // the pull is a load on the sides of the section, so their constraint forces hold no part of it: the force found is that
-    // of the elements beyond, `f_int - f`, with the pull added back
-    let found = cut.forces(result(&tightened))?;
-    let model = cut.locked(&shortenings);
+    let tightened = tighten(&cut, &forces, &mut run, &result)?;
+    let model = cut.locked(&tightened.shortenings);
     let service = run(&model, &[])?;
-    let in_service = cut.forces(result(&service))?;
-    let sections = (0..preloads.len())
-        .map(|k| SectionState {
-            preload: found[k] + forces[k],
-            force: in_service[k],
-            shortening: shortenings[k],
-        })
-        .collect();
+    let sections = tightened.sections(&cut, result(&service))?;
     Ok(Preloaded {
         model,
-        tightened,
+        tightened: tightened.solve,
         service,
         sections,
     })
+}
+
+/// The end of the tightening, from which one or more solves with loads can go on (F-1656).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tightened<T> {
+    /// The solve.
+    pub solve: T,
+    /// How much shorter each section made its body, m: the lengths to lock ([`CutModel::locked`]).
+    pub shortenings: Vec<f64>,
+    /// The force in each section, N.
+    pub preloads: Vec<f64>,
+}
+
+/// Tightens the sections of `cut`, each to its force; `run` and `result` as in [`solve`].
+pub fn tighten<T>(
+    cut: &CutModel,
+    forces: &[f64],
+    run: impl FnOnce(&SolidModel, &[NodalForceAt]) -> Result<T>,
+    result: impl Fn(&T) -> &SolidResult,
+) -> Result<Tightened<T>> {
+    let solve = run(&cut.tightening(), &cut.pull(forces))?;
+    let shortenings = cut.shortenings(result(&solve));
+    // the pull is a load on the sides of the section, so their constraint forces hold no part of it: the force found is that
+    // of the elements beyond, `f_int - f`, with the pull added back
+    let found = cut.forces(result(&solve))?;
+    let preloads = found.iter().zip(forces).map(|(a, b)| a + b).collect();
+    Ok(Tightened {
+        solve,
+        shortenings,
+        preloads,
+    })
+}
+
+impl<T> Tightened<T> {
+    /// The states of the sections of `cut` in `service`, a solve with the sections locked.
+    pub fn sections(&self, cut: &CutModel, service: &SolidResult) -> Result<Vec<SectionState>> {
+        let forces = cut.forces(service)?;
+        let of = |(k, force)| SectionState {
+            preload: self.preloads[k],
+            force,
+            shortening: self.shortenings[k],
+        };
+        Ok(forces.into_iter().enumerate().map(of).collect())
+    }
 }

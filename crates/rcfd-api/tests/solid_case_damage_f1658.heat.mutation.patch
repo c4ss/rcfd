@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_damage_f1658 e_the_factor_on_the_loads_gives_the_allowed_sum
+diff --git a/crates/rcfd-api/src/solid_case/damage.rs b/crates/rcfd-api/src/solid_case/damage.rs
+--- a/crates/rcfd-api/src/solid_case/damage.rs
++++ b/crates/rcfd-api/src/solid_case/damage.rs
+@@ -496,7 +496,7 @@
+             None => s.map(|x| factor * x),
+             Some(k) => {
+                 let s0 = &self.unloaded[k - self.setup.states].stress[place];
+-                std::array::from_fn(|c| s0[c] + factor * (s[c] - s0[c]))
++                std::array::from_fn(|c| factor * (s0[c] + (s[c] - s0[c])))
+             }
+         }
+     }
