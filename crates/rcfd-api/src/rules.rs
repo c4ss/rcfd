@@ -610,7 +610,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(broken.into_iter().map(sector_not_annulus_rule));
     mt.extend(crate::level::diagnostics(case));
     mt.extend(crate::sim::late_stop(case).map(late_stop_rule));
-    mt.extend(crate::turbulence_range::unlimited_scheme(case).map(unlimited_turbulence_rule));
+    mt.extend(crate::turbulence_range::unlimited_scheme(case).map(|s| unlimited_turbulence_rule(s, case)));
     mt.extend(
         crate::sponge_opts::turning_matched(case)
             .into_iter()
@@ -676,8 +676,9 @@ fn late_stop_rule((path, message): (String, String)) -> RuleDiagnostic {
 }
 
 /// SV309 (F-1340, ADR 1415 D4), emitted by code from the case alone: the turbulence equations take a convection scheme without a
-/// limiter.
-fn unlimited_turbulence_rule(scheme: String) -> RuleDiagnostic {
+/// limiter. The fix is `upwind` for a mesh from a file, which may have tetrahedra: the limited schemes run away there (ADR 1820).
+fn unlimited_turbulence_rule(scheme: String, case: &Case) -> RuleDiagnostic {
+    let file = crate::sim::get_s(case, "mesh.source") == "file";
     RuleDiagnostic {
         id: "SV309".into(),
         severity: Severity::Warning,
@@ -689,10 +690,11 @@ fn unlimited_turbulence_rule(scheme: String) -> RuleDiagnostic {
              away. Omega of k_omega_sst did so with linear_upwind in a sliding annulus and in a steady channel (ADR 1415). Set \
              turbulence.convection = \"tvd_van_leer\", which changed the wall drag of that channel by 1.0 % and 3.5 % on two \
              meshes on which linear_upwind converged, or \"upwind\", the default (1.5 % and 4.3 %); from the one mesh to the \
-             other the drag changed by 48 %. ADR 1614: \"upwind\" is no guarantee either, with bdf2 omega ran away in a \
+             other the drag changed by 48 %. On a mesh with tetrahedra take \"upwind\": \"tvd_van_leer\" and the other limited \
+             schemes ran away there too (ADR 1820). ADR 1614: \"upwind\" is no guarantee either, with bdf2 omega ran away in a \
              sliding ring with it"
         ),
-        fix: Some(json!({"path": "turbulence.convection", "value": "tvd_van_leer"})),
+        fix: Some(json!({"path": "turbulence.convection", "value": if file { "upwind" } else { "tvd_van_leer" }})),
     }
 }
 
