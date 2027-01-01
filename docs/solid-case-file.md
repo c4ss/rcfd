@@ -1224,8 +1224,8 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   largest difference between two states. Without that after `max_passes` (default 20) the run ends with an error: friction can carry a
   part a little further in every pass, and there is no cycle then. The message says by how much the states still change: in a press
   fit of ten-node tetrahedra with a `repeat_tolerance` of 1e-5 it was 1.4e-4 after 40 passes, where bricks repeated after 2. If such
-  a change does not matter to you, set `repeat_tolerance` above it; if it does, the parts really creep along each other, and only a
-  stop, a larger interference or more friction ends that.
+  a change does not matter to you, set `repeat_tolerance` above it; if it does, look at the slip in `contacts`: the parts may
+  really creep along each other, and then they have no cycle.
 - **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
   refused, since the states are the stages.
 - **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
