@@ -528,7 +528,8 @@ interface.
 
 Surfaces (plane, sphere, cylinder, cone and general quadric cuts, iso-clip, offset, rotational / translated instances),
 rakes, point clouds and case difference fields are library objects (`rcfd_post::surfaces`, `rcfd_post::compare`) without
-case-tree keys.
+case-tree keys. `rcfd post` cuts a finished run along a line, see
+[where along a duct the total pressure is lost](run-control.md#where-along-a-duct-the-total-pressure-is-lost).
 
 ### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
 
