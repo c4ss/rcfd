@@ -433,12 +433,62 @@ fn r_a_stack_thicker_than_its_ground() {
             Err(e) => {
                 let d = e.data.unwrap_or(Value::Null)["diagnostics"].to_string();
                 println!("R1 {name}: {d}");
-                if !may_refuse || !d.contains("points around") {
+                if !may_refuse || !(d.contains(" around (") || d.contains("centre (")) {
                     bad.push(format!("R1 {name}: {d}"));
                 }
             }
         }
     }
+    assert!(bad.is_empty(), "{bad:#?}");
+}
+
+/// R4 and R6: at four sizes of the surface a mesh, or a quick refusal with the place and what helps.
+#[test]
+fn r4_r6_four_sizes() {
+    let (root, ws) = setup("sizes");
+    let (mut missed, mut bad, mut n) = (Vec::new(), Vec::new(), 0);
+    for (name, s) in [
+        ("ridge-315", fold(315.0, false)),
+        ("ridge-330", fold(330.0, false)),
+        ("short-315", fold(315.0, true)),
+        ("short-330", fold(330.0, true)),
+        ("groove-12", fold(12.0, false)),
+        ("groove-30", fold(30.0, false)),
+        ("slot", rib(-0.2)),
+    ] {
+        let file = format!("{name}.stl");
+        std::fs::write(root.join(&file), s.stl()).unwrap();
+        for size in [0.07, 0.085, 0.12, 0.15] {
+            let mut p = params(&file);
+            p["size"] = json!(size);
+            if name == "groove-12" {
+                p["layers"]["floor"]["incomplete"] = json!("allow");
+            }
+            n += 1;
+            let clock = std::time::Instant::now();
+            let r = ws.build_mesh(&json!({"name": format!("{name}-{n}"), "family": "surface", "params": p}));
+            let took = clock.elapsed().as_secs_f64();
+            let case = format!("{name} at {size}");
+            if took > 60.0 {
+                bad.push(format!("{case}: {took} s"));
+            }
+            match r {
+                Ok(r) => println!(
+                    "R4 {case}: {took:.1} s, steepest {}, finer {}",
+                    r["quality"]["max_non_orthogonality"], r["surface"]["refined"]
+                ),
+                Err(e) => {
+                    let d = e.data.unwrap_or(Value::Null)["diagnostics"].to_string();
+                    println!("R4 {case}: {took:.1} s, refused: {d}");
+                    if !d.contains("thinner layers") || !(d.contains("around (") || d.contains("centre (")) {
+                        bad.push(format!("{case}: {d}"));
+                    }
+                    missed.push(case);
+                }
+            }
+        }
+    }
+    println!("R4: refused {} of {n}: {missed:?}", missed.len());
     assert!(bad.is_empty(), "{bad:#?}");
 }
 

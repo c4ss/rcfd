@@ -379,6 +379,14 @@ pub(super) fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<R
     native_mesh::to_bytes(&nm).map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
 }
 
+/// What helps where a mesh with layers is refused (ADR 1844 D9).
+fn beside_layers(mut list: Vec<Refusal>) -> Vec<Refusal> {
+    for (_, m) in &mut list {
+        m.push_str("; where the layers leave little room for the cells beside them, ask for thinner layers or shorter edges there");
+    }
+    list
+}
+
 pub(super) fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
     let q = check_mesh(mesh);
     if !q.is_ok() {
@@ -446,7 +454,7 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     let made = volume_mesh(&s, &read.patch_names(), &opt)
         .map_err(|e| refused(no_layers("/params", &format!("the mesher: {e}"))))?;
     ws.within_limit(what, Some(made.mesh.n_cells() as u64))?;
-    let quality = quality(&made.mesh).map_err(refused)?;
+    let quality = quality(&made.mesh).map_err(|e| refused(if made.layers.is_some() { beside_layers(e) } else { e }))?;
     let mut recipe = json!({
         "form": 1,
         "steps": [{
@@ -610,7 +618,7 @@ fn on_mesh(ws: &Workspace, what: &str, file: &str, params: &Map<String, Value>) 
     let (mesh, r) = layers_on_whole_mesh(&brought, &wanted, &whole, &TetOptions::default())
         .map_err(|e| refused(no_layers(&at(LAYERS), &e.to_string())))?;
     ws.within_limit(what, Some(mesh.n_cells() as u64))?;
-    let quality = quality(&mesh).map_err(refused)?;
+    let quality = quality(&mesh).map_err(|e| refused(beside_layers(e)))?;
     let recorded: Map<String, Value> = params
         .iter()
         .map(|(k, v)| (k.clone(), json!({"value": v, "default": false})))

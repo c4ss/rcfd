@@ -1658,14 +1658,24 @@ fn is_bad(p: &[Vec3; 4], opt: &TetOptions) -> bool {
 }
 
 fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
+    // the points of each cell that was found good: points do not move here, so it need not be looked at again
+    let mut good: Vec<[usize; 4]> = Vec::new();
     for round in 0..2000 {
         ctx.rep.rounds = round + 1;
         if ctx.dirty {
             ctx.classify()?;
         }
-        let bad: Vec<usize> = (0..ctx.d.tets.len())
-            .filter(|&t| ctx.d.alive[t] && ctx.d.inside[t] == 1 && is_bad(&ctx.d.tp(t), opt))
-            .collect();
+        good.resize(ctx.d.tets.len(), [NONE; 4]);
+        let mut bad = Vec::new();
+        for (t, known) in good.iter_mut().enumerate() {
+            if ctx.d.alive[t] && ctx.d.inside[t] == 1 && *known != ctx.d.tets[t] {
+                if is_bad(&ctx.d.tp(t), opt) {
+                    bad.push(t);
+                } else {
+                    *known = ctx.d.tets[t];
+                }
+            }
+        }
         ctx.rep.bad_left = bad.len();
         if bad.is_empty() {
             return Ok(());
