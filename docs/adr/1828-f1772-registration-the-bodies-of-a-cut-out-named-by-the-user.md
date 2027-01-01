@@ -86,3 +86,30 @@ No limit is changed. D2 said that with several allowed bodies each body of the c
 ## Amendment 2, 2027-01-01: the mesh of the fit, after the first run on a desktop
 
 No limit and no code of the library is changed. The fit had 4 cells round the quarter and 3.3 mm along the radius. On it B was missed for the piece 2 times finer: no centre of its cells lay in the other body, so the case was not refused, rightly. It was refused at 3 times. The fault needs cells that are small beside the height of the arc. The fit now has 3 cells round the quarter and 1.7 mm along the radius, for all checks. A and H also compared what the test itself makes differ: the paths of the written files, and a distance in its last bit.
+
+## Addendum, 2027-01-01: results
+
+Hosted run 53099531735 (Linux, commit 8a88c5a40): 10 test files, 49 passed, 0 failed, 2 ignored that were ignored before. The values are from the same tests run as a program on a desktop (Windows).
+
+| Check | Limit | Value | Verdict |
+| --- | --- | --- | --- |
+| A equal cells, with and without names | equal bits | equal | pass |
+| B 2 and 3 times finer without names | refused, with `cut_out.bodies` | refused, touching and overlapping | pass |
+| C own field of each body | 1e-9 | 3.8e-16 displacement, 2.8e-16 temperature | pass |
+| D values put on the cut | 1e-8 | 0 | pass |
+| E displacement inside | 2 % | 1.24 % touching, 1.18 % pressed, both 3 times finer | pass |
+| F the jump at the contact | 1e-8 | 7.0e-16; the smallest step is 4.1e-6 m (pressed 2.1e-5 m) and 21.6 K | pass |
+| G names swapped, default and 1 m | refused | refused: at least 132 of 144 cells lie outside | pass |
+| H distance of a ridge of 1 mm | 1e-9 relative | 2e-15, at the ridge; refused at 0.5 mm | pass |
+| I ways to name, refusals | as said | as said | pass |
+| J existing tests, unedited | 0 failed | 0 failed | pass |
+
+E came out at 1.24 % where 0.5 % was estimated, a margin of 1.6 instead of 4. It is the change of the solution with the mesh, and the fit of Amendment 2 is coarse round the arc.
+
+The planted fault is caught: C fails with it, and so do A, D to F and H (on the desktop). Decision: **done**.
+
+The patch `solid_case_preload_f1614.rounding.mutation.patch` does not apply to this branch. It does not apply to its base ee38e45be either.
+
+> F-1772: status done by ADR 1828. `[cut_out.bodies.<name>]` names the body of the finished run for an element set of the piece, by name or by a place inside it.
+
+Size, actual: done; 0; 0; 0; about 480.
