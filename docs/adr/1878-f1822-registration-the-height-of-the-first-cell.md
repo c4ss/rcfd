@@ -1,0 +1,63 @@
+# ADR 1878: F-1822 registration: the height of the first cell and the friction of k_omega_sst
+
+Status: **REGISTERED 2027-01-01 22:51 UTC, before any code of this item.** What had been seen is under "Seen before".
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): open; 0; 0; 0; 0
+
+## Seen before
+
+Measured under F-1808 (ADR 1864, addenda 16 to 22, not on main when this was written). y+ is that of the **centre** of the first cell throughout, half of its height.
+
+* Developed round pipe at Re about 50,000, bricks. Friction over the formula: first centre at y+ 0.97, 0.933; at 0.30, 0.970 (the same growth of 1.35) and 0.988 (growth 1.15).
+* A script that solves the published SST equations along the radius alone gives the last two within 0.6 percent, predicted before the runs. It agrees with a public OpenFOAM pipe (friction 0.995 of the formula in both, with that case's first cell) and with U+ of the CFL3D flat plate of the NASA Turbulence Modeling Resource.
+* On a fine grid the equations end at 1.031 of the formula at Re 46,500, 1.023 at 190,000 and 1.017 at about 940,000. The formula agrees with measurements within 0.3 percent up to Re 1e5. So **refining the wall cell takes SST from 7 percent below the measured friction through the right value near y+ 0.3 to 2 to 3 percent above it.** Agreement at y+ 0.3 is partly chance. "Finer is better" holds for the equations, not for the distance to the measurement.
+* Cause: omega falls as 1/y^2 at the wall. Lloyd, Peakall, Burns, Keevil and Dorrell ("Numerical errors at the wall", White Rose Research Online 229033) find the same in a channel: 9.7 percent too little friction at y+ 1.14, and omega more than 50 percent too high in the second cell.
+* No key does anything about it: `wall_omega_production` changed nothing, `wall_omega_rows` (F-1794, not on main) concerns the solve at wall functions.
+
+## Two candidates, compared in the script
+
+Error against the converged equations, lowest to highest over three Reynolds numbers (46,500, 190,000, about 940,000) and growth 1.2 and 1.35:
+
+| first centre | today | omega set below y+ 2.5 | below 3.5 | power law in flux and destruction |
+|---|---|---|---|---|
+| 0.3 | -6.4 to -4.2 % | -2.5 to -1.5 % | -0.8 to -0.7 % | +1.4 to +3.5 % |
+| 0.5 | -8.4 to -5.7 % | -4.3 to -2.8 % | -1.3 to -1.1 % | +1.6 to +3.8 % |
+| 0.75 | -10.1 to -7.1 % | -10.1 to -2.7 % | -3.9 to -2.7 % | +1.8 to +4.2 % |
+| 1.0 | -10.8 to -8.2 % | as today | -2.6 to -2.0 % | +2.3 to +4.4 % |
+| 1.5 | -12.3 to -9.6 % | as today | as today | +3.4 to +6.3 % |
+
+* 2.5 is Wilcox's limit and published. It does nothing at a centre of y+ 1, since the second centre lies above 3.
+* **3.5 is ours.** It was found on stacks of one pipe. What speaks for it beside the fit: in the converged solution omega lies 3 percent above 6 nu / (beta y^2) at y+ 2.5, 5 at 3.0, 7.5 at 3.5, 11 at 4.0 and 16 at 4.5. So up to 3.5 the formula is wrong by less than 8 percent, where the second cell is wrong by more than 50 without it.
+* The power law (omega between two neighbours follows the power of y that their values give) has no number to tune and works above y+ 1 too. It ends above the converged value, more so with a larger growth, and farther from the measured friction.
+
+**Choice: the limit of 3.5**, since it is nearer to the converged equations up to y+ 1, and simpler. The power law is the fallback if the limit fails below.
+
+## What is to be built
+
+**D1, the docs.** In `docs/case-schema.md` at `k_omega_sst` and in the mesh advice: the sentence on the height of the first cell, with "centre", with the numbers above, and with the plain statement that y+ 0.3 is right partly by chance.
+
+**D2, a hint at the end of a run**, rule SV333, `k_omega_sst` with the first cells in the viscous layer: when the area mean of y+ on a wall lies between 0.5 and 5, one line names the wall, its y+ of the centre, and that friction and heat are likely low: in the script 4 percent of friction at 0.5 and 7 at 1 against the smooth-pipe formula. Nothing changes in the results. Silent where D3 acts on that wall.
+
+**D3, a key, off by default.** `turbulence.wall_omega_near = "first_cell"` (default, today's form) or `"viscous"`: in every cell **beyond** the wall cell whose centre lies below y+ 3.5 of its nearest wall face, omega is set to 6 nu / (beta_1 d^2). The wall cell keeps today's form. Above the limit nothing is set. Smooth walls and `k_omega_sst`, steady, constant density; a located error elsewhere. Left out of the hash and of the written case at its default.
+
+Danger named now: the limit depends on the friction, so a cell near it may switch to and fro and keep the run from settling. Then a cell that has been set stays set until y+ passes 4.
+
+## Limits, before the code
+
+The judge is the same program on a fine mesh (first centre at or below y+ 0.05, today's form), **not** the formula and not a measurement. "Error" is the friction coefficient over that, less one.
+
+| Id | Case | Limit for the key |
+|---|---|---|
+| A1 | key at its default: every stored hash and baseline | unchanged, bit for bit |
+| A2 | developed pipe, bricks, first centre 0.3, 0.5 and 1.0, growth 1.2 and 1.35, Re 50,000 (the case it was found on, so a check of the code and no proof) | error within -4 to +1 percent, and within 1 percent of the script |
+| **B1** | flat plate of the Turbulence Modeling Resource, Re 5 million per length, first centre 0.5 and 1.0, growth 1.2; at x = 0.97 and three more stations | error within 3 percent at each, and at most half of today's |
+| **B2** | a plane channel that narrows and widens smoothly, so that friction rises and falls, attached; first centre 0.5 and 1.0 | along both walls, where the friction is more than a fifth of its largest: error within 4 percent in the mean and 8 at the worst, and the mean at most half of today's |
+| B3 | B2 made steep enough to separate | the place of separation no farther from the fine mesh than today's, plus one cell |
+| A3 | A2's pipe with first centre at 1.5 and at y+ 30 | 1.5: changed by less than 0.1 percent, since no second cell lies below the limit; 30: bit for bit |
+| A4 | all of A2, B1 and B2 | settle to the same tolerance as today's form, in at most 1.5 times its iterations |
+
+**Rule.** The key is offered when A1 to A4, B1 and B2 pass. If B1 or B2 fails, the limit was fitted to the pipe: the key is not written into main, the power law is registered as the next candidate with the same B1 and B2, and D1 and D2 go in alone. B3 is reported and does not decide. No default changes in this item.
+
+**Expectation.** B1: -2 percent with the key against -7 to -9 today at a centre of 1. B2: passes in the accelerated part, close to the limit where the flow slows down, because there the viscous law ends at a lower y+.
