@@ -51,3 +51,7 @@ A proof that a cycle has an end. A part that slips by the same amount in each pa
 For the lead: roadmap entries
 
 > F-1816: with `contact_solver.repeat_judges = "change_and_missing"` a cycle of states with friction counts as repeated only when its last change and the estimate of what is still missing are within `repeat_tolerance`.
+
+## Amendment 1, 2027-01-01: what the docs of the key say; before any code
+
+The lead asked for it. The docs of `repeat_judges` say beside the key: the second value does not make the default tolerance safe. Where a small swing counts, `repeat_tolerance` must be smaller as well. The bar shows why: it repeats in pass 4 by D2, and the changes after that pass add up to 1.05e-3 by the numbers of ADR 1868, which is above the default tolerance of 1e-3. That sum is an upper bound for one node.
