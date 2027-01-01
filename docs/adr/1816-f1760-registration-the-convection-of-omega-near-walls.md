@@ -81,3 +81,15 @@ The lead wants the smallest set of keys that gives a good answer. So the channel
 Expected: this key alone does not reach 5 percent, because without `face_velocity` the mass flux is taken beside the face centre (ADR 1803) and without `change_along_wall` the friction is 12 to 14 percent off (ADR 1808). With `upwind` and without `slanted_diffusion` about 7 percent too much `omega` stays.
 
 **Follow-up, not part of this item:** gas of variable density and moving, sliding and adapted meshes, which users need later. On a moving mesh the distances of the face centres have to be computed again with those of the cells.
+
+## Amendment 2, 2027-01-01, before any result of the code: W2 without symmetry planes as well
+
+A symmetry plane gives its face the value of the cell, which is wrong on tetrahedra (ADR 1808, amendment 9; F-1762). All channel rows so far have two such planes. The same split bricks, 8 cells, with the three older keys of "All keys", periodic in z instead:
+
+| Width in cells | symmetry planes | periodic in z |
+|---|---|---|
+| 4 | 19.325 (-1.6 %) | 21.674 (+10.3 %) |
+| 8 | 18.531 (-5.7 %) | 21.744 (+10.7 %) |
+| 16 | 18.798 (-4.3 %) | 21.779 (+10.9 %) |
+
+In percent of the bricks, 19.647. Periodic, the width hardly matters, as it should be. With symmetry planes it does, and y+ varies from 45 to 83 along the walls. **So the planes hid an error of about 11 percent, and W2 with such planes can not show what this key does.** W2 is therefore judged on meshes that are periodic in x and z. Limits and expectations stay. The rows with symmetry planes are reported beside them.
