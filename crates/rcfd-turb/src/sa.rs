@@ -32,6 +32,7 @@ use crate::wall::{wall_distance, SpaldingLaw};
 use rcfd_core::vec3;
 use rcfd_core::Result;
 use rcfd_fv::convection::{convection, ConvScheme};
+use rcfd_fv::convection_positive::convection_positive;
 use rcfd_fv::ddt::{add_ddt, History, TimeScheme};
 use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
 use rcfd_fv::gradient::{green_gauss, least_squares, point_neighbour_gradient};
@@ -514,6 +515,9 @@ pub struct SpalartAllmaras {
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
     pub gradient: Option<GradientOptions>,
+    /// Keeps the value further upstream that a limited scheme needs between what flows into the cell (F-1764, ADR 1820); `false`
+    /// from `new`.
+    pub bounded_upstream: bool,
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
     cell_wall_face: Vec<usize>,
@@ -584,6 +588,7 @@ impl SpalartAllmaras {
             c_des: 0.65,
             des_delta: DesDelta::MaxExtent,
             gradient: None,
+            bounded_upstream: false,
             y_plus: vec![0.0; wall_faces.len()],
             wall_faces,
             cell_wall_face,
@@ -926,7 +931,12 @@ impl SpalartAllmaras {
             None
         };
         let wide = point_neighbour_gradient(&g, self.convection, &cells, &nb, &[]);
-        let mut m = convection(
+        let assemble = if self.bounded_upstream {
+            convection_positive
+        } else {
+            convection
+        };
+        let mut m = assemble(
             &g,
             phi,
             &cells,

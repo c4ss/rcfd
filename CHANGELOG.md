@@ -92,6 +92,9 @@ cases and its roadmap note states the gap.
   clipped to the highest or lowest one near by. It now takes the slope from more cells. This concerns a restart on another mesh
   (`gradient` and `conservative`), `--interpolate-case` and the coarse start. A steady run converges to the same result from
   either start. In the Rust library `rcfd_post::surfaces::cell_gradients` and what is built on it had errors of any size there.
+* The check of a case no longer sends users with a mesh of tetrahedra to `turbulence.convection = "tvd_van_leer"`. On such meshes
+  this and the other limited schemes ran away within a few iterations. For a mesh from a file the fix of rule SV309 is now
+  `"upwind"`, and the message of a run that ran away on tetrahedra names it. The schemes themselves are unchanged (F-1764).
 * A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
   temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
   `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,

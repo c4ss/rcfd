@@ -1994,6 +1994,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("upwind", CONVECTION_SCHEMES).doc("Convection scheme of k and epsilon"),
         )
         .field(
+            "limited_upstream",
+            Schema::enumeration("gradient", &["gradient", "bounded"])
+                .doc("The value one cell further upstream that a limited scheme of turbulence.convection (tvd_van_leer and its kind) needs, on tetrahedra, pyramids and prisms (F-1764, ADR 1820): gradient (default, every earlier result) = from the slope in the cell; on tetrahedra the schemes ran away with it. bounded = that value kept between the lowest and the highest that flows into the cell: it stops that runaway, but is no more exact in a single cell than upwind. Nothing changes on bricks")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "stop_on_runaway",
             Schema::boolean(true)
                 .doc("End the run at the first iteration or step at which k, omega, epsilon, nuTilda or a Reynolds stress is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (default, ADR 1534). false = the run goes on and says so; its numbers are then not a solution")

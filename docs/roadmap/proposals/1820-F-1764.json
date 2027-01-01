@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1820",
+  "item": "F-1764",
+  "base": "3fea4f6cc28bbea96f2b94eea0e25b485a4b6fac",
+  "status": "partial",
+  "note": "ADR 1820, 2027-01-01, one miss (B-2): on tetrahedra the limited turbulence schemes such as tvd_van_leer ran away, since the value further upstream came from the slope in the cell. Part A: SV309 and the message of such a run now send there to upwind. Part B: turbulence.limited_upstream = \"bounded\", off by default, removes that cause; bricks keep their bits. In a single cell it is no more exact than upwind (5.6 against 4.1 percent), and near walls with a wall function it gives back most of the gain; there the key of F-1760 counts. Two bends with layers that ran away at iteration 5 run to the end with it.",
+  "follow_ups": []
+}

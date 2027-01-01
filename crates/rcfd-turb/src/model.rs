@@ -285,6 +285,15 @@ impl KEpsilonModel {
     }
 }
 
+/// The value of the option `limited_upstream` of a model (F-1764, ADR 1820).
+pub(crate) fn bounded_upstream(value: &str) -> std::result::Result<bool, String> {
+    match value {
+        "gradient" => Ok(false),
+        "bounded" => Ok(true),
+        v => Err(format!("limited_upstream = '{v}': use gradient or bounded")),
+    }
+}
+
 impl TurbulenceModel for KEpsilonModel {
     fn restart_state(&self) -> Option<RestartState> {
         Some(self.m.restart_state())
@@ -309,6 +318,10 @@ impl TurbulenceModel for KEpsilonModel {
             "periodic_diffusivity" => {
                 let mode = crate::eddy::seam_mode(value)?;
                 self.m.set_periodic_diffusivity(mode).map_err(|e| e.to_string())
+            }
+            "limited_upstream" => {
+                self.m.bounded_upstream = bounded_upstream(value)?;
+                Ok(())
             }
             "wall_epsilon_rows" => {
                 self.m.wall_epsilon_rows = match value {
@@ -638,6 +651,10 @@ impl TurbulenceModel for SstModel {
     /// periodic seams (F-1252, ADR 1302), and `periodic_scheme` = `central` | `internal` (F-1322, ADR 1394); any other option is
     /// refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
+        if name == "limited_upstream" {
+            self.m.bounded_upstream = bounded_upstream(value)?;
+            return Ok(());
+        }
         if name == "linear_tolerance" {
             return self.m.set_linear_tolerance(value);
         }
@@ -887,6 +904,7 @@ impl TurbulenceModel for SpalartAllmaras {
             return self.set_periodic_diffusivity(mode).map_err(|e| e.to_string());
         }
         match (name, value) {
+            ("limited_upstream", v) => self.bounded_upstream = bounded_upstream(v)?,
             ("destruction", "lagged") => self.destruction = SaDestruction::Lagged,
             ("destruction", "newton") => self.destruction = SaDestruction::Newton,
             ("wall_switch", "step") => self.wall_switch = SaWallSwitch::Step,

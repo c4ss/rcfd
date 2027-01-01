@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --lib bricks_keep_every_bit
+diff --git a/crates/rcfd-fv/src/convection_positive.rs b/crates/rcfd-fv/src/convection_positive.rs
+--- a/crates/rcfd-fv/src/convection_positive.rs
++++ b/crates/rcfd-fv/src/convection_positive.rs
+@@ -34,7 +34,7 @@
+             (nei[f], own[f])
+         }
+     };
+-    let few = |c: usize| mesh.cell_faces(c).len() < 6;
++    let few = |c: usize| mesh.cell_faces(c).len() < 7;
+     let here: Vec<bool> = (0..mesh.n_faces()).map(|f| f < n_int && few(ends(f).0)).collect();
+     if !here.contains(&true) {
+         return convection(geom, flux, cells, bc, scheme, Some(grad));

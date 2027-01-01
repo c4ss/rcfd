@@ -24,6 +24,7 @@ use crate::restart::{self, Levels, Reader, RestartState};
 use crate::wall::wall_distance;
 use rcfd_core::{vec3, Error, Result};
 use rcfd_fv::convection::{convection, ConvScheme};
+use rcfd_fv::convection_positive::convection_positive;
 use rcfd_fv::ddt::{add_ddt, History, TimeScheme};
 use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
 use rcfd_fv::gradient::{green_gauss, least_squares, point_neighbour_gradient};
@@ -139,6 +140,9 @@ pub struct KOmegaWilcox {
     pub solver: SolveControl,
     /// Gradient options of the diffusion term (ADR 0204); `None` the plain Laplacian.
     pub gradient: Option<GradientOptions>,
+    /// Keeps the value further upstream that a limited scheme needs between what flows into the cell (F-1764, ADR 1820); `false`
+    /// from `new`.
+    pub bounded_upstream: bool,
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
     y_plus: Vec<f64>,
@@ -187,6 +191,7 @@ impl KOmegaWilcox {
                 max_iter: 500,
             },
             gradient: None,
+            bounded_upstream: false,
             y_plus: vec![0.0; wall_faces.len()],
             wall_dist,
             wall_faces,
@@ -292,7 +297,12 @@ impl KOmegaWilcox {
             .needs_gradient()
             .then(|| least_squares(g, &cells, &bvals));
         let wide = point_neighbour_gradient(g, self.convection, &cells, &bvals, &[]);
-        let mut m = convection(
+        let assemble = if self.bounded_upstream {
+            convection_positive
+        } else {
+            convection
+        };
+        let mut m = assemble(
             g,
             phi,
             &cells,
@@ -527,6 +537,7 @@ impl TurbulenceModel for WilcoxModel {
     /// `low_re` = `on` | `off` (ADR 1126 D2).
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         match (name, value) {
+            ("limited_upstream", v) => self.m.bounded_upstream = crate::model::bounded_upstream(v)?,
             ("low_re", "on") => self.m.low_re = true,
             ("low_re", "off") => self.m.low_re = false,
             ("low_re", v) => return Err(format!("low_re = '{v}': use on or off")),

@@ -1065,6 +1065,13 @@ impl TurbState {
                 .map_err(|e| vec![diag("turbulence.wall_omega_production", e)])?;
         }
 
+        // F-1764, ADR 1820
+        if crate::limited_upstream_opt::bounded(case) {
+            model
+                .set_option("limited_upstream", "bounded")
+                .map_err(|e| vec![diag(crate::limited_upstream_opt::KEY, e)])?;
+        }
+
         // F-1490, ADR 1619
         if get_s(case, TIME_FALLBACK_KEY) == "euler" {
             model

@@ -172,6 +172,9 @@ between about 3 and 20, and `validate_case` of the assistant warns with a y+ est
 
 Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
 limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
+**On a mesh with tetrahedra keep `upwind`:** there `tvd_van_leer` and the other limited schemes ran away within 3 to 7 iterations
+([ADR 1820](adr/1820-f1764-registration-limited-schemes-for-turbulence-run-away-on-tetrahedra.md)), unless
+[`turbulence.limited_upstream`](#limited-schemes-for-turbulence-on-tetrahedra-turbulencelimited_upstream-f-1764-adr-1820) is `"bounded"`.
 Such a run ends at once with exit code 6, for every model with transport equations
 ([what counts, and how to switch it off](run-control.md#a-run-whose-turbulence-quantities-ran-away-adr-1415)).
 
@@ -3273,7 +3276,7 @@ by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
 **SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
-below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
+below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`, or `upwind` when the mesh comes from a file: it may have tetrahedra, and there the limited schemes ran away too (ADR 1820). What `tvd_van_leer` costs, in the wall drag of that
 channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
 `upwind` is no guarantee either: with `bdf2` omega of `k_omega_sst` ran away in a sliding ring with it, from the cells at the wall ([dynamic-mesh.md](dynamic-mesh.md), F-1486).
 
@@ -4643,6 +4646,36 @@ Measured (ADR 0081):
 * Second order is kept on the Kovasznay flow (L2 order 2.17 on the finest pair, error within 1 % of the unlimited scheme).
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
+
+## Limited schemes for turbulence on tetrahedra (`turbulence.limited_upstream`, F-1764, ADR 1820)
+
+A limited scheme such as `tvd_van_leer` compares two slopes, and needs the value one cell further upstream for it. Behind a brick there
+is such a cell. Behind a tetrahedron, a pyramid or a prism there is none.
+
+- `gradient` (default): the value comes from the slope in the cell. On tetrahedra it can lie below everything that flows into the cell.
+  The limiter then stays open in a low point, `omega` sinks to its floor, and the run runs away.
+- `bounded`: on cells of fewer than six faces the value is kept between the lowest and the highest value that flows into the cell, and
+  the face value is solved for together with the cell, so convection cannot make a positive quantity negative. On bricks nothing changes.
+
+It acts on `k`, `omega`, `epsilon` and `nuTilda` of `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and `spalart_allmaras`, not on the
+velocity. It is refused where it would change nothing: with another model, or with a `turbulence.convection` that has no limiter.
+It removes this one cause of a runaway; others can remain.
+
+**What to take on tetrahedra.** The key is for those who want to stay with a limited scheme; it is no gain in accuracy over `upwind` in a
+single cell. `omega` that decays in a uniform stream, free tetrahedra, 8 cells to a unit, error against the exact decay:
+
+| `turbulence.convection` | largest in a cell | rms | between two plates on the same mesh |
+|---|---|---|---|
+| `upwind` | 4.1 % | 0.92 % | runs |
+| `tvd_van_leer`, `bounded` | 5.6 % | 0.80 % | runs |
+| `linear_upwind` | 1.7 % | 0.17 % | **ran away at iteration 4** |
+
+`linear_upwind` has about a fifth of the scatter where it runs, but it has no limiter (rule SV309). `upwind` is the safe choice.
+
+**Near walls with a wall function it is no help.** `omega` over its exact value in a held log layer, free tetrahedra, cells at the wall and
+those above them: `upwind` 1.89 and 2.22, `linear_upwind` 1.67 and 1.75, `tvd_van_leer` 1.35 and 1.34, with `bounded` 1.75 and 1.99. What
+counts there is how the value of `omega` on a face is formed, not the scheme: with the repair of F-1760 (ADR 1816) all four lie between
+1.01 and 1.09.
 
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 
