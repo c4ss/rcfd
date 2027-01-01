@@ -83,7 +83,7 @@ fn n2_the_free_unknowns_do_not_notice() {
         let (a, b) = (auto.result.displacement_values(), open.result.displacement_values());
         let largest = b.iter().fold(0.0f64, |m, x| m.max(x.abs()));
         let off = a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max) / largest;
-        let given: Vec<usize> = auto.given.iter().map(|&i| auto.nodes[i].node).collect();
+        let given: Vec<usize> = auto.given.iter().map(|e| auto.nodes[e.0].node).collect();
         println!("N2 {name}: {off:.1e}, left out {given:?} of {at:?}");
         assert!(off <= 1e-12, "{name}: {off:e}");
         assert_eq!(given, at, "{name}");
@@ -91,7 +91,9 @@ fn n2_the_free_unknowns_do_not_notice() {
         assert!(auto
             .given
             .iter()
-            .all(|&i| auto.nodes[i].force == 0.0 && auto.nodes[i].gap.is_none()));
+            .all(|&(i, _)| auto.nodes[i].force == 0.0 && auto.nodes[i].gap.is_none()));
+        let overlap = auto.given.iter().map(|e| (e.1 + DOWN / 3.0).abs()).fold(0.0, f64::max);
+        assert!(overlap <= 1e-12 * 3.0, "{name}: {overlap:e}");
         // the rest bears
         assert!(auto.nodes.iter().filter(|n| n.force > 0.0).count() > at.len());
     }

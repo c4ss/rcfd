@@ -1419,8 +1419,9 @@ cut_out = true
   a preloaded section, share no node: cut them out as two bodies. A contact inside the cut-out is given again, with its table.
 - **A cut through both bodies of a contact** is allowed. With `quadratic = false` a node of the contact on the cut lies between two
   sides that the finished run holds, so its gap is given, and on a finer mesh it is not zero. Such nodes are left out of the
-  contact; the displacements do not depend on them. The run says how many, and so does `nodes_with_given_gap` in the entry of the
-  contact. Their pressure is given as 0.
+  contact; the displacements do not depend on them. The run says how many and how large the largest gap or overlap among
+  them is, and so does `nodes_with_given_gap` (`number`, `largest` in m) in the entry of the contact. One that is large against the
+  interference shows a cut in a bad place or a finished mesh that is too coarse there. Their pressure is given as 0.
 - **Bodies that touch, on a finer mesh.** At a round face or a corner two meshes of one shape differ a little, so that small cells of
   one body lie inside the other body of the finished run. The case is then refused, and you say which body belongs to which (F-1772,
   [ADR 1828](adr/1828-f1772-registration-the-bodies-of-a-cut-out-named-by-the-user.md)):

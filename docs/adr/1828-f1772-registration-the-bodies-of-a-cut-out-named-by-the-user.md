@@ -170,3 +170,7 @@ Hosted run 53126208127 on ubuntu-24.04, of e389157cd: clippy clean, 7 passed, 0 
 | L2, at 4 radii | 10 % | 8.9 % too low |
 
 Without a limit: at 3 radii the largest stress on the fillet is 12.1 % too low, at 2 radii 16.9 %. L2 is near its limit. Here the whole model has one flat face across the fillet, and the cut keeps part of that error; a finer whole model helps as well as a cut farther away. Both planted faults are caught: the first by C, the second by K.
+
+## Amendment 5, 2027-01-01: the size of a gap left out; before any run of amendment 4
+
+`nodes_with_given_gap` of D10 has `number` and `largest`, the largest gap or overlap among the conditions left out, in m, and the line of the run says both. A cut in a bad place would otherwise pass unseen. N1 also asks that `largest` is above 0 and below the interference, and N2 that the gaps told are the overlap given to the blocks, to 3e-12 m.

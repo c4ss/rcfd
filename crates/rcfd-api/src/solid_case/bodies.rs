@@ -1181,12 +1181,14 @@ pub(super) fn contact_fields(
             "penalty": pair.penalty,
         });
         contacts.insert(name.clone(), said);
-        let given = solved.given.iter().filter(|&&i| solved.nodes[i].pair == k).count();
-        if given > 0 {
-            contacts[name.as_str()]["nodes_with_given_gap"] = json!(given);
+        let of_pair = solved.given.iter().filter(|(i, _)| solved.nodes[*i].pair == k);
+        let given: Vec<f64> = of_pair.map(|(_, gap)| gap.abs()).collect();
+        if !given.is_empty() {
+            let (number, largest) = (given.len(), given.iter().fold(0.0f64, |m, g| m.max(*g)));
+            contacts[name.as_str()]["nodes_with_given_gap"] = json!({"number": number, "largest": largest});
             progress::note(&format!(
-                "contact {name}: {given} nodes are left out, where prescribed displacements on both sides, as on a cut through \
-                 both bodies, give a gap that no force can close"
+                "contact {name}: {number} nodes are left out, where prescribed displacements on both sides, as on a cut through \
+                 both bodies, give a gap or an overlap that no force can close, up to {largest:.2e} m"
             ));
         }
         if let (Some(way), Some(entry)) = (slid.get(k), contacts.get_mut(name)) {

@@ -773,7 +773,14 @@ fn n_a_cut_through_both_bodies_of_a_contact() {
         let [shaft, ring] = fit(HIGH / 2.0, k, 0.0);
         let text = base(&dir, name, [&shaft, &ring]) + &acts(2e-5) + solver + &cut(&names);
         let (r, notes) = run_linear(&dir, name, &text);
-        let given = r.report["contacts"]["fit"]["nodes_with_given_gap"].as_u64();
+        let told = &r.report["contacts"]["fit"]["nodes_with_given_gap"];
+        let given = told["number"].as_u64();
+        let largest = told["largest"].as_f64();
+        println!("N {name}: largest {largest:?}");
+        assert!(
+            given.is_none() || largest.is_some_and(|g| g > 0.0 && g < 2e-5),
+            "{name}: {largest:?}"
+        );
         let said: Vec<String> = notes.into_iter().filter(|n| n.contains("are left out")).collect();
         println!("N {name}: {given:?} {said:?}");
         (field(&dir.join(format!("{name}.vtu"))), given, said)

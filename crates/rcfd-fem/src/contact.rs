@@ -542,8 +542,9 @@ pub struct ContactResult {
     /// What became of [`ContactOptions::condense`]; `None` when it is off.
     pub condensation: Option<condense::Condensation>,
     /// The entries of `nodes` whose condition was left out, since prescribed displacements alone give their gap and it
-    /// misses the tolerance (F-1772, ADR 1828 amendment 4): ascending, by their place in `nodes`.
-    pub given: Vec<usize>,
+    /// misses the tolerance (F-1772, ADR 1828 amendment 4): ascending, by their place in `nodes`, each with
+    /// that gap, m (below 0 an overlap).
+    pub given: Vec<(usize, f64)>,
 }
 
 /// The part of the mean edge of the opposite faces up to which [`ContactOptions::small_sliding`] serves (F-1681, ADR 1765

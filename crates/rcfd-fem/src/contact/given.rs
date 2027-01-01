@@ -48,8 +48,9 @@ impl ContactSet {
         found
     }
 
-    /// The entries of `nodes` that were left out at `u`: those without a gap that have one in the contact as it is given.
-    pub(super) fn given_among(&self, u: &[f64], nodes: &[ContactNode]) -> Result<Vec<usize>> {
+    /// The entries of `nodes` that were left out at `u`: those without a gap that have one in the contact as it is given,
+    /// each with it.
+    pub(super) fn given_among(&self, u: &[f64], nodes: &[ContactNode]) -> Result<Vec<(usize, f64)>> {
         if nodes.iter().all(|n| n.gap.is_some()) {
             return Ok(Vec::new());
         }
@@ -58,8 +59,8 @@ impl ContactSet {
         self.given.replace(marks);
         let both = nodes.iter().zip(whole?).enumerate();
         Ok(both
-            .filter(|(_, (n, w))| n.gap.is_none() && w.gap.is_some())
-            .map(|(i, _)| i)
+            .filter(|(_, (n, _))| n.gap.is_none())
+            .filter_map(|(i, (_, w))| Some((i, w.gap?)))
             .collect())
     }
 }
