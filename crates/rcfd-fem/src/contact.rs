@@ -547,6 +547,9 @@ pub struct ContactResult {
 /// amendment 2).
 pub const SMALL_SLIDE: f64 = 0.2;
 
+/// The mean edges of the opposite faces from which on a body that nothing holds ends the run (F-1763, ADR 1819).
+const FAR_SLIDE: f64 = 3.0;
+
 /// What [`ContactSet::slid`] says of a pair.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Slid {
@@ -2162,6 +2165,18 @@ impl ContactSet {
             out.push(slid);
         }
         Ok(out)
+    }
+
+    /// With [`ContactOptions::small_sliding`]: of the pairs without friction that slid more than [`FAR_SLIDE`] mean edges at
+    /// `u` the one with the shortest edge, and its number.
+    fn slid_far(&self, u: &[f64], nodes: &[ContactNode]) -> Result<Option<(usize, Slid)>> {
+        if self.unmoved.is_none() || self.pairs.iter().all(|p| p.friction > 0.0) {
+            return Ok(None);
+        }
+        let far =
+            |(k, s): &(usize, Slid)| self.pairs[*k].friction == 0.0 && s.edge > 0.0 && s.length > FAR_SLIDE * s.edge;
+        let slid = self.slid(u, nodes)?.into_iter().enumerate().filter(far);
+        Ok(slid.min_by(|(_, a), (_, b)| a.edge.total_cmp(&b.edge)))
     }
 
     /// The length by which a point moved along the opposite surface, against its place there.
@@ -3934,6 +3949,24 @@ fn drive_with(
             }
             set.update_faster(&all, &mut updates);
             aug += 1;
+        }
+        if let Some((pair, slid)) = set.slid_far(&u, &nodes)? {
+            // F-1763 (ADR 1819): only a way that nothing resists ends the run, not one that the case prescribes
+            let end = set.state(u.clone(), fstep.clone());
+            let drifted = fields::drifted(stage.model, pairs, options, &end)?;
+            if let Some((root, way)) = drifted.filter(|(_, way)| *way > FAR_SLIDE * slid.edge) {
+                return Err(FemError::Solver {
+                    solver: SOLVER_NAME,
+                    reason: format!(
+                        "stage {}, load step {step} of {ns}: the body of node {root} is loose: it went {way:.3e} m, {:.0} times \
+                         the mean edge of the faces opposite at pair {pair}, in a direction in which no constraint, tie, \
+                         friction or closed contact holds it. Hold it in every stage: by `friction`, by a small load that \
+                         presses it against another body, or by holding one point",
+                        at + 1,
+                        way / slid.edge
+                    ),
+                });
+            }
         }
         steps.push(ContactStep {
             step,

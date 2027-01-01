@@ -122,3 +122,13 @@ A press fit without friction seemed to have a fault at its edges: with these nor
 Without these normals the lean of the faces holds such a ring by chance. So a case that seemed to work can now show that a body in it is loose. This reaches users only together with F-1763 (ADR 1819), which is to end such a run with the reason.
 
 To come before F-1744 lands, with its limits registered before its run: the movements of both sides add up to the interference at every height, the edges included, for cells that match and do not, elastic and yielding, with and without friction, and with the normals of the faces as the comparison.
+
+## Amendment 3, 2027-01-01, before its run: the sum of the movements
+
+New test file `crates/rcfd-api/tests/solid_case_press_fit_sum_f1744.rs`: the two rings of N2, both held at their low end only, so that the ring is not loose.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| N4 | what the bore widens and what the ring narrows, mean over each of the five rows of nodes along the fit, against the interference. Cells 12 against 12 and 12 against 10; elastic (0.025 mm), and with an outer ring that yields (0.2 mm); friction 0 and 0.2; and for 12 against 12 the normals of the single faces (`"finite"`) | 2 % | a closed contact has no gap | 0.5 % | 4 | code verification |
+
+For cells that do not match, the normals of the faces cannot be the comparison, since only `sliding = "small"` leaves the drawn distance out. By hand, on a finer general case with the ring held, they gave 0.1995 to 0.2001 mm for 0.2 mm at all heights.

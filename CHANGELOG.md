@@ -51,6 +51,9 @@ the Python functions, output formats or default numerical results; a patch versi
 * A heat contact (`[temperature.contacts.<name>]`) joins a point that lies beyond the edge of the second surface with the nearest
   point of that edge. Until now it could be a place a little aside, and the distance was then given too large: a contact could be
   refused though it was within its tolerance. Contacts whose points all lie over the second surface keep every bit.
+* A solid run with `sliding = "small"` ends when a body without friction that nothing holds has slid over more than three faces. The
+  message names the body and the ways to hold it: friction, a small load or one held point. Before, such a run ended with a warning and
+  numbers that meant nothing. A body that a constraint moves on purpose is not stopped (F-1763, ADR 1819).
 
 ### Added
 

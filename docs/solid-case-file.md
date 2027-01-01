@@ -1727,6 +1727,11 @@ deformed state in every iteration; near an outline or a border of two faces the 
 - **Sloped or stepped surfaces:** a surface that slides along its own slope or over a step is not followed, and the pressures then also
   depend on where the model is held along the joint; with flat surfaces they do not.
 - **Not for** surfaces that travel along each other by more than that fifth.
+- **Hold every body in every stage** (F-1763, [ADR 1819](adr/1819-f1763-registration-a-loose-body-that-slides-far-ends-the-run.md)).
+  Without `friction` nothing holds a ring in a bore along the axis, however large the interference. When such a body goes more than three mean edges of the faces opposite in a
+  direction that no constraint, tie, friction or closed contact stops, the run ends. The message names the body, the way and the stage.
+  The cure is `friction`, a small load in every stage that presses the body against another one, or one node held in that direction. A body that a
+  constraint moves over the same way is not stopped. Below three edges only the warning above comes, and `"finite"` does not look for loose bodies after the start.
 - With friction the way of the load matters by nature, so there the option does not promise a single answer.
 - **A quick check of an answer:** the same case with `steps = 10`. If single pressures differ, use this option.
 
