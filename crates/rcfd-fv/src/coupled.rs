@@ -932,8 +932,7 @@ impl CoupledSolver {
             let bc = self.u.boundary_coeffs(&g, k);
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
-            let turned = crate::gradient::turned_component(&g, |c| u_old[c], k);
-            let wide = crate::gradient::point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned);
+            let wide = crate::gradient::point_neighbour_gradient(&g, s.convection, &cells, &bvals, &[]);
             let mut m = convection(
                 &g,
                 phi_conv,

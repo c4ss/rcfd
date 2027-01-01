@@ -52,7 +52,7 @@ fn box_from(first: [usize; 2], bend: impl Fn(Vec3) -> Vec3) -> FvGeometry {
     let specs: Vec<BoundarySpec> = (names.iter().zip(sides))
         .map(|(name, faces)| BoundarySpec {
             name: name.to_string(),
-            kind: PatchKind::Patch,
+            kind: PatchKind::Wall,
             faces,
         })
         .collect();

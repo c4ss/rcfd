@@ -60,3 +60,36 @@ Asked for by the lead. Row W2 of ADR 1816 (F-1760, not in main yet) failed with 
 | P8 | row W2 of ADR 1816 again with the repair: the mean speed of turbulent channels of tetrahedra against bricks | 5 %, that of W2 | ADR 1816 | not stated | solution verification |
 
 The result is recorded whichever way it falls. It says whether this fault explains the miss of W2; the repair does not depend on it.
+
+## Results by hand, 2027-01-01
+
+**P5, the channel** (bricks 16 x 8 x 2, residuals asked for at 1e-9, up to 6000 iterations, `periodic_seam.diffusivity = "pair"`), mean speed:
+
+| Scheme | Before | With the repair |
+|---|---|---|
+| `upwind` | | 19.7927969206 |
+| `linear_upwind`, `face_neighbours` | 19.7927969206 | the same file, bit for bit |
+| `linear_upwind`, `point_neighbours` | 19.9648846587 | 19.7927969206 |
+| the last with `periodic_gradient = "partner_cell"` | | 19.7927969206 |
+
+The repaired run differs from `upwind` by 1.2e-12. The value before is higher than the 19.8991 given above, since that was measured with another setting of omega at the walls, which is not in main.
+
+**P6:** a laminar channel with inlet and outlet and `point_neighbours`, 150 iterations: the result file is the same, bit for bit.
+
+**A ring with a turning inner wall**, measured without a limit. Laminar, 8 cells across, moment on the inner wall for a full turn, from a quarter and from half a ring with the same cells:
+
+| Solver, cells in a quarter | Fit | Quarter | Half | Difference |
+|---|---|---|---|---|
+| `simplec`, 6 | `face_neighbours` | 0.017490 | 0.017514 | 0.14 % |
+| `simplec`, 6 | `point_neighbours`, before | 0.017697 | 0.017796 | 0.55 % |
+| `simplec`, 6 | `point_neighbours`, repaired | 0.017783 | 0.017838 | 0.31 % |
+| `simplec`, 12 | `face_neighbours` | 0.017334 | 0.017336 | 0.01 % |
+| `simplec`, 12 | `point_neighbours`, before | 0.017480 | 0.017499 | 0.11 % |
+| `simplec`, 12 | `point_neighbours`, repaired | 0.017492 | 0.017506 | 0.08 % |
+| `piso` with `bdf2`, 6 | `face_neighbours` | 0.017581 | 0.017605 | 0.13 % |
+| `piso` with `bdf2`, 6 | `point_neighbours`, before | 0.017789 | 0.017886 | 0.54 % |
+| `piso` with `bdf2`, 6 | `point_neighbours`, repaired | 0.017874 | 0.017928 | 0.30 % |
+
+The moment after the repair depends less on the place of the seam than before, but still depends on it. Part of that is expected: the convected value on the periodic face is interpolated, on an inner face it is `linear_upwind`. That this is all of it was not shown here; P2 and P3 check the slopes themselves. `simple` at its default factors diverged on this ring with every fit, `face_neighbours` included. The coupled solver refuses periodic sides, so it is left as it was.
+
+P1 to P4 and P7 are tests and run on GitHub only.
