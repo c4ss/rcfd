@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           rc=0
-          for p in crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.volume.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.contact.mutation.patch; do
+          for p in crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.volume.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.contact.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.node.mutation.patch; do
             git apply "$p"
             cmd=$(head -1 "$p" | sed 's/^# expect-fail: //')
             if $cmd > out.txt 2>&1; then echo "NOT CAUGHT $p"; rc=1
