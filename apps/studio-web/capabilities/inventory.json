@@ -1680,6 +1680,7 @@
     {"id":"case:turbulence.coefficients.smagorinsky.cs","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:turbulence.coefficients.wale.cw","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:turbulence.convection","kind":"case_key","source":"settings.schema","type":"string","enum":["upwind","central","linear_upwind","quick","tvd_minmod","tvd_van_leer","tvd_van_albada","tvd_superbee","tvd_muscl","tvd_koren","blended","high_resolution","compressive","bounded_central"]},
+    {"id":"case:turbulence.corner_wall","kind":"case_key","source":"settings.schema","type":"string","enum":["first","faster"]},
     {"id":"case:turbulence.e_wall","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:turbulence.epsilon_initial","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:turbulence.initial_intensity","kind":"case_key","source":"settings.schema","type":"number"},
