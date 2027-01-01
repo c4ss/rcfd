@@ -1,0 +1,53 @@
+diff --git a/crates/rcfd-api/tests/solid_case_together_f1660.rs b/crates/rcfd-api/tests/solid_case_together_f1660.rs
+index 24458fc84..375df6706 100644
+--- a/crates/rcfd-api/tests/solid_case_together_f1660.rs
++++ b/crates/rcfd-api/tests/solid_case_together_f1660.rs
+@@ -15,8 +15,13 @@ use rcfd_api::solid_case::{
+     run_solid_case_any, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint, SolidCase, SolidOutcome,
+     SolveLine,
+ };
++use rcfd_fem::assemble::pattern;
+ use rcfd_fem::builders::hex_box;
++use rcfd_fem::constraint::{prescribed_equations, reduce};
++use rcfd_fem::contact::condense::dense_bytes;
++use rcfd_fem::contact::fields::closed_entries_and_parts;
+ use rcfd_io::native_mesh::{write_file, NativeMesh};
++use rcfd_linalg::sparse_chol::CondensedAnalysis;
+ use serde_json::Value;
+ use std::cell::Cell;
+ use std::collections::BTreeSet;
+@@ -672,13 +677,29 @@ fn g1_the_estimate_knows_the_new_ways() {
+         let nodes: BTreeSet<usize> = (sets.iter())
+             .flat_map(|s| mesh.surface_set_nodes(s).unwrap().to_vec())
+             .collect();
+-        (Cost::of(&setup).unwrap(), 3 * nodes.len() as u64)
++        // ADR 1827 D7: the bodies without contact entries, the unknowns at the contacts eliminated last
++        let dofs = setup.model.dof_map();
++        let fixed = prescribed_equations(&setup.model, &[]).unwrap();
++        let k = pattern(mesh, &dofs);
++        let bodies = reduce(&k, &vec![0.0; k.n], &fixed).unwrap();
++        let at = |eq: &usize| nodes.iter().any(|&n| (0..3).any(|c| dofs.equation(n, c) == Some(*eq)));
++        let kept: Vec<usize> = (0..bodies.free().len()).filter(|&i| at(&bodies.free()[i])).collect();
++        let analysis = CondensedAnalysis::new(&bodies.matrix, &kept).unwrap();
++        let (m, factor) = (kept.len(), analysis.storage_bytes());
++        let one = 4 * m * (m + 1);
++        // ADR 1827 D12: the parts and the entries of the closed contacts
++        let b = setup.bodies.as_ref().unwrap();
++        let pairs: Vec<_> = b.contacts.iter().map(|(_, p)| p.clone()).collect();
++        let (entries, parts) = closed_entries_and_parts(&setup.model, &pairs, &b.options).unwrap();
++        let sum = factor + dense_bytes(m).max(one + analysis.peak_front_bytes()) + 56 * parts + 24 * entries.len();
++        // what the system library of Linux keeps (ADR 1764, addendum 2)
++        let left = if cfg!(target_os = "linux") { 0.4 } else { 0.0 } * factor as f64;
++        (Cost::of(&setup).unwrap(), (sum + left as usize) as u64)
+     };
+-    let (plain, m) = cost("[contact_solver]\ncondense = \"off\"\n");
+-    let (condensed, _) = cost("[contact_solver]\ncondense = \"on\"\n");
++    let (plain, _) = cost("[contact_solver]\ncondense = \"off\"\n");
++    let (condensed, want) = cost("[contact_solver]\ncondense = \"on\"\n");
+     let (open, _) = cost(OPEN);
+-    let more = condensed.memory_bytes - plain.memory_bytes;
+-    let want = 3 * 8 * m * (m + 1) / 2;
++    let more = condensed.memory_bytes - (64 << 20) - condensed.factorisations[0].matrices;
+     c.holds("G1 memory", more == want, &format!("{more} bytes for {want}"));
+     assert!(plain.factorisations[0].usual.is_some());
+     for (name, cost, word) in [("condense", condensed, "condense"), ("open start", open, "starts open")] {
