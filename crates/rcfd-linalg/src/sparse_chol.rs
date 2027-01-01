@@ -1619,7 +1619,8 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
 
 impl<T: FrontScalar> Supernodal<T> {
     fn factor_entries(&self) -> usize {
-        self.values.all.len() - self.d.len()
+        // the places are there also when a file has the numbers
+        self.values.start.last().copied().unwrap_or(0) - self.d.len()
     }
 
     fn supernodes(&self) -> usize {
