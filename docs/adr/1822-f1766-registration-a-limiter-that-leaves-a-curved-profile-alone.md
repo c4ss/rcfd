@@ -212,3 +212,12 @@ By hand, 300 iterations. The set-up is that of ADR 0081: with `barth_jespersen` 
 **K4c is missed.** The new value does protect, since neither run ends early where the one without a limiter does, but in laminar flow its error of continuity grows. By the decision rule **the item stays todo**.
 
 Report, no verdict, registered here before its run: the laminar rows with both limiters over 3000 iterations, to see whether the one with the new value ends.
+
+## Addendum 5, 2027-01-01: the laminar fan case over 3000 iterations
+
+| Limiter | Ends | Largest speed from 10 on | Continuity at 10 | Largest from 300 on | Mean of the last 1000 |
+|---|---|---|---|---|---|
+| `barth_jespersen` | 3000 | 51.0 | 2.93e-4 | 6.9e-4 | 1.7e-4 |
+| `barth_jespersen_points` | 3000 | 49.6 | 6.69e-4 | 1.9e-3 | 2.1e-4 |
+
+Addendum 4 says that the error of continuity grows with the new value. **That was wrong:** it has single peaks and no trend. Both limiters carry this flow through 3000 iterations, neither settles (velocity residual 7e-3 and 9e-3), and over this longer window `barth_jespersen` breaks the criterion as well. The peaks with the new value are about 2.7 times as high. The verdict on K4c was registered for 300 iterations and stays: missed, item todo.

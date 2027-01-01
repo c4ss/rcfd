@@ -4648,6 +4648,9 @@ the other stalls, but it bounds less sharply. Take it where smooth profiles matt
 
 Neither is a sure cure for a steady run that ends as diverged. In a box of ever flatter tetrahedra no case was found that a limiter
 saved: with `none`, `barth_jespersen` and `barth_jespersen_points` the same cases ended early, and `none` settled best.
+On a fan sector of very flat, slanted bricks (ADR 0081) both did help: without a limiter the run ended at iteration 7 or 8, with either
+limiter it went on. In laminar flow it did not settle with either, and the continuity error had peaks, higher ones with
+`barth_jespersen_points`. For such meshes `barth_jespersen` is the safer value.
 
 With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
 takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and
