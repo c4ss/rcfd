@@ -68,3 +68,24 @@ If no factor of K4 separates the two, K4 has no case and says so.
 `crates/rcfd-api/tests/limiter_around_points_f1766.rs` holds K3, K3c, K5, K6 and K7, and K1 at 8 cells on the mesh of ADR 1816 with two symmetry planes. K1 at 16 cells, K2 and K4 are runs of the program. K6 also asks that the new value gives another result than each of the other two, steady and in time. The planted fault must fail that one, since how much `barth_jespersen` costs at 8 cells is not known.
 
 Known since the registration: without a limiter the channel with 24 cells settles at 19.065, 1.1 % below bricks, the same distance as at 16 cells.
+
+## Amendment 2, 2027-01-01: a row for settling, before its run; first rows of K1 and K2
+
+**First rows**, free mesh, periodic in x and z, half-height Reynolds number 1000, key of F-1760, `velocity_correction = "face_flux"`, `alpha_u = 0.8`, 8000 iterations. "None" ran at the default `alpha_u`; the bricks are those of the same mean y+.
+
+| Cells | none | `barth_jespersen` | `barth_jespersen_points` | against bricks |
+|---|---|---|---|---|
+| 8 | 18.975 | not run | 18.936 (-0.2 % against none), settled | -3.6 % |
+| 16 | 19.234 | 18.751 | 19.147 (-0.5 %), not settled | -1.5 % |
+| 24 | 19.065 | 18.540 | 18.910 (-0.8 %), not settled | -1.9 % |
+
+At 16 and 24 cells the speed still rises, and the friction is 0.4 and 1.0 percent below the force. **K1 and K2 are judged on runs of 20000 iterations**, with the limiter as the only difference, so "none" runs again with the same `alpha_u` and `face_flux`. Limits stay. This was decided after seeing the rows above.
+
+**Settling.** A trial on a user's large case suggested that the new value also lets the residual fall further than `barth_jespersen`, but more than one setting differed there. So it gets a row in which only the limiter differs.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K9 | channel with layers of prisms from y+ 1 and tetrahedra inside, mirrored bricks, 8 cells, half-height Reynolds number 395, `face_flux`, `alpha_u = 0.8`, without the key of F-1760, 12000 iterations: velocity residual at the end with the new value, over that with `barth_jespersen` | 0.1 | one decade, so that it is not chance | 0.01 to 0.1 | not stated | code verification (robustness) |
+| K9b | the same with the key of F-1760 | 0.1 | as K9 | as K9 | not stated | code verification (robustness) |
+
+Known before: with `barth_jespersen` the residual stays at 2.8e-4 (K9) and 1.0e-4 (K9b), without a limiter it reaches 1e-8. In both the mean speed is steady, so K9 is about the residual and not about a wrong result. Mean speed and its swing are printed with the rows. A miss of K9 or K9b does not stop the item: the docs then say nothing about settling.
