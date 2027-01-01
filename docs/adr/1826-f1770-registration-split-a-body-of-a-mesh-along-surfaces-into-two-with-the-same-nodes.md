@@ -126,3 +126,17 @@ The second run added one. **T failed:** a second split was refused, because the 
 The third run met everything but the ten-node part of R: the floor bore 0.31 % more than the pressure times the area. The test had taken the area of the top from the mesh with straight edges; the top of the ten-node mesh has a curved rim and is larger by that much. The test now takes each mesh's own top.
 
 Trials of the command by hand, with ten-node cells, were refused where the radius was about as large as a cell and where the cylinder ran within a fiftieth of a cell along the outside. The refusal named a cell by a number of a mesh that is not written. It now gives the place and says what to do. G also cuts pins of 26 radii out of a coarse ten-node mesh: each is made with `det J` above 0 everywhere, or refused with such words.
+
+## Amendment 4, 2027-01-01: what the names of the parts change for other files
+
+Asked for by the lead, written before its check was run. D14 and D15 are in a commit of their own, so that they can stay out alone; without them the command says which faces are on both bodies under one name.
+
+**Results change**, for a solid case with a `.msh` file of format 4.1 that has a face in several groups. Example: `inlet` has the sides x = 0, x = 1 and y = 0 of a box, `outer` the sides y = 0 and y = 1, `inflow` the side x = 0, in this order. Today `inlet` has all its faces, `outer` lacks y = 0, and `inflow` does not exist. With D15 `inlet` and `outer` stay as they are, face for face, and `inflow` is there. So no load or constraint acts on more or less than before. Two things do change: a case that names `inflow` ran into an unknown name and now runs, and a case that defines a node set `inflow` of its own is refused, because the name is taken.
+
+D15 does not repair `outer`: it still lacks y = 0 without a word. Giving it those faces would change the area that a load on it acts on.
+
+None of the 56 `.msh` files of the repository has a face in several groups (28 are of format 4.1; counted from their entities).
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| U the file of the example, with and without `prisms`: every set of before, its faces and nodes; the new sets; a case with a node set `inflow` of its own | equal; `inflow` alone, 32 faces; refused with the name | D15 | exact | exact | unchanged result |
