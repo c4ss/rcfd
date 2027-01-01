@@ -5,6 +5,10 @@
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`. The places in the code were found by the agent that had the item before
 - Branch `f1746-diffusion-of-turbulence`, on `f1752-change-along-the-wall` ([ADR 1808](1808-f1752-registration-the-change-of-the-velocity-along-a-wall.md)), which stands on F-1747 ([ADR 1803](1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md))
 
+Size (agent): medium, one pull request
+
+Brief: [f1746-slanted-turbulence-diffusion.md](briefs/f1746-slanted-turbulence-diffusion.md)
+
 ## The fault
 
 Where the line between two cell centres is not normal to the face, the diffusive flux has a part that follows from the gradient of the cells. The turbulence equations form that gradient only if their *convection* scheme needs one. `turbulence.convection` is `upwind` by default, which needs none. So **by default the part is left out**, without a message, and the error does not vanish on a finer mesh.
@@ -62,25 +66,25 @@ Without flow, far from walls and with the molecular viscosity negligible, each m
 
 "Split bricks": bricks cut into six tetrahedra, inner points moved by a tenth of a cell. Errors are root mean squares over the cells, relative to the root mean square of the solution.
 
-| Row | Check | Limit | Source of the limit | Estimate | Kind |
-| --- | --- | --- | --- | --- | --- |
-| M1 | the four exact solutions in the unit cube, exact values on all sides, split bricks 6, 12 and 24, `"always"`: order of the error of each quantity from 12 to 24 | at least 1.5 | second order expected, a quarter off for the moved points | 1.9 | code verification |
-| M1c | the same with `"by_scheme"`: order | at most 0.5 | the error does not vanish | 0.1 | control |
-| M2 | the error at 24 cells with `"always"` over that of `"by_scheme"` | 0.2 | as M1 | 0.05 | code verification |
-| M3 | bricks that are not cut: the two values of the key | 1e-10 relative | no slant, no part | 1e-14 | code verification |
-| B1 | D2 alone: parts a thousand times the values, both signs, on tetrahedra: smallest solution of the system | above 0 | D2 | met | code verification |
-| B2 | D2 alone: the residual at `q = q_old` against the whole part on the right side | 1e-12 relative | D2 | 1e-16 | code verification |
-| B3 | M1 from a start a thousand times too small and too large: cells on the floor of the model at any iteration | 0 | D2 | 0 | code verification |
-| H1 | channel above, fixed force, split bricks 16, `upwind`, part in: distance of the mean speed from bricks over that of today | **decides**: at most 0.5 = the part is the third error of ADR 1808 | half, as P1 there | 1.0 | diagnosis |
-| H2 | the same with `tvd_van_leer` and with `linear_upwind`, part out | **decides**: at most 0.5 = the convection scheme is | half | 0.2 | diagnosis |
-| H3 | `upwind`, `linear_upwind` and `tvd_van_leer`, each with the part in and out, on split bricks 8 and 16 and on the free mesh 8 and 16: 24 runs, all reported with the lowest, mean and highest y+ | H1 and H2 on the free mesh too | as above | neither met on the free mesh | diagnosis |
-| F1 | plate, length 2, speed 1, viscosity 1e-6, wall function, split bricks: mean friction over the second half against Schlichting's `(2 log10 Re_x - 0.65)^-2.3`; distance with the key less that of today | 1 percentage point | "does not harm" | 0.1 | validation, no harm |
-| F2 | backward-facing step of Driver and Seegmiller, split bricks: distance of the point of reattachment from the measured 6.26 step heights, with the key less that of today | 0.2 step heights | twice the scatter of the measurement | 0.05 | validation, no harm |
-| C1 | H1, F1 and F2: iterations until the friction stays within 0.1 %, over those of today | 1.5 | an estimate | 1.1 | cost |
-| C2 | H1: time per iteration over that of today | 1.15 | one gradient and one sum per quantity | 1.03 | cost |
-| C3 | H1, F1 and F2: residual of the velocity at the end over that of today | 3 | "settles no worse" | 1 | cost |
-| R1 | default against written default: hash, text, fields; `"always"` with `linear_upwind` against `"by_scheme"`: fields; every refusal of D5 | same bits; same bits; an error at the key | D3, D5, D6 | met | no regression |
-| R2 | `baseline_hashes`, case hashes, schema and inventory tests | unedited, green | D6 | green | no regression |
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| M1 | the four exact solutions in the unit cube, exact values on all sides, split bricks 6, 12 and 24, `"always"`: order of the error of each quantity from 12 to 24 | at least 1.5 | second order expected, a quarter off for the moved points | 1.9 | 0.4 in the order | code verification |
+| M1c | the same with `"by_scheme"`: order | at most 0.5 | the error does not vanish | 0.1 | 0.4 in the order | code verification (control) |
+| M2 | the error at 24 cells with `"always"` over that of `"by_scheme"` | 0.2 | as M1 | 0.05 | 4 times | code verification |
+| M3 | bricks that are not cut: the two values of the key | 1e-10 relative | no slant, no part | 1e-14 | 1e4 times | code verification |
+| B1 | D2 alone: parts a thousand times the values, both signs, on tetrahedra: smallest solution of the system | above 0 | D2 | met | none needed | code verification |
+| B2 | D2 alone: the residual at `q = q_old` against the whole part on the right side | 1e-12 relative | D2 | 1e-16 | 1e4 times | code verification |
+| B3 | M1 from a start a thousand times too small and too large: cells on the floor of the model at any iteration | 0 | D2 | 0 | none needed | code verification |
+| H1 | channel above, fixed force, split bricks 16, `upwind`, part in: distance of the mean speed from bricks over that of today | **decides**: at most 0.5 = the part is the third error of ADR 1808 | half, as P1 there | 1.0 | decides, no margin | solution verification (diagnosis) |
+| H2 | the same with `tvd_van_leer` and with `linear_upwind`, part out | **decides**: at most 0.5 = the convection scheme is | half | 0.2 | decides, no margin | solution verification (diagnosis) |
+| H3 | `upwind`, `linear_upwind` and `tvd_van_leer`, each with the part in and out, on split bricks 8 and 16 and on the free mesh 8 and 16: 24 runs, all reported with the lowest, mean and highest y+ | H1 and H2 on the free mesh too | as above | neither met on the free mesh | decides, no margin | solution verification (diagnosis) |
+| F1 | plate, length 2, speed 1, viscosity 1e-6, wall function, split bricks: mean friction over the second half against Schlichting's `(2 log10 Re_x - 0.65)^-2.3`; distance with the key less that of today | 1 percentage point | "does not harm" | 0.1 | 10 times | validation (no harm) |
+| F2 | backward-facing step of Driver and Seegmiller, split bricks: distance of the point of reattachment from the measured 6.26 step heights, with the key less that of today | 0.2 step heights | twice the scatter of the measurement | 0.05 | 4 times | validation (no harm) |
+| C1 | H1, F1 and F2: iterations until the friction stays within 0.1 %, over those of today | 1.5 | an estimate | 1.1 | 1.4 times | solution verification (cost) |
+| C2 | H1: time per iteration over that of today | 1.15 | one gradient and one sum per quantity | 1.03 | 0.12 | solution verification (cost) |
+| C3 | H1, F1 and F2: residual of the velocity at the end over that of today | 3 | "settles no worse" | 1 | 3 times | solution verification (cost) |
+| R1 | default against written default: hash, text, fields; `"always"` with `linear_upwind` against `"by_scheme"`: fields; every refusal of D5 | same bits; same bits; an error at the key | D3, D5, D6 | met | none needed | unchanged default output |
+| R2 | `baseline_hashes`, case hashes, schema and inventory tests | unedited, green | D6 | green | none needed | unchanged default output |
 
 M1 to M3, B1 to B3 and R1 become tests. H1 to H3 run with the throwaway program, which can take the part out of every scheme; F1, F2 and C1 to C3 with the real key. All on generated cases.
 
