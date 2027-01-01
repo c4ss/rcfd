@@ -251,5 +251,8 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>) {
             "iterations_before": c.iterations,
         });
         r.insert("continued".into(), said);
+        if let Some(w) = c.warning {
+            shell_sections::warn(r, format!("--continue-from: {w}"));
+        }
     }
 }

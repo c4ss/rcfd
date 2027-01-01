@@ -2191,6 +2191,7 @@ A static case with `[contacts]` can save the state of its solve and go on from i
 - `--continue-from <file>` goes on at the iteration where the state was taken. A finished tightening is not solved again. The
   answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
   iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.
+- A file saved before F-1817 does not tell `symmetric_points`. It goes on with a warning, since that choice could not be compared.
 - A file saved before `sliding` came (F-1681) goes on as well. With `sliding = "small"` it is refused, since it was made with the
   default.
 - A file of another mesh, material, constraint, tie or contact, of other loads or another `steps` is refused and says which.

@@ -334,8 +334,7 @@ fn b6_b9_a_file_that_can_not_be_used_is_refused_with_the_reason() {
         .unwrap()
         .unwrap();
     let saved = std::fs::read(&state).unwrap();
-    // B7: the form of a static case is the one of before
-    assert!(saved.starts_with(b"rcfd solid checkpoint 4\n"));
+    assert!(saved.starts_with(b"rcfd solid checkpoint 5\n"));
     assert!(refused(&saved, &more).contains("it is of a static case"));
     let said = with_checkpoint(&from(&file), || run_solid_case_any(here.join("case.toml"), None));
     let said = said.and_then(|r| r.map(|_| ())).unwrap_err()[0].message.clone();
@@ -380,4 +379,53 @@ fn b7_a_cycle_that_repeats_leaves_no_state_and_saves_one_when_asked() {
     assert!(bits(&on) == bits(&direct), "the way to a smaller tolerance");
     assert_eq!(on.report["continued"]["passes_before"], r.report["passes"]["number"]);
     assert_eq!(json!(on.report["passes"]["verdict"]), "repeated");
+}
+
+/// C1 (amendment 1): the saved state of a static case with another `symmetric_points` is refused by name, and one of the form
+/// before, which does not tell it, goes on with a warning.
+#[test]
+fn c1_a_static_state_tells_symmetric_points() {
+    let dir = folder("c1");
+    let text = |on: bool| cases::case("P", cases::cells("1"), if on { "symmetric_points = true" } else { "" });
+    let run = |on: bool, keep: &Checkpoint| {
+        std::fs::write(dir.join("case.toml"), text(on)).unwrap();
+        match with_checkpoint(keep, || run_solid_case_any(dir.join("case.toml"), None)).and_then(|r| r) {
+            Ok(CaseRun::Solid(r)) => Ok(r.report.clone()),
+            Ok(_) => panic!("not a static run"),
+            Err(d) => Err(d[0].message.clone()),
+        }
+    };
+    let state = |on: bool| dir.join(format!("state_{on}"));
+    let warned = |r: &Value| {
+        let list = r["warnings"].as_array();
+        list.into_iter()
+            .flatten()
+            .any(|w| w.as_str().is_some_and(|w| w.contains("symmetric_points")))
+    };
+    for on in [false, true] {
+        let keep = Checkpoint {
+            file: Some(state(on)),
+            ..Checkpoint::default()
+        };
+        run(on, &keep).unwrap();
+        let same = run(on, &from(&state(on))).unwrap();
+        assert!(same["continued"]["load_steps_before"] == 1 && !warned(&same), "{on}");
+    }
+    for on in [false, true] {
+        let said = run(on, &from(&state(!on))).unwrap_err();
+        println!("C1 {said}");
+        assert!(
+            said.contains("another contact") && said.contains("symmetric_points"),
+            "{on}"
+        );
+    }
+    // the file of the version before: the same content after another first line
+    let mut old = std::fs::read(state(false)).unwrap();
+    old[22] = b'4';
+    assert!(old.starts_with(b"rcfd solid checkpoint 4\n"));
+    std::fs::write(dir.join("old"), old).unwrap();
+    for on in [false, true] {
+        let r = run(on, &from(&dir.join("old"))).unwrap();
+        assert!(r["continued"]["load_steps_before"] == 1 && warned(&r), "{on}");
+    }
 }

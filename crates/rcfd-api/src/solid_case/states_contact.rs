@@ -426,7 +426,7 @@ fn about(s: &Shared, model: &SolidModel) -> Vec<(String, u64)> {
             "another contact (one more or less, its surfaces, penalty, gap, friction, tolerance, search distance, `sliding`, \
              `symmetric_points` or `open_start`)"
                 .to_string(),
-            print(&(contacts_print(&s.pairs, o), o.symmetric_points, s.bodies.open_start)),
+            print(&(contacts_print(&s.pairs, o), s.bodies.open_start)),
         ),
         ("another preload".to_string(), print(&(&s.sections, forces))),
         (

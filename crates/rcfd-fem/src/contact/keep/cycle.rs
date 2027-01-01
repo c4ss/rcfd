@@ -54,7 +54,7 @@ impl Cycle {
         let Some(rest) = bytes.strip_prefix(FIRST) else {
             return Err(if FIRST.starts_with(bytes) {
                 "it is not whole".to_string()
-            } else if bytes.starts_with(super::FIRST) || bytes.starts_with(BEFORE) {
+            } else if bytes.starts_with(super::FIRST) || of_before(bytes) {
                 "it is of a static case, and this case is a cycle of load states ([fatigue.states])".to_string()
             } else {
                 "it is no checkpoint of a cycle of load states that this version reads".to_string()

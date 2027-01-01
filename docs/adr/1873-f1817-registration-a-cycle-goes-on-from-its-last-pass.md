@@ -69,3 +69,17 @@ A stop within a pass loses that pass. A file from another machine or another num
 For the lead: roadmap entries
 
 > F-1817: a cycle with friction tells the change of each pass at named node sets, and goes on from its last written pass with the bits of a run without a stop.
+
+## Amendment 1, 2027-01-01: the saved state of a static case and `symmetric_points`; before its code was compiled and before any run
+
+The lead asked for it. The state of a static case (ADR 1743 D4) tells its contacts by a number of the pairs and of the options that change their answer. `contact_solver.symmetric_points` is not among them, so a file made with the other choice is taken, and the result belongs to neither case.
+
+**The other keys of `[contact_solver]` and `[contacts]`, looked through for the same.** `penalty`, `friction`, `gap`, `interference`, the tables and `drawn_distance` are in the pairs. `tolerance`, `search_distance` and `sliding` are in the options compared. `steps` and `stages` are in the loads, and so are the springs of `open_start`. `condense` and `max_iterations` change no answer and may differ. So `symmetric_points` is the only one that was missing.
+
+**C1.** The number tells `symmetric_points` when it is on, and the file begins with `rcfd solid checkpoint 5`. Its content is otherwise that of form 4. A file of form 3 or 4 goes on, with a warning in the report that this choice could not be compared. So B8 of the design no longer holds to the letter: a program before this one refuses the new files as those of a newer one.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| C1 a static case saved with and without `symmetric_points`: it goes on with the same choice without a warning, is refused by name with the other one, and a file of form 4 goes on with the warning | met | C1 | met | exact | code verification |
+
+B7 reads the first line of form 5. The decision rule for B names C1 too. In B4 the stop is asked for in pass 3 but may take effect in pass 4 or 5 where a pass is short; the check holds for any of these.

@@ -323,6 +323,8 @@ pub(super) struct Prints {
     contacts: u64,
     loads: u64,
     friction: bool,
+    /// The contacts without what a file of a form before the fifth does not say.
+    contacts_before: u64,
 }
 stored!(Prints {
     mesh,
@@ -330,7 +332,8 @@ stored!(Prints {
     constraints,
     contacts,
     loads,
-    friction
+    friction;
+    contacts_before
 });
 
 /// Hashes what is written to it.
@@ -352,6 +355,17 @@ pub fn print(value: &dyn std::fmt::Debug) -> u64 {
 
 /// The number of the contacts `pairs` with what `o` has that changes their answer.
 pub fn contacts_print(pairs: &[ContactPair], o: &ContactOptions) -> u64 {
+    let before = contacts_before(pairs, o);
+    // the default says nothing, as with `sliding` (F-1817, ADR 1873 amendment 1)
+    if o.symmetric_points {
+        print(&(before, "symmetric points"))
+    } else {
+        before
+    }
+}
+
+/// The same without `symmetric_points`, as a file of form 3 or 4 has it.
+fn contacts_before(pairs: &[ContactPair], o: &ContactOptions) -> u64 {
     // the default says nothing, as before there was a choice, so that a state of a program before F-1681 fits
     let sliding = o
         .small_sliding
@@ -396,6 +410,7 @@ impl Prints {
             materials: print(&model.materials()),
             constraints: print(&(held, tied)),
             contacts: contacts_print(pairs, o),
+            contacts_before: contacts_before(pairs, o),
             loads: print(&(loads, steps, start)),
             friction: pairs.iter().any(|p| p.friction > 0.0),
         }
@@ -409,7 +424,7 @@ impl Prints {
             (self.constraints != other.constraints, "another constraint or tie"),
             (
                 self.contacts != other.contacts,
-                "another contact (its surfaces, penalty, gap, friction, tolerance, search distance or `sliding`)",
+                "another contact (its surfaces, penalty, gap, friction, tolerance, search distance, `sliding` or `symmetric_points`)",
             ),
         ]
         .into_iter()
@@ -432,6 +447,8 @@ pub struct Continued {
     pub load_steps: usize,
     /// The iterations that were made.
     pub iterations: usize,
+    /// What the state does not tell, so that it could not be compared.
+    pub warning: Option<&'static str>,
 }
 
 /// Is told of every state: whether a solve ended with it, and how to get the bytes. They take time only when they are made.
@@ -440,6 +457,8 @@ pub type Sink = Box<dyn FnMut(bool, &dyn Fn() -> Vec<u8>) + Send>;
 struct Kept {
     /// Why the state given is none for these solves, for the first of them.
     useless: Option<&'static str>,
+    /// Whether the state given is of a form that does not tell `symmetric_points`.
+    of_before: bool,
     /// The solves of the state given that no solve has asked for yet, in their order.
     from: VecDeque<KeptSolve>,
     done: Vec<KeptSolve>,
@@ -509,9 +528,16 @@ impl KeptSolve {
 }
 
 /// The first bytes of a state, with the number of its form.
-const FIRST: &[u8] = b"rcfd solid checkpoint 4\n";
-/// Those of the form before, which is read as well: it ends where [`Added`] begins.
+const FIRST: &[u8] = b"rcfd solid checkpoint 5\n";
+/// Those of form 4, which is read as well: it has the same content, but its [`Prints`] do not tell `symmetric_points`.
+const FOURTH: &[u8] = b"rcfd solid checkpoint 4\n";
+/// Those of form 3, which is read as well: it ends where [`Added`] begins.
 const BEFORE: &[u8] = b"rcfd solid checkpoint 3\n";
+
+/// Whether `bytes` are of a form that does not tell `symmetric_points`.
+fn of_before(bytes: &[u8]) -> bool {
+    bytes.starts_with(FOURTH) || bytes.starts_with(BEFORE)
+}
 
 fn bytes_of<'a>(solves: impl Iterator<Item = &'a KeptSolve>) -> Vec<u8> {
     let mut body = Vec::new();
@@ -556,7 +582,7 @@ fn body_of(mut rest: &[u8]) -> std::result::Result<&[u8], String> {
 /// The solves in `bytes`, or why they can not be read (D7).
 fn solves_in(bytes: &[u8]) -> std::result::Result<VecDeque<KeptSolve>, String> {
     let before = bytes.strip_prefix(BEFORE);
-    let Some(rest) = bytes.strip_prefix(FIRST).or(before) else {
+    let Some(rest) = bytes.strip_prefix(FIRST).or(bytes.strip_prefix(FOURTH)).or(before) else {
         return Err(if FIRST.starts_with(bytes) {
             "it is not whole".to_string()
         } else if bytes.starts_with(b"rcfd solid checkpoint ") {
@@ -590,6 +616,7 @@ impl Keep {
             useless: from
                 .is_some_and(|b| b.starts_with(cycle::FIRST))
                 .then_some("it is of a cycle of load states ([fatigue.states]), and this case is none"),
+            of_before: from.is_some_and(of_before),
             from: match from {
                 Some(b) if !b.starts_with(cycle::FIRST) => solves_in(b)?,
                 _ => VecDeque::new(),
@@ -636,9 +663,12 @@ impl Keep {
         if let Some(why) = k.useless {
             return refuse(why);
         }
-        let Some(s) = k.from.pop_front() else {
+        let Some(mut s) = k.from.pop_front() else {
             return Ok(Begin::Anew);
         };
+        if k.of_before && s.prints.contacts == prints.contacts_before {
+            s.prints.contacts = prints.contacts;
+        }
         if let Some(why) = s.prints.differs(prints) {
             return refuse(&format!("it is of {why}"));
         }
@@ -656,6 +686,12 @@ impl Keep {
         let continued = k.continued.get_or_insert_with(Continued::default);
         continued.load_steps += s.steps.len();
         continued.iterations += s.iterations + within;
+        if k.of_before {
+            k.continued.get_or_insert_with(Continued::default).warning = Some(
+                "the checkpoint is of an older version and does not tell contact_solver.symmetric_points: it was taken without \
+                 comparing it. With another choice than in the run before, the result belongs to neither",
+            );
+        }
         Ok(Begin::Within(Box::new(s)))
     }
 
