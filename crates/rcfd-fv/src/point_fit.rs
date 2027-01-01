@@ -45,7 +45,7 @@ impl Sums {
 }
 
 /// The cells other than `c` that share a point with it and are reached from it through faces that hold the point, ascending.
-fn neighbours(mesh: &Mesh, c: usize) -> Vec<u32> {
+pub fn neighbours(mesh: &Mesh, c: usize) -> Vec<u32> {
     let (own, nei, n_int) = (mesh.owner(), mesh.neighbour(), mesh.n_internal_faces());
     let mut points: Vec<usize> = (mesh.cell_faces(c).iter())
         .flat_map(|&f| mesh.face_points(f).iter().copied())

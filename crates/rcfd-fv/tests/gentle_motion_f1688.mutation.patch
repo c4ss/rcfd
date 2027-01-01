@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test gentle_motion_f1688 p3_p4_the_points_do_not_depend_on_the_tolerance_or_on_how_often_it_is_solved
+diff --git a/crates/rcfd-fv/src/smoothing.rs b/crates/rcfd-fv/src/smoothing.rs
+index 7bf7af7b0..eb253bebf 100644
+--- a/crates/rcfd-fv/src/smoothing.rs
++++ b/crates/rcfd-fv/src/smoothing.rs
+@@ -322,7 +322,7 @@ fn settle(m: &FvMatrix, x: &mut [f64], method: SmoothingMethod, control: &SolveC
+         return (iterations, if missing <= aim { 0.0 } else { missing / scale });
+     }
+     let mut missing = largest_move(m, x);
+-    while missing > aim && iterations < control.max_iter {
++    while false && missing > aim && iterations < control.max_iter {
+         let further = SolveControl {
+             tol_abs: 0.0,
+             tol_rel: FURTHER,

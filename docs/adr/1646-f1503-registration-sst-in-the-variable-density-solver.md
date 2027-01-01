@@ -437,3 +437,30 @@ In passes 398 to 400 pressure, temperature and speed change by 5e-5 or less and 
 Both states lie on the branch `mu_t = rho a1 k / (S F2)`. More viscosity gives more strain there, and more strain gives less viscosity, with a gain near one. In a steady run the eddy viscosity moves only half the way in each pass (`relax_mu_t`); in time it moves the whole way. So the cause is in the coupling of this model and not in the flow solver. Going part of the way in time as well would not change the state in which a step settles. Whether it cures the step, at which factor, and what it costs in passes is being measured; a cure gets its own registration first.
 
 **A step that becomes infinite** ends the run with exit code 6 and the message "variable-density solver diverged at time ... (non-finite inner iteration)". Seen in three cases made for it; before, this was only read in the code.
+
+## Amendment 12 (2027-01-01): part steps of the eddy viscosity are no cure; a known limit
+
+Hosted run 53071823485, trial switches in no branch of this record. In each pass of a step in time the eddy viscosity went only part of the way to its new value. Settling was judged by the whole way, as a part step would otherwise look more settled than it is. The box of amendment 11 at rest, and a second one:
+
+| Part | First cell 6e-3 m, compressible, step 4 | First cell 5e-2 m, `low_mach`, step 13 |
+|---|---|---|
+| 1 | 4.1e-2 after 400 passes | 2.0e-1 |
+| 0.8 | 3.3e-2 | 2.6e-2 |
+| 0.6 | 9.6e-3 | 2.3e-2 |
+| 0.4 | 1.1e-2 | settles; two others stop at 6.4e-10 and 4.2e-11 |
+
+**So no part is taken, and the code stays as it is.** The step gets better and does not settle.
+
+**Amendment 11 said too much.** What was seen there stands: the two states of one wall cell, and that the step settles in a laminar run, with `barth_jespersen` and with upwind convection. But if the eddy viscosity and the strain answered each other with a gain near one, as it says, part steps of 0.6 would have settled. They do not. Where the flip comes from is open. The cell lies beside a corner; the speed along its wall goes between 0.115 and 0.123 m/s, in a gas that moves at 7.6 m/s towards or away from that wall.
+
+**Part steps do not move a settled answer.** Where the full step settles, friction and heat of every wall face after 50 steps, at rest and moving, against those of full steps:
+
+| Box | 0.8 | 0.6 | 0.4 | Full steps, start disturbed by 1e-13 |
+|---|---|---|---|---|
+| first cell 6e-3 m, `barth_jespersen` | 1.6e-11 | 2.3e-11 | 2.4e-11 | 3.1e-12 |
+| the same, upwind | 3.0e-12 | 9.2e-12 | 1.8e-11 | 2.7e-12 |
+| first cell 1e-5 m | 8.6e-8 | 5.7e-7 | 1.6e-6 | 3.1e-9 |
+
+The inner tolerance is 1e-11; one step with 0.8 stopped at 3.2e-11. In the third row the friction answers far more to what the tolerance leaves over.
+
+**Known limit of this item.** With `linear_upwind` and no limiter, single steps of a run in time can use up their passes with the eddy viscosity of a wall cell still changing by some percent. Seen in step 4 and in step 13 of these boxes; the steps after them go on. What it does to the end of a run was not measured. `linear_upwind_limiter = "barth_jespersen"` or upwind convection avoided it in the box with 6e-3 m. Today a case file run does not say that it happened; only the monitor `inner_iterations` shows it. The message is item F-1756 (ADR 1812), which is not on main yet, and this item should not go in before it.

@@ -41,7 +41,13 @@ the Python functions, output formats or default numerical results; a patch versi
 * **Turbulence in a gas whose density varies.** `turbulence.model = "k_omega_sst"` now works with `fluid.density = "ideal_gas"`,
   steady and in time, with a turbulent heat flux (`fluid.prandtl_turbulent`, 0.9) and wall laws for friction and heat. It is
   checked against the solver of constant density, closed forms and balances, not yet against measured heat transfer. Moving meshes
-  are still refused (F-1503, ADR 1646).
+  are still refused. A few steps of a run in time can use up their passes without settling (F-1503, ADR 1646).
+* `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
+  the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
+  flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
+  in the duct, such as a stem. The project tool `sample_field` and
+  `rcfd project sample` give the same with `line: {points, mean: "flow"}`. See "Where along a duct the total pressure is lost" in
+  [docs/run-control.md](docs/run-control.md).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
