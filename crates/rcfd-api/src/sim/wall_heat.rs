@@ -2,7 +2,8 @@
 
 use super::{Engine, ReportDef, ReportKind, Simulation};
 use crate::case::Case;
-use crate::field_growth::FieldGrowth;
+use crate::field_growth::{advice, FieldGrowth};
+use crate::steep_faces::SteepFaces;
 use crate::turb::TurbState;
 use crate::wall_heat::{film_reference, turbulent, FILM, FLUX, PRANDTL_KEY};
 use rcfd_core::{vec3, Error, Result};
@@ -16,8 +17,6 @@ pub(super) struct TurbulentHeat {
     /// Patches of given heat flux, with the flux into the domain over `rho cp` (K m/s) at each face.
     given: Vec<(String, Vec<f64>)>,
     growth: FieldGrowth,
-    /// The flow already has the velocity correction that steep faces need (ADR 0084).
-    face_flux: bool,
 }
 
 impl TurbulentHeat {
@@ -40,7 +39,6 @@ impl TurbulentHeat {
             prandtl_t: super::get_f(case, PRANDTL_KEY),
             given: given.collect(),
             growth: FieldGrowth::default(),
-            face_flux: super::get_s(case, "solver.velocity_correction") == "face_flux",
         })
     }
 
@@ -76,24 +74,25 @@ impl TurbulentHeat {
     }
 
     /// Why the run ends after a sweep that started from the temperatures `before`, if it does (D8).
-    pub(super) fn grown(&mut self, before: &[f64], en: &EnergySolver) -> Option<String> {
+    pub(super) fn grown(&mut self, before: &[f64], en: &EnergySolver, case: &Case) -> Option<String> {
         self.growth.check(before, &en.t.values).map(|m| {
             let (cell, change) = (m.cell, m.change);
             let x = en.geom.mesh.cell_centres()[cell];
-            let flow = if self.face_flux {
-                ""
-            } else {
-                "; if the flow itself swings on steep faces, set solver.velocity_correction = \"face_flux\" first"
+            let mesh = &en.geom.mesh;
+            let steep = match super::get_s(case, "solver.velocity_correction").as_str() {
+                "face_flux" => 0,
+                _ => SteepFaces::of(mesh, 0.0, 0.0).count,
             };
             format!(
                 "the temperature grows from iteration to iteration: it changed by {change:.3e} K in cell {cell} at ({:.4e}, {:.4e}, \
-                 {:.4e}), more than {} times the largest change of the first {} iterations; lower energy.relax (0.5), or make the \
-                 cells there less slanted{flow}",
+                 {:.4e}), more than {} times the largest change of the first {} iterations; {}lower energy.relax (0.5), or make \
+                 the cells there less slanted",
                 x[0],
                 x[1],
                 x[2],
                 FieldGrowth::FACTOR,
-                FieldGrowth::FIRST
+                FieldGrowth::FIRST,
+                advice(case, mesh, steep)
             )
         })
     }

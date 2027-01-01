@@ -5096,7 +5096,7 @@ impl Simulation {
                     let before = en.turbulent.is_some().then(|| en.solver.t.values.clone());
                     en.sweep(&s.phi, self.radiation.as_mut().map(|r| (r, base_alpha)));
                     if let (Some(h), Some(before), None) = (&mut en.turbulent, before, &udf_error) {
-                        udf_error = h.grown(&before, &en.solver); // ADR 1852 D8
+                        udf_error = h.grown(&before, &en.solver, &self.case); // ADR 1852 D8
                         let heat = wall_heat::TurbulentHeat::mass_error(&en.solver, &s.phi, en.rho_cp); // D9
                         self.monitors.push("mass_error_heat", "W", i.iteration as f64, heat);
                     }

@@ -949,7 +949,7 @@ fn known_miss(tag: &str, mesh: Mesh) {
         .failure()
         .unwrap_or_else(|| panic!("{tag} settles now: make it a row again"));
     assert!(
-        said.contains("temperature grows") && said.contains("velocity_correction"),
+        said.contains("temperature grows") && said.contains("velocity_correction") && said.contains("energy.relax"),
         "{said}"
     );
 }

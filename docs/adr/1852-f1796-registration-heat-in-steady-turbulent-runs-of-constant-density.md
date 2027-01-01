@@ -242,9 +242,27 @@ Hosted run 53191933841 (the code of 6212d956f, Ubuntu), 16 of 18 tests passed; A
 
 - **C5 is no comfort for tetrahedra with fine layers.** It is met with nothing to spare, and the check by hand of amendment 9 reads 0.76 on finer layers. F-1808 goes on.
 - **L1 and L4** have one cause: the flow diverges with the default velocity correction. `solver.velocity_correction = "face_flux"` cures both. The steep pipe of L2 does not grow either with it, so L2 showed a growing flow; only L2b, whose correction is the default too, is left as a case that grows, and it has not been tried with `"face_flux"`. That the message comes before a number stops being finite is shown all the same.
-- **L3** says "every other run of this record", and by the letter L1 and L4 are among them. L3 is a control against false alarms, and both runs did grow without limit, which L1 and L4 count as their own miss (the row L4 names this ending). So it is read as met. Whoever reads it by the letter has a miss of L3, and then the refusal stays; this is put to the lead.
-- The message now names that key when a run does not have it. Both tests hold this in place of the missed limits, which stay as registered.
+- **L3** says "every other run of this record", and by the letter L1 and L4 are among them. Lead's decision of 2027-01-01: the row guards against false alarms, and a run that truly grows is not one, so L3 is met. This reads the row and changes no limit; L1 and L4 stay missed. The condition was that the growth is shown, which the next table does.
+- The message now says what to try, in this order and only where it holds: `"face_flux"` on a mesh with steep faces, `linear_upwind_gradient = "point_neighbours"` on tetrahedra, a lower `energy.relax`. The function `field_growth::advice` is meant for the rule of F-1797 as well. Both tests hold the message in place of the missed limits, which stay as registered.
 - On the wedge `res_u` stays near 1 although the flow has settled, because the component across it is zero. That is older than this item and has its own (F-1819).
+
+**L1 and L4 followed by hand** (program of 75b5f55a4, Windows, `solver.steady_divergence_guard = "off"`, smallest and largest temperature of all cells in K). The inlet has 1 K and the walls only heat. These are rebuilt meshes, so the iterations differ from the hosted run: L1 from other layers, L4 from the same sizes and another order of the faces.
+
+| L1, iteration | 5 | 10 | 20 | 30 | 40 | 45 | 50 | 55 | 60 | 64, end |
+|---|---|---|---|---|---|---|---|---|---|---|
+| largest T | 2.68 | 3.46 | 4.43 | 4.34 | 3.22 | 10.1 | 2.32 | 1.74 | 5.68 | 171 |
+| smallest T | 1.00 | 1.00 | 1.00 | 1.00 | 0.93 | 1.06 | 0.15 | -9.73 | -1.76 | -0.29 |
+| continuity | 7.8e-6 | 1.1e-4 | 6.0e-3 | 0.18 | 1.6 | 6.2 | 17 | 83 | 247 | 1040 |
+
+| L4, iteration | 10 | 50 | 100 | 142 | 147 | 149 | 150 | 151 | 152, end |
+|---|---|---|---|---|---|---|---|---|---|
+| largest T | 3.61 | 5.65 | 5.60 | 5.31 | 5.34 | 9.40 | 15.3 | 57.1 | 150 |
+| smallest T | 0.85 | 0.85 | 0.85 | 0.85 | 0.85 | 0.85 | 0.85 | 0.85 | -1.5 |
+| continuity | 2.4e-6 | 8.0e-5 | 2.3e-5 | 2.0e-4 | 1.8e-4 | 1.0e-4 | 1.4e-4 | 1.1e-4 | 8.5e-5 |
+
+**The same flows without a temperature diverge too.** L1: continuity 1.6 at iteration 40, 3.3e6 at 99, stopped at 197 by the check of omega. L4: continuity 2.6e28 at iteration 601, not a number at 1200. In L1 the temperature follows the flow. In L4 it is the first to show it, within five iterations, while the continuity error still looks harmless. L4 is also close to the edge: with the same layers at the wall and even cells above them, the steepest face again at 80.1 degrees, the run settles.
+
+**Periodic ends.** A body force, periodic ends and a heat source over the volume work together with this temperature. By hand, a pipe 1 m long with the source in step with an estimate of the speed: the wall gives off 50.0680 W, the sum of the source over the cells to 3e-12. The case page has the example. No row was registered for it.
 
 **Decision.** No row that would leave the refusal has missed. L1 and L4 have: F-1796 is partial.
 
