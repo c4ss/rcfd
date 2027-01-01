@@ -83,3 +83,8 @@ The lead's answer to the registration. Where it differs from the text above, thi
 - D3: velocity, pressure and temperature go with the gradient of `--interpolate-mode`, which is the same formula, at the point of D2. In a laminar run nothing changes.
 - Scalars: the files hold none on main. F-1798 puts them there; the map is open for them, and whoever merges second adds the call.
 - The model's fields come from a steady file or from a file of a run in time, as today without turbulence. The run that starts is steady, as today.
+
+## Amendment 2 (2027-01-01, before any run)
+
+- D4 gets one number more. A periodic run with `solver.bulk_velocity` has a driving acceleration, which the file of a turbulent run holds and which does not depend on the mesh. It is carried when both runs have the key. Without it the carried flow would lose its drive and have to find it again.
+- The meshes of K3 are 60 x 24 and 120 x 48 cells.
