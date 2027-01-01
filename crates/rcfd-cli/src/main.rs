@@ -207,12 +207,14 @@ COMMANDS:
                                --stop-file ends any case when this file appears, with the state saved and no
                                result (exit 7)
     shape <file> --unit <length> [--within <l>] [--pull x,y,z] [--between a,b]... [--round <region>]... [--sections <n>]
-        [--result <file.vtu>] [--spacing <l>] [--weld <l>] [--json] [--out <file.json>]
+        [--result <file.vtu>] [--spacing <l>] [--weld <l>] [--size <l>]
+        [--json] [--out <file.json>]
                                the shape of a closed surface (.stl, .obj, .gltf, .glb, or the boundary patches of a
                                mesh or case), in total and for each region, with the place of each extreme: least
                                and greatest wall thickness, their ratio within a distance, draft and undercut
                                against a direction, the distance of two regions, least inner radius, area and volume;
-                               axis, diameter and roundness of a round region by height; all lengths in the given
+                               axis, diameter and roundness of a round region by height; with --size, also ledges
+                               and strips that are far narrower than a cell of that size; all lengths in the given
                                unit (docs/shape-report.md). A solid case gives its surface sets, moved by the
                                displacement of --result; exit 3 for a surface that is not closed
     cases [list] [--dir <cases-dir>]

@@ -155,3 +155,9 @@ By hand on Windows with the head of amendment 2: over the hole of 5.5 mm 34 of 1
 - **The third planted fault** was caught: F12 and F14 fail, and F15 with them.
 
 No limit was changed. **Decision:** done on Linux.
+
+## Amendment 4 (2027-01-01): the planted fault of F11 is judged on Linux
+
+On Windows F11 passes with its planted fault (hosted run 53165991510): none of the 60 turns meets the watch of the memory while the program counts. Without the watch there are no wrong words. From reading the code, not measured: on Windows a second program reads the memory, and it starts too late for so short a run. On Linux the fault was caught (53025903475).
+
+`UBUNTU_PATCHES` of `scripts/pr_check.py` names the patch now, so that the check before a merge judges it on Linux ([ADR 1527](1527-f1418-registration-a-planted-fault-windows-cannot-judge-runs-on-ubuntu.md)). F11, its limits and the fault stay as they are. On Windows F11 therefore proves the refusal by the estimate, and not the words of the watch.

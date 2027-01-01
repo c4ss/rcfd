@@ -6,7 +6,9 @@ use crate::inventory::{page, page_args};
 use crate::{err, project_error as perr, text_len, RpcError, Workspace, PARAMS, TEXT_BUDGET, VALIDATION};
 use rcfd_io::common::{length_factor, SurfaceImport};
 use rcfd_io::named_surface;
+use rcfd_mesh::narrow::{narrow_places, Bounds, Narrow};
 use rcfd_mesh::shape_report::{check_closed, shape_report, ShapeOptions, ShapeReport, MAX_SECTIONS};
+use rcfd_mesh::wall_shape::FEATURE_ANGLE_DEG;
 use rcfd_project::atomic;
 use serde_json::{json, Value};
 
@@ -29,6 +31,8 @@ pub struct ShapeRequest {
     pub round: Vec<String>,
     /// See [`ShapeOptions::sections`].
     pub sections: Option<usize>,
+    /// The cell size for which narrow places are named (F-1765, ADR 1821).
+    pub size: Option<f64>,
 }
 
 /// Why there is no report.
@@ -60,6 +64,7 @@ impl ShapeRequest {
         length("within", self.within)?;
         length("spacing", self.spacing)?;
         length("weld", self.weld)?;
+        length("size", self.size)?;
         if self
             .pull
             .is_some_and(|d| d == [0.0; 3] || d.iter().any(|x| !x.is_finite()))
@@ -75,8 +80,9 @@ impl ShapeRequest {
         Ok(metres)
     }
 
-    /// The report of `s`, which was read from `file`, and its JSON document.
-    pub fn report(&self, s: SurfaceImport, file: &str) -> Result<(ShapeReport, Value), NoShape> {
+    /// The report of `s`, which was read from `file`, its narrow places if a cell size is asked for, and the JSON document of
+    /// both.
+    pub fn report(&self, s: SurfaceImport, file: &str) -> Result<(ShapeReport, Option<Narrow>, Value), NoShape> {
         let metres = self.check()?;
         let failed = |e: &dyn std::fmt::Display| NoShape::Failed(format!("{file}: {e}"));
         let s = match self.weld {
@@ -118,7 +124,12 @@ impl ShapeRequest {
         doc["metres_per_unit"] = json!(metres);
         doc["pull"] = json!(self.pull);
         doc["within"] = json!(self.within);
-        Ok((r, doc))
+        let places = |size| narrow_places(&s.surface, names, Bounds::Part, size, FEATURE_ANGLE_DEG);
+        let narrow = self.size.map(places);
+        if let Some(n) = &narrow {
+            doc["narrow"] = json!(n);
+        }
+        Ok((r, narrow, doc))
     }
 }
 
@@ -145,6 +156,7 @@ fn request(shape: &Value) -> Result<(ShapeRequest, Option<&str>), RpcError> {
             "within" => q.within = Some(number()?),
             "spacing" => q.spacing = Some(number()?),
             "weld" => q.weld = Some(number()?),
+            "size" => q.size = Some(number()?),
             "sections" => q.sections = Some(v.as_u64().ok_or_else(|| asked(key, "a whole number"))? as usize),
             "result" => result = Some(text()?),
             "pull" => {
@@ -163,7 +175,7 @@ fn request(shape: &Value) -> Result<(ShapeRequest, Option<&str>), RpcError> {
                 }
             }
             _ => {
-                let all = "unit, within, pull, between, spacing, weld, round, sections, result";
+                let all = "unit, within, pull, between, spacing, weld, size, round, sections, result";
                 return Err(asked(key, format!("no such key; there are: {all}")));
             }
         }
@@ -196,7 +208,7 @@ impl Workspace {
             None => None,
         };
         let (s, file) = self.shape_surface(args, displacement.as_deref())?;
-        let (_, mut whole) = q.report(s, &file).map_err(refusal)?;
+        let (_, _, mut whole) = q.report(s, &file).map_err(refusal)?;
         let Value::Array(regions) = whole["regions"].take() else {
             return Err(err(VALIDATION, "the report has no regions"));
         };

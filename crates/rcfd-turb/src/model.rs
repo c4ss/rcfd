@@ -306,6 +306,10 @@ impl TurbulenceModel for KEpsilonModel {
     /// as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         match name {
+            "corner_wall" => {
+                self.m.set_faster_corner_wall(crate::corner::faster(value)?);
+                Ok(())
+            }
             "periodic_diffusivity" => {
                 let mode = crate::eddy::seam_mode(value)?;
                 self.m.set_periodic_diffusivity(mode).map_err(|e| e.to_string())
@@ -638,6 +642,10 @@ impl TurbulenceModel for SstModel {
     /// periodic seams (F-1252, ADR 1302), and `periodic_scheme` = `central` | `internal` (F-1322, ADR 1394); any other option is
     /// refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
+        if name == "corner_wall" {
+            self.m.set_faster_corner_wall(crate::corner::faster(value)?);
+            return Ok(());
+        }
         if name == "linear_tolerance" {
             return self.m.set_linear_tolerance(value);
         }
@@ -881,6 +889,10 @@ impl TurbulenceModel for SpalartAllmaras {
         self.des == DesMode::Off
     }
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
+        if name == "corner_wall" {
+            self.set_faster_corner_wall(crate::corner::faster(value)?);
+            return Ok(());
+        }
         if name == "periodic_diffusivity" {
             // F-296 (ADR 0212 D5): one diffusivity per periodic seam pair
             let mode = crate::eddy::seam_mode(value)?;
