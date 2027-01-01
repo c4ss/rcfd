@@ -168,7 +168,8 @@ pub const FINE: [&[f64]; 2] = [
 pub const ROUND: usize = 10;
 
 /// Insert and outer part as far as `to` from the fillet and from the contact, with `round` cells on the fillet.
-pub fn corner([along, into]: [&[f64]; 2], round: usize, to: f64, high: f64, layers: usize) -> [SolidMesh; 2] {
+/// Linear bricks, one layer `high`.
+pub fn corner([along, into]: [&[f64]; 2], round: usize, to: f64, high: f64) -> [SolidMesh; 2] {
     let within = |v: &[f64]| -> Vec<f64> { v.iter().copied().filter(|x| *x <= to + 1e-12).collect() };
     let (along, into) = (within(along), within(into));
     let straight = HALF - FILLET;
@@ -182,11 +183,13 @@ pub fn corner([along, into]: [&[f64]; 2], round: usize, to: f64, high: f64, laye
     let inner: Vec<f64> = into.iter().rev().map(|d| 1.0 - d / HALF).collect();
     let outer: Vec<f64> = into.iter().map(|d| 1.0 + d / HALF).collect();
     [inner, outer].map(|scale| {
-        mapped([scale.len() - 1, edge.len() - 1, layers], |i, j, k| {
+        let cells = [scale.len() - 1, edge.len() - 1, 1];
+        let flat = hex_box([0.0; 3], cells.map(|n| n as f64), cells).unwrap();
+        bent(flat, |i, j, k| {
             let [x, y] = edge[j];
             // a straight face ends in the plane of symmetry itself
             let flat = |v: f64| if v.abs() < 1e-12 { 0.0 } else { v };
-            [scale[i] * flat(x), scale[i] * flat(y), high * k as f64 / layers as f64]
+            [scale[i] * flat(x), scale[i] * flat(y), high * k as f64]
         })
     })
 }

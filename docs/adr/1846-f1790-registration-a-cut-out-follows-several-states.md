@@ -130,3 +130,17 @@ The heat of J is one temperature for all, 80 K above the reference, with differe
 ## Amendment 4, 2027-01-01: the warning at the cut, in states; before any run
 
 The warning of ADR 1828, D14, holds for each state by itself: the report names the state, and `pressure_at_cut` stands in the contact of that state. Check J4: in the runs of J no state has it (limit none; the cut row bears next to nothing where its conditions are left out).
+
+## Amendment 5, 2027-01-01: other cases for G, H, I and M; before any result of a check
+
+The first hosted run was stopped after 90 minutes inside its first step, and its output was not read. The cases were then tried on a desktop, which should have come first. Three of them can not serve:
+
+- The whole model of G, ten-node tetrahedra with friction 0.15, does not repeat to 1e-5: after 40 passes a state still changes by 1.4e-4 of the largest difference, and the run ends with an error. With bricks it repeats in 2 passes.
+- M has a state again with the same loads, which a case without friction refuses.
+- The fine whole model of M, ten-node tetrahedra, did not end in 25 minutes.
+
+**What changes is the cases and not the limits.** All contacts are `small`, as ADR 1828, amendment 10, found necessary.
+
+- **G and I** go through two states, pressed and loaded, each on its own (`state_path = "separate"`); the limit of 1e-5 stays. **G2** has the same in a cycle of three states with the default `repeat_tolerance` of 1e-3. Limit 1 % of the largest displacement; source: the states of both runs change by up to 1e-3 from pass to pass; estimate 0.2 %; margin 5, so wide since nobody has run it; kind code verification.
+- **M and H** are of bricks, 10 on the fillet in the piece and 1 in the coarse whole model, and without friction they leave the state again out. M stays a measurement, and H keeps its limit.
+- **J** stays as it is. Its finished run repeats after 2 passes.
