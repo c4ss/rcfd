@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test half_section_yielding_f1787 s_a_thin_ring_partly_plastic_and_unloaded
+diff --git a/crates/rcfd-fem/src/recover.rs b/crates/rcfd-fem/src/recover.rs
+index 847f59142..ca2a0647e 100644
+--- a/crates/rcfd-fem/src/recover.rs
++++ b/crates/rcfd-fem/src/recover.rs
+@@ -206,7 +206,7 @@ impl IntegrationPointField {
+         all.push(own);
+         let less = material.linear_stress(&own, point, &[])?.0;
+         if let Some(s) = self.stress.last_mut() {
+-            s.iter_mut().zip(less).for_each(|(s, l)| *s -= l);
++            s.iter_mut().zip(less).for_each(|(s, l)| *s -= 0.0 * l);
+         }
+         Ok(())
+     }

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test half_section_yielding_f1787 s3_the_limit_load_of_a_tube
+diff --git a/crates/rcfd-fem/src/contact/yielding.rs b/crates/rcfd-fem/src/contact/yielding.rs
+index c4dfb1cd6..e6f594dea 100644
+--- a/crates/rcfd-fem/src/contact/yielding.rs
++++ b/crates/rcfd-fem/src/contact/yielding.rs
+@@ -342,7 +342,7 @@ impl Metal {
+             let points = element
+                 .integration_points(&coords, element.stiffness_rule())
+                 .map_err(located)?;
+-            let fit = match mesh.half_section().filter(|_| law.is_some()) {
++            let fit = match mesh.half_section().filter(|_| false) {
+                 Some(half) => {
+                     let begin = metal.fits.len();
+                     metal.fits.extend(half.volume_fit(kind, &points).map_err(located)?);
