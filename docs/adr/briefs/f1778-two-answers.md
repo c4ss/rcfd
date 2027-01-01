@@ -18,9 +18,9 @@ The lead gave this work as a message; the agent filed it here, leaving out names
 
 - docs/process/agent-rules.md 16513
 - docs/process/tolerances.md 2978
-- crates/rcfd-fv/src/varden.rs, `advance`, `iterate`, `balance_diagonal`
-- docs/adr/1704, addenda 2 and 3
-- docs/adr/1646, amendment 14
+- crates/rcfd-fv/src/varden.rs 100471
+- docs/adr/1704-f1623-registration-the-variable-density-solver-behind-a-sudden-widening.md 33480
+- docs/adr/1646-f1503-registration-sst-in-the-variable-density-solver.md 53088
 
 ## Task
 
