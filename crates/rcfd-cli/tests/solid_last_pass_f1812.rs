@@ -54,7 +54,12 @@ fn d_a_cycle_that_does_not_repeat_ends_with_exit_5_and_its_files() {
 /// A run with a stop file in its first pass, and a second one when `twice`: its exit code, answer and last pass line.
 fn stopped(tag: &str, twice: bool) -> (PathBuf, Option<i32>, Value, usize) {
     let dir = folder(tag, &bar(220, &never(1000)));
-    let mut run = rcfd(&dir).spawn().unwrap();
+    // a file, since nobody reads the answer before the lines have ended
+    let answer = dir.join("stdout.json");
+    let mut run = rcfd(&dir)
+        .stdout(std::fs::File::create(&answer).unwrap())
+        .spawn()
+        .unwrap();
     let (mut begun, mut pass) = (false, 0);
     for line in BufReader::new(run.stderr.take().unwrap()).lines().map_while(Result::ok) {
         if let Some(rest) = line.split("pass ").nth(1) {
@@ -71,10 +76,10 @@ fn stopped(tag: &str, twice: bool) -> (PathBuf, Option<i32>, Value, usize) {
             std::fs::write(dir.join("stop"), "again").unwrap();
         }
     }
-    let o = run.wait_with_output().unwrap();
+    let code = run.wait().unwrap().code();
     assert!(begun, "{tag}: no pass");
-    let v = serde_json::from_slice(&o.stdout).unwrap();
-    (dir, o.status.code(), v, pass)
+    let v = serde_json::from_slice(&std::fs::read(&answer).unwrap()).unwrap();
+    (dir, code, v, pass)
 }
 
 #[test]
