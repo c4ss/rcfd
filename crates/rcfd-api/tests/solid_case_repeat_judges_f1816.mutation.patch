@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_repeat_judges_f1816 b_the_bar_repeats_when_little_is_missing
+diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
+--- a/crates/rcfd-api/src/solid_case/last_pass.rs
++++ b/crates/rcfd-api/src/solid_case/last_pass.rs
+@@ -173,7 +173,7 @@ impl<'a> Passes<'a> {
+         if let Some(b) = before {
+             self.add(number, &Change::between(b, now, places, self.tolerance), mesh);
+         }
+-        if self.judges_missing && self.missing().is_none_or(|m| m > self.tolerance) {
++        if false && self.missing().is_none_or(|m| m > self.tolerance) {
+             let ended = if number >= self.max {
+                 "max_passes"
+             } else if cancel::asked() {

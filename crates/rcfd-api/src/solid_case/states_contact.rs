@@ -15,7 +15,7 @@ use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section, SectionState, Tightened};
 
 /// The keys of `[contact_solver]` that are for states alone.
-const KEYS: [&str; 4] = ["state_path", "cycle", "max_passes", "repeat_tolerance"];
+const KEYS: [&str; 5] = ["state_path", "cycle", "max_passes", "repeat_tolerance", "repeat_judges"];
 const TABLE: &str = "contact_solver";
 
 /// The way to the states where friction makes it count.
@@ -31,6 +31,8 @@ pub(super) enum StatePath {
         max_passes: usize,
         /// The largest change from pass to pass, of the largest difference between two states.
         tolerance: f64,
+        /// Whether what is missing has to be within it too (F-1816, ADR 1872).
+        judges_missing: bool,
     },
 }
 
@@ -88,6 +90,17 @@ pub(super) fn fields(solver: Schema) -> Schema {
                 "The cycle repeats when the stress of no state changes by more than this share of the largest difference \
                  between two states",
             ),
+        )
+        .field(
+            "repeat_judges",
+            Schema::enumeration("change", &["change", "change_and_missing"])
+                .doc(
+                    "What has to be within repeat_tolerance: change = the change of the last pass; change_and_missing = also the \
+                     estimate of what the passes to come would still change, from four passes on. It is an estimate: where a \
+                     small swing counts, repeat_tolerance must be smaller as well",
+                )
+                .hash_omit_default()
+                .write_omit_default(),
         )
 }
 
@@ -162,6 +175,11 @@ impl SolidCase {
                 format!("{share}: must be above 0 and below 1"),
             ));
         }
+        let passes = bodies[TABLE]["max_passes"].as_i64().unwrap_or(20);
+        if str_at(&bodies[TABLE], "repeat_judges") == "change_and_missing" && passes < 4 {
+            let m = format!("\"change_and_missing\" needs max_passes = 4 at least, it is {passes}");
+            out.push(diag(t, &at("repeat_judges"), m));
+        }
         out
     }
 
@@ -174,6 +192,7 @@ impl SolidCase {
             order: strings(solver, "cycle"),
             max_passes: solver["max_passes"].as_i64().map_or(20, |n| n as usize),
             tolerance: f64_at(solver, "repeat_tolerance"),
+            judges_missing: str_at(solver, "repeat_judges") == "change_and_missing",
         }
     }
 }
@@ -429,13 +448,14 @@ pub(super) fn solve(
             order,
             max_passes,
             tolerance,
+            judges_missing,
         } => {
             let place = |name: &String| states.iter().position(|s| s.name == *name);
             let order: Vec<usize> = order.iter().filter_map(place).collect();
             let mut at = start;
             let mut before: Option<Vec<SolvedState>> = None;
             let names = states.iter().map(|s| s.name.as_str()).collect();
-            let mut passes = Passes::new(names, bodies, *max_passes, *tolerance);
+            let mut passes = Passes::new(names, bodies, *max_passes, *tolerance).judging(*judges_missing);
             // ADR 1868 D5: from here on there is something to write, so a stop ends after the pass in hand
             cancel::by_long_steps();
             let mut pass = 1;

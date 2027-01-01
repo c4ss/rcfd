@@ -68,6 +68,20 @@ fn still_missing(changes: &[f64]) -> Option<f64> {
     (first < 1.0 && r < 1.0 && (first - r).abs() <= STEADY).then(|| c * r / (1.0 - r))
 }
 
+/// What is missing after `changes` for `repeat_judges = "change_and_missing"` (F-1816, ADR 1872 D2, D3), in a cycle of at most
+/// `max` passes; `None` before the fourth pass.
+fn missing(changes: &[f64], max: usize) -> Option<f64> {
+    let &[.., a, b, c] = changes else { return None };
+    let (first, last) = (b / a, c / b);
+    Some(if first < 1.0 && last < 1.0 {
+        let r = first.max(last);
+        c * r / (1.0 - r)
+    } else {
+        // they do not fall: as if the cycle went on like this for all its passes
+        a.max(b).max(c) * max as f64
+    })
+}
+
 /// Why there is no estimate of what is missing after `changes` (amendment 2 of ADR 1868).
 fn no_estimate(changes: &[f64]) -> Option<&'static str> {
     match still_missing(changes) {
@@ -104,6 +118,8 @@ pub(super) struct Passes<'a> {
     bodies: &'a BodiesSetup,
     max: usize,
     tolerance: f64,
+    /// Whether what is missing has to be within the tolerance too (F-1816).
+    judges_missing: bool,
     changes: Vec<f64>,
     largest: Value,
     above: usize,
@@ -127,10 +143,22 @@ impl<'a> Passes<'a> {
             bodies,
             max,
             tolerance,
+            judges_missing: false,
             changes: Vec::new(),
             largest: Value::Null,
             above: 0,
         }
+    }
+
+    /// With `repeat_judges = "change_and_missing"` if `missing`.
+    pub(super) fn judging(mut self, missing: bool) -> Passes<'a> {
+        self.judges_missing = missing;
+        self
+    }
+
+    /// What is missing, when it is judged and can be told.
+    fn missing(&self) -> Option<f64> {
+        missing(&self.changes, self.max).filter(|_| self.judges_missing)
     }
 
     /// Looks at the pass `number`, `now`, after the one `before`; what the cycle says when it ends with it.
@@ -144,6 +172,16 @@ impl<'a> Passes<'a> {
     ) -> Option<Told> {
         if let Some(b) = before {
             self.add(number, &Change::between(b, now, places, self.tolerance), mesh);
+        }
+        if self.judges_missing && self.missing().is_none_or(|m| m > self.tolerance) {
+            let ended = if number >= self.max {
+                "max_passes"
+            } else if cancel::asked() {
+                "stopped"
+            } else {
+                return None;
+            };
+            return Some(self.told(number, ended));
         }
         let ended = if self.changes.last().is_some_and(|c| *c <= self.tolerance) {
             "repeated"
@@ -185,10 +223,14 @@ impl<'a> Passes<'a> {
             }
         }
         text += &format!("; {} nodes change by more than the tolerance", c.above);
-        if let Some(rest) = still_missing(&self.changes).filter(|_| c.value > self.tolerance) {
+        if let Some(rest) = self.missing() {
+            text += &format!("; about {rest:.1e} is still missing (an estimate, judged too)");
+        }
+        let by_change = !self.judges_missing;
+        if let Some(rest) = still_missing(&self.changes).filter(|_| by_change && c.value > self.tolerance) {
             text += &format!("; by the last changes about {rest:.1e} is still missing (an estimate)");
         }
-        if let Some(why) = no_estimate(&self.changes).filter(|_| c.value <= self.tolerance) {
+        if let Some(why) = no_estimate(&self.changes).filter(|_| by_change && c.value <= self.tolerance) {
             text += &format!("; what is still missing could not be estimated ({why})");
         }
         let mut entry = self.entry(number);
@@ -206,6 +248,10 @@ impl<'a> Passes<'a> {
         if let Some(rest) = still_missing(&self.changes) {
             v["still_missing"] = json!(rest);
         }
+        if self.judges_missing {
+            v["judged"] = json!("change_and_missing");
+            v["missing"] = json!(self.missing());
+        }
         v
     }
 
@@ -216,12 +262,13 @@ impl<'a> Passes<'a> {
         entry["ended"] = json!(ended);
         entry["tolerance"] = json!(self.tolerance);
         entry["changes"] = json!(self.changes);
-        if let Some(why) = no_estimate(&self.changes).filter(|_| repeated) {
+        if let Some(why) = no_estimate(&self.changes).filter(|_| repeated && !self.judges_missing) {
             entry["no_estimate"] = json!(why);
         }
         let last = self.changes.last().copied();
         let failed = (!repeated).then(|| (self.warning(number, ended == "stopped"), last));
-        let rest = still_missing(&self.changes).filter(|rest| repeated && *rest > self.tolerance);
+        let rest =
+            still_missing(&self.changes).filter(|rest| repeated && !self.judges_missing && *rest > self.tolerance);
         let creeps = rest.zip(last).map(|(rest, c)| {
             format!(
                 "contact_solver.repeat_tolerance: the cycle counts as repeated, since its last change {c:.3e} is within {:e}, \
@@ -247,7 +294,12 @@ impl<'a> Passes<'a> {
             ),
         };
         m += ". The values are those of the last pass and no state of service";
-        if let Some(rest) = still_missing(&self.changes) {
+        if self.judges_missing {
+            m += &match self.missing() {
+                Some(rest) => format!("; about {rest:.1e} is still missing (an estimate), which repeat_judges holds to the same tolerance"),
+                None => "; repeat_judges = \"change_and_missing\" needs four passes at least".to_string(),
+            };
+        } else if let Some(rest) = still_missing(&self.changes) {
             m += &format!("; by the last changes about {rest:.1e} is still missing (an estimate)");
         }
         m + ". Friction can carry a part a little further in every pass; there is no cycle then"
@@ -256,7 +308,22 @@ impl<'a> Passes<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{no_estimate, still_missing};
+    use super::{missing, no_estimate, still_missing};
+
+    /// Check F of ADR 1872: what is missing by the second value of `repeat_judges`.
+    #[test]
+    fn f_what_is_judged_as_missing() {
+        for r in [0.5f64, 0.9] {
+            let changes: Vec<f64> = (0..5).map(|k| 0.3 * r.powi(k)).collect();
+            let rest: f64 = (5..2000).map(|k| 0.3 * r.powi(k)).sum();
+            let off = (missing(&changes, 20).unwrap() / rest - 1.0).abs();
+            println!("F r = {r}: {off:e} off (limit 1e-12)");
+            assert!(off <= 1e-12);
+        }
+        assert_eq!(missing(&[1e-13, 3e-13, 2e-13], 20), Some(3e-13 * 20.0));
+        assert_eq!(missing(&[0.0; 3], 20), Some(0.0));
+        assert_eq!(missing(&[0.3, 0.1], 20), None);
+    }
 
     /// Check L of ADR 1868: the reason why there is no estimate.
     #[test]

@@ -55,3 +55,13 @@ For the lead: roadmap entries
 ## Amendment 1, 2027-01-01: what the docs of the key say; before any code
 
 The lead asked for it. The docs of `repeat_judges` say beside the key: the second value does not make the default tolerance safe. Where a small swing counts, `repeat_tolerance` must be smaller as well. The bar shows why: it repeats in pass 4 by D2, and the changes after that pass add up to 1.05e-3 by the numbers of ADR 1868, which is above the default tolerance of 1e-3. That sum is an upper bound for one node.
+
+## Amendment 2, 2027-01-01: the cost before the start; with the code written, before any run
+
+`--check` tells how often the matrix is factored as a rule, with 2 to 4 passes for a cycle (ADR 1737 D15). With the second value that is too few.
+
+- **D5** with the second value the count is made with 4 to 8 passes. 4 is the least by D2; 8 is a guess, twice the usual most, and no measurement.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| I the usual count of the factorisations of the bar with the second value, against that without the key | twice, least and most | D5; the bar has no preload | twice | exact | code verification |
