@@ -631,6 +631,8 @@ pub struct ContactSet {
     friction: Option<RefCell<Track>>,
     /// The direction across the section, in the layer of a half section (ADR 1843 D6): nothing slips round the axis.
     across: Option<usize>,
+    /// The node of the section that each node of such a layer copies, whose entry stands for its ring; else empty.
+    rings: Vec<usize>,
 }
 
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
@@ -739,6 +741,7 @@ impl ContactSet {
                 let phi = mortar_basis(&g.weights, corners);
                 let mut pressure = 0.0;
                 for (&v, &ph) in g.nodes.iter().zip(&phi) {
+                    let v = self.rings.get(v).copied().unwrap_or(v);
                     let l = lambda.get(&v).ok_or_else(|| FemError::InvalidValue {
                         key: "contact nodes",
                         reason: format!("pair {k}: mortar node {v} is missing from the node states"),
@@ -1484,8 +1487,10 @@ impl ContactSet {
                     None,
                 )
             };
-            let nodes: Vec<usize> = nodes;
-            let areas: Vec<f64> = areas;
+            let (nodes, areas, mortar) = match mesh.half_section() {
+                Some(h) if points.is_none() || mortar.is_some() => h.one_per_ring(nodes, areas, mortar),
+                _ => (nodes, areas, mortar),
+            };
             if !p.offset.is_finite() {
                 return Err(FemError::InvalidValue {
                     key: "offset",
@@ -1617,6 +1622,9 @@ impl ContactSet {
             held: RefCell::new(Vec::new()),
             fallback: options.curvature_fallback,
             across: mesh.half_section().map(|h| h.across()),
+            rings: mesh
+                .half_section()
+                .map_or(Vec::new(), |h| (0..mesh.nodes().len()).map(|n| h.source(n)).collect()),
         })
     }
 

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test half_section_f1787 o_contact_does_not_depend_on_the_angle
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+index bc01db9e4..3cbb79bb4 100644
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -1488,7 +1488,7 @@ impl ContactSet {
+                 )
+             };
+             let (nodes, areas, mortar) = match mesh.half_section() {
+-                Some(h) if points.is_none() || mortar.is_some() => h.one_per_ring(nodes, areas, mortar),
++                Some(h) if false && (points.is_none() || mortar.is_some()) => h.one_per_ring(nodes, areas, mortar),
+                 _ => (nodes, areas, mortar),
+             };
+             if !p.offset.is_finite() {

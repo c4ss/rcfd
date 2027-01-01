@@ -207,3 +207,24 @@ All other rows of B were met, and the mean pressure of C in all four kinds, the 
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | Z the cone of F in one load step fails, and the error names the seat and the load steps | said | D13 | met | exact | message |
+
+## Amendment 9, 2027-01-01: one entry for each ring in a contact
+
+Written after hosted run 53192784596 (Windows, 618e524da) and trials by hand that followed it, before the next run. Amendment 8 belongs to the second step and is on its branch. No limit changes. Of 22 tests, 19 passed; F, G and O failed.
+
+**O: a fault of the program.** In the push-out with quadrilaterals of 4 nodes the pressure at a node differed by 0.643 of the largest between 0.1 and 1 degree. No area or angle is wrong. By hand, with a copy of the program in which only the angle is 1 degree, one node of the joint at y = 6.667 mm has 1.929 times 30 MPa in place of 0.969, which is the double, while the normal force and the friction force of the full turn agree to 8.8e-5. Triangles of 3 nodes do the same at y = 16.667 mm. Both nodes lie opposite a node of the other side at the start.
+
+The cause: a node of the section and its copy on the other plane of the layer each had a contact entry of their own. The copy moves with its node, so both entries ask for the same gap, and only the sum of their two forces has an answer. How it is split is left to rounding, and here one of the two bore it all. Forces, displacements and stresses are right then; the pressure, the traction and the state told at such a node are not. In the trials at 0.1 degree, the angle of every case file, the split was even each time, but nothing ensured that.
+
+- **D14.** In a half section a contact has one entry for each ring, at the node of the section. Its area is that of all nodes of the ring, and with quadratic cells its gap is the weighted mean over them, those halfway between the planes too. A contact without a half section keeps its entries and every byte.
+
+**G: not solved for quadrilaterals of 8 nodes.** In the first stage, the press fit at rest, friction was not settled after 400 updates. The tolerance is not absolute: the force that bounds friction must agree with the normal force to 1e-10 of the largest at a node. Nor is it a fit beyond its largest friction force: nothing is pushed yet, and a rest exists. By hand the same case comes closer to it with every update, but the rest of the error shrinks by only 0.43 % each time, from update 25 to 400 by a factor of 5. The points that still miss lie on both planes and halfway between them. With quadratic cells a ring at a corner had three entries, so this may be the same cause as in O: entries that ask for almost the same. That is a reading and not measured. The next run shows whether D14 settles it. If not, G is a miss for these cells.
+
+**F: a miss.** Its largest pressure is 318.15 MPa against the limit 327.30 MPa of the quarter in 3D, 2.80e-2. It does not follow from O: here the split was even. By hand the largest von Mises stress is off by 1.9e-2 and the travel by less than 1e-4. In 3D the pressure of one ring is uneven round the axis, and its largest value is compared with that of the half section; by hand, with 48 bricks, the mean round the axis is 318.04 MPa. The two rows move to an ignored test with their limits, and the travel is judged as before. The mean of the pressure round the axis is told beside them, and the von Mises stress two and three cells from the sharp lower end of the seat, where the largest value has no limit to go to.
+
+| Row | Found | Limit |
+| --- | --- | --- |
+| F largest pressure | 2.80e-2 | 1e-2 |
+| F largest von Mises stress (by hand) | 1.9e-2 | 1e-2 |
+
+Planted fault: an entry for each copy again (O must fail).

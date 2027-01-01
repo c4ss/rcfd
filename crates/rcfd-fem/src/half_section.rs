@@ -338,6 +338,9 @@ impl FlatMesh {
     }
 }
 
+/// For each entry of a contactor, the points of its faces and their shares in its gap.
+type Lists = Vec<Vec<(usize, f64)>>;
+
 impl HalfSection {
     /// The axis: 1 for y, 2 for z.
     pub fn axis(&self) -> usize {
@@ -377,6 +380,33 @@ impl HalfSection {
     /// The node of the section that `node` of the layer copies; a node of the section is its own.
     pub fn source(&self, node: usize) -> usize {
         self.source[node].0
+    }
+
+    /// The points of a contactor in the layer with one entry for each ring, at its node of the section: the areas of the
+    /// ring's nodes are added, and a weighted gap is the mean over them. The copies move with their node, so entries of
+    /// their own would ask for the same gap twice, and how the force of the ring is split between them has no answer.
+    pub(crate) fn one_per_ring(
+        &self,
+        nodes: Vec<usize>,
+        areas: Vec<f64>,
+        lists: Option<Lists>,
+    ) -> (Vec<usize>, Vec<f64>, Option<Lists>) {
+        let mut rings: BTreeMap<usize, (f64, BTreeMap<usize, f64>)> = BTreeMap::new();
+        for (i, (&node, &area)) in nodes.iter().zip(&areas).enumerate() {
+            let ring = rings.entry(self.source(node)).or_default();
+            ring.0 += area;
+            for &(point, share) in lists.iter().flat_map(|l| &l[i]) {
+                *ring.1.entry(point).or_insert(0.0) += area * share;
+            }
+        }
+        let whole = |(area, list): &(f64, BTreeMap<usize, f64>)| -> Vec<(usize, f64)> {
+            list.iter().map(|(&g, c)| (g, c / area)).collect()
+        };
+        (
+            rings.keys().copied().collect(),
+            rings.values().map(|r| r.0).collect(),
+            lists.is_some().then(|| rings.values().map(whole).collect()),
+        )
     }
 
     fn sense(&self) -> f64 {
