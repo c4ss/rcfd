@@ -1,0 +1,72 @@
+# ADR 1850: F-1794 registration: the omega solve of SST stops before the interior is solved
+
+Status: **REGISTERED 2027-01-01, before any code of this item.** What had been seen by then is under "Seen before".
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1794-omega-rows-of-wall-cells.md` ([the brief](briefs/f1794-omega-rows-of-wall-cells.md)). Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): partial; 0; 0; 1; 69454
+
+## Suspicion
+
+`k_omega_sst` with `wall_omega = "automatic"` gives omega in a wall cell above y+ 5 the value of the law of the wall. It does so by making the diagonal of that row 1e8 times larger (`crates/rcfd-turb/src/sst.rs`). The linear solve stops when the norm of the residual over **all** rows has fallen to 1e-6 of its start. When the imposed values change, the scaled rows are nearly all of that norm. So the solve can stop once they are met, with the interior hardly solved.
+
+The same was found for epsilon in [ADR 1481](1481-f1280-registration-near-wall-treatments-of-the-k-epsilon-family.md): "the old penalty rows let the linear solver stop too early". Its remedy is the key `turbulence.wall_epsilon_rows = "exact"`. SST has no such key.
+
+## Seen before
+
+From F-1789 ([ADR 1845](https://github.com/c4ss/rcfd/blob/f1789-bend-in-time/docs/adr/1845-f1789-registration-full-bend-steady-mean-against-a-run-in-time.md)): a bend that is its own mirror image, full model, 4 cells over the height, 22 wall layers, momentum and pressure solved to 1e-10. Relative unevenness, rms over the cells, after **one** iteration:
+
+| | wall distance | omega | k | velocity, in inlet speeds |
+|---|---|---|---|---|
+| `automatic` | 5e-13 | 0.11, largest 0.76 | 4.8e-3 | 1.2e-3 |
+| `low_re`, which scales no row | 5e-13 | 1.4e-3 | 4.9e-6 | 9.9e-5 |
+
+Without a turbulence model the velocity is even to 2e-10. This fits the suspicion and does not prove it.
+
+**What it cannot explain.** Only wall cells above y+ 5 are held. The bends of ADR 1803 and ADR 1845 have a first cell at about y+ 1. There rows are held in the first iterations at most, so their swing in the late ones is not expected to change.
+
+## Where the code does this
+
+Searched in all crates for diagonals that are multiplied or set to a large number:
+
+| Place | Rows | Way |
+|---|---|---|
+| `rcfd-turb/src/sst.rs`, `update` | omega in wall cells above y+ 5 | 1e8 times the diagonal, always |
+| `rcfd-turb/src/kepsilon.rs`, `impose_rows` | epsilon in wall cells | 1e8 by default, exact with `wall_epsilon_rows = "exact"` |
+| `rcfd-turb/src/sa.rs`, `update` | nu-tilde in wall cells that the law of the wall holds | 1e8 times the diagonal, always |
+| `rcfd-fv/src/scalar.rs`, `impose_fixed` | scalars and temperature in fixed cells | exact: row replaced, column moved to the right-hand side |
+
+The search found nothing of the kind in the Wilcox model, the Reynolds stress model, the compressible and the variable-density solver. It is a search by pattern, not a proof.
+
+## Plan
+
+**D1, the key.** `turbulence.wall_omega_rows` = `"penalty"` (default, the form of today) or `"exact"`: the imposed value alone, no neighbours, and the start vector of the solve has it already, as `impose_rows` does for epsilon. `k_omega_sst` with `wall_omega = "automatic"` only; a located error elsewhere. Left out of the hash and of the written case at its default.
+
+**D2, the measurement.** A run-only copy prints for each omega solve the residual of the held rows and of the free rows, before and after.
+
+SA is listed and left as it is; so is the default of epsilon.
+
+## Rows
+
+Bend 10 and bend 20: the full bend of ADR 1845 in bricks, y+ about 1. Bend W: the same bend as a half model with 20 equal cells over the height and no layers, so that every wall cell is held.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R1 | free rows after one solve with moved wall values, over their start: `exact` at most, `penalty` above | 1e-6 | the tolerance of that solve, as in ADR 1481 | 5e-7 and 1e-2 | 2 | code verification |
+| R2 | held omega against the imposed value with `exact` | 1e-12 | tolerance table, rounding only | 0 | none | code verification |
+| R3 | without the key, and with `"penalty"`: bits, hash and written case of SST cases | equal | rule 3 | equal | none | unchanged default output |
+| R4 | settled loss with `exact` against `penalty`, bend 10 and bend W, both stopped at a velocity and pressure residual of 1e-6 | 1e-4 of the loss | the settled equations are the same; a hundred times the residual | 1e-5 | 10 | solution verification |
+| R5 | unevenness of omega after one iteration on the tiny mesh, `exact` over `penalty` | 0.1 | `low_re` above gave 0.012 | 0.02 | 5 | solution verification |
+| R6 | free rows when the solve stops, over their start: iterations 1 to 10, and the last 10; bend 10, bend 20, bend W | reported | no limit | large in the first, small in the last | none | solution verification |
+| R7 | iterations to a velocity residual of 1e-3, 1e-4, 1e-5, both ways, bend 10 and bend W | reported | no limit | `exact` a little fewer | none | solution verification |
+| R8 | bend 20, 2500 iterations with `exact`: residual and swing of the last 500 against the stored run | reported | no limit | unchanged | none | solution verification |
+
+If R4 is missed, it is said by how much and which of the two runs is nearer to one with a tolerance of 1e-12 in the omega solve.
+
+**Decision.** R1 held for `exact` and broken by `penalty`: the suspicion is confirmed. A change of the default is not part of this item; the numbers for that question to the maintainer are R3, R4 and R7.
+
+**Mutation planned.** The start vector and the cut of the neighbours left out: R1 must fail.
+
+## Not covered
+
+Runs in time, where the wall values move in every step and the free rows may stay behind each time. Wall functions on tetrahedra. SA. Whether any validation case moves with `exact`.
