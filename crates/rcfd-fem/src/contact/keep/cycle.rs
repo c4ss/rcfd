@@ -6,6 +6,10 @@ use super::*;
 /// The first bytes of such a file, with the number of its form.
 pub(super) const FIRST: &[u8] = b"rcfd solid cycle checkpoint 1\n";
 
+/// The name of a node set, the number of the list of its nodes, and its change of each pass; `None` for a pass that did not
+/// look at it.
+pub type WatchedSet = (String, u64, Vec<Option<f64>>);
+
 /// What the next pass reads of those before it (B3).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cycle {
@@ -15,8 +19,8 @@ pub struct Cycle {
     pub pass: usize,
     /// The change of each pass from the second on.
     pub changes: Vec<f64>,
-    /// Those of each named node set, with the number of the list of its nodes; `None` for a pass that did not look at it.
-    pub sets: Vec<(String, u64, Vec<Option<f64>>)>,
+    /// Those of each named node set.
+    pub sets: Vec<WatchedSet>,
     /// The end of the last state of the pass, from which the next one starts.
     pub end: ContactState,
     /// The stress of each state at each place.

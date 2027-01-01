@@ -6,7 +6,8 @@ use super::fatigue_states::SolvedState;
 use super::places::Places;
 use super::*;
 use rcfd_core::cancel;
-use rcfd_fem::contact::keep::{cycle::Cycle, print};
+use rcfd_fem::contact::keep::cycle::{Cycle, WatchedSet};
+use rcfd_fem::contact::keep::print;
 use rcfd_fem::contact::{ContactPair, Target};
 use rcfd_fem::recover::von_mises;
 
@@ -79,6 +80,9 @@ fn differences<'a>(a: &'a Stress, b: &'a Stress) -> impl Iterator<Item = f64> + 
     a.iter().zip(b).map(of)
 }
 
+/// The largest change so far, with its state and its node.
+type Most = (f64, Option<(usize, usize)>);
+
 impl Change {
     fn between(before: &[Stress], now: &[SolvedState], places: &Places, tolerance: f64, sets: &[Watched]) -> Change {
         let pairs = now
@@ -106,9 +110,9 @@ impl Change {
             }
         }
         let share = |changed: f64| if changed == 0.0 { 0.0 } else { changed / range };
-        let of_set = |((most, at), set): ((f64, Option<(usize, usize)>), &Watched)| Change {
-            value: share(most),
-            at,
+        let of_set = |(most, set): (Most, &Watched)| Change {
+            value: share(most.0),
+            at: most.1,
             above: above.iter().zip(&set.within).filter(|(a, w)| **a && **w).count(),
             sets: Vec::new(),
         };
@@ -215,7 +219,7 @@ impl<'a> Passes<'a> {
     }
 
     /// The changes so far for the state of the cycle: of the whole model and of each set.
-    pub(super) fn so_far(&self) -> (Vec<f64>, Vec<(String, u64, Vec<Option<f64>>)>) {
+    pub(super) fn so_far(&self) -> (Vec<f64>, Vec<WatchedSet>) {
         let set = |s: &Watched| (s.name.clone(), print(&s.within), s.changes.clone());
         (self.changes.clone(), self.watched.iter().map(set).collect())
     }
