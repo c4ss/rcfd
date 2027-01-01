@@ -1,0 +1,24 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sst_heat_f1796 c4_b_wall_function_prandtl_5
+diff --git a/crates/rcfd-api/src/turb.rs b/crates/rcfd-api/src/turb.rs
+index 99e890dfa..625c40f3e 100644
+--- a/crates/rcfd-api/src/turb.rs
++++ b/crates/rcfd-api/src/turb.rs
+@@ -1335,9 +1335,6 @@ impl TurbState {
+         for x in &mut a {
+             *x = alpha + (*x - nu).max(0.0) / prandtl_t;
+         }
+-        for &f in &self.wall_faces {
+-            a[f] = alpha;
+-        }
+         let own = self.geom.mesh.owner();
+         for (f, v) in self
+             .model
+@@ -1345,7 +1342,7 @@ impl TurbState {
+             .unwrap_or_default()
+         {
+             if !self.laminar.as_ref().is_some_and(|(cells, _)| cells[own[f]]) {
+-                a[f] = v;
++                let _ = (v, &mut a[f]);
+             }
+         }
+         a
