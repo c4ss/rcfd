@@ -68,3 +68,7 @@ Channel: developed flow between walls, 40 equal cells across unless said, one wa
 **Not covered.** Tetrahedra (F-1612), runs in time, rough walls, the gas solver, heat transfer, other models.
 
 **Order.** Part A needs `turbulence.wall_omega_rows` of F-1794 in its trial build. Part B is written on `main` once F-1794 is there.
+
+## Amendment 1, 2027-01-01, before the runs of part A
+
+The lead has read the registration and released part A. One thing is printed differently: not the cell with the largest velocity residual but the cell whose velocity changes most from one iteration to the next, which the turbulence model can see. The limits and the reading of part A stay.
