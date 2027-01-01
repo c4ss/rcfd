@@ -23,6 +23,7 @@ pub(crate) fn of(case: &Case, geom: &FvGeometry, u: &VectorField, p: &ScalarFiel
     out.extend(unbalanced(case, geom, u, p));
     out.extend(oblique_plane(case, geom, u));
     out.extend(trailing_edge_first(case));
+    out.extend(crate::tetra_wall::rule(case, geom, u));
     out
 }
 

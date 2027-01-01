@@ -3331,6 +3331,12 @@ A run that diverges on such a mesh says the same instead of asking for a smaller
 **SV327** (info, `output`, at `solver.wall_loads`; [ADR 1807](adr/1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md)) needs the mesh: a `force`, `force_coefficient` or `moment` report on a wall whose
 cells do not stand upright on it, as tetrahedra do, without both keys of `solver.wall_loads`. The friction shown is then not the one that the flow feels. See "Friction on tetrahedra". Reports with `component = "pressure"` are left alone.
 
+**SV330** (warning, `solver`, at `turbulence.model`; [ADR 1848](adr/1848-f1792-registration-a-warning-for-tetrahedra-at-a-wall-with-a-wall-function.md)) needs the mesh: a wall function acts on tetrahedra, or on a single layer of cells with
+tetrahedra behind it, with `convection = "linear_upwind"`. The speed of the flow itself can then be wrong, also with `solver.linear_upwind_gradient = "point_neighbours"`, which SV320 asks for: in a straight test channel the mean speed came out 10 to
+28 percent too high on tetrahedra and 10 to 17 percent with a single layer of prisms. Put layers of prisms on the wall from y+ 1; there it was within 1 percent. The rule speaks for `k_omega_sst`, `k_epsilon` and `spalart_allmaras` where they use a
+wall function, when a quarter of a wall has such cells and y+ is 11.5 or more, estimated from the largest speed at the start. It is silent when the start has no speed, for triangles in a plane case and for two or more coarse layers: those were
+not measured.
+
 **SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
 silent for a frozen flow, with pseudo-time, with variable density, and where the start is already the flow (air at rest, or a uniform stream that every patch repeats). A lower `alpha_u` with `alpha_p` 1 was not measured, and the rule does not speak there.
