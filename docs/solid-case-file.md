@@ -77,7 +77,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size), `interference` (length, default 0) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `drawn_distance` (`"count"`; [`"ignore"`](#several-bodies-ties-and-contact) takes the surfaces as lying on each other in the mesh), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
-| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `sliding` (`"finite"`; [`"small"`](#one-answer-for-bodies-that-slide-little)), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `sliding` (`"finite"`; [`"small"`](#one-answer-for-bodies-that-slide-little)), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)), `condensed_factor` (`"memory"`; `"file"` keeps the factor of the condensed bodies on the disk, [below](#less-memory-for-condensed-bodies)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
 | `[yielding]` | `materials.<name>` (`yield_strength`, `hardening`, `hardening_rule`), `cycles` (default 1), `cycle_stages` (default all): metal that yields ([below](#metal-that-yields)) |
 | `[growth]` | `surface` (a surface set, required), `by` = `von_mises` (default) / `fatigue`, `target` (stress) or `target_safety`, `keep_volume`, `rounds` (30), `even_within` (0.02), `stay` (surface sets), `smallest_radius`, `smallest_wall`, `largest_move`, `smoothing` (lengths), `continue_from`, `[growth.cases.<name>]` with `loads`: the surface moves until its stress is even ([below](#a-surface-that-grows-where-its-stress-is-high)) |
@@ -213,6 +213,8 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
 - With `condense` the estimate counts the elimination that the run makes, of the bodies without their contacts, and the dense matrices
   of the contact unknowns, not the factor of the whole stiffness; for `"auto"` it makes the same choice as the run. If the contact nodes
   do not hold a body, which only the run finds out, the whole factor is made and the run needs more (F-1771).
+- `condensed_factor` in the estimate says what a run with `condense` needs with the factor in a file and without, and the size of that
+  file (F-1810). With `condensed_factor = "file"` there is no `memory_range_bytes`, since no such run was measured for it.
 - With `[yielding]` (F-1771, [ADR 1827](adr/1827-f1771-registration-a-run-with-metal-that-yields-takes-less-time-and-says-how-long.md))
   `usual_times` comes from a rule: 6 factorisations for each stage and 1 for each load step, 16 and 4 with cells that have nodes on
   their edges, and 35 for each load step with friction; the range is half to double. The rule was made from counted runs of one model with at most
@@ -2168,6 +2170,31 @@ Every other outer face, and the border of two materials, keeps its nodes to the 
 cell counts as spoiled when its Jacobian falls below a tenth of what it was; then the move is spread over more cells, and if that does
 not help the case is refused with the cell, its place and the largest share of the move that still works. Node sets chosen by a box
 are those of the mesh before the move. It takes volume elements only, and not `[bodies]`, `[ties]` or `[contacts]`.
+
+## Less memory for condensed bodies
+
+With `condense` a run keeps one factor of all bodies from the start to the end, and for a large model that is most of its memory. With
+
+```toml
+[contact_solver]
+condense = "on"
+condensed_factor = "file"
+```
+
+it lies in a file instead (F-1810, [ADR 1866](adr/1866-f1810-registration-the-factor-of-condensed-bodies-in-a-file.md)). The results are the
+same in every digit.
+
+- What stays in memory: the matrix of the contact unknowns, which grows with the square of their number, its factor in the
+  iterations, the stiffness, and the largest working matrix of the factorisation. With large contact surfaces these are the larger part,
+  and the key helps less. `rcfd solid CASE --check` says both numbers before a run.
+- The time: every iteration reads the whole file twice. While the system has memory to spare it keeps the file there and this costs
+  little; otherwise the disk decides.
+- The file lies in the folder of the results (`--out`), or in the folder for temporary files where there is none. It goes when the run
+  ends, also after an error or when the run is stopped. Its name begins with `.rcfd-factor-`; on Linux it has no name while it is used.
+- If the disk has less room than the file needs, or a write or a read fails, the run ends with an error that says the folder, the size
+  needed and the free space.
+- The report has the size and the seconds of reading, added up over the threads, under `contact_condensation.factor_file`.
+- Without `condense` the key is refused, and where `"auto"` does not condense it does nothing.
 
 ## Stopping and continuing a contact solve
 

@@ -48,6 +48,7 @@ use crate::mpc::{transformation, uses_transformation, Transformation};
 use crate::nonlinear::{add_triplets, initial_states, solve_from_reusing, Contribution, FactorReuse, NewtonOptions};
 use crate::solve::DirectFactor;
 use rcfd_core::vec3::{add, cross, dot, norm, sub, Vec3};
+use rcfd_linalg::factor_file::FactorStore;
 use rcfd_linalg::skyline::SkylineError;
 use rcfd_linalg::skyline_lu::EnvelopeLu;
 use rcfd_linalg::sparse_chol::{SparseLdlt, SupernodalAnalysis, SupernodalLdlt};
@@ -281,6 +282,8 @@ pub struct ContactOptions {
     pub coupled_friction: bool,
     /// Whether the linear bodies are condensed to their contact nodes (F-1643, ADR 1724); off by default.
     pub condense: condense::Condense,
+    /// Where the factor of the condensed bodies lies (F-1810, ADR 1866); in memory by default.
+    pub condensed_factor: FactorStore,
     /// The condensed bodies of the last solve with these options or a clone of them.
     pub kept_bodies: condense::KeptBodies,
     /// The states of the solves with these options or a clone of them, to go on from (F-1661, ADR 1743); off by default.
@@ -307,6 +310,7 @@ impl ContactOptions {
             curvature_fallback: false,
             coupled_friction: false,
             condense: condense::Condense::Off,
+            condensed_factor: FactorStore::Memory,
             kept_bodies: condense::KeptBodies::default(),
             keep: keep::Keep::default(),
         }

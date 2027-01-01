@@ -4,7 +4,8 @@
 
 use rcfd_runner::sys;
 use std::io::{BufRead, BufReader, Lines};
-use std::process::{Child, ChildStdout, Stdio};
+use std::path::{Component, Path, Prefix};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -71,13 +72,40 @@ fn highest(status: &str) -> Option<u64> {
     kilobytes(line.trim().strip_suffix("kB")?)
 }
 
+/// The free bytes of the disk of `folder` (F-1810, ADR 1866 D4): one question to PowerShell on Windows, `df` elsewhere.
+/// `None` when there is no answer, as for a share of another computer.
+pub fn free_disk(folder: &Path) -> Option<u64> {
+    let folder = std::path::absolute(folder).ok()?;
+    if !cfg!(windows) {
+        let (mut cmd, _) = sys::console("df", 0);
+        cmd.arg("-Pk").arg(&folder);
+        return available(&answer(cmd)?);
+    }
+    let Some(Component::Prefix(p)) = folder.components().next() else {
+        return None;
+    };
+    let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter)) = p.kind() else {
+        return None;
+    };
+    let ask = format!("([IO.DriveInfo]'{}').AvailableFreeSpace", char::from(letter));
+    told(&ask)?.trim().parse().ok()
+}
+
+/// The available bytes in the second line of `df -Pk`.
+fn available(df: &str) -> Option<u64> {
+    kilobytes(df.lines().nth(1)?.split_whitespace().nth(3)?)
+}
+
 /// What a hidden PowerShell answers to `ask` within 5 s.
 fn told(ask: &str) -> Option<String> {
     let (mut cmd, _) = sys::console("powershell", 0);
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command", ask])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", ask]);
+    answer(cmd)
+}
+
+/// What `cmd` writes, within 5 s.
+fn answer(mut cmd: Command) -> Option<String> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = cmd.spawn().ok()?;
     let t0 = Instant::now();
     loop {

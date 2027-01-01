@@ -77,6 +77,15 @@ impl KeptBodies {
     }
 }
 
+impl KeptBodies {
+    /// The bytes of the factor of the bodies kept now in its file, and the seconds of reading it so far; `None` when it is in
+    /// memory (ADR 1866 D5).
+    pub fn in_file(&self) -> Option<(u64, f64)> {
+        let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        last.as_ref()?.bodies.factor.in_file()
+    }
+}
+
 impl PartialEq for KeptBodies {
     fn eq(&self, _: &KeptBodies) -> bool {
         true
@@ -334,11 +343,11 @@ pub fn dearer(
 }
 
 /// The most bytes that the iterations of a condensed solve with `m` contact unknowns hold in dense matrices: the bodies seen
-/// from the contacts, the factor of that with the contact entries, and for an update of it the columns of a quarter of its
-/// rows with their square.
+/// from the contacts, the factor of that with the contact entries, and for an update of it the columns it keeps for half of
+/// its rows, with three squares of a quarter of them (ADR 1866 D6).
 pub fn dense_bytes(m: usize) -> usize {
     let rows = m / 4;
-    8 * (m * (m + 1) + rows * m + rows * rows)
+    8 * (m * (m + 1) + 3 * rows * rows) + UnitColumns::most_bytes(m)
 }
 
 /// Every equation that a contact can touch: those of the nodes of both surfaces.
@@ -496,8 +505,9 @@ pub(super) fn condensed(
             watch::note(&format!(
                 "condensing the bodies{why}: {m} of {n} unknowns are at the contacts"
             ));
-            let factor = match CondensedLdlt::factor(analysis) {
+            let factor = match CondensedLdlt::factor_in(analysis, &options.condensed_factor) {
                 Ok(f) => f,
+                Err(e @ SkylineError::FactorFile { .. }) => return Err(place(e)),
                 Err(e) => {
                     return refuse(
                         told,
@@ -512,6 +522,9 @@ pub(super) fn condensed(
                 w.seconds += seconds;
             });
             watch::note(&format!("bodies condensed in {seconds:.1} s"));
+            if let Some((bytes, _)) = factor.in_file() {
+                watch::note(&format!("their factor is in a file of {:.3} GB", bytes as f64 * 1e-9));
+            }
             let bodies = Bodies {
                 stiffness: k.clone(),
                 held: Held {
@@ -609,11 +622,11 @@ impl Condensed {
         let m = self.kept();
         let c = self.entries(contact);
         let (g, inner) = match &self.view {
-            None => self.bodies.factor.condense(rhs),
+            None => self.bodies.factor.try_condense(rhs)?,
             Some(v) => {
                 let mut of_bodies = vec![0.0; v.inner.len() + v.basis.len()];
                 v.inner.iter().for_each(|&(i, j)| of_bodies[i] = rhs[j]);
-                let (left, inner) = self.bodies.factor.condense(&of_bodies);
+                let (left, inner) = self.bodies.factor.try_condense(&of_bodies)?;
                 let mut g: Vec<f64> = v.kept.iter().map(|&j| rhs[j]).collect();
                 v.gather(&left, &mut g);
                 (g, inner)
@@ -674,9 +687,9 @@ impl Condensed {
             }
         };
         Ok(match &self.view {
-            None => self.bodies.factor.expand(inner, &x),
+            None => self.bodies.factor.try_expand(inner, &x)?,
             Some(v) => {
-                let of_bodies = self.bodies.factor.expand(inner, &v.spread(&x));
+                let of_bodies = self.bodies.factor.try_expand(inner, &v.spread(&x))?;
                 let mut du = vec![0.0; rhs.len()];
                 v.inner.iter().for_each(|&(i, j)| du[j] = of_bodies[i]);
                 v.kept.iter().zip(&x).for_each(|(&j, x)| du[j] = *x);

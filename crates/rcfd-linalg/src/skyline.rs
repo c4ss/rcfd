@@ -101,6 +101,11 @@ pub enum SkylineError {
         /// What is wrong.
         reason: String,
     },
+    /// The file of a factor cannot be made, written or read (F-1810, ADR 1866).
+    FactorFile {
+        /// What is wrong, with the folder and the size.
+        reason: String,
+    },
 }
 
 impl fmt::Display for SkylineError {
@@ -125,6 +130,7 @@ impl fmt::Display for SkylineError {
                  the matrix is not positive definite (or numerically singular) there"
             ),
             SkylineError::BadOrdering { reason } => write!(f, "bad ordering: {reason}"),
+            SkylineError::FactorFile { reason } => f.write_str(reason),
         }
     }
 }

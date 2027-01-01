@@ -15,6 +15,7 @@ use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_fem::nonlinear::add_triplets;
 use rcfd_fem::solve::{node_blocks, CgPreconditioner, IcOrdering};
 use rcfd_fem::thermal::temperature_field;
+use rcfd_linalg::factor_file::FactorStore;
 use rcfd_linalg::precond::ic_fill_count;
 use rcfd_linalg::skyline::rcm_envelope;
 use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, CondensedAnalysis, FrontWork, SupernodalAnalysis};
@@ -162,6 +163,8 @@ pub struct Cost {
     yielding: Option<usize>,
     /// The memory of such a run, least and most, bytes (ADR 1827 D4).
     yielding_memory: Option<[u64; 2]>,
+    /// The bytes of the factor of condensed bodies that a file can hold, and whether it does (ADR 1866 D5).
+    factor_file: Option<(u64, bool)>,
     /// The range of [`measured_range`], for a solve with contacts whose memory is that of its bodies.
     measured: Option<[f64; 2]>,
 }
@@ -475,6 +478,8 @@ struct Condensed {
     factor: Factorisation,
     /// The most bytes beside the factor: the fronts with one dense matrix, or the dense matrices of the iterations.
     beside: u64,
+    /// The bytes that a file can hold, and whether it does.
+    file: (u64, bool),
 }
 
 /// What a run of `model` counts that condenses its bodies as `b` asks; `None` where it factors them whole (D8).
@@ -507,6 +512,10 @@ fn condensed(model: &SolidModel, b: &BodiesSetup, why: &RefCell<String>) -> Opti
     // and the two unknowns of each section (ADR 1754)
     let dense = kept.len() + 2 * b.preloads.len();
     let (fronts, one) = (analysis.peak_front_bytes(), 4 * dense * (dense + 1));
+    let (file, used) = (
+        analysis.file_bytes(),
+        matches!(o.condensed_factor, FactorStore::File(_)),
+    );
     Some(Condensed {
         factor: Factorisation {
             what: "the bodies away from their contacts",
@@ -516,13 +525,14 @@ fn condensed(model: &SolidModel, b: &BodiesSetup, why: &RefCell<String>) -> Opti
             operations: analysis.multiply_adds(),
             times: None,
             held: 1,
-            bytes: analysis.storage_bytes() as u64,
+            bytes: (analysis.storage_bytes() - if used { file } else { 0 }) as u64,
             matrices: 0,
             fronts: Some(analysis.front_work()),
             usual: None,
             note: Some(CONDENSED),
         },
         beside: (fronts + one).max(dense_bytes(dense)) as u64,
+        file: (file as u64, used),
     })
 }
 
@@ -603,6 +613,7 @@ impl Cost {
             states: setup.time_random.is_some(),
             yielding: None,
             yielding_memory: None,
+            factor_file: None,
             measured: None,
         };
         if let Some(l) = &setup.layout {
@@ -779,9 +790,14 @@ impl Cost {
         let apart = setup.and_then(|s| condensed(&s.model, b, why));
         self.measured = setup.and_then(|s| measured_range(s, b, apart.is_some()));
         if let Some(mut c) = apart {
+            if c.file.1 {
+                // none of the measured runs had its factor in a file
+                self.measured = None;
+            }
             c.factor.matrices = 2 * 16 * m.a.col.len() as u64;
             let beside = c.beside + m.closed[0] * CONTACT_ENTRY[0] + m.closed[1] * CONTACT_ENTRY[1];
             if !b.open_start {
+                self.factor_file = Some(c.file);
                 self.push(c.factor);
                 return beside;
             }
@@ -1028,6 +1044,17 @@ impl Cost {
         })
     }
 
+    /// The memory with the factor of condensed bodies in a file, and with it in memory, bytes (ADR 1866 D5).
+    pub fn with_file_and_without(&self) -> Option<[u64; 2]> {
+        let (file, used) = self.factor_file.filter(|_| !self.conduction_most)?;
+        let more = ((1.0 + KEPT) * file as f64) as u64;
+        Some(if used {
+            [self.memory_bytes, self.memory_bytes + more]
+        } else {
+            [self.memory_bytes.saturating_sub(more), self.memory_bytes]
+        })
+    }
+
     /// The memory range in words.
     fn took(&self, least: u64, most: u64) -> String {
         if self.yielding_memory.is_some() {
@@ -1094,6 +1121,10 @@ impl Cost {
             if self.yielding_memory.is_some() {
                 v["memory_range_why"] = json!("by the count with all contacts open and with all closed");
             }
+        }
+        if let (Some((file, used)), Some([with, without])) = (self.factor_file, self.with_file_and_without()) {
+            v["condensed_factor"] = json!({"in": if used { "file" } else { "memory" }, "file_bytes": file,
+                "memory_bytes_with_file": with, "memory_bytes_without": without});
         }
         if let Some([least, most]) = self.condensations {
             v["condensations"] = if least == most {
@@ -1276,8 +1307,24 @@ pub fn say(e: &Value) -> String {
         (Some(a), Some(b)) => format!(" ({})", measured(a, b)),
         _ => String::new(),
     };
+    let file = &e["condensed_factor"];
+    let [size, with, without] =
+        ["file_bytes", "memory_bytes_with_file", "memory_bytes_without"].map(|k| file[k].as_u64());
+    let file = match (size, with, without) {
+        (Some(size), _, Some(without)) if file["in"] == "file" => format!(
+            "; the factor of the bodies lies in a file of {}, and in memory the run needs about {}",
+            gb(size),
+            gb(without)
+        ),
+        (Some(size), Some(with), _) => format!(
+            "; with condensed_factor = \"file\" about {} and a file of {}",
+            gb(with),
+            gb(size)
+        ),
+        _ => String::new(),
+    };
     format!(
-        "{about} {} of memory{range}, {time}{again}",
+        "{about} {} of memory{range}, {time}{again}{file}",
         gb(e["memory_bytes"].as_u64().unwrap_or(0))
     )
 }
