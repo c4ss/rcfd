@@ -167,7 +167,10 @@ fn f9_refused_where_it_was_not_tried() {
         ("rsm", format!("{base}[turbulence]\nmodel = \"rsm\"\n")),
         ("plugin", format!("{base}[turbulence]\nmodel = \"plugin\"\n")),
         ("mesh.adapt", format!("{base}[mesh.adapt]\n")),
-        ("mesh.sliding", format!("{base}[mesh.sliding]\nangular_velocity = 1.0\n")),
+        (
+            "mesh.sliding",
+            format!("{base}[mesh.sliding]\nangular_velocity = 1.0\n"),
+        ),
         ("mesh.overset", format!("{base}[mesh.overset]\nn_theta = 48\n")),
         ("solids", format!("{base}[solids.block]\nconductivity = 1.0\n")),
     ];
