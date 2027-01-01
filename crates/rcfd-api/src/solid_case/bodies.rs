@@ -1349,15 +1349,16 @@ fn outline_nodes(mesh: &SolidMesh, set: &str) -> std::collections::BTreeSet<usiz
         let corners = if nodes.len() % 3 == 0 { 3 } else { 4 };
         for a in 0..corners {
             let (p, q) = (nodes[a], nodes[(a + 1) % corners]);
+            // ADR 1843: in the layer of a half section only an edge that goes round the axis is one of the outline
+            if mesh.half_section().is_some_and(|h| h.source(p) != h.source(q)) {
+                continue;
+            }
             let mut on = vec![p, q];
             on.extend(nodes.get(corners + a));
             edges.entry([p.min(q), p.max(q)]).or_insert((0, on)).0 += 1;
         }
     }
-    // ADR 1843: in the layer of a half section only an edge that goes round the axis is one of the outline
-    let round = |on: &[usize]| mesh.half_section().is_none_or(|h| h.source(on[0]) == h.source(on[1]));
-    let outline = edges.into_values().filter(|e| e.0 == 1 && round(&e.1));
-    outline.flat_map(|e| e.1).collect()
+    edges.into_values().filter(|e| e.0 == 1).flat_map(|e| e.1).collect()
 }
 
 /// What the report says of the load steps that got out of a circle or off a border of two faces (F-1681, ADR 1765;
