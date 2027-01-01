@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1830",
+  "item": "F-1774",
+  "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
+  "status": "todo",
+  "note": "ADR 1830, 2027-01-01, registered: in the cells at a periodic seam the least-squares slope is wrong where the line to the partner's image misses the centre of the face. Rows S1 to S4 measure on a row of bodies, with the seam in different places on the same cells, whether forces, pressure loss or heat change by 1 % or more. Below that only the friction report is repaired (it does not follow solver.periodic_gradient = partner_cell); above, one setting for all solvers.",
+  "follow_ups": []
+}
