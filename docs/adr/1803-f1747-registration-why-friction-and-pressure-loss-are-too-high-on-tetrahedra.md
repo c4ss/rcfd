@@ -156,3 +156,5 @@ At the kink the centre line of two neighbouring columns of prisms passes the fac
 V1 to V8 keep their limits. The first planted fault stays.
 
 **Not claimed:** that the bound is enough on every mesh. Before the key is handed out it is tried on the large mesh that showed the fault; that result is reported and is no row here. If it is not enough, a bound of the value to the cells round the face is registered next.
+
+**Added the same day, before the first run with the bound:** on the mesh of V9 the default gives 1.029 (1500 iterations, residual 1e-3), 15.6 percent below the bricks and not 11, which was the mesh with even wall triangles; `face_centre` as it is gives 0.642. So V9 can miss by the coarseness of the mesh alone. Its limit stays at 15 percent, and a miss is recorded as one.
