@@ -1,6 +1,6 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib growth_guard::tests::b8_values_a_million_times_outside_end_the_run_at_once
 diff --git a/crates/rcfd-api/src/growth_guard.rs b/crates/rcfd-api/src/growth_guard.rs
-index df7c26ba7..4a6ad61d7 100644
+index a3a4a018c..bc23b5742 100644
 --- a/crates/rcfd-api/src/growth_guard.rs
 +++ b/crates/rcfd-api/src/growth_guard.rs
 @@ -127,7 +127,7 @@ impl GrowthGuard {
