@@ -78,6 +78,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size), `interference` (length, default 0) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `drawn_distance` (`"count"`; [`"ignore"`](#several-bodies-ties-and-contact) takes the surfaces as lying on each other in the mesh), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
 | `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `sliding` (`"finite"`; [`"small"`](#one-answer-for-bodies-that-slide-little)), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
+| `[holds.<name>]` | `surface` or `element_set` (required: the mean is taken over its area or volume), `to_surface` or `to_element_set` (the same mean of another body; default: 0 in space), `direction` (3 numbers: holds the mean displacement) or `axis` (3 numbers: holds the mean rotation) ([below](#a-hold-by-the-mean-of-a-set)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
 | `[yielding]` | `materials.<name>` (`yield_strength`, `hardening`, `hardening_rule`), `cycles` (default 1), `cycle_stages` (default all): metal that yields ([below](#metal-that-yields)) |
 | `[growth]` | `surface` (a surface set, required), `by` = `von_mises` (default) / `fatigue`, `target` (stress) or `target_safety`, `keep_volume`, `rounds` (30), `even_within` (0.02), `stay` (surface sets), `smallest_radius`, `smallest_wall`, `largest_move`, `smoothing` (lengths), `continue_from`, `[growth.cases.<name>]` with `loads`: the surface moves until its stress is even ([below](#a-surface-that-grows-where-its-stress-is-high)) |
@@ -1648,8 +1649,9 @@ interference = 2.0e-5          # m
   `contact_steps` has the solves of each load step, with `reactions`: the force on each `[constraints.<name>]` at its end (N).
   `reactions` of a constraint that shares nodes with a tie hold the force of the tie there too.
 - **A node that only keeps a body from turning** should bear next to nothing. It drags the body when that body, or the one around it,
-  grows or moves. A warning names a constraint of at most 8 nodes that bears more than 1 % of what the friction of the contacts on
-  its body can. Without friction there is no such number and no warning, so look at `reactions`.
+  grows or moves; [a hold by the mean of a set](#a-hold-by-the-mean-of-a-set) does not. A warning names a constraint of at most
+  8 nodes that bears more than 1 % of what the friction of the contacts on its body can. Without friction there is no such number and
+  no warning, so look at `reactions`.
 - **The `.vtu`** has the point arrays `contact_pressure` (Pa), `contact_gap` (m) and `contact_status`: 0 not on the first surface of a
   contact, 1 open, 2 closed, 3 nothing opposite within the search distance.
 - **Nodal pressures scatter on round surfaces; forces do not.** The facets of a round surface are flat, also with `quadratic = true`,
@@ -1868,6 +1870,34 @@ steps = 10                      # equal load steps in each stage
 
 Not covered: sliding across many faces, a different coefficient at rest and in motion, friction that depends on speed or
 temperature, wear, and heat from friction.
+
+## A hold by the mean of a set
+
+A round ring in a round seat is held by nothing but friction against a turn about its own axis. One fixed node cures that, but when
+the ring, or the body around it, grows or moves, the node holds it back and drags it against the friction. `[holds.<name>]` (F-1823,
+[ADR 1879](adr/1879-f1823-registration-holds-by-the-mean-of-a-set.md)) takes the mean motion of the whole set in its place:
+
+```text
+[holds.turn]
+element_set = "ring.all"        # or surface = "ring.outer"
+to_element_set = "seat.all"     # or to_surface; without either: held in space
+axis = [0.0, 0.0, 1.0]          # the mean rotation; direction = [..] is the mean displacement
+```
+
+- **Use the relative form** where the other body moves. In space it is only right for a body that should stand still.
+- **The mean rotation** is that about the centroid of the set, so no point of the axis is needed. It does not react to a shift, to a
+  growth that is the same in all directions, or to a turn about a direction across the axis. Growth that differs by direction gives
+  none on a round set and a small one on others.
+- **Each hold is one equation.** A body without any other hold needs six: three with `direction`, three with `axis`. Two that say the
+  same are refused.
+- **The report** has `holds` at the end of the run, and in each entry of `contact_steps`, so for each state too: the `force` (N) or the
+  `moment` (N m) of the hold on its set, and its `share` of what loads and contacts do on its bodies (for a moment with their
+  distance from the axis). A hold should bear next to nothing. Above a share of 1e-3 a warning names it: then it is a support.
+- **`reactions`** of a constraint that shares nodes with the set of a hold have the force of the hold there too.
+- **Small rotations only.** With contacts, friction, `condense`, preloads, ties, stages, states and cycles, and with `[yielding]`. A case
+  without contacts may have holds too.
+- **Refused:** every analysis but a static one and `[fatigue.states]`, and `[solver]`, `[cut_out]`, `[linear_constraints]`, `[rigid_sets]`,
+  `[supports]` and shells or beams in the set. A node set is not taken, since it has neither area nor volume.
 
 ## Preload on a section
 

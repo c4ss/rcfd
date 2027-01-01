@@ -284,7 +284,7 @@ pub fn bodies_schema() -> Schema {
         .field("contacts", Schema::named(contact).doc("Contacts between surfaces"))
         .field(
             "holds",
-            Schema::named(mean_holds::hold_schema()).doc("Bodies held by the mean motion of a set"),
+            super::opt_in(Schema::named(mean_holds::hold_schema()).doc("Bodies held by the mean motion of a set")),
         )
         .field(
             "preloads",

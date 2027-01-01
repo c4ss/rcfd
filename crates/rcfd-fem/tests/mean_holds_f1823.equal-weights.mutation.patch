@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test mean_holds_f1823 e_the_row_sees_the_turn_and_nothing_else
+diff --git a/crates/rcfd-fem/src/contact/holds.rs b/crates/rcfd-fem/src/contact/holds.rs
+index 411ec6ea7..93fd64043 100644
+--- a/crates/rcfd-fem/src/contact/holds.rs
++++ b/crates/rcfd-fem/src/contact/holds.rs
+@@ -129,7 +129,7 @@ impl Mean {
+             for &(node, n) in shape {
+                 let e = nodes.entry(node).or_insert((0.0, [0.0; 3]));
+                 e.0 += w * n;
+-                e.1 = add(e.1, r.map(|c| c * w * n));
++                e.1 = add(e.1, r.map(|c| c * w / shape.len() as f64));
+             }
+         }
+         Ok(Mean {

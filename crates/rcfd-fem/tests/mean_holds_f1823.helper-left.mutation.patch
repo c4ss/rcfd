@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test mean_holds_f1823 c_the_helper_spring_is_taken_out
+diff --git a/crates/rcfd-fem/src/contact/holds.rs b/crates/rcfd-fem/src/contact/holds.rs
+index 411ec6ea7..861a9c491 100644
+--- a/crates/rcfd-fem/src/contact/holds.rs
++++ b/crates/rcfd-fem/src/contact/holds.rs
+@@ -452,7 +452,7 @@ impl Rows {
+         let mut work = 0.0;
+         for (j, a) in self.0.iter().enumerate() {
+             for (e, x) in x.iter_mut().enumerate() {
+-                *x += found[h + j] * kept.springs[j][e] - found[j] * kept.rows[j][e];
++                *x += 0.0 * found[h + j] * kept.springs[j][e] - found[j] * kept.rows[j][e];
+             }
+             work -= found[j] * a.stiffness * times(&a.full, u);
+         }
