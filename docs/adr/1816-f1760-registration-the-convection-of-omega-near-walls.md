@@ -182,3 +182,21 @@ Hosted run 53078821809 (ubuntu, the branch of amendment 5). **W1, W1c, W4, W8, W
 | `linear_upwind` | runs away | runs away | - | no answer |
 
 So the key is not what keeps `linear_upwind` from settling. My test gave this scheme the gradient of four neighbours, which is known to fail on tetrahedra (ADR 1670), while W1 and all the channels use the one of the point neighbours. W6 now uses that one for `linear_upwind`, and it fails if a run does not settle. The limit of 1.5 stays.
+
+## Amendment 8, 2027-01-01: W2 is missed on mirrored bricks; control rows, before they are run
+
+With the key and `point_neighbours`, half-height Reynolds number 1000. Both runs are settled, and the mean speed across is below 0.1 percent:
+
+| Mesh, cells | `upwind` | `linear_upwind` |
+|---|---|---|
+| free, 8 | 18.975 (-3.4 %) | 19.086 (-2.9 %) |
+| mirrored bricks, 8 | **22.205 (+13 %)** | **22.450 (+14 %)** |
+
+The limit is 5 percent, so **W2 is missed on mirrored bricks**. An earlier run on that mesh with the key and the default gradient of the convection gave 16.963 (-14 %). The gradient that the speed is carried with moves the result by more than the miss. So the cause may lie in the speed and not in `omega`. These rows are to tell, on mirrored bricks periodic in x and z, 8 and 16 cells:
+
+| Row | Case | Expected | How it is read |
+|---|---|---|---|
+| R1 | turbulent, Reynolds number 1000, without the key: `upwind` and `linear_upwind` with `point_neighbours`, and everything at its default | further off than with the key | if it is at least as far off without the key, the key does no harm here but does not cure this mesh either |
+| R2 | laminar, viscosity 0.1, force 1.2, exact mean speed 1: `point_neighbours` and the default gradient, against the free mesh | off by 5 % or more at 8 cells, more than on the free mesh | if so, the speed is wrong without any turbulence model |
+
+They have no limit and do not change the verdict on W2.
