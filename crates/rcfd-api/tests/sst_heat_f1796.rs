@@ -775,3 +775,64 @@ fn s2_temperature_joins_a_settled_flow() {
     println!("S2 off by {off:.2e}, limit 1e-6");
     assert!(off <= 1e-6, "{off}");
 }
+
+/// The wedge with its layers sheared along the wall, so that the lines between the cells there are `slope` times as far along the wall
+/// as across it; and the steepest angle between such a line and the normal of its face, in degrees.
+fn slanted(slope: f64) -> (Mesh, f64) {
+    const DEEP: f64 = 0.04;
+    let m = warp(&wedge(20.0, 100, Wall::Resolved, 2), |x| {
+        let y = 0.5 - x[1].hypot(x[2]);
+        let ends = (x[0] / 2.0).min((20.0 - x[0]) / 2.0).min(1.0);
+        [x[0] + ends * slope * y.min(DEEP), x[1], x[2]]
+    })
+    .unwrap();
+    let steepest = (0..m.n_internal_faces())
+        .map(|f| {
+            let d = vec3::sub(m.cell_centres()[m.neighbour()[f]], m.cell_centres()[m.owner()[f]]);
+            let s = m.face_area_vectors()[f];
+            (vec3::dot(d, s) / vec3::norm(d) / vec3::norm(s)).acos().to_degrees()
+        })
+        .fold(0.0, f64::max);
+    (m, steepest)
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: a pipe with a resolved wall, run in release")]
+fn l1_layers_with_steep_faces() {
+    let dir = Dir::new("L1");
+    let (mesh, angle) = slanted(7.0);
+    let text = case(&dir.mesh(mesh), 0.71, &flux(FLUX), 4000, "").replace("relax = 1.0\n", "");
+    let mut sim = build(&text);
+    while !sim.is_done() {
+        sim.step();
+    }
+    println!(
+        "L1 steepest face {angle:.1} degrees, {:?}, {:?}",
+        sim.last(),
+        sim.failure()
+    );
+    assert!(angle >= 80.0, "{angle}");
+    assert_eq!(sim.failure(), None);
+    let left = sim.monitors.last("res_T").unwrap();
+    let given = (report(&sim, "ymin") / FLUX / area(&sim, "ymin") + 1.0).abs();
+    println!("L1 residual {left:.2e}, limit 1e-8; given flux off by {given:.2e}, limit 1e-10");
+    assert!(left <= 1e-8 && given <= 1e-10);
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: a pipe with a resolved wall, run in release")]
+fn l2_a_temperature_that_grows_ends_the_run() {
+    let dir = Dir::new("L2");
+    let (mesh, angle) = slanted(30.0);
+    let mut sim = build(&case(&dir.mesh(mesh), 0.71, &flux(FLUX), 1000, ""));
+    while !sim.is_done() {
+        sim.step();
+    }
+    let said = sim.failure().unwrap_or("nothing").to_string();
+    println!("L2 steepest face {angle:.1} degrees, {:?}: {said}", sim.last());
+    assert!(
+        said.contains("temperature grows") && said.contains("energy.relax"),
+        "{said}"
+    );
+    assert!(sim.field("T").unwrap().iter().all(|t| t.is_finite()));
+}

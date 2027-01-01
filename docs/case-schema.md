@@ -222,6 +222,8 @@ box_max = [0.1, 1.0, 1.0]
   two temperatures are equal. Both are in `solution.vtu` in the cells at the walls (0 elsewhere), face by face in `wall_<patch>.vtp` with
   `postprocessing.derived`, and a `field` of the area reports. Laminar runs of constant density have them too; their `solution.vtu` gets
   them when the reference temperature is set.
+- On very slanted cells (about 80 degrees between the normal of a face and the line between its cells) the temperature can grow from iteration
+  to iteration. Such a run ends with a message that names the place. A lower `energy.relax` can help.
 - A restart file holds the temperature. A file of the same flow without temperature can start a run that has it: the flow is then settled
   from the first iteration on, and the temperature starts from its initial value, which the run says in a warning.
 
