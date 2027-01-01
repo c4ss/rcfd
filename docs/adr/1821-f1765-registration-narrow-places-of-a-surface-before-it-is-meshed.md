@@ -1,0 +1,75 @@
+# ADR 1821: F-1765 registration: narrow places of a surface before it is meshed
+
+Status: **REGISTERED 2027-01-01, written before any code of F-1765 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1765-narrow-places-of-a-surface.md` ([the brief](briefs/f1765-narrow-places-of-a-surface.md)). Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): done; 0; 0; 0; 140113
+
+A shape from a CAD program can have a ledge or a strip that is far narrower than the cells wanted. The mesher keeps its edges, so the cells there become small or flat, and the person sees it only afterwards in the quality numbers, if at all. This item names such places before the mesh is made.
+
+## What is there today
+
+- `rcfd shape` reads a surface file or the boundary of a mesh or case and reports its thickness, draft and volume. It knows no cell size and no ledges: its least thickness goes through the part, not along a face.
+- `build_mesh` with the family `surface` refuses a surface that is open or not one sheet; a ledge is neither.
+- `inspect_mesh` lists the patches of a mesh. `rcfd check-mesh` judges cells. Neither reads a surface file.
+
+## Design
+
+**D1, the measure.** A new module `rcfd_mesh::narrow`. The surface is cut into faces along its sharp edges, those where the normal turns by more than the feature angle (40 degrees, as in the mesher). From points on each sharp edge, at most half the limit of D2 apart, a straight line runs over the triangles of the face, square to the edge, and unfolds from one triangle to the next. Where it meets another sharp edge of the same face, its length is the width there. It counts only if the two edges are within 30 degrees of parallel: without this every corner of a face would be a narrow place.
+
+**D2, the limit.** A place is narrow when its width is at most a quarter of the cell size asked for. Widths beyond are not looked for, so the time goes with the length of the sharp edges.
+
+**D3, what it is.** The kind comes from the two edges:
+
+| Edges | Faces on both sides of the strip | Kind |
+|---|---|---|
+| one outward, one inward | any | `ledge` |
+| both inward | any | `groove` |
+| both outward | facing away from each other, within 45 degrees of opposite | `thickness` |
+| both outward | other | `bevel` |
+
+`thickness` is the rim of a plate or a fin. It is a dimension that is usually meant, so it stands in the list and gives no warning; the other kinds give one.
+
+**D4, short edges.** A sharp line between two corners that is at most the limit long is of the kind `edge`, unless it is the end of a strip of D3. Short edges that touch each other are one place. A corner is a point where not exactly two sharp edges meet or where the line turns by more than the feature angle.
+
+**D5, what is told.** For each place the kind, the least width, where that is, the length of the strip, and the names of the groups the strip lies in. Places of one face that follow each other are one. The narrowest come first, twenty at most, with the number of all.
+
+**D6, where.** No new tool, no changed description of one:
+
+- `rcfd shape FILE --unit U --size L`: a section on narrow places, and `narrow` in the JSON. Without `--size` nothing changes. It takes a surface file and the boundary of a mesh.
+- `build_mesh`, family `surface`: looked for before the filling, with the `size` of the call. The reply has `surface.narrow` if there is any place. If the mesher fails, its message names the narrowest place that is not a `thickness`.
+- `inspect_mesh`: no size is asked for there. The size is that of the boundary itself, the median over its area of the longest edge of a face. The reply has `narrow`, with that size, only if there is a place that is not a `thickness`, and only for a boundary of triangles.
+
+**D7.** Nothing is repaired or refused. Whether a ledge is meant is for the person to say.
+
+## Checks
+
+The shapes are general ones, made in the tests. Lengths are in units of the shape.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| N1 | a block of 2 x 1 x 1 whose top half is set back by 0.05 along one side; size 0.25 | one place: `ledge`, width 0.05 and length 1 within 1e-9, the place on the ledge, the group's name | D1 to D5 | as stated | exact but for rounding | code verification |
+| N2 | a block with one edge rounded, radius 0.05 and 0.2, by 3, 6 and 24 facets; size 1 | no place | the lead's task | none | exact | code verification |
+| N3 | a plate of 1 x 1 x 0.05; size 0.25 | four places, all `thickness`, width 0.05 and length 1 within 1e-9; no warning | D3 | as stated | exact but for rounding | code verification |
+| N4 | N1 with size 0.21 and with 0.19 | named; not named | D2: limits of 0.0525 and 0.0475 | as stated | 5 percent | code verification |
+| N5 | N1 turned in space, 1000 times smaller, and with its triangles split twice | the same kind, and width and length within 1e-9 of their size | rounding | equal | exact but for rounding | code verification |
+| N6 | prisms over a triangle with corners of 45, 60 and 75 degrees; size 0.5 | no place | D1 | none | exact | code verification |
+| N7 | a cube with one corner cut off, 0.05 from it on each edge; size 1 | one place of kind `edge`, width `0.05 sqrt(2)` within 1e-9 | D4 | as stated | exact but for rounding | code verification |
+| N8 | a slot 0.05 wide in a block; a bevel of 45 degrees, 0.05 wide; size 0.25 | `groove` and `bevel`, width within 1e-9 | D3 | as stated | exact but for rounding | code verification |
+| N9 | `rcfd shape` on the step with `--size`, as table and JSON; and without | the ledge with place, width and group; without `--size` the bytes of today | D6 | as stated | exact | unchanged default output |
+| N10 | `build_mesh` with the step and with a plain block; `inspect_mesh` on both meshes | the step is named in both replies; the block's replies have no new key | D6 | as stated | exact | unchanged default output |
+
+The time for a surface of about 200,000 triangles is reported, not judged.
+
+**Planted faults,** committed. M1: every edge counts as sharp (N2 must fail). M2: the two edges may have any angle to each other (N6 must fail). M3: outward and inward edges are not told apart (N1 or N3 must fail).
+
+## Decision rule
+
+**Done** if N1 to N10 hold and the three faults are caught. **Partial** if only N10 misses. A missed row becomes a `*_known_miss`; no limit moves.
+
+## Not covered
+
+- A narrow face whose edges are not sharp, such as a strip that a CAD program left within one plane as a group of its own. The mesher keeps the border of a group, so it costs cells too; but a clean fillet that is its own group looks the same by its borders, and must not be named.
+- Two parts that come near each other without touching: `rcfd shape --between` gives their distance.
+- Ledges whose edges turn by less than the feature angle.
