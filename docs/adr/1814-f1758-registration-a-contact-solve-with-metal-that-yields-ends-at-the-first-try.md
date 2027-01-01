@@ -1,0 +1,84 @@
+# ADR 1814: F-1758 registration: a contact solve with metal that yields ends at the first try
+
+Status: **REGISTERED 2027-01-01, before any hosted run of its checks.** Results go in addenda at the end.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1758-yielding-and-contact.md` ([the brief](briefs/f1758-yielding-and-contact.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: F-1738 and F-1742 ([ADR 1794](1794-f1738-registration-metal-that-yields-in-a-solid-case.md)) joined with F-1699 ([ADR 1784](1784-f1699-registration-a-contact-node-beyond-the-outline-carries-what-lies-opposite.md)) and F-1744 ([ADR 1800](1800-f1744-registration-friction-on-a-round-surface-of-irregular-faces.md)).
+
+Size (agent): done; 0; 0; 0; 112000
+
+## The problem
+
+A user's press fit in a metal that yields lost a whole try in nearly every load step: whole Newton steps, up to the circle message or the limit of 30 iterations, with the residual near 1. In the first step of the hot stage many points of the fit opened and as many closed in each iteration. The second try of F-1681 ([ADR 1765](1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md)) then ended well. Nothing in the log said that a second try would come, so the run was stopped before it.
+
+A general case shows the same: a hard ring (bore 20 mm, fit 30 mm, 8 mm high) in a seat with a floor (rim 50 mm), 1352 nodes, four-node cells that do not match, both surfaces with `sliding = "small"`. It is pressed in, then heated to 250 C with 20 MPa on the ring, then cooled without load, each in 5 load steps.
+
+## The four questions, answered by hand
+
+Iterations of the first hot load step with the program before, by solve; F is a try that failed.
+
+| Case | First hot step | All 15 steps |
+| --- | --- | --- |
+| interference 0.1 mm, 0.2 % of the seat yields | 30 F, 5, 2 | 116 |
+| interference 0.2 mm, 59 % yields | 30 F, 7, 3 | 139 |
+| strength out of reach | 4, 2 | 80 |
+| 0.2 mm, 10 load steps in each stage | 30 F, 7, 3 | 230 |
+| 0.2 mm, 20 load steps | 30 F, 6, 3 | 390 |
+| 0.2 mm, first and second surface changed over | 7, 3 | 116 |
+| 0.2 mm, `max_iterations = 12` | 12 F, 7, 3 | 121 |
+| 0.2 mm, the fit as a tie with the same interference | 4, 3, 3, 3 | 214, with up to 8 updates of the contact forces |
+
+- Q1. Elastic, the same model settles at once, with the same weight of the contact. With the fit as a tie this small case settles too, in at most 5 iterations; a larger one of a user lost first tries there as well. So the steps of the yielding zone go too far, by themselves in a large zone, and the contact flips along with them.
+- Q2. The second try does one thing else: it ends each Newton step near the lowest energy along it. The first can begin so.
+- Q3. Nothing more is needed. A smaller first step of a stage does not help: with 20 load steps the first hot one fails as well.
+- Q4. No setting is safe to name. A lower `max_iterations` shortens the lost try, but it is the limit of the second try too, and a larger case can need more than 12 or 15 iterations there. Changing the surfaces over helped here by chance of the way. The advice is to let the run go on.
+
+## The way taken
+
+- D1. With metal that yields, without friction and without other contributions, every solve ends each of its steps near the lowest energy from its first iteration on. There is no try with whole steps before it and none after it.
+- D2. The report counts such a solve not as begun again. `contact_out_of_circles` names a load step with yielding only where points were held to a face.
+- D3. Words in the log, for every contact solve without friction that takes whole steps: when points changed in 5 iterations in a row and the residual stayed above half of its lowest value before, it says once that a second try with shorter steps begins after iteration `max_iterations` at the latest. At the start of that try it says so. No number changes by it.
+- D4. A case without `[yielding]` runs the lines of before, apart from D3. With friction every solve searched already, so nothing changes there either.
+- D5. With metal that yields, a solve whose residual rests at its rounding ends from the third iteration on. Before, that was looked at only at the last iteration allowed. Found by hand with D1 alone: one update of the contact forces stood at a residual of 2e-12 from its second iteration and went on to the 28th. The measure of what counts as rounding is not changed.
+
+### Why the search is right here
+
+The search looks for the place along a step where the slope of the energy is zero. That is the answer's side for sure only if the energy is convex.
+
+- The metal: for a fixed state at the start of the load step the stress of the return map is the slope of an energy of the strain, and that energy is convex when the metal does not soften with the plastic strain. A negative `hardening` is refused (D5 of ADR 1794).
+- The contact without friction: with `sliding = "small"` the gap is linear in the displacement, so its penalty energy with the multipliers is convex.
+- The strains are small and the rest of the body is linear.
+
+**A strength that falls with the temperature within a load step** does not disturb this. The temperature of a point is set at the start of the load step to that of its end and stays during all its iterations, and with it the strength, the elasticity and the hardening. The energy has other numbers than in the step before, but it is convex in each. A point whose stress lies outside the smaller strength at the start of the step yields at once; that is the large first correction which whole steps take too far. What the temperature does between the two ends of a load step is not seen; that is a question of the number of load steps, as before.
+
+**Where the energy is not convex,** the search still ends a step only where the energy no longer falls, but it may be a place that is not the lowest. That can happen without `sliding = "small"`, where the face opposite and its normal change with the displacement. It was so in the second try before. A solve that does not settle then ends after `max_iterations` with the message of before: the place of the largest pressure, the share of the loads reached and the plastic strain. It gives no wrong answer, since the residual decides. At a limit load without hardening the energy has no lowest point, and the solve ends with the same message.
+
+### By hand, with the change
+
+The first number of each pair is without F-1744, the second with it, as the tests run. The questions above were asked without it.
+
+| Case | Iterations before | After | Forces after each stage moved by, over the force when pressed in |
+| --- | --- | --- | --- |
+| 0.1 mm | 116; 122 | 86; 93 | 1e-13; 7e-10 |
+| 0.2 mm | 139; 165 | 110; 134 | 8e-14; 2e-8 |
+| strength out of reach | 80; 83 | 81; 84 | 1e-13; 3e-10 |
+
+So nothing is lost where the metal turns out not to yield, apart from the slopes of the energy that each step asks for.
+
+## Checks
+
+New test file `crates/rcfd-api/tests/solid_case_yielding_search_f1758.rs` (S) and a unit test in `contact/watch.rs` (T). The case is the one above.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| S1 | 0.1 and 0.2 mm: no solve begins again, in the log and in the report; iterations of the longest solve | 0; 15 | D1, D2 | 0; 10 | 0; 1.5 | code verification |
+| S2 | the same: normal forces of fit and floor after each stage against those with whole steps in the first try, recorded by hand, over the force when pressed in | 1e-6 | convex, so one answer | 2e-8 | 50 | code verification |
+| S3 | strength out of reach: iterations of the whole case; forces as in S2 | 95; 1e-6 | 15 % over the 83 before | 84; 3e-10 | 1.13; 3000 | code verification |
+| T | the early words come once, at the fifth iteration of a round, and not when the residual falls, when no point changes or when the contact rests in between | yes | D3 | yes | none | code verification |
+| R | the tests of F-1738, F-1742 and F-1681, unedited | pass | D1, D3 | pass | none | code verification |
+| B | the other tests of contact, unedited, those with recorded bits among them | pass | D4 | pass | none | unchanged default output |
+
+Planted faults, each a patch: the first try takes whole steps again (S1 must fail); the early words come also while the residual falls (T must fail).
+
+The estimates are values of the program itself, and the limits of S1 and S3 were set after they were known. They guard against losing a try again; they do not show that the count is the least possible.
+
+Not covered: what `[yielding]` with friction costs; the number of iterations that a large plastic zone needs at all.

@@ -1218,14 +1218,14 @@ fn outline_nodes(mesh: &SolidMesh, set: &str) -> std::collections::BTreeSet<usiz
 
 /// What the report says of the load steps that got out of a circle or off a border of two faces (F-1681, ADR 1765;
 /// F-1678, ADR 1762), of the tightening and of the solve after it: the solves begun again, and the points that would now
-/// have another face. With `friction` no solve begins again. What follows a solve begun again rests on its state, so its
-/// held faces are told as well.
+/// have another face. With `searched`, for friction or metal that yields, no solve begins again. What follows a solve begun
+/// again rests on its state, so its held faces are told as well.
 pub(super) fn circles(
     tightened: Option<&contact::ContactResult>,
     solved: &contact::ContactResult,
-    friction: bool,
+    searched: bool,
 ) -> Vec<Value> {
-    let mut found = friction;
+    let mut found = searched;
     let mut said = Vec::new();
     let tightened = tightened.map(|t| ("tightening", t));
     for (during, r) in tightened.into_iter().chain([("under load", solved)]) {
