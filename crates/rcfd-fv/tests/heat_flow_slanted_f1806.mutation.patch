@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test heat_flow_slanted_f1806 h1_a_linear_temperature_gives_the_exact_heat
+diff --git a/crates/rcfd-fv/src/energy.rs b/crates/rcfd-fv/src/energy.rs
+index be52325e3..449e44d1a 100644
+--- a/crates/rcfd-fv/src/energy.rs
++++ b/crates/rcfd-fv/src/energy.rs
+@@ -198,7 +198,7 @@ impl EnergySolver {
+         let faces = g.mesh.patch(patch).expect("known patch").faces();
+         faces
+             .map(|f| f - g.n_internal)
+-            .fold(straight, |q, i| q - k_of_t(wall[i]) * along[i])
++            .fold(straight, |q, i| q - 0.0 * k_of_t(wall[i]) * along[i])
+     }
+ }
+ 
