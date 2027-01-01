@@ -101,3 +101,20 @@ C3 of amendment 1 holds, with the program as it is, without the new key. All bri
 **F11 as it is now:** each brick is split as the mirror image of its neighbours, in all three directions. Such a mesh leans no way and repeats across an even number of bricks, so planes and periodic sides can use the very same mesh. Width 8 and 16 cells, points moved by 0.1 of a cell as before. Limit as before: 2 percent in all four pairs. The mean speed across is printed with each run.
 
 F12 stays as the record of these channels.
+
+## Amendment 3 (2027-01-01, before any run of F13)
+
+**F-1747 is parked** (`solver.face_velocity`, ADR 1803 addendum 6, on its branch): two bounds did not stop its runaway on a large mesh, and the key does not come to `main`. So no one can set both keys on `main`. What changes here:
+
+- F3, F7 and the pairs of F4, F5 and F11 "with the keys of the others" stay measured on the branch `gate/f1762-keys` with their limits, as the proof that the face value itself is right. Their tests do not come to `main`.
+- F4, F5 and F11 are also run with this key alone, with the same limits. Those tests come to `main`. Seen before this amendment, by hand with this key alone: F4 laminar, 8 cells, half against whole +0.017 percent with the key and -0.221 without. The others are not seen.
+
+**A new row, from what F-1747 learned.** Its last runaway stopped in a tetrahedron beside a symmetry plane, and a duct with long triangles runs away with its first bound: kinked by 60 degrees, 22 layers of prisms, wall triangles 8 times as long as high, 11,904 cells, symmetry planes at both sides (`f1747_long_triangles.msh`).
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+|---|---|---|---|---|---|
+| F13 | that duct, settings of F6, 600 iterations, this key alone against the same mesh without it: largest speed and loss | both within 5 percent | V13 of ADR 1803 | 1 percent | robustness |
+
+**What is bounded here and was not there.** In F-1747 the way to the face was bounded, and the gradient it is multiplied with was not. Here the product is: the sum of D4. Also, this value goes into gradients and explicit terms only, never into a mass flux, because nothing passes the plane. F-1747 changed the mass flux itself, and its runaway went through the pressure. The bound of D4 is not the one F-1747 asks for, a value between those of the cells around: a face may lie outside their range, by no more than the largest difference to a neighbour. To keep it inside would spoil F1, because the face of a tetrahedron lies outside the centres of its neighbours.
+
+The decision rule gains F13. **Before the key is recommended to users** it is to be tried on a large mesh with layers, like the one F-1747 failed on; that is not part of this item's rows.
