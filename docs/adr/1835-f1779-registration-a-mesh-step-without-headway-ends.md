@@ -70,3 +70,36 @@ Run 53108415645, `ubuntu-24.04`. "Least distance" is that from a new point to th
 **Can a user reach it?** Not seen through a surface file without layers. With `layers` (F-1749) the surface under the layers is uneven. A finished mesh has the small limit of points there, and its first try still ran out after 15 s in the straight pipe. A surface file with `layers` has the large limit, so by reading it can run as long as the cases above. This was not measured.
 
 **What it means for the repair, a proposal:** a try ends as soon as a new point lies nearer to an old one than a very small part of the shortest edge of the surface. In the tries above that gave the mesh, no such point was seen among the last 1000. That stops the runaway within seconds and needs no smaller limit of points. A mesh that is made today with such points in it would change, so the first row of the repair has to compare the meshes of today.
+
+## Amendment 1 (2027-01-01, before the code of the repair and before any run with it)
+
+The lead has seen the numbers and asked for the repair of the proposal. The rows of the repair are below; D1 to D4 stay as they are.
+
+**H1, the ending.** A try of the refinement ends when the point that it is about to add lies nearer to a corner of the cells it replaces than `d`. It then fails like a try that ran out of points, so the second try with spaced points follows, as ADR 1444 has it.
+
+**H2, the distance `d`, by reasoning.** In a Delaunay mesh the centre of a cell's sphere has no point nearer than the radius, and only cells with a radius of more than twice their shortest edge are split. So a refinement in order makes no edge shorter than the shortest that is there. Much shorter ones come only where the cells are not Delaunay, after flips or at the surface, and then each makes a shorter one. Two bounds follow:
+
+- *from above:* `d` has to be far below the shortest edge `L` of the surface, so that a narrow place or a flat cell, which can rightly need points a good deal nearer than `L`, is not taken for a runaway. A millionth of `L` is that, and it is the number by which the recovery of the surface already tells halving without end (ADR 1468 D2).
+- *from below:* `d` has to be far above the rounding error, or the distance says nothing. Coordinates of a body of size `D` are rounded to about `1.1e-16 D`; a centre is the result of some dozens of operations. So `d` is at least `64 x 2.2e-16 x D`.
+
+`d = max(1e-6 L, 1.4e-14 D)`. The second bound counts only where the body is more than 7e7 times as large as its shortest edge.
+
+**H3, for whom.** Only where a second try follows, that is with `limit_face_angle` on, which is the default. Without it nothing changes. `TetOptions::stop_without_headway`, on by default, switches the ending off; it is there so that the meshes can be compared.
+
+**H4, what is told.** The reason names the place, the distance and the shortest edge of the surface. If the second try gives the mesh, the report has it as `first_try`, the reply of `build_mesh` as `surface.first_try`, and the log has it with the time lost. If neither gives a mesh, it is the error.
+
+**H5, progress.** The refinement writes a line to the log every 10 s with the points added and the cells still to improve.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E1 | the meshes of today with and without the ending: box, cube, ball, torus, cylinder, pipes and half pipes up to 32 edges round, straight and turned, with a size and with sweeps, as a test; on a branch for runs only also the 57 sizes each of the shapes of ADR 1760 through `volume_mesh` | equal points, cells and surface, bit for bit | the lead's request | equal | exact | unchanged default output |
+| E2 | half a straight pipe with 40, 48 and 64 edges round | each has a mesh without errors; `first_try` names a place inside the box round the pipe | the lead's request; time reported, each cut at 600 s | a minute or less | | code verification |
+| E3 | the same turned in space | the mesh without the ending, bit for bit | as E1 | equal | exact | unchanged default output |
+| E4 | a surface file of the pipe with `layers` on its wall through `build_mesh`, before and after, once F-1749 part 1 can be used with it | after: a mesh, or a refusal with the place; time reported, each cut at 600 s | the lead's request | | | code verification |
+| E5 | the existing tests | pass, none edited | rules | pass | exact | unchanged default output |
+
+**Planted faults,** committed. M1: the ending never comes (E2 with 40 edges must fail). M2: `d` is a tenth of `L` instead of a millionth (E1 must fail).
+
+If a mesh of E1 or E3 changes, the work stops there and the lead is told which and how.
+
+**Decision rule.** **Done** if E1 to E5 hold and both faults are caught. The step of `build-mesh` that is silent for 30 s is F-1786, not this item.
