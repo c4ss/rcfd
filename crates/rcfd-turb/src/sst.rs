@@ -52,6 +52,17 @@ use std::sync::Arc;
 
 mod moving;
 
+static SWEEP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static HELD: std::sync::Mutex<Vec<bool>> = std::sync::Mutex::new(Vec::new());
+static PREV: std::sync::Mutex<Vec<[f64; 3]>> = std::sync::Mutex::new(Vec::new());
+
+/// `F07=A1:500`: what the trial changes, and from which sweep on.
+fn trial() -> (String, usize) {
+    let t = std::env::var("F07").unwrap_or_default();
+    let (a, b) = t.split_once(':').unwrap_or((&t, "0"));
+    (a.to_string(), b.parse().unwrap())
+}
+
 /// `beta*` (and `C_mu` of the k-epsilon family).
 pub const BETA_STAR: f64 = 0.09;
 const A1: f64 = 0.31;
@@ -567,6 +578,30 @@ impl KOmegaSst {
             .moving
             .as_ref()
             .map_or_else(|| vol.clone(), |m| m.source_volumes().to_vec());
+        // trial of ADR 1863, part A, never for main
+        let (mode, at) = trial();
+        let sweep = SWEEP.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        {
+            let mut prev = PREV.lock().unwrap();
+            let size = |a: &[f64; 3]| vec3::dot(*a, *a).sqrt();
+            let most = (prev.iter().zip(&u.values).enumerate())
+                .map(|(c, (a, b))| (c, size(&vec3::sub(*b, *a))))
+                .fold((0, 0.0), |m: (usize, f64), x| if x.1 > m.1 { x } else { m });
+            let c = most.0;
+            let yp =
+                (self.wall_faces.iter().position(|&f| self.cell_wall_face[c] == f)).map_or(-1.0, |i| self.y_plus[i]);
+            let x = g.mesh.cell_centres()[c];
+            let held = HELD.lock().unwrap().get(c).copied().unwrap_or(false);
+            eprintln!(
+                "R07U {sweep} {c} {:.3e} {:.4} {:.4} {:.4} {yp:.4} {}",
+                most.1, x[0], x[1], x[2], held as u8
+            );
+            *prev = u.values.clone();
+        }
+        if mode == "A3" && sweep > at {
+            return 0.0;
+        }
+        let frozen: Option<Vec<bool>> = (mode == "A1" && sweep > at).then(|| HELD.lock().unwrap().clone());
         let gr = velocity_gradient(&g, u);
         let ub = u.boundary_values(&g);
         let mut s_mag: Vec<f64> = (0..n).map(|c| strain_magnitude(&gr, c)).collect();
@@ -601,7 +636,11 @@ impl KOmegaSst {
             };
             let dudy = ut * ut / nu / dy_du;
             let f_t = 1.0 - 1.0 / dy_du;
-            let w = (ut * y / nu > self.omega_fix_y_plus).then(|| {
+            let hold = match &frozen {
+                Some(h) => h[c],
+                None => mode == "A2" || ut * y / nu > self.omega_fix_y_plus,
+            };
+            let w = hold.then(|| {
                 let w_vis = 6.0 * nu / (BETA[0] * y * y);
                 let w_log = ut / (BETA_STAR.sqrt() * self.law.kappa * y);
                 (w_vis * w_vis + w_log * w_log).sqrt()
@@ -615,6 +654,14 @@ impl KOmegaSst {
                 wall_g[c] = Some(gw);
                 wall_w[c] = w;
             }
+        }
+
+        {
+            let now: Vec<bool> = wall_w.iter().map(|w| w.is_some()).collect();
+            let mut held = HELD.lock().unwrap();
+            let moved = held.iter().zip(&now).filter(|(a, b)| a != b).count();
+            eprintln!("R07H {sweep} {} {moved}", now.iter().filter(|h| **h).count());
+            *held = now;
         }
 
         // ---- cross diffusion, F1 and F2
