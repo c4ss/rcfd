@@ -517,7 +517,6 @@ fn turbulent_box(first: [usize; 2], later: &[(usize, usize, usize)]) -> (Vec<f64
 
 /// T1: one stretching mesh against five changes of mesh. T2: the totals at these changes.
 #[test]
-#[cfg_attr(debug_assertions, ignore = "heavy: 1600 steps of the solver, run in release")]
 #[ignore = "known miss (ADR 1774 T1, amendments 5 and 7): a step does not settle, 2.4e-5 is left after 400 passes. Heavy"]
 fn t1_a_turbulent_box_through_five_changes_of_mesh_equals_one_mesh() {
     let (one, heat_one, _) = turbulent_box([80, 40], &[]);
