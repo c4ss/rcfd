@@ -149,6 +149,23 @@ impl VarDensitySolver {
                 scale(&mut self.p.values);
             }
         }
+        if self.closure.is_some() {
+            // ADR 1774 amendment 5: the closure takes its first pass with this flux, which was relative to the old motion of the faces
+            let rb = self.boundary_density(&self.effective_pbc(), &self.p.values);
+            let rho_f = self.face_values(&self.rho, &rb);
+            for (f, m) in mesh_flux.iter().enumerate() {
+                let shift = self.mesh_flux.get(f).copied().unwrap_or(0.0) - m;
+                if shift == 0.0 {
+                    continue;
+                }
+                if f >= n_int && sealed[f - n_int] {
+                    (self.phi[f], self.vflux[f]) = (0.0, 0.0);
+                } else {
+                    self.phi[f] += rho_f[f] * shift;
+                    self.vflux[f] += shift;
+                }
+            }
+        }
         self.geom = new;
         self.rec_inv = self.build_reconstruction();
         self.moving = Some(MovingStep {
