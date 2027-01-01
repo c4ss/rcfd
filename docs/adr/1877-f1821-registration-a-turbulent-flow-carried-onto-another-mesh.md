@@ -1,0 +1,72 @@
+# ADR 1877: F-1821 registration: a turbulent flow carried onto another mesh
+
+Status: **REGISTERED 2027-01-01, written before any code of F-1821 and before any run of its checks.** Results go in addenda at the end.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1821-carry-turbulence](briefs/f1821-carry-turbulence.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the main branch.
+
+Size (agent): partial; 0; 0; 0; 70000
+
+## What happens today
+
+Whoever checks a result on two meshes has the settled flow of the coarse one and cannot start the fine one from it. Read in the source, not run:
+
+| Way | Turbulent run, file of another mesh |
+| --- | --- |
+| `--restart-from`, `[restart]` | refused: "the state of a turbulence model is not transferred between meshes" |
+| `--interpolate-case` with `--interpolate-checkpoint` | refused: "turbulence runs are not supported yet" |
+| either, Spalart-Allmaras | no file exists: the model hands over no state ([ADR 1383](1383-f1314-registration-checkpoint-and-restart-of-the-two-equation-turbulence-state.md)) |
+
+Without turbulence both ways carry the velocity, the pressure and the temperature. For a laminar cavity that did not save iterations down to a residual tolerance (103 against 89, [ADR 0031](0031-wave19c-restart-chain.md)). So a gain is not certain here either, and it is what this record measures.
+
+## Design
+
+- **D1, both ways are opened, without a new key.** Covered: `k_epsilon` with its variants, `k_omega_sst`, `k_omega_wilcox` and `spalart_allmaras`. File and case have the same model, as on the same mesh. Any other model is refused in the words it has today.
+- **D2, the point looked up.** A target cell looks in the old mesh at the point with its own distance from the wall. From the target centre that point is found by moving along the gradient of the old mesh's wall distance until the distances agree; the nearest old cell is then the source. On a flat wall the point is the centre itself. On a curved wall the two meshes have different chords, and the gap between them can be many times the first layer. Without walls, or where the old mesh lacks a wall patch of that name, the centre itself is used, and the report says so.
+- **D3, the value.** The limited gradient of the method `gradient`, at that point, for every field. The limiter keeps each value between those of the source cell and its neighbours, so positive fields stay positive. omega is carried as omega times the square of the wall distance, which is constant in the viscous layer, and divided by the square of the target's own distance. With another `restart.method`, velocity, pressure and temperature go as that method carries them today, and only the fields of the model take the way of D2. The conservative shift of `--interpolate-mode conservative` is never applied to the fields of the model.
+- **D4, what is formed anew.** nu_t, the wall values and the blending functions come from the model's first sweep, as in a fresh run. The mass fluxes come from the carried velocity, as today, and the first pressure solve corrects them.
+- **D5, outside.** A cell is outside when the point of D2 lies beyond a boundary face of its source cell. It takes the limited value of that cell, so nothing grows with the distance. Counted and named, not refused.
+- **D6, the report.** The reply of the restart has `carried`: the names of the fields, `outside` (cells), `outside_fraction`, `farthest` (metres beyond the old mesh), `wall_shift` (the largest move of D2) and `by_wall_distance`. Above **1 %** of the cells outside, one landing warning `carried_outside` with these numbers. It gives no advice.
+- **D7, Spalart-Allmaras writes a file**, for steady runs: nuTilda, nu_t, the wall values and what its first sweep reads, so that the same mesh continues bit for bit. Runs in time of this model stay refused.
+
+Unchanged: a restart on the same mesh, bit for bit; laminar transfers, bit for bit; every default. The temperature and the scalars of turbulent runs are not in these files on main. F-1796 and F-1798 put them there; once they are, they go through the same map. This record does not touch their keys.
+
+## Existing tests that would change
+
+The test `r1_what_is_refused_says_why` of `turbulent_restart_f1314.rs` fixes two refusals that this item is asked to lift. **Nothing of it is edited before the maintainer has approved it.**
+
+- **E1**, row "another mesh": `restart_from` no longer returns an error. The exact loader still refuses, and K8 below keeps that half.
+- **E2**, row "Spalart-Allmaras": a steady run of this model writes a file. K8 keeps the refusal for the run in time.
+
+If E2 is not approved, D7 and the rows of Spalart-Allmaras fall away and are recorded as not done. If E1 is not approved, the item stops.
+
+## Checks
+
+New file `crates/rcfd-api/tests/carry_turbulence_f1821.rs`. Friction is the wall shear force. "Iterations" is the first iteration after which it stays within 0.5 % of the value at which the fine run itself settles, from the uniform start, at a change below 1e-6 per 100 iterations.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K1 plane channel, periodic, wall layers, SST, mean velocity fixed, Re 2e4 on the height, 40 to 80 cells across: iterations carried over against uniform | at most 0.5 | the lead's task | 0.2 | 2.5 | acceptance |
+| K2 round pipe, periodic, layers, SST, Re 2e4, 16 to 32 cells around: the same | at most 0.5 | the lead's task | 0.3 | 1.7 | acceptance |
+| K3 channel with inlet and outlet, 20 heights long, SST: the same | at most 0.5 | the lead's task | 0.4 | 1.25 | acceptance |
+| K4 both starts of K1 to K3 settle at the same friction | 0.1 % | the run's own tolerance | 0.01 % | 10 | acceptance |
+| K5 omega = c/d2 on a flat wall with layers, 2 times finer: largest relative error | 1e-10 | exact by D3 | 1e-13 | 1000 | exactness |
+| K6 pipe, a velocity linear in the wall distance, cells nearer to the wall than the gap between the chords and farther than the first old centre: mean relative error | 10 %, and at most a third of that of the map by position alone | D2 | 3 %, a tenth | 3 | accuracy |
+| K7 k, omega, epsilon and nuTilda after carrying, all four models, K2's meshes, in both directions; then 20 iterations | all above 0 (nuTilda: not below 0), all finite | task | holds | none | property |
+| K8 refusals: `mixing_length` and `smagorinsky`; another model in the file; a laminar file; the exact loader; Spalart-Allmaras in time | today's words | main | holds | none | property |
+| K9 a target 25 % longer than the old mesh: `outside` is the number of cells whose centre is beyond it, and the warning is there; the same body: no warning | exact | D5 | holds | none | property |
+| K10 steady Spalart-Allmaras on the same mesh: 3 iterations, file, 3 more against 6 | same bits | ADR 1383 | holds | none | exactness |
+| K11 flux imbalance of the worst cell after the first iteration against before it, K1 | at most 5 % | task | 1 % | 5 | property |
+| K12 `--interpolate-case` and `--restart-from` give the same fields of the model | same bits | D1 | holds | none | property |
+
+Existing tests and stored values stay as they are, E1 and E2 excepted.
+
+**Planted faults** (patch files beside the test): omega carried as it is, without the square of the distance: K5 must fail. The point of D2 replaced by the centre: K6 must fail.
+
+**Decision rule.** Done when all rows hold. A missed K1, K2 or K3 makes the item partial, with its number in the record. No limit changes after a run. K3 has the least margin: with an inlet, the fine mesh must convect its own corrections through the whole length whatever the start.
+
+Not covered: runs with moving meshes beyond what the laminar transfer allows, Reynolds stress and eddy-resolving models, and any statement about the time of a user's large case.
+
+## For the lead: roadmap entries
+
+- F-1821, "A turbulent flow carried onto another mesh": new; partial or done by the rule above.
+- F-115, interpolation onto a new mesh: its entry may point here for turbulent runs. Its open parts stay open.
