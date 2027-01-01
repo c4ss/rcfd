@@ -646,6 +646,10 @@ impl TurbulenceModel for SstModel {
             self.m.slanted_diffusion = crate::slanted::mode(value)?;
             return Ok(());
         }
+        if name == "omega_face_value" {
+            let on = crate::omega_face::mode(value)?;
+            return self.m.set_omega_times_distance(on).map_err(|e| e.to_string());
+        }
         if name == "linear_tolerance" {
             return self.m.set_linear_tolerance(value);
         }

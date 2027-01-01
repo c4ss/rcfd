@@ -38,6 +38,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `turbulence.omega_face_value = "omega_times_distance"` takes the value of `omega` that the flow carries through a face from `omega`
+  times the distance to the wall. On tetrahedra at walls with a wall function the false change of `omega` along the wall goes away,
+  which makes `omega` up to twice too high there. Off by default; for `k_omega_sst` with `simple` and `simplec` and constant density.
+  See "Convection of omega near walls" in [docs/case-schema.md](docs/case-schema.md).
 * `turbulence.slanted_diffusion = "always"` keeps the part of the diffusion of `k`, `omega`, `epsilon` and `nuTilda` that comes from
   slanted cells, such as tetrahedra, with every convection scheme. Today it is left out with `turbulence.convection = "upwind"`, the
   default. Off by default; for `simple` and `simplec` with constant density. See "Diffusion of the turbulence quantities on slanted

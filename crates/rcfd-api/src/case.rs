@@ -546,6 +546,7 @@ impl Case {
         out.extend(crate::face_velocity_opt::check(self));
         out.extend(crate::wall_change_opt::check(self));
         out.extend(crate::slanted_turbulence_opt::check(self));
+        out.extend(crate::omega_face_opt::check(self));
         out.extend(crate::numbering_opt::check(self));
         out.extend(crate::component_opt::check(self));
         out.extend(crate::symmetry_opt::check(self));

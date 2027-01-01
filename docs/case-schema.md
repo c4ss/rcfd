@@ -4626,6 +4626,20 @@ comes from the slope of the quantity inside the cells.
 The key is for `simple` and `simplec` with constant density and for the models `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and
 `spalart_allmaras`. It is refused elsewhere, because it was not tried there.
 
+## Convection of omega near walls (`turbulence.omega_face_value`, F-1760, ADR 1816)
+
+Near a wall `omega` falls like one over the distance. On tetrahedra a flow along the wall crosses slanted faces, and the value of
+`omega` that it carries through them is far off. In a channel with 8 cells across and wall functions this makes `omega` 1.4 to 2 times
+too high near the wall and the eddy viscosity too low.
+
+- `omega` (default): the value at a face is taken from `omega` of the cells upstream, in the scheme of `turbulence.convection`.
+- `omega_times_distance`: it is taken from `omega` times the distance to the wall, divided by the distance of the face. Near a wall that
+  product is nearly the same in neighbouring cells. Far from walls there is hardly a difference. On bricks along a straight wall
+  nothing changes.
+
+The key acts with every scheme, and together with `slanted_diffusion`. It is for `simple` and `simplec` with constant density and the
+model `k_omega_sst`. It is refused elsewhere, also with `solver.periodic_scheme = "internal"`, because it was not tried there.
+
 ## Change of the velocity along a wall (`solver.change_along_wall`, F-1752, ADR 1808)
 
 The friction at a wall needs the slope of the velocity straight above the wall face. Where the centre of the wall cell does not lie

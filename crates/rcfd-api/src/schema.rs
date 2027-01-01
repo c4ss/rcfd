@@ -2000,6 +2000,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "omega_face_value",
+            Schema::enumeration("omega", &["omega", "omega_times_distance"])
+                .doc("What the value of omega that the flow carries through a face is taken from (F-1760, ADR 1816): omega (default, every earlier result) = omega of the cells upstream; omega_times_distance = omega times the distance to the wall, which is nearly the same in neighbouring cells near a wall, so that the false change of omega along a wall on tetrahedra goes away. For simple and simplec with constant density and k_omega_sst; refused elsewhere")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "stop_on_runaway",
             Schema::boolean(true)
                 .doc("End the run at the first iteration or step at which k, omega, epsilon, nuTilda or a Reynolds stress is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (default, ADR 1534). false = the run goes on and says so; its numbers are then not a solution")

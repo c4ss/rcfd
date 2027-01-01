@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test omega_face_value_f1760 w1_
+diff --git a/crates/rcfd-turb/src/omega_face.rs b/crates/rcfd-turb/src/omega_face.rs
+--- a/crates/rcfd-turb/src/omega_face.rs
++++ b/crates/rcfd-turb/src/omega_face.rs
+@@ -32,7 +32,11 @@
+     let flux: Vec<f64> = phi
+         .iter()
+         .zip(at_face)
+-        .map(|(&p, &d)| if p == 0.0 { 0.0 } else { p / d })
++        .enumerate()
++        .map(|(f, (&p, _))| match p {
++            0.0 => 0.0,
++            _ => p / near[if p < 0.0 && f < n_int { nei[f] } else { own[f] }],
++        })
+         .collect();
+     // the value of a face: a given omega times the distance of the face, a partner's omega times the distance of the partner
+     let mut bz: Vec<FaceCoeffs> = bc
