@@ -116,3 +116,40 @@ The bar was run by hand on a desktop. The distance to the state after 300 passes
 C2 was chosen after its value was known, so it shows what the key does and does not stand for C. **By the decision rule F-1816 is partial.**
 
 Two more changes from these runs. A case without `repeat_floor` was refused, since the default is not written into the case; it has its default now. In J, K and M the region `bar` is replaced by `middle`, the nodes of the bar from x = 40 to 60, because the largest swing of the whole model lies in `bar` itself and both shares were then equal.
+
+## Amendment 5, 2027-01-01: when the estimate may be believed; before its code was compiled
+
+The lead asked for it after amendment 4. The estimate of pass 4 comes from ratios of the time when the large changes die away. What creeps slowly afterwards has a ratio near 1 and does not show yet. Three rules were put onto the changes of long runs that were there already:
+
+- a: the last change and the missing part are within the tolerance in three passes one after another;
+- b: the same in one pass, but not while the ratio of the changes still rises;
+- c: a and b together.
+
+**Written down before they were tried:** a and c hold in the bar, b fails. Before the ring: c holds, b lets an early end through. In the bar all three held at the four tolerances that the lead named, so I was wrong on b there. At 4e-4 a failed.
+
+**Two cases of different kinds:** the bar on a rough floor with 300 passes, and a round press fit of ten-node tetrahedra, a ring on a shaft in three states, with 200 passes. Each rule was tried at 136 tolerances from 2e-5 to 1e-2. The table has the most that was still to come, over the tolerance:
+
+| Rule | bar | ring |
+| --- | --- | --- |
+| by the change alone, the default | 27 | 112 |
+| D2 and D3, as registered | 5.7 | 14 |
+| a | 2.9 | 5.3 |
+| b | 1.8 | 14 |
+| **c** | **1.7** | **2.3** |
+
+What is still to come is the sum of the later changes, with the last ratio for those after the last pass. That sum is an upper bound for one node.
+
+- **D13, the rule of the second value is c.** The passes in a row are three, the number that was proposed before any trial; no number was fitted. The earliest end is pass 6, so `max_passes` below 6 is refused. Where the changes do not fall, D3 holds as before, and the ratio is not asked for. D5 becomes 6 to 12 passes.
+
+**What it costs.** The bar ends in pass 51 at 2e-4, 63 at 1.5e-4, 101 at 5e-5 and 138 at 2e-5. **The ring does not end at any of these within 200 passes, and that is right:** after all of them about 1.6e-3 was still to come. By the change alone it ends in pass 26 at 2e-4, with 49 times that to come.
+
+**Checks that change with the rule.** C keeps its registered limit of 4e-4 and is no longer ignored. B ends in pass 10 in place of 4, E in pass 6 to 10, G refuses `max_passes = 5`, I is three times in place of twice.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R what is still to come when the recorded changes of the bar end at 1e-3, 4e-4, 2e-4, 1.5e-4, 5e-5, 2e-5, and of the ring at 1e-2, 5e-3, 4e-3, 3e-3, 2e-3; the ring does not end at 1e-3, 2e-4, 2e-5 | 2 times the tolerance | the limit of C | 1.6, known by hand | 1.2 | solution verification |
+| R2 the same at every tolerance from 2e-5 to 1e-2 | 2 times | as R | **2.3 in the ring from 6.3e-3 to 7.2e-3, known: missed** | none | solution verification |
+
+**Planted faults four and five:** one pass in place of three, and the ratio not looked at. R must fail with each. Fault 1 is now caught by C and not by B, which ends in pass 10 with and without it.
+
+**This is a rule from two cases.** Both were known when it was chosen, so C and R show that it does what it was chosen for and do not prove it for a third case. R2 stays as an ignored test. **F-1816 stays partial.**

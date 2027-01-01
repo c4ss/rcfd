@@ -42,8 +42,9 @@ const FRONT_TRIAL_S: f64 = 0.9;
 const CONTACT_SOLVES: [usize; 2] = [10, 40];
 /// The usual passes through a cycle of states until it repeats (ADR 1737 D15).
 const CYCLE_PASSES: [usize; 2] = [2, 4];
-/// The same with `repeat_judges = "change_and_missing"`: four at least, and twice that as a guess (ADR 1872, amendment 2).
-const JUDGED_PASSES: [usize; 2] = [4, 8];
+/// The same with `repeat_judges = "change_and_missing"`: six at least, and twice that as a guess (ADR 1872, amendment 5); a
+/// cycle that creeps needs many more.
+const JUDGED_PASSES: [usize; 2] = [6, 12];
 
 /// The usual passes of a cycle.
 fn cycle_passes(judges_missing: bool) -> [usize; 2] {

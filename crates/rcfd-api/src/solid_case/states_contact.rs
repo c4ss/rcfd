@@ -140,7 +140,7 @@ pub(super) fn fields(solver: Schema) -> Schema {
             Schema::enumeration("change", &["change", "change_and_missing"])
                 .doc(
                     "What has to be within repeat_tolerance: change = the change of the last pass; change_and_missing = also the \
-                     estimate of what the passes to come would still change, from four passes on. It is an estimate: where a \
+                     estimate of what the passes to come would still change, in three passes in a row, from pass 6 on. It is an estimate: where a \
                      small swing counts, repeat_tolerance must be smaller as well",
                 )
                 .hash_omit_default()
@@ -257,8 +257,8 @@ impl SolidCase {
             out.push(diag(t, &at(FLOOR), format!("{floor}: must be above 0")));
         }
         let passes = bodies[TABLE]["max_passes"].as_i64().unwrap_or(20);
-        if str_at(&bodies[TABLE], "repeat_judges") == "change_and_missing" && passes < 4 {
-            let m = format!("\"change_and_missing\" needs max_passes = 4 at least, it is {passes}");
+        if str_at(&bodies[TABLE], "repeat_judges") == "change_and_missing" && passes < 6 {
+            let m = format!("\"change_and_missing\" needs max_passes = 6 at least, it is {passes}");
             out.push(diag(t, &at("repeat_judges"), m));
         }
         out

@@ -199,6 +199,21 @@ fn missing(changes: &[f64], max: usize) -> Option<f64> {
     })
 }
 
+/// The passes in a row whose estimate has to be within the tolerance (ADR 1872 D13).
+const IN_A_ROW: usize = 3;
+
+/// Whether `changes` end a cycle of at most `max` passes by `repeat_judges = "change_and_missing"` (ADR 1872 D2, D13): the last
+/// change and what is missing are within `tolerance`, in three passes one after another, and the changes fall no slower than
+/// in the pass before, so that the slow part of the creep has come to the front.
+fn settled(changes: &[f64], max: usize, tolerance: f64) -> bool {
+    let small = |c: &[f64]| c[c.len() - 1] <= tolerance && missing(c, max).is_some_and(|m| m <= tolerance);
+    let slows = match changes {
+        [.., a, b, c] => b / a < c / b && c / b < 1.0,
+        _ => return false,
+    };
+    changes.len() >= IN_A_ROW + 2 && !slows && (0..IN_A_ROW).all(|k| small(&changes[..changes.len() - k]))
+}
+
 /// Why there is no estimate of what is missing after `changes` (amendment 2 of ADR 1868).
 fn no_estimate(changes: &[f64]) -> Option<&'static str> {
     match still_missing(changes) {
@@ -294,8 +309,11 @@ impl<'a> Passes<'a> {
 
     /// Whether `changes`, of the whole model or a set's own, are small enough at their end.
     fn within(&self, changes: &[f64]) -> bool {
-        changes.last().is_some_and(|c| *c <= self.tolerance)
-            && (!self.judges_missing || missing(changes, self.max).is_some_and(|m| m <= self.tolerance))
+        if self.judges_missing {
+            settled(changes, self.max, self.tolerance)
+        } else {
+            changes.last().is_some_and(|c| *c <= self.tolerance)
+        }
     }
 
     fn repeats(&self) -> bool {
@@ -567,11 +585,15 @@ impl<'a> Passes<'a> {
         if self.told_by_kind() {
             m += &match self.missing().filter(|_| self.judges().next().is_none()) {
                 Some(rest) => format!("; about {rest:.1e} is still missing (an estimate), which repeat_judges holds to the same tolerance"),
-                None if self.judges_missing && number < 4 => {
-                    "; repeat_judges = \"change_and_missing\" needs four passes at least".to_string()
-                }
                 None => String::new(),
             };
+            if self.judges_missing {
+                m += &format!(
+                    "; repeat_judges = \"change_and_missing\" ends when both are within the tolerance in {IN_A_ROW} passes in a row \
+                     and the changes fall no slower than before, in pass {} at the earliest",
+                    IN_A_ROW + 3
+                );
+            }
         } else if let Some(rest) = still_missing(&self.changes) {
             m += &format!("; by the last changes about {rest:.1e} is still missing (an estimate)");
         }
@@ -581,7 +603,7 @@ impl<'a> Passes<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{missing, no_estimate, still_missing};
+    use super::{missing, no_estimate, settled, still_missing};
 
     /// Check F of ADR 1872: what is missing by the second value of `repeat_judges`.
     #[test]
@@ -598,6 +620,62 @@ mod tests {
         assert_eq!(missing(&[0.3, 0.1], 20), None);
         // O: the first change is far larger than the others
         assert!((missing(&[0.1, 0.02, 0.012], 20).unwrap() / 0.018 - 1.0).abs() <= 1e-12);
+    }
+
+    /// The pass in which the cycle of `name` ends with `tolerance`, and how much was still to come then over the tolerance.
+    fn end(name: &str, tolerance: f64) -> Option<(usize, f64)> {
+        let all = include_str!("last_pass_f1816.txt");
+        let line = all.lines().find_map(|l| l.strip_prefix(name)).unwrap();
+        let c: Vec<f64> = line.split_whitespace().map(|v| v.parse().unwrap()).collect();
+        let n = (1..=c.len()).find(|&n| settled(&c[..n], 20, tolerance))?;
+        // after the last pass it goes on with the last ratio
+        let (b, last) = (c[c.len() - 2], c[c.len() - 1]);
+        let after = last * last / (b - last);
+        Some((n + 1, (c[n..].iter().sum::<f64>() + after) / tolerance))
+    }
+
+    /// Check R of ADR 1872: how much is still to come when two cycles end that creep.
+    #[test]
+    fn r_what_is_still_to_come_at_the_end() {
+        for (name, tolerances) in [
+            ("bar", &[1e-3, 4e-4, 2e-4, 1.5e-4, 5e-5, 2e-5][..]),
+            ("ring", &[1e-2, 5e-3, 4e-3, 3e-3, 2e-3]),
+        ] {
+            for &t in tolerances {
+                let (pass, left) = end(name, t).unwrap();
+                println!("R {name}, tolerance {t:e}: pass {pass}, {left:.2} times the tolerance to come (limit 2)");
+                assert!(left <= 2.0, "R: {name} with {t:e}");
+            }
+        }
+        for t in [1e-3, 2e-4, 2e-5] {
+            assert_eq!(
+                end("ring", t),
+                None,
+                "R: the ring has more than {t:e} to come after all its passes"
+            );
+        }
+    }
+
+    /// Check R2: the same at every tolerance from 2e-5 to 1e-2.
+    #[test]
+    #[ignore = "known miss: 2.3 times in the ring from 6.3e-3 to 7.2e-3 (ADR 1872, amendment 5)"]
+    fn r2_at_every_tolerance_known_miss() {
+        let all = (0..136).map(|k| 10f64.powf(-4.7 + 0.02 * f64::from(k)));
+        let worst = |name: &str| {
+            let of = all.clone().filter_map(|t| end(name, t)).map(|(_, left)| left);
+            of.fold(0.0, f64::max)
+        };
+        let (bar, ring) = (worst("bar "), worst("ring"));
+        println!("R2 bar {bar:.2}, ring {ring:.2} times the tolerance (limit 2)");
+        assert!(bar <= 2.0 && ring <= 2.0);
+    }
+
+    /// Changes at the level of rounding end a cycle too, by D3, and three zeros do.
+    #[test]
+    fn e_changes_that_only_go_up_and_down_end_it() {
+        assert!(settled(&[1e-2, 2e-16, 3e-16, 1e-16, 4e-16, 3e-16], 20, 1e-3));
+        assert!(settled(&[1e-2, 0.0, 0.0, 0.0, 0.0, 0.0], 20, 1e-3));
+        assert!(!settled(&[2e-16, 3e-16, 1e-16, 4e-16], 20, 1e-3));
     }
 
     /// Check L of ADR 1868: the reason why there is no estimate.

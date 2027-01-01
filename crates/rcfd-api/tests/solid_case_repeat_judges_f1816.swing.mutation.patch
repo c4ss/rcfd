@@ -2,7 +2,7 @@
 diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
 --- a/crates/rcfd-api/src/solid_case/last_pass.rs
 +++ b/crates/rcfd-api/src/solid_case/last_pass.rs
-@@ -398,7 +398,7 @@ impl<'a> Passes<'a> {
+@@ -416,7 +416,7 @@ impl<'a> Passes<'a> {
          }
          let whole = c.swing;
          for (c, set) in c.sets.iter().zip(&mut self.watched) {

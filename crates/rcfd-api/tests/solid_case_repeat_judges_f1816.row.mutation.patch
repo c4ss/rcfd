@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib r_what_is_still_to_come_at_the_end
+diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
+--- a/crates/rcfd-api/src/solid_case/last_pass.rs
++++ b/crates/rcfd-api/src/solid_case/last_pass.rs
+@@ -200,7 +200,7 @@ fn missing(changes: &[f64], max: usize) -> Option<f64> {
+ }
+ 
+ /// The passes in a row whose estimate has to be within the tolerance (ADR 1872 D13).
+-const IN_A_ROW: usize = 3;
++const IN_A_ROW: usize = 1;
+ 
+ /// Whether `changes` end a cycle of at most `max` passes by `repeat_judges = "change_and_missing"` (ADR 1872 D2, D13): the last
+ /// change and what is missing are within `tolerance`, in three passes one after another, and the changes fall no slower than
