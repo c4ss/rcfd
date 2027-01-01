@@ -4,8 +4,14 @@
 
 use crate::{err, RpcError, Workspace, NOT_FOUND, PARAMS, REFUSED, VALIDATION};
 use rcfd_api::case::Case;
+use rcfd_io::container::{mesh_from_bytes, Container};
 use rcfd_io::vtu_volume::{read_volume, Volume};
-use rcfd_post::duct_line::{cuts, partings, spread, Curve, Cut, Fields, Relation, Values, MAX_CUTS};
+use rcfd_mesh::Mesh;
+use rcfd_post::duct_line::{
+    cuts_seen, partings, spread, spread_of, Curve, Cut, Fields, Relation, Spread, Values, MAX_CUTS,
+};
+use rcfd_post::face_flow;
+use rcfd_post::section::Section;
 use rcfd_project::Project;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -22,6 +28,10 @@ const BACK: f64 = 0.01;
 const SHORT: f64 = 0.02;
 /// The result file of a run.
 const FILE: &str = "solution.vtu";
+/// The file beside it with the solver's fluxes through the faces.
+const FLUXES: &str = "restart.rcfd";
+/// How far the state in [`FLUXES`] may be from the solution: a part of the largest speed and of the mesh's size.
+const SAME: f64 = 1e-9;
 
 /// A run: its name in the answer, its result file and its case.
 pub struct Source {
@@ -122,6 +132,51 @@ fn fields(v: &mut Volume, s: &Setting) -> Result<Fields, String> {
     })
 }
 
+/// The mesh, the flux through each of its faces and the density, from the file beside the solution; `None` without that file,
+/// and the reason when it does not count (ADR 1824 D3).
+fn fluxes(
+    run: &Source,
+    relation: Relation,
+    mesh: &Mesh,
+    u: &[[f64; 3]],
+) -> Option<Result<(Mesh, Vec<f64>, f64), String>> {
+    let file = run.file.with_file_name(FLUXES);
+    if !file.is_file() {
+        return None;
+    }
+    let read = || {
+        let Relation::Constant { rho } = relation else {
+            return Err("the density of the run is not constant".into());
+        };
+        if rcfd_api::sim::has_mesh_sliding(&run.case) {
+            return Err(
+                "the mesh has a sliding interface, and the fluxes may be counted relative to the moving part".into(),
+            );
+        }
+        let unread = |e: String| format!("it cannot be read: {e}");
+        let c = Container::read_file(&file).map_err(|e| unread(e.to_string()))?;
+        let own = mesh_from_bytes(c.get("mesh").ok_or("it holds no mesh")?).map_err(|e| unread(e.to_string()))?;
+        let numbers = |name: &str| c.get_f64s(name).map_err(|e| unread(e.to_string()));
+        let (phi, speeds) = (numbers("phi")?, numbers("u")?);
+        if own.n_cells() != mesh.n_cells() || phi.len() != own.n_faces() || speeds.len() != 3 * u.len() {
+            return Err("it is of another mesh than the solution".into());
+        }
+        let far = |a: &[f64], b: &[f64; 3]| a.iter().zip(b).map(|(a, b)| (a - b).powi(2)).sum::<f64>().sqrt();
+        let (a, b) = (own.cell_centres(), mesh.cell_centres());
+        let size = b.iter().map(|x| far(x, &b[0])).fold(0.0, f64::max);
+        // written so that no number counts as another state
+        if !a.iter().zip(b).all(|(a, b)| far(a, b) <= SAME * size) {
+            return Err("it is of another mesh than the solution".into());
+        }
+        let largest = u.iter().map(|u| far(u, &[0.0; 3])).fold(0.0, f64::max);
+        if !speeds.chunks_exact(3).zip(u).all(|(a, b)| far(a, b) <= SAME * largest) {
+            return Err("it holds another state than the solution".into());
+        }
+        Ok((own, phi, rho))
+    };
+    Some(read())
+}
+
 /// The points of a line from JSON.
 pub fn points_of(v: &Value) -> Result<Vec<[f64; 3]>, String> {
     let point = |p: &Value| {
@@ -142,12 +197,19 @@ fn one(run: &Source, line: &Curve, n: usize) -> Result<(Value, Vec<Cut>, Relatio
     let mut volume = read_volume(&text).map_err(|e| no(VALIDATION, e.to_string()))?;
     drop(text);
     let f = fields(&mut volume, &s).map_err(|e| no(VALIDATION, e))?;
-    let all = cuts(&volume.mesh, &f, s.relation, line, n, Values::Linear);
+    let faces = fluxes(run, s.relation, &volume.mesh, &f.u);
+    let mut by_faces = vec![None; n];
+    let mut see = |i: usize, at: ([f64; 3], [f64; 3]), cut: &Section| {
+        if let Some(Ok((mesh, phi, rho))) = &faces {
+            by_faces[i] = Some(rho * face_flow::through(mesh, phi, at, &cut.cells()));
+        }
+    };
+    let all = cuts_seen(&volume.mesh, &f, s.relation, line, n, Values::Linear, &mut see);
     let all = all.map_err(|e| no(VALIDATION, e.to_string()))?;
     let through = || all.iter().flat_map(|c| c.through.as_ref());
     let first = through().find_map(|t| t.p_total);
     let mut rows = Vec::with_capacity(all.len());
-    for c in &all {
+    for (c, by_faces) in all.iter().zip(&by_faces) {
         let mut row = json!({"s": c.s, "point": c.point, "normal": c.normal});
         match &c.through {
             Err(why) => row["why"] = json!(why),
@@ -162,6 +224,9 @@ fn one(run: &Source, line: &Curve, n: usize) -> Result<(Value, Vec<Cut>, Relatio
                 row["out"] = json!(t.out);
                 row["back"] = json!(t.back);
                 row["back_share"] = json!(t.back_share());
+                if let Some(q) = by_faces {
+                    row["face_flow"] = json!(q);
+                }
             }
         }
         rows.push(row);
@@ -211,8 +276,19 @@ fn one(run: &Source, line: &Curve, n: usize) -> Result<(Value, Vec<Cut>, Relatio
     if off > 0 {
         notes.push(format!("{off} of {n} cuts have no value; each says why"));
     }
-    let flow = spread(&all).map(|f| json!({"mean": f.mean, "min": f.min, "max": f.max, "spread": f.spread}));
-    let said = json!({"run": run.name, "relation": s.said, "cuts": rows, "flow": flow, "notes": notes});
+    let of = |f: Spread| json!({"mean": f.mean, "min": f.min, "max": f.max, "spread": f.spread});
+    let flow = spread(&all).map(of);
+    let mut said = json!({"run": run.name, "relation": s.said, "cuts": rows, "flow": flow, "notes": notes});
+    if let Some(faces) = &faces {
+        let known: Vec<f64> = by_faces.iter().flatten().copied().collect();
+        let mut about = match faces {
+            Ok(_) => spread_of(&known).map_or_else(|| json!({}), of),
+            Err(why) => json!({"why": why}),
+        };
+        about["file"] = json!(FLUXES);
+        about["used"] = json!(faces.is_ok());
+        said["face_flow"] = about;
+    }
     Ok((said, all, s.relation))
 }
 
@@ -356,11 +432,17 @@ pub fn csv(v: &Value) -> String {
     ];
     let text = |v: &Value| if v.is_number() { v.to_string() } else { String::new() };
     let two = v.get("against").is_some();
+    let faces = |v: &Value| v["face_flow"]["used"] == true;
+    let (own, theirs) = (faces(v), faces(&v["against"]));
     let mut out = format!("s,x,y,z,nx,ny,nz,{}", OF.join(","));
     if two {
         out += ",against_p_total,against_lost,against_mass_flow,p_total_difference,lost_difference";
     }
-    out += ",why\n";
+    out += ",why";
+    for (is, name) in [(own, ",face_flow"), (theirs, ",against_face_flow")] {
+        out += if is { name } else { "" };
+    }
+    out += "\n";
     for (i, c) in v["cuts"].as_array().into_iter().flatten().enumerate() {
         let mut row = vec![text(&c["s"])];
         row.extend(
@@ -379,6 +461,8 @@ pub fn csv(v: &Value) -> String {
             }
         }
         row.push(format!("\"{}\"", why.replace('"', "\"\"")));
+        row.extend(own.then(|| text(&c["face_flow"])));
+        row.extend(theirs.then(|| text(&v["against"]["cuts"][i]["face_flow"])));
         out += &(row.join(",") + "\n");
     }
     out
@@ -396,6 +480,10 @@ fn table(v: &Value, difference: Option<&Value>) -> String {
         "flow [kg/s]",
         "back"
     );
+    let faces = &v["face_flow"];
+    if faces["used"] == true {
+        out += &format!(" {:>13}", "by faces");
+    }
     if difference.is_some() {
         out += &format!(" {:>13} {:>13}", "d p_total", "d lost");
     }
@@ -410,6 +498,9 @@ fn table(v: &Value, difference: Option<&Value>) -> String {
             out += &format!(" {:>13}", num(&c[k]));
         }
         out += &format!(" {:>6.2} %", 100.0 * c["back_share"].as_f64().unwrap_or(0.0));
+        if faces["used"] == true {
+            out += &format!(" {:>13}", num(&c["face_flow"]));
+        }
         if let Some(d) = difference {
             out += &format!(" {:>13} {:>13}", num(&d[i]["p_total"]), num(&d[i]["lost"]));
         }
@@ -422,6 +513,16 @@ fn table(v: &Value, difference: Option<&Value>) -> String {
             "flow {mean} kg/s, from {least} to {most}: spread {:.3} %, the measure of error in a steady run\n",
             100.0 * s
         );
+    }
+    if let Some(s) = faces["spread"].as_f64() {
+        let (mean, least, most) = (num(&faces["mean"]), num(&faces["min"]), num(&faces["max"]));
+        out += &format!(
+            "by faces {mean} kg/s, from {least} to {most}: spread {:.5} %, from the solver's own fluxes in {FLUXES}\n",
+            100.0 * s
+        );
+    }
+    if let Some(why) = faces["why"].as_str() {
+        out += &format!("the solver's own fluxes in {FLUXES} are not used: {why}\n");
     }
     for n in v["notes"].as_array().into_iter().flatten() {
         out += &format!("note: {}\n", n.as_str().unwrap_or_default());
