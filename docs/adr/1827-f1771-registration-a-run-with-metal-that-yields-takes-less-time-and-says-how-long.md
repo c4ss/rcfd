@@ -233,3 +233,7 @@ After amendment 5, for the loose form alone. F-1780, with which it was to be mea
 - **Planted faults.** (5) A solve that gives up returns what it has, and no factor is made: B3 must fail. (6) The conjugate gradients take the old matrix instead of the new one: B4 must fail.
 - **Before the hosted run** B3 and B4 are run by hand in a small form, so that it is known that the way back is taken. Only the limit of 3 steps may be lowered for that, and then it is said here.
 - **Decision rule.** Kept, off by default, if B1 to B6 hold. If B1 is missed, the code is not merged, whatever the other rows say, and the idea is closed for friction too.
+
+### Addendum 1 to amendment 7 (2027-01-01, before any run): B3 and B4 in a hosted run of their own
+
+They were to be run by hand first. This machine is taken by a longer calculation, so a small hosted run with B3 to B6 and both planted faults takes the place of that, before the large one with B1 and B2. What was said of it holds: only the limit of 3 steps may be lowered after it, and then it is said here.
