@@ -129,3 +129,20 @@ The fixed point is the same as today's: the force stands still only where the me
 **Planted faults,** as patches: P1, without the term `U' - U` (R1 must fail); P2, `H` from the last iteration kept (R1 must fail).
 
 **Done** if R1 to R8 are met and both faults are caught; **partial** if R3 alone misses; otherwise the key is not offered.
+
+### Rows M3 and M4, measured the same day, before the cure was run
+
+Split bricks, given speed 19.647, 8000 iterations. Friction over its value for friction velocity 1.
+
+| Relaxation | Residual at the end | Friction | Friction still moved by | Period |
+|---|---|---|---|---|
+| `simplec`, `alpha_u` 0.9 | 0.50 | 1.46 | 30 % | 6.01 |
+| 0.7 | 0.30 | 1.68 | 1.8 % | 5.48 |
+| 0.5 | 0.17 | 1.18 | 8 % | 6.01 |
+| 0.3 | 2.2e-5 | 0.81 | 1.2 % | 6.01 |
+| `simple`, 0.7 and 0.3 | 0.30 | 1.66 | 2.1 % | 5.52 |
+
+- **My prediction for M3 was wrong in part:** at 0.3 the swing does die out, slowly. `H` from the last iteration is then held back enough. None of the five counts as settled.
+- M6 misses its 0.3 in two runs: periods of 5.48 and 5.52 instead of 6.
+- **The friction is further off than the tables above say.** Split bricks carry more flow than bricks at the same friction: 22.58 against 20.38 at the force 2. At 19.647 their right friction is near 0.8, not 1, as the run at 0.3 shows. The 1.46 is then about 1.8 times too high. R2 compares at the same mean speed and is not touched by this.
+- `simple` with a given force has not settled after 8000 iterations either (residual 5.9e-6, friction still moves by 0.8 %). Its rows R1 and R2 get 24000 iterations for both runs, set here before the cure has run once.
