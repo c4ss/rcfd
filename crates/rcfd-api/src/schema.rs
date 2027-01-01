@@ -1266,6 +1266,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "symmetry_face_value",
+            Schema::enumeration("cell", &["cell", "face_centre"])
+                .doc("Point of a face on a symmetry plane whose value the steady solver takes (F-1762, ADR 1818): cell (default) = the value of the cell, which holds straight in front of the cell centre; on tetrahedra the centre of the face lies aside of it, and a speed that changes along the plane comes out wrong there, with small flows across it; face_centre = the value at the centre of the face, with the gradient of the cell along the plane, for the velocity, k, omega, epsilon, nu tilde, temperature and scalars. The pressure keeps the value of the cell. Nothing changes on bricks. For simple and simplec with constant density")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "oblique_symmetry",
             Schema::enumeration("open", &["open", "closed"])
                 .doc("Symmetry and slip planes (velocity = symmetry, shear, partial_slip, marangoni) that do not lie along an axis (F-1333, ADR 1406): open = the pressure equation treats them as open, so fluid can leave or enter through them (default, kept so that earlier results do not change; the warning SV308 names such planes); closed = no fluid passes at any angle, face by face, as for a plane along an axis. Use closed wherever such a plane is tilted, a curved patch included. Nothing changes for planes along the axes. Not available with the coupled solver when a plane is oblique")
