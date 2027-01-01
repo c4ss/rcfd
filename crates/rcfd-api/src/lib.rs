@@ -58,6 +58,7 @@ pub mod motion_history;
 pub mod motion_outcomes;
 pub mod motions;
 mod numbering_opt;
+mod omega_face_opt;
 pub mod opening;
 mod outer_opts;
 pub mod particle_coupling;

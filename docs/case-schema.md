@@ -4644,6 +4644,20 @@ Measured (ADR 0081):
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
 
+## Convection of omega near walls (`turbulence.omega_face_value`, F-1760, ADR 1816)
+
+Near a wall `omega` falls like one over the distance. On tetrahedra a flow along the wall crosses slanted faces, and the value of
+`omega` that it carries through them is far off. In a channel with 8 cells across and wall functions this makes `omega` 1.4 to 2 times
+too high near the wall and the eddy viscosity too low.
+
+- `omega` (default): the value at a face is taken from `omega` of the cells upstream, in the scheme of `turbulence.convection`.
+- `omega_times_distance`: it is taken from `omega` times the distance to the wall, divided by the distance of the face. Near a wall that
+  product is nearly the same in neighbouring cells. Far from walls there is hardly a difference. On bricks along a straight wall
+  nothing changes.
+
+The key acts with every scheme. It is for `simple` and `simplec` with constant density and the
+model `k_omega_sst`. It is refused elsewhere, also with `solver.periodic_scheme = "internal"`, because it was not tried there.
+
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 
 `linear_upwind` carries a cell value to the face with the gradient of the cell, fitted to neighbouring cells.
