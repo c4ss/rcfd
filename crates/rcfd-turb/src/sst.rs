@@ -574,15 +574,15 @@ impl KOmegaSst {
             .map_or_else(|| vol.clone(), |m| m.source_volumes().to_vec());
         let gr = velocity_gradient(&g, u);
         let ub = u.boundary_values(&g);
+        let mut s_mag: Vec<f64> = (0..n).map(|c| strain_magnitude(&gr, c)).collect();
+        let kv = self.k.values.clone();
+        let wv = self.omega.values.clone();
         if let Some(equal) = self.equal_walls.take() {
             let mut chosen = std::mem::take(&mut self.cell_wall_face);
             equal.choose(&mut chosen, |f| self.tangential_speed(u, &ub, f));
             self.cell_wall_face = chosen;
             self.equal_walls = Some(equal);
         }
-        let mut s_mag: Vec<f64> = (0..n).map(|c| strain_magnitude(&gr, c)).collect();
-        let kv = self.k.values.clone();
-        let wv = self.omega.values.clone();
 
         // ---- wall cells: law of the wall, strain, production and omega
         let mut wall_g: Vec<Option<f64>> = vec![None; n];
