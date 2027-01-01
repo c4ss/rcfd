@@ -119,3 +119,7 @@ Seen before this was written: the script was tried with the program of today, so
 | R12 | steady channel of R9 with a constant inflow, every wall cell held, both ways to a velocity and pressure residual of 1e-6: loss and mean eddy viscosity | 1e-4 | as R4 | 1e-6 | 100 | solution verification |
 
 If R11 holds, the unsolved rows shift the result on bend W, and the answer of `penalty` there is the less accurate one. If it is missed, the switch at y+ 5 decides, and the key is no cure for that. R12 is R4 on a case that can settle. The question of the default waits for both.
+
+## Results, the list of 67 test files, 2027-01-01
+
+[Run 53152797313](https://github.com/c4ss/rcfd/actions/runs/53152797313) (Windows, commit d42e08b1d, key at its default): 67 files, 333 tests passed, 0 failed, 79 ignored as before; `baseline_hashes` and the case hashes among them, unedited. **R3 passed.** The new tests of this item in `wall_omega_rows_f1794.rs` passed too, among them a short steady channel that settles to the same flow both ways. The library test of R1 and R2 is not in this list, so those two rows stay open.
