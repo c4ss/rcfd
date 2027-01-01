@@ -1,0 +1,26 @@
+# F-1778 (ADR 1834): rows D1 to D6 of the diagnosis. On this run-only branch.
+name: F-1778 two settled answers
+on:
+  push:
+    branches: [gate-f1778]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The six rows, each in its own process
+        shell: bash
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+          cargo test --release -p rcfd-turb --test diag_f1778 --no-run || exit 1
+          E=$(ls target/release/deps/diag_f1778-* | grep -v '\.d$' | head -1)
+          export RAYON_NUM_THREADS=1
+          printf '%s\n' d1_ d2_ d3_ d4_ d5_ d6_ | xargs -P 4 -I{} bash -c "timeout 9000 $E --nocapture {} > {}.txt 2>&1; echo \"{} ended with \$?\" >> {}.txt"
+          bad=0
+          for f in d?_.txt; do echo "== $f"; grep -aE "D[1-6] |NOT settled|panicked|ended with" "$f"; grep -q "ended with 0" "$f" || bad=1; done
+          exit $bad
