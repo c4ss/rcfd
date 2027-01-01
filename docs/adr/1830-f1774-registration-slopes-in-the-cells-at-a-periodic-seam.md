@@ -66,3 +66,9 @@ Found in trial runs on the 8-cell meshes.
 - **Two fits of the slope for the convection.** With `point_neighbours` a second fault at periodic sides was found (F-1777, ADR 1833). Trial runs of S1 with that fit and without its repair gave up to 1.3 % on the 8-cell mesh; they mix both faults and do not count. Every row runs with `face_neighbours`, the default, which decides, and with `point_neighbours` on a program that has the repair of F-1777.
 
 The limit of 1 % and the rule stay.
+
+## Amendment 2, 2027-01-01, after S1 to S3 on the 8-cell meshes: S3 replaced
+
+S3 as registered did not settle on any mesh, the reference included: the forces still moved by 10 % and more after 3000 iterations. As the registration asks, a case that settles takes its place: the same flow with `linear_upwind_limiter = "barth_jespersen"` and the factors 0.5 and 0.5. In a trial with one pitch its forces stood still to 4e-10.
+
+S1 and S2 on the 8-cell meshes were already known when this was written (largest difference 0.25 %). They are not changed.
