@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1788",
+  "item": "F-1732",
+  "base": "a9b17776204728b07909ad8484a257855c63b528",
+  "status": "partial",
+  "note": "ADR 1788, 2026-12-31, partial: the check of a case with 87,846 nodes takes 21.8 s with a large contact (59.5 s before) and 7.3 s with a tie whose tolerance is many faces wide (144.5 s before). The faces are searched from the nearest box on, second derivatives are made only for the tangent, and the faces of a tie are entered in blocks of cells. Faces, gaps, tangents, the estimate and 256 files of checks and runs keep their bits; ten tests of recorded bits pass on Windows. A planted fault is caught. Runs 53036297941, 53036323257, 53047991617, 53048335616.",
+  "gap": "The check with the large contact is 2.7 times as quick by hand, against a registered 3 times. The hosted limits of 30 s and 15 s hold. What is left is mostly the ordering of the unknowns, which the item leaves alone, and a part that was not measured again.",
+  "follow_ups": []
+}

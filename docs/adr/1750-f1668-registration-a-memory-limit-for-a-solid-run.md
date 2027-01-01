@@ -143,3 +143,9 @@ The first form put the watch into `rcfd-runner/src/memory.rs`, with PowerShell a
 - `size` and `watch` move unchanged to `rcfd_api::solid_case::memory`, with their unit tests (check A). They still start PowerShell through `rcfd_runner::sys::console`, which opens no window.
 - **The watch itself was never on the way of a start.** The service only hands `--max-memory` to the solver process, and that process watches itself. The question for the free memory was on that way; amendment 8 of ADR 1713 takes it off.
 - No check, limit or behaviour of this item changes. A, B, B2, C, C2, C3 and D run again in the pull request.
+
+## Amendment 5, 2027-01-01, after a run joined with F-1694, before the next one: the words of check C
+
+Since amendment 1 of ADR 1779 a program that comes near its limit while it still reads and counts says that the run does not start. Before, it said in every case that it has ended itself. The block of check C takes 1.0 GB for reading and counting, and with the reserve of 0.4 GB that is its limit of 1.4 GB. In run 53114428025 on Windows it ended there, with the newer words, and the test wanted the older ones.
+
+The test takes both. Exit code 9, no file written and the highest memory below the limit stay as they are, and so do the limit and the block.

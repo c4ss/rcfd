@@ -119,7 +119,10 @@ within one launch) and `wall_s`. Events:
   has `kind = "corrector_cap"`, `step`, `rho`, `correctors`, `cell`, `position`. A steady run whose residuals have grown
   (below) has `kind = "residual_growth"` and the fields of the `finish` event's `residual_growth`. A run whose turbulence
   quantities ran away (below) has `kind = "turbulence_range"` and the fields of the `finish` event's `turbulence_runaway`.
-  A steady run whose pressure
+  A run in time whose steps `fluid.convective_diagonal = "kept"` holds back (below) has `kind = "held_back"` and the fields of the
+  `finish` event's `held_back`, as they are at its first such step. A gas run in time whose `fluid.inner_tolerance` is too loose for its
+  steps (below) has `kind = "loose_tolerance"` and the fields of the `finish` event's `loose_tolerance`. One whose pressure solves
+  end too early (below) has `kind = "pressure_floor"` in the same way. A steady run whose pressure
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`.
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
@@ -159,6 +162,58 @@ degrees or more.
 
 Not reported: growth of less than ten times, a residual that is high from the start, the residuals of energy, turbulence and
 scalars, transient runs, and the inner steps of `[mesh.adapt]`. "Not converged" is the only word there.
+
+### A run in time that lags with `fluid.convective_diagonal = "kept"` (ADR 1704)
+
+`kept` holds a cell that takes gas in back until the inner iterations of the step have caught up. They need several times the flow
+Courant number `u dt / dx` of that cell. With fewer the run is stable and its steady end can be right, but **its values in time are
+wrong**. At the end of each step rcfd computes how much of the change is still held back. A step lags when that is above 1 percent of
+the change over the step, or of what `fluid.inner_tolerance` allows if that is larger, for the temperature or the velocity. The inner
+iterations go on until the step does not lag, up to `fluid.inner_iterations`.
+
+* During the run: one `warning` event at the first such step, `kind = "held_back"`.
+* At the end: `reason` of the `finish` event ends with the same sentence, and the event has `held_back`: `steps` (how many lagged),
+  `first_step`, `quantity`, `left` with its `unit`, `cell` and `step` (the most that was left, an upper bound), and `message`. The report
+  page, the last line of `rcfd run`, the status of a session, `run_status` and `read_metrics` have it too.
+
+State and exit code stay those of the run. What to do: raise `fluid.inner_iterations` or shorten `solver.dt` until the message is gone.
+
+### A gas run in time whose inner tolerance is too loose (ADR 1725)
+
+With `fluid.density = "ideal_gas"` and `pimple` a step ends when its inner iterations change the gas by less than `fluid.inner_tolerance` times the
+largest temperature, pressure or speed of sound. A short step may change it by less than that anyway: then the step stops with part of its change
+missing, and so does every other. rcfd adds up what the steps left, estimated from how fast the iterations closed in, and says so when it is
+more than 1 percent of the way the temperature or the velocity went. A flow that has settled is not reported.
+
+* During the run: one `warning` event, `kind = "loose_tolerance"`, at the step where it is found.
+* At the end: `reason` of the `finish` event ends with the sentence, and the event has `loose_tolerance`: `steps` (that ended by the
+  tolerance), `first_step`, `quantity`, `share` (of its change that is missing, an estimate; the measured error was up to 1.8 times it), `tolerance`,
+  `enough` (the tolerance to set) and `message`. The report page, the last line of `rcfd run`, the status of a session, `run_status` and
+  `read_metrics` have it too.
+
+State, exit code and results stay those of the run. The check of a case has the rule `SV322` for a tolerance that is too loose whatever the gas does.
+
+### A run in time whose pressure solves end too early (ADR 1727)
+
+A linear pressure solve ends when its residual has fallen by `solver.pressure_rel_tol`, or is below `solver.pressure_abs_tol`. The residual is the flow that does not
+balance (m3/s, kg/s for a gas, over all cells), so the second is an absolute number that has to fit the size of the flow. If it is too large, every step leaves part of the
+imbalance it had to remove. rcfd adds that up and says so when it is more than 2 percent, counting nothing below 2e-4 of the flow through the cells.
+**The built-in 1e-14 can be too large as well**: a flow at 1 mm/s was up to 1.3 percent off in boxes of 1 mm and 0.1 mm, and useless in one of 0.01 mm.
+
+* During the run: one `warning` event, `kind = "pressure_floor"`, at the step where it is found.
+* At the end: `reason` of the `finish` event ends with the sentence, and the event has `pressure_floor`: `solves` and `at_floor` (how many pressure solves there were and how many
+  this ended), `residual_left` (the part of their first residual that was left, on average), `share`, `first_step`, `tolerance`, `set_key` and `set_value` (what to set) and `message`. The report page, the
+  last line of `rcfd run`, the status of a session, `run_status` and `read_metrics` have it too.
+
+State, exit code and results stay those of the run. How far the values are off depends on the flow: 0.06 to 4 percent in the runs measured. With two phases it can be 2.5 percent before anything is said;
+leave the key out there. Overset meshes are not looked at.
+
+The sentence names one key. In a small flow, and wherever `solver.pressure_abs_tol` is not set, it is [`solver.flow_abs_tol = 1e-10`](case-schema.md#the-floor-of-the-linear-solves-as-a-part-of-the-flow-solverflow_abs_tol-f-1647-adr-1728): the momentum solves
+have a floor of their own there, which `pressure_abs_tol` does not reach (1.3 percent). Where you set `pressure_abs_tol` and the flow is not small, it is the value that would do.
+
+**A steady run** goes on with the rest in its next iteration, but a floor that is too large keeps it from its tolerances. If it ends as `not_converged` and the floor ended the pressure solves of the last 20
+iterations with over a tenth of their first residual left on average, `reason` says so and the `finish` event has `steady_floor` (ADR 1728): `at_floor` (how many of the `window` of 20), `residual_left`,
+`tolerance`, `set_key` and `set_value` (what to set) and `message`. It is shown in the same places.
 
 ### A run whose turbulence quantities ran away (ADR 1415)
 
@@ -562,6 +617,59 @@ run that stores only what the case asks for. Run, Queue… and the first-path ac
 (`apps/studio-web/`) call `start_run` with `store: "plan"` written out (Queue… also offers `none`), so they use the same
 plan.
 
+## Where along a duct the total pressure is lost
+
+A finished run can be cut across a duct at places along a line that you give (F-1733, ADR 1789). Nothing is solved again: the
+numbers come from the run's `output/solution.vtu`.
+
+```
+rcfd post runs/<id> --along "[[0, 0, 0], [0.2, 0, 0], [0.3, 0.1, 0], [0.3, 0.3, 0]]" --cuts 20
+rcfd post runs/<id> --along line.json --against runs/<other id> --format csv --out cuts.csv
+```
+
+`--along` takes the points in metres as JSON or the name of a file with it. A smooth line goes through them, and the cuts (2 to
+50, 20 when `--cuts` is left out) stand at equal steps along it, each square to it. In a bend three to five points are enough. The
+line should run near the middle of the duct, and begin and end a little inside it: a cut at the very end runs out of the mesh when it
+is a little oblique there, and a note says so. `--format` is `text`, `json` (also `--json`) or `csv`.
+
+| Column | Meaning |
+|---|---|
+| `s`, `point`, `normal` | place along the line (m), the place, and the direction of the line there |
+| `area`, `parts` | area of the cut, and into how many separate parts the whole plane cuts the mesh |
+| `taken`, `away` | how many of these parts are counted, and how far the gas is from the line (0 when the line is in the gas) |
+| `p_total` | total pressure (Pa), weighted with the mass flow through the cut |
+| `lost` | the first cut's `p_total` less this one's |
+| `mass_flow`, `out`, `back` | net mass flow along the line (kg/s), and the flow with and against it |
+| `back_share` | the smaller of `out` and `back` over the larger |
+
+- **How far to trust it.** In a steady run the same flow goes through every cut of a duct without branches. `flow.spread`, the
+  greatest less the least over the mean, is therefore the measure of error. It holds the error of the cut and that of the run.
+- **Flow that goes back.** Above 1 percent a note says so. The mean then stands for the net flow only and can lie outside the
+  values in the cut. Judge a loss between two cuts without such flow.
+- **Only the duct with the line counts.** Of the plane's cut the connected part that holds the place on the line is taken. If the
+  place lies beside the duct, the cut has no value and `why` says so.
+- **A solid part in the duct**, a stem or a bar. The line may run through it: the cut takes the gas round it. Where the solid
+  splits the cut into pieces that meet again before and after it near by, all of them count, also for a line beside it. Notes say
+  so. A point in a wall between two ducts, or in a plate much longer than the duct is wide, still has no value.
+- **Ducts that join.** Before the join each duct has its own cuts. After it the cut goes through the common space, so flow and
+  area step up there; the spread then is no measure of error, and a note names the place. End the line before the join to judge one branch.
+- **Where a duct parts** the flow of a cut is still that of one branch or of both, never a part of one. It is a little less sure
+  there, since the flow changes much from cell to cell, and it matters little whether the line runs in the middle. A note names
+  the place when the spread is above 0.2 percent. The cause is as a rule the cut and not the run: the file has the velocities of
+  the cells, whose sum over a cut is not exactly the solver's own flow. Such an error changes its sign when the cut moves a
+  little, and it shrinks with finer cells.
+- **Two runs.** With `--against` both are cut at the same places, each on its own mesh and with its own density.
+  `difference` has `p_total` and `lost` of the first run less the other's.
+- **Liquid or gas.** The case of the run says how the total pressure follows from the static one: `p + rho u^2 / 2` at constant
+  density, and the isentropic relation for an ideal gas. It is refused for `real_gas`, two fluids, a rotating frame and overset
+  meshes. A folder outside a project has no case: name it with `--case`, and with `--against-case` for the other run.
+
+In a project `rcfd project sample <dir> <run> p_total --line '{"points": [...], "n": 20, "mean": "flow", "against": "<run>"}'` gives
+the same as JSON, and so does the MCP tool `sample_field` with that `line`.
+
+The line is one line, so a duct that splits into several needs one call for each. A wall without thickness whose two sides share
+their points is not seen as a wall, since the file has one face there.
+
 ## Workflows
 
 A workflow is an ordered list of tasks with dependencies over a session (`workflow.*` service
@@ -627,6 +735,28 @@ ADR 0146 C1, C2, I1-I3):
 A shell that stores the command's output, or a CI step, reads it the same way; this was not run.
 
 On Linux the capturing caller returns as soon as the command exits.
+
+### After an update: a service of another version
+
+A run service stays when the program that started it ends, also when `rcfd` is updated meanwhile. The service of the old version
+would then go on calculating with the old `rcfd`. So each start of a run and each `rcfd-runner ensure` compares the `rcfd` of the
+service with the one of the tools, by the bytes of the two files (ADR 1761):
+
+* The same bytes, in the same folder or another: nothing happens.
+* Another build, and no run is queued, running or paused: the old service is shut down and one of the new version starts.
+* Another build with such a run: the old service stays and calculates the runs you start meanwhile too. `start_run`,
+  `rcfd-runner start` and `ensure` and the Studio say so in one sentence. The first start or `ensure` after those runs have ended
+  hands over. To change at once, run `rcfd-runner shutdown` and then `rcfd-runner ensure`, both of the new version: a run at work
+  is calculated to its end by the program it started with, and queued runs by the new one.
+
+`rcfd-runner config`, the tool `runner_config` and a dry run of `start_run` name the `rcfd` of the service at any time. Which one
+calculated a run is in its launch record, `runs/<id>/launch.json`, as `solver` with its path, version and hash. `solver_version` in
+`run.json` names the service alive when the run was queued, or `unknown`; if another version launches the run, it writes its own.
+
+**Two versions on one project on purpose**, such as a trial beside the main version, do not replace each other in turn. A version
+that came to the project later takes over from an earlier one; the earlier one does not come back by itself and warns instead.
+`rcfd-runner ensure --take-over` of the version you want brings it back, when no run is queued, running or paused. The project
+keeps this in `.rcfd/service-order.json`. A version from before this rule does not look and uses any service it finds.
 
 ## Not implemented / deviations
 

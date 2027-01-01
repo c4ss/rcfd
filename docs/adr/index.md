@@ -135,7 +135,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1619](1619-f1490-registration-sst-omega-and-k-stay-above-zero-with-bdf2.md) | F-1490 registration: omega and k do not fall below zero from the old levels of bdf2 | REGISTERED | 2026-12-27 | 2 | F-1490 | done |
 | [1646](1646-f1503-registration-sst-in-the-variable-density-solver.md) | F-1503 registration: SST turbulence in the variable-density solver | REGISTERED | 2026-12-27 | 0 | F-1503 | todo |
 
-## Heat, materials and chemistry (10)
+## Heat, materials and chemistry (11)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -148,6 +148,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1201](1201-f054-f129-record-published-flame-references.md) | F-054 and F-129, the published flame references read (record) | RECORDED | 2026-12-16 | 0 | F-129 | partial |
 | [1202](1202-f054-registration-one-step-methane-flame-temperature.md) | F-054 registration: the one-step methane mechanism's complete-combustion temperature | REGISTERED | 2026-12-16 | 2 | F-054 | partial |
 | [1203](1203-f129-registration-a-documented-flamelet-table-file.md) | F-129 registration: a documented flamelet table file, its writer and its reader | REGISTERED | 2026-12-16 | 1 | F-129 | partial |
+| [1668](1668-f1556-registration-flat-flame-with-full-chemistry-and-a-table-of-flame-speeds.md) | F-1556 registration: a flat premixed flame with full chemistry, and a table of flame speeds | REGISTERED | 2026-12-27 | 4 | F-1556 | todo |
 | [1674](1674-f1591-registration-equilibrium-of-a-cold-slightly-rich-gas.md) | F-1591 registration: the equilibrium of a cold, slightly rich gas is found | REGISTERED | 2026-12-27 | 1 | F-1591 | todo |
 
 ## Compressible flow and acoustics (21)
@@ -856,7 +857,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1714](1714-f1633-registration-undamped-alternating-loads-with-a-real-matrix.md) | F-1633 registration: undamped alternating loads with a real matrix | REGISTERED | 2026-12-28 | 0 | F-1633 | partial |
 | [1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md) | F-1639 registration: a contact solve that goes round in a circle | REGISTERED | 2026-12-28 | 2 | F-1639 | todo |
 | [1721](1721-f1640-registration-fatigue-and-yield-safety-with-strengths-over-temperature.md) | F-1640 registration: fatigue and yield safety with strengths over temperature | REGISTERED | 2026-12-28 | 0 | F-1640 | done |
-| [1726](1726-f1645-registration-a-mean-stress-of-fatigue-that-does-not-jump-by-the-criterion-of-sines.md) | F-1645 registration: a mean stress of fatigue that does not jump, by the criterion of Sines | REGISTERED | 2026-12-28 | 0 | F-1645 | done |
+| [1726](1726-f1645-registration-a-mean-stress-of-fatigue-that-does-not-jump-by-the-criterion-of-sines.md) | F-1645 registration: a mean stress of fatigue that does not jump, by the criterion of Sines | REGISTERED | 2026-12-28 | 0 | F-1645 | partial |
 | [1734](1734-f1653-registration-a-contact-case-with-almost-no-load-ends-at-the-rounding-of-its-gaps.md) | F-1653 registration: a contact case with almost no load ends at the rounding of its gaps | REGISTERED | 2026-12-28 | 1 | F-1653 | done |
 
 ## Parallel and GPU (3)
@@ -1023,7 +1024,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1605](1605-f1472-registration-a-project-runs-a-solid-case-of-every-analysis.md) | F-1472 registration: a project runs a solid case of every analysis | REGISTERED | 2026-12-27 | 2 | F-1472 | done |
 | [1626](1626-f1522-plan-for-the-complete-removal-of-the-mesh-builders.md) | F-1522 plan for the complete removal of the mesh builders | PROPOSED | 2026-12-27 | 0 | F-1522 | done |
 
-## Claude and the MCP server (100)
+## Claude and the MCP server (101)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1127,6 +1128,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1680](1680-f1595-registration-a-running-session-attaches-to-a-project.md) | F-1595 registration: a session that is running attaches to a project, and two projects have windows at once | REGISTERED | 2026-12-27 | 0 | F-1595 | partial |
 | [1688](1688-f1603-registration-files-named-by-set-stay-inside-the-project.md) | F-1603 registration: a file that a `set` entry names stays inside the project | REGISTERED | 2026-12-27 | 0 | F-1603 | todo |
 | [1695](1695-f1608-registration-new-case-makes-a-solid-case.md) | F-1608 registration: new_case makes a solid case | REGISTERED | 2026-12-27 | 0 | F-1608 | done |
+| [1761](1761-f1677-registration-the-run-service-of-another-version-is-named-and-hands-over.md) | F-1677 registration: the run service of another version is named, and hands over when it is idle | REGISTERED | 2026-12-31 | 2 | F-1677 | todo |
 
 ## Studio desktop app (102)
 

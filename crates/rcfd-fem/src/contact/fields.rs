@@ -85,6 +85,16 @@ pub fn closed_entries(
     pairs: &[ContactPair],
     options: &ContactOptions,
 ) -> Result<Vec<(usize, usize, f64)>> {
+    closed_entries_and_parts(model, pairs, options).map(|(all, _)| all)
+}
+
+/// [`closed_entries`], and of how many parts an iteration adds them up: those of every contactor point for itself.
+pub fn closed_entries_and_parts(
+    model: &SolidModel,
+    pairs: &[ContactPair],
+    options: &ContactOptions,
+) -> Result<(Vec<(usize, usize, f64)>, usize)> {
+    let mut parts = 0;
     let nodes = model.mesh().nodes();
     let size = |c: usize| {
         let of = nodes.iter().map(|x| x[c]);
@@ -110,6 +120,7 @@ pub fn closed_entries(
             .flat_map(|&v| [0, 1, 2].map(|j| first(v) + j))
             .collect();
         let m = eqs.len();
+        parts += m * m;
         for (r, &row) in eqs.iter().enumerate() {
             for (s, &column) in eqs.iter().enumerate() {
                 // where the matrix of `force_and_tangent` has an entry
@@ -125,7 +136,7 @@ pub fn closed_entries(
     for (row, column, _) in of_friction {
         rows.add(row, column);
     }
-    Ok(rows.entries())
+    Ok((rows.entries(), parts))
 }
 
 /// The columns of the entries of each row, each kept once.

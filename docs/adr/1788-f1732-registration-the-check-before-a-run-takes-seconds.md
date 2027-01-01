@@ -86,3 +86,25 @@ T3 gets a third grid, cells of a face with a padding of three, and compares the 
 The tie holds its limit of 15. **The contact misses its limit of 3.** Before the change, 8.7 s of its time was the ordering of the unknowns for the factor, which D5 leaves alone. How the rest of the 21.8 s is divided now was not measured.
 
 **T6** holds: 256 files of 36 cases (answer of the check, error stream, report and fields) are the same bytes. In the large cases of T5 the answers differ only in what comes from the speed and the free memory of the machine at that moment.
+
+## Amendment 3 (2026-12-31, after hosted run 53036297941, before the next one)
+
+**The run on Linux** (6d22a9b8c, 59 names): 232 of 240 tests pass, T1, T2, T3 and two of the three tests of T4 among them. Red are six tests of recorded bits on the skip list of Linux, `a_the_peak_of_a_joint_against_the_estimate` of F-1680, whose repair this branch does not have, and `t4_the_tangent_is_the_derivative` with "tet10 points: 7.242e1" against 1e-6.
+
+**The test was wrong.** In its state three closed points lie where two curved faces are equally near. On one side of the difference quotient they take one face, on the other side the other, and the force has a step. By hand on Windows the error was 7.25, 72, 724 and 7241 for steps of 1e-6 to 1e-9: one over the step. The search from before F-1732 (eee699432) gives the same bits of the force and the tangent, the same faces and the same errors in all 12 cases of four cell types with points, mortar and small sliding.
+
+**What changes:** the state gets a small displacement without a pattern, and the test now checks that no point opens, closes or changes its face within the step. By hand all 12 cases are then below 1e-10. The limit stays 1e-6.
+
+**Planted fault** (53036323257): caught. T3 fails with a farther face than the look at every face finds.
+
+## Results (2026-12-31, hosted runs 53036297941, 53036323257, 53047991617 and 53048335616)
+
+- **T1, T2 and T3** hold on Linux (53036297941, 6d22a9b8c): T1 18.3 s against 30 s, T2 5.5 s against 15 s. **T4** holds there with the state of amendment 3 (53048335616, 44771ba52, which changes only the test and this record).
+- **T5** holds for the tie and **misses for the contact:** 2.7 times as quick against 3.
+- **T6** holds by hand.
+- **T7:** the ten tests of recorded bits for contacts, ties, joints and follower loads pass on Windows (53047991617, 6d22a9b8c), and on Linux every existing test run by name but those of the skip list and the known one of F-1680. The other names run with the pull request.
+- **The planted fault** was caught (53036323257).
+
+**Where nothing is gained.** The search costs much only where many points lie in contact, or where a tie has a tolerance of many faces. The same two blocks with thick bodies, 79,402 nodes of which 1,369 lie on the first surface, take 14.9 s before and 12.9 s after, smallest of three by hand on Windows: most of it is the ordering of the unknowns.
+
+No limit was changed. **Decision:** partial, by the contact in T5. What is left there is the ordering, which D5 keeps, and a part that was not measured again.

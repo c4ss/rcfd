@@ -9,7 +9,7 @@ use crate::{usage_error, FAIL, INVALID, OK};
 use rcfd_api::cancel;
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
-use rcfd_api::solid_case::cost::{checked, counting, ended, say, Cost};
+use rcfd_api::solid_case::cost::{checked, counting, ended, expected, say, say_took, took, Cost};
 use rcfd_api::solid_case::memory::{size, watch};
 use rcfd_api::solid_case::{
     run_solid_case_any, run_solid_case_late, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint,
@@ -17,7 +17,7 @@ use rcfd_api::solid_case::{
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
 pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
@@ -294,6 +294,7 @@ fn hold_limit(path: &str, as_json: bool, limit: u64) -> Result<(), String> {
 }
 
 pub(crate) fn cmd_solid(args: &[String]) -> u8 {
+    let begun = Instant::now();
     let mut pos: Vec<&str> = Vec::new();
     let mut out: Option<&str> = None;
     let (mut check, mut as_json) = (false, false);
@@ -470,6 +471,8 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         }
     }
     // ADR 1720 D4: a contact solve says every iteration
+    let before = expected(&cost);
+    eprintln!("expected: {}", say(&before));
     let say = |l: &SolveLine| eprintln!("{}", l.text);
     let work = || run_until(path, out, stop.as_deref());
     let run = match watching(say, || with_checkpoint(&keep, work)) {
@@ -515,9 +518,11 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         _ => false,
     };
     let code = if stopped { INTERRUPTED } else { OK };
+    let cost = took(before, begun.elapsed().as_secs_f64());
+    eprintln!("took: {}", say_took(&cost));
     if as_json {
         let mut v = json!({"ok": !stopped, "exit_code": code, "analysis": analysis, "report": report,
-                           "written": written, "warnings": warns});
+                           "written": written, "warnings": warns, "cost": cost});
         if stopped {
             v["stopped"] = json!(true);
         }

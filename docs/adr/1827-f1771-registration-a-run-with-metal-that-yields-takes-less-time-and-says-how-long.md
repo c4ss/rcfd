@@ -99,3 +99,48 @@ The steps come from the contact points that open and close more than from the me
 ## Amendment 3 (2027-01-01, before the larger run): its stages
 
 On a coarse mesh one stage that warms and loads at once does not yield at all, since the warm seat grows away from the ring. The larger run therefore has two stages of two steps: pressed in, then warm. On meshes of 7 900 and about 16 000 unknowns 5.8 and 6.4 % yield, with 17 and 18 factors. Prediction and rule of amendment 1 stay.
+
+## Amendment 4 (2027-01-01, before its code): the memory with `condense`, and a line in every run
+
+A user's runs with condensed contacts took clearly less memory than they were told, and most runs told nothing. The code says why.
+
+- **D7, what is counted with `condense`.** Until now: the factor of the whole stiffness with every contact closed, and three dense matrices of the contact unknowns. A run that condenses never makes that factor. It eliminates the unknowns away from the contacts from a stiffness without contact entries. Now that elimination is counted, by the symbolic phase of the run itself: the arrays of its factor and the most bytes of its fronts. Beside it stand the larger of one dense matrix with those fronts (while it is made) and of two dense matrices and 5/8 of one (in the iterations: the bodies seen from the contacts, the factor of that with the contact entries, and the columns of at most a quarter of its rows with their square, by which a factor is kept over small changes). Two copies of the matrix stay counted.
+- **D8, which way.** With `condense = "auto"` the run chooses by its multiply-adds; the estimate calls the same function. A case that the run cannot condense (too many contact unknowns, coupled friction) is counted with the whole factor. With bodies that start open both ways are taken by the same run, so the larger counts. A body that its contact nodes do not hold is only found in the run; then the whole factor is made and the estimate is too low. The note of the estimate says so.
+- **D9, the range stays:** 0.6 to 1.0 of the estimate, 0.5 to 1.0 with nodes on the edges. The estimate is meant as the upper end.
+- **D10, a line in every run.** `rcfd solid` says before the solve, on the error stream, what it expects of memory and time, whatever the size, and at the end what it took beside that. The reply of `--json` has both in `cost`. The peak is that of the system. On Windows it is asked for only when the run took 10 s or more, since the question takes half a second; a shorter run says so. `--check` of a small case stays as it is. The report file gets nothing, since it would differ from run to run.
+- **D11.** The line of D5 with the number of factorisations comes only with `[yielding]`: an existing check counts the lines of a contact solve.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| M1 | two boxes of 4-node cells, 200 000 to 280 000 unknowns, 10 000 to 16 000 of them at the contact, `condense = "on"`: peak over the estimate, Linux and Windows | 0.6 to 1.0 | D9 | 0.8 | 1.25 | validation (of the estimate) |
+| M2 | two boxes of 10-node cells, 120 000 to 180 000 unknowns, the same | 0.5 to 1.0 | D9 | 0.75 | 1.3 | validation (of the estimate) |
+| M3 | two boxes of 4-node cells, 80 000 to 120 000 unknowns, the same | 0.6 to 1.0 | D9 | 0.8 | 1.25 | validation (of the estimate) |
+| M4 | bytes of the factor and most bytes of the fronts from the symbolic phase against those of the elimination made | equal | the same sizes | equal | exact | code verification |
+| M5 | `condense = "auto"`, one case that the run condenses and one that it does not: the estimate takes the same way | the same | D8 | the same | exact | code verification |
+| M6 | a small run says the line before the solve and the one at its end, and `cost` in the reply holds both; `--check` of it says neither | met | D10 | met | exact | code verification |
+| M7 | every older test of the estimate, of contact and of the command line; of `solid_case_together_f1660` G1 pins the old sum and needs an edit by the maintainer | 0 failed but G1 | D7 | 0 | exact | unchanged default output |
+
+**Planted faults.** (3) The whole stiffness is counted although the bodies are condensed: a check of a small case that compares the two ways (part of M5) must fail. (4) The fronts are left out of the peak: M4 must fail.
+
+**Decision rule.** M1 to M3 judge, and no constant is changed after them. Smaller cases, below 1 GB, may be run while the code is written; they are listed with the results.
+
+**The set-up of E1, E2, E3 and E5.** The first hosted run refused the case file, which named no hardening rule. Tried by hand, the ring with an interference of 0.06 mm did not yield at all, so it is not the case of those rows. It now has 0.12 mm, with which 21 percent of the outer ring yields, and the test asserts that something does. The counts with 0.06 mm were seen: 4 (4-node cells), 3 (10-node) and 399 with friction. Without friction they lie far below the range told, as D1 said of a case in which nothing yields. Those with 0.12 mm were not looked at before this was written.
+
+### Addendum 1 to amendment 4 (2027-01-01, before the hosted run): what an iteration holds of the contacts
+
+The first count after D7 was too low for 10-node cells: two small runs took 1.22 and 1.27 times it. The log beside the memory showed the peak inside the iterations. There a list holds every part of every contact entry, for each contactor point the square of all unknowns that it touches, which with 10-node cells is 1296.
+
+- **D12.** With `condense` the estimate also counts, with all contacts closed, 56 bytes for each such part (its place in a list of 24 bytes with half of that again for the growth of the list, 8 for its second derivative, 12 for the rows by which the parts are added up) and 24 for each entry that comes of them (its lower half, now and for the last factor). These figures come from the code; the share of the growth is an average. They were set once and not fitted afterwards.
+
+The development runs, on Windows, 2 threads, two boxes with one contact, `condense = "on"`:
+
+| Cells | Unknowns | At the contact | Estimate, GB | Peak, GB | Ratio |
+| --- | --- | --- | --- | --- | --- |
+| 4 nodes | 15 928 | 1 841 | 0.164 | 0.112 | 0.68 |
+| 4 nodes | 43 220 | 3 415 | 0.418 | 0.362 | 0.87 |
+| 4 nodes | 50 472 | 5 829 | 0.698 | 0.596 | 0.85 |
+| 8 nodes | 23 470 | 2 203 | 0.270 | 0.217 | 0.80 |
+| 10 nodes | 20 732 | 1 946 | 0.487 | 0.376 | 0.77 |
+| 10 nodes | 37 740 | 2 982 | 0.903 | 0.784 | 0.87 |
+
+Without `condense` the same list explains at least a part of why such runs take 1.0 to 1.5 times their estimate. That count stays as it is.

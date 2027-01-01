@@ -994,7 +994,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "simplec_boundary_compensation",
-            Schema::boolean(false).doc("Steady simplec: add the SIMPLEC flux compensation (rAtU - rAU) snGrad(p_old) |S| on the boundary faces whose flux the pressure sets (fixed-pressure and lagged-pressure conditions such as vent, and periodic seams) as internal faces get it (ADR 0102). Without it a converged boundary flux carries rAtU where internal faces carry rAU (default simplec differs from simple with the same alpha_u by about 5e-3 on a duct with a pressure outlet), and a change of a boundary pressure kicks the cell velocity next to the boundary by (rAtU - rAU) grad(p_old); with a velocity inlet and a vent outlet (K > 0) the vent law feeds that kick back and the run diverges unless 0.5 (rAtU - rAU) (A/V) K |u| < 1. With true the fixed point equals that of simple with the same alpha_u. Default false keeps every earlier result bit-identical; no effect with simple; any non-steady algorithm is an error"),
+            Schema::boolean(false).doc("Steady simplec, of constant density or with fluid.density = ideal_gas or real_gas: add the SIMPLEC flux compensation (rAtU - rAU) snGrad(p_old) |S| on the boundary faces whose flux the pressure sets (fixed-pressure and lagged-pressure conditions such as vent, and periodic seams) as internal faces get it (ADR 0102). Without it a converged boundary flux carries rAtU where internal faces carry rAU (default simplec differs from simple with the same alpha_u by about 5e-3 on a duct with a pressure outlet), and a change of a boundary pressure kicks the cell velocity next to the boundary by (rAtU - rAU) grad(p_old); with a velocity inlet and a vent outlet (K > 0) the vent law feeds that kick back and the run diverges unless 0.5 (rAtU - rAU) (A/V) K |u| < 1. With true the fixed point equals that of simple with the same alpha_u. Default false keeps every earlier result bit-identical; no effect with simple; any non-steady algorithm is an error"),
         )
         .field(
             "simplec_wall_compensation",
@@ -1455,6 +1455,13 @@ pub fn case_schema() -> Schema {
                 .doc("Largest scale the pseudo_control = ser controller may apply to the pseudo time step"),
         )
         .field(
+            "coupled_schur",
+            Schema::enumeration("diagonal", &["diagonal", "row_sum"])
+                .doc("Preconditioner of the linear solve of algorithm = coupled (F-1607, ADR 1692): the pressure correction is computed with the diagonal of the momentum matrix (diagonal, the default) or with its row sums (row_sum, as SIMPLEC does). On a mesh one cell deep with tall cells and a large viscosity diagonal overshoots and the run can diverge. The converged flow is the same. row_sum is an error with any other algorithm and with alpha_u = 1")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "residual_norm",
             Schema::enumeration("auto", &["auto", "reference", "backward", "scaled", "balance", "speed"]).doc(
                 "Normalisation of the momentum residual of SIMPLE/SIMPLEC: auto (default) = balance where simplec_wall_compensation acts, which is where a body force pushes on a wall, an inlet or another face of prescribed velocity in steady simplec, and reference everywhere else; reference = sum|b-Ax| over the variation of the iterate, backward = sum|b-Ax| over sum(|A||x|+|b|), which can reach round-off level for uniform exact solutions; scaled = common iterate-independent scales for the velocity components and for the pressure equation (needed where an exact component or the pressure is zero) (ADR 0023); balance = reference, but an imbalance below 1e-12 of the terms that balance (pressure gradient, body force, convection, friction) counts as zero, so that a fluid or a velocity component at rest under a force converges (ADR 1565); speed = only with algorithm = coupled, on which the values before it have no effect: res_p is divided by at least 1e-4 of what the largest speed would carry through the faces, so that a closed box of one row of cells, through whose faces nothing flows, converges (ADR 1615)",
@@ -1498,6 +1505,14 @@ pub fn case_schema() -> Schema {
             Schema::float(0.0)
                 .at_least(0.0)
                 .doc("Absolute residual floor of the linear pressure solves (SIMPLE family, coupled); 0 = algorithm default. Lower it to drive the mass imbalance of the flux field to round-off"),
+        )
+        .field(
+            "flow_abs_tol",
+            Schema::float(0.0)
+                .range(0.0, 1e-4)
+                .doc("Absolute floor of the linear pressure and momentum solves as a part of the flow through the cells, set anew for every time step or iteration (F-1647, ADR 1728); 1e-10 is a good value. Use it for small or slow flows, such as channels below 1 mm: the built-in floors are absolute numbers, so there they end the solves too early (values in time off by percents, steady runs that do not converge). pressure_abs_tol, if it is set and smaller, holds. Not with solver.algorithm = coupled, the compressible solver or mesh.overset (located errors). 0 (default) = the built-in floors")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "pressure_rel_tol",
@@ -2286,6 +2301,14 @@ pub fn case_schema() -> Schema {
         .field(
             "density_scheme",
             Schema::enumeration("linear_upwind", &["upwind", "central", "linear_upwind"]).doc("ideal_gas only: face interpolation of the density in the mass flux"),
+        )
+        .field(
+            "convective_diagonal",
+            Schema::enumeration("net", &["net", "kept"]).doc("ideal_gas only: convective part of the diagonal of the momentum and energy equations. net: inflow through boundaries with zero-gradient velocity and the net outflow of a cell are taken off it, which at the viscosity of a gas can leave next to nothing. kept: both go to the right-hand side with the previous value. For runs that diverge where gas comes back in through the outlet, or in the first iterations with a second-order convection scheme. With simplec and a boundary of fixed pressure set solver.simplec_boundary_compensation too: without it the converged flow depends strongly on this diagonal. With pimple, kept needs about as many fluid.inner_iterations as the flow Courant number of the cells that take gas in; with fewer the result lags in time").hash_omit_default().write_omit_default(),
+        )
+        .field(
+            "pressure_upwind",
+            Schema::enumeration("predicted", &["predicted", "flux"]).doc("ideal_gas only, compressible mode: the flux whose sign picks the upwind cell of the old pressure in the pressure equation. predicted: the flux before the pressure correction; where it points against the flow, the mass of two neighbouring cells does not close exactly. flux: the flux of the previous iteration, as in the matrix, so that every cell closes").hash_omit_default().write_omit_default(),
         )
         .field(
             "relax_density",

@@ -40,7 +40,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `surface_force` (`set` a surface set, `force` 3 forces, the total; [below](#a-total-force-on-a-surface)), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
 | `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward`, `free_free` (default `false`; `true` declares that the free rigid-body modes are meant, so `validate_case` raises no SD101 or SD102; [ADR 1084](adr/1084-f1080-registration-solid-rigid-modes-diagnostic.md)) |
 | `[solver]` | static, and the states of `[fatigue.states]`. `method` = `direct` (default) or `cg`; for `cg`: `preconditioner`, `fill_level` (default 1) and `ordering` = `natural` / `node_rcm` (for `ic_fill` only), `tolerance` (1e-10), `max_iterations` (20000) |
-| `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`); empty = not written |
+| `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`), `surface` (with `[layout]`: an `.stl` file, [below](#a-part-cut-out-of-a-block-by-its-loads)); empty = not written |
 | `[superelements.<name>]` | `file` (a reduced part file, relative to the case file), `set` (the node set of the model the part attaches to); both required |
 | `[reduction]` | `interface` (a node set, required), `modes` (fixed-interface modes kept, default 0 = static condensation), `interface_enrichment` (Krylov blocks, default 0 = none), `cutoff` (a plain number in rad/s, default none), `residual_vectors` (default `false`), `load_patterns` (a list of names of loads, default empty), `file` (the part file written, default `part.cms`) |
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
@@ -189,6 +189,7 @@ mesh, and a case with `[shell_sections]`, has none of this.
 
 `rcfd solid` prints a line for each material and body. The stored fields of a project run have the same cell fields, so a surface or a
 cut can be coloured by them; the legend shows the numbers.
+
 ## Memory and time
 
 A direct solve keeps a factor of the matrix in memory, and for a large part that factor is what the run needs. Its size follows from the
@@ -197,19 +198,27 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
 - `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
   when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
   `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- Every run of `rcfd solid` says on its error stream `expected:` with memory and time before the solve, at every size, and `took:` with the
+  most memory it held and its time at the end. With `--json` both are in `cost`. On Windows the memory is asked for only after a run
+  of 10 s or more (F-1771).
 - A case with `[contacts]` or `[preloads]` gets it at every size, a small one without a time (F-1680,
   [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
 - With `[contacts]`, `memory_range_bytes` says how much runs of this kind, measured on Windows, took for such an estimate: 0.6 to 1.0 times it with
   `condense = "on"` (0.5 to 1.0 with cells that have nodes on their edges), 1.0 to 1.5 times it without. The largest of these runs had 78000 unknowns; a larger one can lie outside, with
-  `condense` rather below. On Linux the estimate has 0.4 of a factor more, which the system library there keeps in use; that and
-  the range are measured in two small runs only. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+  `condense` rather below. On Linux the estimate has 0.4 of a factor more, which the system library there keeps in use; that is
+  measured in two small runs only. Of 15 later runs on Linux with ten-node cells and `condense`, seven took less than the range says, down to 0.38 times
+  the estimate of that time, which still counted the factor of the whole stiffness: a limit that is refused can be enough, and the refusal names one that
+  is taken. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+- With `condense` the estimate counts the elimination that the run makes, of the bodies without their contacts, and the dense matrices
+  of the contact unknowns, not the factor of the whole stiffness; for `"auto"` it makes the same choice as the run. If the contact nodes
+  do not hold a body, which only the run finds out, the whole factor is made and the run needs more (F-1771).
 - With `[yielding]` (F-1771, [ADR 1827](adr/1827-f1771-registration-a-run-with-metal-that-yields-takes-less-time-and-says-how-long.md))
   `usual_times` comes from a rule: 6 factorisations for each stage and 1 for each load step, 16 and 4 with cells that have nodes on
   their edges, and 35 for each load step with friction; the range is half to double. The rule was made from counted runs of one model with at most
   12300 unknowns. `usual_seconds_range` goes from the product divided by 2.7 to the product times 2.7, which takes the errors of the
   count and of the speed as independent. That is a guess, and a run can lie outside. `memory_range_bytes` goes from all contacts open to
   all closed, widened by a guess for what is not counted. The report says the real number in `yielding.factorisations`, the log at the
-  end of each contact solve.
+  end of each contact solve with such metal.
 - Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
   warning, and the limit still ends it.
 - With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the
@@ -1440,8 +1449,8 @@ the part is as stiff as it can be for its volume (F-1663,
 finished part: stress, buckling, fatigue and contact are not looked at.
 
 ```toml
-[mesh]                              # a box of hex8, the default
-lengths = ["96 mm", "48 mm", "48 mm"]
+[mesh]                              # a box of hex8, the default; sizes in m
+lengths = [0.096, 0.048, 0.048]
 divisions = [48, 24, 24]
 
 [node_sets.seat]                    # the nodes on the inside of a bearing seat
@@ -1513,6 +1522,19 @@ radius = "8 mm"
   every surface moved inwards. Show the cells above `half_density` of the report to see the part.
 - **The report** has `layout`: for each case the compliance of the part and that of the full block, the volume and its share, the
   mass if the material has a `density`, the history of the rounds, and `ended`: `rounds` if all were done, or `stopped`.
+- **The part as a surface.** `surface = "part.stl"` in `[output]` writes the part as a closed smooth surface in metres. It has the volume
+  of the part, the sides of the block are flat, and places in `[layout.full]` and `[layout.empty]` are cut at their own shape, so a
+  bore is round. The file has a region for each node set with a hold or a load, `free` for the surface that the loads have shaped, and
+  `fixed` for the rest. `build_mesh` with the family `surface` and `unit = "m"` makes a mesh of tetrahedra from it, whose patches
+  have these names. With a mould of one side the surface has no undercut and its least draft is somewhat below that asked; with two
+  sides it can have shallow undercuts where the halves meet, so look at `rcfd shape --pull` before a tool is made. Then compute that mesh with the same holds, and with `kind = "surface_force"` for the loads: the layout does not
+  look at stress, and its `weighted_compliance` is on the soft side (the part of a test beam is a fifth stiffer). `layout.surface` in the report has the volume, the areas of the regions, and the wall thickness and draft as
+  [`rcfd shape`](shape-report.md) gives them. Pieces that carry nothing are left out and closed hollows are counted, each with a
+  warning.
+- **If `build_mesh` gives up on that surface**, try another edge length. It turns badly shaped triangles by itself and says so in the
+  notes of the mesh, but it does not get through every surface.
+- **The largest stress** of the part is not looked at by the layout, so read it from the run on that mesh. `[growth]` can stop there
+  before its first move, with the end `cell`: a cell of the moved shape would be too bad.
 - **A part that is cast** needs a mould that can leave it (F-1664,
   [ADR 1746](adr/1746-f1664-registration-a-part-cut-out-by-its-loads-can-be-cast.md)):
 
@@ -1542,7 +1564,7 @@ radius = "8 mm"
   than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]`,
   `[temperature]` and `[output]`.
 
-Not covered yet: the smooth surface of the part as a file, limits on stress, and a mould of more than two parts. The table
+Not covered yet: limits on stress, and a mould of more than two parts. The table
 has a schema of its own (`layout_schema`).
 
 ## Several bodies, ties and contact
@@ -1605,6 +1627,11 @@ interference = 2.0e-5          # m
   open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. With
   `open_start` its load brings it to touch ([below](#a-body-that-starts-without-touching)). Without
   friction a ring on a shaft still turns and slides, so it needs constraints for both.
+- **The time of a check** (F-1732, [ADR 1788](adr/1788-f1732-registration-the-check-before-a-run-takes-seconds.md)). A check with contacts
+  also orders the unknowns, to say what memory and time the run needs. With 87,846 nodes, 14,641 of them on the first surface of a contact, it takes
+  about 22 s on a desktop machine, where it took 60 s before. The gain is only there where the search of the contacts dominates:
+  many points on the surfaces, or a tie whose `tolerance` is many faces wide. In a case with thick bodies and few contact points most
+  of the time is the ordering, and little changes.
 - **How the surfaces lie to each other** (F-1694, [ADR 1779](adr/1779-f1694-registration-the-check-says-how-contact-surfaces-lie-to-each-other.md)).
   `rcfd solid <case> --check` prints a line for each contact and each tie: the smallest and the largest gap of the meshes with their
   places (below 0 an overlap; `gap` and `interference` are not in it), the largest and the mean angle from parallel, and how many

@@ -4,6 +4,6 @@
   "item": "F-1694",
   "base": "b4656dda6495cf175bb69a25140db741b4f6de90",
   "status": "done",
-  "note": "ADR 1779, 2026-12-31, done: rcfd solid --check, its --json and solid_check say for each contact and tie the smallest and largest gap of the meshes with the place, the angle from parallel, and how many points of each surface lie beyond the outline of the other and by how much; points of the first surface without a partner are a warning, also in the run, its report and validate_case (MG009). Closed forms hold on plane, tilted and curved surfaces of 3, 4, 6 and 8 nodes. A memory limit below the need is refused before this look. Two planted faults caught. Linux runs 53014341492, 53025899973, 53025903475.",
+  "note": "ADR 1779, 2026-12-31, done: rcfd solid --check, its --json and solid_check say for each contact and tie the smallest and largest gap of the meshes with the place, the angle from parallel, and how many points of each surface lie beyond the outline of the other and by how much; an overhang by half a face or more, such as a bolt head over a clearance hole, is told in the line, and points beyond by less are a warning, also in the run, its report and validate_case (MG009). Closed forms hold on plane, tilted and curved surfaces of 3, 4, 6 and 8 nodes. A memory limit below the need is refused before this look. Three planted faults caught. Linux runs 53014341492, 53025899973, 53025903475, 53040764201, 53044702186.",
   "follow_ups": []
 }

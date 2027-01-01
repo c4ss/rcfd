@@ -132,3 +132,15 @@ New test file `crates/rcfd-api/tests/solid_case_press_fit_sum_f1744.rs`: the two
 | N4 | what the bore widens and what the ring narrows, mean over each of the five rows of nodes along the fit, against the interference. Cells 12 against 12 and 12 against 10; elastic (0.025 mm), and with an outer ring that yields (0.2 mm); friction 0 and 0.2; and for 12 against 12 the normals of the single faces (`"finite"`) | 2 % | a closed contact has no gap | 0.5 % | 4 | code verification |
 
 For cells that do not match, the normals of the faces cannot be the comparison, since only `sliding = "small"` leaves the drawn distance out. By hand, on a finer general case with the ring held, they gave 0.1995 to 0.2001 mm for 0.2 mm at all heights.
+
+## Amendment 4, 2027-01-01, after the first run of N4, before the next one
+
+In run 53093883737 the four elastic cases of N4 met the limit: at most 0.24 %, and 0.37 % with the normals of the faces. The first case that yields was refused, because the test gave the yield strength in the wrong table. Nothing was solved. The test now gives it under `[yielding.materials.outer]`. Limits and cases stay. By hand, a ring in a seat with a floor that yields, held by 1 MPa: 0.2001 to 0.2006 mm for 0.2 mm, with and without friction.
+
+## Amendment 5, 2027-01-01: which cases get other numbers
+
+The new normals have no key of their own: they come with `sliding = "small"`, for linear first faces against a surface of the mesh, and with nothing else. Neither `[yielding]` nor an interference switches them on. The main branch does not know `sliding = "small"` yet, so no case that runs there today gets other numbers. Cases run with a trial build that has the key do: the normal forces of the press fit of ADR 1814 moved by up to 5.9e-4 of the force when pressed in; the friction and single pressures move by more, as the results above say.
+
+## Results of N4, 2027-01-01
+
+N4 is met on Linux and Windows (runs 53093883737 and 53101506248). Largest deviation of the sum from the interference over the five heights, limit 2 %: elastic 0.17 % with cells alike, 0.23 % with cells that do not match, 0.24 % with friction; 0.37 % with the normals of the faces; where the outer ring yields, 0.25 %, and 0.27 % with friction. The edges are no worse than the middle.
