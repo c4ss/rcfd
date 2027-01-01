@@ -221,3 +221,31 @@ Report, no verdict, registered here before its run: the laminar rows with both l
 | `barth_jespersen_points` | 3000 | 49.6 | 6.69e-4 | 1.9e-3 | 2.1e-4 |
 
 Addendum 4 says that the error of continuity grows with the new value. **That was wrong:** it has single peaks and no trend. Both limiters carry this flow through 3000 iterations, neither settles (velocity residual 7e-3 and 9e-3), and over this longer window `barth_jespersen` breaks the criterion as well. The peaks with the new value are about 2.7 times as high. The verdict on K4c was registered for 300 iterations and stays: missed, item todo.
+
+## Addendum 6, 2027-01-01: K2 holds; the state of the item
+
+Free mesh, half-height Reynolds number 1000, 20000 iterations or settled before, limiter the only difference. Mean over the last 1000 iterations, in brackets against bricks at the same y+:
+
+| Cells | none | `barth_jespersen_points` |
+|---|---|---|
+| 8 | 18.940 (-3.59 %) | 18.937 (-3.60 %) |
+| 16 | 19.190 (-1.29 %) | 19.189 (-1.30 %) |
+| 24 | 19.018 (-1.27 %) | 19.017 (-1.27 %) |
+
+**K2 holds:** at 24 cells it is 0.03 points nearer to bricks than at 16, and 0.5 further was allowed. The error between 16 and 24 cells hardly falls, with and without a limiter alike, so that is not the limiter. At 24 cells the speed swings by 0.007 percent over the last 1000 iterations and so counts, but it still rises, by 0.07 percent over the last quarter of the run. The first rows, after 8000 iterations, made the limiter look worse (-0.5 and -0.8 percent against none), because those runs had not settled and "none" had another `alpha_u`. All these rows contain the error of F-1777, both columns alike.
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| K1 | 0.01 % at 8 and 16 cells | 1 % | holds |
+| K2 | 0.03 points nearer | 0.5 further | holds |
+| K3 | 0.120 | 0.15 | holds |
+| K3c | 0.164 | at least 0.20 | **missed** |
+| K3d | 0.188 | 0.15 | **missed** |
+| K3e | 0.230 | at least 0.20 | holds |
+| K4, K4b | no case | | no answer |
+| K4c | SST stable; laminar 1.25e-3 | 6.7e-4 | **missed** |
+| K5 | 5.5e-3 | 1e-6 | **missed**, holds with the repair of F-1777 |
+| K6, K7, K8 | | | hold |
+| K9, K9b | 4e-5 and 1e-4 of the residual | 0.1 | hold |
+
+**State: todo**, because K4c is missed. The lead decided on 2027-01-01, knowing this, that the value lands switched off and that no default is proposed.
