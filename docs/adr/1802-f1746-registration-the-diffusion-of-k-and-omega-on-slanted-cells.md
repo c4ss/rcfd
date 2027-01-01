@@ -235,3 +235,36 @@ A run counts only if it ends with a residual of the velocity of at most 1e-5 and
 | F10 | reattachment of every setting on the three free meshes; change from 0.08 to 0.055 | reported. Above 0.2 the mesh is too coarse for F3, F4, F8 and F9, and they are then open | unknown | solution verification |
 
 Row W5 of ADR 1816, `d(O) - d(T)` at most 0.2, is read from the same runs on the free mesh 0.055 and belongs to that record. F5 is dropped: F8 takes its place. F2 stays missed. **There are no further runs for this item**; if F9 is not met or is open, the key does not go to `main`, and this record does.
+
+## Amendment 10 (2027-01-01): the last runs of the step; the key is parked
+
+Hosted run 53081879522, 5000 iterations at most. GitHub ends a job after six hours, which stopped all three jobs with free meshes. `d` is the distance from the measured 6.26.
+
+| Mesh | Setting | Residual of the velocity | Reattachment | `d` | Counts |
+| --- | --- | --- | --- | --- | --- |
+| free 0.12 | T | 5.6e-7 | 6.907 | 0.647 | yes |
+| | D | runs away at iteration 291 | | | no |
+| | O | 2.8e-6 | 5.703 | 0.557 | yes |
+| | S | 3.2e-6 | 6.577 | 0.317 | yes |
+| | B | 3.4e-6 | 5.349 | 0.911 | yes |
+| free 0.08 | T | 6.3e-7 | 6.888 | 0.628 | yes |
+| | D | 7.3e-3 | none | | no |
+| | O | 1.2e-6 | 5.633 | 0.627 | yes |
+| | S, B | stopped by the time limit | | | no |
+| free 0.055 | T | 5.3e-4 | 7.325 | 1.065 | no |
+| | S | 3.3e-4 | 6.968 | 0.708 | no |
+| | O, B | stopped by the time limit | | | no |
+| mirrored | T | 2.5e-6 | 6.188 and 6.299 | below 0.08 | no, two points |
+| | O | 3.3e-6 | 5.894 and 5.990 | 0.27 to 0.37 | no, two points |
+| | B | 2.5e-9 | 6.169 and 6.277 | below 0.1 | no, two points |
+
+**F8, F3, F4, F9 and F10 are open:** no run on the finest free mesh counts, and every run on the mirrored mesh has two changes of sign close together. By amendment 9 the key therefore does not go to `main`.
+
+What the other runs show, without deciding a row:
+
+- With F-1760 the key moves the point the wrong way on the free mesh 0.12: `d` grows from 0.557 to 0.911. On the mirrored mesh it moves it the right way. So it is no cure that can be relied on.
+- Alone, on the free mesh 0.12, it brings the point closer, from 0.647 to 0.317.
+- F-1760 and this key both move the point upstream. On the free meshes F-1760 alone already goes from 0.65 too long to 0.56 and 0.63 too short.
+- The default fit does not hold on these meshes at all. `point_neighbours` does.
+
+**Decision.** F-1746 is parked. The code, its tests and the exact solutions that it meets stay on the branch `f1746-slanted-diffusion`. This record goes to `main`. To take it up again, the finest mesh needs a start from the result of the coarser one and more than six hours.
