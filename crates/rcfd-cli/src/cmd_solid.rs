@@ -387,6 +387,11 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     }
     let mesh = setup.model.mesh();
     let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
+    // ADR 1799 D2, D4
+    let (hints, notes) = (setup.flat_face_hints(), setup.flat_face_notes());
+    for n in &notes {
+        eprintln!("note: {n}");
+    }
     // D1 step 2: --check solves nothing and writes nothing
     let cost = Cost::counted(&setup);
     if let Some(m) = limit.and_then(|n| cost.as_ref().ok()?.refusal(n)) {
@@ -419,6 +424,9 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             if !warnings.is_empty() {
                 v["warnings"] = json!(warnings);
             }
+            if !notes.is_empty() {
+                v["notes"] = json!(notes);
+            }
             println!("{v}");
         } else {
             println!("{path}: ok ({analysis}, {nodes} nodes, {elements} elements)");
@@ -436,6 +444,9 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             }
         }
         return OK;
+    }
+    for h in &hints {
+        eprintln!("warning: {h}");
     }
     // ADR 1713 D5: before the solve
     match (&cost, limit) {

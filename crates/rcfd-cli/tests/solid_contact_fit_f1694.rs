@@ -1,5 +1,5 @@
 //! F-1694 (ADR 1779): `rcfd solid --check` says how the surfaces of contacts and ties lie to each other. F8: two boxes shifted
-//! by one cell, in the check, in its JSON and in the run; F9: equal outlines, and a case without a joint;
+//! by one cell and by a fifth of one, in the check, in its JSON and in the run; F9: equal outlines, and a case without a joint;
 //! F11: a memory limit below the need is refused before the look at the joints.
 
 use serde_json::Value;
@@ -101,11 +101,26 @@ fn f8_shifted_by_a_cell() {
     }
     near("F8 length", &first["largest_overhang"]["length"], 0.1);
     near("F8 edges", &first["largest_overhang"]["edges_of_the_face"], 0.1 / 0.075);
+    // a whole cell is the shape of the bodies: a line, no warning
+    assert_eq!(first["a_little_beside"], serde_json::json!({"points": 0}));
+    assert_eq!(outlines(&v), Vec::<String>::new());
+    let text = solid(&case, &["--check"]);
+    assert!(String::from_utf8_lossy(&text.stdout).contains("where the edge of the second carries: single pressures"));
+}
+
+#[test]
+fn f8_shifted_by_a_fifth_of_a_cell() {
+    let case = file("little", &(boxes(0.02) + CONTACT));
+    let v = json(&case, &["--check", "--json"]);
+    let beside = &v["contacts"]["j"]["first_over_second"]["a_little_beside"];
+    assert_eq!(beside["points"], 3);
+    near("F8 length", &beside["largest_overhang"]["length"], 0.02);
     let said = outlines(&v);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].starts_with("contacts.j: outlines do not match: 3 of the 12 points at the edge"));
+    assert!(said[0].starts_with("contacts.j: outlines do not match: 3 of the 15 points of surface 'low.ymax'"));
     assert!(said[0].contains("not reliable"));
     let text = solid(&case, &["--check"]);
+    assert!(!String::from_utf8_lossy(&text.stdout).contains("where the edge of the second carries"));
     assert!(String::from_utf8_lossy(&text.stderr).contains(&said[0]));
     assert!(String::from_utf8_lossy(&text.stdout).contains("contacts.j: gap of the meshes"));
     solid(&case, &[]);
@@ -115,7 +130,7 @@ fn f8_shifted_by_a_cell() {
 
 #[test]
 fn f8_a_tie() {
-    let v = json(&file("tie", &(boxes(0.1) + TIE)), &["--check", "--json"]);
+    let v = json(&file("tie", &(boxes(0.02) + TIE)), &["--check", "--json"]);
     assert_eq!(v["ties"]["j"]["first_over_second"]["beyond"], 3);
     let said = outlines(&v);
     assert_eq!(said.len(), 1, "{said:?}");

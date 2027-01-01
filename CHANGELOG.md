@@ -14,6 +14,13 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Changed
 
+* **The verdict of `[yielding]` says where, and leaves out a cut.** Each cycle in the report now names the place that yields most and the
+  volume that still yields. With `[cut_out]`, `yielding.verdict` no longer counts the three layers of cells next to the cut faces, whose
+  displacements come from an elastic run; they have their own verdict in `yielding.at_cut`. Without `[cut_out]` the verdict is the
+  same as before.
+* **The largest and smallest pressure of a tie with an `interference`** leave out nodes with almost no area. `left_out` in the report
+  says how many, and the largest force among them.
+
 * **Results change for flows beside a symmetry plane.** `solver.component_diagonal` is now `"corrected"` when a case does not
   write it; it was `"averaged"`. This concerns the segregated solvers (`simple`, `simplec`, `piso`, `pimple`, also with variable
   density, sliding, moving, adapted or overset meshes) in cases with a boundary of `velocity = "symmetry"`, `"partial_slip"`,
@@ -57,6 +64,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `body` in `[node_sets.<name>]` of a solid case takes only the nodes of one body or of a list of bodies, with every selector.
+* A solid case with `[flat_faces]` says when two faces on one plane hold nodes of the same body, which can then get a step between them,
+  before the run and with the distance after it. It also says when one face forces several bodies to the same movement. See "A face
+  that stays flat and moves freely" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * Metal that yields in a solid case: `[yielding]` in the case file, with the yield strength and hardening as numbers or over
   temperature, over the stages of a loading with press fits, preloads and heat, and over cycles of them. The report says how much
   yielded and where, what is left of the force of each contact after each stage, and whether the part settles or goes on yielding.
@@ -76,8 +87,11 @@ the Python functions, output formats or default numerical results; a patch versi
 * `rcfd solid --check` and `solid_check` say for each contact and each tie how the two surfaces lie to each other in the mesh: the
   smallest and the largest gap or overlap with the place, how far from parallel they are, and how far one goes beyond the outline
   of the other. Points of the first surface with nothing opposite are a warning, also in the report of the run.
+* `rcfd solid --check` and the start of a run are faster for bodies with large contacts, and for ties by nodes and heat contacts with a
+  wide `tolerance`. No answer changes.
 * `rcfd solid --check` and `solid_check` say the memory of every case with contacts or preloads, also of a small one, and how often
-  `condense` condenses the bodies. Where the memory cannot be known they say why.
+  `condense` condenses the bodies. Where the memory cannot be known they say why. A start that `--max-memory` refuses
+  for a case with contacts names the smallest limit that lets it start.
 * `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows
   without being made again. A study can vary the numbers. Where a move would spoil a cell it is spread over more cells first; if that
   does not help, the message names the cell, its place and the largest share of the move that still works. See "A surface shaped by a
@@ -116,6 +130,8 @@ the Python functions, output formats or default numerical results; a patch versi
   loads. The report names the friction force, the share that slides and the largest slip.
 * A load step with friction needs hardly more iterations on a fine mesh than on a coarse one. The answers and the tolerances stay.
   A state saved by `--checkpoint` before this change is refused by `--continue-from`.
+* `[ties.<name>]` takes an `interference`, as `[contacts.<name>]` does: a press fit that stays closed in one linear solve. The report
+  gives the pressure in the joint and warns when part of it is pulled, where a contact is needed.
 * `rcfd solid` writes every iteration of a contact solve to its error stream. A solve that finds no solution says which test failed
   and where, and writes its last state.
 * `[cut_out]` in the solid case file: a small piece of a part on a fine mesh takes the displacements of a finished run on its cut faces,

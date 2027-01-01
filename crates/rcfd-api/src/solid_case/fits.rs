@@ -54,6 +54,12 @@ impl JointFit {
         let f = &self.fit;
         let mut v = json!({"surfaces": self.surfaces, "first_over_second": overhang(&f.first),
                            "second_over_first": overhang(&f.second)});
+        let b = &f.first.beside;
+        let mut beside = json!({"points": b.nodes});
+        if b.nodes > 0 {
+            beside["largest_overhang"] = json!({"length": b.length, "edges_of_the_face": b.edges, "place": b.place});
+        }
+        v["first_over_second"]["a_little_beside"] = beside;
         if let Some([low, high]) = f.gap {
             let one = |(value, place): (f64, [f64; 3])| json!({"value": value, "place": place});
             v["mesh_gap"] = json!({"smallest": one(low), "largest": one(high)});
@@ -107,14 +113,23 @@ impl JointFit {
                  edges of the faces there)",
                 o.beyond, o.nodes, o.length, o.edges
             );
+            if own == "first" && o.beyond > o.beside.nodes && !self.cut {
+                let what = if self.table == "ties" { "stresses" } else { "pressures" };
+                s += &format!(
+                    ", where the edge of the second carries: single {what} in the row at that edge are not reliable either, the \
+                     mean and the points further in are"
+                );
+            }
         }
         s
     }
 
-    /// What is wrong with the outlines; `None` when each point of the first surface has the second opposite.
+    /// What is wrong with the outlines: points of the first surface a little beside the second. `None` without one, also when
+    /// the first goes beyond by half a face or more: that is its shape, and [`JointFit::line`] tells it.
     pub fn warning(&self) -> Option<String> {
         let o = &self.fit.first;
-        if o.beyond == 0 || self.cut {
+        let b = &o.beside;
+        if b.nodes == 0 || self.cut {
             return None;
         }
         let [first, second] = &self.surfaces;
@@ -129,16 +144,14 @@ impl JointFit {
             ""
         };
         Some(format!(
-            "outlines do not match: {} of the {} points at the edge of surface '{first}', and {} of all its {}, lie beyond the \
-             outline of surface '{second}', by up to {:.3e} m or {:.2} edges of the faces there, at {}. {what}{untreated}. Give the surface \
-             that ends inside the other first, or give both the same outline, or end '{first}' in the mesh where '{second}' ends",
-            o.edge_beyond,
-            o.edge_nodes,
-            o.beyond,
+            "outlines do not match: {} of the {} points of surface '{first}' lie a little beside surface '{second}', by up to \
+             {:.3e} m or {:.2} edges of the faces there, at {}. {what}, though most of their area may lie on it{untreated}. Give both the \
+             same outline, or let them differ by half a face or more, or give the surface that ends inside the other first",
+            b.nodes,
             o.nodes,
-            o.length,
-            o.edges,
-            at(o.place)
+            b.length,
+            b.edges,
+            at(b.place)
         ))
     }
 
