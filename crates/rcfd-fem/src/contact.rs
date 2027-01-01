@@ -279,6 +279,10 @@ pub struct ContactOptions {
     /// `false`, the default, holds it during the solve and moves it between solves). The tangent is then not symmetric and
     /// is factored by [`EnvelopeLu`] whatever [`ContactOptions::factor`] says: for a check on small meshes.
     pub coupled_friction: bool,
+    /// With friction: the share of its first residual at which a solve ends while the bounds of friction are still to be moved
+    /// (F-1780, ADR 1836). The solve that ends a load step is as tight as without it, `None`, the default. Nothing changes
+    /// without friction, with [`ContactOptions::coupled_friction`] and with the total Lagrangian body.
+    pub loose_passes: Option<f64>,
     /// Whether the linear bodies are condensed to their contact nodes (F-1643, ADR 1724); off by default.
     pub condense: condense::Condense,
     /// The condensed bodies of the last solve with these options or a clone of them.
@@ -306,6 +310,7 @@ impl ContactOptions {
             small_sliding: false,
             curvature_fallback: false,
             coupled_friction: false,
+            loose_passes: None,
             condense: condense::Condense::Off,
             kept_bodies: condense::KeptBodies::default(),
             keep: keep::Keep::default(),
@@ -334,6 +339,12 @@ impl ContactOptions {
     /// The same options with the bound of friction coupled to the normal force inside a Newton solve, or not.
     pub fn coupled_friction(mut self, on: bool) -> ContactOptions {
         self.coupled_friction = on;
+        self
+    }
+    /// The same options with solves that end at this share of their first residual, but for the last of a load step, or
+    /// without (F-1780, ADR 1836).
+    pub fn loose_passes(mut self, share: Option<f64>) -> ContactOptions {
+        self.loose_passes = share;
         self
     }
     /// The same options with the curvature-free fallback of the total Lagrangian body on or off (ADR 0570 D3).
@@ -393,6 +404,12 @@ impl ContactOptions {
             return Err(FemError::InvalidValue {
                 key: "penetration_tolerance",
                 reason: format!("{:e}: must be finite and not negative", self.penetration_tolerance),
+            });
+        }
+        if let Some(s) = self.loose_passes.filter(|s| !(*s > 0.0 && *s < 1.0)) {
+            return Err(FemError::InvalidValue {
+                key: "loose_passes",
+                reason: format!("{s:e}: must lie between 0 and 1"),
             });
         }
         if let Some(d) = self.search_distance {
@@ -2958,6 +2975,8 @@ struct Solved {
     energies: Vec<f64>,
     states: Option<Vec<ElementState>>,
     internal: Vec<f64>,
+    /// Ended at the share of [`ContactOptions::loose_passes`].
+    early: bool,
 }
 
 /// What rounding can leave of the residual at `u`: `eps |(|K| |u|)|` as the free unknowns see it, `K` the stiffness `k` with
@@ -3075,6 +3094,7 @@ fn linear_solve(
     cache: &mut FactorCache,
     floor: f64,
     (step, augmentation): ((usize, usize), usize),
+    loose: Option<f64>,
     hook: keep::Hook,
 ) -> Result<Solved> {
     let n = k.n;
@@ -3206,6 +3226,7 @@ fn linear_solve(
                 energies,
                 states: None,
                 internal,
+                early: false,
             });
         }
         // ADR 1677 amendment 3: a solve that starts close to its answer, as those after the first augmentation do, has a first
@@ -3256,6 +3277,24 @@ fn linear_solve(
                     energies,
                     states: None,
                     internal,
+                    early: false,
+                });
+            }
+        }
+        if let Some(share) = loose.filter(|_| it >= 1) {
+            // ADR 1836 D2
+            if r <= share * residuals[0] && set.history.borrow().changes.is_empty() {
+                return Ok(Solved {
+                    reference,
+                    rounding: None,
+                    convex,
+                    step_lengths,
+                    u,
+                    residuals,
+                    energies,
+                    states: None,
+                    internal,
+                    early: true,
                 });
             }
         }
@@ -3300,7 +3339,7 @@ fn linear_solve(
             }
         };
         let begun = std::time::Instant::now();
-        let mut loose = false;
+        let mut flat = false;
         let (rhs, mut du) = match &mut cache.condensed {
             // ADR 1724 D2: the same system, solved at the contact nodes first.
             Some(bodies) => {
@@ -3316,7 +3355,7 @@ fn linear_solve(
                         convex += 1;
                         match bodies.solve(&tc, &rhs) {
                             Err(SkylineError::Pivot { .. }) if set.damped() => {
-                                loose = true;
+                                flat = true;
                                 bodies.solve(&set.loose_tangent(&all), &rhs)
                             }
                             other => other,
@@ -3347,7 +3386,7 @@ fn linear_solve(
                             let (convex_matrix, _) = build(&tc)?;
                             let factored = match factor_cached(&convex_matrix, factor, cache) {
                                 Err(SkylineError::Pivot { .. }) if set.damped() => {
-                                    loose = true;
+                                    flat = true;
                                     factor_cached(&build(&set.loose_tangent(&all))?.0, factor, cache)
                                 }
                                 other => other,
@@ -3403,7 +3442,7 @@ fn linear_solve(
             let share = if set.searches() || set.damped() {
                 // F-1615: the energy of the state is convex while the bound of friction is held; no step beyond its lowest point.
                 let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
-                let reach = if loose {
+                let reach = if flat {
                     friction::first_rise(LOOSE, |s| Ok(along(&residual(s)?)))?
                 } else {
                     1.0
@@ -3451,6 +3490,27 @@ fn linear_solve(
         }
     }
     unreachable!("the loop returns at max_iterations")
+}
+
+/// The passes of a load step that may begin with a larger residual than one before, until all others are tight (ADR 1836 D4).
+const MOST_RISES: usize = 5;
+const TIGHT: &str = "the load step starts again with tight ones";
+
+/// The passes of a load step that began with no smaller residual than one before.
+fn rises(solves: &[NewtonSolve]) -> usize {
+    let mut least = f64::INFINITY;
+    let rose = |s: &&NewtonSolve| {
+        let rose = s.residuals[0] >= least;
+        least = least.min(s.residuals[0]);
+        rose
+    };
+    solves.iter().filter(rose).count()
+}
+
+/// Whether the next pass is tight, by the passes that the load step has made (ADR 1836 D5): more of them than updates after a
+/// loose one that could have ended the step, and after a start anew.
+fn tight(augmentation: usize, solves: &[NewtonSolve]) -> bool {
+    solves.len() > augmentation || rises(solves) > MOST_RISES
 }
 
 /// The transformation of the model's linear constraints for the linear body (ADR 1677); `None` without one. A rigid set, a
@@ -3795,6 +3855,13 @@ fn drive_with(
             if searched {
                 set.search_each_step();
             }
+            // ADR 1836 D3, D4
+            let allowed = (options.loose_passes).filter(|_| {
+                !tl && !options.coupled_friction && set.friction.is_some() && options.max_augmentations > 0
+            });
+            let loose = allowed.filter(|_| !tight(aug, &solves));
+            // a step that has started again has at least two passes more than updates
+            let from_start = allowed.is_some() && solves.len() >= 2 && solves.len() <= aug + 1;
             let held = set.held.borrow().clone();
             let out = if tl {
                 let mut list: Vec<&dyn Contribution> = vec![&set];
@@ -3810,6 +3877,7 @@ fn drive_with(
                     energies: e.energies,
                     states: Some(e.states),
                     internal: e.internal_force,
+                    early: false,
                 })
             } else {
                 let state = |newton: keep::InNewton| {
@@ -3846,6 +3914,7 @@ fn drive_with(
                         &mut cache,
                         run_reference,
                         ((steps.len() + 1, planned), aug),
+                        loose,
                         keep::Hook {
                             from,
                             say: kept.is_some().then_some(&state),
@@ -3886,6 +3955,14 @@ fn drive_with(
             };
             let out = match out {
                 Ok(o) => o,
+                Err(_) if from_start => {
+                    watch::note(&format!("{label}: a pass after loose ones failed; {TIGHT}"));
+                    set.take_failure();
+                    set.start_again(&mut updates, &before);
+                    u.clone_from(&start_of_step);
+                    aug = 0;
+                    continue;
+                }
                 Err(_) if set.try_again(&mut updates, &before) => {
                     set.take_failure();
                     u.clone_from(&start_of_step);
@@ -3957,6 +4034,22 @@ fn drive_with(
             });
             let unsettled = set.unsettled(&all, options.penetration_tolerance, unbalanced);
             let accepted = options.max_augmentations == 0 || (over.is_empty() && unsettled.is_empty());
+            if accepted && out.early {
+                // ADR 1836 D3: the same pass once more, as tight as ever
+                continue;
+            }
+            if !accepted && from_start && aug == options.max_augmentations {
+                watch::note(&format!("{label}: the loose passes do not settle; {TIGHT}"));
+                set.start_again(&mut updates, &before);
+                u.clone_from(&start_of_step);
+                aug = 0;
+                continue;
+            }
+            if !accepted && loose.is_some() && rises(&solves) == MOST_RISES + 1 {
+                watch::note(&format!(
+                    "{label}: the loose passes get no better; the rest of the load step has tight ones"
+                ));
+            }
             if accepted {
                 if let Some(s) = out.states {
                     states = s;

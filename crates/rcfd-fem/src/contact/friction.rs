@@ -802,6 +802,32 @@ impl ContactSet {
         })
     }
 
+    fn put_back(&self, track: &mut Track, b: &Before) {
+        self.multipliers.borrow_mut().clone_from(&b.normal);
+        track.tangential.clone_from(&b.tangential);
+        track.unknown.clone_from(&b.unknown);
+        self.held.borrow_mut().clone_from(&b.held);
+    }
+
+    /// The load step from its start, with the kind of updates that it has (ADR 1836 D4).
+    pub(super) fn start_again(&self, updates: &mut Updates, before: &Option<Before>) {
+        let (Some(b), Some(track)) = (before, &self.friction) else {
+            return;
+        };
+        let mut track = track.borrow_mut();
+        self.put_back(&mut track, b);
+        if updates.sticks {
+            for (unknown, p) in track.unknown.iter_mut().zip(&self.pairs) {
+                *unknown = p.friction > 0.0;
+            }
+        }
+        *updates = Updates {
+            plain: updates.plain,
+            sticks: updates.sticks,
+            ..Updates::default()
+        };
+    }
+
     /// After a load step that failed: puts the state `before` back for another try, if one is left. A mix that had a part in
     /// it is left out first, so that it never makes a step fail. Then the points stick in the first solve, as they do in a
     /// contact without a normal force: the bound from the step before can be too low for the load of this one, and the body
@@ -816,15 +842,12 @@ impl ContactSet {
         if track.coupled && plain == updates.plain || (plain, sticks) == (updates.plain, updates.sticks) {
             return false;
         }
-        self.multipliers.borrow_mut().clone_from(&b.normal);
-        track.tangential.clone_from(&b.tangential);
-        track.unknown.clone_from(&b.unknown);
+        self.put_back(&mut track, b);
         if sticks {
             for (unknown, p) in track.unknown.iter_mut().zip(&self.pairs) {
                 *unknown = p.friction > 0.0;
             }
         }
-        self.held.borrow_mut().clone_from(&b.held);
         *updates = Updates {
             plain,
             sticks,

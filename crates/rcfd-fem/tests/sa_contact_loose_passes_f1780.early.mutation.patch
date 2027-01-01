@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_loose_passes_f1780 g1_g2_g3_loose_passes_give_the_same_answers_with_fewer_factorisations
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -4034,7 +4034,7 @@
+             });
+             let unsettled = set.unsettled(&all, options.penetration_tolerance, unbalanced);
+             let accepted = options.max_augmentations == 0 || (over.is_empty() && unsettled.is_empty());
+-            if accepted && out.early {
++            if accepted && out.early && aug > options.max_augmentations {
+                 // ADR 1836 D3: the same pass once more, as tight as ever
+                 continue;
+             }

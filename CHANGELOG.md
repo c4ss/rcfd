@@ -67,6 +67,8 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* **`[contact_solver] friction_passes = "loose"`** makes solves with friction take fewer factorisations. The solves before the last one
+  of each load step end early. Off by default.
 * `body` in `[node_sets.<name>]` of a solid case takes only the nodes of one body or of a list of bodies, with every selector.
 * A solid case with `[flat_faces]` says when two faces on one plane hold nodes of the same body, which can then get a step between them,
   before the run and with the distance after it. It also says when one face forces several bodies to the same movement. See "A face

@@ -90,6 +90,9 @@ const TENSION_SHARE: f64 = 0.02;
 /// (ADR 1815 D5).
 const LEAST_AREA: f64 = 0.05;
 
+/// The share of its first residual at which a pass ends with `friction_passes = "loose"` (F-1780, ADR 1836 D1).
+const LOOSE_PASSES: f64 = 0.1;
+
 /// The result of a contact solve at the nodes, and what the report says of it.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ContactFields {
@@ -239,6 +242,13 @@ pub fn bodies_schema() -> Schema {
         .field(
             "open_start",
             Schema::boolean(false).doc("A body that touches nothing at the start is brought to touch by its load"),
+        )
+        .field(
+            "friction_passes",
+            Schema::enumeration("tight", &["tight", "loose"]).doc(
+                "With friction a load step solves the equations again and again, each time with other limits of friction. loose \
+                 ends each of these solves but the last at a tenth of its first residual",
+            ),
         )
         .field(
             "symmetric_points",
@@ -726,6 +736,13 @@ impl SolidCase {
         if rough {
             // ADR 1698: the limit of friction settles in the updates, and the points that slide change with it
             options = options.max_augmentations(400).max_cycles(200);
+        }
+        if solver["friction_passes"] == "loose" {
+            if !rough {
+                let m = "no contact has `friction`, so there are no passes that could end early";
+                errs.push(diag(&self.text, "contact_solver.friction_passes", m));
+            }
+            options = options.loose_passes(Some(LOOSE_PASSES));
         }
         options = options.symmetric_points(solver["symmetric_points"] == true);
         options = options.small_sliding(solver["sliding"] == "small");

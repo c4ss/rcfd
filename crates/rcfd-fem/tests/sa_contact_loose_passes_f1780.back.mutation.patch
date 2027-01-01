@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_loose_passes_f1780 g4_passes_that_are_too_loose_go_back_to_tight_ones
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -3493,7 +3493,7 @@
+ }
+ 
+ /// The passes of a load step that may begin with a larger residual than one before, until all others are tight (ADR 1836 D4).
+-const MOST_RISES: usize = 5;
++const MOST_RISES: usize = usize::MAX - 1;
+ const TIGHT: &str = "the load step starts again with tight ones";
+ 
+ /// The passes of a load step that began with no smaller residual than one before.
