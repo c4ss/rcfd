@@ -53,3 +53,16 @@ The passes are printed beside the factorisations in every row.
 **Planted faults.** (1) A loose pass may end a load step: G1 must fail. (2) The way back of D4 is left out: G4 must fail.
 
 **Decision rule.** Kept, off by default, if G1 to G6 hold. If G2 is missed, the code is not merged and the record goes to main. If only G4 is missed in its last part, a case that goes back has to be found, by an amendment before it is run.
+
+## Amendment 1 (2027-01-01, before any run of the code): the coupled tangent was counted and is left
+
+With `coupled_friction` the limits follow the pressure inside the solve, so that there is almost no outer repetition. Counted in the same ring, 15 load steps, 2 threads:
+
+| | Factorisations | Passes in a load step |
+| --- | --- | --- |
+| nothing yields, today | 783 | 16.7 |
+| nothing yields, coupled | 315 | 2.1 |
+| 5 % yields, today | 797 | 14.9 |
+| 5 % yields, coupled | 457 | 2.4 |
+
+The prediction for loose passes is 336 and 334. The coupled matrix is not symmetric, so a factor of it takes about twice the work and the memory of a symmetric one, and rcfd has only the envelope factor for it. It is not clearly better in count and worse in cost. Left, as the lead decided beforehand for this outcome.
