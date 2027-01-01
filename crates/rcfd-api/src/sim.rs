@@ -54,6 +54,7 @@ use std::sync::Arc;
 
 mod adapt;
 mod breakdown;
+mod carry;
 mod dynmesh_turb;
 mod overset;
 mod restart;
@@ -7321,9 +7322,11 @@ impl Simulation {
     /// solution transfer between meshes for initialisation. `src_case`
     /// describes the source mesh and `checkpoint` is a checkpoint written for it; velocity,
     /// pressure and (when both cases solve the energy equation) temperature are interpolated onto
-    /// this mesh, the face flux is rebuilt, and the iteration counter restarts at zero.
+    /// this mesh, the face flux is rebuilt, and the iteration counter restarts at zero. A run with a two-equation turbulence model
+    /// starts from a restart file of the same model; every cell then looks at the point of its own wall distance, and the report has
+    /// `carried` (F-1821, ADR 1877).
     pub fn interpolate_from(&mut self, src_case: &Case, checkpoint: &Path, mode: InterpMode) -> Result<Value> {
-        if self.turb.is_some() {
+        if !self.carries_turbulence() {
             return Err(Error::Other(
                 "interpolation initialises velocity, pressure and temperature only; turbulence runs are not supported yet".into(),
             ));
@@ -7340,13 +7343,16 @@ impl Simulation {
                 .ok_or_else(|| Error::Io("checkpoint: no meta section".into()))?,
         )
         .map_err(|e| Error::Io(format!("checkpoint meta: {e}")))?;
-        restart::check_laminar(&meta)?;
+        if !self.check_turbulence(&meta)? {
+            restart::check_laminar(&meta)?;
+        }
         if meta["mesh_hash"].as_str() != Some(format!("{:016x}", src_mesh.content_hash()).as_str()) {
             return Err(Error::Io(
                 "the checkpoint was not written for the mesh of the given source case".into(),
             ));
         }
-        let ip = Interpolator::new(&src_mesh, &self.geom.mesh)?;
+        let mut ip = Interpolator::new(&src_mesh, &self.geom.mesh)?;
+        let carried = self.carry_turbulence(&mut ip, &src_mesh, &c)?;
         let u_src: Vec<Vec3> = c.get_f64s("u")?.chunks_exact(3).map(|v| [v[0], v[1], v[2]]).collect();
         let p_src = c.get_f64s("p")?;
         let u = ip.vector(&u_src, mode)?;
@@ -7371,11 +7377,16 @@ impl Simulation {
         self.converged = false;
         self.last = None;
         self.stop_reason = None;
-        Ok(json!({
+        let mut report = json!({
             "mode": if mode == InterpMode::Conservative { "conservative" } else { "nonconservative" },
             "source_cells": src_mesh.n_cells(), "target_cells": self.geom.mesh.n_cells(),
             "temperature": with_t,
-        }))
+        });
+        if let Some(c) = carried {
+            report["carried"] = c.report.clone();
+            self.take_carried(c);
+        }
+        Ok(report)
     }
 
     /// What `[iteration_means]` has collected (F-1622, ADR 1703); `None` without the table.

@@ -43,7 +43,7 @@ rcfd check <case> [--json] [--set path=json]...
 | `--status-file f` | additionally write the stream to a file (for another process to tail) |
 | `--status-every n` | iteration event every n steps (default 10); iterations 1-5 and the last one are always reported |
 | `--continue-from f` | restore a checkpoint and continue; the iteration counter and the iteration cap continue from the checkpoint. Not from a steady run into a run in time: that is `--restart-from`, [below](#a-run-in-time-from-a-steady-one) |
-| `--interpolate-case c --interpolate-checkpoint f [--interpolate-mode conservative\|nonconservative]` | initialise from a solution of another mesh: `c` is the source case, `f` a checkpoint written for it (F-115). Each cell takes the nearest source cell value plus the least-squares gradient times the offset, clipped to the neighbour range; `conservative` adds one uniform shift so the volume average equals the source's. Velocity, pressure and temperature only; steady laminar SIMPLE/SIMPLEC; not combinable with `--continue-from` (exit 2); a checkpoint of another mesh is exit 1 |
+| `--interpolate-case c --interpolate-checkpoint f [--interpolate-mode conservative\|nonconservative]` | initialise from a solution of another mesh: `c` is the source case, `f` a checkpoint written for it (F-115). Each cell takes the nearest source cell value plus the least-squares gradient times the offset, clipped to the neighbour range; `conservative` adds one uniform shift so the volume average equals the source's. Velocity, pressure and temperature, and the fields of a two-equation turbulence model ([below](#a-turbulent-flow-on-another-mesh)); steady SIMPLE/SIMPLEC; not combinable with `--continue-from` (exit 2); a checkpoint of another mesh is exit 1 |
 | `--checkpoint f` | where to write the checkpoint (default `<out>/restart.rcfd`); written when the run is interrupted, hits the time limit or the step cap, and at the end |
 | `--checkpoint-every n` | also write it every n steps |
 | `--stop-file f` | the run stops cleanly before the next step when this file exists |
@@ -394,8 +394,9 @@ last iteration and the acceleration of `solver.bulk_velocity`. A continued run g
 frame and with periodic seams too. Its `meta.kind` is `rcfd-turbulent-checkpoint` and `meta.turbulence` names the model; an rcfd from
 before F-1314 refuses it ("not an rcfd simulation checkpoint"). What it does not do:
 
-- it starts a run with the same model on the same mesh only: no laminar file into a turbulent run or the reverse, no transfer to
-  another mesh, no `--interpolate-checkpoint`. A steady file starts a transient run;
+- it starts a run with the same model only: no laminar file into a turbulent run or the reverse. `--continue-from` and
+  `--restart-from` need the same mesh; for another one see [below](#a-turbulent-flow-on-another-mesh). A steady file starts a
+  transient run;
 - coefficients, variant, wall options and schemes come from the case and are not compared with those of the file;
 - a steady run with scalars, chemistry, solids, radiation, an electric potential, phase change, two-way particles, a mixing plane or
   an adapting mesh writes none; a transient one none with a moving or overset mesh either;
@@ -461,6 +462,29 @@ The second case has `solver.algorithm = "piso"` or `"pimple"` and the same mesh.
   the other. Leave out the first part of the run before you judge whether the flow moves.
 - Until F-1620 the first step took the old time level of the temperature from the initial field of the case, not from the file, so the
   temperature fell back towards the initial field.
+
+### A turbulent flow on another mesh
+
+(F-1821, [ADR 1877](adr/1877-f1821-registration-a-turbulent-flow-carried-onto-another-mesh.md).) A steady run with `k_epsilon`,
+`k_omega_sst` or `k_omega_wilcox` starts from the flow of a coarser or finer mesh of the same body:
+
+```
+rcfd run coarse.toml --out results-coarse
+rcfd run fine.toml --interpolate-case coarse.toml --interpolate-checkpoint results-coarse/restart.rcfd
+```
+
+- **What is carried**: velocity, pressure, the two fields of the model, and the driving acceleration where both cases have
+  `solver.bulk_velocity`. The eddy viscosity and the wall values are formed from them in the first iteration; the face fluxes come
+  from the velocity, and the first pressure solve balances them.
+- **Near walls** a cell looks at the point of the old mesh with its own distance from the wall, not at its own place. On a curved wall
+  the two meshes have different chords, and the gap can be many times the first layer. omega is carried as omega times the square of
+  that distance, so it has the right growth in cells thinner than those of the old mesh. All values stay positive.
+- **Cells outside the old mesh** take the value at its edge. The report after the start has `carried` with their number (`outside`),
+  their share (`outside_fraction`) and the largest distance (`farthest`, m), with `wall_shift`, the largest move of a point, and
+  `by_wall_distance`, which is false where the old mesh lacks a wall patch of this case. Above 1 % outside there is one warning,
+  `carried_outside`.
+- Both cases need the same turbulence model. Other models are refused, also Spalart-Allmaras, whose runs write no restart file.
+  `--restart-from` does not carry a turbulence model to another mesh and names this way in its error.
 
 ### A run on a sliding mesh
 

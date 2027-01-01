@@ -138,6 +138,8 @@ impl Buckets {
 pub struct Interpolator<'a> {
     src: &'a Mesh,
     tgt: &'a Mesh,
+    /// Where each target cell looks: its centre, or the point that [`crate::wall_point`] gave it.
+    points: Vec<Vec3>,
     nearest: Vec<usize>,
     /// Least-squares normal-matrix inverse per source cell.
     ls_inv: Vec<[[f64; 3]; 3]>,
@@ -182,9 +184,10 @@ impl<'a> Interpolator<'a> {
         if src.n_cells() == 0 || tgt.n_cells() == 0 {
             return Err(Error::Mesh("interpolation needs non-empty meshes".into()));
         }
+        let points = tgt.cell_centres().to_vec();
         let sc = src.cell_centres();
         let buckets = Buckets::new(sc);
-        let nearest = tgt.cell_centres().iter().map(|&q| buckets.nearest(sc, q)).collect();
+        let nearest = points.iter().map(|&q| buckets.nearest(sc, q)).collect();
         let mut nbrs = vec![Vec::new(); src.n_cells()];
         for f in 0..src.n_internal_faces() {
             let (o, n) = (src.owner()[f], src.neighbour()[f]);
@@ -209,6 +212,7 @@ impl<'a> Interpolator<'a> {
             poor: poorly_surrounded(src),
             src,
             tgt,
+            points,
             nearest,
             ls_inv,
             nbrs,
@@ -220,17 +224,9 @@ impl<'a> Interpolator<'a> {
         &self.nearest
     }
 
-    /// Interpolate one cell field.
-    pub fn scalar(&self, values: &[f64], mode: InterpMode) -> Result<Vec<f64>> {
-        if values.len() != self.src.n_cells() {
-            return Err(Error::Mesh(format!(
-                "source field has {} values, source mesh has {} cells",
-                values.len(),
-                self.src.n_cells()
-            )));
-        }
+    /// The gradient of a source field in every source cell.
+    pub(crate) fn gradient(&self, values: &[f64]) -> Vec<Vec3> {
         let sc = self.src.cell_centres();
-        let tc = self.tgt.cell_centres();
         let mut grad = vec![[0.0; 3]; sc.len()];
         for (c, g) in grad.iter_mut().enumerate() {
             let mut rhs = [0.0; 3];
@@ -247,6 +243,38 @@ impl<'a> Interpolator<'a> {
         for fit in &self.poor {
             grad[fit.cell] = fit.slope(values);
         }
+        grad
+    }
+
+    /// Lets the target cells look at other points: `next(i, source cell, point)` gives the new one.
+    pub(crate) fn move_points(&mut self, mut next: impl FnMut(usize, usize, Vec3) -> Vec3) {
+        let sc = self.src.cell_centres();
+        let buckets = Buckets::new(sc);
+        for (i, p) in self.points.iter_mut().enumerate() {
+            let q = next(i, self.nearest[i], *p);
+            if q != *p {
+                *p = q;
+                self.nearest[i] = buckets.nearest(sc, q);
+            }
+        }
+    }
+
+    /// The points at which the target cells look.
+    pub fn points(&self) -> &[Vec3] {
+        &self.points
+    }
+
+    /// Interpolate one cell field.
+    pub fn scalar(&self, values: &[f64], mode: InterpMode) -> Result<Vec<f64>> {
+        if values.len() != self.src.n_cells() {
+            return Err(Error::Mesh(format!(
+                "source field has {} values, source mesh has {} cells",
+                values.len(),
+                self.src.n_cells()
+            )));
+        }
+        let (sc, tc) = (self.src.cell_centres(), &self.points);
+        let grad = self.gradient(values);
         let mut out: Vec<f64> = (0..tc.len())
             .map(|i| {
                 let s = self.nearest[i];

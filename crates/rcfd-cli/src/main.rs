@@ -765,6 +765,12 @@ fn cmd_run(args: &[String]) -> u8 {
             Ok(None) => {}
             Err(e) => {
                 eprintln!("error: {e}");
+                // F-1821, ADR 1877: the refusal of a turbulent file of another mesh, and the way that carries it
+                if sim.is_steady() && e.to_string().contains("not transferred between meshes") {
+                    eprintln!(
+                        "note: --interpolate-case <case of the other mesh> --interpolate-checkpoint <file> starts a steady run from it"
+                    );
+                }
                 return FAIL;
             }
         }

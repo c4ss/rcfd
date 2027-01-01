@@ -942,7 +942,7 @@ impl Simulation {
     }
 
     /// Whether the file has a turbulence state; an error unless the file and the case agree about the model.
-    fn check_turbulence(&self, meta: &Value) -> Result<bool> {
+    pub(super) fn check_turbulence(&self, meta: &Value) -> Result<bool> {
         let of_case = self.turb.as_ref().map(|t| t.model.key());
         match (turbulence_of(meta), of_case) {
             (None, None) => Ok(false),
@@ -1358,7 +1358,7 @@ impl Simulation {
 }
 
 /// The arrays of the turbulence model in a file (without the prefix `turb.`), and the last change of its eddy viscosity.
-fn turbulence_sections(c: &Container) -> Result<(rcfd_turb::RestartState, f64)> {
+pub(super) fn turbulence_sections(c: &Container) -> Result<(rcfd_turb::RestartState, f64)> {
     let names = c.names();
     let state = (names.iter().filter_map(|n| n.strip_prefix("turb.")))
         .filter(|n| *n != "change")
