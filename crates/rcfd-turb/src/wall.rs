@@ -516,7 +516,7 @@ pub fn wall_distance(mesh: &Mesh, wall_patches: &[&str]) -> Result<Vec<f64>> {
 
 /// A way across one or more periodic sides: `x -> turn x + shift`.
 #[derive(Debug, Clone, Copy)]
-struct Crossing {
+pub(crate) struct Crossing {
     turn: [[f64; 3]; 3],
     shift: Vec3,
     /// The sum of the angles it turns by.
@@ -524,7 +524,14 @@ struct Crossing {
 }
 
 impl Crossing {
-    fn of(&self, v: Vec3) -> Vec3 {
+    /// No side at all.
+    pub(crate) const NONE: Crossing = Crossing {
+        turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        shift: [0.0; 3],
+        angle: 0.0,
+    };
+
+    pub(crate) fn of(&self, v: Vec3) -> Vec3 {
         vec3::add(self.turn.map(|r| vec3::dot(r, v)), self.shift)
     }
 
@@ -583,18 +590,13 @@ pub(crate) fn no_such_distance(value: &str) -> String {
     format!("wall_distance = '{value}': the option takes across, a new model has inside")
 }
 
-/// For every cell the index into `faces` of the wall face whose centre, or its image across the periodic sides, is nearest (F-1782).
-pub(crate) fn nearest_periodic(
-    geom: &rcfd_fv::FvGeometry,
-    wall_patches: &[&str],
-    faces: &[usize],
-) -> Result<Vec<usize>> {
-    let (_, ways) = distance_and_ways(geom, wall_patches)?;
+/// For every cell the index into `faces` of the wall face whose centre, or its image on one of the `ways`, is nearest (F-1782).
+pub(crate) fn nearest_across(geom: &rcfd_fv::FvGeometry, ways: &[Crossing], faces: &[usize]) -> Vec<usize> {
     let fc = geom.mesh.face_centres();
     let centres: Vec<(usize, Vec3)> = (ways.iter())
         .flat_map(|w| faces.iter().enumerate().map(|(i, &f)| (i, w.of(fc[f]))))
         .collect();
-    Ok((geom.mesh.cell_centres().iter())
+    (geom.mesh.cell_centres().iter())
         .map(|&p| {
             let mut best = (f64::INFINITY, 0);
             for &(i, c) in &centres {
@@ -606,11 +608,14 @@ pub(crate) fn nearest_periodic(
             }
             best.1
         })
-        .collect())
+        .collect()
 }
 
 /// The distances of [`wall_distance_across`] and the ways across the sides that were searched, the first of them none at all.
-fn distance_and_ways(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<(Vec<f64>, Vec<Crossing>)> {
+pub(crate) fn distance_and_ways(
+    geom: &rcfd_fv::FvGeometry,
+    wall_patches: &[&str],
+) -> Result<(Vec<f64>, Vec<Crossing>)> {
     let mesh = &geom.mesh;
     let base = wall_triangles(mesh, wall_patches)?;
     let mut sides: Vec<Crossing> = Vec::new();
@@ -629,11 +634,7 @@ fn distance_and_ways(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Resul
         side.shift = vec3::sub(cf[f], side.of(cf[map[0]]));
         sides.push(side);
     }
-    let mut seen = vec![Crossing {
-        turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        shift: [0.0; 3],
-        angle: 0.0,
-    }];
+    let mut seen = vec![Crossing::NONE];
     let mut d = distance_to(mesh, &base)?;
     if sides.is_empty() {
         return Ok((d, seen));

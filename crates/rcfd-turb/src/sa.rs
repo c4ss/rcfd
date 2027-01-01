@@ -518,6 +518,8 @@ pub struct SpalartAllmaras {
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
     cell_wall_face: Vec<usize>,
+    /// Equally near walls of a cell: take the faster one (F-1754, ADR 1810); `None` keeps the choice by distance alone.
+    equal_walls: Option<crate::corner::EqualWalls>,
     y_plus: Vec<f64>,
     started: bool,
     /// Time step of the current transient step (`None`: steady pseudo-time sweep).
@@ -589,6 +591,7 @@ impl SpalartAllmaras {
             y_plus: vec![0.0; wall_faces.len()],
             wall_faces,
             cell_wall_face,
+            equal_walls: None,
             geom,
             started: false,
             step_dt: None,
@@ -743,6 +746,12 @@ impl SpalartAllmaras {
         self.started = false;
     }
 
+    /// Of two equally near walls a cell takes the one along which it moves faster (F-1754, ADR 1810). Default off: the nearer one by
+    /// a plain comparison, in which rounding decides between equal distances.
+    pub fn set_faster_corner_wall(&mut self, on: bool) {
+        self.equal_walls = on.then(|| crate::corner::EqualWalls::of_wall_cells(&self.geom, &self.wall_faces));
+    }
+
     fn tangential_speed(&self, u: &VectorField, f: usize) -> f64 {
         let c = self.geom.mesh.owner()[f];
         let n = self.geom.normal(f);
@@ -817,6 +826,15 @@ impl SpalartAllmaras {
         let g = self.geom.clone();
         let n = g.n_cells();
         let (nu, cf) = (self.nu, self.coef);
+        if let Some(equal) = self.equal_walls.take() {
+            let mut chosen = std::mem::take(&mut self.cell_wall_face);
+            let changed = equal.choose(&mut chosen, |f| self.tangential_speed(u, f));
+            self.cell_wall_face = chosen;
+            self.equal_walls = Some(equal);
+            if changed {
+                self.law_faces = None;
+            }
+        }
         let cw1 = cf.cw1();
         let vol = g.mesh.cell_volumes().to_vec();
         let mut gr = velocity_gradient(&g, u);

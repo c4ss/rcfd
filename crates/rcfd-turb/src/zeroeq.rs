@@ -202,8 +202,13 @@ impl TurbulenceModel for MixingLengthModel {
     fn initialize_from_nut(&mut self, nut: &[f64]) {
         self.nut = nut.to_vec();
     }
-    /// The options of the periodic sides ([`WallInfo`]).
+    /// The options of the periodic sides ([`WallInfo`]), and `corner_wall` = `first` | `faster` with van Driest damping (F-1754, ADR
+    /// 1810).
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
+        if name == "corner_wall" && self.damping {
+            self.wall.set_faster_corner_wall(crate::corner::faster(value)?);
+            return Ok(());
+        }
         let key = self.key().to_string();
         self.wall.set_option(&key, name, value)
     }

@@ -314,6 +314,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     check_walls_across(case, &mut out);
     check_periodic_partner(case, &mut out);
     check_time_fallback(case, &mut out);
+    check_corner_wall(case, &mut out);
     if !enabled(case) {
         for n in &names {
             let p = format!("boundaries.{n}.turbulence");
@@ -776,6 +777,30 @@ fn check_time_fallback(case: &Case, out: &mut Vec<Diagnostic>) {
     ));
 }
 
+/// The key of the choice between equally near walls (F-1754, ADR 1810).
+const CORNER_WALL_KEY: &str = "turbulence.corner_wall";
+
+/// ADR 1810: `faster` is refused where no model reads it.
+fn check_corner_wall(case: &Case, out: &mut Vec<Diagnostic>) {
+    if get_s(case, CORNER_WALL_KEY) != "faster" {
+        return;
+    }
+    let model = get_s(case, "turbulence.model");
+    let why = match model.as_str() {
+        _ if crate::vd::enabled(case) => "is not available with variable density (fluid.density)".into(),
+        "k_epsilon" | "k_omega_sst" | "spalart_allmaras" => return,
+        "smagorinsky" | "mixing_length" if get_s(case, "turbulence.wall_damping") == "van_driest" => return,
+        "smagorinsky" | "mixing_length" => "needs turbulence.wall_damping = \"van_driest\"".into(),
+        _ => format!(
+            "applies to k_epsilon, k_omega_sst, spalart_allmaras, smagorinsky and mixing_length only, not to {model}"
+        ),
+    };
+    out.push(diag(
+        CORNER_WALL_KEY,
+        format!("{CORNER_WALL_KEY} = \"faster\" {why} (ADR 1810)"),
+    ));
+}
+
 /// The key of the implicit periodic partner (F-1253, ADR 1318).
 pub const PERIODIC_PARTNER_KEY: &str = "solver.periodic_partner";
 
@@ -1082,6 +1107,13 @@ impl TurbState {
             model
                 .set_option("wall_epsilon_rows", "exact")
                 .map_err(|e| vec![diag("turbulence.wall_epsilon_rows", e)])?;
+        }
+
+        // F-1754, ADR 1810
+        if get_s(case, CORNER_WALL_KEY) == "faster" {
+            model
+                .set_option("corner_wall", "faster")
+                .map_err(|e| vec![diag(CORNER_WALL_KEY, e)])?;
         }
 
         // F-1488, ADR 1616 D2

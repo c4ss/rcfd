@@ -164,15 +164,20 @@ fn shifts(x: Vec3, y: Option<Vec3>) -> Vec<Box<dyn Fn(Vec3) -> Vec3>> {
     out
 }
 
-/// The largest difference between two lists, and how far the distance inside the mesh alone is off.
-fn compare(name: &str, g: &FvGeometry, hand: &[f64]) -> Vec<f64> {
+/// The distance across the sides against the one by hand, and how far the distance inside the mesh alone is off.
+fn compare(name: &str, g: &FvGeometry, hand: &[f64]) -> (Vec<f64>, f64) {
     let d = wall_distance_across(g, &["body"]).unwrap();
     let inside = wall_distance(&g.mesh, &["body"]).unwrap();
     let far = |a: &[f64]| a.iter().zip(hand).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
     println!("W1 {name}: {:.2e}; without the sides {:.2e}", far(&d), far(&inside));
     assert!(far(&d) <= 1e-12, "{name}: {:.2e}", far(&d));
-    assert!(far(&inside) > 1e-3, "{name}: the sides do not matter here");
-    d
+    (d, far(&inside))
+}
+
+/// The sides must matter at the place beside the body, or the row shows nothing. Halfway between two bodies and through the middle of
+/// one they do not with straight cells.
+fn sides_matter(name: &str, off: f64) {
+    assert!(off > 1e-3, "{name}: the sides do not matter here");
 }
 
 /// W2: the same bricks in two meshes whose sides lie at different places.
@@ -205,10 +210,12 @@ fn a_shift_straight_and_slanted_cells() {
         let hand = shifts([1.0, 0.0, 0.0], None);
         let run = |first: usize| {
             let (g, places) = bricks([first, 0], false, None, block, at);
-            (compare(name, &g, &by_hand(&g, &hand)), places)
+            let (d, off) = compare(name, &g, &by_hand(&g, &hand));
+            (d, places, off)
         };
-        // between the bodies, and through them
-        let (a, b) = (run(2), run(6));
+        // beside the body, and through it
+        let (a, b) = (run(4), run(6));
+        sides_matter(name, a.2);
         same_cells(name, (&a.0, &a.1), (&b.0, &b.1));
     }
 }
@@ -218,9 +225,11 @@ fn two_pairs_at_once() {
     let hand = shifts([1.0, 0.0, 0.0], Some([0.0, 1.0, 0.0]));
     let run = |first: [usize; 2]| {
         let (g, places) = bricks(first, true, None, block, wavy);
-        (compare("two pairs", &g, &by_hand(&g, &hand)), places)
+        let (d, off) = compare("two pairs", &g, &by_hand(&g, &hand));
+        (d, places, off)
     };
     let (a, b) = (run([0, 0]), run([6, 4]));
+    sides_matter("two pairs", a.2);
     same_cells("two pairs", (&a.0, &a.1), (&b.0, &b.1));
 }
 
@@ -234,7 +243,8 @@ fn a_wall_several_periods_away() {
     let hand = shifts([0.2, 0.0, 0.0], None);
     let run = |first: usize| {
         let (g, places) = bricks([first, 0], false, None, top, lean);
-        let d = compare("leaning", &g, &by_hand(&g, &hand));
+        let (d, off) = compare("leaning", &g, &by_hand(&g, &hand));
+        sides_matter("leaning", off);
         let near = by_hand(&g, &shifts([0.2, 0.0, 0.0], None)[4..7]);
         let far = d.iter().zip(&near).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
         println!("one period to each side only: {far:.2e}");
@@ -262,9 +272,11 @@ fn a_turn_straight_and_slanted_cells() {
         let name = format!("turn by {:.0} degrees, lean {lean}", angle * 180.0 / PI);
         let run = |first: usize| {
             let (g, places) = bricks([first, 0], false, Some(angle), block, at);
-            (compare(&name, &g, &by_hand(&g, &hand)), places)
+            let (d, off) = compare(&name, &g, &by_hand(&g, &hand));
+            (d, places, off)
         };
-        let (a, b) = (run(2), run(6));
+        let (a, b) = (run(4), run(6));
+        sides_matter(&name, a.2);
         same_cells(&name, (&a.0, &a.1), (&b.0, &b.1));
     }
 }
@@ -350,6 +362,51 @@ fn w3_the_nearest_face_of_the_algebraic_models() {
         assert!(to(near) <= least + 1e-12, "cell {c}");
     }
     assert_ne!(before, w.nearest);
+}
+
+/// W8: between a body and its image across the side a cell in the middle has two equally near walls, and `corner_wall = faster` takes
+/// the one of greater shear wherever the sides lie, in whichever order the two options are set.
+#[test]
+fn w8_a_wall_across_the_side_counts_among_the_equally_near_ones() {
+    let long: Solid = |i, j, k| (4..7).contains(&i) && (3..5).contains(&j) && k == 2;
+    // y+ of every place in the pattern, sides `first` cells further on
+    let run = |first: usize, options: &[&str]| {
+        let (g, places) = bricks([first, 0], false, None, long, |x| x);
+        let g = Arc::new(g);
+        let mut w = WallInfo::new(&g, &["body"], 0.01).unwrap();
+        for o in options {
+            match *o {
+                "faster" => w.set_faster_corner_wall(true),
+                _ => w.set_option("the test", "wall_distance", "across").unwrap(),
+            }
+        }
+        // the shear of a wall face by the way it looks
+        w.u_tau = (w.faces.iter().map(|&f| g.normal(f)[0]))
+            .map(|n| 1.0 + 0.5 * n.round())
+            .collect();
+        let mut y: Vec<_> = places.into_iter().zip(w.y_plus_cells()).collect();
+        y.sort_by_key(|(at, _)| *at);
+        y
+    };
+    let far = |a: &[([usize; 3], f64)], b: &[([usize; 3], f64)]| {
+        let off = a.iter().zip(b).map(|(a, b)| (a.1 - b.1).abs());
+        off.fold(0.0, f64::max)
+    };
+    // the middle cell (1, 3, 2) is 2.5 cells from both; the greater shear is 1.5
+    let middle = |y: &[([usize; 3], f64)]| y.iter().find(|(at, _)| *at == [1, 3, 2]).unwrap().1;
+    let want = 2.5 / 8.0 * 1.5 / 0.01;
+    for order in [["faster", "across"], ["across", "faster"]] {
+        let places = [0, 1, 2, 5].map(|first| run(first, &order));
+        for y in &places {
+            println!("W8 {order:?}: middle {}, off by {:.1e}", middle(y), far(y, &places[0]));
+            assert!((middle(y) - want).abs() <= 1e-9 * want);
+            assert!(far(y, &places[0]) <= 1e-9 * want);
+        }
+    }
+    assert!(
+        far(&run(0, &["faster"]), &run(2, &["faster"])) > 1e-3 * want,
+        "the side does not matter here"
+    );
 }
 
 /// W7.

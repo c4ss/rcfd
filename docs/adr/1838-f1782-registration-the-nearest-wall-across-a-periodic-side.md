@@ -139,3 +139,17 @@ Amendment 3 says that the sliding steps of k-omega SST take `across` always, "as
 
 - **Without the key** the sliding steps keep the old search, the unchanged function `wall_distance_periodic`. **With `across`** they take the full search, now a function of its own, `wall_distance_across`.
 - **Row W7** (added before it has run): `KOmegaSst::moved_wall_distance`, which every sliding step asks, is bit-equal to the old search without the key and agrees with a search of the test's own over one period to each side within 1e-12. With the key it is bit-equal to the full search. In the mesh of the test, a strongly leaning block, the two differ by more than 1e-3.
+
+## Amendment 5, 2027-01-01: a wrong control in the tests, and two equally near walls (F-1754)
+
+**The checks of the pull request were red** in `a_turn_straight_and_slanted_cells`, and they were right. The test asks in each row that the distance without the sides is off by more than 1e-3, so that the row shows something. With straight cells it is not off when the side lies exactly halfway between two bodies, nor when it cuts one in the middle: I had put the sides at just these two places. The same holds for the straight shift. Counted in a script of its own: 0 at both places, 0.38 (shift) and 0.46 (turn) with the side beside the body. The first place is now beside the body, and the control is asked for there only. W1 and W2 and their limits are as registered.
+
+**With F-1754 (ADR 1810).** `turbulence.corner_wall = "faster"` takes of two equally near walls the one with the greater speed along it. The two meet in two ways:
+
+- **Models with a law of the wall** (`k_epsilon`, `k_omega_sst`, `spalart_allmaras`) choose among the wall faces of the cell itself. A wall across a side belongs to another cell, so nothing is to be added.
+- **The damping by distance** (`smagorinsky`, `mixing_length`) takes the friction velocity of the nearest wall for every cell, halfway between two walls too. With `wall_distance = "across"` a wall seen across the side is a candidate there like any other, by the same measure of 1e-6. The order in which the two keys are set does not matter. With `"inside"` only walls inside the mesh count, as before.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| W8 | straight bricks, a body 3 cells long with 5 free cells to its image, different shear on its two ends; `faster` with `across`, the sides at four places, the keys in both orders: `y+` of every cell the same, and in the middle cell that of the greater shear | 1e-9 | rounding | not stated | code verification |
+| W8c | the same with `faster` alone | differs by more than 1e-3 | shows that W8 can fail | not stated | code verification (control) |

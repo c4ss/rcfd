@@ -404,6 +404,8 @@ pub struct KEpsilon {
     wall_faces: Vec<usize>,
     /// Wall face of every wall-adjacent cell (nearest wall face), `usize::MAX` otherwise.
     cell_wall_face: Vec<usize>,
+    /// Equally near walls of a cell: take the faster one (F-1754, ADR 1810); `None` keeps the choice by distance alone.
+    equal_walls: Option<crate::corner::EqualWalls>,
     /// Branch remembered by the hysteresis treatment (`true` = log layer).
     wall_log: Vec<bool>,
     started: bool,
@@ -478,6 +480,7 @@ impl KEpsilon {
             wall_dist,
             wall_faces,
             cell_wall_face,
+            equal_walls: None,
             geom,
             started: false,
             time: None,
@@ -661,6 +664,12 @@ impl KEpsilon {
         v
     }
 
+    /// Of two equally near walls a cell takes the one along which it moves faster (F-1754, ADR 1810). Default off: the nearer one by
+    /// a plain comparison, in which rounding decides between equal distances.
+    pub fn set_faster_corner_wall(&mut self, on: bool) {
+        self.equal_walls = on.then(|| crate::corner::EqualWalls::of_wall_cells(&self.geom, &self.wall_faces));
+    }
+
     /// Tangential speed of the cell next to a wall face relative to the wall.
     fn tangential_speed(&self, u: &VectorField, f: usize) -> f64 {
         let c = self.geom.mesh.owner()[f];
@@ -706,6 +715,12 @@ impl KEpsilon {
     pub fn update(&mut self, u: &VectorField, phi: &[f64]) -> f64 {
         let g = self.geom.clone();
         let n = g.n_cells();
+        if let Some(equal) = self.equal_walls.take() {
+            let mut chosen = std::mem::take(&mut self.cell_wall_face);
+            equal.choose(&mut chosen, |f| self.tangential_speed(u, f));
+            self.cell_wall_face = chosen;
+            self.equal_walls = Some(equal);
+        }
         let vol = g.mesh.cell_volumes().to_vec();
         let gr = velocity_gradient(&g, u);
         // strain, rotation invariants

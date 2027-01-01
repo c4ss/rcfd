@@ -81,6 +81,7 @@ Example cases (all run in seconds to a minute in a debug build):
 | `wall_epsilon_rows` | `penalty` | how the epsilon of the wall cells is imposed: `penalty` (a diagonal 1e8 times larger, every earlier result) or `exact` (the imposed value alone). `enhanced` needs `exact` to converge on a wall-resolved mesh (ADR 1481); k_epsilon only |
 | `roughness_height`, `roughness_constant` | 0, 0 | sand-grain roughness k_s (0: smooth) and constant C_s (0: Nikuradse value derived from `kappa`, `e_wall`); k_epsilon (standard or scalable) and k_omega_sst (`wall_omega = automatic`) |
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
+| `corner_wall` | `first` | which wall counts when two are equally near a cell: `first` or `faster`, see [below](#two-walls-equally-near-a-cell-turbulencecorner_wall-f-1754-adr-1810) |
 | `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step; `time_fallback` is for that. Opt-in; not with `low_re` |
 | `time_fallback` | `none` | k_omega_sst with `solver.time_scheme = "bdf2"`: `none` (every earlier result) takes `bdf2` in every cell. Where k or omega fell to less than a quarter in one step, the two old values then sum below zero; the result can be negative, is cut to a tiny value, and omega can run away from there. `euler` takes the implicit Euler step in such a cell, for k and for omega each by its own old values, and `bdf2` in all others (ADR 1619). In the sliding cases of ADR 1616 all sixteen refined runs stayed in range with it and `wall_omega_production = "bounded"`. A cell that takes the Euler step is first order in time for that step; the run gives one warning (`time_fallback`) at the first step with such cells, with their number. Opt-in |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
@@ -189,6 +190,8 @@ between about 3 and 20, and `validate_case` of the assistant warns with a y+ est
 
 Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
 limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
+**On a mesh with tetrahedra keep `upwind`:** there `tvd_van_leer` and the other limited schemes ran away within 3 to 7 iterations
+([ADR 1820](adr/1820-f1764-registration-limited-schemes-for-turbulence-run-away-on-tetrahedra.md)).
 Such a run ends at once with exit code 6, for every model with transport equations
 ([what counts, and how to switch it off](run-control.md#a-run-whose-turbulence-quantities-ran-away-adr-1415)).
 
@@ -1454,6 +1457,9 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 * Fields: `rho`, `T`, `mach`, `p_abs` (absolute pressure; `p` is the solver pressure), `ux`, `uy`, `speed`.
   Reports: `mass_flow` (kg/s through the patch of the mesh, positive out), `heat_flow` (W, conduction, positive out),
   averages, probes. Monitors: `res_u`, `res_p`, `res_T`, `continuity`.
+  `heat_flow` is the conduction of the energy equation, with its part along the wall on slanted cells such as tetrahedra (ADR 1797).
+  With `solver.convection` `"upwind"`, `"central"` or `"blended"` the equation itself has no such part, and wall heat on tetrahedra is
+  then wrong: take `"linear_upwind"` or a TVD scheme for it.
 * Transient (ADR 0009): `solver.algorithm = "pimple"` advances the variable-density equations in time with
   `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (a second-order scheme, Euler
   first step; what a run reaches: "Order in time" below), including the density time derivative in continuity, momentum and energy. Each time step runs
@@ -1908,7 +1914,8 @@ normal distance `dn`, and the default's gradient holds `(e/dn) . grad u` too:
 
 - A wall that **moves along itself in the frame of the run** gets the false stress `mu Omega e/dn`, which no finer mesh takes away: a
   shaft or blade on a turning mesh, a casing seen from the rotating frame. Use `corrected` there.
-- A wall **at rest**, or in translation, has an error of first order in the cell size only.
+- A wall **at rest**, or in translation: in laminar flow the error falls with the cell size. With a wall function on tetrahedra it does
+  not, see the next section.
 
 `corrected` acts on everything `stress` acts on, together with either of its values, and with a turbulence model as well. It also
 completes the **momentum equation** where that leaves the same term out at walls and other faces with a fixed velocity: with
@@ -1922,6 +1929,30 @@ The speed that a wall function reads at the centre of the wall cell is not corre
 `non_orthogonal_correctors = 1` or more with it on a skewed mesh: without one the internal faces keep an error of the same kind, and
 the term at the walls alone can bring the flow nearer to the true one or further from it. In a skewed wedge of four rows of cells it
 raised the largest error of the velocity from 1.26e-3 to 1.90e-3 m/s (ADR 1583, amendment 2).
+
+#### Friction on tetrahedra (F-1751, ADR 1807)
+
+In a steady channel the friction on the walls equals the force that drives the flow. On a mesh of tetrahedra at the wall, the `force`,
+`force_coefficient` and `moment` reports do not show that by default, although the flow is in balance. The centre of such a cell lies
+beside its wall face, and the report then leaves out a part that the momentum equation has and adds one that it does not have. Straight
+channel, tetrahedra, 8 cells across, steady with `linear_upwind`, reported friction against the driving force:
+
+| | default | both keys |
+| --- | --- | --- |
+| laminar | 1 % too high | equal to 0.01 % |
+| k-omega SST with a wall function | 14 to 16 % too high | equal to 0.1 % |
+
+To report the friction that the flow feels, set both:
+
+    [solver]
+    wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }
+
+- One key alone is not enough: in the laminar channel it gives 1.5 % too little or 2.7 % too much.
+- Cells that stand upright on the wall, such as bricks or layers of prisms, do not need this.
+- This is about what is reported. Whether the flow on tetrahedra is right is a different question.
+- In a periodic case with a turbulence model, also set `turbulence.periodic_seam = { diffusivity = "pair" }`. By default the two sides of the
+  seam can take different viscosities, which leaves a false force, and the friction cannot balance.
+- The hint SV327 names the walls and reports of a case that this concerns.
 
 How much it is on a fan: the passage of `cases/axial_fan_sector` (13 332 cells, laminar, solved in the rotating frame with one
 corrector, so that the flow is the same with both values).
@@ -3290,7 +3321,7 @@ by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
 **SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
-below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
+below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`, or `upwind` when the mesh comes from a file: it may have tetrahedra, and there the limited schemes ran away too (ADR 1820). What `tvd_van_leer` costs, in the wall drag of that
 channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
 `upwind` is no guarantee either: with `bdf2` omega of `k_omega_sst` ran away in a sliding ring with it, from the cells at the wall ([dynamic-mesh.md](dynamic-mesh.md), F-1486).
 
@@ -3312,6 +3343,9 @@ turn and drift apart, also with `simplec_boundary_compensation = true`. The limi
 **SV323** (warning, `solver`, at `solver.linear_upwind_limiter`; [ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)) needs the mesh: a gas of variable density with `convection = "linear_upwind"` and
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
+
+**SV327** (info, `output`, at `solver.wall_loads`; [ADR 1807](adr/1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md)) needs the mesh: a `force`, `force_coefficient` or `moment` report on a wall whose
+cells do not stand upright on it, as tetrahedra do, without both keys of `solver.wall_loads`. The friction shown is then not the one that the flow feels. See "Friction on tetrahedra". Reports with `component = "pressure"` are left alone.
 
 **SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
@@ -4629,6 +4663,22 @@ pressure-velocity coupling (`face_flux`, `alpha_p`, `simple`) nor the relaxation
 it. `barth_jespersen` removes it in every run tried (300 iterations at 0, 6 and 16 degrees, SA and SST, two wall spacings;
 8000 iterations at 0 and 6 degrees). The limiter costs about 3 % of `cd_eff` at 0 degrees, all of it in the pressure drag
 (ADR 0171 LL4).
+
+## Two walls equally near a cell (`turbulence.corner_wall`, F-1754, ADR 1810)
+
+In the corner of a duct or a box a cell touches two walls, and the law of the wall is taken at the nearer one. When the cells there are
+square, both are equally near.
+
+- `first` (default): a plain comparison decides, that is the last digit of the two distances, or in an exact tie the order of the
+  boundaries in the case. Shifting the mesh can change the result.
+- `faster`: two distances that agree to 1e-6 count as equal, and the cell takes the wall along which it moves faster, relative to that
+  wall. The result no longer depends on rounding, on the numbering or on the unit of length.
+
+It acts in `k_epsilon`, `k_omega_sst` and `spalart_allmaras`, and in `smagorinsky` and `mixing_length` with
+`wall_damping = "van_driest"`, there in every cell halfway between two walls. Other models refuse it. On a box of 32 x 32 cells the choice
+changed the friction of a whole wall by half a per cent with `k_omega_sst` and by less than 1e-4 with the others; single faces near a
+corner can change more. Nothing changes where no cell has two equally near walls. See
+[ADR 1810](adr/1810-f1754-registration-two-walls-equally-near-a-cell.md).
 
 ## Limited linear-upwind extrapolation (`solver.linear_upwind_limiter`)
 

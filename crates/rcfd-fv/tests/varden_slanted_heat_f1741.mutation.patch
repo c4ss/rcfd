@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_slanted_heat_f1741 h1_a_linear_temperature_gives_the_exact_heat
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 34c6e3646..e7f6f77a1 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -832,7 +832,7 @@ impl VarDensitySolver {
+             let flat = vec3::norm(s) <= 1e-12 * vec3::norm(sf[f]);
+             (c.a == 0.0 && !flat).then(|| self.settings.k.at(c.value(tc)) * vec3::dot(s, grad[own[f]]))
+         };
+-        Ok(p.faces().filter_map(slanted).fold(straight, |q, s| q - s))
++        Ok(p.faces().filter_map(slanted).fold(straight, |q, s| q + s))
+     }
+ 
+     /// Mach number of every cell.
