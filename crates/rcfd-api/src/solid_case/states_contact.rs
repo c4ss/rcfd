@@ -300,7 +300,12 @@ impl Shared<'_> {
         let (bodies, pairs) = (self.bodies, &self.pairs);
         let mut opened = Vec::new();
         let solution = if pairs.is_empty() {
-            Solution::Linear(solve_static_kept(&model, self.solver, &mut self.kept)?)
+            Solution::Linear(solve_static_kept_with(
+                &model,
+                &state.prescribed,
+                self.solver,
+                &mut self.kept,
+            )?)
         } else {
             let said = match pass {
                 Some(p) => format!("pass {p}, state '{}'", state.name),
@@ -310,7 +315,7 @@ impl Shared<'_> {
                 if bodies.stages.is_some() {
                     stages::solve(std::slice::from_ref(&model), pairs, &bodies.options, from)
                 } else {
-                    bodies.solve(&model, &[], &[], pairs, Until::Touching, &mut opened)
+                    bodies.solve(&model, &state.prescribed, &[], pairs, Until::Touching, &mut opened)
                 }
             });
             Solution::Contact(Box::new(solved?))

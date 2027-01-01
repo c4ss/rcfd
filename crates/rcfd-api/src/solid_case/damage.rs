@@ -344,6 +344,7 @@ impl SolidCase {
                 loads: w.loads.clone(),
                 model: Box::new(model),
                 field: w.own.and_then(|k| fields[k].clone()),
+                prescribed: Vec::new(),
             });
         }
         let index = |block: &str, state: String| {
@@ -399,6 +400,7 @@ impl SolidCase {
                     loads: if kind.0 { vec![FIELD.to_string()] } else { Vec::new() },
                     model: Box::new(unloaded.clone()),
                     field: kind.1.and_then(|b| fields[b].clone()),
+                    prescribed: Vec::new(),
                 });
                 kinds.len() - 1
             });

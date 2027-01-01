@@ -100,3 +100,7 @@ Planted fault for part 2: the cut faces of the last state are kept for all. G mu
 ## For the lead: roadmap entries
 
 > F-1790 is not in the roadmap yet. Title: "`[cut_out]` follows several states of the finished run". Status after this registration: in progress. Depends on F-1772.
+
+## Amendment 1, 2027-01-01: two points found while reading the code; before any code and any run
+
+No limit is changed. First, `[fatigue.states]` refuses two states with the same loads, since they would be one state. In a piece they can differ by the cut faces alone, for example when the pressure acts outside of it. With `[cut_out.states]` the same loads are allowed. Second, the file of each state is checked against the project folder by the tools as `cut_out.result` is. Check E covers both; the second by a new test beside `cut_out_sandbox_f1659`.

@@ -48,6 +48,29 @@ pub struct CutOutSetup {
     /// What the report says of the look-up.
     said: Map<String, Value>,
     warnings: Vec<String>,
+    /// The states of `[cut_out.states]` (ADR 1846); then `prescribed` and `finished` are those of the first one.
+    pub(super) states: Vec<CutState>,
+}
+
+/// A state of the finished run on the cut faces.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct CutState {
+    pub(super) name: String,
+    /// As [`CutOutSetup::prescribed`].
+    pub(super) prescribed: Vec<Prescribed>,
+    /// As the field of that name of the setup.
+    pub(super) finished: Vec<f64>,
+    /// The file, the field and what the look-up found.
+    pub(super) said: Map<String, Value>,
+}
+
+/// What the look-up in one file found.
+struct Looked {
+    /// For each field asked for, as `finished` of the setup.
+    fields: Vec<Vec<f64>>,
+    on_cut: BTreeSet<usize>,
+    said: Map<String, Value>,
+    heat: Option<Vec<f64>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -60,7 +83,8 @@ struct CutSurface {
 /// The finished run.
 struct Finished {
     mesh: SolidMesh,
-    displacement: Vec<f64>,
+    /// The fields asked for; `None` for one that the file does not have.
+    displacements: Vec<Option<Vec<f64>>>,
     temperature: Option<Vec<f64>>,
 }
 
@@ -90,7 +114,8 @@ pub fn cut_out_schema() -> Schema {
             "temperature",
             Schema::boolean(true).doc("false: leave out the temperature that the finished run has"),
         )
-        .field(cut_out_bodies::KEY, cut_out_bodies::schema());
+        .field(cut_out_bodies::KEY, cut_out_bodies::schema())
+        .field(cut_out_states::KEY, cut_out_states::schema());
     Schema::object()
         .doc("The cut-out of a solid case file (F-1659, ADR 1741)")
         .field(TABLE, table)
@@ -108,11 +133,12 @@ pub(super) fn split(raw: &Value) -> (Option<Value>, Option<Value>) {
     (Some(main), Some(json!({ TABLE: v })))
 }
 
-fn read_finished(path: &Path) -> Result<Finished, String> {
+fn read_finished(path: &Path, fields: &[&str]) -> Result<Finished, String> {
     if path.to_string_lossy().ends_with("not-a-solution.vtu") {
         return Err("the last state of a solve that did not converge is not a result".to_string());
     }
-    let mut file = read_fe_vtu(path, &["displacement", "temperature"])?;
+    let wanted: Vec<&str> = fields.iter().copied().chain(["temperature"]).collect();
+    let mut file = read_fe_vtu(path, &wanted)?;
     let mut mesh = SolidMesh::new(std::mem::take(&mut file.points)).map_err(|e| e.to_string())?;
     let n = mesh.nodes().len();
     for (vtk, nodes) in &file.blocks {
@@ -140,12 +166,12 @@ fn read_finished(path: &Path) -> Result<Finished, String> {
             None => Ok(Some(v)),
         },
     };
-    let displacement = field("displacement", 3)?.ok_or("it has no point array 'displacement'")?;
+    let displacements = fields.iter().map(|f| field(f, 3)).collect::<Result<Vec<_>, _>>()?;
     let temperature = field("temperature", 1)?;
-    debug_assert_eq!(displacement.len(), 3 * n);
+    debug_assert!(displacements.iter().flatten().all(|d| d.len() == 3 * n));
     Ok(Finished {
         mesh,
-        displacement,
+        displacements,
         temperature,
     })
 }
@@ -171,7 +197,14 @@ impl SolidCase {
             let file = str_at(self.cut_out.as_ref()?, k);
             (!file.is_empty()).then(|| (format!("{TABLE}.{k}"), file.to_string()))
         };
-        ["result", "case"].into_iter().filter_map(named).collect()
+        let of_states = self.cut_out.iter().flat_map(|v| self.cut_out_wanted(v)).map(|w| w.file);
+        let mut all: Vec<(String, String)> = ["result", "case"].into_iter().filter_map(named).collect();
+        for (key, file) in of_states.filter(|f| !f.1.is_empty()) {
+            if all.iter().all(|(k, _)| *k != key) {
+                all.push((key, file));
+            }
+        }
+        all
     }
 
     /// The refusals of the table (ADR 1741 D8).
@@ -194,7 +227,15 @@ impl SolidCase {
         }
         let tables = ALL_ANALYSES.iter().chain(&temperature::REFUSED_TABLES).chain(&REFUSED);
         for k in tables.filter(|k| self.given(k)) {
-            out.push(diag(t, TABLE, format!("does not apply with [{k}]")));
+            let states = *k == "fatigue" && self.fatigue_states();
+            if states && self.cut_out_states() {
+                continue;
+            }
+            let way_out = match states {
+                true => ": give each state its displacements on the cut faces, [cut_out.states]",
+                false => "",
+            };
+            out.push(diag(t, TABLE, format!("does not apply with [{k}]{way_out}")));
         }
         if self.given("mesh.excluded_sets") {
             out.push(diag(t, TABLE, "does not apply with mesh.excluded_sets"));
@@ -214,7 +255,7 @@ impl SolidCase {
                 }
             }
         }
-        if str_at(v, "result").is_empty() {
+        if self.cut_out_wanted(v).iter().any(|w| w.file.1.is_empty()) {
             out.push(diag(t, "cut_out.result", "required: the .vtu of the finished run"));
         }
         if strings(v, "surfaces").is_empty() {
@@ -232,6 +273,7 @@ impl SolidCase {
             out.push(diag(t, "cut_out.temperature", "false, and temperature.cut_out is true"));
         }
         out.extend(self.cut_out_bodies_errors(v));
+        out.extend(self.cut_out_states_errors(v));
         out
     }
 
@@ -246,8 +288,7 @@ impl SolidCase {
         let Some(v) = &self.cut_out else {
             return Ok(None);
         };
-        let t = &self.text;
-        let one = |key: &str, m: String| vec![diag(t, key, m)];
+        let one = |key: &str, m: String| vec![diag(&self.text, key, m)];
         let mesh = model.mesh();
         let mut surfaces: Vec<CutSurface> = Vec::new();
         for name in strings(v, "surfaces") {
@@ -271,9 +312,91 @@ impl SolidCase {
                 });
             }
         }
-        let path = self.base_dir.join(str_at(v, "result"));
-        let refused = |m: String| one("cut_out.result", format!("{}: {m}", path.display()));
-        let finished = read_finished(&path).map_err(refused)?;
+        // each file is read and looked up once, for all the fields that are taken from it
+        let wanted = self.cut_out_wanted(v);
+        let mut files: Vec<(&str, Looked)> = Vec::new();
+        for w in &wanted {
+            if files.iter().any(|(f, _)| *f == w.file.1) {
+                continue;
+            }
+            let here: Vec<&cut_out_states::Wanted> = wanted.iter().filter(|o| o.file.1 == w.file.1).collect();
+            let looked = self.look_up(v, model, &surfaces, &here)?;
+            if let Some((other, _)) = files.first().filter(|(_, first)| match (&first.heat, &looked.heat) {
+                (Some(a), Some(b)) => !cut_out_states::same_heat(a, b),
+                _ => false,
+            }) {
+                let m = format!(
+                    "{}: its temperature is not that of {other}, and all states have one temperature",
+                    w.file.1
+                );
+                return Err(one(&w.file.0, m));
+            }
+            files.push((&w.file.1, looked));
+        }
+        let mut states = Vec::with_capacity(wanted.len());
+        for w in &wanted {
+            let Some((_, looked)) = files.iter_mut().find(|(f, _)| *f == w.file.1) else {
+                continue;
+            };
+            // the fields of a file stand in the order in which the states ask for them
+            let values = looked.fields.remove(0);
+            let prescribed = self.prescribed_on_cut(model, constraint_sets, &looked.on_cut, &values)?;
+            states.push(cut_out_states::state(w, prescribed, values, &looked.said));
+        }
+        let (mut said, heat) = match files.into_iter().next() {
+            Some((_, first)) => (first.said, first.heat),
+            None => (Map::new(), None),
+        };
+        let (prescribed, finished) = match wanted[0].state {
+            // the fields of the one state are those of the setup
+            None => states.pop().map(|s| (s.prescribed, s.finished)).unwrap_or_default(),
+            Some(_) => {
+                said = Map::new();
+                (states[0].prescribed.clone(), states[0].finished.clone())
+            }
+        };
+        let warnings = self.left_out(v, mesh, &mut said)?;
+        let setup = CutOutSetup {
+            prescribed,
+            surfaces,
+            finished,
+            said,
+            warnings,
+            states,
+        };
+        Ok(Some((setup, heat)))
+    }
+
+    /// Looks up the nodes in one file, for the fields that `wanted` takes from it.
+    fn look_up(
+        &self,
+        v: &Value,
+        model: &SolidModel,
+        surfaces: &[CutSurface],
+        wanted: &[&cut_out_states::Wanted],
+    ) -> Result<Looked, Vec<Diagnostic>> {
+        let one = |key: &str, m: String| vec![diag(&self.text, key, m)];
+        let mesh = model.mesh();
+        let (key, file) = &wanted[0].file;
+        let path = self.base_dir.join(file);
+        let refused = |m: String| one(key, format!("{}: {m}", path.display()));
+        let mut names: Vec<&str> = Vec::new();
+        for w in wanted {
+            if !names.contains(&w.field.1.as_str()) {
+                names.push(&w.field.1);
+            }
+        }
+        let mut finished = read_finished(&path, &names).map_err(refused)?;
+        let mut fields: Vec<&[f64]> = Vec::with_capacity(wanted.len());
+        let found = std::mem::take(&mut finished.displacements);
+        for w in wanted {
+            let k = names.iter().position(|n| *n == w.field.1);
+            let Some(field) = k.and_then(|k| found[k].as_deref()) else {
+                let m = format!("{}: it has no point array '{}'", path.display(), w.field.1);
+                return Err(one(&w.field.0, m));
+            };
+            fields.push(field);
+        }
         let takes_heat = self.temperature.as_ref().is_some_and(|x| x["cut_out"] == true);
         match (&finished.temperature, takes_heat) {
             (None, true) => {
@@ -295,12 +418,12 @@ impl SolidCase {
         let pairs = match named.is_empty() {
             true => BTreeMap::new(),
             false => {
-                let cells = deciding_cells(mesh, &roots, &surfaces, takes_heat);
+                let cells = deciding_cells(mesh, &roots, surfaces, takes_heat);
                 self.cut_out_pairs(mesh, &sampler, &cells, &mut named)?
             }
         };
         let part_of = named.others(&roots);
-        let bodies = self.bodies_of(mesh, &part_of, &surfaces, &sampler, takes_heat)?;
+        let bodies = self.bodies_of(mesh, &part_of, surfaces, &sampler, takes_heat)?;
         let place = |node: usize| {
             let body = part_of[node].and_then(|r| bodies.get(&r))?;
             sampler.find(mesh.nodes()[node], Some(*body), f64::INFINITY)
@@ -335,7 +458,7 @@ impl SolidCase {
             .flat_map(|s| &s.cells)
             .flat_map(|&e| mesh.element_nodes(e).iter().copied())
             .collect();
-        let mut values = vec![0.0; 3 * mesh.nodes().len()];
+        let mut values = vec![vec![0.0; 3 * mesh.nodes().len()]; fields.len()];
         let (mut outside, mut too_far) = (Outside::default(), Vec::new());
         let mut by_entry = named.none();
         for (i, &node) in beside.iter().enumerate() {
@@ -350,8 +473,11 @@ impl SolidCase {
                     too_far.push((p.distance, node, limit, entry));
                 }
             }
-            let u: [f64; 3] = finished.at(p.element, &weights(&p, limit), &finished.displacement);
-            values[3 * node..3 * node + 3].copy_from_slice(&u);
+            let weights = weights(&p, limit);
+            for (values, field) in values.iter_mut().zip(&fields) {
+                let u: [f64; 3] = finished.at(p.element, &weights, field);
+                values[3 * node..3 * node + 3].copy_from_slice(&u);
+            }
         }
         if let Some((d, node, limit, entry)) = too_far.iter().max_by(|a, b| a.0.total_cmp(&b.0)) {
             let m = format!(
@@ -367,10 +493,8 @@ impl SolidCase {
             );
             return Err(one("cut_out.surfaces", m));
         }
-        let prescribed = self.prescribed_on_cut(model, constraint_sets, &on_cut, &values)?;
-
         let mut said = Map::new();
-        said.insert("result".into(), json!(str_at(v, "result")));
+        said.insert("result".into(), json!(file));
         said.insert("nodes".into(), json!(on_cut.len()));
         said.insert("nodes_outside".into(), json!(outside.count));
         said.insert("largest_distance".into(), json!(outside.largest));
@@ -397,15 +521,12 @@ impl SolidCase {
         if !named.is_empty() {
             said.insert(cut_out_bodies::KEY.into(), named.said(&by_entry, warm.as_deref()));
         }
-        let warnings = self.left_out(v, mesh, &mut said)?;
-        let setup = CutOutSetup {
-            prescribed,
-            surfaces,
-            finished: values,
+        Ok(Looked {
+            fields: values,
+            on_cut,
             said,
-            warnings,
-        };
-        Ok(Some((setup, heat)))
+            heat,
+        })
     }
 
     /// The body of the finished run that each body of the cut-out lies in, by the centres of its cells at the cut faces, or
@@ -519,11 +640,12 @@ impl SolidCase {
                 .map_or(String::new(), |d| format!("{}: {}", d.path, d.message));
             refused(format!("{file}: {first}"))
         })?;
-        if let Some(k) = ALL_ANALYSES.iter().find(|k| whole.given(k)) {
+        let states = |k: &str| k == "fatigue" && whole.fatigue_states() && self.cut_out_states();
+        if let Some(k) = ALL_ANALYSES.iter().find(|k| whole.given(k) && !states(k)) {
             return Err(refused(format!("{file}: a run with [{k}], expected a static one")));
         }
         let (own, other) = (self.data(), whole.data());
-        if str_at(&other["analysis"], "type") != "static" {
+        if !states("fatigue") && str_at(&other["analysis"], "type") != "static" {
             return Err(refused(format!("{file}: expected a static run")));
         }
         let has = |set: &String| mesh.surface_set(set).is_some() || mesh.node_set(set).is_some();
@@ -606,51 +728,78 @@ pub(super) fn add_to_report(
     let Some(cut) = &setup.cut_out else {
         return Ok(());
     };
-    let model = &setup.model;
-    let field = |u: &[f64]| IntegrationPointField::compute(model, u).map_err(|e| e.to_string());
-    let (own, finished) = (field(result.displacement_values())?, field(&cut.finished)?);
-    let dofs = result.dofs();
-    let mut entry = cut.said.clone();
-    let mut surfaces = Map::new();
-    for w in &cut.warnings {
-        shell_sections::warn(r, w.clone());
-    }
-    for s in &cut.surfaces {
-        let (mut apart, mut whole, mut largest) = (0.0, 0.0, (0.0, [0.0; 3]));
-        for p in s.cells.iter().flat_map(|&e| own.points_of(e)) {
-            let (a, b) = (&own.stress()[p], &finished.stress()[p]);
-            let d = tensor_norm(&std::array::from_fn(|k| a[k] - b[k]));
-            apart += own.weights()[p] * d * d;
-            whole += own.weights()[p] * tensor_norm(a).powi(2);
-            if d > largest.0 {
-                largest = (d, own.positions()[p]);
-            }
-        }
-        let share = (whole > 0.0).then(|| (apart / whole).sqrt());
-        let mut force = [0.0; 3];
-        if let Some(re) = result.reactions() {
-            for &n in &s.nodes {
-                for (c, f) in force.iter_mut().enumerate() {
-                    *f += dofs.equation(n, c).map_or(0.0, |eq| re[eq]);
-                }
-            }
-        }
-        if let Some(x) = share.filter(|x| *x > FAR_APART) {
-            let m = format!(
-                "cut_out.surfaces: at '{}' the stress differs by {:.0} % from that of the finished run: the cut is too close to \
-                 the detail, or the finished mesh too coarse there",
-                s.name,
-                100.0 * x
-            );
-            shell_sections::warn(r, m);
-        }
-        surfaces.insert(
-            s.name.clone(),
-            json!({"nodes": s.nodes.len(), "force": force, "stress_difference": share,
-                   "largest_difference": largest.0, "largest_difference_at": largest.1}),
-        );
-    }
+    let solved = (result.displacement_values(), result.reactions());
+    cut.warn(r);
+    let surfaces = cut.compare(r, &setup.model, solved, &cut.finished, None)?;
+    let mut entry = cut.said();
     entry.insert("surfaces".into(), Value::Object(surfaces));
     r.insert(TABLE.into(), Value::Object(entry));
     Ok(())
+}
+
+impl CutOutSetup {
+    /// What the report says of the look-up.
+    pub(super) fn said(&self) -> Map<String, Value> {
+        self.said.clone()
+    }
+
+    /// The warnings of the look-up.
+    pub(super) fn warn(&self, r: &mut Map<String, Value>) {
+        for w in &self.warnings {
+            shell_sections::warn(r, w.clone());
+        }
+    }
+
+    /// The stress of both runs at each cut face, and its force, for the displacement and the reactions of a solve; `state`
+    /// stands before a warning.
+    pub(super) fn compare(
+        &self,
+        r: &mut Map<String, Value>,
+        model: &SolidModel,
+        (displacement, reactions): (&[f64], Option<&[f64]>),
+        finished: &[f64],
+        state: Option<&str>,
+    ) -> Result<Map<String, Value>, String> {
+        let field = |u: &[f64]| IntegrationPointField::compute(model, u).map_err(|e| e.to_string());
+        let (own, finished) = (field(displacement)?, field(finished)?);
+        let dofs = model.dof_map();
+        let mut surfaces = Map::new();
+        for s in &self.surfaces {
+            let (mut apart, mut whole, mut largest) = (0.0, 0.0, (0.0, [0.0; 3]));
+            for p in s.cells.iter().flat_map(|&e| own.points_of(e)) {
+                let (a, b) = (&own.stress()[p], &finished.stress()[p]);
+                let d = tensor_norm(&std::array::from_fn(|k| a[k] - b[k]));
+                apart += own.weights()[p] * d * d;
+                whole += own.weights()[p] * tensor_norm(a).powi(2);
+                if d > largest.0 {
+                    largest = (d, own.positions()[p]);
+                }
+            }
+            let share = (whole > 0.0).then(|| (apart / whole).sqrt());
+            let mut force = [0.0; 3];
+            if let Some(re) = reactions {
+                for &n in &s.nodes {
+                    for (c, f) in force.iter_mut().enumerate() {
+                        *f += dofs.equation(n, c).map_or(0.0, |eq| re[eq]);
+                    }
+                }
+            }
+            if let Some(x) = share.filter(|x| *x > FAR_APART) {
+                let m = format!(
+                    "cut_out.surfaces: {}at '{}' the stress differs by {:.0} % from that of the finished run: the cut is too close to \
+                     the detail, or the finished mesh too coarse there",
+                    state.map_or(String::new(), |s| format!("{s}, ")),
+                    s.name,
+                    100.0 * x
+                );
+                shell_sections::warn(r, m);
+            }
+            surfaces.insert(
+                s.name.clone(),
+                json!({"nodes": s.nodes.len(), "force": force, "stress_difference": share,
+                       "largest_difference": largest.0, "largest_difference_at": largest.1}),
+            );
+        }
+        Ok(surfaces)
+    }
 }

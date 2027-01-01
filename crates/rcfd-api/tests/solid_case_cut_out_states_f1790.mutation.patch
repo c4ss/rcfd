@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cut_out_states_f1790 a_b_each_state_as_the_static_run_with_its_file
+diff --git a/crates/rcfd-api/src/solid_case/cut_out_states.rs b/crates/rcfd-api/src/solid_case/cut_out_states.rs
+index f52484ef7..d595343e5 100644
+--- a/crates/rcfd-api/src/solid_case/cut_out_states.rs
++++ b/crates/rcfd-api/src/solid_case/cut_out_states.rs
+@@ -122,7 +122,7 @@ pub(super) fn prepare(analysis: &mut Option<Part2Analysis>, cut: Option<&CutOutS
+         return;
+     };
+     for state in states {
+-        if let Some(own) = cut.states.iter().find(|s| s.name == state.name) {
++        if let Some(own) = cut.states.first() {
+             state.prescribed = own.prescribed.clone();
+         }
+     }

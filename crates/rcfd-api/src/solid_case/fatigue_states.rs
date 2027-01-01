@@ -4,6 +4,7 @@
 
 use super::strength::Hot;
 use super::*;
+use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::fatigue::evaluate_lines;
 
 const STATES: &str = "fatigue.states";
@@ -22,6 +23,8 @@ pub struct FatigueState {
     pub model: Box<SolidModel>,
     /// A temperature field of its own in place of that of the case (F-1658, ADR 1740 D3).
     pub field: Option<Vec<f64>>,
+    /// The displacements on the cut faces of a cut-out (F-1790, ADR 1846).
+    pub prescribed: Vec<Prescribed>,
 }
 
 /// A solved state: what the fatigue result and the files need, whatever solve it comes from (D10).
@@ -121,7 +124,7 @@ impl SolidCase {
             }
             // ADR 1737 D3: in a cycle with friction the same loads can stand at two places of a pass
             let same = states[..i].iter().find(|(_, l)| l == loads);
-            if let Some((other, _)) = same.filter(|_| !self.states_cycle()) {
+            if let Some((other, _)) = same.filter(|_| !self.states_cycle() && !self.cut_out_states()) {
                 out.push(diag(t, &key, format!("has the same loads as the state '{other}'")));
             }
         }
@@ -171,6 +174,7 @@ impl SolidCase {
                 loads,
                 model: Box::new(model),
                 field: None,
+                prescribed: Vec::new(),
             });
         }
         Some(Part2Analysis::FatigueStates {
@@ -236,7 +240,7 @@ fn solve_state(
         heated = Some(m);
     }
     let model = heated.as_ref().unwrap_or(&state.model);
-    let result = solve_static_kept(model, solver, kept).map_err(at)?;
+    let result = solve_static_kept_with(model, &state.prescribed, solver, kept).map_err(at)?;
     solved(state, model, &result, places).map_err(at)
 }
 

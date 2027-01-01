@@ -71,7 +71,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
 | `[damage]` | with `[fatigue.states]`: `blocks.<name>` (`states`, `cycles`, `factors`, `uniform_temperature` or `temperature_file`), `below_endurance` = `same_slope` / `no_damage` (required with an endurance limit), `allowed_sum` (default 1) ([below](#damage-summed-over-blocks-of-different-loads)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `fatigue_exponent`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
-| `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out), `bodies.<name>` (`element_set` with `finished` or `finished_at`: the body of that run it belongs to) ([below](#a-cut-out-of-a-finished-run)) |
+| `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out), `bodies.<name>` (`element_set` with `finished` or `finished_at`: the body of that run it belongs to), `states.<name>` (`result`, `field`: the displacements in a state of `[fatigue.states]`) ([below](#a-cut-out-of-a-finished-run)) |
 | `[layout]` | `volume_share` (required), `smallest_wall` (length, at least 3 cells, required), `rounds` (default 80, 10 to 1000), `continue_from` (the `layout.state` of a stopped run), `heat_weight` (with `[temperature]`); `cases.<name>` (`loads` = names of `[loads]` and `layout.forces`, `weight`, default 1), `forces.<name>` (`set` = a node set, `force`, `at`, `moment`), `full.<name>` and `empty.<name>` (`by` = `box`, `cylinder`, `radius_band` or `surface_file` with their keys, `outside`), `mould` (`direction`, required; `sides` 1 or 2, default 2; `draft` in degrees, default 2, 0 to 30) ([below](#a-part-cut-out-of-a-block-by-its-loads)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size), `interference` (length, default 0) |
@@ -1436,13 +1436,36 @@ cut_out = true
   cell there, or by `distance`. A pair is refused as wrong when more than half of the volume of the cells at the cut lies outside the named
   body, whatever `distance` says. The report has for each entry `largest_distance` with its place, the `limit` there, how many nodes
   and cells lie outside, and `volume_outside`, the share of the volume of those cells.
+- **Several states, for the fatigue of the detail.** With `[fatigue.states]` each state takes its own displacements on the cut
+  faces (F-1790, [ADR 1846](adr/1846-f1790-registration-a-cut-out-follows-several-states.md)):
+
+  ```toml
+  [fatigue.states]
+  pressed = []                     # the loads on the piece in each state
+  hot_gas = ["gas"]
+
+  [cut_out]
+  result = "../whole/result.vtu"   # for the states that name no file of their own
+  surfaces = ["cut"]
+
+  [cut_out.states.pressed]
+  field = "displacement_pressed"   # default "displacement"
+
+  [cut_out.states.hot_gas]
+  field = "displacement_hot_gas"
+  ```
+
+  A finished run with `[fatigue.states]` writes `displacement_<state>` for each of its states. Runs with one state each do as well:
+  give each state its `result`. Every state needs an entry. Two states may have the same loads here, when a load acts outside the
+  piece. All states have one temperature; files with different ones are refused. The report has `result`, `field` and `surfaces` for each
+  state under `cut_out.states`.
 - **A node that is also in `[constraints]`**, as on a plane of symmetry, keeps the value there if the finished run agrees.
 - **The report** has `cut_out`: the nodes on the cut faces, how many lay outside and how far, and for each surface its `force` (N; with
   that of a constraint at the nodes they share), `stress_difference`, and the largest difference in Pa with its place.
-- **Refused:** every analysis but `[analysis] type = "static"`, the tables `[temperature]` refuses, `[preloads]`, `friction` and
+- **Refused:** every analysis but `[analysis] type = "static"` and `[fatigue.states]` with `[cut_out.states]`, the tables `[temperature]` refuses, `[preloads]`, `friction` and
   `stages` in the cut-out (the finished run may have them), `[rigid_sets]`, `[linear_constraints]`, `[flat_faces]` and `mesh.excluded_sets`.
 
-Not covered: finished runs with prisms, shells or large rotations, and several load states in one case. The table has a schema of its
+Not covered: finished runs with prisms, shells or large rotations, and a temperature for each state. The table has a schema of its
 own (`cut_out_schema`).
 
 ## A part cut out of a block by its loads

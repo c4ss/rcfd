@@ -259,7 +259,18 @@ impl KeptFactor {
 /// As [`solve_static`], for models that differ in their loads: with [`StaticSolver::Direct`] and no refinement, and with
 /// [`StaticSolver::SupernodalDirect`] for a model with linear constraints, the factor is kept in `kept` and used again for a model with the same matrix. The result has the bits of [`solve_static`].
 pub fn solve_static_kept(model: &SolidModel, options: &StaticOptions, kept: &mut KeptFactor) -> Result<SolidResult> {
-    static_report(model, &[], &[], options, Some(kept)).map(|(r, _)| r)
+    solve_static_kept_with(model, &[], options, kept)
+}
+
+/// [`solve_static_kept`] with per-node prescribed values besides those of the model. The factor serves the next model only if
+/// the same unknowns are prescribed (F-1790, ADR 1846).
+pub fn solve_static_kept_with(
+    model: &SolidModel,
+    prescribed: &[Prescribed],
+    options: &StaticOptions,
+    kept: &mut KeptFactor,
+) -> Result<SolidResult> {
+    static_report(model, prescribed, &[], options, Some(kept)).map(|(r, _)| r)
 }
 
 /// The static solve of a model with, in addition to its own constraints and loads, per-node prescribed values and forces.

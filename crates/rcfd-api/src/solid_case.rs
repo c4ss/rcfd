@@ -108,8 +108,8 @@ use rcfd_fem::random::{Excitation, Quantity, RandomRequest, RandomResponse, Rand
 use rcfd_fem::recover::{von_mises, IntegrationPointField};
 use rcfd_fem::rotating::{CampbellTable, RotatingOptions, RotatingPart, RotatingSector};
 use rcfd_fem::solve::{
-    solve_static, solve_static_kept, solve_static_report, CgPreconditioner, DirectFactor, IcOrdering, KeptFactor,
-    SolveReport, StaticOptions, StaticSolver,
+    solve_static, solve_static_kept, solve_static_kept_with, solve_static_report, CgPreconditioner, DirectFactor,
+    IcOrdering, KeptFactor, SolveReport, StaticOptions, StaticSolver,
 };
 use rcfd_fem::transient::{Integrator, LoadHistory, LoadTable, Method, TransientOptions};
 use rcfd_fem::{
@@ -171,6 +171,7 @@ mod temperature;
 pub use temperature::{temperature_schema, TemperatureSetup};
 mod cut_out;
 mod cut_out_bodies;
+mod cut_out_states;
 pub use cut_out::{cut_out_schema, CutOutSetup};
 mod growth;
 mod reshape;
@@ -2322,6 +2323,7 @@ impl SolidCase {
         let mode_stress = self.mode_stress_setup(&model)?;
         // F-1659 (ADR 1741): the finished run is looked up before its temperature is a load
         let (cut_out, heat) = self.cut_out_setup(&model, &constraint_sets)?.unzip();
+        cut_out_states::prepare(&mut time_random, cut_out.as_ref());
         let temperature = self.temperature_setup(&mut model, heat.flatten())?;
         let held = cut_out.as_ref().map_or(&[][..], |c| &c.prescribed);
         let own = model.constraints().len();
@@ -7937,6 +7939,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
             let numbers = |entry: usize| !hot.is_some_and(|(h, _)| !h.uses_numbers(entry));
             places.add_to_report(&mut r, model, &setup.material_names, deciding, numbers);
             states_contact::add_to_report(&mut r, setup);
+            cut_out_states::add_to_report(&mut r, setup, analysis, states, hot.map(|(h, _)| h));
             if let (Some(result), Part2Analysis::FatigueStates { damage: Some(d), .. }) = (damage, analysis) {
                 let material = |place: usize| places.material(model, &setup.material_names, place);
                 if let Some(v) = result.entry(d, mesh, states, hot.is_some(), material) {
