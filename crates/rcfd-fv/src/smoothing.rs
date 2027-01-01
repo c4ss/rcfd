@@ -21,7 +21,8 @@ use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_linalg::vecops::map_costly;
+use rcfd_linalg::rows::FaceRows;
+use rcfd_linalg::vecops::{alone, map_costly};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::{Mesh, PatchKind};
 use std::sync::Arc;
@@ -422,7 +423,12 @@ fn smooth(
             let m = laplacian(geom, &plan.gamma, &bc, grad.as_deref());
             let before = x.clone();
             let spent;
-            (spent, missing) = settle(&m, &mut x, method, control, scale);
+            // where the products stay on this thread, the vector loops between them do too (F-1722, ADR 1787)
+            let mut solve = || settle(&m, &mut x, method, control, scale);
+            (spent, missing) = match FaceRows::for_short_loops(&m.a.addr) {
+                Some(_) => solve(),
+                None => alone(solve),
+            };
             iterations += spent;
             let bv: Vec<f64> = bc
                 .iter()
