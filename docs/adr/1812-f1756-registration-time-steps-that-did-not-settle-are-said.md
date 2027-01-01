@@ -110,6 +110,17 @@ Runs 53088545143 (Windows) and 53088557322 (Ubuntu) had the text with the advice
 
 Whether a run should end as `failed` when too many of its steps did not settle. This item does not propose a limit.
 
+## Addendum 1 (2027-01-01): what has run so far
+
+The two runs that amendment 2 stopped had finished the following. They had the code of amendment 1, so the sentence still ended with the advice; counts, conditions and every other field are those of the final code. They do not decide U1 to U7.
+
+| Run | U1, U2, U3, U5, U7 | Existing tests of `rcfd-api` before the stop | Clippy |
+| --- | --- | --- | --- |
+| 53088545143 (Windows) | green | 237 test files, all green, 1381 tests, `baseline_hashes` among them | clean |
+| 53088557322 (Ubuntu) | green | 394 test files, 373 green; `baseline_hashes` green. The 28 tests that failed are all known to hold on Windows only: 26 in the list of the Linux gate, two in ADR 1418 | clean |
+
+Open: U6, the planted fault, and U1 to U7 with the final text. The checks of the pull request run them on Windows, and a short run on Ubuntu.
+
 ## For the lead: roadmap entries
 
 - F-1756 (ADR 1812): a run in time says how many of its steps used up their passes before they had settled; the count is in the record of every such run, the warning only where the case sets the tolerance or the last change is more than 1000 times the tolerance.

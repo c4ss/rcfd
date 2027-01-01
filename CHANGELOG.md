@@ -38,6 +38,11 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* A run in time with `pimple` counts the steps that used up their passes before they had settled (`fluid.inner_iterations` of a gas,
+  `solver.n_outer` with `solver.outer_tolerance`). `unsettled_steps` in the `finish` event, `run_status` and `read_metrics` has the
+  count, the first and the worst step. The run warns when the case sets the tolerance itself or a step is more than 1000 times away
+  from it. Results, state and exit code stay the same. See "A run in time whose steps did not settle" in
+  [docs/run-control.md](docs/run-control.md).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
