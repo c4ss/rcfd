@@ -125,3 +125,19 @@ M1 and M2 count as not yet shown: their tests failed without the fault too.
 | R1 | the four shapes: a mesh with the full count on the whole floor, or a refusal that names the places | one of the two; the full count for both ridges and the rounded groove | the lead's request; in the slot two stacks have 0.01 each at most, a quarter of the one asked | heights of a quarter and less in the slot | | code verification |
 | R2 | each: S2 and S3 | as S2 and S3 | as there | | | solution verification |
 | R3 | each: the time of `build_mesh` on the runner | 60 s | the lead's request, time is part of the result; another mesher needs less than a minute for a finer mesh of this kind | a few seconds | | code verification |
+
+## Amendment 3 (2027-01-01, after tries by hand of the rows of S and R with a trial program, before the code of D9 to D11 is committed and before any hosted run with it)
+
+The tries used the general shapes of this record and sizes from 0.07 to 0.15. The 330 degree ridge was 0.3 and 0.4 degrees over the limit at the sizes 0.07 and 0.085. The groove of 12 degrees with `"allow"`, and the slot half a stack wide, had a face of 87 to 90 degrees at every size looked at. So had a short ridge of 315 degrees at 0.085 and 0.1. The steep faces lie among the tetrahedra in the thin room between two stacks, or beside a tiny triangle at a crest: there the edges of the surface are long against the room.
+
+**D9, finer where a face is steep.** `volume_mesh` already makes a surface again with smaller edges when the mesh without layers has a face above 85 degrees, or none can be made ([ADR 1760](1760-f1676-registration-the-volume-mesher-ends-with-a-mesh.md)). Now it judges the mesh *with* the layers. The edges become half as long at the triangles nearest to the steep faces and half an edge round them, or everywhere if there are more than 100 such triangles. The same is done where the heights of a group with `"stop"` vanish because a cell would turn over. It ends after three surfaces with layers: then the mesh is refused, with the place and what helps. The lead set that end: a quick refusal is better than a mesh after many tries that is just under the limit. Every further try writes a line that says why, and the report tells the tries where ADR 1760 put them. This is for surface files. In a mesh that the user brings the triangles stay, and a face above the limit is refused with its place as before.
+
+**D10, needles.** The layers ask for the recovery of the surface triangle by triangle, the option of ADR 1851, so that a brought surface with needle triangles can be filled. This line comes in once that record's code is on main.
+
+**D11, a good cell is measured once.** In each round the refinement measured every cell again against the size of the brought mesh, also those found good before. It now keeps the points of each good cell. Points do not move in the refinement, so no mesh changes.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R4 | ridges of 315 and 330, short ridges of 315 and 330, grooves of 12 (`"allow"`) and 30 and the slot of R1, at the sizes 0.07, 0.085, 0.12 and 0.15: cases refused | 0 of 28 | S1, S3 | a few of the groove of 12 and the slot | | solution verification |
+| R6 | each case of R4: a mesh, or a refusal that names a place and what helps; the time | one of the two; 60 s | the lead's word above; R3 | as stated | | code verification |
+| R5 | D11: the meshes of the tests of F-1749 that compare bytes, and `baseline_hashes` | equal | no mesh changes | equal | exact | unchanged default output |
