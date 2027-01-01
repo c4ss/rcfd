@@ -3,7 +3,7 @@
   "adr": "1842",
   "item": "F-1786",
   "base": "9824f0361923d6d520584a61e546bd1d6f2f4064",
-  "status": "todo",
-  "note": "ADR 1842, 2027-01-01, registered: build-mesh from a surface file of 14,336 triangles is silent for about 30 s, of which each refinement takes 0.1 s. One profile names the step; a loop over all pairs is repaired with equal meshes, anything else gets a line of progress every 10 s. No run yet.",
+  "status": "done",
+  "note": "ADR 1842, 2027-01-01: the remesher of build-mesh looked for the nearest place of the surface by measuring every triangle for every point, 80 percent of the time. It now looks through a tree of boxes, with the same answers bit for bit. A pipe of 14,336 triangles takes 7 to 9 s where it took 58 to 62 s in the same run, with equal meshes; both planted faults caught. Run 53182228046.",
   "follow_ups": []
 }

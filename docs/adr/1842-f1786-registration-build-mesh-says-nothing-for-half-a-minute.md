@@ -4,7 +4,7 @@ Status: **REGISTERED 2027-01-01, before any measurement for F-1786 and before an
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1786-build-mesh-says-nothing-for-half-a-minute.md` ([the brief](briefs/f1786-build-mesh-says-nothing-for-half-a-minute.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): todo; 0; 0; 0; 33795
+Size (agent): done; 0; 0; 0; 33795
 
 ## What was found
 
@@ -53,3 +53,21 @@ B1, the pipe of 14,336 triangles, straight and turned, each about 33 s:
 | B5 | B2 through `build-mesh`: pipes of 3,584, 8,064 and 14,336 triangles, straight and turned, before and after: `content_hash` | equal | B2 | equal | exact | unchanged default output |
 
 B3 is measured in the run of B5. **Planted faults,** committed: M1, of equal distances any triangle may win; M2, a box counts as near only within half the best distance. B4 must catch both.
+
+## Addendum 2 (2027-01-01): results, run 53182228046 (`ubuntu-24.04`)
+
+| Row | Result |
+|---|---|
+| B2, B5 | **met:** the six pipes have the same `content_hash` before and after. |
+| B3 | **met:** the pipe of 14,336 triangles takes 7.3 s straight and 8.6 s turned in all, so no step can be silent for 10 s. Before it took 62 and 58 s in this run, and about 33 s in that of the profile. |
+| B4 | **met:** no other answer at 12,836 points over five surfaces. |
+
+| Triangles | Before, straight and turned | After |
+|---|---|---|
+| 3,584 | 4.8 s, 4.2 s | 1.6 s, 1.4 s |
+| 8,064 | 17.1 s, 17.6 s | 1.9 s, 2.6 s |
+| 14,336 | 62.5 s, 57.6 s | 7.3 s, 8.6 s |
+
+Both planted faults are caught by B4. Clippy is clean. Of the other tests of `rcfd-mesh` only `nc1_camber_seam_h_refuses_the_reference` of `f726_cgrid_staggered` failed, which makes no such surface and is on the list of known failures on Linux. The job ended that step there, so `surface_volume_f1497` of `rcfd-workspace` was not run in it; the checks of the pull request run it.
+
+By the decision rule the item is **done**. Larger surfaces still take longer than 10 s in all, and then most of it is the filling, which writes a line every 10 s once F-1779 is in main.
