@@ -23,7 +23,8 @@ const STOP_SWEEPS: usize = 10;
 const CREEP_SWEEPS: usize = 50;
 const CREEP_RISE: f64 = 1.1;
 const CREEP_RANGE: f64 = 1e4;
-/// A range of the values above this many times that measure ends the run at once, when the change is above [`FACTOR`] times it.
+/// A range of the values above this many times that measure ends the run at once, when the change is above [`FACTOR`] times it. Without
+/// [`CREEP_FLOOR`], which grows with the values and would hide this.
 const FAR: f64 = 1e6;
 /// Part of the largest value below which a change is taken for rounding or a late start.
 const CREEP_FLOOR: f64 = 1e-6;
@@ -125,9 +126,12 @@ impl GrowthGuard {
         let measure = own.max(1e-3 * (hi - lo));
         let lower = self.slow.add(most.change, SLOW * measure, SLOW_SWEEPS, 1.0);
         let fast = self.fast.add(most.change, FACTOR * measure, STOP_SWEEPS, 1.0);
+        // only against start and set values that differ or a mass fraction: after a uniform start any value is far outside
+        let size = self.given.map_or(0.0, |[lo, hi]| lo.abs().max(hi.abs()));
+        let known = self.given_range().max(self.unit) > CREEP_FLOOR * size;
+        let far = known && most.change > FACTOR * own && hi - lo > FAR * own;
         let own = own.max(CREEP_FLOOR * lo.abs().max(hi.abs()));
         let creep = self.creep.add(most.change, FACTOR * own, CREEP_SWEEPS, CREEP_RISE);
-        let far = most.change > FACTOR * own && hi - lo > FAR * own;
         let stop = far || fast || creep && hi - lo > CREEP_RANGE * own;
         if !(stop || lower && can_lower) {
             return Verdict::Fine;
@@ -369,6 +373,10 @@ mod tests {
         let (n, v) = first(guard(Mode::Stop, [0.0, 1.0], 0.0), grows).unwrap();
         println!("ended at sweep {n}");
         assert!(matches!(v, Verdict::Stop(_)) && n < 19);
+        // a start at rest and uniform gives no measure for "far outside": a quantity that sets in late is left alone
+        let late = |n: usize| if n == 11 { 50.0 } else { 0.0 };
+        assert_eq!(first(guard(Mode::Stop, [300.0, 300.0], 0.0), late), None);
+        assert_eq!(first(guard(Mode::Stop, [0.0, 0.0], 0.0), late), None);
     }
 
     /// B6 of ADR 1853: growth of 1 % to a sweep is small beside the range it has made, and ends the run all the same; a field of that
@@ -377,10 +385,11 @@ mod tests {
     fn b6_slow_growth_ends_the_run() {
         let all = |rate: f64| {
             first(guard(Mode::Stop, [0.0, 1.0], 0.0), move |n| {
-                if n <= 10 {
-                    0.0
-                } else {
-                    200.0 * rate.powi(n as i32)
+                // the range is there before the slow part begins, so that no change is large beside it
+                match n {
+                    0..=10 => 0.0,
+                    11 => 5e4,
+                    _ => 200.0 * rate.powi(n as i32 - 11),
                 }
             })
         };
