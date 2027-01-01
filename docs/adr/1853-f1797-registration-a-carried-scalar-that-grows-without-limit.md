@@ -171,3 +171,14 @@ A relaxation from 0.7 down to 0.02 set by hand does not save that case either. L
 | B13 | gas of variable density, heated fast in a closed box. The guard does not look at that solver: the key must change no bit there. It refuses `[scalars]` and species |
 
 **First runs of B11 to B13 by hand.** They hold, except the two with a heat flux and no temperature set, which I had built wrongly: gas flowed in through an inlet without a temperature. There an inflow takes the temperature of the cell behind it, which nothing holds. With `"off"` the steady run went to 1e7 K, so the guard was right to speak (five warnings of a lower relaxation). In time the values reached -812 to 1464 K and the guard said nothing. Both runs are no healthy cases. They are replaced by the same fluxes on a closed box at rest, as the row means it; the limit stays.
+
+**Results by hand, 2027-01-01 (values at the end; the same bits as `"off"`, no warning):**
+
+| Row | Values |
+|---|---|
+| B11, spot, steady / relaxation 0.05 / in time, setting in late | up to 4352 / 4357 / 4352 K from 300 |
+| B11, flux on a closed box, in time / steady with heat given off / the same with relaxation 0.05 | up to 2973 / 12249 / 3719 K from 300 |
+| B12, steady / in time | 1.0000 everywhere at the end |
+| B13 | 2648 to 2669 K after 100 steps; not looked at by the guard |
+
+The runaways again with the repaired rule: pressed 4 to 1 with `velocity_correction = "face_flux"` ends at iteration 34 (`"stop"`) and 219 (default); pressed 7 to 1 without it at 26 (`"stop"`) and, with the default, at 31 by the guard of the flow. All with exit code 6.

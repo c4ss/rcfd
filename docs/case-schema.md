@@ -4136,6 +4136,9 @@ the other solvers the key has no effect; see the two guards beside this one.
 `solver.growth_guard` (`relax` default, `stop`, `off`) looks at every carried scalar and species and at the temperature of laminar runs
 with constant density (F-1797, ADR 1853), in `simple`, `simplec`, `coupled`, `piso` and `pimple`.
 
+It does **not** look at the temperature of a gas of variable density (`fluid.density`), of the compressible solver or of a turbulent
+run; the key changes nothing there.
+
 **What can happen.** The diffusion through a face has a part along the line between the two cells and a slanted part, taken from the
 iteration before. On steep cells (that line is far off the normal of the face) the slanted part is large. If the diffusivity also
 jumps there, as the eddy viscosity does where a wall layer meets free tetrahedra, its error can be larger after every iteration than
