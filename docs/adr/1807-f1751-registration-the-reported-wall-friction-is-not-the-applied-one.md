@@ -146,3 +146,5 @@ The list of tests is made by the run-only branch `gate/f1751-list`: every test b
 **Checks.** In run 53091259407 (ubuntu) B1 to B6 and `baseline_hashes` hold on the final code of this branch.
 
 **Decision, 2027-01-01.** The lead, on the maintainer's standing instruction of 2026-11-11 (take the recommendation): the default of `solver.wall_loads` stays as it is, and the hint SV327 stays. Ground: the list above, 40 moved tests, among them 9 whose flow changes and one steady run that then ends in NaN.
+
+**Windows, 2027-01-01.** Run 53100720923: B1 to B6, `baseline_hashes` and the page of the case schema hold (commit 2549cb14b, before main was merged into the branch).
