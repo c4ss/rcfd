@@ -61,3 +61,30 @@ Row A-3 shows the fault and not a cure. When part B cures it, the row changes wi
 ## Part B: the cure
 
 Registered in an amendment before its code. Condition of the lead: the cause is clear and bricks keep their bits; otherwise a warning on meshes with tetrahedra.
+
+## Amendment 1, 2027-01-01: part B, the cure, before its code
+
+On an internal face whose upwind cell has fewer than six faces (tetrahedra, pyramids, prisms), with a limited scheme for `k`, `omega`, `epsilon` or `nuTilda`:
+
+- **B1.** The value further upstream is kept between the lowest and the highest value that flows into the upwind cell, through its internal faces and its boundary. Where nothing flows in, it is the cell's own value. So in a cell below or above all that flows in, the ratio of slopes is not positive and the limiter is zero.
+- **B2.** The face value never passes the downwind cell: the limiter times the weight of that cell is at most 1.
+- **B3.** The face value is written as `kappa` times the value of the upwind cell, `kappa >= 0`, and goes into the matrix instead of the right-hand side. Every coefficient beside the diagonal is then zero or negative and every column sums to the flow through the boundary, so the convection of a positive field stays positive in every iteration, not at the end only. At a settled state both forms are the same equation.
+- **B4.** Cells of six faces and more keep the code path they have, so bricks keep their bits. Also unchanged: momentum and every other equation, periodic faces, the schemes without a limiter, the Reynolds stresses (they can be negative), `periodic_scheme = "internal"` and the sliding annulus.
+- No key. On such meshes the limited schemes ran away within a few iterations wherever they were tried, so no good result is known that would move. Existing tests and goldens that use them there are listed from the runs, not edited.
+
+| Row | Check | Limit | Estimate | Kind |
+|---|---|---|---|---|
+| B-1 | the uniform stream and the plates, `tvd_van_leer`, `tvd_minmod`, `tvd_superbee`: 300 iterations without a runaway, lowest omega | above 1e-6 | 1 | no runaway |
+| B-2 | uniform stream: omega against `w0 / (1 + beta w0 x)`, `beta` 0.0828, in the cells further than 0.3 from the wall; largest relative error with `tvd_van_leer` against that with `upwind` | smaller | half | accuracy |
+| B-3 | the assembled matrix on the free mesh for a random positive field and a flux without sources: entries beside the diagonal, column sums | at most 0; the boundary flow to 1e-12 | round-off | code verification |
+| B-4 | the same: its residual for that field against the deferred form with the same face values | 1e-12 | round-off | code verification |
+| B-5 | bricks, graded and not: every number of the matrix equal to that of `convection` | bit for bit | equal | no regression |
+| B-6 | `baseline_hashes`, tests of the four models and of the schemes | unedited, green | green | no regression |
+
+**Planted faults:** B1 left out (B-1 or B-2 must fail; which one is not known), and the cure for cells of every shape (B-5 must fail).
+
+**Rows A-3 and A-1 after the cure:** A-3 uses `central` instead of `tvd_van_leer`, which B does not change, so that the test of part A stays true after part B. SV309 keeps sending meshes from a file to `upwind`. The texts that say the limited schemes run away on tetrahedra are changed with part B.
+
+**Beyond the rows:** the two bends with layers of run 53064297505 are repeated. They are reported, not judged.
+
+**Not claimed:** accuracy on meshes with layers, or that no other source of a runaway is left.
