@@ -333,6 +333,13 @@ impl KOmegaSst {
         Ok(())
     }
 
+    /// Take the distance to the nearest wall also across the periodic sides (`turbulence.periodic_seam.wall_distance = "across"`,
+    /// F-1782, ADR 1838).
+    pub fn set_walls_across(&mut self) -> Result<()> {
+        let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+        self.wall_dist = crate::wall::wall_distance_periodic(&self.geom, &walls)?;
+        Ok(())
+    }
     /// The diffusivity rule of the periodic pairs ([`KOmegaSst::set_periodic_diffusivity`]).
     pub fn periodic_diffusivity(&self) -> SeamDiffusivity {
         if self.seam_pairs.is_some() {

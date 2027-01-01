@@ -143,7 +143,22 @@ translational and rotational seams. A pair that touches a laminar region takes t
 scalars with a Schmidt number follow the momentum face viscosity. `"owner"` is the default and keeps every earlier result. `pair`
 has no effect on a mesh without periodic patches.
 
-The same key applies to the other models (ADR 0212): each diffusivity takes on both faces of a pair the formula of the model's
+Walls across a periodic side (ADR 1838): `turbulence.periodic_seam.wall_distance` says which walls the distance to the nearest
+wall counts, for `k_epsilon`, `k_omega_sst`, `spalart_allmaras`, `smagorinsky`, `wale` and `mixing_length`. `"inside"` (the
+default, every earlier result) counts only the walls of the mesh. A wall just behind a periodic side is then not seen, and the
+distance is too large next to that side. This is a fault, kept as the default so that earlier results stay. `"across"` also counts
+the walls behind the sides, as a mesh of several periods would. Other models refuse it. Measured with k-omega SST and wall functions
+on a row of ellipses, 8 cells a pitch, the default against `"across"`:
+
+| Row | Drag | Lift | Pressure loss |
+|---|---|---|---|
+| bodies turned by 60 degrees, straight side halfway | 0.00 % | 0.00 % | 0.00 % |
+| bodies turned by 45 degrees, straight side halfway | -0.02 % | 0.00 % | -0.02 % |
+| bodies not turned, side close below the body (0.02 of the chord) | +0.15 % | +2.8 % | +0.16 % |
+
+So lay the sides halfway between the walls, or set `"across"` where a side must run close along a wall.
+
+The `diffusivity` key applies to the other models too (ADR 0212): each diffusivity takes on both faces of a pair the formula of the model's
 internal faces with the pair's weight. k-epsilon: the momentum face viscosity and the face eddy viscosity of its k and epsilon
 diffusivities. Spalart-Allmaras: the momentum face viscosity and the `nuTilda` diffusivity (which already takes one value per pair
 by default, the value at the periodic face; `pair` gives it the internal-face rule, which differs where `nuTilda < 0`). `rsm`: the

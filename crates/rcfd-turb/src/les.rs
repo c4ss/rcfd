@@ -7,7 +7,7 @@
 
 use crate::eddy::{effective_viscosity, patch_faces, SeamPairs};
 use crate::model::{CoefficientInfo, ModelContext, TurbulenceModel};
-use crate::wall::wall_distance;
+use crate::wall::{nearest_periodic, wall_distance, wall_distance_periodic};
 use rcfd_core::{vec3, Result};
 use rcfd_fv::gradient::green_gauss;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -101,6 +101,7 @@ pub struct WallInfo {
     pub dist: Vec<f64>,
     /// For every cell the index into `faces` of the nearest wall face (by face-centre distance).
     pub nearest: Vec<usize>,
+    wall_names: Vec<String>,
     /// Wall shear velocity of the wall faces from the last [`WallInfo::update_shear`].
     pub u_tau: Vec<f64>,
     /// One momentum face viscosity per periodic seam pair (F-296, ADR 0212 D1): the pairs with
@@ -141,10 +142,33 @@ impl WallInfo {
             faces,
             dist,
             nearest,
+            wall_names: walls.iter().map(|w| w.to_string()).collect(),
             seam: SeamPairs::default(),
             nu,
             geom: geom.clone(),
         })
+    }
+
+    /// The model options of the periodic sides: `periodic_diffusivity` = `owner` | `pair` (F-296, ADR 0212 D5) and `wall_distance` =
+    /// `inside` | `across` (F-1782, ADR 1838); any other is refused as by every model. `key` is the name of the model.
+    pub fn set_option(&mut self, key: &str, name: &str, value: &str) -> std::result::Result<(), String> {
+        match (name, value) {
+            ("periodic_diffusivity", v) => self.seam.set_option(&self.geom, v),
+            ("wall_distance", "across") => self.set_walls_across().map_err(|e| e.to_string()),
+            ("wall_distance", v) => Err(crate::wall::no_such_distance(v)),
+            _ => Err(format!("the model '{key}' has no option '{name}'")),
+        }
+    }
+
+    /// Take the nearest wall also across the periodic sides (F-1782, ADR 1838).
+    fn set_walls_across(&mut self) -> Result<()> {
+        if !self.faces.is_empty() {
+            let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+            let nearest = nearest_periodic(&self.geom, &walls, &self.faces)?;
+            self.dist = wall_distance_periodic(&self.geom, &walls)?;
+            self.nearest = nearest;
+        }
+        Ok(())
     }
 
     /// Recompute the wall shear velocity of the wall faces: `u_tau^2 = nu |u_t,c - u_t,w| / d_n`, the tangential velocity
@@ -371,11 +395,9 @@ impl TurbulenceModel for AlgebraicSgs {
     fn initialize_from_nut(&mut self, nut: &[f64]) {
         self.nut = nut.to_vec();
     }
-    /// `periodic_diffusivity` = `owner` | `pair` (F-296, ADR 0212 D5); any other option is refused as by every model.
+    /// The options of the periodic sides ([`WallInfo`]).
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
-        if name != "periodic_diffusivity" {
-            return Err(format!("the model '{}' has no option '{name}'", self.key()));
-        }
-        self.wall.seam.set_option(&self.geom, value)
+        let key = self.key().to_string();
+        self.wall.set_option(&key, name, value)
     }
 }

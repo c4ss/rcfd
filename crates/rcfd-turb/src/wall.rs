@@ -544,6 +544,42 @@ impl Crossing {
 /// The images come in rings: across one side, across two, and so on. The line from a point to its nearest wall across `n` sides runs
 /// through a copy of the mesh where that wall is `n - 1` sides away, so the search ends with the first ring that is nearer to no cell.
 pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<Vec<f64>> {
+    Ok(distance_and_ways(geom, wall_patches)?.0)
+}
+
+/// The error text of a `wall_distance` option of a model that is not `across`; `inside` is what a new model has.
+pub(crate) fn no_such_distance(value: &str) -> String {
+    format!("wall_distance = '{value}': the option takes across, a new model has inside")
+}
+
+/// For every cell the index into `faces` of the wall face whose centre, or its image across the periodic sides, is nearest (F-1782).
+pub(crate) fn nearest_periodic(
+    geom: &rcfd_fv::FvGeometry,
+    wall_patches: &[&str],
+    faces: &[usize],
+) -> Result<Vec<usize>> {
+    let (_, ways) = distance_and_ways(geom, wall_patches)?;
+    let fc = geom.mesh.face_centres();
+    let centres: Vec<(usize, Vec3)> = (ways.iter())
+        .flat_map(|w| faces.iter().enumerate().map(|(i, &f)| (i, w.of(fc[f]))))
+        .collect();
+    Ok((geom.mesh.cell_centres().iter())
+        .map(|&p| {
+            let mut best = (f64::INFINITY, 0);
+            for &(i, c) in &centres {
+                let r = vec3::sub(p, c);
+                let d2 = vec3::dot(r, r);
+                if d2 < best.0 {
+                    best = (d2, i);
+                }
+            }
+            best.1
+        })
+        .collect())
+}
+
+/// The distances of [`wall_distance_periodic`] and the ways across the sides that were searched, the first of them none at all.
+fn distance_and_ways(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<(Vec<f64>, Vec<Crossing>)> {
     let mesh = &geom.mesh;
     let base = wall_triangles(mesh, wall_patches)?;
     let mut sides: Vec<Crossing> = Vec::new();
@@ -562,9 +598,14 @@ pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str])
         side.shift = vec3::sub(cf[f], side.of(cf[map[0]]));
         sides.push(side);
     }
+    let mut seen = vec![Crossing {
+        turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        shift: [0.0; 3],
+        angle: 0.0,
+    }];
     let mut d = distance_to(mesh, &base)?;
     if sides.is_empty() {
-        return Ok(d);
+        return Ok((d, seen));
     }
     // three points that tell one image from another
     let (lo, hi) = mesh
@@ -576,12 +617,7 @@ pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str])
     let near = 1e-9 * vec3::norm(vec3::sub(hi, lo));
     let marks = [lo, [hi[0], lo[1], lo[2]], [lo[0], hi[1], lo[2]]];
     let same = |a: &Crossing, b: &Crossing| marks.iter().all(|&m| vec3::norm(vec3::sub(a.of(m), b.of(m))) <= near);
-    let mut ring = vec![Crossing {
-        turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        shift: [0.0; 3],
-        angle: 0.0,
-    }];
-    let mut seen = ring.clone();
+    let mut ring = seen.clone();
     loop {
         let mut next = Vec::new();
         for (at, side) in ring.iter().flat_map(|a| sides.iter().map(move |s| (a, s))) {
@@ -593,7 +629,7 @@ pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str])
             }
         }
         if next.is_empty() {
-            return Ok(d);
+            return Ok((d, seen));
         }
         let tris: Vec<[Vec3; 3]> = next
             .iter()
@@ -605,7 +641,7 @@ pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str])
             *d = d.min(image);
         }
         if !nearer {
-            return Ok(d);
+            return Ok((d, seen));
         }
         ring = next;
     }

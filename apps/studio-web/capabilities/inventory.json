@@ -1691,6 +1691,7 @@
     {"id":"case:turbulence.nutilde_ratio","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:turbulence.omega_initial","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:turbulence.periodic_seam.diffusivity","kind":"case_key","source":"settings.schema","type":"string","enum":["owner","pair"]},
+    {"id":"case:turbulence.periodic_seam.wall_distance","kind":"case_key","source":"settings.schema","type":"string","enum":["inside","across"]},
     {"id":"case:turbulence.plugin","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:turbulence.plugin_coefficients.*.value","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:turbulence.realizable_a0","kind":"case_key","source":"settings.schema","type":"number"},

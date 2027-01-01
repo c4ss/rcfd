@@ -1,10 +1,17 @@
 //! F-1782, ADR 1838: the distance to the nearest wall across periodic sides, against a search over all images written here on its own.
-//! W1 and W2: a shift, a turn, two pairs at once, a wall that is nearest two and more periods away; the sides at two places.
+//! W1 and W2: a shift, a turn, two pairs at once, a wall that is nearest two and more periods away; the sides at two places. W3: every model
+//! that uses the distance takes it with the option `wall_distance = across`, and without it has the distance inside the mesh.
 
 use rcfd_core::vec3::{self, Vec3};
+use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::FvGeometry;
 use rcfd_mesh::mesh::{BoundarySpec, Mesh};
 use rcfd_mesh::PatchKind;
+use rcfd_turb::kepsilon::{KEpsilonVariant, WallTreatment};
+use rcfd_turb::les::WallInfo;
+use rcfd_turb::model::{create_model, ModelContext};
+use rcfd_turb::sa::{SLimiter, SaWallMode};
+use rcfd_turb::zeroeq::MixingProfile;
 use rcfd_turb::{wall_distance, wall_distance_periodic};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
@@ -272,4 +279,75 @@ fn w5_without_periodic_sides_the_same_bits() {
         bits(wall_distance(&g.mesh, &walls).unwrap()),
         bits(wall_distance_periodic(&g, &walls).unwrap())
     );
+}
+
+fn context(geom: &Arc<FvGeometry>) -> ModelContext {
+    ModelContext {
+        geom: geom.clone(),
+        nu: 0.01,
+        walls: vec!["body".into()],
+        k0: 0.01,
+        eps0: 1.0,
+        omega0: 5.0,
+        nutilde0: 0.1,
+        variant: KEpsilonVariant::Standard,
+        wall_treatment: WallTreatment::Smooth,
+        sa_wall_mode: SaWallMode::Auto,
+        sa_limiter: SLimiter::Allmaras,
+        sa_negative: true,
+        kappa: 0.41,
+        e_wall: 9.8,
+        convection: ConvScheme::Upwind,
+        relax_turb: 0.7,
+        relax_nut: 0.5,
+        wall_damping: true,
+        length_scale: 0.5,
+        mixing_profile: MixingProfile::Linear,
+        time_accurate: false,
+    }
+}
+
+#[test]
+fn w3_every_model_takes_the_option() {
+    let (g, _) = bricks([6, 0], false, None, block, wavy);
+    let g = Arc::new(g);
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    let inside = bits(&wall_distance(&g.mesh, &["body"]).unwrap());
+    let across = bits(&wall_distance_periodic(&g, &["body"]).unwrap());
+    assert_ne!(inside, across);
+    for key in [
+        "k_epsilon",
+        "k_omega_sst",
+        "spalart_allmaras",
+        "smagorinsky",
+        "wale",
+        "mixing_length",
+    ] {
+        let mut m = create_model(key, &context(&g)).unwrap();
+        assert_eq!(bits(m.wall_distance()), inside, "{key}: the default");
+        m.set_option("wall_distance", "across").unwrap();
+        assert_eq!(bits(m.wall_distance()), across, "{key}");
+        assert!(m.set_option("wall_distance", "sideways").is_err(), "{key}");
+    }
+}
+
+#[test]
+fn w3_the_nearest_face_of_the_algebraic_models() {
+    let (g, _) = bricks([6, 0], false, None, block, wavy);
+    let g = Arc::new(g);
+    let mut w = WallInfo::new(&g, &["body"], 0.01).unwrap();
+    let before = w.nearest.clone();
+    w.set_option("the test", "wall_distance", "across").unwrap();
+    let (x, f) = (g.mesh.cell_centres(), g.mesh.face_centres());
+    let images = shifts([1.0, 0.0, 0.0], None);
+    for (c, &near) in w.nearest.iter().enumerate() {
+        let to = |i: usize| {
+            (images.iter())
+                .map(|im| vec3::norm(vec3::sub(x[c], im(f[w.faces[i]]))))
+                .fold(f64::INFINITY, f64::min)
+        };
+        let least = (0..w.faces.len()).map(to).fold(f64::INFINITY, f64::min);
+        assert!(to(near) <= least + 1e-12, "cell {c}");
+    }
+    assert_ne!(before, w.nearest);
 }
