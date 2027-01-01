@@ -1,13 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-io --test layers_on_walls_f1749 l_pipe
 diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+index d4a91f47d..6418dc5cc 100644
 --- a/crates/rcfd-mesh/src/boundary_layers.rs
 +++ b/crates/rcfd-mesh/src/boundary_layers.rs
-@@ -612,7 +612,7 @@
+@@ -614,7 +614,7 @@ impl<'a> Columns<'a> {
              let planes: Vec<Vec3> = c.on[v].iter().map(|&p| c.planes[p].normal).collect();
-             let d = match planes.is_empty() {
+             let offset = |ns: &[(Vec3, f64)]| match planes.is_empty() {
                  true => offset(ns),
 -                false => offset_in_planes(ns, &planes),
 +                false => offset(ns),
              };
-             let l = norm(d);
-             if l > 0.0 && ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) {
+             if ns.is_empty() {
+                 continue;

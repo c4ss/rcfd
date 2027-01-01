@@ -612,7 +612,7 @@ impl<'a> Columns<'a> {
                 continue;
             }
             let planes: Vec<Vec3> = c.on[v].iter().map(|&p| c.planes[p].normal).collect();
-            let offset = |ns| match planes.is_empty() {
+            let offset = |ns: &[(Vec3, f64)]| match planes.is_empty() {
                 true => offset(ns),
                 false => offset_in_planes(ns, &planes),
             };
