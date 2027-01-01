@@ -123,13 +123,35 @@ fn b_what_a_pass_says_of_its_change() {
     assert_eq!(p["changes"][0], lines[0]["change"]);
 }
 
+/// K: a cycle that repeats while more is missing than its tolerance says so with both numbers.
+#[test]
+fn k_a_cycle_that_repeats_and_still_creeps() {
+    let (r, _, _) = run("k", "repeat_tolerance = 6.0e-5");
+    let p = &r.report["passes"];
+    assert_eq!(p["verdict"], "repeated");
+    let [change, rest] = ["change", "still_missing"].map(|k| p[k].as_f64().unwrap());
+    println!("K change {change:e}, still missing {rest:e}");
+    assert!(change <= 6e-5 && rest > 6e-5);
+    assert_eq!(p.get("no_estimate"), None);
+    let said = warnings(&r);
+    let said: Vec<_> = said.iter().filter(|w| w.contains("still creep")).collect();
+    assert_eq!(said.len(), 1);
+    assert!(said[0].contains(&format!("{change:.3e}")) && said[0].contains(&format!("{rest:.1e}")));
+}
+
 /// C: a cycle that repeats has the verdict and nothing else of this.
 #[test]
 fn c_a_cycle_that_repeats_has_no_mark() {
     let (r, vtu, _) = run("c", "");
     assert_eq!(not_repeated(&r.report), None);
     assert_eq!(r.report["passes"]["verdict"], "repeated");
+    // it repeats in pass 2, too early for an estimate (amendment 2)
+    let why = r.report["passes"]["no_estimate"].as_str().unwrap();
+    assert!(why.starts_with("too few passes"));
+    assert_eq!(r.report["passes"].get("still_missing"), None);
     assert_eq!(field_number(&vtu, NOT_REPEATED), None);
     assert!(!vtu.contains("<FieldData>") || !vtu.contains(NOT_REPEATED));
-    assert!(warnings(&r).iter().all(|w| !w.contains("NOT REPEATED")));
+    assert!(warnings(&r)
+        .iter()
+        .all(|w| !w.contains("NOT REPEATED") && !w.contains("still creep")));
 }

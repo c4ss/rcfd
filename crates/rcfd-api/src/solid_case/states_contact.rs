@@ -483,6 +483,9 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
                 l.rotate_right(1);
             }
         }
+        if let Some(m) = &told.creeps {
+            shell_sections::warn(r, m.clone());
+        }
     }
     let entries = r.get_mut("states").and_then(Value::as_array_mut);
     for (entry, f) in entries.into_iter().flatten().zip(&found.states) {
