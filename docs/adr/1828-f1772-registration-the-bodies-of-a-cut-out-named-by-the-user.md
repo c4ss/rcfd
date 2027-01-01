@@ -214,3 +214,9 @@ Not covered: bricks that differ around a round face. Two polygons with other cor
 Found while reading the code. The state at which a condition is left out was solved with its force, and a small part of that force acts on free nodes. Without a further solve the run could take that state as its end, out of balance. So one more solve follows each time; it does not count as an augmentation. No limit changes.
 
 The branch now has request D of the solid line in it (F-1744, F-1758, F-1763). With `sliding = "small"` the normal of a flat face on a round surface is now that of a smooth surface (ADR 1800). The trial runs behind amendment 6 were made without that.
+
+## Amendment 8, 2027-01-01: linear and quadratic cells in place of nodes and means; before any hosted run
+
+With `sliding = "small"` a condition of linear cells is a mean too, over the part of the faces that lies opposite (ADR 1784). D11 told the two kinds apart by "at a node" and "a mean over faces", so as written it left these conditions out never. A local run of the program showed it: pieces of P failed, or had 1265 MPa on the cut. The trial runs behind D11 had one limit for all conditions, so they did not show it.
+
+D11 is meant by cells: **linear cells have the limit 0.45, quadratic cells 1e-6.** The mean of linear cells is taken with weights that leave the node of the condition alone on its own side, so the reason given there holds for both kinds of sliding. That of quadratic cells takes in other nodes of its own body. The numbers found and all limits of P stay.

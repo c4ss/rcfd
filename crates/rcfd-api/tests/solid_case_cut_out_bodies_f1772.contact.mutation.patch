@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cut_out_bodies_f1772 n_a_cut_through_both_bodies_of_a_contact
 diff --git a/crates/rcfd-fem/src/contact/given.rs b/crates/rcfd-fem/src/contact/given.rs
-index c81d31759..73b4c006a 100644
+index e9e9509d8..3ab99d624 100644
 --- a/crates/rcfd-fem/src/contact/given.rs
 +++ b/crates/rcfd-fem/src/contact/given.rs
-@@ -31,7 +31,7 @@ impl ContactSet {
+@@ -32,7 +32,7 @@ impl ContactSet {
                      }
                  }
              }
