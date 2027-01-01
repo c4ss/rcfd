@@ -29,3 +29,27 @@ The design of the repair and its planted fault come in an amendment after B1.
 ## Decision rule
 
 **Done** if B2 and B3 hold and the planted fault is caught.
+
+## Addendum 1 (2027-01-01): the profile, run 53158455643 (`ubuntu-24.04`)
+
+B1, the pipe of 14,336 triangles, straight and turned, each about 33 s:
+
+| Step | Straight | Turned |
+|---|---|---|
+| the remesher looks for the place of the surface nearest to a point (`closest_on_triangle`, and the loop over the triangles, which the compiler put into `remesh_once`) | 81 % | 75 % |
+| the filling of the volume, all of it | about 15 % | about 20 % |
+
+`SurfaceQuery::closest` measures every triangle of the surface for each point it is asked about. That is case 2 of the plan: a search by place.
+
+## Amendment 1 (2027-01-01, before the code and before any run with it)
+
+**D1.** `SurfaceQuery` keeps a `BoxTree` ([ADR 1675](1675-f1571-registration-a-report-of-the-shape-of-a-closed-surface.md) D9) over the triangles and measures only those whose box can hold the nearest place. The answer stays that of the loop over all: the least squared distance as computed, and of equal ones the triangle with the lowest number.
+
+**D2, rounding.** A distance as computed can be a little less than that to the box. So a box counts as near while it is not farther than the best distance plus 1e-6 of the diagonal `D` of the surface. In a triangle of height `h` the place is computed to about `1e-16 (D / h)^2` of its length. For `h` above `1e-4 D` that is 1e-8, a hundredth of the allowance. Thinner triangles are measured for every point, as today, and so are all triangles for a point farther than `D` from the box round the surface.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B4 | the answer for points on, near and far from a box, a pipe and a surface with needles, on planes of symmetry too, against the least over the triangles taken one by one: place, triangle and weights | equal bits | D1 | equal | exact | unchanged default output |
+| B5 | B2 through `build-mesh`: pipes of 3,584, 8,064 and 14,336 triangles, straight and turned, before and after: `content_hash` | equal | B2 | equal | exact | unchanged default output |
+
+B3 is measured in the run of B5. **Planted faults,** committed: M1, of equal distances any triangle may win; M2, a box counts as near only within half the best distance. B4 must catch both.
