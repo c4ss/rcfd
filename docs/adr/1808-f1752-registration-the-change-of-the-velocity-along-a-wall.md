@@ -3,7 +3,7 @@
 - Status: registered 2026-12-31, before any code of F-1752 and before the runs named "by hand" below at 16 and 24 cells with a turbulence model were read
 - Item: F-1752
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
-- Branch `f1752-change-along-the-wall`, on `f1747-velocity-at-the-face-centre` ([ADR 1803](1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md)), because the turbulent rows need both
+- Branch `f1752-change-along-the-wall`, on `f1747-velocity-at-the-face-centre` (ADR 1803), because the turbulent rows need both
 
 Size (agent): large, one pull request
 
@@ -334,3 +334,27 @@ Written by Claude, the background agent of F-1752; nothing above this heading wa
 | citation | status | where | finding |
 | --- | --- | --- | --- |
 | That solving for `ln omega` is known in print (amendment 8, written from memory) | `read` | Hartmann, Held and Leicht, "Adjoint-based error estimation and adaptive mesh refinement for the RANS and k-omega turbulence model equations", section 2, the text below equation 1, at `elib.dlr.de/67469/1/HHL11.pdf` (the author's file, first 6 of 21 pages read) | agrees: the equations are written for `ln omega` "for a more moderate near-wall behaviour of the variable", and this keeps `omega` positive. The paper does this for a discontinuous Galerkin scheme and says nothing about tetrahedra or wall functions. |
+
+## Addendum, 2027-01-01: results, and the item is parked
+
+**State: partial, and parked together with F-1747.** The code is not on `main`. It stays on GitHub in the branch `f1752-change-along-the-wall`; its last commit with code is ad0c7453e. This record was copied to `main` without the code, and the link to ADR 1803 became a plain mention, since that file is not there.
+
+Two hosted runs of `crates/rcfd-api/tests/change_along_wall_f1752.rs` (ubuntu): 53056747324 at 42571d2fc and 53092122751 at 75319b2bb. In between, the set-ups of V1c, V4 and V5 were corrected (amendments 6, 9 and 11); no limit was changed.
+
+| Row | First run | Second run |
+|---|---|---|
+| V1, V1c | the control failed on its sign | hold |
+| V2, V3, V3c | hold | hold |
+| V4 | failed, the set-up gave the wrong wall velocity | holds |
+| V5 | failed, 1.04e-2 | holds, with the set-up changed twice after a result |
+| V6, V7, V8, V9 | hold | hold |
+| V10 | holds | not run again |
+| P1, P2 | the mean speed on split bricks is doubtful (amendment 10), so neither is judged | |
+| P5 | missed on the free mesh with 16 cells (amendment 4) | |
+| S1, S3 | missed (amendment 5) | |
+| S2, S3e | hold | |
+| Planted fault | **not run** | |
+
+**What this says.** The key does what its design says: the slope at the wall is right, and the reported friction carries the force. It does not make the turbulent channel right. The large error there is the convection of `omega` (F-1760, ADR 1816), and the mass flux beside the centre of the face (F-1747, ADR 1803; shown again in ADR 1825).
+
+**If somebody takes it up again:** V4 to V8 need a new registration. V4 to V7 were run together with F-1747, which is being repaired (F-1773), so their numbers will move. V5 was changed after results. P1 and P2 need a mesh without a preferred direction. The planted fault has still to run.
