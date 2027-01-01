@@ -48,8 +48,8 @@ impl Layers for Shape {
             r.tets,
             r.layer_cells
         );
-        for ((w, g), name) in r.walls.iter().zip(wanted.keys()) {
-            println!("  {name} {w:?}: {g:?}");
+        for (w, g) in &r.walls {
+            println!("  {} {w:?}: {g:?}", self.mesh.patches()[g.tag as usize].name);
         }
         println!("  planes {:?}", r.planes);
         (mesh, r)
@@ -319,7 +319,8 @@ fn full(m: &Mesh, r: &GroupReport, name: &str, w: WallLayers) -> (f64, Vec<Colum
 }
 
 fn reported<'a>(s: &Shape, r: &'a GroupReport, name: &str) -> &'a RegionLayers {
-    let tag = s.names.iter().position(|n| n == name).unwrap();
+    // the patches of the mesh brought, whose order the reader chose
+    let tag = s.mesh.patches().iter().position(|p| p.name == name).unwrap();
     &r.walls.iter().find(|(_, g)| g.tag as usize == tag).unwrap().1
 }
 
@@ -500,7 +501,7 @@ fn l_wedge() {
         .collect();
     assert!(edge.len() >= 5);
     assert_eq!(bare, edge, "L8: the points without layers");
-    for name in ["upper", "base"] {
+    for name in ["upper", "lower"] {
         let l = &reported(&s, &r, name).limits;
         let sharp = l.iter().find(|l| l.reason == LayerLimit::SharpEdge).unwrap();
         assert_eq!(

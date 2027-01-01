@@ -115,11 +115,13 @@ fn l11_a_surface_file_with_and_without_layers() {
         ("inlet", vec![]),
         ("outlet", vec![]),
         ("floor", vec![]),
-        ("sides", vec![]),
+        ("roof", vec![]),
+        ("left", vec![]),
+        ("right", vec![]),
     ];
     for t in (0..all.n_tris()).map(|i| all.tri_points(i)) {
         let on = |d: usize, x: f64| t.iter().all(|p| p[d] == x);
-        let k = [on(0, 0.0), on(0, 2.0), on(2, 0.0), true]
+        let k = [on(0, 0.0), on(0, 2.0), on(2, 0.0), on(2, 1.0), on(1, 0.0), true]
             .iter()
             .position(|x| *x)
             .unwrap();
@@ -220,8 +222,12 @@ field = "p"
     let mut case = Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}"));
     case.base_dir = root.to_path_buf();
     let mut sim = Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}"));
+    let clock = std::time::Instant::now();
     while !sim.is_done() {
         sim.step();
+        if sim.iteration() % 100 == 0 {
+            println!("{mesh}: {} iterations, {:?}", sim.iteration(), clock.elapsed());
+        }
         assert!(sim.failure().is_none(), "{:?}", sim.failure());
     }
     println!(
