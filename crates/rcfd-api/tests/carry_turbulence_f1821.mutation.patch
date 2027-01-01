@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test carry_turbulence_f1821 k5_omega_of_a_flat_wall_is_carried_exactly
+diff --git a/crates/rcfd-post/src/wall_point.rs b/crates/rcfd-post/src/wall_point.rs
+index ce649fe2d..e7dffa68d 100644
+--- a/crates/rcfd-post/src/wall_point.rs
++++ b/crates/rcfd-post/src/wall_point.rs
+@@ -49,9 +49,9 @@ pub fn by_wall_distance(
+ /// Carries a field that grows like `1 / d^2` towards the wall, as omega does: the product with `d^2` is carried, which stays finite
+ /// and positive.
+ pub fn inverse_square(map: &Interpolator, values: &[f64], of_source: &[f64], of_target: &[f64]) -> Result<Vec<f64>> {
+-    let product: Vec<f64> = values.iter().zip(of_source).map(|(v, d)| v * d * d).collect();
++    let product: Vec<f64> = values.iter().zip(of_source).map(|(v, _)| *v).collect();
+     let carried = map.scalar(&product, InterpMode::NonConservative)?;
+-    Ok(carried.iter().zip(of_target).map(|(v, d)| v / (d * d)).collect())
++    Ok(carried.iter().zip(of_target).map(|(v, _)| *v).collect())
+ }
+ 
+ /// The target cells whose point lies beyond a boundary face of its source cell.

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test carry_turbulence_f1821 k6_the_wall_layer_of_a_round_pipe_keeps_its_profile
+diff --git a/crates/rcfd-post/src/wall_point.rs b/crates/rcfd-post/src/wall_point.rs
+index ce649fe2d..fbd043f5d 100644
+--- a/crates/rcfd-post/src/wall_point.rs
++++ b/crates/rcfd-post/src/wall_point.rs
+@@ -12,7 +12,7 @@ use rcfd_mesh::Mesh;
+ 
+ /// Rounds of moving and looking for the nearest cell again. One is exact within the facet of a wall, the others follow a change of
+ /// the cell.
+-const ROUNDS: usize = 4;
++const ROUNDS: usize = 0;
+ /// Distances that agree within this part of the distance are equal.
+ const EQUAL: f64 = 1e-9;
+ /// Below this slope of the wall distance (between two walls) there is no direction to move in.
