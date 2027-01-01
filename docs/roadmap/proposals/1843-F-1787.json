@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1843",
+  "item": "F-1787",
+  "base": "9824f0361923d6d520584a61e546bd1d6f2f4064",
+  "status": "partial",
+  "note": "ADR 1843, 2027-01-01: [half_section] in the solid case file. A flat Gmsh mesh of triangles and quadrilaterals, linear or quadratic, stands for a body of revolution: pressure, temperature with its heat flow, press fits, contact with and without friction, ties, several bodies. Forces, reactions and heat are those of the full 360 degrees. What is not round is refused by name.",
+  "gap": "The checks A to P and the planted faults have not run yet on the hosted machines; preloaded sections follow as a second step.",
+  "follow_ups": []
+}
