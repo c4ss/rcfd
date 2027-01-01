@@ -2047,6 +2047,11 @@ impl CondensedAnalysis {
         8 * self.sym.peak_front(self.stop)
     }
 
+    /// What the elimination has to do, for a guess of its time.
+    pub fn front_work(&self) -> FrontWork {
+        FrontWork::of(self.sym.fronts(self.stop).collect())
+    }
+
     /// The bytes of the trapezoids, which a file can hold (ADR 1866 D2).
     pub fn file_bytes(&self) -> usize {
         8 * self.sym.trapezoids(self.stop)
@@ -2058,11 +2063,6 @@ impl CondensedAnalysis {
         let (waiting, front) = self.sym.waiting_and_front(self.stop);
         let held = if in_file { 0 } else { self.file_bytes() };
         held + 8 * (off(m, m) + front + waiting)
-    }
-
-    /// What the elimination has to do, for a guess of its time.
-    pub fn front_work(&self) -> FrontWork {
-        FrontWork::of(self.sym.fronts(self.stop).collect())
     }
 }
 

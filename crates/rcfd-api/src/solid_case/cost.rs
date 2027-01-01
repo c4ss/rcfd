@@ -792,13 +792,13 @@ impl Cost {
         let apart = setup.and_then(|s| condensed(&s.model, b, why));
         self.measured = setup.and_then(|s| measured_range(s, b, apart.is_some()));
         if let Some(mut c) = apart {
-            if c.file.1 {
-                // none of the measured runs had its factor in a file
-                self.measured = None;
-            }
             c.factor.matrices = 2 * 16 * m.a.col.len() as u64;
             let beside = c.beside + m.closed[0] * CONTACT_ENTRY[0] + m.closed[1] * CONTACT_ENTRY[1];
             if !b.open_start {
+                if c.file.1 {
+                    // none of the measured runs had its factor in a file
+                    self.measured = None;
+                }
                 self.factor_file = Some(c.file);
                 self.push(c.factor);
                 return beside;
