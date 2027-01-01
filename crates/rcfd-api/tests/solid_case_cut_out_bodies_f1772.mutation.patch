@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cut_out_bodies_f1772 b_c_g_each_body_takes_its_own_field
+diff --git a/crates/rcfd-api/src/solid_case/cut_out.rs b/crates/rcfd-api/src/solid_case/cut_out.rs
+index 65dbf8009..8fc94d937 100644
+--- a/crates/rcfd-api/src/solid_case/cut_out.rs
++++ b/crates/rcfd-api/src/solid_case/cut_out.rs
+@@ -316,7 +316,7 @@ impl SolidCase {
+                 let most = limit(&p);
+                 return Some((p, most, None));
+             };
+-            let p = sampler.find(mesh.nodes()[node], Some(*pairs.get(&r)?), f64::INFINITY)?;
++            let p = sampler.find(mesh.nodes()[node], false.then_some(*pairs.get(&r)?), f64::INFINITY)?;
+             let most = match self.given("cut_out.distance") {
+                 true => limit(&p),
+                 false => cut_out_bodies::OUTSIDE * p.size,

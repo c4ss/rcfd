@@ -1,0 +1,571 @@
+//! ADR 1828 (F-1772), checks A to I: the bodies of a cut-out named by the user. "The fit" is a quarter of a shaft in a ring
+//! on a coarse mesh; the piece is its lower half with both bodies, 1, 2 or 3 times as fine.
+
+use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidRun, SolidSetup};
+use rcfd_fem::builders::tet_box;
+use rcfd_fem::tie::assemble_parts;
+use rcfd_fem::{Load, SolidMesh};
+use rcfd_io::vtk::{fe_vtu_string, with_cell_labels, CellLabels, FeArray, FeCellBlock};
+use rcfd_io::vtu_read::{read_cell_labels, read_fe_vtu};
+use serde_json::Value;
+use std::f64::consts::PI;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+type Point = [f64; 3];
+
+const NAMES: [&str; 2] = ["shaft", "ring"];
+/// The radii of the fit, and its height.
+const RADII: [f64; 3] = [0.03, 0.04, 0.05];
+const HIGH: f64 = 0.02;
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f1772").join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Linear tetrahedra on a grid of `cells`, the node `(i, j, k)` of the grid at `place(i, j, k)`; the sets are those of a box.
+fn mapped(cells: [usize; 3], place: impl Fn(usize, usize, usize) -> Point) -> SolidMesh {
+    let flat = tet_box([0.0; 3], cells.map(|n| n as f64), cells).unwrap();
+    let at = |p: &Point| {
+        let [i, j, k] = p.map(|x| x.round() as usize);
+        place(i, j, k)
+    };
+    let mut mesh = SolidMesh::new(flat.nodes().iter().map(at).collect()).unwrap();
+    for b in flat.blocks() {
+        mesh.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+    }
+    mesh.add_element_set("all", flat.element_set("all").unwrap().to_vec())
+        .unwrap();
+    for set in flat.surface_set_names() {
+        mesh.add_surface_set(set, flat.surface_set(set).unwrap().to_vec())
+            .unwrap();
+    }
+    mesh
+}
+
+/// A quarter of a cylinder between two radii and up to `high`, `k` times as fine as 6 cells along the radius, 3 around and
+/// 10 mm along the axis.
+fn quarter(a: f64, b: f64, high: f64, k: usize) -> SolidMesh {
+    let cells = [6 * k, 3 * k, k * (high / 0.01).round() as usize];
+    mapped(cells, |i, j, l| {
+        let phi = PI / 2.0 * j as f64 / cells[1] as f64;
+        let s = if j == 0 { 0.0 } else { phi.sin() };
+        let c = if j == cells[1] { 0.0 } else { phi.cos() };
+        let r = a + (b - a) * i as f64 / cells[0] as f64;
+        [r * c, r * s, high * l as f64 / cells[2] as f64]
+    })
+}
+
+/// Shaft and ring; the drawing of the shaft is `over` larger than the bore of the ring.
+fn fit(high: f64, k: usize, over: f64) -> [SolidMesh; 2] {
+    [
+        quarter(RADII[0], RADII[1] + over, high, k),
+        quarter(RADII[1], RADII[2], high, k),
+    ]
+}
+
+/// Writes linear tetrahedra as Gmsh 2.2 text; the sets are `<part>_<set>`, the volumes `<part>`.
+fn write_msh(path: &Path, parts: &[(&str, &SolidMesh)]) {
+    let mesh = assemble_parts(parts).unwrap();
+    let (mut names, mut elements, mut tag) = (String::new(), Vec::new(), 0);
+    let ids = |nodes: &[usize]| nodes.iter().map(|n| (n + 1).to_string()).collect::<Vec<_>>().join(" ");
+    for (part, own) in parts {
+        for face in own.surface_set_names() {
+            tag += 1;
+            writeln!(names, "2 {tag} \"{part}_{face}\"").unwrap();
+            for &f in mesh.surface_set(&format!("{part}.{face}")).unwrap() {
+                elements.push(format!("2 2 {tag} {tag} {}", ids(&mesh.face_nodes(f))));
+            }
+        }
+    }
+    for (part, _) in parts {
+        tag += 1;
+        writeln!(names, "3 {tag} \"{part}\"").unwrap();
+        for &e in mesh.element_set(&format!("{part}.all")).unwrap() {
+            elements.push(format!("4 2 {tag} {tag} {}", ids(mesh.element_nodes(e))));
+        }
+    }
+    let mut s = format!("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$PhysicalNames\n{tag}\n{names}$EndPhysicalNames\n");
+    writeln!(s, "$Nodes\n{}", mesh.nodes().len()).unwrap();
+    for (n, p) in mesh.nodes().iter().enumerate() {
+        writeln!(s, "{} {:?} {:?} {:?}", n + 1, p[0], p[1], p[2]).unwrap();
+    }
+    writeln!(s, "$EndNodes\n$Elements\n{}", elements.len()).unwrap();
+    for (e, l) in elements.iter().enumerate() {
+        writeln!(s, "{} {l}", e + 1).unwrap();
+    }
+    std::fs::write(path, s + "$EndElements\n").unwrap();
+}
+
+/// The mesh and the two materials of a case.
+fn base(dir: &Path, name: &str, parts: [&SolidMesh; 2]) -> String {
+    write_msh(
+        &dir.join(format!("{name}.msh")),
+        &[(NAMES[0], parts[0]), (NAMES[1], parts[1])],
+    );
+    let material = |(part, e): (&str, f64)| {
+        format!(
+            "[materials.{part}]\nelement_set = \"{part}\"\nyoungs_modulus = {e:?}\npoisson_ratio = 0.3\nexpansion = 1.2e-5\n\n"
+        )
+    };
+    let head = format!("[mesh]\nsource = \"file\"\nfile = \"{name}.msh\"\nquadratic = true\n\n");
+    head + &material(("shaft", 2.1e11)) + &material(("ring", 7.0e10))
+}
+
+/// `[cut_out.bodies]` with the given `finished` of shaft and ring.
+fn named(shaft: &str, ring: &str) -> String {
+    let entry = |(part, of): (&str, &str)| format!("[cut_out.bodies.{part}]\nelement_set = \"{part}\"\n{of}\n\n");
+    entry(("shaft", shaft)) + &entry(("ring", ring))
+}
+
+const RIGHT: [&str; 2] = ["finished = \"shaft\"", "finished = \"ring\""];
+
+fn cut(more: &str) -> String {
+    format!("[cut_out]\nresult = \"whole.vtu\"\nsurfaces = [\"shaft_zmax\", \"ring_zmax\"]\n{more}\n")
+}
+
+const WARM: &str = "[temperature]\nreference = 300.0\ncut_out = true\n\n";
+
+fn built(dir: &Path, text: &str) -> Result<SolidSetup, String> {
+    let file = dir.join("piece.toml");
+    std::fs::write(&file, text).unwrap();
+    let built = SolidCase::load(&file).and_then(|c| c.build());
+    built.map_err(|d| d.iter().map(|d| format!("{}: {}\n", d.path, d.message)).collect())
+}
+
+/// The case is refused, and what it says has all of `parts`.
+fn refused(dir: &Path, text: &str, parts: &[&str]) {
+    let said = built(dir, text).map(|_| ()).expect_err("refused");
+    println!("refused: {said}");
+    assert!(parts.iter().all(|p| said.contains(p)), "{parts:?}: {said}");
+}
+
+fn run(dir: &Path, name: &str, text: &str) -> Box<SolidRun> {
+    let file = dir.join(format!("{name}.toml"));
+    let out = format!("[output]\nvtu = \"{name}.vtu\"\nreport = \"{name}.json\"\n");
+    std::fs::write(&file, format!("{text}\n{out}")).unwrap();
+    match run_solid_case_any(&file, None) {
+        Ok(CaseRun::Solid(r)) => r,
+        Ok(_) => panic!("not a plain run"),
+        Err(d) => panic!("{d:?}"),
+    }
+}
+
+/// A result as its file has it, and for each node 0 in the shaft, 1 in the ring.
+struct Field {
+    points: Vec<Point>,
+    u: Vec<f64>,
+    t: Vec<f64>,
+    body: Vec<usize>,
+}
+
+fn field(path: &Path) -> Field {
+    let mut f = read_fe_vtu(path, &["displacement", "temperature"]).unwrap();
+    let labels = read_cell_labels(path).unwrap();
+    let of = labels.iter().find(|l| l.name == "material").unwrap();
+    let ring = of.names.iter().find(|n| n.0 == "ring").unwrap().1;
+    let mut body = vec![usize::MAX; f.points.len()];
+    let [(_, cells)] = &f.blocks[..] else {
+        panic!("one kind of cell")
+    };
+    for (cell, number) in cells.chunks_exact(10).zip(&of.values) {
+        cell.iter().for_each(|&n| body[n] = usize::from(*number == ring));
+    }
+    Field {
+        u: f.point_data.remove("displacement").unwrap().1,
+        t: f.point_data.remove("temperature").unwrap().1,
+        points: f.points,
+        body,
+    }
+}
+
+impl Field {
+    fn find(&self, body: usize, x: Point) -> usize {
+        let near = |p: &Point| (0..3).all(|k| (p[k] - x[k]).abs() < 1e-9);
+        let all = 0..self.points.len();
+        let found = all.filter(|&n| self.body[n] == body && near(&self.points[n]));
+        found.last().expect("a corner that both meshes have")
+    }
+    fn at(&self, n: usize) -> Point {
+        [0, 1, 2].map(|k| self.u[3 * n + k])
+    }
+}
+
+fn apart(a: Point, b: Point) -> f64 {
+    (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt()
+}
+
+/// The corners of the cells of the piece with equal cells, each with its body.
+fn corners() -> Vec<(usize, Point)> {
+    let parts = fit(HIGH / 2.0, 1, 0.0);
+    let of = |b: usize| parts[b].nodes().iter().map(|p| (b, *p)).collect::<Vec<_>>();
+    [of(0), of(1)].concat()
+}
+
+/// What acts on the fit and on the piece: the planes of symmetry, pressure in the bore and the contact.
+fn acts(interference: f64) -> String {
+    let mut s = String::new();
+    for part in NAMES {
+        for (set, k) in [("ymin", "y"), ("ymax", "x"), ("zmin", "z")] {
+            writeln!(
+                s,
+                "[constraints.{part}_{set}]\nset = \"{part}_{set}\"\ncomponents = [\"{k}\"]\n"
+            )
+            .unwrap();
+        }
+    }
+    s + "[loads.bore]\nkind = \"pressure\"\nset = \"shaft_xmin\"\npressure = 5.0e7\n\n"
+        + &format!("[contacts.fit]\nsurfaces = [\"shaft_xmax\", \"ring_xmin\"]\ninterference = {interference:?}\n\n")
+}
+
+/// The heat through the fit, with a jump of the temperature at the contact.
+const HEAT: &str = "[temperature]\nreference = 300.0\n\n\
+    [temperature.materials.shaft]\nconductivity = [45.0]\n\n[temperature.materials.ring]\nconductivity = [150.0]\n\n\
+    [temperature.boundaries.hot]\nsurface = \"shaft_xmin\"\ntemperature = 400.0\n\n\
+    [temperature.boundaries.cold]\nsurface = \"ring_xmax\"\ntemperature = 300.0\n\n\
+    [temperature.contacts.fit]\nsurfaces = [\"shaft_xmax\", \"ring_xmin\"]\nresistance = 1.0e-4\n\n";
+
+/// Runs the fit as `whole` in `dir`.
+fn whole(dir: &Path, interference: f64) -> Field {
+    let [shaft, ring] = fit(HIGH, 1, 0.0);
+    let text = base(dir, "whole", [&shaft, &ring]) + &acts(interference) + HEAT;
+    run(dir, "whole", &text);
+    field(&dir.join("whole.vtu"))
+}
+
+fn piece(dir: &Path, name: &str, k: usize, interference: f64, names: &str) -> Box<SolidRun> {
+    let [shaft, ring] = fit(HIGH / 2.0, k, 0.0);
+    let text = base(dir, name, [&shaft, &ring]) + &acts(interference) + WARM + &cut(names);
+    run(dir, name, &text)
+}
+
+#[test]
+fn a_equal_cells_give_the_same_with_and_without_names() {
+    let (dir, other) = (scratch("a"), scratch("a-named"));
+    whole(&dir, 2e-5);
+    std::fs::copy(dir.join("whole.vtu"), other.join("whole.vtu")).unwrap();
+    let without = piece(&dir, "piece", 1, 2e-5, "");
+    let with = piece(&other, "piece", 1, 2e-5, &named(RIGHT[0], RIGHT[1]));
+    let file = |d: &Path| std::fs::read(d.join("piece.vtu")).unwrap();
+    assert!(file(&dir) == file(&other), "the result files differ");
+    let mut report = with.report.clone();
+    let bodies = report["cut_out"].as_object_mut().unwrap().remove("bodies").unwrap();
+    println!("A bodies {bodies}");
+    for (k, v) in without.report.as_object().unwrap() {
+        if k != "outputs" {
+            assert_eq!(&report[k], v, "{k}");
+        }
+    }
+    assert!(without.report["cut_out"].get("bodies").is_none());
+    for part in NAMES {
+        assert_eq!(bodies[part]["cells_outside"], 0);
+        assert_eq!(bodies[part]["found_as"], "element_set");
+    }
+}
+
+/// Writes `whole.vtu` by hand: `u` and `t` of a place in each body, on the linear tetrahedra of `parts`.
+fn write_finished(
+    dir: &Path,
+    parts: [&SolidMesh; 2],
+    of: impl Fn(usize, Point) -> (Point, f64),
+    labels: &[(&str, [&str; 2])],
+) {
+    let mesh = assemble_parts(&[(NAMES[0], parts[0]), (NAMES[1], parts[1])]).unwrap();
+    let first = parts[0].nodes().len();
+    let values = mesh
+        .nodes()
+        .iter()
+        .enumerate()
+        .map(|(n, p)| of(usize::from(n >= first), *p));
+    let (u, t): (Vec<Point>, Vec<f64>) = values.unzip();
+    let u = u.concat();
+    let cells: Vec<usize> = mesh.blocks().iter().flat_map(|b| b.connectivity().to_vec()).collect();
+    let arrays = [("displacement", 3, &u), ("temperature", 1, &t)];
+    let arrays = arrays.map(|(name, components, values)| FeArray {
+        name,
+        components,
+        values,
+    });
+    let cells = [FeCellBlock {
+        cell_type: 10,
+        connectivity: &cells,
+    }];
+    let text = fe_vtu_string(mesh.nodes(), &cells, &arrays, &[]).unwrap();
+    let n = [parts[0].n_elements(), parts[1].n_elements()];
+    let labels: Vec<CellLabels> = labels
+        .iter()
+        .map(|(name, names)| CellLabels {
+            name: name.to_string(),
+            values: [vec![1; n[0]], vec![2; n[1]]].concat(),
+            names: names.iter().map(|n| n.to_string()).zip(1..).collect(),
+        })
+        .collect();
+    std::fs::write(dir.join("whole.vtu"), with_cell_labels(&text, &labels).unwrap()).unwrap();
+}
+
+/// The shaft turned about its axis and hot, the ring at rest and cold.
+fn turned(body: usize, x: Point) -> (Point, f64) {
+    match body {
+        0 => ([-1e-3 * x[1], 1e-3 * x[0], 2e-5], 400.0),
+        _ => ([0.0; 3], 300.0),
+    }
+}
+
+/// For each node with a value from the finished run whether it is in the ring, its place, its displacement where it is on the
+/// cut, and its temperature.
+fn taken(setup: &SolidSetup) -> Vec<(usize, Point, Option<Point>, f64)> {
+    let model = &setup.model;
+    let mesh = model.mesh();
+    let mut u = vec![None; mesh.nodes().len()];
+    for p in &setup.cut_out.as_ref().unwrap().prescribed {
+        u[p.node].get_or_insert([0.0; 3])[p.component] = p.value;
+    }
+    let heat = model.loads().iter().find_map(|l| match l {
+        Load::Temperature { nodal, .. } => Some(nodal.clone()),
+        _ => None,
+    });
+    let heat = heat.expect("a temperature");
+    let mut body = vec![0; mesh.nodes().len()];
+    for &e in mesh.element_set("ring").unwrap() {
+        mesh.element_nodes(e).iter().for_each(|&n| body[n] = 1);
+    }
+    let all = 0..mesh.nodes().len();
+    all.map(|n| (body[n], mesh.nodes()[n], u[n], heat[n])).collect()
+}
+
+#[test]
+fn b_c_g_each_body_takes_its_own_field() {
+    for (drawn, over) in [("touching", 0.0), ("overlapping", 2e-4)] {
+        let dir = scratch(&format!("c-{drawn}"));
+        let [shaft, ring] = fit(HIGH, 1, over);
+        write_finished(&dir, [&shaft, &ring], turned, &[("element_set", NAMES)]);
+        for k in 1..=3 {
+            let [shaft, ring] = fit(HIGH / 2.0, k, over);
+            let with = |more: &str| base(&dir, "piece", [&shaft, &ring]) + WARM + &cut(more);
+            if k > 1 {
+                refused(&dir, &with(""), &["cut_out.surfaces: one body", "cut_out.bodies"]);
+            }
+            let setup = built(&dir, &with(&named(RIGHT[0], RIGHT[1]))).unwrap();
+            let (mut worst, mut on_cut) = ([0.0f64; 2], 0);
+            for (body, x, u, t) in taken(&setup) {
+                let (own, warm) = turned(body, x);
+                worst[1] = worst[1].max((t - warm).abs() / 400.0);
+                if let Some(u) = u {
+                    on_cut += 1;
+                    worst[0] = worst[0].max(apart(u, own) / (1e-3 * RADII[1]));
+                }
+            }
+            println!(
+                "C {drawn}, {k} times: {on_cut} nodes, displacement {:.1e}, temperature {:.1e}",
+                worst[0], worst[1]
+            );
+            assert!(on_cut > 100 && worst[0] <= 1e-9 && worst[1] <= 1e-9, "{worst:?}");
+
+            let swapped = named(RIGHT[1], RIGHT[0]);
+            for distance in ["", "distance = 1.0\n"] {
+                refused(
+                    &dir,
+                    &with(&format!("{distance}{swapped}")),
+                    &["cut_out.bodies.", "is it the right one?"],
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn d_e_f_a_finer_piece_of_a_solved_fit() {
+    for (name, interference) in [("touching", 0.0), ("pressed", 2e-5)] {
+        let dir = scratch(&format!("d-{name}"));
+        let finished = whole(&dir, interference);
+        let names = named(RIGHT[0], RIGHT[1]);
+        piece(&dir, "equal", 1, interference, &names);
+        let equal = field(&dir.join("equal.vtu"));
+        let largest = (0..equal.points.len())
+            .map(|n| apart(equal.at(n), [0.0; 3]))
+            .fold(0.0, f64::max);
+        for k in [2, 3] {
+            let file = format!("finer{k}");
+            let r = piece(&dir, &file, k, interference, &names);
+            let bodies = &r.report["cut_out"]["bodies"];
+            let fine = field(&dir.join(format!("{file}.vtu")));
+            let (mut cut, mut inner, mut warm, mut jump) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+            let mut steps = [f64::INFINITY; 2];
+            for (body, x) in corners() {
+                let (a, b) = (fine.find(body, x), equal.find(body, x));
+                warm = warm.max((fine.t[a] - equal.t[b]).abs() / 400.0);
+                let off = apart(fine.at(a), equal.at(b)) / largest;
+                if x[2] < HIGH / 2.0 - 1e-9 {
+                    inner = inner.max(off);
+                    continue;
+                }
+                cut = cut.max(off);
+                if body == 0 && (x[0].hypot(x[1]) - RADII[1]).abs() < 1e-9 {
+                    let other = fine.find(1, x);
+                    let whole = [0, 1].map(|b| finished.find(b, x));
+                    let step = |f: &Field, n: [usize; 2]| [0, 1, 2].map(|k| f.at(n[1])[k] - f.at(n[0])[k]);
+                    let (own, exact) = (step(&fine, [a, other]), step(&finished, whole));
+                    jump = jump.max(apart(own, exact) / largest);
+                    steps[0] = steps[0].min(apart(own, [0.0; 3]));
+                    steps[1] = steps[1].min(fine.t[a] - fine.t[other]);
+                }
+            }
+            println!(
+                "{name}, {k} times: D displacement on the cut {cut:.1e}, temperature {warm:.1e}; E inside {inner:.2e}; \
+                 F jump {jump:.1e}, least step {:.2e} m and {:.1} K; {bodies}",
+                steps[0], steps[1]
+            );
+            assert!(cut <= 1e-8 && warm <= 1e-8 && jump <= 1e-8, "{cut:e} {warm:e} {jump:e}");
+            assert!(inner <= 0.02, "{inner}");
+            // the jump is there
+            assert!(
+                steps[1] > 1.0 && (interference == 0.0 || steps[0] > 0.5 * interference),
+                "{steps:?}"
+            );
+        }
+    }
+}
+
+/// How high the ridge is over the plane between the nodes of the coarse mesh beside it.
+const RIDGE: f64 = 1e-3;
+
+/// Two blocks one on the other, 20 x 10 x `high` mm each, whose contact at y = 10 mm has a ridge at x = 5 and 15 mm.
+fn ridged(high: f64, k: usize) -> [SolidMesh; 2] {
+    let cells = [2 * k, 2 * k, k * (high / 0.01).round() as usize];
+    [0, 1].map(|body| {
+        mapped(cells, |i, j, l| {
+            let x = 0.02 * i as f64 / cells[0] as f64;
+            let up = (x / 0.005).round() as usize;
+            let at_ridge = (x - 0.005 * up as f64).abs() < 1e-9 && up % 2 == 1;
+            let middle = 0.01 + if at_ridge { RIDGE } else { 0.0 };
+            let s = j as f64 / cells[1] as f64;
+            let y = if body == 0 {
+                middle * s
+            } else {
+                middle + (0.02 - middle) * s
+            };
+            [x, y, high * l as f64 / cells[2] as f64]
+        })
+    })
+}
+
+#[test]
+fn h_how_far_a_node_lies_and_where() {
+    let dir = scratch("h");
+    let [low, top] = ridged(0.02, 1);
+    write_finished(&dir, [&low, &top], turned, &[("element_set", NAMES)]);
+    let [low, top] = ridged(0.01, 2);
+    let with = |more: &str| {
+        let names = named(RIGHT[0], RIGHT[1]);
+        base(&dir, "piece", [&low, &top]) + WARM + &cut(&format!("{more}{names}"))
+    };
+    let r = run(&dir, "ridge", &with(""));
+    let bodies = &r.report["cut_out"]["bodies"];
+    println!("H {bodies}");
+    let (own, other) = (&bodies["shaft"], &bodies["ring"]);
+    let far = own["largest_distance"].as_f64().unwrap();
+    assert!((far / RIDGE - 1.0).abs() <= 1e-9, "{far}");
+    let at: Vec<f64> = own["largest_distance_at"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_f64().unwrap())
+        .collect();
+    let x = (at[0] - 0.005).abs().min((at[0] - 0.015).abs());
+    assert!(
+        x < 1e-9 && (at[1] - 0.01 - RIDGE).abs() < 1e-9 && (at[2] - 0.01).abs() < 1e-9,
+        "{at:?}"
+    );
+    assert!(own["nodes_outside"].as_u64().unwrap() >= 2 && far < own["limit"].as_f64().unwrap());
+    assert_eq!(
+        (&other["nodes_outside"], &other["largest_distance"]),
+        (&Value::from(0), &Value::from(0.0))
+    );
+    let warm = own["temperature"]["largest_distance"].as_f64().unwrap();
+    assert!((warm / RIDGE - 1.0).abs() <= 1e-9, "{warm}");
+    refused(
+        &dir,
+        &with("distance = 0.5e-3\n"),
+        &[
+            "cut_out.surfaces: node",
+            "1.000e-3 m outside",
+            "cut_out.bodies.shaft",
+            "5.000e-4 m",
+        ],
+    );
+}
+
+#[test]
+fn i_the_ways_to_name_a_body_and_what_is_refused() {
+    let dir = scratch("i");
+    let [shaft, ring] = fit(HIGH, 1, 2e-4);
+    let kinds = [
+        ("material", ["steel", "iron"]),
+        ("body", ["b1", "b <2>"]),
+        ("element_set", NAMES),
+    ];
+    write_finished(&dir, [&shaft, &ring], turned, &kinds);
+    let parts = fit(HIGH / 2.0, 2, 2e-4);
+    let with = |more: &str| base(&dir, "piece", [&parts[0], &parts[1]]) + WARM + &cut(more);
+    let places = [
+        "finished_at = [0.025, 0.025, 0.005]",
+        "finished_at = [0.0, 0.045, 0.005]",
+    ];
+    let mut first = None;
+    for [a, b] in [
+        RIGHT,
+        ["finished = \"steel\"", "finished = \"iron\""],
+        ["finished = \"b1\"", "finished = \"b <2>\""],
+        places,
+    ] {
+        let now = taken(&built(&dir, &with(&named(a, b))).unwrap());
+        assert!(*first.get_or_insert_with(|| now.clone()) == now, "{a}");
+    }
+    let entry = |more: &str| with(&format!("[cut_out.bodies.a]\n{more}\n"));
+    let cases: [(&str, &[&str]); 9] = [
+        ("finished = \"ring\"", &["cut_out.bodies.a.element_set: required"]),
+        ("element_set = \"ring\"", &["cut_out.bodies.a.finished: required"]),
+        (
+            "element_set = \"ring\"\nfinished = \"ring\"\nfinished_at = [0.0, 0.045, 0.005]",
+            &["cut_out.bodies.a.finished: required", "not both"],
+        ),
+        (
+            "element_set = \"ring\"\nfinished_at = [0.0, 0.05]",
+            &["cut_out.bodies.a.finished_at: expected 3 values, got 2"],
+        ),
+        (
+            "element_set = \"rings\"\nfinished = \"ring\"",
+            &["cut_out.bodies.a.element_set: element set 'rings' does not exist", "shaft"],
+        ),
+        (
+            "element_set = \"ring\"\nfinished = \"rings\"",
+            &["cut_out.bodies.a.finished: ", "no body, element set or material 'rings'", "b <2>, b1, iron, ring, shaft, steel"],
+        ),
+        (
+            "element_set = \"ring\"\nfinished_at = [1.0, 0.0, 0.0]",
+            &["cut_out.bodies.a.finished_at: ", "lies in no body"],
+        ),
+        (
+            "element_set = \"ring\"\nfinished_at = [0.0401, 0.0, 0.0]",
+            &["cut_out.bodies.a.finished_at: ", "lies in 2 bodies"],
+        ),
+        (
+            "element_set = \"ring\"\nfinished = \"ring\"\n[cut_out.bodies.b]\nelement_set = \"ring\"\nfinished = \"shaft\"",
+            &["cut_out.bodies.b.element_set: ", "cut_out.bodies.a"],
+        ),
+    ];
+    for (more, said) in cases {
+        refused(&dir, &entry(more), said);
+    }
+    write_finished(&dir, [&shaft, &ring], turned, &[]);
+    refused(
+        &dir,
+        &with(&named(RIGHT[0], RIGHT[1])),
+        &["cut_out.bodies.ring.finished: ", "has no names", "finished_at"],
+    );
+    let now = taken(&built(&dir, &with(&named(places[0], places[1]))).unwrap());
+    assert!(first.unwrap() == now);
+}

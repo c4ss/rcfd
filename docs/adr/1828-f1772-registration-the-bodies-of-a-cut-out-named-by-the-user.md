@@ -78,3 +78,11 @@ Planted fault, committed as a patch: the nodes of a named body are looked up in 
 ## For the lead: roadmap entries
 
 > F-1772 is not in the roadmap yet. Title: "`[cut_out]`: the user names the body of the finished run for each body of the piece". Status after this registration: in progress. Depends on F-1659.
+
+## Amendment 1, 2027-01-01: one rule for all entries; before any run
+
+No limit is changed. D2 said that with several allowed bodies each body of the cut-out finds its own "as today", so by a refusal when its centres lie in two. Two pins that touch would meet today's fault again. It now takes the allowed body that holds most of its centres, and the second limit of D4 holds for that one.
+
+## Amendment 2, 2027-01-01: the mesh of the fit, after the first run on a desktop
+
+No limit and no code of the library is changed. The fit had 4 cells round the quarter and 3.3 mm along the radius. On it B was missed for the piece 2 times finer: no centre of its cells lay in the other body, so the case was not refused, rightly. It was refused at 3 times. The fault needs cells that are small beside the height of the arc. The fit now has 3 cells round the quarter and 1.7 mm along the radius, for all checks. A and H also compared what the test itself makes differ: the paths of the written files, and a distance in its last bit.

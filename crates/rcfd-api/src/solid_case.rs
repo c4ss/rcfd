@@ -170,6 +170,7 @@ mod states_contact;
 mod temperature;
 pub use temperature::{temperature_schema, TemperatureSetup};
 mod cut_out;
+mod cut_out_bodies;
 pub use cut_out::{cut_out_schema, CutOutSetup};
 mod growth;
 mod reshape;

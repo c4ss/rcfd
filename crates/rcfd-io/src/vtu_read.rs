@@ -2,7 +2,7 @@
 //! from the ASCII text of one piece as [`crate::vtk::fe_vtu_string`] writes it. The numbers there are the shortest that read
 //! back to the same bits, so nothing is lost.
 
-use crate::vtk::vtk_cell_nodes;
+use crate::vtk::{vtk_cell_nodes, CellLabels};
 use rcfd_core::cancel::step;
 use rcfd_core::vec3::Vec3;
 use std::collections::BTreeMap;
@@ -148,4 +148,36 @@ pub fn parse_fe_vtu(text: &str, wanted: &[&str]) -> Result<FeVtu, String> {
 pub fn read_fe_vtu(path: impl AsRef<Path>, wanted: &[&str]) -> Result<FeVtu, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     parse_fe_vtu(&text, wanted)
+}
+
+/// The text of an attribute without the escapes of [`crate::vtk::with_cell_labels`].
+fn plain(text: &str) -> String {
+    let marks = [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&amp;", "&")];
+    marks.iter().fold(text.to_string(), |t, (a, b)| t.replace(a, b))
+}
+
+/// The whole numbers of the cells with their names, as [`crate::vtk::with_cell_labels`] writes them (F-1687); empty for a file
+/// without them.
+pub fn read_cell_labels(path: impl AsRef<Path>) -> Result<Vec<CellLabels>, String> {
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let whole = |list: Vec<(&str, &str)>| {
+        let own = list
+            .into_iter()
+            .filter(|(tag, _)| attribute(tag, "type") == Some("Int32"));
+        let named = own.filter_map(|(tag, body)| Some((plain(attribute(tag, "Name")?), body.to_string())));
+        named.collect::<Vec<_>>()
+    };
+    let fields = whole(arrays(&text, "FieldData")?);
+    let of_cell = |(name, body): (String, String)| {
+        let mut names = Vec::new();
+        for (field, number) in &fields {
+            if let Some(of) = field.strip_prefix(&name).and_then(|f| f.strip_prefix(':')) {
+                let number = number.trim().parse().map_err(|_| format!("{field}: not a number"))?;
+                names.push((of.to_string(), number));
+            }
+        }
+        let values = numbers(&body, &name)?;
+        Ok(CellLabels { name, values, names })
+    };
+    whole(arrays(&text, "CellData")?).into_iter().map(of_cell).collect()
 }

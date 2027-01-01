@@ -71,7 +71,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
 | `[damage]` | with `[fatigue.states]`: `blocks.<name>` (`states`, `cycles`, `factors`, `uniform_temperature` or `temperature_file`), `below_endurance` = `same_slope` / `no_damage` (required with an endurance limit), `allowed_sum` (default 1) ([below](#damage-summed-over-blocks-of-different-loads)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV), `cut_out` (`true`: the field of the finished run of `[cut_out]`) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `fatigue_exponent`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
-| `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out) ([below](#a-cut-out-of-a-finished-run)) |
+| `[cut_out]` | `result` (the `.vtu` of a finished static run, required), `surfaces` (the cut faces, required), `distance` (length, default 0.05 of the cell there), `case` (the case file of that run), `temperature` (`false`: leave its temperature out), `bodies.<name>` (`element_set` with `finished` or `finished_at`: the body of that run it belongs to) ([below](#a-cut-out-of-a-finished-run)) |
 | `[layout]` | `volume_share` (required), `smallest_wall` (length, at least 3 cells, required), `rounds` (default 80, 10 to 1000), `continue_from` (the `layout.state` of a stopped run), `heat_weight` (with `[temperature]`); `cases.<name>` (`loads` = names of `[loads]` and `layout.forces`, `weight`, default 1), `forces.<name>` (`set` = a node set, `force`, `at`, `moment`), `full.<name>` and `empty.<name>` (`by` = `box`, `cylinder`, `radius_band` or `surface_file` with their keys, `outside`), `mould` (`direction`, required; `sides` 1 or 2, default 2; `draft` in degrees, default 2, 0 to 30) ([below](#a-part-cut-out-of-a-block-by-its-loads)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size), `interference` (length, default 0) |
@@ -1416,6 +1416,26 @@ cut_out = true
   fillet that the finished mesh does not have: they take the temperature of the closest place.
 - **Bodies.** Each body of the cut-out is looked up in one body of the finished run. Two bodies that a tie joins, or the two sides of
   a preloaded section, share no node: cut them out as two bodies. A contact inside the cut-out is given again, with its table.
+- **Bodies that touch, on a finer mesh.** At a round face or a corner two meshes of one shape differ a little, so that small cells of
+  one body lie inside the other body of the finished run. The case is then refused, and you say which body belongs to which (F-1772,
+  [ADR 1828](adr/1828-f1772-registration-the-bodies-of-a-cut-out-named-by-the-user.md)):
+
+  ```toml
+  [cut_out.bodies.ring]           # any name
+  element_set = "ring"            # of this mesh
+  finished = "ring"               # of the finished run: a body, an element set or a material
+
+  [cut_out.bodies.housing]
+  element_set = "housing"
+  finished_at = [0.05, 0.0, 0.01] # or a place inside the body (m)
+  ```
+
+  Every node is then looked up in its own body alone, at the closest cell if none holds it, so a gap, a sliding or a step of the
+  temperature at the contact stays. The names are those in the `.vtu`; a file from before rcfd wrote them, or of a run with one
+  material and no `[bodies]`, has none: give a place. A node of a cut face may lie outside its body by 0.1 of the longest edge of the
+  cell there, or by `distance`. A pair is refused as wrong when more than half of the cells at the cut lie outside the named body,
+  whatever `distance` says. The report has for each entry `largest_distance` with its place, the `limit` there, and how many nodes
+  and cells lie outside.
 - **A node that is also in `[constraints]`**, as on a plane of symmetry, keeps the value there if the finished run agrees.
 - **The report** has `cut_out`: the nodes on the cut faces, how many lay outside and how far, and for each surface its `force` (N; with
   that of a constraint at the nodes they share), `stress_difference`, and the largest difference in Pa with its place.

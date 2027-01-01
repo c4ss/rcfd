@@ -89,7 +89,8 @@ pub fn cut_out_schema() -> Schema {
         .field(
             "temperature",
             Schema::boolean(true).doc("false: leave out the temperature that the finished run has"),
-        );
+        )
+        .field(cut_out_bodies::KEY, cut_out_bodies::schema());
     Schema::object()
         .doc("The cut-out of a solid case file (F-1659, ADR 1741)")
         .field(TABLE, table)
@@ -230,6 +231,7 @@ impl SolidCase {
         if taken && v["temperature"] == false {
             out.push(diag(t, "cut_out.temperature", "false, and temperature.cut_out is true"));
         }
+        out.extend(self.cut_out_bodies_errors(v));
         out
     }
 
@@ -287,7 +289,17 @@ impl SolidCase {
             _ => {}
         }
         let sampler = Sampler::new(&finished.mesh).map_err(|e| refused(e.to_string()))?;
-        let part_of = parts(model);
+        // the bodies that the user named are looked up apart (F-1772)
+        let roots = parts(model);
+        let mut named = self.cut_out_named(v, mesh, &roots, &sampler, (&finished.mesh, &path))?;
+        let pairs = match named.is_empty() {
+            true => BTreeMap::new(),
+            false => {
+                let cells = deciding_cells(mesh, &roots, &surfaces, takes_heat);
+                self.cut_out_pairs(mesh, &sampler, &cells, &mut named)?
+            }
+        };
+        let part_of = named.others(&roots);
         let bodies = self.bodies_of(mesh, &part_of, &surfaces, &sampler, takes_heat)?;
         let place = |node: usize| {
             let body = part_of[node].and_then(|r| bodies.get(&r))?;
@@ -297,8 +309,22 @@ impl SolidCase {
             true => f64_at(v, "distance"),
             false => OUTSIDE * p.size,
         };
+        // the place of a node, how far it may lie outside, and the entry of its body
+        let place = |node: usize| {
+            let Some(r) = roots[node].filter(|r| named.entry(*r).is_some()) else {
+                let p = place(node)?;
+                let most = limit(&p);
+                return Some((p, most, None));
+            };
+            let p = sampler.find(mesh.nodes()[node], Some(*pairs.get(&r)?), f64::INFINITY)?;
+            let most = match self.given("cut_out.distance") {
+                true => limit(&p),
+                false => cut_out_bodies::OUTSIDE * p.size,
+            };
+            Some((p, most, named.entry(r)))
+        };
         // a node farther away than the limit takes the value at the closest point
-        let weights = |p: &Place| match p.distance <= limit(p) {
+        let weights = |p: &Place, limit: f64| match p.distance <= limit {
             true => p.weights.clone(),
             false => p.closest.clone(),
         };
@@ -311,23 +337,31 @@ impl SolidCase {
             .collect();
         let mut values = vec![0.0; 3 * mesh.nodes().len()];
         let (mut outside, mut too_far) = (Outside::default(), Vec::new());
+        let mut by_entry = named.none();
         for (i, &node) in beside.iter().enumerate() {
             step(i);
-            let Some(p) = place(node) else { continue };
+            let Some((p, limit, entry)) = place(node) else { continue };
             if on_cut.contains(&node) {
                 outside.add(&p);
-                if p.distance > limit(&p) {
-                    too_far.push((p.distance, node, limit(&p)));
+                if let Some(i) = entry {
+                    by_entry[i].add(&p, mesh.nodes()[node], limit);
+                }
+                if p.distance > limit {
+                    too_far.push((p.distance, node, limit, entry));
                 }
             }
-            let u: [f64; 3] = finished.at(p.element, &weights(&p), &finished.displacement);
+            let u: [f64; 3] = finished.at(p.element, &weights(&p, limit), &finished.displacement);
             values[3 * node..3 * node + 3].copy_from_slice(&u);
         }
-        if let Some((d, node, limit)) = too_far.iter().max_by(|a, b| a.0.total_cmp(&b.0)) {
+        if let Some((d, node, limit, entry)) = too_far.iter().max_by(|a, b| a.0.total_cmp(&b.0)) {
             let m = format!(
-                "node {node} at {:?} lies {d:.3e} m outside the finished mesh, the limit is {limit:.3e} m ({} of {} nodes of \
+                "node {node} at {:?} lies {d:.3e} m outside {}, the limit is {limit:.3e} m ({} of {} nodes of \
                  the cut faces are beyond it); a small distance is normal between flat and curved faces: cut_out.distance",
                 mesh.nodes()[*node],
+                entry.map_or("the finished mesh".to_string(), |i| format!(
+                    "the body of the finished run that cut_out.bodies.{} names",
+                    named.name(i)
+                )),
                 too_far.len(),
                 on_cut.len()
             );
@@ -341,19 +375,28 @@ impl SolidCase {
         said.insert("nodes_outside".into(), json!(outside.count));
         said.insert("largest_distance".into(), json!(outside.largest));
         let heat = finished.temperature.as_ref().filter(|_| takes_heat);
+        let mut warm = None;
         let heat = heat.map(|field| {
             let mut out = vec![0.0; mesh.nodes().len()];
             let mut outside = Outside::default();
+            let mut by_entry = named.none();
             for (node, o) in out.iter_mut().enumerate() {
                 step(node);
-                let Some(p) = place(node) else { continue };
+                let Some((p, limit, entry)) = place(node) else { continue };
                 outside.add(&p);
-                [*o] = finished.at(p.element, &weights(&p), field);
+                if let Some(i) = entry {
+                    by_entry[i].add(&p, mesh.nodes()[node], limit);
+                }
+                [*o] = finished.at(p.element, &weights(&p, limit), field);
             }
+            warm = Some(by_entry);
             let entry = json!({"nodes_outside": outside.count, "largest_distance": outside.largest});
             said.insert("temperature".into(), entry);
             out
         });
+        if !named.is_empty() {
+            said.insert(cut_out_bodies::KEY.into(), named.said(&by_entry, warm.as_deref()));
+        }
         let warnings = self.left_out(v, mesh, &mut said)?;
         let setup = CutOutSetup {
             prescribed,
@@ -398,7 +441,7 @@ impl SolidCase {
                 Some(&(other, there)) if other != body => {
                     let m = format!(
                         "one body of the cut-out lies in two of the finished run, which share no node: at {there:?} and at \
-                         {centre:?}. Give it as two bodies"
+                         {centre:?}. Give it as two bodies, or name the body of the finished run it belongs to: cut_out.bodies"
                     );
                     return Err(vec![diag(&self.text, "cut_out.surfaces", m)]);
                 }
@@ -518,6 +561,22 @@ impl SolidCase {
         }
         Ok(warnings)
     }
+}
+
+/// The cells by which a body of the cut-out is found, each with its body: those at the cut faces, and all cells of a body
+/// without any there if `all` asks for it.
+fn deciding_cells(
+    mesh: &SolidMesh,
+    part_of: &[Option<usize>],
+    surfaces: &[CutSurface],
+    all: bool,
+) -> Vec<(usize, usize)> {
+    let root = |e: usize| part_of[mesh.element_nodes(e)[0]];
+    let at_cut: BTreeSet<usize> = surfaces.iter().flat_map(|s| s.cells.iter().copied()).collect();
+    let cut_bodies: BTreeSet<usize> = at_cut.iter().filter_map(|&e| root(e)).collect();
+    let others = (0..mesh.n_elements()).filter(|&e| all && root(e).is_some_and(|r| !cut_bodies.contains(&r)));
+    let cells = at_cut.iter().copied().chain(others);
+    cells.filter_map(|e| Some((e, root(e)?))).collect()
 }
 
 impl Finished {

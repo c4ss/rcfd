@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1828",
+  "item": "F-1772",
+  "base": "2bb18f9e3bd2a934d472e08626d4fb6e15ee91cd",
+  "status": "done",
+  "note": "ADR 1828, 2027-01-01: [cut_out.bodies.<name>] names for an element set of the piece the body of the finished run it belongs to, by the name of a body, an element set or a material in its .vtu, or by a place inside it. Every node is looked up in that body alone, so a gap, a sliding or a step of the temperature at a contact stays. A node of a cut face may lie outside by 0.1 of the cell there, and a pair is refused as wrong when more than half of the cells at the cut lie outside the named body. Without the table nothing changes but the words of one refusal, which names the way out.",
+  "follow_ups": []
+}
