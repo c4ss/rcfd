@@ -25,9 +25,8 @@ jobs:
           python-version: "3.x"
       - name: the test without a patch
         run: |
-          cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_materials_f1687 f_each_material_has_its_own_strengths
-          cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_node_set_of_body_f1743
-          cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_tie_interference_f1737
+          cargo test --release -p rcfd-workspace --target-dir target/mutation --test edit_case_new_entries_f1753
+          cargo test --release -p rcfd-workspace --target-dir target/mutation --test edit_solid_case_f1613
       - name: with the patches
         env:
           ONLY: ${{ inputs.only }}
