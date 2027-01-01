@@ -40,7 +40,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[loads.<name>]` | `kind` = `traction` (`set` a surface set, `traction` 3 pressures), `pressure` (`set`, `pressure`), `nodal_force` (`set` a node set, `force` 3 forces per node), `surface_force` (`set` a surface set, `force` 3 forces, the total; [below](#a-total-force-on-a-surface)), `gravity` (`acceleration`, no set), `centrifugal` (`axis`, `origin`, `speed`, no set) |
 | `[analysis]` | `type` = `static` (default) or `modal`; modal: `modes` (default 6), `tolerance` (1e-10), `residual_test` = `relative` / `backward`, `free_free` (default `false`; `true` declares that the free rigid-body modes are meant, so `validate_case` raises no SD101 or SD102; [ADR 1084](adr/1084-f1080-registration-solid-rigid-modes-diagnostic.md)) |
 | `[solver]` | static, and the states of `[fatigue.states]`. `method` = `direct` (default) or `cg`; for `cg`: `preconditioner`, `fill_level` (default 1) and `ordering` = `natural` / `node_rcm` (for `ic_fill` only), `tolerance` (1e-10), `max_iterations` (20000) |
-| `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`); empty = not written |
+| `[output]` | `vtu` (default `result.vtu`), `report` (default `report.json`), `surface` (with `[layout]`: an `.stl` file, [below](#a-part-cut-out-of-a-block-by-its-loads)); empty = not written |
 | `[superelements.<name>]` | `file` (a reduced part file, relative to the case file), `set` (the node set of the model the part attaches to); both required |
 | `[reduction]` | `interface` (a node set, required), `modes` (fixed-interface modes kept, default 0 = static condensation), `interface_enrichment` (Krylov blocks, default 0 = none), `cutoff` (a plain number in rad/s, default none), `residual_vectors` (default `false`), `load_patterns` (a list of names of loads, default empty), `file` (the part file written, default `part.cms`) |
 | `[buckling]` | `factors` (default 2), `tolerance` (1e-10), `residual_test` = `backward` (default) / `relative` ([below](#buckling-pre-stressed-modes-and-rotating-modes)) |
@@ -189,6 +189,7 @@ mesh, and a case with `[shell_sections]`, has none of this.
 
 `rcfd solid` prints a line for each material and body. The stored fields of a project run have the same cell fields, so a surface or a
 cut can be coloured by them; the legend shows the numbers.
+
 ## Memory and time
 
 A direct solve keeps a factor of the matrix in memory, and for a large part that factor is what the run needs. Its size follows from the
@@ -201,8 +202,9 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
   [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
 - With `[contacts]`, `memory_range_bytes` says how much runs of this kind, measured on Windows, took for such an estimate: 0.6 to 1.0 times it with
   `condense = "on"` (0.5 to 1.0 with cells that have nodes on their edges), 1.0 to 1.5 times it without. The largest of these runs had 78000 unknowns; a larger one can lie outside, with
-  `condense` rather below. On Linux the estimate has 0.4 of a factor more, which the system library there keeps in use; that and
-  the range are measured in two small runs only. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+  `condense` rather below. On Linux the estimate has 0.4 of a factor more, which the system library there keeps in use; that is
+  measured in two small runs only. Of 15 later runs on Linux with ten-node cells and `condense`, seven took less than the range says, down to 0.38 times the
+  estimate: a limit that is refused there can be enough, and the refusal names one that is taken. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
 - Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
   warning, and the limit still ends it.
 - With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the
@@ -1433,8 +1435,8 @@ the part is as stiff as it can be for its volume (F-1663,
 finished part: stress, buckling, fatigue and contact are not looked at.
 
 ```toml
-[mesh]                              # a box of hex8, the default
-lengths = ["96 mm", "48 mm", "48 mm"]
+[mesh]                              # a box of hex8, the default; sizes in m
+lengths = [0.096, 0.048, 0.048]
 divisions = [48, 24, 24]
 
 [node_sets.seat]                    # the nodes on the inside of a bearing seat
@@ -1506,6 +1508,19 @@ radius = "8 mm"
   every surface moved inwards. Show the cells above `half_density` of the report to see the part.
 - **The report** has `layout`: for each case the compliance of the part and that of the full block, the volume and its share, the
   mass if the material has a `density`, the history of the rounds, and `ended`: `rounds` if all were done, or `stopped`.
+- **The part as a surface.** `surface = "part.stl"` in `[output]` writes the part as a closed smooth surface in metres. It has the volume
+  of the part, the sides of the block are flat, and places in `[layout.full]` and `[layout.empty]` are cut at their own shape, so a
+  bore is round. The file has a region for each node set with a hold or a load, `free` for the surface that the loads have shaped, and
+  `fixed` for the rest. `build_mesh` with the family `surface` and `unit = "m"` makes a mesh of tetrahedra from it, whose patches
+  have these names. With a mould of one side the surface has no undercut and its least draft is somewhat below that asked; with two
+  sides it can have shallow undercuts where the halves meet, so look at `rcfd shape --pull` before a tool is made. Then compute that mesh with the same holds, and with `kind = "surface_force"` for the loads: the layout does not
+  look at stress, and its `weighted_compliance` is on the soft side (the part of a test beam is a fifth stiffer). `layout.surface` in the report has the volume, the areas of the regions, and the wall thickness and draft as
+  [`rcfd shape`](shape-report.md) gives them. Pieces that carry nothing are left out and closed hollows are counted, each with a
+  warning.
+- **If `build_mesh` gives up on that surface**, try another edge length. It turns badly shaped triangles by itself and says so in the
+  notes of the mesh, but it does not get through every surface.
+- **The largest stress** of the part is not looked at by the layout, so read it from the run on that mesh. `[growth]` can stop there
+  before its first move, with the end `cell`: a cell of the moved shape would be too bad.
 - **A part that is cast** needs a mould that can leave it (F-1664,
   [ADR 1746](adr/1746-f1664-registration-a-part-cut-out-by-its-loads-can-be-cast.md)):
 
@@ -1535,7 +1550,7 @@ radius = "8 mm"
   than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]`,
   `[temperature]` and `[output]`.
 
-Not covered yet: the smooth surface of the part as a file, limits on stress, and a mould of more than two parts. The table
+Not covered yet: limits on stress, and a mould of more than two parts. The table
 has a schema of its own (`layout_schema`).
 
 ## Several bodies, ties and contact
@@ -1580,7 +1595,9 @@ interference = 2.0e-5          # m
   distance of the drawn surfaces does not count. Along the surface nothing slides: with heat the joint holds a shear that a real fit
   would let go. The report of the tie then has `normal_force`, `mean_pressure`, `largest_pressure`, `smallest_pressure` and
   `tension_share`, the share of the area where the surfaces are pulled and not pressed; the `.vtu` has the point array
-  `tie_pressure`. Above a share of 0.02 a warning says so: the joint would open there, and a contact is needed; it also says where the share can be wrong. The first surface
+  `tie_pressure`. A node with almost no area, as at the tip of a very flat triangle on the edge of the surface, turns a normal force
+  into an absurd pressure. The largest and smallest pressure leave out nodes with less than 0.05 of the mean area of their neighbours; `left_out` says how many, and
+  the largest force among them. `largest_pressure_inside` and `smallest_pressure_inside` also leave out the outline of the surface. Above a share of 0.02 a warning says so: the joint would open there, and a contact is needed; it also says where the share can be wrong. The first surface
   must not go round an edge. In a ring in a ring the mean pressure and the hoop stress were less than 1 % off the closed form on
   every mesh tried. `tie_pressure` at a single node was 2 % off on curved cells, 14 % on flat facets, and more on facets that do not
   match, most of all with heat or with `node_to_surface`: use `mortar`, and take the mean for a design value.
@@ -1596,6 +1613,11 @@ interference = 2.0e-5          # m
   open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. With
   `open_start` its load brings it to touch ([below](#a-body-that-starts-without-touching)). Without
   friction a ring on a shaft still turns and slides, so it needs constraints for both.
+- **The time of a check** (F-1732, [ADR 1788](adr/1788-f1732-registration-the-check-before-a-run-takes-seconds.md)). A check with contacts
+  also orders the unknowns, to say what memory and time the run needs. With 87,846 nodes, 14,641 of them on the first surface of a contact, it takes
+  about 22 s on a desktop machine, where it took 60 s before. The gain is only there where the search of the contacts dominates:
+  many points on the surfaces, or a tie whose `tolerance` is many faces wide. In a case with thick bodies and few contact points most
+  of the time is the ordering, and little changes.
 - **How the surfaces lie to each other** (F-1694, [ADR 1779](adr/1779-f1694-registration-the-check-says-how-contact-surfaces-lie-to-each-other.md)).
   `rcfd solid <case> --check` prints a line for each contact and each tie: the smallest and the largest gap of the meshes with their
   places (below 0 an overlap; `gap` and `interference` are not in it), the largest and the mean angle from parallel, and how many
@@ -1657,9 +1679,16 @@ interference = 2.0e-5          # m
     up to twice the closed form even with 24 cells round the quarter, and more where little of the fit is left.
 - **With irregular cells on a round surface the holding force by friction can be told too high.** The flat faces lean a little along the
   axis, and the part rides up on them. On the rings above a push of 1.1 times the friction still held with 12 irregular cells round
-  the quarter, and after 50 µm of slip the force was 25 to 39 % too high; 9 % with 24 cells that match. It is so with and without
-  `drawn_distance`. A regular mesh of the fit surface, with rows of nodes along the axis, avoids it. Else judge by `friction` times
-  `normal_force` against the push, with a reserve.
+  the quarter, and after 50 µm of slip the force was 25 to 39 % too high; 9 % with 24 cells that match.
+  - **`sliding = "small"` cures it** for four-node tetrahedra and hexahedra of eight nodes (F-1744,
+    [ADR 1800](adr/1800-f1744-registration-friction-on-a-round-surface-of-irregular-faces.md)): the same force was 2.2 to 2.7 % too high, as
+    with regular cells, and a push of 1.1 times slid. The normals then come from the nodes of the second surface, not from single
+    faces.
+  - Else a regular mesh of the fit surface, with rows of nodes along the axis, avoids it, or judge by `friction` times `normal_force`
+    against the push, with a reserve.
+  - **An edge inside a surface** keeps the normals of its faces where they meet under 30 degrees or more. A flatter edge is taken
+    as round: the direction of the pressure is then up to half the angle off beside it, and the pressure there 0.3 % at 10 degrees and
+    2.3 % at 29. Where such an edge is meant and matters, make each side of it a contact of its own.
 - **At the outline of a contact the pressure has no largest value.** Where a surface ends while the bodies beyond it still press on each
   other, or at a sharp edge, the pressure grows without end as the cells get smaller: 7 times the closed form with 12 cells round
   the quarter, 22 times with 24. Use `mean_pressure` and `largest_pressure_inside`. Draw a chamfer, or let the surface go up to the end of
@@ -1763,6 +1792,11 @@ deformed state in every iteration; near an outline or a border of two faces the 
 - **Sloped or stepped surfaces:** a surface that slides along its own slope or over a step is not followed, and the pressures then also
   depend on where the model is held along the joint; with flat surfaces they do not.
 - **Not for** surfaces that travel along each other by more than that fifth.
+- **Hold every body in every stage** (F-1763, [ADR 1819](adr/1819-f1763-registration-a-loose-body-that-slides-far-ends-the-run.md)).
+  Without `friction` nothing holds a ring in a bore along the axis, however large the interference. When such a body goes more than three mean edges of the faces opposite in a
+  direction that no constraint, tie, friction or closed contact stops, the run ends. The message names the body, the way and the stage.
+  The cure is `friction`, a small load in every stage that presses the body against another one, or one node held in that direction. A body that a
+  constraint moves over the same way is not stopped. Below three edges only the warning above comes, and `"finite"` does not look for loose bodies after the start.
 - With friction the way of the load matters by nature, so there the option does not promise a single answer.
 - **A quick check of an answer:** the same case with `steps = 10`. If single pressures differ, use this option.
 
@@ -1915,15 +1949,21 @@ hardening_rule = "kinematic"
   pressed in first, with a hundredth of the preload on the bolts, and then bolted up; the stages follow.
 - **Cycles.** The last `cycle_stages` stages are gone through `cycles` times. The verdict in the report is `settled` when the last cycle
   added at most a thousandth of the strain at first yield, `yields_in_every_cycle` when it added at least 0.9 of what the one before
-  did (3 cycles or more), else `not_settled_yet`: then take more cycles.
+  did (3 cycles or more), else `not_settled_yet`: then take more cycles. With `[cut_out]` the verdict is on the part without the three
+  layers of cells next to the cut faces.
 - **The report** has `yielding`: for each material the largest plastic strain with its place, and the volume that yielded; for each stage the
   plastic strain it added and the normal force and largest pressure of each contact, so what is left of a fit after the first cycle is
-  the normal force of the last cold stage; and the cycles with the verdict. The `.vtu` has the point array `plastic_strain`. Every stress
+  the normal force of the last cold stage; and the cycles with the verdict. Each cycle says where it added most, in `largest`
+  (coordinates, element, nearest node, material, sets), and in `volume_still_yielding` how much volume still added strain. The `.vtu` has the point array `plastic_strain`. Every stress
   is that of the metal that has yielded, so without load it is the rest stress.
 - **A part that can not bear its load** has no solution. The run then ends with the stage and the share of its loads that was reached.
 - **A piece of a finished run** (`[cut_out]`) may have `stages` here. The name `cut_out` in a stage puts the displacements of the finished run
   on the cut faces; without it they are held where they are undeformed. The finished run is elastic, so cut well outside the metal
-  that yields; a warning says when it yields at the cut.
+  that yields; a warning says when it yields at the cut. What happens in the three layers of cells next to the cut is in `yielding.at_cut`, with a verdict of
+  its own; `yielding.verdict` and each `largest` are on the rest ([ADR 1815](adr/1815-f1759-registration-the-verdict-on-cycles-says-where-and-leaves-out-the-cut.md)).
+  `added_plastic_strain` of a cycle is still the largest anywhere. `at_cut.over_strain_at_first_yield_beyond_layers` has what the last cycle added
+  beyond one to five layers. Where it does not fall to almost nothing, the error of the cut reaches further into the part, or the part
+  itself yields: look at the place. An error at the cut that is one cell wide stayed within three layers in the tests, one of two cells did not.
 - **The mesh.** Take cells with 10 or 20 nodes. Those with 4 or 8 are too stiff where much of the metal flows, and the limit load and
   the grip come out too high; the report warns. Take several cells across the zone that yields: with irregular cells one layer or two leave the
   rest stress some per cent off (2.6 % on a sphere of the record of F-422).

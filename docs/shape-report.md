@@ -1,12 +1,13 @@
 # The shape of a part in numbers: `rcfd shape`
 
 `rcfd shape` reads a closed surface and tells how thick its walls are, where a thick place lies beside a thin one, how far
-two of its parts are from each other, how much draft its walls have, what is undercut, and its area and volume. Each extreme
-comes with its place. It judges nothing: whether a wall of 3 mm or a draft of 1 degree will do is a rule of your process.
+two of its parts are from each other, how much draft its walls have, what is undercut, its least inner radius, its area and
+volume, and how round a round region is. Each extreme comes with its place. It judges nothing: whether a wall of 3 mm or a draft of 1 degree will do is a rule of your process.
 
 The definitions, their derivations and the checks are in
 [ADR 1675](adr/1675-f1571-registration-a-report-of-the-shape-of-a-closed-surface.md) (F-1571). The library entry is
-`rcfd_mesh::shape_report::shape_report`. There is no MCP tool for it yet, and inner radius and roundness are not reported yet.
+`rcfd_mesh::shape_report::shape_report`; an agent gets the same report from `inspect_mesh` with
+[`shape`](mcp-tools.md#the-shape-of-a-closed-surface-inspect_mesh-with-shape).
 
 ```sh
 rcfd shape housing.stl --unit mm --within 20 --pull 0,0,1 --between boss,flange
@@ -18,6 +19,9 @@ rcfd shape housing.stl --unit mm --within 20 --pull 0,0,1 --between boss,flange
 | `--within <l>` | give the largest ratio of a thick and a thin place at most this far apart |
 | `--pull x,y,z` | give draft and undercut against this direction |
 | `--between a,b` | give the least distance of two regions; may come more than once |
+| `--round <region>` | give axis, diameter and roundness of this region; may come more than once |
+| `--sections <n>` | how many bands of height a round region is cut into, 1 to 50; default 5 |
+| `--result <file.vtu>` | for a solid case: move its nodes by the `displacement` of this result first |
 | `--spacing <l>` | how close the surface points lie; default: the diagonal of the bounding box divided by 150 |
 | `--weld <l>` | join points nearer than this first, for a file whose triangles do not meet exactly |
 | `--json`, `--out <file>` | print the report as JSON; write it to a file |
@@ -28,6 +32,10 @@ rcfd shape housing.stl --unit mm --within 20 --pull 0,0,1 --between boss,flange
 
 `.stl` (a region for each solid), `.obj` (each object), `.gltf` and `.glb` (each node), and every mesh or case that
 `rcfd check-mesh` reads, of which it takes the boundary, a region for each patch. Two regions of the same name are one.
+
+A solid case (see [Solid case file](solid-case-file.md)) gives the outer faces of its elements, a region for each surface
+set. A face in several sets goes to the smallest of them, a face in none to `rest`. With `--result` the report is that of the
+deformed part, at the true size of the displacement; a result with another number of points is refused.
 
 The surface must be closed. If it is not, the command ends with exit code 3 and names the number of open edges and the place
 of the first. A region need not be closed; it then has no volume of its own.
@@ -42,9 +50,28 @@ of the first. A region need not be closed; it then has no volume of its own.
 | least draft | the smallest angle between the direction and a wall that is not undercut; 0 is a wall along the direction |
 | undercut area | what neither of two mould halves that part along the direction can leave |
 | undercut area, one way | what a single tool that leaves along the direction, such as a core, cannot leave: it is blocked or faces away. Read it for the region the tool makes |
+| least inner radius | of a hollow round face, such as a fillet or a bore; 0 at a sharp inner edge. Beside it stand the length of the sharp inner edges and the least radius that is not 0 |
+| roundness | peak to valley: the largest minus the smallest distance of the points from the least squares circle of their band |
 | distance | between the triangles of the two regions; 0 where they touch or cross |
 
 The least and greatest of a region are over its own surface points; the walls opposite may belong to any region.
+
+## What a round face needs
+
+**Inner radius.** Triangles are flat, so a round face is a row of facets. Facets that turn by up to 30 degrees from one to the
+next count as one round face; a larger turn is a sharp edge. The radius needs **at least three facets for a quarter circle**.
+With them it is that of the circle through their corners, and more facets do not make it better. A quarter circle of one or
+two facets counts as sharp: radius 0, with its place.
+
+**Roundness.** The command finds the axis itself, from the whole region, which may taper. It then cuts the region into bands
+and fits a circle to each. Only the corners of the triangles are used, so flat facets do not count as a fault, but a wave that
+the corners miss is not seen: give a turn at least 40 points for each wave in it. A band with fewer than 8 points is left out,
+with a note; choose `--sections` so that each band has a row of points. A region that is not round is refused.
+
+```sh
+rcfd solid ring.toml --out out
+rcfd shape ring.toml --unit m --round bore --result out/result.vtu
+```
 
 ## How exact it is
 

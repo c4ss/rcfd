@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test squeezed_after_change_f1686 m6_after_a_change_of_mesh_the_share_is_that_of_the_new_mesh
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1342,9 +1342,6 @@
+         self.worst = None;
+         self.wall_distance = None;
+         self.rim_distance = None;
+-        if self.first.is_some() {
+-            self.watch_cells();
+-        }
+         if self.shapes.is_some() {
+             self.watch_walls(self.named.clone())?;
+         }

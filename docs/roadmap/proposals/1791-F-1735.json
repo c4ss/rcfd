@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1791",
+  "item": "F-1735",
+  "base": "b4656dda6495cf175bb69a25140db741b4f6de90",
+  "status": "partial",
+  "note": "ADR 1791, 2026-12-31, built, N1 to N8 met and the planted faults caught (run 53020460244): mass_weighted_average and mean_mass of sample_field have no value when the net flow through the patch or section is less than a third of the flow both ways. The csv cell is empty, the step events, residuals.jsonl and metrics.json have null, reports.get and the HTML report say why, and a stop condition is not met at such a step.",
+  "gap": "N9: one green Studio job on Linux; the one there was had K5 of screens-f1521.spec.ts red by a call of Playwright into the program that had just ended.",
+  "follow_ups": []
+}

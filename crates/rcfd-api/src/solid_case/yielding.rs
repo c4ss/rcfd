@@ -5,6 +5,7 @@
 //! over temperature is the column of `[temperature.materials]` that `[fatigue.states]` has too.
 
 use super::bodies::{at_table, contact_fields, BodiesSetup};
+use super::yield_verdict::Judged;
 use super::*;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::contact::friction::Stage;
@@ -22,10 +23,6 @@ pub(super) const TABLE: &str = "yielding";
 const STEPS: usize = 5;
 /// The share of its force that a section has while the bodies are pressed in (ADR 1794 A1).
 const SNUG: f64 = 0.01;
-/// A cycle that adds at most this share of the strain at first yield has settled (D8).
-const SETTLED: f64 = 1e-3;
-/// A cycle that adds at least this share of what the cycle before did goes on yielding (D8).
-const GOES_ON: f64 = 0.9;
 
 /// `[yielding]` of a built case.
 #[derive(Debug, Clone, PartialEq)]
@@ -443,15 +440,16 @@ pub(super) fn solve(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport)
     let of_path: Vec<Value> = path.iter().map(|&i| loads[i].clone()).collect();
     let on_path: Vec<&SolidModel> = path.iter().map(|&i| &models[i]).collect();
     told.extend(stages_of(&solved, &of_path, &on_path));
-    let mut found = judge(setup, own, &told, &solved.yielded, in_cycle).map_err(failed)?;
-    if let Some(cut) = held
-        .first()
-        .map(|_| held.iter().map(|p| p.node).collect::<BTreeSet<_>>())
-    {
+    let cut: BTreeSet<usize> = held.iter().map(|p| p.node).collect();
+    let cut = Some(&cut).filter(|c| !c.is_empty());
+    let mut found = judge(setup, own, &told, &solved.yielded, in_cycle, cut).map_err(failed)?;
+    if let Some(cut) = cut {
         let y = &solved.yielded;
         let strains = y.stages.last().unwrap_or(&y.before);
         let at_cut = |e: usize| base.mesh().element_nodes(e).iter().any(|n| cut.contains(n));
-        if y.cells.iter().zip(strains).any(|(&e, a)| *a > 0.0 && at_cut(e)) {
+        // the verdict on cycles says more about the same place
+        let said = found.warnings.iter().any(|m| m.contains("yields at the cut"));
+        if !said && y.cells.iter().zip(strains).any(|(&e, a)| *a > 0.0 && at_cut(e)) {
             let m =
                 "yielding: metal yields at a cut face, whose displacements come from an elastic run: cut further away";
             found.warnings.push(m.into());
@@ -497,13 +495,15 @@ fn largest(values: impl Iterator<Item = f64>) -> (f64, usize) {
         .fold((0.0, 0), |m, (i, v)| if v > m.0 { (v, i) } else { m })
 }
 
-/// The entry of the report and the nodal array; the last stages of `told` make the cycles, `in_cycle` each.
+/// The entry of the report and the nodal array; the last stages of `told` make the cycles, `in_cycle` each. `cut` holds the
+/// nodes of the cut faces.
 fn judge(
     setup: &SolidSetup,
     own: &YieldingSetup,
     told: &[Told],
     y: &Yielded,
     in_cycle: usize,
+    cut: Option<&BTreeSet<usize>>,
 ) -> rcfd_fem::Result<Found> {
     let mesh = setup.model.mesh();
     let of_cell = setup.model.material_indices()?;
@@ -562,37 +562,24 @@ fn judge(
         );
     }
     let mut entry = json!({ "materials": materials, "stages": stages });
+    let mut warnings = Vec::new();
     if own.cycles > 1 {
         let service = &told[told.len() - in_cycle * own.cycles..];
-        let mut cycles: Vec<Value> = Vec::new();
-        let mut grown: Vec<f64> = Vec::new();
-        for c in service.chunks(in_cycle) {
-            let added: Vec<f64> = c[in_cycle - 1]
-                .after
-                .iter()
-                .zip(c[0].before)
-                .map(|(a, b)| a - b)
-                .collect();
-            let over = (added.iter().enumerate()).map(|(q, a)| law_of(q).map_or(0.0, |m| a / m.3));
-            grown.push(largest(over).0);
-            cycles.push(json!({
-                "added_plastic_strain": largest(added.iter().copied()).0,
-                "over_strain_at_first_yield": grown[grown.len() - 1],
-            }));
-        }
-        let n = grown.len();
-        let verdict = if grown[n - 1] <= SETTLED {
-            "settled"
-        } else if n >= 3 && grown[n - 1] >= GOES_ON * grown[n - 2] {
-            "yields_in_every_cycle"
-        } else {
-            "not_settled_yet"
+        let added = |c: &[Told]| -> Vec<f64> {
+            let (after, before) = (c[in_cycle - 1].after, c[0].before);
+            after.iter().zip(before).map(|(a, b)| a - b).collect()
         };
-        entry["cycles"] = json!(cycles);
-        entry["verdict"] = json!(verdict);
+        let cycles: Vec<Vec<f64>> = service.chunks(in_cycle).map(added).collect();
+        let judged = Judged {
+            mesh,
+            yielded: y,
+            law: &|q| law_of(q).map(|m| (m.0.as_str(), m.3)),
+            cycles: &cycles,
+            cut,
+        };
+        warnings = judged.tell(&mut entry);
     }
 
-    let mut warnings = Vec::new();
     if coarse {
         let m = "yielding: cells with 4 or 8 nodes yield here; they are too stiff where much of a part flows, so its \
                  limit load and the contact pressure come out too high: cells with 10 or 20 nodes do better";

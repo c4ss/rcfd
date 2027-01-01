@@ -395,6 +395,7 @@ impl PimpleSolver {
             self.p.values.clone()
         };
         let (res_p, p_iters) = solve_pressure(&g, &gamma_p, bc_q, &phi_star, &mut q, &controls);
+        self.pressure_ends = crate::pressure::last_end().into_iter().collect();
         self.phi = corrected_flux(&g, &gamma_p, bc_q, &phi_star, &q, &ub_phys, s.non_orth_correctors > 0);
         let bq = boundary_values_pbc(&g, bc_q, &q);
         let grad_q = green_gauss(&g, &q, &bq, 0);

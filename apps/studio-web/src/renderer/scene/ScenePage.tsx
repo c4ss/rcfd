@@ -211,7 +211,9 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
   const hold = stage?.held.camera?.[name];
   const camera = useMemo(() => new Grip(() => send({ what: 'take', control: 'camera' }), bump), [send]);
   const back = () => void camera.give(() => send({ what: 'give', control: 'camera' }));
-  const reads = useReads({ win, shown: shown.win, stage, picture, ready: Object.keys(seen).length > 0, folder, send, giveCamera: back });
+  // a reading is judged by a whole picture: an object that is still to come may hide its place (ADR 1790 D1)
+  const whole = loaded && done.current === wants.current;
+  const reads = useReads({ win, shown: shown.win, stage, picture, ready: whole, folder, send, giveCamera: back });
   const shapes = useShapes(picture, reads.marks);
   const drawShapes = shapes.draw;
 

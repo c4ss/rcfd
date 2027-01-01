@@ -14,6 +14,8 @@ import type { ProjectState } from '../shared/project.js';
 export const GRACE_MS = 10_000;
 /** The project server is started again at most once in this time. */
 export const RETRY_MS = 10_000;
+/** How long the engine may read the project before a small window says so (F-1689, ADR 1773 D6). */
+export const READING_MS = 5_000;
 
 const SWITCH = '--screens';
 
@@ -50,10 +52,29 @@ export interface ScreensDeps {
   list(): Promise<Listed | null>;
   /** The small window, for a start by a person. */
   readonly small?: { show(): void; hide(): void };
+  /** The small window that says that the project is being read. */
+  readonly reading?: { show(): void; hide(): void };
   /** Called once: the program ends, with why when it could not do its work. */
   end(failure: string | null): void;
   /** Milliseconds of a clock that only goes on. */
   now?(): number;
+}
+
+/** What comes after a failure that is final (F-1689, ADR 1773 D7). */
+export interface FailedDeps {
+  /** Closes the project: from then on this Studio counts as none. */
+  close(): Promise<void>;
+  /** Shows the reason; whether the person wants another try. */
+  say(): Promise<boolean>;
+  again(): void;
+  end(): void;
+}
+
+/** The reason never stands on the screen of a Studio that still counts as one with the project open. */
+export async function afterFailure(d: FailedDeps): Promise<void> {
+  await d.close().catch(() => undefined);
+  if (await d.say().catch(() => false)) d.again();
+  else d.end();
 }
 
 export class ScreensLife {
@@ -67,10 +88,13 @@ export class ScreensLife {
   private over = false;
   /** The small window: not asked for yet, the engine is asked whether a window is open, it stands, it is over. */
   private small: 'none' | 'asked' | 'up' | 'done' = 'none';
+  private readTimer: ReturnType<typeof setTimeout> | null = null;
+  private readingUp = false;
 
   constructor(
     private readonly deps: ScreensDeps,
     private readonly graceMs = GRACE_MS,
+    private readonly readingMs = READING_MS,
   ) {}
 
   /** The project state changed. */
@@ -81,6 +105,8 @@ export class ScreensLife {
       // another Studio has them, or had them first when this one came back: nothing is missing
       return this.finish(SHOWN_ALREADY.test(text) ? null : text);
     }
+    if (s.opening && !s.project) this.readTimer ??= setTimeout(() => this.stillReading(), this.readingMs);
+    else this.readingOver();
     if (this.leaving || !s.project) return;
     const { liveness, sceneWindows } = s.project;
     if (!liveness.live && liveness.serverStopped) return void this.stopped();
@@ -99,6 +125,25 @@ export class ScreensLife {
     if (this.over || this.small !== 'up') return;
     this.small = 'done';
     void this.leave();
+  }
+
+  /** The person closed the window that says that the project is being read. */
+  readingClosed(): void {
+    if (this.readingUp) this.finish(null);
+  }
+
+  private stillReading(): void {
+    if (this.over || !this.deps.reading) return;
+    this.readingUp = true;
+    this.deps.reading.show();
+  }
+
+  private readingOver(): void {
+    if (this.readTimer) clearTimeout(this.readTimer);
+    this.readTimer = null;
+    const up = this.readingUp;
+    this.readingUp = false;
+    if (up) this.deps.reading?.hide();
   }
 
   /** The view says nothing of the windows before its first reading, so the engine is asked. */
@@ -152,6 +197,7 @@ export class ScreensLife {
     this.over = true;
     this.stay();
     this.smallGone();
+    this.readingOver();
     this.deps.end(failure);
   }
 }

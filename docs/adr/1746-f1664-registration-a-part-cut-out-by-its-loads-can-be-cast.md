@@ -225,3 +225,110 @@ Size (actual): partial; 0 further registrations, 6 amendments; 0 heavy runs on t
 **For the lead: roadmap entries**
 
 > F-1664 (partial): `[layout.mould]` makes the part that is cut out of a block fit for a mould that opens along an axis, one or two sided with a smallest draft, and `[layout]` takes a given temperature, whose stress then counts beside the stiffness. Open: the report of F-1571 on the smooth surface (after the second part of F-1663), and the study of a stress limit, which needs the same surface. Known misses: the cost of the mould step (0.92 and 1.06 of the filter on Windows, 0.53 on Linux, limit 1.0) and how much the last rounds still move (1.09 %, limit 1 %, and 1.36 % without heat).
+
+## Amendment 7, 2026-12-31: registration of the third part, the study of a stress limit, before any code and any run of it
+
+The question: **at the same volume, does looking at the stress already in the layout give a part with a lower largest stress than what the program can do today?** Today a layout gives the shape, and `[growth]` (F-1662, ADR 1744) then evens the stress on its surface. The end is open: "no, use `[growth]`" is a result.
+
+It judges by a static run of Tet10 on a mesh of the smooth surface (ADR 1745, amendment 5) and not by the cells, whose steps have no stress that means anything. If S3 of ADR 1745 is missed, the study waits until its cause is known.
+
+### What was read
+
+- Deng, Vulimiri, To, arXiv 2104.01210: equations 4 to 7 (the stress of the solid material times a power of the density, so that a cell that goes away has none), equations 8 and 9 (the p-norm of the cells stands for the largest stress and is above it), and the text after them (above p = 30 the way swings). Its examples in section 6 use the powers 3 and 0.5 and p = 10 with the update MMA. Its program is not used.
+- McBane, Choi, Willcox, arXiv 2205.09629: section 3.3.1 (the same relaxation with the root of the density), and section 4.2.1 with table 1: the largest stress of the finished shape of an L-shaped bracket differs from that seen by the optimiser, and exceeds the limit in some runs. So the finished shape has to be computed again.
+
+### The two cases
+
+1. **L**: a block of 48 x 48 x 8 cells whose upper right part, from cell 20 on along both axes, is an empty place; the top held, a force down on a patch at the far end. The inner corner is where the stress of a stiff part stands.
+2. **Bore**: a block of 48 x 24 x 8 cells with a round bore held at one end and a force across on a patch at the other.
+
+Volume share 0.4, smallest wall 4 cells, 60 rounds.
+
+### What is measured
+
+- **Peak**: the largest nodal von Mises stress of the static run, without the nodes within 3 cells of a held region or a loaded one, where the way of holding makes the stress. Beside it the stress that 0.1 % of the nodes exceed.
+- **Noise**: the peak on meshes with edges of 1 and of 0.7 cells; their difference over the finer one.
+- `J` and volume of the same run.
+
+### Steps and rules, in this order
+
+| Step | What | Rule |
+| --- | --- | --- |
+| P1 | both cases with the layout as it is, on both meshes | noise above 15 % in a case: its peak cannot be judged. If that is so in both, the study ends with this |
+| P2 | the surface of P1, then `[growth]` on the region `free`, 15 rounds, the volume kept | the peak at least 15 % lower in both cases: the documentation tells users to go this way |
+| P3 | only after P1 and P2 are read: a term in the aim, `J / J_0 + w S / S_0`, with `S` the p-norm (p = 8) over the cells and load cases of `rho^0.5` times the von Mises stress of the solid material in the middle of the cell, `rho` without the skin; `w` 0.3 and 1; its slope by one more solve for each case; the update of T4, which takes slopes of both signs | slope against differences 1e-5, else no result counts |
+
+**A key for the stress is made only if** for one `w` the peak of P3 is at least 15 % below P1 in both cases, by more than twice the noise, with `J` at most 10 % higher, **and** it is below the peak of P2, or as low with less time. Else there is no key, and the result says which way is the better one. A limit in MPa is promised in neither case: table 1 of the second source shows that the finished shape does not keep it.
+
+P1 and P2 need no new code in the library, only a test that prints and is ignored in the gate. At most two hosted runs for P1 and P2, and two for P3.
+
+Size (agent): partial; 1; 0; 0; 300000
+
+## Addendum 2, 2026-12-31: S1, the report of F-1571 on the smooth surface
+
+The beam with a mould of 3 degrees along z, 40 rounds; runs 52950943965 (Windows) and 52953440992 (Linux), equal to six digits. The surface is that of ADR 1745, amendments 6 and 7.
+
+| Region `free` | One side | Two sides | Limit |
+| --- | --- | --- | --- |
+| undercut | **0** | 22.2 mm^2, 2.3 % of its area | 0 |
+| least draft of a triangle | 2.11 degrees | 0 | 2.7 degrees |
+
+- **One side** has no undercut on any triangle. In the trial 1 % of the area had less than the 2.7 degrees asked and none less than 2.
+- **Two sides miss both.** Each column of cells has its own height where the halves part. Between two columns that part at different heights the wall is nearly vertical and waves a little to both sides, so some triangles lean the wrong way for either half. In the trial 1.6 % of the area had less than 1 degree. A single parting height, or a parting line that the user gives, would avoid it; that is a change of the sweep (M2) and not of the surface, and it is not registered here.
+
+S1 is **missed**. The tests hold the half that is met; the others are the known misses `m1_two_sides_leave_no_undercut_known_miss` and `m1_the_least_draft_of_the_surface_known_miss`.
+
+## Addendum 3, 2026-12-31: the first of the two runs of the study gave no number for P1 and P2
+
+Run 52937267032 (Windows, on 42aa8f1da). The part on a bolt was cut out in 17 s, and then the mesher gave up on its surface. The L-shaped part reached the limit of one hour of the test. The cause of the first is a fault of the mesher and not of the study; ADR 1745, amendment 8, has it and the repair. The mesher also gives up on the L-shaped surface, but that this took the hour is a guess. The study now makes its meshes with the options of `build_mesh`. Its rules and limits stay as amendment 7 has them, and one run for P1 and P2 is left.
+
+## Addendum 4, 2026-12-31: P1 and P2 of the study
+
+Run 52975610066 (Windows, on a71ae6f9e with the study not ignored). Meshes of Tet10 with edges of 1 and 0.7 cells.
+
+| | On a bolt | L-shaped |
+| --- | --- | --- |
+| nodes | 21 201 and 41 102 | 26 673 and 61 212 |
+| `J` | 4.419e-2 and 4.447e-2 | 1.3294e-1 and 1.3259e-1 |
+| peak, MPa | 129.4 and 132.6 | 349.0 and 401.5 |
+| stress that 0.1 % of the nodes exceed, MPa | 121.3 and 122.7 | 260.7 and 282.6 |
+| noise of the peak (limit 15 %) | 2.5 % | 13.1 % |
+| P2: peak after `[growth]` over that before (limit 0.85) | **1.000** | **1.000** |
+
+- **P1**: both peaks can be judged. That of the L stands at the edge of the empty corner, where the stress of a sharp corner grows with a finer mesh.
+- **P2 is not met, since nothing moved.** `[growth]` ended before its first move with the reason "cell": it moves no surface when a cell would fall below its limit. The meshes of these surfaces have small angles. So the documentation must not tell users to put `[growth]` after `[layout]` as it is.
+
+## Amendment 8, 2026-12-31: what P3 leaves open, before its code and any run of it
+
+- `J_0` and `S_0` are those of the first round, on the even start; they stay fixed.
+- `S` goes over all cells that are not empty and over all load cases without their weights.
+- In the update the stress adds to the gain of a cell where its slope is negative and to its loss where it is positive, as the heat does in T4.
+- The layout of P3 is made by the library, not by a case file, and one with `w = 0` goes the same way. If its peak differs from that of P1 by more than the noise, the two ways differ and P3 is not compared with P1 but with it.
+- The slopes: central differences on a block of 8 x 6 x 6 cells with two load cases, for `J` and the stress together, limit 1e-5 as registered; planted fault MP: the part of the slope by the second solve is left out.
+- The code stands on a branch of its own, `layout-stress-study`. It comes into the program only if the rule for a key is met.
+
+## Addendum 5, 2026-12-31: P3, and the end of the study of a stress limit
+
+Run 52979543344 (Windows), branch `layout-stress-study`. The slopes agree with differences within 4.1e-8 (limit 1e-5). The planted fault MP was not run, since the code is not merged.
+
+| Over the layout without the term | Edges | On a bolt: peak, `J` | L-shaped: peak, `J` |
+| --- | --- | --- | --- |
+| `w` = 0.3 | 1 | 1.078, 1.021 | 1.269, 1.001 |
+| `w` = 0.3 | 0.7 | 1.028, 1.017 | 0.990, 1.002 |
+| `w` = 1 | 1 | 0.914, 0.983 | 1.410, 1.355 |
+| `w` = 1 | 0.7 | the mesher gave up | not reached in the hour of the test |
+| limit | | 0.85, 1.10 | 0.85, 1.10 |
+
+The layout with `w` = 0 from the library has the peaks of P1 within 1.5 % on the bolt and 1.3 % on the L, inside the noise.
+
+- **The rule for a key is not met by either weight.** With 0.3 no peak falls by more than 1 %. With 1 that of the bolt falls by 9 %, and that of the L grows by 41 % with a third less stiffness. The two numbers that are missing cannot change this: the rule asks for both parts, and the L misses it by its peak and by its `J`. So the second run is not made.
+- **The answer to the question of amendment 7 is no**, for this norm, these weights and this update. Another norm, smaller steps or a start from the finished layout were not tried.
+- **`[growth]` is not the better way as it is**, since it stops before its first move on these meshes: the first moved shape has a cell that it does not take. That the small angles of these meshes are the cause, as addendum 4 has it, was not measured. So there is no way today that lowers the largest stress of a layout by itself. The documentation says to compute the part and to look at its stress.
+
+**Decision:** no key and no code; the branch is not merged. The study is ended.
+
+Size (actual): study ended without a key; 1 further registration (amendment 8); 0 heavy runs on the shared machine; 0 questions; bytes read not measured. Hosted runs: two for P1 and P2, one for P3.
+
+**For the lead: roadmap entries**
+
+> F-1664: partial, ADR 1746. The mould and the heat are in `[layout]`. On the smooth surface a mould of one side leaves no undercut; its least draft is 2.1 degrees where 3 are asked (limit 2.7). A mould of two sides leaves undercuts on 2.3 % of the area. The study of a stress limit ended without a key. The proposal is `docs/roadmap/proposals/1746-F-1664.json`.
