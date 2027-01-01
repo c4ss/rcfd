@@ -16,7 +16,14 @@ jobs:
           python-version: "3.13"
       - run: pip install numpy scipy
       - run: cargo build --release -p rcfd-cli
-      - run: mkdir -p work && cp run-only/*.py target/release/rcfd work/ && cd work && python study.py ./rcfd
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: prog94
+          path: target/release/rcfd
+          retention-days: 14
+      - run: mkdir -p work && cp run-only/*.py target/release/rcfd work/ && cd work && python puls.py ./rcfd
+      - if: always()
+        run: cd work && python study.py ./rcfd
       - name: planted fault of R1, the cut of the neighbours and the start vector left out
         if: always()
         run: |
