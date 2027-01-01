@@ -273,3 +273,5 @@ Settings as in the rows with all keys: `linear_upwind` with the gradient over th
 Both expectations hold: with `1/omega` the surplus goes from 65 to 70 percent down to 6 on the free mesh, about as far as without any convection. What is left is mostly the shear.
 
 This is a test of one equation with the rest held. It does not say how the coupled flow answers, nor what happens in a flow where `omega` really is carried along, at inlets, in separation, or with layers from y+ 1, where `1/omega` is a square and not a line. That belongs to an item of its own, with its own limits.
+
+**Sources for `1/omega`.** Two-equation models that solve for `tau = 1/omega` are in print: NASA 1990 (NTRS 19900016954) and the k-tau form of SST, used for example in arXiv:2410.05561. The latter reports false structures far from walls, where `tau` grows without bound. That solving for `ln omega` is known in print, as amendment 8 says, was written from memory; the search made for this record did not find a source.
