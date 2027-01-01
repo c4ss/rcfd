@@ -268,3 +268,54 @@ Without the key, mirrored, 8 cells: 23.626 (23.645). No verdict changes.
 **The hint SV330 is dropped.** Its condition was that `linear_upwind` with the key holds in W2, W3, W7 and W12. It misses W2 and has no answer in W7.
 
 **State: partial**, because of W2 on mirrored bricks. W5 is added when its run has ended.
+
+## Addendum 2, 2027-01-01: a second error at the periodic sides in W2 and W3
+
+`linear_upwind_gradient = "point_neighbours"` leaves out the cells that a cell at a periodic side touches across an edge or a point (F-1777, ADR 1833; shown in amendment 5 of [ADR 1822](1822-f1766-registration-a-limiter-that-leaves-a-curved-profile-alone.md)). `periodic_gradient = "partner_cell"` does not cure it, so the repeats of amendment 9 contain it too.
+
+- **With it:** every row of W2, W3, W12 and R1 on tetrahedra, except the R1 and R2 rows with the default gradient. **Without it:** the bricks that are the reference, which ran with the default gradient, and W13, W6 by hand and the cases with an inlet and outlet.
+- **With the key against without it** compares runs with the same fault. That covers W3 and the gain of the key in W2.
+- **Against bricks** does not: only one side has the fault. So the verdicts of W2, held on the free mesh and missed on mirrored bricks, may depend on it. On a channel of plain bricks with 8 cells it is +0.5 percent of the mean speed. On tetrahedra it was not measured. W2 has to run again after F-1777; until then both verdicts stand as measured.
+
+## Addendum 3, 2027-01-01: W2 again with the repair of F-1777
+
+The same case files, run by hand with this code and the repair of F-1777 (ADR 1833, on its own branch, its hosted tests still to come). Mean speed, in brackets against bricks at the same y+. Bricks as in addendum 1; where y+ is above their coarsest mesh, that mesh is taken, as there.
+
+| Mesh, cells | Reynolds number | `turbulence.convection` | before | with the repair |
+|---|---|---|---|---|
+| free, 8 | 1000 | `upwind` | 18.975 (-3.41 %) | 18.955 (-3.51 %) |
+| free, 8 | 1000 | `linear_upwind` | 19.086 (-2.84 %) | 19.039 (-3.08 %) |
+| mirrored, 8 | 1000 | `upwind` | 22.205 (+13.02 %) | 22.186 (+12.92 %) |
+| mirrored, 8 | 1000 | `linear_upwind` | 22.450 (+14.27 %) | 22.417 (+14.10 %) |
+| free, 8 | 5000 | `upwind` | 23.495 (-1.80 %) | 23.458 (-1.96 %) |
+| free, 8 | 5000 | `linear_upwind` | 23.594 (-1.39 %) | 23.520 (-1.70 %) |
+| mirrored, 8 | 5000 | `upwind` | 27.249 (+13.89 %) | 27.233 (+13.82 %) |
+| mirrored, 8 | 5000 | `linear_upwind` | 27.475 (+14.83 %) | 27.446 (+14.71 %) |
+| free, 16 | 1000 | `upwind` | 19.234 (-1.07 %) | 19.225 (-1.12 %) |
+| free, 16 | 1000 | `linear_upwind` | 19.382 (-0.31 %) | 19.361 (-0.41 %) |
+| mirrored, 16 | 1000 | `upwind` | 21.746 (+11.61 %) | 21.743 (+11.59 %) |
+| mirrored, 16 | 1000 | `linear_upwind` | 22.151 (+13.68 %) | 22.142 (+13.64 %) |
+| free, 16 | 5000 | `upwind` | 24.099 (+0.75 %) | 24.098 (+0.74 %) |
+| free, 16 | 5000 | `linear_upwind` | 24.328 (+1.70 %) | 24.309 (+1.63 %) |
+| mirrored, 16 | 5000 | `upwind` | 27.036 (+13.01 %) | 27.039 (+13.02 %) |
+| mirrored, 16 | 5000 | `linear_upwind` | 27.451 (+14.74 %) | 27.448 (+14.73 %) |
+
+**Both verdicts stay:** W2 holds on the free mesh, 3.5 percent off at most, and is missed on mirrored bricks, by 11.6 to 14.7 percent. The error of F-1777 is 0.31 points at most, and 0.11 or less with 16 cells. On the free mesh with 8 cells it hid a little of the real error. The rows with 16 cells at the Reynolds number 5000 still move by 0.1 to 0.4 percent over the last quarter of the run, before and after. Two of the old rows were repeated with this code without the repair and gave the same numbers.
+
+## Addendum 4, 2027-01-01: W5 is open on its mesh; the two coarser ones; how it goes on
+
+Hosted run 53081879522 of F-1746, free meshes of tetrahedra, `point_neighbours`, `k_omega_sst`, `velocity_correction = "face_flux"`, 5000 iterations. Reattachment behind the step, measured 6.26, in step heights:
+
+| Mesh | Cells | no key | key | distance with the key less the one without |
+|---|---|---|---|---|
+| 0.12 | 60048 | 6.907 | 5.703 | -0.09 |
+| 0.08 | 154566 | 6.888 | 5.633 | 0.00 |
+| 0.055, the registered one | about 415000 | 7.325, not settled (residual 5.3e-4), does not count | no answer, time limit of 6 hours | **open** |
+
+**No verdict on W5.** The two coarser meshes are a report; there the limit of 0.2 would hold. The key moves the point from 0.6 too long to 0.6 too short, so it does no harm by this measure and it does not help either. The step has planes of symmetry at its sides, so the error of F-1777 is not in these numbers.
+
+**How the registered mesh is run,** fixed before the run: both settings start from their own result on the 0.08 mesh (`--interpolate-case`) and go on from a checkpoint in up to three jobs of 5 hours each. A run counts when the velocity residual is below 1e-5, as in ADR 1802, or when the point has moved by less than 0.05 over the last 2000 iterations. The second way is new and is said with the result, if it is the one that counts. If neither is met after three jobs, W5 stays open and no further run follows. The start cannot decide the result of a run that has settled.
+
+**Decision of the lead, 2027-01-01:** the run on the registered mesh is put off, since up to 30 job hours would hold up finished requests. W5 stays open, without a verdict. The plan above stays registered.
+
+**Correction to addendum 4:** the jobs were stopped by the limit of 350 minutes in that workflow, not by GitHub's own limit of 6 hours. The run on the registered mesh was still changing: the friction on the floor came within 0.1 percent of its last value only at iteration 4943 of 5000, on the 0.08 mesh at 870.

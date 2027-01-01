@@ -109,3 +109,9 @@ The rows that decide, base, L5, L6 and L7 at 16 cells on both meshes, run again 
 **H and H2 hold as before:** 0.47 to 0.59 percent against the limit of 2; Stokes over base 0.99 and 0.97. The error at the periodic faces is 0.01 points on mirrored bricks and 0.3 to 0.4 on the free mesh. It is not the cause of what this record is about.
 
 **The reported friction does not follow this setting.** With `partner_cell` the wall term of the momentum equation takes the exact gradient. The correction of the report (`crates/rcfd-fv/src/wall_offset.rs`) always fits with the value at the periodic face. In the settled turbulent channel on the free mesh the reported friction is then 2.6 percent above the force at 8 cells and 1.35 at 16, where both agreed within 0.1 before (ADR 1816). Found by reading the code and by these numbers; no test of it was made. It belongs to F-1774.
+
+## Addendum 4, 2027-01-01: a second error at the periodic sides in these rows
+
+`linear_upwind_gradient = "point_neighbours"` leaves out the cells that a cell at a periodic side touches across an edge or a point (F-1777, ADR 1833). The base, L1, L2, L6, L8 and L9 use it. In L5 and L7, Stokes flow, the convection of momentum has no weight, and so neither has this error. The rows with the default gradient and L3 and L4 (`central`) do not contain it.
+
+The conclusion does not depend on it: Stokes flow shows the error (L5) and loses it with `face_centre` (L7), and the base differs from the default gradient by 0.1 points at most. L9 may contain more of it, since its profile is steeper at the wall; L9 decides nothing here.

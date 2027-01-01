@@ -1,0 +1,11 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test limiter_around_points_f1766 k6_
+# ADR 1822: the new value takes the range across faces, as barth_jespersen does
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -98,5 +98,5 @@
+     use rcfd_fv::gradient::Limiter;
+     match get_s(case, "solver.linear_upwind_limiter").as_str() {
+         "barth_jespersen" => Some(Limiter::BarthJespersen),
+-        "barth_jespersen_points" => Some(Limiter::BarthJespersenPoints),
++        "barth_jespersen_points" => Some(Limiter::BarthJespersen),
+         _ => None,

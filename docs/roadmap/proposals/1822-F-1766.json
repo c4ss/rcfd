@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1822",
+  "item": "F-1766",
+  "base": "9824f0361923d6d520584a61e546bd1d6f2f4064",
+  "status": "todo",
+  "note": "ADR 1822, 2027-01-01, todo: solver.linear_upwind_limiter = \"barth_jespersen_points\" (off by default) bounds linear_upwind at constant density by all cells that share a point with a cell. On tetrahedra a turbulent channel keeps its speed, 0.01 percent from no limiter at 8 and 16 cells across. It bounds less sharply than barth_jespersen: a corner of a fast stream overshoots by 0.188 of the step (limit 0.15), and the laminar fan sector of ADR 0081 misses the stability criterion, 1.25e-3 against 6.7e-4, though it does not end early as without a limiter. Also missed: K3c, and K5 because of F-1777. Run 53102604696.",
+  "follow_ups": []
+}

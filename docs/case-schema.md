@@ -4685,17 +4685,58 @@ does nothing without `bulk_velocity`. See [ADR 1811](adr/1811-f1755-registration
 
 ## Limited linear-upwind extrapolation (`solver.linear_upwind_limiter`)
 
-`solver.linear_upwind_limiter` (`none` default, `barth_jespersen`) applies to `solver.convection = "linear_upwind"` with
+`solver.linear_upwind_limiter` (`none` default, `barth_jespersen`, `barth_jespersen_points`) applies to `solver.convection = "linear_upwind"` with
 `solver.algorithm = "simple"` or `"simplec"` (ADR 0081 part L) and with `"piso"` or `"pimple"`, the moving-mesh step of
 `dynamic_mesh` included (ADR 0183 P-A), with constant density, and to a gas of variable density, steady, in time and on a moving mesh
 ([ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)). With any other algorithm or scheme, and with
 `solver.time_advance = "fractional_step"`, a value other than `none` is a located error. The limiter is opt-in because it
 moves every `linear_upwind` result.
 
+**Which value to take**, at constant density (F-1766, [ADR 1822](adr/1822-f1766-registration-a-limiter-that-leaves-a-curved-profile-alone.md)):
+
+- `barth_jespersen_points` is good for smooth profiles on tetrahedra, as in ducts and channels. In a turbulent channel with 8 and with 16
+  cells across, its mean speed was 0.01 percent from the one without a limiter.
+- `barth_jespersen` is the safer one when a run is hard to keep stable. In a laminar fan sector of very flat, slanted bricks the run
+  without a limiter ended at iteration 7. Both limiters carried it on and neither settled, but the peaks of the continuity error were
+  about 2.7 times as high with `barth_jespersen_points`.
+- `barth_jespersen` also holds a sharp layer better, see the table.
+- Neither is a sure cure for a run that ends as diverged. In a box of ever flatter tetrahedra the same cases ended early with
+  `none` and with both limiters, and `none` settled best.
+
+Behind an inlet with a step of the speed from 1 to 2, on a coarse mesh of tetrahedra, the speed went too far by this part of the step:
+
+| Inlet | `none` | `barth_jespersen` | `barth_jespersen_points` |
+|---|---|---|---|
+| fast half | 0.16 | 0.09 | 0.12 |
+| fast quarter | 0.23 | 0.13 | 0.19 |
+
+In a turbulent channel with layers of prisms at the walls `barth_jespersen_points` settled (velocity residual 1e-8) where `barth_jespersen`
+stalled near 1e-4. Behind the inlets of the table both stalled, between 1e-4 and 6e-4.
+
+Checks of ADR 1822 that were missed, so the item is still open:
+
+| Row | What | Result | Limit |
+|---|---|---|---|
+| K3c | overshoot without a limiter, fast half; the control that the check can fail | 0.164 | at least 0.20 |
+| K3d | overshoot with `barth_jespersen_points`, fast quarter | 0.188 | 0.15 |
+| K4c | laminar fan sector with `barth_jespersen_points`, largest continuity error of iterations 200 to 300 | 1.25e-3 | 6.7e-4, its value at iteration 10 |
+| K5 | channel of bricks, `barth_jespersen_points` against `none` | 5.5e-3 | 1e-6 |
+
+K5 is missed because `linear_upwind_gradient = "point_neighbours"` is wrong beside periodic sides (F-1777), which shifts the run without
+a limiter.
+
 `barth_jespersen` multiplies the least-squares gradient of each velocity component by its Barth-Jespersen factor before
 the face extrapolation `u_U + grad(u)_U . (x_f - x_U)`, so the face value stays within the range of the upwind cell's own
 and neighbour values (boundary values included). The explicit non-orthogonal correction of the momentum Laplacian keeps
 the unlimited gradient. Turbulence, scalar and energy equations are not limited at constant density.
+
+**`barth_jespersen` has two meanings.** At constant density the neighbours are the cells across the faces of a cell. For a gas of variable
+density they are all cells that share a point with it.
+
+`barth_jespersen_points` (F-1766, [ADR 1822](adr/1822-f1766-registration-a-limiter-that-leaves-a-curved-profile-alone.md)) takes the cells that share
+a point in both. On tetrahedra, which have only four neighbours across faces, `barth_jespersen` also cuts smooth curved profiles, and that
+error does not fall with the mesh: in a turbulent channel the mean speed was 3.5 percent too low with 16 cells across and 3.8 percent with
+24, against 1.1 percent without a limiter. For a gas of variable density the two values are the same.
 
 With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
 takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and
