@@ -109,3 +109,14 @@ Asked for by the lead, written before anything was run. By D8 an outside face th
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | T the top of the mesh of H: its parts against the cells of each body, and the sum of their areas; a second split of the small body; the case of R with the pressure on the part of the small body alone: the force at the bottom against pressure times area | exact; 1e-12; every name still there, areas within 1e-12; 0.1 % | D14, D15; equilibrium | exact; 1e-15; 1e-8 | 1e4 | code verification |
+
+## Amendment 3, 2027-01-01: what the first run showed
+
+The first run, of an incomplete state of the code on the machine of the lead, met E, I, K and P. It found two errors of the design, one wrong estimate and one wrong test.
+
+- **H failed, D16.** The body that is not split got 57 cells more. The cylinder was cut through the whole height before the plane was looked at, so cells far behind the floor were cut too, and a mesh that follows a pocket but not the cylinder behind its floor would have been cut without need. Now a cell that lies wholly behind a plane is not looked at by the other surfaces, no node moves from behind a plane to its front, and planes come after the other surfaces.
+- **G failed, D17.** With ten-node cells the split was refused: a curved new face turned a thin cell beside it inside out. Now, where `det J` at a node of such a cell falls below 0.2 of its value with straight edges, the middle nodes of its free edges are bent along with the face, if that raises the lowest value around. A middle node on a new face or on a curved outside does not move, one on a flat outside moves within it. What is still inside out is refused as before. The answer tells how many were moved.
+- **L missed its limit: 2.16 % at 16 cubes against 2 %.** The estimate was wrong. Flat faces with edges of 1 to 1.7 cubes on a radius of 4.8 cubes give 2 to 3 %. The miss stands. The limit stays 2 % and is now asked at 24 cubes, and the error must fall by 1.8 or more from 16 to 24 (order 2 gives 2.25).
+- **J** had a plane at 0.0002 for the refusal, which leaves 0.011, above the 0.01 of D10. It is at 0.0001 now. D10 is unchanged.
+
+G also checks now that `det J` is above 0 at every node of every cell.
