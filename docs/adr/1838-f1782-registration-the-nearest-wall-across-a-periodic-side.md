@@ -153,3 +153,5 @@ Amendment 3 says that the sliding steps of k-omega SST take `across` always, "as
 |---|---|---|---|---|---|
 | W8 | straight bricks, a body 3 cells long with 5 free cells to its image, different shear on its two ends; `faster` with `across`, the sides at four places, the keys in both orders: `y+` of every cell the same, and in the middle cell that of the greater shear | 1e-9 | rounding | not stated | code verification |
 | W8c | the same with `faster` alone | differs by more than 1e-3 | shows that W8 can fail | not stated | code verification (control) |
+
+**Planted fault, added:** the sides do not count among the equally near walls (W8 must fail).
