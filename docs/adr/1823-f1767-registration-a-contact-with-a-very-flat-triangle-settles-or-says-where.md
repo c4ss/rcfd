@@ -1,0 +1,50 @@
+# ADR 1823: F-1767 registration: a contact with a very flat triangle settles, or says where it does not
+
+- Status: registered 2027-01-01, before the code and before every run named in the rows
+- Item: F-1767, found beside F-1759 (ADR 1815, row T3)
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
+- Branch `f1767-contact-with-a-flat-triangle`, on solid trial 16 with F-1758
+
+Size (agent): small, one pull request
+
+Brief: [docs/adr/briefs/f1767-contact-with-a-flat-triangle.md](briefs/f1767-contact-with-a-flat-triangle.md)
+
+## What was seen
+
+Two blocks pressed together by an interference, `[contacts]` without friction. One corner triangle of the first surface is made flatter, to a hundredth of its area. The solve ends with an error: "the gap tolerance 3.48e-9 not met after 20 augmentations", at one node, the tip of that triangle, with a gap of 4.1e-9 m left. With the whole triangle it settles.
+
+**A first explanation was wrong.** The item was opened because the default gap tolerance was said to follow the smallest face. It does not: it is a millionth of the root of the **mean** face area, and the triangle changes it by 1.5 percent. Another length would repair nothing.
+
+## The cause, as read in the code, not yet shown
+
+After each Newton solve the force of a node is raised by `eps A g`: penalty, area of the node, gap left. Against a body of stiffness `k` at the node, the gap left falls in each pass by the factor `k / (k + eps A)`. With almost no area that is close to 1. For the case above, `k` taken as Young's modulus times the cell size, the factor is about 0.8, so 20 passes are few.
+
+## Decision
+
+- **D1.** Where the solve would return the error of the gap tolerance after the last allowed pass, it goes on as long as the largest gap above the tolerance fell by at least 1 percent in the last pass, to at most 100 passes in all. Nothing else changes, so **every solve that settles today keeps its bits**. Only without friction; with friction there are 400 passes already.
+- **D2.** It is an option of the solver (`ContactOptions::more_augmentations`), 0 by default, so calls from a program behave as before. `[contact_solver]` of a solid case sets it to 80.
+- **D3.** When a load step took more than 20 passes, the report has a warning: how many, and, if a node of a contact has less than 0.05 of the mean area of its surface, which one and where.
+- **D4.** When it does not settle either, the error names the node with the largest gap and its share of the mean area, if that is below 0.05.
+- **Not chosen:** a larger penalty for such nodes, or leaving them out of the test of the gap. The first changes the matrix, and the second accepts a gap that nobody then sees.
+
+## Rows
+
+"Joint": blocks of 20 x 20 x 10 and 40 x 40 x 10 mm, 4-node tetrahedra, 7e10 Pa, interference 1e-5 m, held at the far faces, one corner triangle with `s` of its area. Default tolerance unless said.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| K1 | `s` = 0.01, program as today: error, at the tip | the same | what was seen | met | exact | code verification (control) |
+| K2 | the cause: `s` = 0.01, tolerance 1e-10 so that many passes are needed: gap at the tip over that of the pass before, passes 10 to 15, with `penalty` as by default and ten times it | ratio `r1` and `r10` with `(1/r10 - 1) / (1/r1 - 1)` between 7 and 13 | `1/r - 1 = eps A / k` is in proportion to the penalty | 10 | 30 percent | code verification (cause) |
+| P1 | `s` = 1, 0.1, 0.01 with the change | settles, at most 100 passes | D1 | 25 for 0.01 | 4 times | code verification |
+| P2 | `s` = 0.01: normal force over that with tolerance 1e-10 | 1e-3 relative | the gap left is 1e-4 of the interference at one node | 1e-6 | 1e3 times | solution verification |
+| P3 | `s` = 1e-4 | settles in at most 100 passes, or ends with an error that names the tip and its share of the area | D4 | the error | exact | code verification (behaviour) |
+| P4 | `s` = 0.01: the report has the warning of D3 with the tip and its place; `s` = 1 has none | the same | D3 | met | exact | code verification (behaviour) |
+| P5 | a tolerance that can not be reached (1e-30 m), `s` = 1 | an error after at most 100 passes, and earlier if the gap no longer falls | D1 | about 25 | 4 times | code verification (behaviour) |
+| R1 | `s` = 1, program with and without the option: displacement and reactions | same bits | D1 | same | exact | unchanged default output |
+| R2 | older tests of contact, friction, preload, yielding, and the two known misses of F-601 | unedited, as before | D2 | same | exact | unchanged default output |
+
+**A case that fails today may now settle.** That is meant, and P1 is the row for it. Tests that expect the failure: one (`c2_augmentations_exhausted_name_the_nodes`, with its own number of passes) and two ignored known misses of F-601, all three by calls from a program, where the option stays off.
+
+**Planted faults.** (1) The option is not set by the solid case: P1 must fail. (2) The passes go on whether the gap falls or not: P5 must fail.
+
+**Decision rule.** Done if K1, P1 to P5, R1 and R2 hold. If K2 is missed, the cause is open and the item is partial, whatever the other rows say.
