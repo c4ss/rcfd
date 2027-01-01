@@ -51,3 +51,9 @@ The fields of a run do not depend on this function. The balance of ADR 1780 does
 The run with the planted faults (53044023686) showed that H1 cannot fail and H1c cannot hold: with the fault planted H1 passed, and H1c, which asks for an error of 1e-3, read 6.7e-16. The slanted part of a wall face lies in the plane of the wall. A temperature that changes along x alone has no slope there, so at the two walls normal to x the part is zero with either sign and with either scheme. H2 failed with the fault, as it should.
 
 Both rows now put `T = 300 + 100 x + 50 y` in. The heat through the two walls stays `k 100 A`. The slope from the cell centre alone is then 25 percent off on this mesh (computed from the mesh, without the solver). Limits, scheme and mesh stay, and the planted fault too. This is written before the changed test ran.
+
+## Amendment 2, 2027-01-01: the energy in H2 was written wrongly
+
+On the repaired code H2 failed (run 53080362740): 4938.9 J reported, 790.2 J gained. The test is at fault, not the solver. The inner energy of a cell is `p V cv / R = p V (cp / R - 1)`, and the test divided by `cp / R - 1 = 2.5` instead. Heat over gain is 6.25 = 2.5 x 2.5 in every step, for two conductivities, two time steps and with `upwind` too (probe in run 53082042286). The solver's own balance of each step (ADR 1780) closed to 7e-6 J of 264 J there.
+
+So amendment 1 was wrong to say that H2 failed with the fault planted "as it should": it failed whatever the code did. The formula is corrected; the limit of 1e-5, the case and the other rows stay. Written before the corrected test ran.

@@ -84,7 +84,7 @@ fn h1c_without_the_part_along_the_wall_it_does_not() {
 fn h2_the_heat_reported_is_what_the_gas_gains() {
     let mut sol = cube(ConvScheme::LinearUpwind, 30.0, |_| 300.0, |_| 400.0);
     let energy = |s: &VarDensitySolver| -> f64 {
-        let of = |c: usize| s.p.values[c] / (CP / R - 1.0) + 0.5 * s.rho[c] * vec3::dot(s.u.values[c], s.u.values[c]);
+        let of = |c: usize| s.p.values[c] * (CP / R - 1.0) + 0.5 * s.rho[c] * vec3::dot(s.u.values[c], s.u.values[c]);
         let vol = s.geom.mesh.cell_volumes();
         (0..vol.len()).map(|c| vol[c] * of(c)).sum()
     };
