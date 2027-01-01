@@ -333,6 +333,39 @@ fn m_h_friction_at_a_fillet() {
     );
 }
 
+/// O: the piece names a contact whose friction is not that of the finished run.
+#[test]
+fn o_another_friction_than_the_finished_run() {
+    let dir = scratch("O");
+    let sides = [("ymin", "y"), ("ymax", "x"), ("zmin", "z")];
+    let case = |name: &str, layers: usize, friction: f64, more: &str| {
+        let meshes = fit(layers);
+        let parts: Vec<(&str, &SolidMesh)> = NAMES.into_iter().zip(&meshes).collect();
+        let text = base(&dir, name, &parts).replace("quadratic = true", "quadratic = false");
+        let way = (friction > 0.0).then_some("separate");
+        text + &held(&NAMES, &sides) + &contact(friction) + &loads() + &pass(&[0, 2], true, way, 1) + more
+    };
+    run(&dir, "whole", &case("whole", 4, 0.15, ""));
+    let piece = |name: &str, friction: f64, known: bool| {
+        let more = cut("whole", known, &["shaft_zmax", "ring_zmax"], &[0, 2]);
+        warnings(&run(&dir, name, &case(name, 3, friction, &more)))
+    };
+    let text = "contacts.fit.friction: the finished run has friction 0.15 there, this case ";
+    for (name, friction, told) in [
+        ("same", 0.15, None),
+        ("less", 0.1, Some("0.1")),
+        ("none", 0.0, Some("0")),
+    ] {
+        let said = piece(name, friction, true);
+        println!("O {name}: {said}");
+        match told {
+            None => assert!(!said.contains("fit.friction"), "{said}"),
+            Some(own) => assert_eq!(said.matches(&format!("{text}{own}. ")).count(), 1, "{said}"),
+        }
+    }
+    assert!(!piece("unknown", 0.0, false).contains("fit.friction"));
+}
+
 /// The states of J in the order of a pass, with their loads.
 const HEATED: [(&str, &[&str]); 4] = [
     ("fitted", &[]),

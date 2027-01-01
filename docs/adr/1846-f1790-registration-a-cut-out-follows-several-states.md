@@ -190,3 +190,13 @@ The fine whole model without friction has more than twice the swing, so a life f
 **Where the error of the round fits is** (amendment 6, equal cells, ten-node tetrahedra, pressed): 2.3e-3 to 3.4e-3 of the largest displacement in the two rows of cells next to the cut, and 3e-4 to 7e-4 from three cells on. The docs say so.
 
 **Decision: partial.** D with the fit, G and G2 as registered were missed (G2 by its later limit). The lead accepted amendment 6 on these terms on 2027-01-01. The hosted run of the tests is still to come.
+
+## Amendment 8, 2027-01-01: the piece says when its friction is not that of the finished run; before its run
+
+Amendment 7 stands in the branch that joins this item with F-1812. Until now only one direction of D8 was said: friction in the piece and none in the finished run. A piece without friction of a finished run with it was off without a word.
+
+**D13.** With `cut_out.case` the piece warns for each contact whose coefficient of friction is not that of the contact of the same name in the finished run, with both numbers. Where the finished run has no contact of that name, it warns for a contact without friction when all contacts there have friction; the other direction stays as in D8. This holds for a cut-out with one field too. The values do not change. Without `case` the friction of the finished run is not known, and nothing is said of it.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| O the fit with friction 0.15 in the finished run and 0.15, 0.1 and 0 in the piece: none, one and one warning with both numbers; without `case` none | met | D13 | met | exact | code verification |

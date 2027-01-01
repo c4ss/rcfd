@@ -1488,7 +1488,8 @@ cut_out = true
   `cycle` in both, for example `["fitted", "hot", "loaded", "unloaded"]` with `"temperature"` in the last three. Between two states the
   cut faces move in a straight line; a state half way between them in both files is closer to the finished run. Take the cycle in both
   runs: with `"separate"` and more than one load step the piece goes another way to its state than the whole part did, and a
-  displacement was 4 % off in a small case. A warning says when the finished run (`case`) has no friction at a contact that has it here.
+  displacement was 4 % off in a small case. A warning says when a contact has another friction here than in the finished run (`case`), also
+  when one of the two has none.
   Nodes of a contact on the cut that are left out bear no friction.
 
   **Where the cut goes through a round contact**, as in a ring in a round seat, the piece is not quite the whole part, with or without

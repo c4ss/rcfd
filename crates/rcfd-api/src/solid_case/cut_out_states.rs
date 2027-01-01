@@ -123,8 +123,8 @@ pub(super) fn rough(contacts: &Value) -> Vec<String> {
     all
 }
 
-/// The contacts of the cut-out with friction where the finished run `whole` has none (D8): the one of the same name, or, if
-/// it has no such name, all of its contacts.
+/// The contacts of the cut-out with another coefficient of friction than in the finished run `whole` (D8, amendment 8): that
+/// of the same name there, or, if it has no such name, friction on one side where all contacts of the other have none.
 pub(super) fn other_mechanics(own: &Value, whole: &Value) -> Vec<String> {
     let (slow, all) = (rough(whole), sorted_names(whole));
     let without = |n: &String| match all.contains(n) {
@@ -137,7 +137,24 @@ pub(super) fn other_mechanics(own: &Value, whole: &Value) -> Vec<String> {
              bodies that slide freely"
         )
     };
-    rough(own).into_iter().filter(without).map(said).collect()
+    let mut warnings: Vec<String> = rough(own).into_iter().filter(without).map(said).collect();
+    for n in sorted_names(own) {
+        let [here, there] = [own, whole].map(|c| f64_at(&c[n.as_str()], "friction"));
+        let told = match all.contains(&n) {
+            true if there > 0.0 && here != there => {
+                format!("the finished run has friction {there} there, this case {here}")
+            }
+            false if here == 0.0 && !all.is_empty() && slow.len() == all.len() => {
+                "all contacts of the finished run have friction, and this one has none".to_string()
+            }
+            _ => continue,
+        };
+        warnings.push(format!(
+            "contacts.{n}.friction: {told}. The cut faces move as the finished run slid, and the contact in this piece slides \
+             another way: give both the same friction (in the piece it needs [cut_out.states])"
+        ));
+    }
+    warnings
 }
 
 /// Gives the states of the analysis their displacements on the cut faces.
