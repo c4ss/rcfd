@@ -611,23 +611,27 @@ impl<'a> Columns<'a> {
                 c.limit[v] = Some(LayerLimit::BesideCurved);
                 continue;
             }
-            if ns.is_empty() {
-                continue;
-            }
             let planes: Vec<Vec3> = c.on[v].iter().map(|&p| c.planes[p].normal).collect();
-            let d = match planes.is_empty() {
+            let offset = |ns| match planes.is_empty() {
                 true => offset(ns),
                 false => offset_in_planes(ns, &planes),
             };
+            if ns.is_empty() {
+                continue;
+            }
+            let d = offset(ns);
             let l = norm(d);
-            if l > 0.0 && ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) {
+            if ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) && l > 0.0 {
                 c.dir[v] = d;
                 c.height[v] = asked.total();
-            } else if let Some((d, least)) = best.then(|| best_direction(ns, &planes)).flatten() {
-                (c.dir[v], c.least[v]) = (d, least);
-                c.height[v] = asked.total();
             } else {
-                c.limit[v] = Some(LayerLimit::SharpEdge);
+                match best.then(|| best_direction(ns, &planes)).flatten() {
+                    Some((d, least)) => {
+                        (c.dir[v], c.least[v]) = (d, least);
+                        c.height[v] = asked.total();
+                    }
+                    None => c.limit[v] = Some(LayerLimit::SharpEdge),
+                }
             }
         }
         for (&(a, b), of) in &edge_groups(&s.tris) {
