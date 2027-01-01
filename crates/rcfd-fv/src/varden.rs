@@ -813,14 +813,26 @@ impl VarDensitySolver {
         let coeffs = self.t.boundary_coeffs(g);
         let own = g.mesh.owner();
         let sf = g.mesh.face_area_vectors();
-        Ok(-p
+        let straight = -p
             .faces()
             .map(|f| {
                 let c = &coeffs[f - g.n_internal];
                 let tc = self.t.values[own[f]];
                 self.settings.k.at(c.value(tc)) * c.gradient(tc) * vec3::norm(sf[f])
             })
-            .sum::<f64>())
+            .sum::<f64>();
+        if !self.settings.energy_convection.needs_gradient() {
+            return Ok(straight);
+        }
+        // F-1741, ADR 1797: the part along the wall that the slope from the cell centre holds on a slanted cell
+        let grad = least_squares(g, &self.t.values, &self.t.boundary_values(g));
+        let slanted = |f: usize| {
+            let (c, tc, d) = (&coeffs[f - g.n_internal], self.t.values[own[f]], g.delta[f]);
+            let s = vec3::sub(sf[f], vec3::scale(d, vec3::dot(sf[f], sf[f]) / vec3::dot(sf[f], d)));
+            let flat = vec3::norm(s) <= 1e-12 * vec3::norm(sf[f]);
+            (c.a == 0.0 && !flat).then(|| self.settings.k.at(c.value(tc)) * vec3::dot(s, grad[own[f]]))
+        };
+        Ok(p.faces().filter_map(slanted).fold(straight, |q, s| q - s))
     }
 
     /// Mach number of every cell.

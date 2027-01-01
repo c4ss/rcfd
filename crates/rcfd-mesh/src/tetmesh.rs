@@ -1203,10 +1203,10 @@ fn fill(surface: &TriSurface, opt: &Within) -> Made<TetMesh> {
         return Ok(m);
     }
     // ADR 1405 D5: repair a mesh refined with spaced points, else this mesh, else return it as it is
-    let within = |c: &Ctx| finish(c).ok().filter(|r| r.faces_above_limit() == 0);
-    let told = |mut r: TetMesh| {
+    let within = |c: &Ctx| {
+        let mut r = finish(c).ok().filter(|r| r.faces_above_limit() == 0)?;
         r.report.first_try = ctx.rep.first_try.clone();
-        r
+        Some(r)
     };
     let mut left = Vec::new();
     for spaced in [true, false] {
@@ -1218,7 +1218,7 @@ fn fill(surface: &TriSurface, opt: &Within) -> Made<TetMesh> {
         if let Ok(mut c) = tried {
             c.limit_face_angle(&[opt.sliver_q]);
             if let Some(r) = within(&c) {
-                return Ok(told(r));
+                return Ok(r);
             }
             left.push(c);
         }
@@ -1228,7 +1228,7 @@ fn fill(surface: &TriSurface, opt: &Within) -> Made<TetMesh> {
     for mut c in left {
         c.limit_face_angle(&floors);
         if let Some(r) = within(&c) {
-            return Ok(told(r));
+            return Ok(r);
         }
     }
     if ctx.spaced && m.to_mesh(&BTreeMap::new()).is_err() {
