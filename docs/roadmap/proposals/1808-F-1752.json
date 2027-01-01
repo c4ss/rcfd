@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1808",
+  "item": "F-1752",
+  "base": "dae25063d653b8f176d103f366f5dca8aae51050",
+  "status": "partial",
+  "note": "ADR 1808, 2027-01-01, parked: solver.change_along_wall takes the change of the velocity along a wall from the wall itself. Its code is not on main; it stays in the branch f1752-change-along-the-wall, last commit with code ad0c7453e. V1 to V9 hold (runs 53056747324, 53092122751), and the reported friction carries the force. It does not make the turbulent channel right: that is F-1760 and F-1747.",
+  "gap": "Needs the repair of F-1747 first, then a new registration of V4 to V8, P1 and P2 on a mesh without a preferred direction, and the planted fault, which never ran.",
+  "follow_ups": []
+}
