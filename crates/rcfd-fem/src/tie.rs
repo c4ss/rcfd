@@ -244,6 +244,12 @@ impl Face {
         (lo, hi)
     }
 
+    /// The size of the face: the root of its area, and in the layer of a half section its length there (ADR 1843).
+    fn size(&self, mesh: &SolidMesh) -> Result<f64> {
+        let half = mesh.half_section().and_then(|h| h.length(mesh, &self.nodes));
+        half.map_or_else(|| Ok(norm(self.area_vector()?).sqrt()), Ok)
+    }
+
     fn area_vector(&self) -> Result<Vec3> {
         // The integral of x_u x x_v by the face rule.
         let mut a = [0.0; 3];
@@ -358,7 +364,7 @@ pub(crate) fn facing_points(mesh: &SolidMesh, first: &str, second: &str) -> Resu
     }
     let mut size = 0.0;
     for f in &others {
-        size += norm(f.area_vector()?).sqrt();
+        size += f.size(mesh)?;
     }
     let size = size / others.len() as f64;
     let tolerance = GAP_FACTOR * size;
@@ -437,7 +443,7 @@ pub(crate) fn weights(
     }
     let mut size = 0.0;
     for f in &masters {
-        size += norm(f.area_vector()?).sqrt();
+        size += f.size(mesh)?;
     }
     let face_size = size / masters.len() as f64;
     let tolerance = match options.tolerance {

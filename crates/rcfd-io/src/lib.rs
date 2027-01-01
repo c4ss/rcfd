@@ -34,6 +34,7 @@ pub mod exodus;
 pub mod fluent;
 pub mod gltf;
 pub mod gmsh;
+pub mod gmsh_flat;
 pub mod gmsh_solid;
 pub mod guard;
 pub mod hdf5;

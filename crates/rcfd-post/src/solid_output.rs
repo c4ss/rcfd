@@ -25,15 +25,17 @@
 //! kinds are refused naming ADR 0437. Shell3 blocks (F-419, ADR 0454 D2) are written the same way as `VTK_TRIANGLE` cells,
 //! their cell arrays at the centroid.
 
+use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
 use rcfd_fem::beam::section_forces;
+use rcfd_fem::half_section::FlatKind;
 use rcfd_fem::mesh::ElementKind;
 use rcfd_fem::recover::{nodal_average_per_material, principal, von_mises, IntegrationPointField};
 use rcfd_fem::shell::stresses as shell_stresses;
-use rcfd_fem::{FemError, SolidModel, SolidResult};
+use rcfd_fem::{FemError, SolidMesh, SolidModel, SolidResult};
 use rcfd_io::vtk::{
     fe_vtu_string, FeArray, FeCellBlock, VTK_HEXAHEDRON, VTK_LINE, VTK_QUAD, VTK_QUADRATIC_HEXAHEDRON,
-    VTK_QUADRATIC_TETRA, VTK_TETRA, VTK_TRIANGLE,
+    VTK_QUADRATIC_QUAD, VTK_QUADRATIC_TETRA, VTK_QUADRATIC_TRIANGLE, VTK_TETRA, VTK_TRIANGLE,
 };
 use std::path::Path;
 
@@ -61,6 +63,50 @@ pub fn vtk_from_fem(kind: ElementKind) -> Result<(u8, &'static [usize])> {
             reason: format!("no VTK cell mapping for element kind {}", other.name()),
         }),
     }
+}
+
+/// The number of nodes in a result file of `mesh`: all, and of the layer of a half section those of the flat mesh, which come
+/// first (ADR 1843 D9).
+pub fn own_nodes(mesh: &SolidMesh) -> usize {
+    mesh.half_section().map_or(mesh.nodes().len(), |h| h.nodes())
+}
+
+/// The nodes in a result file of `mesh` ([`own_nodes`]).
+pub fn own_points(mesh: &SolidMesh) -> &[Vec3] {
+    mesh.half_section().map_or(mesh.nodes(), |h| h.points())
+}
+
+/// The part of a point array over the nodes of `mesh` that a result file has ([`own_nodes`]).
+pub fn own_values<'a>(mesh: &SolidMesh, array: &FeArray<'a>) -> FeArray<'a> {
+    let mut own = *array;
+    if mesh.half_section().is_some() {
+        own.values = &array.values[..array.values.len().min(array.components * own_nodes(mesh))];
+    }
+    own
+}
+
+/// The cells of `mesh` by block as VTK has them; of the layer of a half section those of the flat mesh (ADR 1843 D9).
+pub fn vtk_cells(mesh: &SolidMesh) -> Result<Vec<(u8, Vec<usize>)>> {
+    if let Some(half) = mesh.half_section() {
+        let kind = |k: FlatKind| match k {
+            FlatKind::Tri3 => VTK_TRIANGLE,
+            FlatKind::Quad4 => VTK_QUAD,
+            FlatKind::Tri6 => VTK_QUADRATIC_TRIANGLE,
+            FlatKind::Quad8 => VTK_QUADRATIC_QUAD,
+        };
+        return Ok(half.flat().iter().map(|(k, list)| (kind(*k), list.clone())).collect());
+    }
+    let mut cells: Vec<(u8, Vec<usize>)> = Vec::with_capacity(mesh.blocks().len());
+    for block in mesh.blocks() {
+        let (ty, perm) = vtk_from_fem(block.kind())?;
+        let npe = block.kind().nodes_per_element();
+        let mut c = Vec::with_capacity(block.connectivity().len());
+        for element in block.connectivity().chunks(npe) {
+            c.extend(perm.iter().map(|&a| element[a]));
+        }
+        cells.push((ty, c));
+    }
+    Ok(cells)
 }
 
 /// The arrays written for a solid result, flat and row-major (exposed so that a test can compare the file's bits).
@@ -91,9 +137,10 @@ fn length_error(key: &'static str, expected: usize, found: usize) -> Error {
 /// with other than 3 components.
 pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFields> {
     let mesh = model.mesh();
-    let n = mesh.nodes().len();
+    // ADR 1843 D9: of a half section the nodes of the flat mesh
+    let n = own_nodes(mesh);
     let dofs = model.dof_map();
-    if result.dofs().n_nodes() != n || result.displacement_values().len() != dofs.n_equations() {
+    if result.dofs().n_nodes() != mesh.nodes().len() || result.displacement_values().len() != dofs.n_equations() {
         return Err(length_error(
             "displacement",
             dofs.n_equations(),
@@ -132,7 +179,7 @@ pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFie
     let mut vm = Vec::with_capacity(n);
     let mut ps = Vec::with_capacity(3 * n);
     let mut pd = Vec::with_capacity(9 * n);
-    for of_materials in &nodal {
+    for of_materials in &nodal[..n] {
         let governing = of_materials
             .iter()
             .reduce(|a, b| if von_mises(b) > von_mises(a) { b } else { a });
@@ -545,16 +592,7 @@ pub fn solid_vtu_string(model: &SolidModel, result: &SolidResult) -> Result<Stri
 pub fn solid_vtu_string_with(model: &SolidModel, result: &SolidResult, more: &[FeArray]) -> Result<String> {
     let f = solid_fields(model, result)?;
     let mesh = model.mesh();
-    let mut conns: Vec<(u8, Vec<usize>)> = Vec::with_capacity(mesh.blocks().len());
-    for block in mesh.blocks() {
-        let (ty, perm) = vtk_from_fem(block.kind())?;
-        let npe = block.kind().nodes_per_element();
-        let mut c = Vec::with_capacity(block.connectivity().len());
-        for element in block.connectivity().chunks(npe) {
-            c.extend(perm.iter().map(|&a| element[a]));
-        }
-        conns.push((ty, c));
-    }
+    let conns = vtk_cells(mesh)?;
     let blocks: Vec<FeCellBlock> = conns
         .iter()
         .map(|(ty, c)| FeCellBlock {
@@ -562,7 +600,7 @@ pub fn solid_vtu_string_with(model: &SolidModel, result: &SolidResult, more: &[F
             connectivity: c,
         })
         .collect();
-    let n = mesh.nodes().len();
+    let n = own_nodes(mesh);
     let arr = |name, components, values| FeArray {
         name,
         components,
@@ -588,9 +626,9 @@ pub fn solid_vtu_string_with(model: &SolidModel, result: &SolidResult, more: &[F
     if let Some(r) = &f.reaction {
         point.push(arr("reaction", 3, &r[..]));
     }
-    point.extend_from_slice(more);
+    point.extend(more.iter().map(|a| own_values(mesh, a)));
     let cell = [arr("stress", 6, &f.element_stress[..])];
-    fe_vtu_string(mesh.nodes(), &blocks, &point, &cell)
+    fe_vtu_string(own_points(mesh), &blocks, &point, &cell)
 }
 
 /// Write a solid result as a `.vtu` file.

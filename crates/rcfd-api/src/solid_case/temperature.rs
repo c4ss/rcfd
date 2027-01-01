@@ -438,7 +438,7 @@ impl SolidCase {
             contacts: sorted_names(&v["contacts"]),
             solved: None,
         };
-        let n = model.mesh().nodes().len();
+        let n = own_nodes(model.mesh());
         let field = if self.given("temperature.uniform") {
             vec![f64_at(v, "uniform"); n]
         } else if let Some((key, file)) = self.temperature_file() {
@@ -450,6 +450,11 @@ impl SolidCase {
         } else {
             setup.heat = Some(self.heat_problem(v, model.mesh(), &setup)?);
             return Ok(Some(setup));
+        };
+        // ADR 1843 D3: a copy has the temperature of its node
+        let field = match half_section::of(model) {
+            Some(h) => (0..model.mesh().nodes().len()).map(|k| field[h.source(k)]).collect(),
+            None => field,
         };
         model
             .add_load(Load::temperature(field, setup.reference))
@@ -539,10 +544,14 @@ pub(super) fn solve_heat(setup: &mut SolidSetup) -> Result<(), Vec<Diagnostic>> 
     };
     let failed = |e: FemError| vec![diag(&setup.text, "temperature", e.to_string())];
     let r = heat.solve(setup.model.mesh()).map_err(failed)?;
+    // ADR 1843 D8: the heat of the full turn
+    let half = setup.model.mesh().half_section();
+    let whole = half.map_or(1.0, |h| h.factor());
     let named = |names: &[String], heats: &[f64]| -> Map<String, Value> {
-        names.iter().cloned().zip(heats.iter().map(|q| json!(q))).collect()
+        let heats = heats.iter().map(|q| json!(whole * q));
+        names.iter().cloned().zip(heats).collect()
     };
-    let (heat_in, heat_out) = (r.heat_in(), r.heat_out());
+    let (heat_in, heat_out) = (whole * r.heat_in(), whole * r.heat_out());
     let largest = heat_in.max(heat_out);
     let difference = if largest > 0.0 {
         (heat_in - heat_out).abs() / largest
@@ -557,6 +566,9 @@ pub(super) fn solve_heat(setup: &mut SolidSetup) -> Result<(), Vec<Diagnostic>> 
         "relative_difference": difference,
         "steps": r.steps,
     }));
+    if let (Some(_), Some(said)) = (half, &mut temperature.solved) {
+        said["of"] = json!(half_section::TURN);
+    }
     let load = Load::temperature(r.temperature, temperature.reference);
     setup.model.add_load(load).map_err(failed)
 }
@@ -566,6 +578,7 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     let (Some(t), Ok(Some((field, _)))) = (&setup.temperature, temperature_field(&setup.model)) else {
         return;
     };
+    let field = &field[..own_nodes(setup.model.mesh())];
     let (max, max_node) = max_by_index(field.iter().copied());
     let (min, min_node) = max_by_index(field.iter().map(|t| -t));
     let mut entry =

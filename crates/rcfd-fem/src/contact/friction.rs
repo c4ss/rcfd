@@ -406,7 +406,13 @@ impl ContactSet {
                         sorted(slot, mean.normal)
                     }),
                 };
-                let anchor = anchor.map(|a| a.held_in(self.still(p, p.nodes[i], u, grid.as_ref(), &track.prescribed)));
+                let anchor = anchor.map(|a| {
+                    let mut still = self.still(p, p.nodes[i], u, grid.as_ref(), &track.prescribed);
+                    if let Some(t) = self.across {
+                        still[t] = true;
+                    }
+                    a.held_in(still)
+                });
                 let l = &mut track.tangential[k][i];
                 *l = anchor.as_ref().map_or([0.0; 3], |a| a.along(*l));
                 track.anchors[k][i] = anchor;

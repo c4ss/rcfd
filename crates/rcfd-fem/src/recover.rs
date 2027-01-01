@@ -18,7 +18,7 @@ use crate::assemble::element_dofs;
 use crate::element::element_for;
 use crate::error::{FemError, Result, SetKind};
 use crate::material::PointContext;
-use crate::mesh::ElementKind;
+use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{SolidModel, SolidResult};
 use crate::thermal;
 use rcfd_core::cancel::step;
@@ -163,6 +163,16 @@ impl IntegrationPointField {
         }
         if delta_t.is_some() {
             field.thermal = Some(thermal_strains);
+        }
+        if let Some(half) = mesh.half_section() {
+            // ADR 1843 D7: every point in the axes of the section, so that points at different angles can be averaged
+            let strains = field.strain.iter_mut().chain(field.thermal.iter_mut().flatten());
+            for (x, s) in field.positions.iter().cycle().zip(strains) {
+                *s = half.in_section(*x, s, 2.0);
+            }
+            for (x, s) in field.positions.iter().zip(&mut field.stress) {
+                *s = half.in_section(*x, s, 1.0);
+            }
         }
         Ok(field)
     }
@@ -403,8 +413,43 @@ fn check_field(model: &SolidModel, field: &IntegrationPointField, values: &[[f64
     Ok(())
 }
 
-fn extrapolate(kind: ElementKind, values: &[[f64; 6]]) -> Vec<[f64; 6]> {
-    extrapolation_matrix(kind)
+/// The matrix of [`extrapolation_matrix`] for the wedges of a half section (ADR 1843 D7): the field in the axes of the
+/// section does not change round the axis, and across the triangle it is the plane of the least squares over the points.
+fn section_wedge_matrix(kind: ElementKind) -> &'static [Vec<f64>] {
+    static WEDGE6: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
+    static WEDGE15: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
+    let cell = if kind == ElementKind::Wedge6 { &WEDGE6 } else { &WEDGE15 };
+    cell.get_or_init(|| {
+        let plane = |p: &[f64; 3]| [1.0, p[0], p[1]];
+        let points = element_for(kind).stiffness_rule().points();
+        let mut normal = vec![vec![0.0; 3]; 3];
+        for p in points.iter().map(plane) {
+            for (row, a) in normal.iter_mut().zip(p) {
+                row.iter_mut().zip(p).for_each(|(n, b)| *n += a * b);
+            }
+        }
+        let inverse = invert(normal);
+        let weight = |node: &[f64; 3], q: &[f64; 3]| -> f64 {
+            let (a, b) = (plane(node), plane(q));
+            (0..3)
+                .map(|i| (0..3).map(|j| a[i] * inverse[i][j] * b[j]).sum::<f64>())
+                .sum()
+        };
+        let nodes = kind.reference_nodes().iter();
+        nodes
+            .map(|node| points.iter().map(|q| weight(node, q)).collect())
+            .collect()
+    })
+}
+
+fn extrapolate(mesh: &SolidMesh, kind: ElementKind, values: &[[f64; 6]]) -> Vec<[f64; 6]> {
+    let wedge = matches!(kind, ElementKind::Wedge6 | ElementKind::Wedge15);
+    let matrix = if wedge && mesh.half_section().is_some() {
+        section_wedge_matrix(kind)
+    } else {
+        extrapolation_matrix(kind)
+    };
+    matrix
         .iter()
         .map(|row| {
             let mut s = [0.0; 6];
@@ -426,8 +471,15 @@ pub fn element_nodal_values(
 ) -> Result<Vec<Vec<[f64; 6]>>> {
     check_field(model, field, values)?;
     Ok((0..field.n_elements())
-        .map(|e| extrapolate(model.mesh().element_kind(e), &values[field.points_of(e)]))
+        .map(|e| extrapolate(model.mesh(), model.mesh().element_kind(e), &values[field.points_of(e)]))
         .collect())
+}
+
+/// Clears the entry of every node of a half section's layer that is a copy: the section has the values (ADR 1843 D7).
+fn only_in_section<T>(mesh: &SolidMesh, of_nodes: &mut [T], clear: impl Fn(&mut T)) {
+    if let Some(half) = mesh.half_section() {
+        of_nodes[half.nodes()..].iter_mut().for_each(clear);
+    }
 }
 
 /// Nodal averages of per-point values over the elements of `region` (an element set; `None`: every element), each
@@ -482,7 +534,7 @@ pub fn nodal_average(
             }
         }
         let w = field.element_volume(e);
-        let local = extrapolate(mesh.element_kind(e), &values[field.points_of(e)]);
+        let local = extrapolate(mesh, mesh.element_kind(e), &values[field.points_of(e)]);
         for (&node, v) in mesh.element_nodes(e).iter().zip(&local) {
             weight[node] += w;
             for (sc, x) in sum[node].iter_mut().zip(v) {
@@ -490,6 +542,7 @@ pub fn nodal_average(
             }
         }
     }
+    only_in_section(mesh, &mut weight, |w| *w = 0.0);
     Ok(sum
         .into_iter()
         .zip(weight)
@@ -521,7 +574,7 @@ pub fn nodal_average_per_material(
         step(e);
         let m = first[material];
         let w = field.element_volume(e);
-        let local = extrapolate(mesh.element_kind(e), &values[field.points_of(e)]);
+        let local = extrapolate(mesh, mesh.element_kind(e), &values[field.points_of(e)]);
         for (&node, v) in mesh.element_nodes(e).iter().zip(&local) {
             let at = &mut sums[node];
             let k = at.iter().position(|s| s.0 == m).unwrap_or_else(|| {
@@ -535,6 +588,7 @@ pub fn nodal_average_per_material(
             }
         }
     }
+    only_in_section(mesh, &mut sums, Vec::clear);
     Ok(sums
         .into_iter()
         .map(|mut at| {

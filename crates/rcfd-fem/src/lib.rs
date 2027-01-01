@@ -39,6 +39,7 @@ pub mod free_motions;
 pub mod geometric;
 pub mod geometric_struct;
 pub mod gyro;
+pub mod half_section;
 pub mod harmonic;
 pub mod harmonic_direct;
 pub mod hex20;

@@ -372,6 +372,10 @@ pub const VTK_TRIANGLE: u8 = 5;
 /// VTK cell type of the quadratic hexahedron (20 nodes; corners 0 to 7 as [`VTK_HEXAHEDRON`], mid-edge nodes 8 to 19 on
 /// `(0,1), (1,2), (2,3), (3,0), (4,5), (5,6), (6,7), (7,4), (0,4), (1,5), (2,6), (3,7)`; ADR 0291).
 pub const VTK_QUADRATIC_HEXAHEDRON: u8 = 25;
+/// VTK cell type of the quadratic triangle (6 nodes; mid-edge nodes 3 to 5 on `(0,1), (1,2), (2,0)`; ADR 1843).
+pub const VTK_QUADRATIC_TRIANGLE: u8 = 22;
+/// VTK cell type of the quadratic quadrilateral (8 nodes; mid-edge nodes 4 to 7 on `(0,1), (1,2), (2,3), (3,0)`; ADR 1843).
+pub const VTK_QUADRATIC_QUAD: u8 = 23;
 
 /// Number of nodes of a supported finite-element cell type (`None` for any other type).
 pub fn vtk_cell_nodes(cell_type: u8) -> Option<usize> {
@@ -383,6 +387,8 @@ pub fn vtk_cell_nodes(cell_type: u8) -> Option<usize> {
         VTK_QUAD => Some(4),
         VTK_TRIANGLE => Some(3),
         VTK_QUADRATIC_HEXAHEDRON => Some(20),
+        VTK_QUADRATIC_TRIANGLE => Some(6),
+        VTK_QUADRATIC_QUAD => Some(8),
         _ => None,
     }
 }

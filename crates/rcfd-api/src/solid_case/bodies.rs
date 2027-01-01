@@ -17,7 +17,7 @@ use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel};
-use rcfd_fem::tie::{add_tie, assemble_parts, TieMethod, TieOptions};
+use rcfd_fem::tie::{add_tie, assemble_parts, tie, TieMethod, TieOptions, TieReport};
 use rcfd_io::vtk::FeArray;
 
 /// The tables of this module.
@@ -413,7 +413,11 @@ impl SolidCase {
             if self.given(&format!("ties.{name}.tolerance")) {
                 options = options.tolerance(f64_at(tie, "tolerance"));
             }
-            match add_tie(model, &sets[0], &sets[1], &options) {
+            let made = match half_section::of(model).is_some() {
+                true => add_section_tie(model, &sets[0], &sets[1], &options),
+                false => add_tie(model, &sets[0], &sets[1], &options),
+            };
+            match made {
                 Ok(r) => {
                     let said = json!({"rows": r.constraints.len(), "largest_distance": r.max_distance()});
                     ties.insert(name, said);
@@ -498,7 +502,11 @@ impl SolidCase {
             let faces = |set: &str| mesh.surface_set(set).unwrap_or(&[]).to_vec();
             let first = faces(&sets[0]);
             let area: f64 = first.iter().map(|&f| mesh.face_area(f)).sum();
-            let size = (area / first.len().max(1) as f64).sqrt();
+            let size = match mesh.half_section() {
+                // ADR 1843 D6: the thin face has the size that it has in the section
+                Some(_) => first.iter().map(|&f| mesh.face_size(f)).sum::<f64>() / first.len().max(1) as f64,
+                None => (area / first.len().max(1) as f64).sqrt(),
+            };
             smallest = smallest.min(size);
             let given = format!("contacts.{name}.penalty");
             let penalty = if self.given(&given) {
@@ -556,6 +564,23 @@ impl SolidCase {
         }
         out
     }
+}
+
+/// [`add_tie`] on the layer of a half section, with the rows of the section (ADR 1843 D5).
+fn add_section_tie(
+    model: &mut SolidModel,
+    first: &str,
+    second: &str,
+    options: &TieOptions,
+) -> rcfd_fem::Result<TieReport> {
+    let mut report = tie(model, first, second, options)?;
+    if let Some(half) = half_section::of(model) {
+        report.constraints = half.tie_rows(&report.constraints);
+    }
+    for c in &report.constraints {
+        model.add_constraint(c.clone())?;
+    }
+    Ok(report)
 }
 
 /// The name of the body whose smallest node is `root`: that of its table in `[bodies]`, else of the smallest element set
@@ -625,11 +650,12 @@ impl BodiesSetup {
     }
 }
 
-/// The analysis of a case with ties or preloads takes the supernodal factor in the place of the envelope: only that one goes with the
+/// The analysis of a case with ties or preloads, or of a half section (ADR 1843), takes the supernodal factor in the place of the envelope: only that one goes with the
 /// size of a real part, and the sparse and the preconditioned solvers do not go with ties.
-pub(super) fn analysis(analysis: SolidAnalysis, setup: Option<&BodiesSetup>) -> SolidAnalysis {
+pub(super) fn analysis(analysis: SolidAnalysis, setup: Option<&BodiesSetup>, half: bool) -> SolidAnalysis {
+    let rows = half || setup.is_some_and(|s| !s.ties.is_empty() || !s.preloads.is_empty());
     match analysis {
-        SolidAnalysis::Static(mut o) if setup.is_some_and(|s| !s.ties.is_empty() || !s.preloads.is_empty()) => {
+        SolidAnalysis::Static(mut o) if rows => {
             if o.solver == StaticSolver::Direct {
                 o.solver = StaticSolver::SupernodalDirect;
             }
@@ -767,6 +793,10 @@ fn contact_fields(
     let n = model.mesh().nodes().len();
     let (mut pressure, mut gap, mut status) = (vec![0.0; n], vec![0.0; n], vec![0.0; n]);
     let mut contacts = Map::new();
+    // ADR 1843 D8: forces of the full turn, and places among the nodes of the section
+    let half = half_section::of(model);
+    let whole = half.map_or(1.0, |h| h.factor());
+    let own = |node: usize| half.is_none_or(|h| node < h.nodes());
     for (k, (name, pair)) in bodies.contacts.iter().enumerate() {
         let of_pair = || solved.nodes.iter().zip(&pressures).filter(|(s, _)| s.pair == k);
         for (s, p) in of_pair() {
@@ -781,25 +811,28 @@ fn contact_fields(
             }
         }
         let gaps = || of_pair().filter_map(|(s, _)| s.gap);
-        let (largest, at) = max_by_index(of_pair().map(|(_, p)| *p));
+        let (largest, at) = max_by_index(of_pair().map(|(s, p)| if own(s.node) { *p } else { f64::NAN }));
         let node = at.and_then(|i| of_pair().nth(i)).map(|(s, _)| s.node);
         let known = |x: f64| x.is_finite().then_some(x);
-        let said = json!({
-            "force": solved.forces[k],
-            "normal_force": of_pair().map(|(s, _)| s.force).sum::<f64>(),
+        let mut said = json!({
+            "force": half.map_or(solved.forces[k], |h| h.whole_force(solved.forces[k])),
+            "normal_force": whole * of_pair().map(|(s, _)| s.force).sum::<f64>(),
             "largest_pressure": known(largest),
             "largest_pressure_node": node,
             "smallest_gap": known(gaps().fold(f64::INFINITY, f64::min)),
             "largest_gap": known(gaps().fold(f64::NEG_INFINITY, f64::max)),
-            "nodes": of_pair().count(),
-            "closed_nodes": of_pair().filter(|(s, _)| s.force > 0.0).count(),
+            "nodes": of_pair().filter(|(s, _)| own(s.node)).count(),
+            "closed_nodes": of_pair().filter(|(s, _)| own(s.node) && s.force > 0.0).count(),
             "penalty": pair.penalty,
         });
+        if half.is_some() {
+            said["of"] = json!(half_section::TURN);
+        }
         contacts.insert(name.clone(), said);
     }
     let friction = match &bodies.stages {
         None => None,
-        Some(s) => s.fields(&set, bodies, solved, earlier, &mut contacts)?,
+        Some(s) => s.fields((&set, half), bodies, solved, earlier, &mut contacts)?,
     };
     let steps = solved.steps.iter().map(|s| {
         let mut said = json!({
@@ -807,7 +840,7 @@ fn contact_fields(
             "solves": s.solves.len(),
             "iterations": s.solves.iter().map(|x| x.residuals.len() - 1).sum::<usize>(),
             "penetration": s.solves.last().map(|x| x.penetration),
-            "force": s.nodes.iter().map(|x| x.force).sum::<f64>(),
+            "force": whole * s.nodes.iter().map(|x| x.force).sum::<f64>(),
         });
         if bodies.stages.is_some() {
             said["stage"] = json!(s.stage);

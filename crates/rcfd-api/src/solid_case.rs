@@ -117,7 +117,7 @@ use rcfd_linalg::precond::IcOptions;
 use rcfd_linalg::CsrMatrix;
 use rcfd_mesh::fan_design::ComputerFan;
 use rcfd_post::solid_acoustic::{equivalent_radiated_power, ErpReport, VibratingSurface};
-use rcfd_post::solid_output::{solid_fields, vtk_from_fem};
+use rcfd_post::solid_output::{own_nodes, own_points, own_values, solid_fields, vtk_cells, vtk_from_fem};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
@@ -154,6 +154,9 @@ mod strength;
 pub use strength::Strengths;
 mod temperature;
 pub use temperature::{temperature_schema, TemperatureSetup};
+/// F-1787 (ADR 1843): `[half_section]`.
+mod half_section;
+pub use half_section::half_section_schema;
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
 mod by_material;
@@ -646,6 +649,8 @@ pub struct SolidCase {
     temperature: Option<Value>,
     /// F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]`; `None` without one of them.
     bodies: Option<Value>,
+    /// F-1787 (ADR 1843): `[half_section]`; `None` without it.
+    half_section: Option<Value>,
 }
 
 /// The analysis of a built case.
@@ -923,6 +928,8 @@ impl SolidCase {
         // F-1576 (ADR 1677): `[bodies]`, `[ties]`, `[contacts]` and `[contact_solver]` before that.
         let (without_bo, bo) = bodies::split(&raw);
         let rest = without_bo.as_ref().unwrap_or(&raw);
+        let (without_hs, hs) = half_section::split(rest);
+        let rest = without_hs.as_ref().unwrap_or(rest);
         let (without_te, te) = temperature::split(rest);
         let rest = without_te.as_ref().unwrap_or(rest);
         let (without_ms, ms) = mode_stress::split(rest);
@@ -976,6 +983,9 @@ impl SolidCase {
         }
         if let Some(bo) = &bo {
             collect_errors(&bodies_schema(), bo, "", &mut errs);
+        }
+        if let Some(hs) = &hs {
+            collect_errors(&half_section_schema(), hs, "", &mut errs);
         }
         let mass_properties = mass_props::check(text, mp, &mut errs);
         if !errs.is_empty() {
@@ -1032,6 +1042,14 @@ impl SolidCase {
             ),
             None => None,
         };
+        let half_section = match &hs {
+            Some(v) => {
+                let v = SettingsTree::from_json(half_section_schema(), v)
+                    .map_err(|e| vec![diag(text, "half_section", e.to_string())])?;
+                Some(v.to_json()["half_section"].take())
+            }
+            None => None,
+        };
         let case = SolidCase {
             tree,
             text: text.to_string(),
@@ -1045,6 +1063,7 @@ impl SolidCase {
             mode_stress,
             temperature,
             bodies,
+            half_section,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1054,6 +1073,7 @@ impl SolidCase {
         errs.extend(case.mode_stress_errors());
         errs.extend(case.temperature_errors());
         errs.extend(case.bodies_errors());
+        errs.extend(case.half_section_errors());
         if case.intermediate.is_some() {
             errs.extend(case.intermediate_errors());
             errs.extend(case.dynamic_errors());
@@ -1511,7 +1531,9 @@ impl SolidCase {
     }
 
     fn mesh(&self, d: &Value) -> Result<SolidMesh, Diagnostic> {
-        self.body_mesh(d).unwrap_or_else(|| self.one_mesh(d))
+        self.section_mesh(d)
+            .or_else(|| self.body_mesh(d))
+            .unwrap_or_else(|| self.one_mesh(d))
     }
 
     /// The mesh of `d["mesh"]`.
@@ -1675,7 +1697,9 @@ impl SolidCase {
             if str_at(v, "by") != "box" {
                 // F-1028 (ADR 0949 D2): a cylinder, a radius band or a surface; the box below is unchanged.
                 match self.select_nodes(&mesh, &name, v) {
-                    Ok(nodes) => {
+                    Ok(mut nodes) => {
+                        // ADR 1843 D4: of a half section its own nodes
+                        nodes.retain(|&n| n < own_nodes(&mesh));
                         if let Err(e) = mesh.add_node_set(&name, nodes) {
                             errs.push(diag(t, &format!("node_sets.{name}"), e.to_string()));
                         }
@@ -1689,6 +1713,7 @@ impl SolidCase {
                 .nodes()
                 .iter()
                 .enumerate()
+                .take(own_nodes(&mesh))
                 .filter(|(_, p)| (0..3).all(|c| p[c] >= lo[c] && p[c] <= hi[c]))
                 .map(|(i, _)| i)
                 .collect();
@@ -1820,6 +1845,7 @@ impl SolidCase {
             }
             errs.extend(self.hold_rotations(&mut model, &name, set));
         }
+        rcfd_fem::half_section::hold_in_section(&mut model);
         errs.extend(self.model_data(&mut model));
         errs.extend(self.advanced_sets(&model));
         // ADR 0797 D2: the model without its loads and the loads by name, for the load patterns of a reduction.
@@ -2052,7 +2078,7 @@ impl SolidCase {
         let o = &d["output"];
         Ok(SolidSetup {
             model,
-            analysis: bodies::analysis(self.analysis(), bodies.as_ref()),
+            analysis: bodies::analysis(self.analysis(), bodies.as_ref(), self.half_section.is_some()),
             constraint_sets,
             title: str_at(&d, "title").to_string(),
             vtu: str_at(o, "vtu").to_string(),
@@ -2506,6 +2532,8 @@ fn solve_setup(mut setup: SolidSetup) -> Result<SolidRun, Vec<Diagnostic>> {
                 None => solve_static_report(&setup.model, &[], &[], o)
                     .map_err(|e| vec![diag(&setup.text, temperature::key_of(&setup, &e), e.to_string())])?,
             };
+            let result = half_section::whole_rings(&setup.model, result)
+                .map_err(|e| vec![diag(&setup.text, "half_section", e.to_string())])?;
             SolidOutcome::Static { result, report }
         }
         SolidAnalysis::Modal(o) => SolidOutcome::Modal(
@@ -2540,8 +2568,9 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     r.insert("title".into(), json!(setup.title));
     r.insert(
         "mesh".into(),
-        json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
+        json!({"nodes": own_nodes(mesh), "elements": mesh.n_elements()}),
     );
+    half_section::add_to_report(&mut r, setup);
     surface_force::add_to_report(&mut r, setup);
     by_material::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
@@ -2551,7 +2580,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
     match outcome {
         SolidOutcome::Static { result, report } => {
             r.insert("analysis".into(), json!("static"));
-            let n = mesh.nodes().len();
+            let n = own_nodes(mesh);
             let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
             for node in 0..n {
                 let u = result.displacement(node);
@@ -2591,6 +2620,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
             let mut reactions = Map::new();
             if let Some(re) = result.reactions() {
                 let dofs = result.dofs();
+                let half = half_section::of(model);
                 let sum = |nodes: &mut dyn Iterator<Item = usize>| {
                     let mut s = [0.0; 3];
                     for node in nodes {
@@ -2600,7 +2630,8 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
                             }
                         }
                     }
-                    s
+                    // ADR 1843 D8: the radial forces of a ring have no resultant
+                    half.map_or(s, |h| [0, 1, 2].map(|c| if c == h.axis() { s[c] } else { 0.0 }))
                 };
                 for (name, set) in &setup.constraint_sets {
                     let nodes = mesh.node_set(set).unwrap_or(&[]);
@@ -2609,6 +2640,9 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
                 reactions.insert("total".into(), json!(sum(&mut (0..n))));
             }
             r.insert("reactions".into(), Value::Object(reactions));
+            if half_section::of(model).is_some() {
+                r.insert("reactions_of".into(), json!(half_section::TURN));
+            }
             r.insert("unknowns".into(), json!(result.stats().map_or(0, |s| s.unknowns())));
             r.insert(
                 "solver".into(),
@@ -2705,16 +2739,8 @@ fn fe_arrays_vtu(
 ) -> rcfd_core::Result<String> {
     use rcfd_io::vtk::{fe_vtu_string, FeCellBlock};
     let mesh = model.mesh();
-    let mut conns: Vec<(u8, Vec<usize>)> = Vec::with_capacity(mesh.blocks().len());
-    for block in mesh.blocks() {
-        let (ty, perm) = vtk_from_fem(block.kind())?;
-        let npe = block.kind().nodes_per_element();
-        let mut c = Vec::with_capacity(block.connectivity().len());
-        for element in block.connectivity().chunks(npe) {
-            c.extend(perm.iter().map(|&a| element[a]));
-        }
-        conns.push((ty, c));
-    }
+    let conns = vtk_cells(mesh)?;
+    let point: Vec<_> = point.iter().map(|a| own_values(mesh, a)).collect();
     let blocks: Vec<FeCellBlock> = conns
         .iter()
         .map(|(ty, c)| FeCellBlock {
@@ -2722,7 +2748,7 @@ fn fe_arrays_vtu(
             connectivity: c,
         })
         .collect();
-    fe_vtu_string(mesh.nodes(), &blocks, point, cells)
+    fe_vtu_string(own_points(mesh), &blocks, &point, cells)
 }
 
 /// A file that waits for the first write: its path, its text and the key an error names.

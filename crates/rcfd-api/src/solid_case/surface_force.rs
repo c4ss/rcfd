@@ -39,20 +39,28 @@ impl SolidCase {
 pub(super) fn traction(mesh: &SolidMesh, set: &str, force: Vec3) -> Result<(Load, Value), String> {
     let of = |t: Vec3| traction_forces(mesh, set, t).map_err(|e| e.to_string());
     let unit = of([1.0, 0.0, 0.0])?;
-    let area: f64 = unit.iter().map(|f| f.force[0]).sum();
+    let half = mesh.half_section();
+    // ADR 1843 D8: the force is that of the full turn
+    let area = unit.iter().map(|f| f.force[0]).sum::<f64>() * half.map_or(1.0, |h| h.factor());
     let t = force.map(|c| c / area);
     if !(area > 0.0 && area.is_finite() && t.iter().all(|c| c.is_finite())) {
         return Err(format!(
             "the faces of the surface set '{set}' have the area {area:e} m^2: a total force needs an area above 0"
         ));
     }
-    let centre = [0, 1, 2].map(|c| {
+    let mut centre = [0, 1, 2].map(|c| {
         let moment: f64 = unit.iter().map(|f| f.force[0] * mesh.nodes()[f.node][c]).sum();
         moment / area
     });
     let forces = of(t)?;
-    let resultant = [0, 1, 2].map(|c| forces.iter().map(|f| f.force[c]).sum::<f64>());
-    let entry = json!({"set": set, "area": area, "centre": centre, "traction": t, "resultant": resultant});
+    let mut resultant = [0, 1, 2].map(|c| forces.iter().map(|f| f.force[c]).sum::<f64>());
+    if let Some(h) = half {
+        (centre, resultant) = (h.whole_force(centre), h.whole_force(resultant));
+    }
+    let mut entry = json!({"set": set, "area": area, "centre": centre, "traction": t, "resultant": resultant});
+    if half.is_some() {
+        entry["of"] = json!(super::half_section::TURN);
+    }
     Ok((Load::traction(set, t), entry))
 }
 

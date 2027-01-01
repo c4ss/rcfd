@@ -5,6 +5,7 @@
 use super::*;
 use rcfd_fem::contact::friction::{part_of, solve_stages, ContactState, FrictionNode, Stage};
 use rcfd_fem::contact::{ContactNode, ContactOptions, ContactPair, ContactResult, ContactSet};
+use rcfd_fem::half_section::HalfSection;
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_io::vtk::FeArray;
 
@@ -228,7 +229,7 @@ impl Stages {
     /// stage; gives the nodal arrays. `earlier` is the tightening before the first stage. `None` without friction.
     pub(super) fn fields(
         &self,
-        set: &ContactSet,
+        (set, half): (&ContactSet, Option<&HalfSection>),
         bodies: &BodiesSetup,
         solved: &ContactResult,
         earlier: Option<&ContactResult>,
@@ -243,6 +244,9 @@ impl Stages {
             None => vec![([0.0; 3], 0.0); last.friction.len()],
         };
         let nothing = vec![([0.0; 3], 0.0); before.len()];
+        // ADR 1843 D8: forces of the full turn, and places among the nodes of the section
+        let whole = half.map_or(1.0, |h| h.factor());
+        let in_section = |node: usize| half.is_none_or(|h| node < h.nodes());
         let mut path = Vec::new();
         for (r, base) in earlier.map(|e| (e, &nothing)).into_iter().chain([(solved, &before)]) {
             let stages = r.steps.last().map_or(0, |s| s.stage);
@@ -268,7 +272,7 @@ impl Stages {
                 let mut t = None;
                 for step in steps.clone() {
                     let nodes = || of_pair(&step.nodes, &step.friction, k);
-                    skipped += nodes().filter(|(_, f, _)| f.skipped).count();
+                    skipped += nodes().filter(|(_, f, n)| f.skipped && in_section(n.node)).count();
                     let area = |only: bool| -> f64 {
                         let own = nodes().filter(|(_, f, n)| n.force > 0.0 && (f.sliding || !only));
                         own.map(|(_, _, n)| n.area).sum()
@@ -276,18 +280,20 @@ impl Stages {
                     let size = |(i, f, _): (usize, &FrictionNode, &ContactNode)| {
                         slip_of(f, &base[i].0).iter().map(|c| c * c).sum::<f64>().sqrt()
                     };
-                    let (largest, at) = max_by_index(nodes().map(size));
+                    let (largest, at) =
+                        max_by_index(nodes().map(|p| if in_section(p.1.node) { size(p) } else { f64::NAN }));
+                    let force: [f64; 3] = std::array::from_fn(|c| nodes().map(|(_, f, _)| f.force[c]).sum());
                     t = Some(Told {
-                        normal: nodes().map(|(_, _, n)| n.force).sum(),
-                        force: std::array::from_fn(|c| nodes().map(|(_, f, _)| f.force[c]).sum()),
-                        limit: nodes().map(|(_, f, _)| f.limit).sum(),
+                        normal: whole * nodes().map(|(_, _, n)| n.force).sum::<f64>(),
+                        force: half.map_or(force, |h| h.whole_force(force)),
+                        limit: whole * nodes().map(|(_, f, _)| f.limit).sum::<f64>(),
                         closed: area(false),
                         slid: area(true),
                         slip: (
                             if at.is_some() { largest } else { 0.0 },
                             at.and_then(|i| nodes().nth(i)).map(|(_, f, _)| f.node),
                         ),
-                        dissipated: nodes().map(|(i, f, _)| f.dissipated + base[i].1).sum(),
+                        dissipated: whole * nodes().map(|(i, f, _)| f.dissipated + base[i].1).sum::<f64>(),
                         skipped,
                     });
                 }

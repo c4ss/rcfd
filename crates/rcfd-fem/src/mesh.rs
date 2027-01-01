@@ -8,8 +8,10 @@
 //! element.
 
 use crate::error::{FemError, Result, SetKind};
+use crate::half_section::HalfSection;
 use rcfd_core::vec3::{cross, sub, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// The kind of a finite element. Non-exhaustive: the intermediate tier adds kinds (ADR 0290).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -578,6 +580,8 @@ pub struct SolidMesh {
     node_sets: BTreeMap<String, Vec<usize>>,
     element_sets: BTreeMap<String, Vec<usize>>,
     surface_sets: BTreeMap<String, Vec<FaceRef>>,
+    /// The half section that the mesh stands for (ADR 1843); `None` for every other mesh.
+    half_section: Option<Arc<HalfSection>>,
 }
 
 fn det3(c0: Vec3, c1: Vec3, c2: Vec3) -> f64 {
@@ -611,6 +615,7 @@ impl SolidMesh {
             node_sets: BTreeMap::new(),
             element_sets: BTreeMap::new(),
             surface_sets: BTreeMap::new(),
+            half_section: None,
         })
     }
 
@@ -844,6 +849,21 @@ impl SolidMesh {
         }
         self.surface_sets.insert(name.to_string(), faces);
         Ok(())
+    }
+
+    pub(crate) fn set_half_section(&mut self, half: Arc<HalfSection>) {
+        self.half_section = Some(half);
+    }
+
+    /// The half section that the mesh stands for, for a mesh of [`crate::half_section`]; `None` for any other.
+    pub fn half_section(&self) -> Option<&HalfSection> {
+        self.half_section.as_deref()
+    }
+
+    /// The size of a face: the root of its area, and in the layer of a half section its length there.
+    pub fn face_size(&self, f: FaceRef) -> f64 {
+        let half = self.half_section().and_then(|h| h.length(self, &self.face_nodes(f)));
+        half.unwrap_or_else(|| self.face_area(f).sqrt())
     }
 
     /// The nodes.

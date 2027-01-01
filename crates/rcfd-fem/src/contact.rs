@@ -513,6 +513,20 @@ struct TargetFace {
     face: FaceRef,
     nodes: Vec<usize>,
     shape: Shape,
+    /// The face coordinate that goes round the axis, in the layer of a half section (ADR 1843 D6).
+    round: Option<usize>,
+}
+
+impl TargetFace {
+    /// How far beyond its edges the face is taken in each coordinate: `tol`, and round the axis [`ROUND`], since the
+    /// surface goes on there. A point at the distance `g` from a face at the radius `r` lies `g / r` beyond it.
+    fn beyond(&self, tol: f64) -> [f64; 2] {
+        let mut out = [tol; 2];
+        if let Some(r) = self.round {
+            out[r] = ROUND;
+        }
+        out
+    }
 }
 
 /// A Gauss point of a quadratic contactor face (ADR 0540 D3): its face, local coordinates, the face's nodes and their
@@ -596,6 +610,8 @@ type Choice = Vec<Vec<Option<usize>>>;
 /// is held (ADR 1720 D2).
 const SEARCHED: f64 = 1e-2;
 const HELD: f64 = 2.0 * SEARCHED;
+/// The same round the axis of a half section (ADR 1843 D6).
+const ROUND: f64 = 1.0;
 
 /// The contact contribution (ADR 0507 D5): the pairs, their node areas and multipliers, the search and the cycle record.
 pub struct ContactSet {
@@ -613,6 +629,8 @@ pub struct ContactSet {
     fallback: bool,
     /// The tangential state of the pairs with friction (F-1615); `None` without one.
     friction: Option<RefCell<Track>>,
+    /// The direction across the section, in the layer of a half section (ADR 1843 D6): nothing slips round the axis.
+    across: Option<usize>,
 }
 
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
@@ -764,6 +782,7 @@ fn surface_faces(model: &SolidModel, set: &str) -> Result<Vec<TargetFace>> {
         kind: SetKind::Surface,
         name: set.to_string(),
     })?;
+    let half = mesh.half_section();
     let mut out = Vec::with_capacity(faces.len());
     for &f in faces {
         let kind = mesh.element_kind(f.element);
@@ -773,6 +792,8 @@ fn surface_faces(model: &SolidModel, set: &str) -> Result<Vec<TargetFace>> {
             (ElementKind::Hex20, 8) => Shape::Quad8,
             (ElementKind::Tet4, 3) => Shape::Tri3,
             (ElementKind::Tet10, 6) => Shape::Tri6,
+            (ElementKind::Wedge6, 4) if half.is_some() => Shape::Quad4,
+            (ElementKind::Wedge15, 8) if half.is_some() => Shape::Quad8,
             _ => {
                 return Err(FemError::InvalidValue {
                     key: "contact surface",
@@ -784,7 +805,13 @@ fn surface_faces(model: &SolidModel, set: &str) -> Result<Vec<TargetFace>> {
                 });
             }
         };
-        out.push(TargetFace { face: f, nodes, shape });
+        let round = half.and_then(|h| h.round(nodes.get(..4)?));
+        out.push(TargetFace {
+            face: f,
+            nodes,
+            shape,
+            round,
+        });
     }
     Ok(out)
 }
@@ -1041,7 +1068,12 @@ fn expand(p: &GaussPoint, grad: &[f64], hess: Option<&[f64]>) -> (Vec<f64>, Opti
 /// The closest point of `xs` on a face of any shape (ADR 0540 D3): `(xi, gap, normal, gradient, second derivative)` over
 /// the coordinates `xs, x_1 .. x_k`, or `None` when the projection does not converge inside the face grown by `tol`.
 #[allow(clippy::type_complexity)]
-fn project_general(xs: Vec3, x: &[Vec3], shape: Shape, tol: f64) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
+fn project_general(
+    xs: Vec3,
+    x: &[Vec3],
+    shape: Shape,
+    tol: [f64; 2],
+) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
     let k = x.len();
     let tri = shape.corners() == 3;
     let mut xi = if tri { [1.0 / 3.0, 1.0 / 3.0] } else { [0.0; 2] };
@@ -1097,9 +1129,9 @@ fn project_general(xs: Vec3, x: &[Vec3], shape: Shape, tol: f64) -> Option<([f64
         return None;
     }
     let inside = if tri {
-        xi[0] >= -tol && xi[1] >= -tol && xi[0] + xi[1] <= 1.0 + tol
+        xi[0] >= -tol[0] && xi[1] >= -tol[1] && xi[0] + xi[1] <= 1.0 + tol[0]
     } else {
-        xi[0].abs() <= 1.0 + tol && xi[1].abs() <= 1.0 + tol
+        xi[0].abs() <= 1.0 + tol[0] && xi[1].abs() <= 1.0 + tol[1]
     };
     if !inside {
         return None;
@@ -1203,7 +1235,7 @@ fn mul2(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
 /// The closest point of `xs` on the bilinear face `x` (ADR 0507 D1): `(xi, gap, normal, gradient, second derivative)` over
 /// the 15 coordinates `xs, x_0 .. x_3`, or `None` when the projection does not converge inside the face grown by `tol`.
 #[allow(clippy::type_complexity)]
-fn project(xs: Vec3, x: &[Vec3; 4], tol: f64) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
+fn project(xs: Vec3, x: &[Vec3; 4], tol: [f64; 2]) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
     let twist = [0.25, -0.25, 0.25, -0.25];
     let x12 = comb(&twist, x);
     let mut xi = [0.0f64; 2];
@@ -1243,8 +1275,7 @@ fn project(xs: Vec3, x: &[Vec3; 4], tol: f64) -> Option<([f64; 2], f64, Vec3, Ve
         return None;
     }
     // ADR 0507 amendment 2: the bilinear face extended beyond its edges by `tol` of its half-width.
-    let tol = 1.0 + tol;
-    if xi[0].abs() > tol || xi[1].abs() > tol {
+    if xi[0].abs() > 1.0 + tol[0] || xi[1].abs() > 1.0 + tol[1] {
         return None;
     }
     let (nn, d) = shape(xi);
@@ -1585,6 +1616,7 @@ impl ContactSet {
             history: RefCell::new(History::default()),
             held: RefCell::new(Vec::new()),
             fallback: options.curvature_fallback,
+            across: mesh.half_section().map(|h| h.across()),
         })
     }
 
@@ -1773,7 +1805,7 @@ impl ContactSet {
         let reach = geo.reach;
         let projected = if tf.shape == Shape::Quad4 {
             let x = [geo.x[0], geo.x[1], geo.x[2], geo.x[3]];
-            project(xs, &x, tol).map(|(xi, _, n, grad, hess)| {
+            project(xs, &x, tf.beyond(tol)).map(|(xi, _, n, grad, hess)| {
                 let g = match at {
                     At::Node(node) => {
                         self.face_gap(u, node, &[tf.nodes[0], tf.nodes[1], tf.nodes[2], tf.nodes[3]], xi, n)
@@ -1783,7 +1815,7 @@ impl ContactSet {
                 (xi, g, n, grad, hess)
             })
         } else {
-            project_general(xs, &geo.x, tf.shape, tol).map(|(xi, _, n, grad, hess)| {
+            project_general(xs, &geo.x, tf.shape, tf.beyond(tol)).map(|(xi, _, n, grad, hess)| {
                 let g = self.general_face_gap(u, at, tf, xi, n);
                 (xi, g, n, grad, hess)
             })

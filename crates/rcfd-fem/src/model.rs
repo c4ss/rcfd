@@ -1381,6 +1381,11 @@ impl SolidModel {
         Ok(())
     }
 
+    /// Adds rows that are valid by their making, without a check of each.
+    pub(crate) fn add_made_constraints(&mut self, rows: Vec<Constraint>) {
+        self.constraints.extend(rows);
+    }
+
     /// Adds an elastic support; its set must exist with the right kind, its component exist at every node and its
     /// stiffness be positive and finite.
     pub fn add_support(&mut self, s: ElasticSupport) -> Result<()> {
