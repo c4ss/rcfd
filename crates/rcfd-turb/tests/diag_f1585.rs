@@ -29,6 +29,8 @@ const T0: f64 = 300.0;
 const MU: f64 = 1.8e-5;
 const PR: f64 = 0.71;
 const BETA_STAR: f64 = 0.09;
+static PASSES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+fn count(n: usize) { PASSES.fetch_add(n, std::sync::atomic::Ordering::Relaxed); }
 const BETA_2: f64 = 0.0828;
 const GAMMA_2: f64 = 0.44;
 
@@ -109,6 +111,7 @@ fn step_to(flow: &mut VarDensitySolver, points: Vec<Vec3>, dt: f64, follow: &[St
     let walls = set_follow_conditions(&mut flow.u, &step, &old, follow, dt).unwrap();
     let tol = flow.settings.transient.unwrap().tol;
     let info = flow.advance_moving(dt, step, walls).unwrap();
+    count(info.inner);
     if env("SAY") || !(info.change <= tol) {
         let far = |v: &[f64]| v.iter().fold((f64::MAX, f64::MIN), |a, &b| (a.0.min(b), a.1.max(b)));
         let u = flow.u.values.iter().map(|u| vec3::norm(*u)).fold(0.0, f64::max);
@@ -282,6 +285,15 @@ fn gas_past_box(seed: f64, moving: bool, mode: DensityMode, first: f64, viscous_
         u.set_bc(&g, p, Box::new(FixedValue::vector(wall))).unwrap();
         t.set_bc(&g, p, Box::new(FixedValue::scalar(1.2 * T0))).unwrap();
     }
+    if let Ok(v) = std::env::var("VORTEX") {
+        // a vortex that no wall stops, seen from the box
+        let v: f64 = v.parse().unwrap();
+        let pi = std::f64::consts::PI;
+        for (u, x) in u.values.iter_mut().zip(g.mesh.cell_centres()) {
+            let (a, b) = (pi * x[0] / size, pi * x[1] / size);
+            *u = [v * a.sin() * b.cos() + wall[0], -v * a.cos() * b.sin(), 0.0];
+        }
+    }
     if seed != 0.0 { for (i, v) in u.values.iter_mut().enumerate() { v[1] += seed * SPEED * ((i * 7919 % 1000) as f64 / 500.0 - 1.0); } }
     let mut s = settings(mode, num("TOL", 1e-11));
     s.viscous_heating = viscous_heating;
@@ -300,6 +312,7 @@ fn gas_past_box(seed: f64, moving: bool, mode: DensityMode, first: f64, viscous_
             );
         } else {
             let info = flow.advance(dt).unwrap();
+            count(info.inner);
             if !(info.change <= 1e-11) { println!("    resting step {n}: {:.1e} after {}", info.change, info.inner); }
         }
     }
@@ -317,6 +330,9 @@ fn gas_past_box(seed: f64, moving: bool, mode: DensityMode, first: f64, viscous_
         flux.push(GAS.cp * heat[f] * (tb[i] - flow.t.values[c]) / g.dn[i]);
     }
     let y: Vec<f64> = m.y_plus().iter().map(|y| y.1).collect();
+    let mut sorted = y.clone();
+    sorted.sort_by(f64::total_cmp);
+    println!("    y+ tenth {:.1}, quarter {:.1}, middle {:.1}", sorted[y.len() / 10], sorted[y.len() / 4], sorted[y.len() / 2]);
     let ends = [y.iter().cloned().fold(f64::MAX, f64::min), largest(y)];
     ([friction, flux], ends)
 }
@@ -331,6 +347,7 @@ fn g_bench() {
     println!("G first {first:.0e} y+ {:.2} to {:.2}: resting twice {:?}", y[0], y[1], apart(&gas_past_box(0.0, false, mode, first, false).0));
     println!("G   resting, 1e-13 disturbed {:?}", apart(&gas_past_box(1e-13, false, mode, first, false).0));
     println!("G   resting, 1e-9 disturbed  {:?}", apart(&gas_past_box(1e-9, false, mode, first, false).0));
+    println!("G   passes so far {}", PASSES.load(std::sync::atomic::Ordering::Relaxed));
     println!("G   moving                   {:?}", apart(&gas_past_box(0.0, true, mode, first, false).0));
 }
 
@@ -513,6 +530,7 @@ fn t1_a_turbulent_box_through_five_changes_of_mesh_equals_one_mesh() {
     println!(
         "T1 pressure off by {off:.2e}, wall heat by {heat:.2e} (limit 1e-2); peak {peak:.4e} Pa, heat {heat_one:.4e} J"
     );
+    println!("T1 passes {}", PASSES.load(std::sync::atomic::Ordering::Relaxed));
     println!("T2 of T1: totals off by {kept:.2e} (limit 1e-10)");
     assert!(kept <= 1e-10, "{kept}");
     assert!(off <= 1e-2, "{off}");

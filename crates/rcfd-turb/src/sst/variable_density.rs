@@ -581,6 +581,8 @@ impl VarDensitySst {
         // under-relaxed only between the sweeps of a steady run
         let alpha = if self.started && self.k.levels.is_none() {
             self.relax_mu_t
+        } else if self.started {
+            std::env::var("RMT").map_or(1.0, |v| v.parse().unwrap())
         } else {
             1.0
         };
