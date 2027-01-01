@@ -615,6 +615,8 @@ fn refused(text: &str) -> Vec<(String, String)> {
 
 #[test]
 fn r1_what_is_refused_names_its_key() {
+    const WITH: &str = "together with the energy equation";
+    const FILM: &str = "energy.film_reference_temperature";
     let dir = Dir::new("R1");
     let mesh = dir.mesh(wedge(2.0, 4, Wall::Function, 1));
     let good = case(&mesh, 0.71, &flux(FLUX), 1, "");
@@ -624,43 +626,41 @@ fn r1_what_is_refused_names_its_key() {
         good.replacen(from, to, 1)
     };
     let add = |more: &str| format!("{good}{more}");
-    let with = "together with the energy equation";
     let m = "turbulence.model";
-    let film = "energy.film_reference_temperature";
     let region = "[reports.ymin.region]\nshape = \"box\"\nbox_min = [0.0, -1.0, -1.0]\nbox_max = [1.0, 1.0, 1.0]\n";
     let asks = |kind: &str| format!("[reports.r]\ntype = \"{kind}\"\nfield = \"film_coefficient\"\npatch = \"ymin\"\n");
     let rows: Vec<(String, &str, &[&str])> = vec![
-        (swap("buoyancy = false\n", ""), m, &[with, "energy.buoyancy = false"]),
+        (swap("buoyancy = false\n", ""), m, &[WITH, "energy.buoyancy = false"]),
         (
             swap("\"k_omega_sst\"", "\"k_epsilon\""),
             m,
-            &[with, "no turbulent heat flux model"],
+            &[WITH, "no turbulent heat flux model"],
         ),
-        (swap("\"k_omega_sst\"", "\"spalart_allmaras\""), m, &[with]),
-        (swap("\"simplec\"", "\"pimple\""), m, &[with, "solver.algorithm"]),
+        (swap("\"k_omega_sst\"", "\"spalart_allmaras\""), m, &[WITH]),
+        (swap("\"simplec\"", "\"pimple\""), m, &[WITH, "solver.algorithm"]),
         (
             swap("\"k_omega_sst\"", "\"k_omega_sst\"\nroughness_height = 1e-3"),
             m,
-            &[with, "turbulence.roughness_height"],
+            &[WITH, "turbulence.roughness_height"],
         ),
         (
             swap("[solver]", "[solver]\nfrozen_flow = true"),
             m,
-            &[with, "solver.frozen_flow"],
+            &[WITH, "solver.frozen_flow"],
         ),
-        (add("[radiation]\nmodel = \"p1\"\n"), m, &[with, "radiation.model"]),
+        (add("[radiation]\nmodel = \"p1\"\n"), m, &[WITH, "radiation.model"]),
         (
             add("[phase_change]\nenabled = true\n"),
             m,
-            &[with, "phase_change.enabled"],
+            &[WITH, "phase_change.enabled"],
         ),
         (
             add("[properties.conductivity]\nlaw = \"polynomial\"\ncoefficients = [1e-5]\n"),
             m,
-            &[with, "[properties]"],
+            &[WITH, "[properties]"],
         ),
-        (swap("\"heat_flux\"", "\"convection\""), m, &[with, "\"convection\""]),
-        (add("[solids.block]\nzone = \"block\"\n"), m, &[with, "[solids.<name>]"]),
+        (swap("\"heat_flux\"", "\"convection\""), m, &[WITH, "\"convection\""]),
+        (add("[solids.block]\nzone = \"block\"\n"), m, &[WITH, "[solids.<name>]"]),
         (
             swap(
                 "type = \"heat_flow\"\npatch = \"ymin\"",
@@ -669,16 +669,16 @@ fn r1_what_is_refused_names_its_key() {
             "reports.ymin.conductivity",
             &["turbulence model"],
         ),
-        (add(&asks("area_average")), "reports.r.field", &[film]),
+        (add(&asks("area_average")), "reports.r.field", &[FILM]),
         (
             swap("relax = 1.0", "relax = 1.0\nfilm_reference_temperature = -0.5"),
-            film,
+            FILM,
             &["0 K or more"],
         ),
         (
             add("[postprocessing]\nderived = [\"film_coefficient\"]\n"),
             "postprocessing.derived",
-            &[film],
+            &[FILM],
         ),
         (
             add(&region.replace("-1.0, -1.0]", "0.9, 0.9]")),
