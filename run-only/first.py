@@ -4,6 +4,12 @@ import full,json
 exe=os.path.abspath(sys.argv[1]); T=os.environ.get('T','4'); CAP=float(os.environ.get('CAP','1200')); ITS=int(os.environ.get('ITS','300')); R=1.; hs=full.heights(2e-4,1.25,.12)
 def say(*a): print('RESULT',*a,flush=True)
 def kind(w): f=w.split(':')[0]; return {'sst.rs:682':'k','sst.rs:723':'omega'}.get(w) or ('pressure' if f=='pressure.rs' else 'momentum' if f in('pimple.rs','simple.rs') else w)
+SEEN={}
+def field(name):
+    import re,hashlib
+    try: t=open(name+'/solution.vtu').read()
+    except OSError: return None
+    return [hashlib.sha256(re.search(r'<DataArray[^>]*Name="%s"[^>]*>(.*?)</DataArray>'%k,t,re.S).group(1).encode()).hexdigest()[:16] for k in('U','p')]
 def run(name,text,cells,*more,f13='',T=T):
     os.environ['F13']=f13
     open(name+'.toml','w').write(text); t0=time.time(); L=[]; other=[]
@@ -36,6 +42,12 @@ def run(name,text,cells,*more,f13='',T=T):
     fine=lev[0][3] if lev else 0
     for l in sorted(lev):
         e=lev[l]; below=lev[l+1][4] if l+1 in lev else 0.; say(name,'level',l,'cells %.0f entries %.0f in tiles %s'%(e[1]/e[0],e[2]/e[0],e[5]),'| visits %d = %.1f a cycle'%(e[3],e[3]/max(fine,1)),'| own seconds %.2f'%(e[4]-below))
+    zer=collections.defaultdict(lambda:[0,0])
+    for t,q in L:
+        if q[0]=='zeros': z=zer[int(q[1])]; z[0]+=int(q[2]); z[1]+=int(q[3])
+    if zer: say(name,'exact zeros by level:',' | '.join('%d: %.1f %%'%(l,100*z[1]/max(z[0],1)) for l,z in sorted(zer.items())),'| from level 1 on %.1f %%'%(100*sum(z[1] for l,z in zer.items() if l)/max(sum(z[0] for l,z in zer.items() if l),1)))
+    its=[a[2] for a in sol.get('pressure',[])]; SEEN[name]=(its,field(name)); ref=SEEN.get('D0_'+name[-1])
+    if ref and name[0]=='D': say(name,'against D0: iterations of the pressure','equal' if its==ref[0] else 'DIFFER','| velocity and pressure as written','equal' if field(name)==ref[1] and ref[1] else 'DIFFER')
     try: say(name,'pressure at the inlet by step',['%.9g'%v for v in json.load(open(name+'/monitors.json'))['series']['p']['y']])
     except Exception as x: say(name,'no pressure:',x)
     for k,v in sol.items(): print(name,k,'first 12: it/start/end/s',' | '.join('%d %.1e %.1e %.2f'%(a[2],a[4],a[5],a[1]) for a in v[:12]),flush=True)
@@ -50,5 +62,4 @@ OFF='pressure_lag_check = "off"'
 for m,n,h in(('L',4,hs),('N',21,[])):
     made=full.make(n,R,'hex','duct.msh',h); cells=made[0][5]; st=STEADY.format(key='',turb=''); back=['--restart-from','A0_%s.rcfd'%m,'--max-steps',int(os.environ.get('STEPS','5'))]
     run('A0_'+m,st,cells,'--max-iterations',ITS,'--checkpoint','A0_%s.rcfd'%m); t=timed(st,.1,OFF)
-    for name,f,thr in(('B0','',T),('B1','ic0',T),('B2','v',T))+((('B3','',1),('B4','theta',T)) if m=='L' else ()): run(name+'_'+m,t,cells,*back,f13=f,T=str(thr))
-    run('B0again_'+m,t,cells,*back)
+    for name,f in(('D0',''),('D1','z'),('D2','zv'),('D3','v'),('Dagain','')): run(name+'_'+m,t,cells,*back,f13=f)

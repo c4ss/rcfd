@@ -395,6 +395,7 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
     let rho = spectral_radius_dinv_a(a, &fval, &fdiag);
     point();
     let omega = (4.0 / 3.0) / rho;
+    let no_zeros = std::env::var("F13").is_ok_and(|v| v.contains('z'));
     // by column, its place in the row plus 1 (0 between two rows); the row's entries as they are met
     type Work = (Vec<u32>, Vec<(usize, f64)>);
     let p = Rows::build(n, nc, a.nnz(), |i, (place, row): &mut Work, out| {
@@ -415,7 +416,7 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
         row.sort_unstable_by_key(|e| e.0);
         for &(c, v) in row.iter() {
             place[c] = 0;
-            if c < nc && agg[i] < nc {
+            if c < nc && agg[i] < nc && !(no_zeros && v == 0.0) {
                 out.push(c, v);
             }
         }
@@ -432,13 +433,7 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
 
 impl Amg {
     /// Build the hierarchy for `a`.
-    pub fn new(a: &CsrMatrix, mut settings: AmgSettings) -> Self {
-        // trial of F-1813
-        match std::env::var("F13").as_deref() {
-            Ok("v") => settings.cycle_index = 1,
-            Ok("theta") => settings.theta = 0.25,
-            _ => {}
-        }
+    pub fn new(a: &CsrMatrix, settings: AmgSettings) -> Self {
         t13_tell();
         let mut levels: Vec<Level> = Vec::new();
         let mut cur = a.clone();
@@ -462,6 +457,9 @@ impl Amg {
             }
         }
         T13L.with(|t| *t.borrow_mut() = levels.iter().map(|l| (l.a.n, l.a.nnz(), l.tiles.is_some(), 0, 0.0)).collect());
+        for (l, q) in levels.iter().enumerate() {
+            eprintln!("T13 zeros {l} {} {}", q.a.nnz(), q.a.val.iter().filter(|v| **v == 0.0).count());
+        }
         let last = &levels.last().expect("at least one level").a;
         // sweeps are enough for a level of rows that would all be left out (ADR 1492 D4)
         let sweeps = last.n > settings.max_coarse && settings.dominant_rows_out;
@@ -707,7 +705,11 @@ pub struct AmgCache {
 impl AmgCache {
     /// The hierarchy of `a` with `settings`: the kept one when its first-level matrix and its settings equal these bit for
     /// bit, else a new build, which is then kept.
-    pub fn get(&mut self, a: &CsrMatrix, settings: AmgSettings) -> &Amg {
+    pub fn get(&mut self, a: &CsrMatrix, mut settings: AmgSettings) -> &Amg {
+        // trial of F-1813
+        if std::env::var("F13").is_ok_and(|v| v.contains('v')) {
+            settings.cycle_index = 1;
+        }
         let keep = self
             .amg
             .as_ref()
