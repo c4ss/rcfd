@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib growth_guard::tests::b8_values_a_million_times_outside_end_the_run_at_once
 diff --git a/crates/rcfd-api/src/growth_guard.rs b/crates/rcfd-api/src/growth_guard.rs
-index a3a4a018c..bc23b5742 100644
+index 84ad0c029..1e4770ee3 100644
 --- a/crates/rcfd-api/src/growth_guard.rs
 +++ b/crates/rcfd-api/src/growth_guard.rs
-@@ -127,7 +127,7 @@ impl GrowthGuard {
-         let fast = self.fast.add(most.change, FACTOR * measure, STOP_SWEEPS, 1.0);
+@@ -129,7 +129,7 @@ impl GrowthGuard {
+         // only against start and set values that differ or a mass fraction: after a uniform start any value is far outside
+         let size = self.given.map_or(0.0, |[lo, hi]| lo.abs().max(hi.abs()));
+         let known = self.given_range().max(self.unit) > CREEP_FLOOR * size;
+-        let far = known && most.change > FACTOR * own && hi - lo > FAR * own;
++        let far = known && most.change > FACTOR * own && hi - lo > FAR * own && self.sweeps == 0;
          let own = own.max(CREEP_FLOOR * lo.abs().max(hi.abs()));
          let creep = self.creep.add(most.change, FACTOR * own, CREEP_SWEEPS, CREEP_RISE);
--        let far = most.change > FACTOR * own && hi - lo > FAR * own;
-+        let far = most.change > FACTOR * own && hi - lo > FAR * own && self.sweeps == 0;
          let stop = far || fast || creep && hi - lo > CREEP_RANGE * own;
-         if !(stop || lower && can_lower) {
-             return Verdict::Fine;
