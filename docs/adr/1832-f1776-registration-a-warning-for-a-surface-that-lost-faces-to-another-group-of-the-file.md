@@ -70,3 +70,9 @@ After the first run of the pull request (53116112267). No limit changes.
 
 - **The printed form.** The existing test `calculix_wedge_f1159::d1_default_reader_keeps_its_output` compares a hash of the debug text of a mesh and its report with that of an earlier base. The new field stood in that text as an empty list, so all 18 hashes differed; the points, faces and zones were the same. The debug text now names the field only where a surface lost faces. That test stays as it is.
 - **D and E.** The case of this item's own test gave the walls `velocity = "no_slip"`, which is not a value of that key. It is now `"fixed"` with the value zero, which means the same.
+
+## Amendment 3, 2027-01-01: the expected numbers of B for Gmsh 4.1
+
+After check B failed in the run of the pull request 53165881808. The program is unchanged, and no limit changes: the numbers stay exact.
+
+The test expected the same numbers from both forms of the file. That was wrong. As the problem says above, a face goes to the group whose first face comes first in the file, and the two forms list the faces in different orders. Gmsh 2.2 lists them group by group, so `second` has the side x = 1 before `both` comes. Gmsh 4.1 lists them side by side, each with all its groups: `both` appears with the side x = 0, before `second`, and so it gets the side x = 1 too. By hand for 4.1: `all` has 0 of 32, `both` 64 of 96 with 32 in `first`, and `second` 0 of 32 with 32 in `both`. The program gave these numbers. The test now has the expected numbers of each form, and so still covers a group that lost all its faces, one that lost to two groups (2.2), and a face twice in one group.

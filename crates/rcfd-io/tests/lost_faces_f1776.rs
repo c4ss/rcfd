@@ -264,20 +264,32 @@ fn b_all_lost_lost_to_two_and_a_face_twice_in_a_group() {
         ("all", &["xmin"]),
         ("both", &["xmin", "xmax", "ymax"]),
     ];
-    for (form, text) in [("2.2", gmsh_2_2(groups)), ("4.1", gmsh_4_1(groups))] {
-        let m = gmsh::read_bytes(text.as_bytes()).unwrap();
-        println!("B Gmsh {form}: {:?}", m.lost_faces());
-        let want = [
-            lost("all", 0, &[("first", 32)]),
-            lost("both", 32, &[("first", 32), ("second", 32)]),
-        ];
-        assert_eq!(m.lost_faces(), want, "{form}");
-        assert_eq!([size(&m, "all"), size(&m, "both")], [None, Some(32)]);
-        assert_eq!(
-            m.lost_faces()[1].say(None),
-            "surface 'both' has 32 of its 96 faces: 32 are in 'first', 32 are in 'second', which come first in the file"
-        );
-    }
+    // Gmsh 2.2 lists the faces group by group, so 'second' has its side before 'both' comes
+    let m = gmsh::read_bytes(gmsh_2_2(groups).as_bytes()).unwrap();
+    println!("B Gmsh 2.2: {:?}", m.lost_faces());
+    let want = [
+        lost("all", 0, &[("first", 32)]),
+        lost("both", 32, &[("first", 32), ("second", 32)]),
+    ];
+    assert_eq!(m.lost_faces(), want);
+    assert_eq!(
+        ["all", "both", "second"].map(|n| size(&m, n)),
+        [None, Some(32), Some(32)]
+    );
+    assert_eq!(
+        m.lost_faces()[1].say(None),
+        "surface 'both' has 32 of its 96 faces: 32 are in 'first', 32 are in 'second', which come first in the file"
+    );
+    // Gmsh 4.1 lists them side by side: 'both' is there with the first side, before 'second', and has the side x = 1
+    let m = gmsh::read_bytes(gmsh_4_1(groups).as_bytes()).unwrap();
+    println!("B Gmsh 4.1: {:?}", m.lost_faces());
+    let want = [
+        lost("all", 0, &[("first", 32)]),
+        lost("both", 64, &[("first", 32)]),
+        lost("second", 0, &[("both", 32)]),
+    ];
+    assert_eq!(m.lost_faces(), want);
+    assert_eq!(["all", "both", "second"].map(|n| size(&m, n)), [None, Some(64), None]);
     let twice: Groups = &[("first", &["xmin", "xmin"]), ("second", &["xmax"])];
     let m = gmsh::read_bytes(gmsh_2_2(twice).as_bytes()).unwrap();
     println!("B twice: {:?}", m.lost_faces());
