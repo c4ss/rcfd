@@ -38,9 +38,6 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
-* `turbulence.limited_upstream = "bounded"` lets the limited schemes of `turbulence.convection`, such as `tvd_van_leer`, run on
-  tetrahedra, where they ran away. Off by default; on bricks nothing changes (F-1764). See "Limited schemes for turbulence on
-  tetrahedra" in [docs/case-schema.md](docs/case-schema.md).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
@@ -90,14 +87,14 @@ cases and its roadmap note states the gap.
 
 ### Fixed
 
-* The check of a case no longer sends users with a mesh of tetrahedra to `turbulence.convection = "tvd_van_leer"`. On such meshes
-  this and the other limited schemes ran away within a few iterations. For a mesh from a file the fix of rule SV309 is now
-  `"upwind"`, and the message of a run that ran away on tetrahedra names it. The schemes themselves are unchanged (F-1764).
 * **Results change for a start from a run on another mesh of tetrahedra.** Where the neighbours of a tetrahedron lie nearly in one
   plane with it, as at an edge of a body, the slope of the field was wrong without bound and the value put on the new mesh was
   clipped to the highest or lowest one near by. It now takes the slope from more cells. This concerns a restart on another mesh
   (`gradient` and `conservative`), `--interpolate-case` and the coarse start. A steady run converges to the same result from
   either start. In the Rust library `rcfd_post::surfaces::cell_gradients` and what is built on it had errors of any size there.
+* The check of a case no longer sends users with a mesh of tetrahedra to `turbulence.convection = "tvd_van_leer"`. On such meshes
+  this and the other limited schemes ran away within a few iterations. For a mesh from a file the fix of rule SV309 is now
+  `"upwind"`, and the message of a run that ran away on tetrahedra names it. The schemes themselves are unchanged (F-1764).
 * A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
   temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
   `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,
