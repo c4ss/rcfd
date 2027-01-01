@@ -1126,12 +1126,13 @@ fn high_at_cut(name: &str, mean: f64, inside: f64) -> String {
     )
 }
 
-/// The warnings of [`contact_fields`] for the entries `contacts` of a solve.
-pub(super) fn warn_at_cut(r: &mut Map<String, Value>, contacts: &Value) {
+/// The warnings of [`contact_fields`] for the entries `contacts` of a solve, or of the state `state`.
+pub(super) fn warn_at_cut(r: &mut Map<String, Value>, state: Option<&str>, contacts: &Value) {
+    let of = state.map_or(String::new(), |s| format!("state '{s}': "));
     for (name, entry) in contacts.as_object().into_iter().flatten() {
         let at = &entry["pressure_at_cut"];
         if let (Some(mean), Some(inside)) = (at["mean"].as_f64(), at["inside"].as_f64()) {
-            shell_sections::warn(r, high_at_cut(name, mean, inside));
+            shell_sections::warn(r, of.clone() + &high_at_cut(name, mean, inside));
         }
     }
 }
@@ -1456,7 +1457,7 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     }
     place_gaps::warnings(r, b);
     if let Some(s) = &b.solved {
-        warn_at_cut(r, &s.contacts);
+        warn_at_cut(r, None, &s.contacts);
         uncertain_places(r, b, s);
     }
 }
