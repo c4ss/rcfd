@@ -139,3 +139,32 @@ What this changes in the table:
 - **W8** runs without `slanted_diffusion`. Its other half, and **W11**, need F-1746 in the same program. They move to whichever of the two lands second.
 - **W2** and **W12**: sets with `solver.face_velocity` are no longer run, on the lead's order. What was measured with them is reported.
 - **D5**: the refusals are the same as before; the code no longer borrows them from F-1747.
+
+## Amendment 6, 2027-01-01: what "W2" means without the older keys, a row for a uniform stream, and a hint
+
+Written after the rows with `upwind` on the free mesh, before those with `linear_upwind`, before any row of W2 on mirrored bricks, and before W3 and W7.
+
+**W2** is judged with this key and `point_neighbours` alone, on the free mesh and on mirrored bricks, for both schemes of `turbulence.convection` that are left: `upwind`, which is the default, and `linear_upwind`. The registered set of `upwind` with `slanted_diffusion = "always"` goes with W11 to whichever of F-1746 and F-1760 lands second. **W3** uses mirrored bricks with 22 layers of prisms on each wall, the first cell centre at y+ 1, and **W7** the kinked duct at 8 and 16 cells against bricks at 32. Both run with `upwind` and with `linear_upwind`. Limits stay. This change came after results, and all rows that were run are reported.
+
+**W6 by hand.** The test stopped because the run with `linear_upwind` and the key had not settled. Small cases with the program, free mesh of 2 x 1 x 0.5 with 8 cells to a unit, inlet with given turbulence, `simplec`, `point_neighbours`, `barth_jespersen`, 3000 iterations:
+
+| Case | `turbulence.convection` | with the key | without |
+|---|---|---|---|
+| two plates, Reynolds number 20 000 with the gap | `linear_upwind` | settles, mean `omega` 3.26 | runs away in iteration 4 |
+| | `upwind` | settles, 3.53 | settles, 5.17 |
+| | `tvd_van_leer` | runs away in iteration 4 | runs away in iteration 3 |
+| uniform stream along a wall that moves with it | `linear_upwind` | rms error 8.8e-3 | 5.5e-3 |
+| | `upwind` | **rms error 0.142** | 6.3e-3 |
+| | `tvd_van_leer` | runs away in iteration 7 | runs away in iteration 6 |
+
+The error is that against the exact decay from the inlet, over the value at the inlet.
+
+**What the 0.142 is.** The key assumes that `omega d` changes slowly. Where `omega` is still uniform beside a wall, as just behind an inlet, `omega d` falls to zero at the wall, and with `upwind` the face takes the product of a cell whose distance is not its own. `linear_upwind` carries the slope of the product and hardly has the error.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W13 | uniform stream along a wall that moves with it, as above, `upwind` and `linear_upwind`, with and without the key | none: known before it was registered, so it is a report and no test | none | as measured: 0.142 and 8.8e-3 with, 6.3e-3 and 5.5e-3 without | not stated | code verification (report) |
+
+**A hint, SV330**, severity `info`, from the case alone: the key is set and `turbulence.convection` is `upwind`. It names W13 and `linear_upwind`. It is added only if `linear_upwind` with the key holds in W2, W3, W7 and W12.
+
+**Not cured by this key:** losses by separation at edges that a mesh without layers does not resolve.
