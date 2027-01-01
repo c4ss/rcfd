@@ -1283,6 +1283,9 @@ pub(super) fn contact_fields(
     })
 }
 
+/// A contact that bears no more than this part of the force of the one that bears most bears nothing: rounding is less.
+const NOTHING: f64 = 1e-9;
+
 /// The change of pressure over the largest one from which the report warns of points between two faces.
 const NOT_SETTLED: f64 = 0.01;
 
@@ -1293,8 +1296,17 @@ fn uncertain_places(r: &mut Map<String, Value>, b: &BodiesSetup, s: &ContactFiel
     let small =
         "`sliding = \"small\"` in `[contact_solver]` keeps the places of the undeformed model and has one answer";
     let mut said = Vec::new();
+    let pressed = |name: &String| s.contacts[name]["normal_force"].as_f64().unwrap_or(0.0);
+    let most = b.contacts.iter().map(|(name, _)| pressed(name)).fold(0.0, f64::max);
     for (name, _) in &b.contacts {
         let entry = &s.contacts[name];
+        // ADR 1843, amendment 7: in a half section
+        if entry.get("of").is_some() && most > 0.0 && pressed(name) <= NOTHING * most {
+            said.push(format!(
+                "contacts.{name}: it bears no force at the end. If nothing else holds the body in that direction, its place there \
+                 is arbitrary. Look for a load that is missing or sits on another surface"
+            ));
+        }
         let slid = &entry["slid"];
         let (length, edge) = (slid["length"].as_f64(), slid["mean_edge_opposite"].as_f64());
         if let (Some(length), Some(edge)) = (length, edge.filter(|e| *e > 0.0)) {

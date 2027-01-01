@@ -2884,8 +2884,9 @@ impl ContactSet {
             });
             if !closed && along {
                 out += &format!(
-                    "; pair {k}: it opened everywhere, so without friction nothing may hold the body along the axis. Try \
-                     `sliding = \"small\"`, or give the body a load or `friction` that keeps it there"
+                    "; pair {k}: it opened everywhere, so without friction nothing may hold the body along the axis. Look for a \
+                     load that is missing or sits on another surface. If it is right, give the body `friction` or a small \
+                     load against the seat, or try `sliding = \"small\"`"
                 );
             }
         }

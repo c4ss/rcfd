@@ -98,13 +98,20 @@ pub fn part_of_edge(m: &mut FlatMesh, from: &str, name: &str, keep: impl Fn(Vec3
 /// A ring with a chamfer and the block with its pocket, lengths in mm; `cells` along the radius of the fillet, and a hole
 /// of the radius `hole` along the axis of the block, 0 for none.
 pub fn ring_and_pocket(cells: usize, hole: f64) -> FlatMesh {
+    ring_and_pocket_of(FlatKind::Quad8, cells, 1.0, hole)
+}
+
+/// [`ring_and_pocket`] in cells of `kind`, those of the ring `ratio` times as large as those of the block.
+pub fn ring_and_pocket_of(kind: FlatKind, cells: usize, ratio: f64, hole: f64) -> FlatMesh {
+    let (quadratic, triangles) = (kind.quadratic(), kind.corners() == 3);
     let size = 2.0 / cells as f64;
     let count = |length: f64| (length / size).round() as usize;
+    let of_ring = |length: f64| (length / size / ratio).round() as usize;
     let ring = |s: f64, t: f64| {
         let z = 10.0 * t;
         [(12.0 + s * (5.0 + z.min(3.0))) * MM, (z - 10.0) * MM]
     };
-    let mut ring = block([count(6.0), count(10.0)], true, |_, _| false, ring);
+    let mut ring = block([of_ring(6.0), of_ring(10.0)], quadratic, |_, _| triangles, ring);
     let low = |y: f64| y < -10.0 * MM + 1e-9;
     part_of_edge(&mut ring, "right", "side", |p| p[0] > 20.0 * MM - 1e-9);
     // along the pocket: its floor, the fillet and its side; then out into the block, with growing cells
@@ -137,13 +144,49 @@ pub fn ring_and_pocket(cells: usize, hole: f64) -> FlatMesh {
         let t = (growth.powf(n * t) - 1.0) / (growth.powf(n) - 1.0);
         [0, 1].map(|c| ((1.0 - t) * inner[c] + t * outer[c]) * MM)
     };
-    let mut body = block([along, layers as usize], true, |_, _| false, pocket);
+    let mut body = block([along, layers as usize], quadratic, |_, _| triangles, pocket);
     part_of_edge(&mut body, "bottom", "floor", |p| low(p[1]) && p[0] < 18.0 * MM + 1e-9);
     part_of_edge(&mut body, "bottom", "side", |p| p[0] > 20.0 * MM - 1e-9);
     let fillet = |p: Vec3| p[0] > 18.0 * MM - 1e-9 && p[1] < -8.0 * MM + 1e-9;
     part_of_edge(&mut body, "bottom", "fillet", fillet);
     part_of_edge(&mut body, "top", "foot", |p| p[1] < -30.0 * MM + 1e-9);
     FlatMesh::assembled(&[("ring", ring), ("body", body)])
+}
+
+/// Moves the corners inside each body by up to `share` of the shortest edge there, each by its own amount, so that the cells are
+/// uneven; middle nodes inside go to the middle of their edge.
+pub fn uneven(m: &mut FlatMesh, share: f64) {
+    let mut edges: BTreeMap<[usize; 2], (usize, Option<usize>)> = BTreeMap::new();
+    for (kind, nodes) in &m.blocks {
+        let k = kind.corners();
+        for c in nodes.chunks(kind.nodes()) {
+            for i in 0..k {
+                let (a, b) = (c[i], c[(i + 1) % k]);
+                let middle = kind.quadratic().then(|| c[k + i]);
+                edges.entry([a.min(b), a.max(b)]).or_insert((0, middle)).0 += 1;
+            }
+        }
+    }
+    let mut shortest = vec![f64::INFINITY; m.nodes.len()];
+    let mut inside = vec![true; m.nodes.len()];
+    for (&[a, b], &(cells, _)) in &edges {
+        let l = (m.nodes[a][0] - m.nodes[b][0]).hypot(m.nodes[a][1] - m.nodes[b][1]);
+        for n in [a, b] {
+            shortest[n] = shortest[n].min(l);
+            inside[n] &= cells == 2;
+        }
+    }
+    for n in (0..m.nodes.len()).filter(|&n| inside[n] && shortest[n].is_finite()) {
+        for c in 0..2 {
+            let turn = (12.9898 * n as f64 + 78.233 * c as f64).sin() * 43758.5453;
+            m.nodes[n][c] += share * shortest[n] * (2.0 * (turn - turn.floor()) - 1.0);
+        }
+    }
+    for (&[a, b], &(cells, middle)) in &edges {
+        if let (2, Some(n)) = (cells, middle) {
+            m.nodes[n] = [0, 1, 2].map(|c| 0.5 * (m.nodes[a][c] + m.nodes[b][c]));
+        }
+    }
 }
 
 /// The flat quadrilaterals, of 4 or of 8 nodes, turned by 90 degrees in `bricks` steps; faces over every edge set, and the two

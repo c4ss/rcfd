@@ -1918,8 +1918,15 @@ interference = 1.0e-5
   a contact is the sum over its surface. The `.vtu` has the flat mesh with the nodes of the file, and `reaction` at a node is
   that of its whole ring.
 - **What goes with it.** A static analysis of linear elastic bodies: `[temperature]` with its heat flow, `[ties]`,
-  `[contacts]` with friction and stages, node sets, `[output]`. Everything else is refused by name, among it other analyses,
-  `[nonlinear]`, `[fatigue]`, `[preloads]`, `nodal_force` and orthotropic materials.
+  `[contacts]` with friction, stages and `sliding`, node sets, `[output]`, and `[yielding]` ([below](#metal-that-yields)).
+  Everything else is refused by name, among it other analyses, `[nonlinear]`, `[fatigue]`, `[preloads]`, `nodal_force` and
+  orthotropic materials.
+- **Metal that yields.** Quadrilaterals of 4 and 8 nodes and triangles of 6 take it; their change of volume is fitted over the
+  cell, so that they do not lock. Triangles of 3 nodes lock all the same and are refused for a material that yields.
+- **Every body must rest on something.** Without `friction` a fit holds a ring only across the axis. Where no load presses it on
+  its seat the seat opens everywhere, and nothing says where the ring is. With `sliding = "finite"` such a run fails, and the
+  message names the contact. With `"small"` it ends with no force on the seat, and a warning names it. Most often a load is missing
+  or sits on another surface.
 - **How it works.** The section is turned by 0.1 degrees into one layer of prisms and bricks whose far side follows the near
   side. That angle costs 2e-7 of the answer, far less than any mesh.
 

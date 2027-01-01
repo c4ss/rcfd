@@ -173,3 +173,35 @@ Written before the run that it is for, and after trials of the program built fro
 - **Q** gets cells of 1/16 of the fillet's radius too. The value is that at the nodes on the surface of the fillet, fitted as in D7.
 - **C with matching cells**, a new row without a limit: the tubes of C with 18 rows of quadratic (54 of linear) cells on both sides. C itself keeps its cells and limits. In the trials its pressure at single nodes was off by up to 6.2e-2 for linear and 1.3e-2 for quadratic cells, so a miss is expected there.
 - **Side finding:** the pressure of a contact at single nodes where the cells of both sides do not match, and at the last node of a contactor of linear cells that ends level with the target: the contact method, in 3D as here, puts the force of linear cells at their nodes and takes three points per edge of quadratic ones. In a trial with matching linear cells the last node was open and the next one 37 % too high. Possible item: a gap averaged over each node's share for linear cells too, with the points split where the cells of the target meet.
+
+## Amendment 7, 2027-01-01: a ring that seats, and one that nothing holds
+
+Written before any hosted run of these rows. The second step stands on the solid stack, so `sliding` of F-1681 is there. Trials of the built program led to this.
+
+**What led to it.** In a user's trial a ring pressed into a pocket did not converge in any kind of cell. The pressure stood on the bores by mistake, not on the tops. So nothing pressed the ring on the floor, there was no friction, the floor opened everywhere, and the ring was loose along the axis. With the pressure on the tops every run ended.
+
+**Check by hand,** with a shape of this record: the block and ring of row Q, the block of a metal with 70 GPa, 0.03 mm too large, 12 MPa on the top of the ring and of the block, cells of half the fillet's radius in the block and 1.3 times that in the ring, no friction. The top of the ring carries 9650.97 N.
+
+| Cells | Floor, small sliding | Floor, finite | Side, small | Side, finite | Fillet, small | Points of the floor closed |
+| --- | --- | --- | --- | --- | --- | --- |
+| quadrilaterals, 8 nodes | 9651.0 N | 9520.3 N | 69 542 N | 69 552 N | 71.9 MPa | 0.755 of the area |
+| triangles, 6 nodes | 9651.0 N | 9522.5 N | 69 588 N | 69 600 N | 85.4 MPa | 0.695 |
+| quadrilaterals, 4 nodes | 9651.0 N | 9510.4 N | 71 153 N | 72 987 N | 76.2 MPa | 1 |
+| triangles, 3 nodes | 9651.0 N | 9510.7 N | 73 238 N | 75 011 N | 97.1 MPa | 1 |
+
+The reaction of the whole was 54 889.91 N in each, the exact load. Ten load steps in place of one changed the side by 0.2 N. With finite sliding the fit, whose surface leans a little in the deformed state, takes 1.4 % of the load along the axis. The fillet is not resolved with such cells (row Q).
+
+- **D13, the message.** When a contact solve of a half section fails and a contact that presses along the axis had no closed point left, the error names it, says that nothing may hold the body along the axis, and asks first for a load that is missing or sits on another surface.
+- **D14, the warning.** When a run of a half section ends and a contact bears no more than 1e-9 of the force of the one that bears most, the report warns with the same advice. With small sliding such a run ends without a word otherwise.
+- **`sliding`** is taken with a half section.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| Y1 the ring of the check by hand with uneven cells, each kind, small and finite sliding, at most 30 iterations a solve: it ends; the floor bears the load on the ring; with quadratic cells a part of the floor is open | 0.1 % small, 3 % finite | balance of forces | 1e-5, 1.4 % | 2 to 100 | code verification |
+| Y2 ten load steps against one, small sliding: side; fillet | 1e-4; 1e-3 | the linear gaps of F-1681 | 3e-6 | 30 | consistency |
+| Y3 the same section as a quarter of 12 bricks round, 6 told beside it: side, floor, largest von Mises stress of the fillet | 1 %, 1 %, 3 % | this program in 3D | 0.3 %, 0.1 %, 1 % | 3 | comparison |
+| Y4 no pressure, finite sliding: the run fails and names the floor, not the side | said | D13 | met | exact | message |
+| Y5 from a case file, a ring in a tube on a foot without a load, small sliding: the run ends and warns of the seat; with 1 MPa on the ring it does not warn and the seat bears the load | said; 0.1 % | D14, balance of forces | met; 1e-5 | 100 | message, code verification |
+| X `[yielding]` from a case file: the tube of S3, quadrilaterals of 8 nodes: 0.98 of the limit load is borne, 1.02 refused | said | closed form | met | exact | code verification |
+
+**Trials of the second step** by hand, with smaller meshes than the registered ones: the limit load was borne at 0.98 and refused at 1.02 with quadrilaterals of 4 and 8 nodes and triangles of 6. The thin ring of S2 had -0.718 to -0.728 of the yield strength at the bore, exact -0.7277, and 0.41667 of its volume had yielded with quadrilaterals, as it should. The ring above with 0.05 mm, in a block that yields at 150 MPa, ended through pressing in, pressure on and pressure off with these three kinds.

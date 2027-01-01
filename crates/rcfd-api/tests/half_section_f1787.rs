@@ -374,3 +374,71 @@ fn k_what_is_refused() {
     says(&good.replace("bar.msh", "bar.vtu"), "mesh.file", "flat Gmsh .msh file");
     says(&good.replace("bar.msh", "none.msh"), "mesh.file", "");
 }
+
+/// Y5 (ADR 1843, amendment 7): a ring in a tube that stands on a foot with nothing to press it down: the run with small sliding
+/// ends, and the report warns of the seat; with a load on the ring it does not.
+#[test]
+fn y_a_seat_without_force_is_named() {
+    let dir = scratch("y");
+    rectangle(&dir.join("ring.msh"), [0.01, 0.02], [0.0, 0.01], [5, 5], false);
+    rectangle(&dir.join("tube.msh"), [0.02, 0.04], [0.0, 0.03], [7, 13], false);
+    rectangle(&dir.join("foot.msh"), [0.01, 0.02], [-0.01, 0.0], [4, 4], false);
+    let mut text = String::from("[half_section]\naxis = \"y\"\n\n");
+    for name in ["ring", "tube", "foot"] {
+        write!(text, "[bodies.{name}]\nfile = \"{name}.msh\"\n\n[materials.{name}]\n").unwrap();
+        write!(text, "element_set = \"{name}.all\"\n{STEEL}").unwrap();
+    }
+    for name in ["tube", "foot"] {
+        write!(
+            text,
+            "[constraints.{name}]\nset = \"{name}.bottom\"\ncomponents = [\"y\"]\n\n"
+        )
+        .unwrap();
+    }
+    text += "[contacts.fit]\nsurfaces = [\"ring.out\", \"tube.in\"]\ninterference = 2.0e-5\n\n";
+    text += "[contacts.seat]\nsurfaces = [\"ring.bottom\", \"foot.top\"]\ninterference = 1.0e-7\n\n";
+    text += "[contact_solver]\nsliding = \"small\"\n\n";
+    let load = "[loads.gas]\nkind = \"pressure\"\nset = \"ring.top\"\npressure = 1.0e6\n";
+    for (more, loose) in [("", true), (load, false)] {
+        let run = run(&dir, &format!("{text}{more}"));
+        let report = &run.report;
+        let seat = number(report, "/contacts/seat/normal_force");
+        let warnings = report["warnings"].to_string();
+        println!("Y5 loose {loose}: seat {seat:e} N, {warnings}");
+        assert_eq!(warnings.contains("contacts.seat: it bears no force at the end"), loose);
+        assert!(!warnings.contains("contacts.fit: it bears"));
+        if !loose {
+            within("Y5 seat", (seat / (1e6 * PI * 3e-4) - 1.0).abs(), 1e-3);
+        }
+    }
+}
+
+/// X (ADR 1843, amendment 7): `[yielding]` in the case file: the tube of S3 with held ends bears 0.98 of the exact limit load and
+/// not 1.02.
+#[test]
+fn x_the_limit_load_from_a_case_file() {
+    let dir = scratch("x");
+    rectangle(&dir.join("bar.msh"), [0.01, 0.02], [0.0, 0.005], [8, 2], false);
+    let limit = 2.0 / 3f64.sqrt() * 2f64.ln() * 2e8;
+    let case = |share: f64| {
+        format!(
+            "[half_section]\naxis = \"y\"\n\n[mesh]\nsource = \"file\"\nfile = \"bar.msh\"\n\n[materials.steel]\nelement_set = \"all\"\n\
+             {STEEL}[yielding.materials.steel]\nyield_strength = 2.0e8\nhardening_rule = \"isotropic\"\n\n\
+             [contact_solver]\nsteps = 10\n\n[constraints.low]\nset = \"bottom\"\ncomponents = [\"y\"]\n\n\
+             [constraints.high]\nset = \"top\"\ncomponents = [\"y\"]\n\n\
+             [loads.gas]\nkind = \"pressure\"\nset = \"in\"\npressure = {:?}\n",
+            share * limit
+        )
+    };
+    let below = run(&dir, &case(0.98));
+    let share = number(&below.report, "/yielding/materials/steel/yielded_share");
+    println!("X at 0.98: {share} of the volume yields");
+    assert!(share > 0.8 && share <= 1.0 + 1e-9, "{share}");
+    let file = dir.join("above.toml");
+    std::fs::write(&file, case(1.02)).unwrap();
+    let Err(said) = run_solid_case_any(&file, None) else {
+        panic!("more than the limit load is borne");
+    };
+    println!("X at 1.02: {said:?}");
+    assert!(format!("{said:?}").contains("Above the limit load"), "{said:?}");
+}
