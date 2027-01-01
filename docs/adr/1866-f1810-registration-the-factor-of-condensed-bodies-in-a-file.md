@@ -59,7 +59,7 @@ Every size is printed with its parts, so that the guess of two thirds can be jud
 
 ## Amendment 1 (2027-01-01, before its code and before any of its runs): the time of reading
 
-The first hosted run (53181291329, Windows) had T1 at 1.981 with its limit of 2, and B1 took 0.07 s of reading for a factor of 185 kB in three solves. A user's case with a large contact saw iterations several times as long as in memory, on a busy machine with free memory all the time. So the price is too high, also where the system keeps the file in memory.
+The first hosted run (53181291329, Windows) had T1 at 1.981 with its limit of 2, and B1 took 0.07 s of reading for a factor of 185 kB in three solves. A user's case was slower still. So the price is too high, also where the system has room to keep the file in memory.
 
 **Where it may go, by reading the code.** (1) One call for each supernode, and most supernodes are small. (2) On Windows the calls on one open file wait for each other, so the threads read in turn. (3) Each read makes two new arrays; the system has to clear and map their pages. (4) A trapezoid goes through memory as a whole before it is used, so its numbers leave the cache and come back. Run 53198612727 measures the calls and the small supernodes up to 125 000 unknowns, without these changes.
 

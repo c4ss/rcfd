@@ -82,7 +82,7 @@ fn m1_m2_m3_t1_the_memory_and_the_time_of_a_factor_in_a_file() {
     for (name, store) in [("memory", FactorStore::Memory), ("file", in_file)] {
         let analysis = CondensedAnalysis::new(&a, &kept).unwrap();
         let used = name == "file";
-        let (told, size) = (analysis.peak_bytes(used), analysis.file_bytes());
+        let (told, size, small) = (analysis.peak_bytes(used), analysis.file_bytes(), analysis.small_bytes());
         let begun = Instant::now();
         let f = CondensedLdlt::factor_in(analysis, &store).unwrap();
         let made = begun.elapsed().as_secs_f64();
@@ -92,7 +92,7 @@ fn m1_m2_m3_t1_the_memory_and_the_time_of_a_factor_in_a_file() {
         }
         let seconds = begun.elapsed().as_secs_f64();
         println!(
-            "{name}: most {} bytes, told {told}; factor {size}, matrix at the contacts {}, fronts and pending {}; \
+            "{name}: most {} bytes, told {told}; factor {size} and small {small}, matrix at the contacts {}, fronts and pending {}; \
              {made:.2} s to condense, {seconds:.2} s with {PASSES} passes; file {:?}",
             f.peak_bytes(),
             8 * f.schur().len(),

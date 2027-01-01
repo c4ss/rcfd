@@ -54,7 +54,7 @@ fn bits(v: &[f64]) -> Vec<u64> {
 #[test]
 fn b1_the_numbers_of_a_file_are_those_of_memory() {
     let dir = folder("b1");
-    for (side, parts) in [(3, 1), (9, 1), (8, 2), (7, 5)] {
+    for (side, parts) in [(3, 1), (9, 1), (8, 2), (7, 5), (20, 1), (13, 2)] {
         let a = grids(side, parts);
         let one = side * side * side;
         let faces: Vec<usize> = (0..parts).flat_map(|p| p * one..p * one + side * side).collect();
@@ -74,8 +74,13 @@ fn b1_the_numbers_of_a_file_are_those_of_memory() {
                 assert_eq!(bits(&x), bits(&file.try_expand(other, &d).unwrap()), "{name}: solution");
             }
             let (bytes, seconds) = file.in_file().unwrap();
-            println!("{name}: {bytes} bytes in the file, {seconds:.4} s of reading, every bit the same");
-            assert_eq!(bytes as usize, analysis().file_bytes(), "{name}");
+            let (told, small) = (analysis().file_bytes(), analysis().small_bytes());
+            println!(
+                "{name}: {bytes} bytes in the file, {small} beside it, {seconds:.4} s of reading, every bit the same"
+            );
+            assert_eq!(bytes as usize, told, "{name}");
+            assert!(side < 13 || bytes > 0, "{name}: nothing is in the file");
+            assert_eq!(file.storage_bytes() + told, memory.storage_bytes(), "{name}");
             assert!(memory.in_file().is_none());
         }
     }
@@ -139,8 +144,8 @@ fn f1_no_file_stays() {
 #[test]
 fn f2_f3_an_error_names_the_folder_and_the_need() {
     let dir = folder("f2");
-    let a = grids(8, 2);
-    let kept: Vec<usize> = (0..64).collect();
+    let a = grids(12, 2);
+    let kept: Vec<usize> = (0..144).collect();
     let analysis = || CondensedAnalysis::new(&a, &kept).unwrap();
     let need = format!("{:.3} GB", analysis().file_bytes() as f64 * 1e-9);
     let names = |what: &str, e: SkylineError, path: &Path, more: &str| {

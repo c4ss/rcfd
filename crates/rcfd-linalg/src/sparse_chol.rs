@@ -25,12 +25,11 @@
 
 use crate::complex::C64;
 use crate::cskyline::{ComplexCsr, ComplexSkylineError};
-use crate::factor_file::{FactorFile, FactorStore};
+use crate::factor_file::{FactorFile, FactorStore, SMALL};
 use crate::matrix::CsrMatrix;
 use crate::reorder::inverse_permutation;
 use crate::skyline::{check_permutation, validate, PivotRule, SkylineError};
 use rcfd_core::cancel::point;
-use std::borrow::Cow;
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, Sub, SubAssign};
 use std::sync::Arc;
 
@@ -2052,16 +2051,22 @@ impl CondensedAnalysis {
         FrontWork::of(self.sym.fronts(self.stop).collect())
     }
 
-    /// The bytes of the trapezoids, which a file can hold (ADR 1866 D2).
+    /// The bytes of the trapezoids that a file can hold (ADR 1866 D2), all but the small ones (D8).
     pub fn file_bytes(&self) -> usize {
-        8 * self.sym.trapezoids(self.stop)
+        8 * self.sym.trapezoids(self.stop) - self.small_bytes()
+    }
+
+    /// The bytes of the trapezoids that stay in memory beside a file (ADR 1866 D8).
+    pub fn small_bytes(&self) -> usize {
+        let sizes = self.sym.fronts(self.stop).map(|(m, ns)| off(ns, m));
+        8 * sizes.filter(|n| *n < SMALL).sum::<usize>()
     }
 
     /// What [`CondensedLdlt::peak_bytes`] is going to be, with the factor in a file or in memory.
     pub fn peak_bytes(&self, in_file: bool) -> usize {
         let m = self.order.len() - self.stop;
         let (waiting, front) = self.sym.waiting_and_front(self.stop);
-        let held = if in_file { 0 } else { self.file_bytes() };
+        let held = self.small_bytes() + if in_file { 0 } else { self.file_bytes() };
         held + 8 * (off(m, m) + front + waiting)
     }
 }
@@ -2073,12 +2078,47 @@ pub struct CondensedLdlt {
     order: Vec<usize>,
     stop: usize,
     f: Supernodal<f64>,
-    /// Where the trapezoids are when `f` does not have them.
-    file: Option<Arc<FactorFile>>,
+    /// Where the trapezoids are that `f` has as empty ones.
+    file: Option<Arc<Filed>>,
     /// The bytes of the pending updates, at most.
     waiting: usize,
     tree: Tree,
     schur: Vec<f64>,
+}
+
+/// The trapezoids in a file.
+#[derive(Debug)]
+struct Filed {
+    file: FactorFile,
+    /// The number in the file with which each begins.
+    at: Vec<usize>,
+}
+
+/// Columns of a trapezoid that a pass reads at once, as a number of entries: as many blocks of them as fit, or one.
+const AT_ONCE: usize = 1 << 15;
+
+/// The columns of a trapezoid with `ns` of them in a front of order `m`, in the pieces in which they are read.
+fn pieces(ns: usize, m: usize) -> impl Iterator<Item = [usize; 2]> {
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        let first = from;
+        if first == ns {
+            return None;
+        }
+        from = (from + BLOCK).min(ns);
+        while from < ns && off((from + BLOCK).min(ns), m) - off(first, m) <= AT_ONCE {
+            from = (from + BLOCK).min(ns);
+        }
+        Some([first, from])
+    })
+}
+
+impl Filed {
+    /// What `work` makes of the columns `from..to` of supernode `s`, whose front has the order `m`.
+    fn read(&self, s: usize, m: usize, [from, to]: [usize; 2], work: impl FnOnce(&[f64])) -> Result<(), SkylineError> {
+        let first = off(from, m);
+        self.file.with(self.at[s] + first, off(to, m) - first, work)
+    }
 }
 
 /// The supernodes of a factor by levels: none depends on another of its level (ADR 1751 D7).
@@ -2137,6 +2177,7 @@ impl CondensedLdlt {
             FactorStore::Memory => None,
             FactorStore::File(folder) => Some((FactorFile::create(folder, analysis.file_bytes() as u64)?, folder)),
         };
+        let small = analysis.small_bytes();
         let CondensedAnalysis {
             order,
             stop,
@@ -2160,17 +2201,26 @@ impl CondensedLdlt {
             threshold,
         };
         let rest = Some((stop, &mut schur[..]));
-        let mut values = Trapezoids::with_room(if file.is_none() { sym.trapezoids(stop) } else { 0 });
-        let mut failed = None;
+        let room = if file.is_none() {
+            sym.trapezoids(stop)
+        } else {
+            small / 8
+        };
+        let mut values = Trapezoids::with_room(room);
+        let (mut failed, mut at, mut end) = (None, Vec::new(), 0);
         let mut keep = |t: &[f64]| match &mut file {
             None => values.push(t),
             Some((file, folder)) => {
-                if failed.is_none() {
-                    failed = file.push(t, folder).err();
+                at.push(end);
+                if t.len() < SMALL {
+                    values.push(t);
+                } else {
+                    if failed.is_none() {
+                        failed = file.push(t, folder).err();
+                    }
+                    end += t.len();
+                    values.push(&[]);
                 }
-                // the places, without the numbers
-                let end = values.start[values.start.len() - 1] + t.len();
-                values.start.push(end);
             }
         };
         let Numeric {
@@ -2183,6 +2233,13 @@ impl CondensedLdlt {
         if let Some(e) = failed {
             return Err(e);
         }
+        let file = match file {
+            None => None,
+            Some((mut file, _)) => {
+                file.finish()?;
+                Some(Arc::new(Filed { file, at }))
+            }
+        };
         let ns = values.start.len() - 1;
         let Symbolic {
             mut sn_ptr,
@@ -2207,7 +2264,7 @@ impl CondensedLdlt {
             order,
             stop,
             f,
-            file: file.map(|(file, _)| Arc::new(file)),
+            file,
             waiting,
             tree,
             schur,
@@ -2242,12 +2299,34 @@ impl CondensedLdlt {
         Ok((of_kept, z))
     }
 
-    /// The trapezoid of a supernode.
-    fn trapezoid(&self, s: usize) -> Result<Cow<'_, [f64]>, SkylineError> {
-        let v = &self.f.values;
+    /// `y <- L^-1 y` for the front of supernode `s` with its `ns` columns.
+    fn down(&self, s: usize, ns: usize, y: &mut [f64]) -> Result<(), SkylineError> {
+        let l = &self.f.values[s];
         match &self.file {
-            None => Ok(Cow::Borrowed(&v[s])),
-            Some(file) => file.read(v.start[s], v.start[s + 1] - v.start[s]).map(Cow::Owned),
+            Some(f) if l.is_empty() => {
+                pieces(ns, y.len()).try_for_each(|p| f.read(s, y.len(), p, |l| down_columns(l, p, y)))
+            }
+            _ => {
+                pass_down(l, ns, y);
+                Ok(())
+            }
+        }
+    }
+
+    /// `y <- L^-T y`, as [`CondensedLdlt::down`].
+    fn up(&self, s: usize, ns: usize, y: &mut [f64]) -> Result<(), SkylineError> {
+        let l = &self.f.values[s];
+        match &self.file {
+            Some(f) if l.is_empty() => {
+                let all: Vec<[usize; 2]> = pieces(ns, y.len()).collect();
+                all.into_iter()
+                    .rev()
+                    .try_for_each(|p| f.read(s, y.len(), p, |l| up_columns(l, p, y)))
+            }
+            _ => {
+                pass_up(l, ns, y);
+                Ok(())
+            }
         }
     }
 
@@ -2275,7 +2354,7 @@ impl CondensedLdlt {
                             y[t] += v;
                         }
                     }
-                    pass_down(&self.trapezoid(s)?, ns, &mut y);
+                    self.down(s, ns, &mut y)?;
                     Ok(y)
                 })
                 .collect();
@@ -2307,7 +2386,7 @@ impl CondensedLdlt {
                 .map(|&s| {
                     let ns = f.sn_ptr[s + 1] - f.sn_ptr[s];
                     let mut y: Vec<f64> = f.rows[s].iter().map(|&r| seen[r]).collect();
-                    pass_up(&self.trapezoid(s)?, ns, &mut y);
+                    self.up(s, ns, &mut y)?;
                     y.truncate(ns);
                     Ok(y)
                 })
@@ -2352,13 +2431,18 @@ impl CondensedLdlt {
 
     /// The bytes of the factor in a file and the seconds of reading it so far, added up over the threads; `None` in memory.
     pub fn in_file(&self) -> Option<(u64, f64)> {
-        self.file.as_ref().map(|f| (f.bytes(), f.seconds()))
+        self.file.as_ref().map(|f| (f.file.bytes(), f.file.seconds()))
+    }
+
+    /// How often a part of the file was read so far.
+    pub fn file_reads(&self) -> Option<u64> {
+        self.file.as_ref().map(|f| f.file.reads())
     }
 
     /// Cuts the file of the factor to `bytes`, for a test of what follows.
     #[doc(hidden)]
     pub fn cut_file(&self, bytes: u64) -> std::io::Result<()> {
-        self.file.as_ref().map_or(Ok(()), |f| f.cut(bytes))
+        self.file.as_ref().map_or(Ok(()), |f| f.file.cut(bytes))
     }
 
     /// Bytes of the factor in memory and of the Schur complement.
@@ -2521,22 +2605,28 @@ const BLOCK: usize = 64;
 const ROWS: usize = 512;
 const COLUMNS: usize = 8;
 
-/// The entries below the diagonal of column `c` of a front of order `m` whose columns are packed in `l`.
-fn below(l: &[f64], m: usize, c: usize) -> &[f64] {
-    &l[off(c, m) + 1..off(c + 1, m)]
+/// The entries below the diagonal of column `c` of a front of order `m` whose columns are packed in `l` from entry `first` on.
+fn below(l: &[f64], m: usize, c: usize, first: usize) -> &[f64] {
+    &l[off(c, m) + 1 - first..off(c + 1, m) - first]
 }
 
 /// `x <- L^-1 x` for the first `ns` columns of a front, packed in `l`, by blocks of columns (ADR 1751 D3): the threads share
 /// the rows below a block, and no bit depends on them.
 fn pass_down(l: &[f64], ns: usize, x: &mut [f64]) {
+    down_columns(l, [0, ns], x);
+}
+
+/// [`pass_down`] for the columns `from..to` alone, `from` a multiple of [`BLOCK`]; `l` begins with the first of them.
+fn down_columns(l: &[f64], [from, to]: [usize; 2], x: &mut [f64]) {
     use rayon::prelude::*;
     let m = x.len();
-    for p0 in (0..ns).step_by(BLOCK) {
-        let p1 = (p0 + BLOCK).min(ns);
+    let first = off(from, m);
+    for p0 in (from..to).step_by(BLOCK) {
+        let p1 = (p0 + BLOCK).min(to);
         let (head, tail) = x.split_at_mut(p1);
         for c in p0..p1 {
             let xc = head[c];
-            for (v, l) in head[c + 1..].iter_mut().zip(below(l, m, c)) {
+            for (v, l) in head[c + 1..].iter_mut().zip(below(l, m, c, first)) {
                 *v -= l * xc;
             }
         }
@@ -2544,7 +2634,7 @@ fn pass_down(l: &[f64], ns: usize, x: &mut [f64]) {
         let update = |(t, rows): (usize, &mut [f64])| {
             let from = p1 + t * ROWS;
             let n = rows.len();
-            let column = |c: usize| &below(l, m, c)[from - c - 1..][..n];
+            let column = |c: usize| &below(l, m, c, first)[from - c - 1..][..n];
             let mut c = p0;
             while c + 4 <= p1 {
                 let l = [column(c), column(c + 1), column(c + 2), column(c + 3)];
@@ -2569,20 +2659,26 @@ fn pass_down(l: &[f64], ns: usize, x: &mut [f64]) {
 
 /// `x <- L^-T x` for the first `ns` columns of a front, packed in `l`; the threads share the columns of a block.
 fn pass_up(l: &[f64], ns: usize, x: &mut [f64]) {
+    up_columns(l, [0, ns], x);
+}
+
+/// [`pass_up`] for the columns `from..to` alone, as [`down_columns`].
+fn up_columns(l: &[f64], [from, to]: [usize; 2], x: &mut [f64]) {
     use rayon::prelude::*;
     let m = x.len();
-    for p0 in (0..ns).step_by(BLOCK).rev() {
-        let p1 = (p0 + BLOCK).min(ns);
+    let first = off(from, m);
+    for p0 in (from..to).step_by(BLOCK).rev() {
+        let p1 = (p0 + BLOCK).min(to);
         let (head, tail) = x.split_at_mut(p1);
         let tail = &*tail;
-        let sum = |c: usize| dot4(&below(l, m, c)[p1 - c - 1..], tail);
+        let sum = |c: usize| dot4(&below(l, m, c, first)[p1 - c - 1..], tail);
         let sums: Vec<f64> = if tail.len() > ROWS && p1 - p0 >= COLUMNS {
             (p0..p1).into_par_iter().with_min_len(COLUMNS).map(sum).collect()
         } else {
             (p0..p1).map(sum).collect()
         };
         for c in (p0..p1).rev() {
-            head[c] -= sums[c - p0] + dot4(&below(l, m, c)[..p1 - c - 1], &head[c + 1..]);
+            head[c] -= sums[c - p0] + dot4(&below(l, m, c, first)[..p1 - c - 1], &head[c + 1..]);
         }
     }
 }
