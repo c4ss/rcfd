@@ -1487,6 +1487,13 @@ pub fn case_schema() -> Schema {
             vec3([1.0, 0.0, 0.0], "Flow direction of bulk_velocity (empty list = [1, 0, 0])"),
         )
         .field(
+            "bulk_velocity_control",
+            Schema::enumeration("plain", &["plain", "damped"])
+                .doc("How the force of bulk_velocity is corrected after every iteration (F-1755, ADR 1811): plain (default, every earlier result) = in turbulent flow the force and the speed can swing for ever, and the wall friction is wrong although the mean speed is right; damped = the correction follows the solved momentum equation and takes back the last step of the speed. Use damped for turbulent channels. Without bulk_velocity it does nothing")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "momentum_rel_tol",
             Schema::float(0.0)
                 .at_least(0.0)

@@ -1470,6 +1470,7 @@
     {"id":"case:solver.blend_factor","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.bulk_direction","kind":"case_key","source":"settings.schema","type":"array"},
     {"id":"case:solver.bulk_velocity","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:solver.bulk_velocity_control","kind":"case_key","source":"settings.schema","type":"string","enum":["plain","damped"]},
     {"id":"case:solver.central_implicit","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.component_diagonal","kind":"case_key","source":"settings.schema","type":"string","enum":["averaged","corrected","per_component"]},
     {"id":"case:solver.compressive_k","kind":"case_key","source":"settings.schema","type":"number"},

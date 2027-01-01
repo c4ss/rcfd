@@ -184,7 +184,8 @@ pub struct SimpleSettings {
     /// OpenFOAM `simpleFoam`) instead of from the previous iterate. Default on since wave 6: the
     /// previous-iterate H makes the iteration marginally unstable for second-order convection on
     /// the backward-facing step (F-106 diagnosis). Ignored (previous iterate used) while a
-    /// [`MeanVelocityDriver`] is active, whose `1/rAU` gain assumes the lagged response.
+    /// [`MeanVelocityDriver`] is active, whose `1/rAU` gain assumes the lagged response, unless
+    /// [`SimpleSolver::driver_damped`] is set.
     pub h_from_solution: bool,
     /// Linear solver controls for momentum.
     pub momentum_solver: SolveControl,
@@ -564,6 +565,9 @@ pub struct SimpleSolver {
     pub pressure_parts_history: Vec<Option<ResidualParts>>,
     /// Bulk-velocity driver for periodic flows.
     pub driver: Option<MeanVelocityDriver>,
+    /// The driver corrects its force without a swing (F-1755, ADR 1811): `H` follows `h_from_solution`, the correction is sized by
+    /// what the under-relaxation adds to the diagonal, and it takes back the last step of the mean velocity. Default off.
+    pub driver_damped: bool,
     /// Wall pressure used by the cell gradients next to fixed-velocity walls with a body force: chosen so that the
     /// wall-normal gradient of the wall cell equals the cell-centre body force (off by default; set for
     /// rotating-frame sources, F-031). With SIMPLEC it also applies the lagged (rAU - rAtU) correction to the wall
@@ -867,6 +871,7 @@ impl SimpleSolver {
             parts_history: Vec::new(),
             pressure_parts_history: Vec::new(),
             driver: None,
+            driver_damped: false,
             wall_pressure_trapezoid: false,
             coupled_body_pair_mean: false,
             conv_flux_offset: None,
@@ -942,6 +947,7 @@ impl SimpleSolver {
         let s = self.settings.clone();
         self.iteration += 1;
         let u_old = copied(&self.u.values);
+        let h_from_solution = s.h_from_solution && (self.driver.is_none() || self.driver_damped);
 
         // ---- momentum predictor ------------------------------------------
         let gamma_nu = match &self.nu_face {
@@ -1304,12 +1310,12 @@ impl SimpleSolver {
                 overflow |= stats.initial_residual.is_infinite();
                 &factored.as_ref().expect("kept above").0
             };
-            if s.h_from_solution && self.driver.is_none() {
+            if h_from_solution {
                 // classic SIMPLE: neighbour contributions from the solved predictor instead of the old iterate
                 hk = a.h_operator(&x, &b);
             }
             if self.component_diag_correction {
-                comp_x[k] = if s.h_from_solution && self.driver.is_none() {
+                comp_x[k] = if h_from_solution {
                     x.clone()
                 } else {
                     u_old.iter().map(|v| v[k]).collect()
@@ -1720,7 +1726,18 @@ impl SimpleSolver {
                 vt += vol[c];
             }
             let (ub, ra) = (ub / vt, ra / vt);
-            d.accel += (d.target - ub) / ra.max(1e-300);
+            if self.driver_damped {
+                // ADR 1811 amendment 2: the resistance of all cells together, and the last step of the mean velocity
+                let held = |c: usize| {
+                    let step = pseudo_dt.as_ref().map_or(0.0, |dt| vol[c] / dt[c]);
+                    ((1.0 - s.alpha_u) * a_p[c] + step).max(1e-3 * a_p[c])
+                };
+                let resistance = (0..n).map(held).sum::<f64>() / vt;
+                let before = (0..n).map(|c| vol[c] * vec3::dot(u_old[c], d.dir)).sum::<f64>() / vt;
+                d.accel += resistance * ((d.target - ub) - (ub - before));
+            } else {
+                d.accel += (d.target - ub) / ra.max(1e-300);
+            }
         }
         // continuity measure
         // ADR 1131 D4: each cell's sum alone over the thread pool, then the maximum in cell order as before

@@ -2424,6 +2424,7 @@ impl Simulation {
                     target: bulk,
                     accel: 0.0,
                 });
+                solver.driver_damped = get_s(case, "solver.bulk_velocity_control") == "damped";
             }
             solver.pseudo = match get_s(case, "solver.pseudo_mode").as_str() {
                 "auto" => Some(PseudoMode::Auto),

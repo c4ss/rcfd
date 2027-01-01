@@ -972,6 +972,10 @@ advanced = "Drives periodic channel and pipe flows only."
 [keys."solver.bulk_velocity"]
 advanced = "Drives periodic channel and pipe flows only."
 
+[keys."solver.bulk_velocity_control"]
+see = "case-schema.md#a-given-mean-speed-solverbulk_velocity_control-f-1755-adr-1811"
+advanced = "Only with solver.bulk_velocity; use damped for turbulent channels."
+
 [keys."solver.central_implicit"]
 see = "case-schema.md#bdf2-with-central-convection-solvercentral_implicit-f-1380-adr-1471"
 advanced = "Only for central or blended convection in a time-dependent run; needed with bdf2 at low viscosity."

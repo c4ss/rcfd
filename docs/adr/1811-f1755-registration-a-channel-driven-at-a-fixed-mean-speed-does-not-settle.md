@@ -146,3 +146,25 @@ Split bricks, given speed 19.647, 8000 iterations. Friction over its value for f
 - M6 misses its 0.3 in two runs: periods of 5.48 and 5.52 instead of 6.
 - **The friction is further off than the tables above say.** Split bricks carry more flow than bricks at the same friction: 22.58 against 20.38 at the force 2. At 19.647 their right friction is near 0.8, not 1, as the run at 0.3 shows. The 1.46 is then about 1.8 times too high. R2 compares at the same mean speed and is not touched by this.
 - `simple` with a given force has not settled after 8000 iterations either (residual 5.9e-6, friction still moves by 0.8 %). Its rows R1 and R2 get 24000 iterations for both runs, set here before the cure has run once.
+
+## Amendment 3 (2027-01-01): the cure, run by hand on Windows; the hosted run decides
+
+`solver.bulk_velocity_control = "damped"`, asked for the mean speed that the run with the force 2 (laminar: 1) ends with. Friction over its value for friction velocity 1; a friction in the run with a given force is 1 less what it had left to settle.
+
+| Case | Given force: iterations, friction | `plain` | `damped`: iterations, friction |
+|---|---|---|---|
+| bricks | 3591, 0.9992 | swings | **1082**, 0.9992 |
+| split bricks | 8000 (2.3e-8), 0.9992 | swings | **2380**, 0.9992 |
+| free tetrahedra | 8000 (3.5e-7), 1.0012 | swings, 2.05 | 8000 (3.1e-7), 1.0012 |
+| split bricks, `alpha_u` 0.7 | 8000 (5.9e-6), 0.992, still moving | swings | **4126**, 0.995 |
+| split bricks, `simple` | 20994, 0.9994 | swings | **4137**, 0.9994 |
+| bricks, laminar | 223 | 408 | 160 |
+| split bricks, laminar | 515 | 1233 | 173 |
+
+Every `damped` run settles, and the mean speed stands still to 1e-9 or better. It needs fewer iterations than the given force, because the slow part of such a run is the mean speed itself.
+
+- **The reference at `alpha_u` 0.7 was not settled after 8000 iterations,** like the one of `simple`. Its test gets 24000 too. This was set after the cure had been seen to work, and it lengthens the reference, not a limit.
+- On free tetrahedra both runs stay near 3e-7, whatever drives them. That is below the 1e-5 of R1.
+- Added here, before the hosted run: **R9**, a run continued from a restart file keeps every bit with `damped` (limit: exact; source: the claim of amendment 2 that no new state is needed; kind: code verification).
+
+A turbulent channel can now be driven either way. Whether `damped` becomes the default is the maintainer's decision: it would change the path and the last digits of every run with `bulk_velocity`, and take half or less of the iterations.

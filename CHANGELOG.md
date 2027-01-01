@@ -38,6 +38,9 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `solver.bulk_velocity_control = "damped"`: a turbulent channel driven at a given mean speed (`solver.bulk_velocity`) settles. Until now
+  its force and speed could swing for ever, and the wall friction was wrong although the mean speed was right. The default is unchanged
+  (F-1755, ADR 1811).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
