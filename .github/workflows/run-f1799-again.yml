@@ -1,0 +1,62 @@
+name: "Run only: F-1799, rows, point 91 and planted faults again"
+on:
+  push:
+    branches: [gate/f1799c]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  rows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+          components: clippy, rustfmt
+      - shell: bash
+        run: |
+          git apply point91.patch
+          cargo clippy --keep-going --locked -p rcfd-fem -p rcfd-api -p rcfd-cli --tests -- -D warnings > c.log 2>&1 && echo "RESULT clippy ok" || { grep -aE '^(error|warning)' -A12 c.log | head -120; echo "RESULT clippy FAILED"; exit 1; }
+          git apply -R point91.patch
+          set +e; bad=0
+          t() { cargo test --release --locked -p $1 --test $2 -- --nocapture --test-threads=1 > $2.log 2>&1; r=$?; grep -aE "^[A-Z][0-9]|panicked|FAILED|test result|^error" -A1 $2.log | cut -c1-400 | head -80; [ $r = 0 ] && echo "RESULT $2 ok" || { bad=1; echo "RESULT $2 FAILED"; }; }
+          t rcfd-api solid_case_beyond_strength_f1799
+          for f in $(grep -l fatigue crates/rcfd-fem/tests/*.rs); do t rcfd-fem $(basename $f .rs); done
+          git apply point91.patch || exit 1
+          for f in $(git diff --name-only | grep /tests/); do t rcfd-api $(basename $f .rs); done
+          git apply -R point91.patch
+          for p in crates/*/tests/*_f1799.*.mutation.patch crates/rcfd-fem/tests/fatigue_states_f1628.mutation.patch; do
+            name=$(head -1 $p | awk '{print $NF}'); f=$(basename $p | cut -d. -f1); c=$(echo $p | cut -d/ -f2)
+            git apply $p || { bad=1; echo "RESULT $p does not apply"; continue; }
+            cargo test --release --locked -p $c --test $f $name -- --nocapture > fault.log 2>&1; r=$?; grep -aE "panicked|test result|error(\[|:)" -A1 fault.log | cut -c1-400
+            if [ $r != 0 ] && grep -qa "test result: FAILED. 0 passed; 1 failed" fault.log; then echo "RESULT $p caught by $name"; else bad=1; echo "RESULT $p NOT caught"; fi
+            git apply -R $p
+          done
+          exit $bad
+  mcp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - shell: bash
+        run: |
+          set +e; bad=0
+          git apply point91.patch || exit 1
+          cargo build --release --locked -p rcfd-runner -p rcfd-cli -p rcfd-mcp -p rcfd-workspace --bins || exit 1
+          for p in rcfd rcfd-runner rcfd-mcp rcfd-solid-run; do [ -x target/release/$p ] || { echo "RESULT $p is missing"; exit 1; }; done
+          for t in solid_case_recognition_f1102 solid_fatigue_states_f1628 solid_project_runs_f1472 structural_run_f990; do
+            cargo test --release --locked -p rcfd-mcp --test $t > t.log 2>&1 && echo "RESULT $t ok $(grep -ao '[0-9]* passed' t.log)" || { bad=1; echo "RESULT $t FAILED"; grep -aE "panicked|FAILED|^error" -A4 t.log | head -60; }
+          done
+          exit $bad
