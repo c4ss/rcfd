@@ -357,4 +357,4 @@ Two hosted runs of `crates/rcfd-api/tests/change_along_wall_f1752.rs` (ubuntu): 
 
 **What this says.** The key does what its design says: the slope at the wall is right, and the reported friction carries the force. It does not make the turbulent channel right. The large error there is the convection of `omega` (F-1760, ADR 1816), and the mass flux beside the centre of the face (F-1747, ADR 1803; shown again in ADR 1825).
 
-**If somebody takes it up again:** V4 to V8 need a new registration. V4 to V7 were run together with F-1747, which is being repaired (F-1773), so their numbers will move. V5 was changed after results. P1 and P2 need a mesh without a preferred direction. The planted fault has still to run.
+**If somebody takes it up again:** V4 to V8 need a new registration. All five run with the key of F-1747, which is being repaired (F-1773), so their numbers will move. V5 was changed after results. P1 and P2 need a mesh without a preferred direction. The planted fault has still to run.
