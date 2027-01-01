@@ -271,6 +271,7 @@ impl FaceRows {
                     (col[k], from[k] / 2)
                 })
             })
+            .filter(|t| t.wave.width >= crate::wave::LEAST_WIDTH)
         };
         // made outside the cell, since a thread that waits for the pool may come here again
         if self.sweeps.get().is_none() {
