@@ -1,5 +1,5 @@
 //! F-1797 (ADR 1853): a carried quantity that grows from sweep to sweep. Checks A1 to D2 with the limits registered in ADR 1853
-//! before this file existed; B4 is a unit test of `growth_guard.rs`. The cases are made here, so `rules_w19c` E2 does not
+//! before this file existed, and with its amendment 1 (A4b, A5b, B5 for A4, A5, B1 and B2); B4 and B6 are unit tests of `growth_guard.rs`. The cases are made here, so `rules_w19c` E2 does not
 //! evaluate them.
 
 use rcfd_api::case::Case;
@@ -51,11 +51,11 @@ const HARD: Pressed = Pressed {
     seed: 5,
     degrees: 82.0,
 };
-/// Even diffusivity: -1.04.
+/// Even diffusivity: -1.056.
 const STEEPEST: Pressed = Pressed {
-    press: 10.28,
+    press: 9.9,
     shift: 0.2,
-    seed: 3,
+    seed: 13,
     degrees: 84.9,
 };
 /// With 1 : 100: -0.71 to 0.63.
@@ -313,7 +313,7 @@ fn a3_a_scalar_that_grows_in_time_ends_the_run() {
 }
 
 #[test]
-fn a4_a_laminar_temperature_that_grows_ends_the_run() {
+fn a4b_a_laminar_temperature_that_grows_ends_the_run() {
     let dir = Folder::new("a4");
     let heat = r#"[energy]
 enabled = true
@@ -348,7 +348,7 @@ relax = 1.0
 }
 
 #[test]
-fn a5_where_no_relaxation_helps_the_run_ends() {
+fn a5b_where_no_relaxation_helps_the_run_ends() {
     let dir = Folder::new("a5");
     let scalar = format!("{DIFFUSIVE}{}", HARD.jump(0.03, 0.001));
     let r = run(&flow(&dir.0, &HARD, 1.0, &steady(900, ""), &scalar, ""));
@@ -357,26 +357,26 @@ fn a5_where_no_relaxation_helps_the_run_ends() {
 }
 
 #[test]
-fn b1_b2_the_relaxation_goes_down_by_itself_and_the_result_is_the_same() {
+fn b5_the_relaxation_goes_down_by_itself_and_the_result_is_the_same() {
     let dir = Folder::new("b1");
-    let own = run(&grows(&dir, &steady(3000, ""), ""));
+    let own = run(&grows(&dir, &steady(8000, ""), ""));
     let lowered = own.lowered();
     for w in &lowered {
-        println!("B1: {}", w["message"]);
+        println!("B5: {}", w["message"]);
     }
     assert!(lowered[0]["message"]
         .as_str()
         .unwrap()
         .contains("scalars.warm.relax is lowered from 1 to 0.5"));
     let left = own.last_residual("res_warm");
-    println!("B1: residual {left:.2e}");
+    println!("B5: residual {left:.2e}");
     assert!(left < 1e-10, "{left:e}");
-    let given = run(&grows(&dir, &steady(3000, ""), "relax = 0.5\n"));
+    let given = run(&grows(&dir, &steady(8000, ""), "relax = 0.5\n"));
     assert!(given.lowered().is_empty());
     let (a, b) = (own.values("warm"), given.values("warm"));
     let range = b.iter().fold(0.0_f64, |m, v| m.max(*v)) - b.iter().fold(0.0_f64, |m, v| m.min(*v));
     let off = a.iter().zip(&b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max) / range;
-    println!("B2: largest difference {off:.2e} of the range");
+    println!("B5: largest difference {off:.2e} of the range");
     assert!(off <= 1e-7, "{off:e}");
 }
 

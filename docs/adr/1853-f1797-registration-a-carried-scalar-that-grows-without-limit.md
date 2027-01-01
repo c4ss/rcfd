@@ -78,3 +78,30 @@ Meshes of the tests: the pressed box above, made by the test.
 **Decision rule.** Part A is done when A1 to A5, C1, D1, D2 and B3 hold; part B when B1 to B4 hold. A miss of B3 or U1 stops the item. No limit changes after a run.
 
 **Not covered.** The cause itself: a way to solve the slanted part that also holds at 1 : 1000 is item F-1801 (ADR 1857). Turbulent temperature: F-1796. The gas solver takes its temperature the same way; that was only read, not run. `k` and `omega` too; they start from a relaxation of 0.7 and have a watch of their own.
+
+## Amendment 1 (2027-01-01): first runs by hand, misses, and a rule for slow growth
+
+The first program of this item was run on the cases of the tests, not through the tests. Written down before the program was changed.
+
+| Row | Result | Verdict |
+|---|---|---|
+| A1, A2, A3 | ended after 37 and 38 iterations and 37 steps, exit code 6 | hold |
+| A4 | not run: the mesh has a boundary face of 85.4 degrees, which rcfd refuses (I had only looked at inner faces) | case invalid |
+| A5 | five times a lower relaxation, then 900 iterations to the end with values of 5e18, exit code 5 | **miss** |
+| B1 | one lower relaxation (1 to 0.5, iteration 19), bounded from there; residual 3.6e-8 after 3000 iterations, not 1e-10 | **miss** |
+| B2 | 1.9e-4, with the run from 0.5 still at 6e-7 | **miss** |
+
+**A5 is a fault of the rule.** With the relaxation at 0.05 the field still grows, by 1.9 % per iteration. Such a change is 2 % of the range the growth has made, and D1 asks for 10 % (100 times a thousandth). So growth below about 10 % per iteration never ended a run. That is the silence this item is to end. New, beside D1:
+
+- **D8, slow growth:** let `M0` be `M` without the present range, but at least 1e-6 of the largest value. The run ends as in D1 when `change > 100 M0` in 50 sweeps in a row, the last at least 1.1 times the first, and the range of the values is above `1e4 M0`. The count starts again when the relaxation is lowered. A source can also make values far larger than `M0`, but it does not make each change larger than the one 50 sweeps before for that long. 1e-6 keeps rounding and a late start from a uniform field out.
+
+**B1 and B2 are a wrong guess of mine about the speed.** The relaxation acts on the diagonal of the matrix, so smooth parts of the error shrink slowly: the residual falls by 0.9966 per iteration. From that, 1e-10 needs about 4800 iterations, and 5600 when started with 0.5. The two rows stay as missed. What they were to show is checked by new rows with the same limits and a length taken from this measurement:
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| A4b | A4 on a mesh that is valid at its boundary too (press 9.90, seed 13, smallest eigenvalue -1.056) | within 600, as A4 | A4 | not stated | code verification (behaviour) |
+| A5b | A5 with D8 | within 300, as A5 | A5 | not stated | code verification (behaviour) |
+| B5 | B1 and B2 with at most 8000 iterations | residual 1e-10, difference 1e-7, as B1 and B2 | the measured speed, 5600 iterations | 1.4 | code verification (behaviour) |
+| B6 | made-up series: growth of 1 % per sweep ends the run; the same size without rise, and falling by 0.1 %, gives no verdict | within 200 sweeps | 1.01 passes `1e4 M0` after about 45 sweeps | not stated | code verification (behaviour) |
+
+A4b was run once before this was written, with the first program: ended at iteration 422. The decision rule asks for A4b, A5b, B5 and B6 in place of A4, A5, B1 and B2. The fault "the relaxation is not lowered" must fail B5.

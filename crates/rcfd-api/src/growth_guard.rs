@@ -4,7 +4,7 @@
 //! ends the run. A quantity that does not grow is only read.
 
 use crate::case::Case;
-use crate::field_growth::{largest_change, FieldGrowth, Grown};
+use crate::field_growth::{largest_change, Grown, FACTOR, FIRST};
 use rcfd_fv::field::ScalarField;
 use rcfd_fv::geometry::FvGeometry;
 use serde_json::{json, Value};
@@ -16,8 +16,15 @@ const LOWEST: f64 = 0.05;
 /// A change above this many times the measure, in [`SLOW_SWEEPS`] sweeps in a row, lowers the relaxation.
 const SLOW: f64 = 3.0;
 const SLOW_SWEEPS: usize = 5;
-/// Sweeps in a row above [`FieldGrowth::FACTOR`] times the measure that end the run.
+/// Sweeps in a row above [`FACTOR`] times the measure that end the run.
 const STOP_SWEEPS: usize = 10;
+/// Slow growth: this many sweeps in a row above [`FACTOR`] times the measure without the present range, the last change at least
+/// [`CREEP_RISE`] times the first, and a range of the values above [`CREEP_RANGE`] times that measure.
+const CREEP_SWEEPS: usize = 50;
+const CREEP_RISE: f64 = 1.1;
+const CREEP_RANGE: f64 = 1e4;
+/// Part of the largest value below which a change is taken for rounding or a late start.
+const CREEP_FLOOR: f64 = 1e-6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Mode {
@@ -40,8 +47,8 @@ enum Verdict {
 struct Streak(Vec<f64>);
 
 impl Streak {
-    /// Adds `change`; whether the last `n` were all above `limit` and the last of them is not smaller than the first.
-    fn add(&mut self, change: f64, limit: f64, n: usize) -> bool {
+    /// Adds `change`; whether the last `n` were all above `limit` and the last of them is at least `rise` times the first.
+    fn add(&mut self, change: f64, limit: f64, n: usize, rise: f64) -> bool {
         if change > limit {
             self.0.push(change);
             if self.0.len() > n {
@@ -50,7 +57,7 @@ impl Streak {
         } else {
             self.0.clear();
         }
-        self.0.len() >= n && change >= self.0[self.0.len() - n]
+        self.0.len() >= n && change >= rise * self.0[self.0.len() - n]
     }
 }
 
@@ -67,6 +74,7 @@ pub(crate) struct GrowthGuard {
     first: f64,
     slow: Streak,
     fast: Streak,
+    creep: Streak,
 }
 
 impl GrowthGuard {
@@ -106,20 +114,21 @@ impl GrowthGuard {
         let (most, [lo, hi]) = largest_change(before, after);
         let step = dt.unwrap_or(1.0);
         self.sweeps += 1;
-        if self.sweeps <= FieldGrowth::FIRST {
+        if self.sweeps <= FIRST {
             self.first = self.first.max(most.change / step);
             return Verdict::Fine;
         }
-        let measure = (self.first * step)
-            .max(self.given_range())
-            .max(1e-3 * (hi - lo))
-            .max(self.unit);
-        let lower = self.slow.add(most.change, SLOW * measure, SLOW_SWEEPS);
-        let stop = self.fast.add(most.change, FieldGrowth::FACTOR * measure, STOP_SWEEPS);
+        let own = (self.first * step).max(self.given_range()).max(self.unit);
+        let measure = own.max(1e-3 * (hi - lo));
+        let lower = self.slow.add(most.change, SLOW * measure, SLOW_SWEEPS, 1.0);
+        let fast = self.fast.add(most.change, FACTOR * measure, STOP_SWEEPS, 1.0);
+        let own = own.max(CREEP_FLOOR * lo.abs().max(hi.abs()));
+        let creep = self.creep.add(most.change, FACTOR * own, CREEP_SWEEPS, CREEP_RISE);
+        let stop = fast || creep && hi - lo > CREEP_RANGE * own;
         if !(stop || lower && can_lower) {
             return Verdict::Fine;
         }
-        (self.slow, self.fast) = Default::default();
+        (self.slow, self.fast, self.creep) = Default::default();
         if stop {
             Verdict::Stop(most)
         } else {
@@ -337,5 +346,25 @@ mod tests {
         let (m, v) = first(guard(Mode::Stop, [0.0, 1.0], 0.0), grows).unwrap();
         println!("ended at sweep {m}");
         assert!(matches!(v, Verdict::Stop(g) if g.cell == 1) && m > n && m < 80);
+    }
+
+    /// B6 of ADR 1853: growth of 1 % to a sweep is small beside the range it has made, and ends the run all the same; a field of that
+    /// size whose changes do not rise is left alone.
+    #[test]
+    fn b6_slow_growth_ends_the_run() {
+        let all = |rate: f64| {
+            first(guard(Mode::Stop, [0.0, 1.0], 0.0), move |n| {
+                if n <= 10 {
+                    0.0
+                } else {
+                    200.0 * rate.powi(n as i32)
+                }
+            })
+        };
+        let (n, v) = all(1.01).unwrap();
+        println!("slow growth ended at sweep {n}");
+        assert!(matches!(v, Verdict::Stop(_)) && n < 200);
+        assert_eq!(all(0.999), None);
+        assert_eq!(all(1.0), None);
     }
 }

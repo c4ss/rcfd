@@ -4117,7 +4117,8 @@ iterations, or the range of start and set values if that is more, and for a spec
 * `relax`: above 3 times the measure in 5 iterations in a row without getting smaller, the `relax` of this quantity is halved, not below
   0.05, and a warning says so. A settled result does not depend on it. The exception is a quantity whose level nothing fixes
   ([above](#a-steady-scalar-or-temperature-that-nothing-fixes-f-1330-adr-1401)) with a `relax` below 1. If the quantity still grows,
-  above 100 times the measure in 10 iterations in a row, the run ends with state `diverged` and exit code 6.
+  above 100 times the measure in 10 iterations in a row, the run ends with state `diverged` and exit code 6. Slow growth ends it too:
+  values 10 000 times the measure whose changes have still been rising over 50 iterations.
 * `stop`: only the end of the run. In time there is no relaxation, so `relax` does the same as `stop` there.
 * `off`: nothing is looked at.
 
