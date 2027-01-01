@@ -1,0 +1,17 @@
+# F-1761, run only, on this throwaway branch.
+name: F-1761 diagnosis
+on:
+  push:
+    branches: [gate-f1761-shear]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  held:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: cargo test --release -p rcfd-api --test diag_f1761 -- --nocapture
