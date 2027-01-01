@@ -399,15 +399,10 @@ impl Shared<'_> {
     }
 }
 
-/// The number of the mesh of `model` with its sets, but for the node sets that no constraint, load or contact names: those of
-/// `change_at` may be others in the run that goes on.
-fn mesh_print(s: &Shared, model: &SolidModel) -> u64 {
-    let mesh = model.mesh();
-    let mut named = format!("{:?}{:?}{:?}", model.constraints(), model.loads(), s.pairs);
-    for x in s.states {
-        named += &format!("{:?}{:?}", x.model.constraints(), x.model.loads());
-    }
-    print(&mesh.with_node_sets(|n| named.contains(&format!("{n:?}"))))
+/// The number of the mesh of `model` with those of its node sets that `text` names. What names no node set, so those of
+/// `change_at`, may be others in the run that goes on.
+fn mesh_print(model: &SolidModel, text: &str) -> u64 {
+    print(&model.mesh().with_node_sets(|n| text.contains(&format!("{n:?}"))))
 }
 
 /// What the states of a case depend on, a number for each part with its name for a refusal (ADR 1873 B7).
@@ -418,10 +413,15 @@ fn about(s: &Shared, model: &SolidModel) -> Vec<(String, u64)> {
         StatePath::Separate => &[],
     };
     let forces: Vec<f64> = s.bodies.preloads.iter().map(|p| p.preload.force).collect();
+    // what a constraint or a load does depends on the nodes of its sets too
+    let with_nodes = |of: String| print(&(mesh_print(model, &of), of));
     let mut all = vec![
-        ("another mesh".to_string(), mesh_print(s, model)),
+        ("another mesh".to_string(), mesh_print(model, "")),
         ("another material".to_string(), print(&model.materials())),
-        ("another constraint or tie".to_string(), print(&model.constraints())),
+        (
+            "another constraint or tie".to_string(),
+            with_nodes(format!("{:?}", model.constraints())),
+        ),
         (
             "another contact (one more or less, its surfaces, penalty, gap, friction, tolerance, search distance, `sliding`, \
              `symmetric_points` or `open_start`)"
@@ -437,8 +437,8 @@ fn about(s: &Shared, model: &SolidModel) -> Vec<(String, u64)> {
     ];
     all.extend(s.states.iter().enumerate().map(|(k, x)| {
         let hot = s.hot.map(|h| h.load(k));
-        let of = (x.model.loads(), x.model.constraints(), hot);
-        (format!("other loads in state '{}'", x.name), print(&of))
+        let of = format!("{:?}", (x.model.loads(), x.model.constraints(), hot));
+        (format!("other loads in state '{}'", x.name), with_nodes(of))
     }));
     all
 }
