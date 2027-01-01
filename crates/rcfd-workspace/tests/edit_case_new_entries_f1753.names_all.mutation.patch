@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test edit_case_new_entries_f1753 d_a_refusal_names_only_what_cannot_be_written
+diff --git a/crates/rcfd-workspace/src/write.rs b/crates/rcfd-workspace/src/write.rs
+index 65ca929e1..5eb469e5b 100644
+--- a/crates/rcfd-workspace/src/write.rs
++++ b/crates/rcfd-workspace/src/write.rs
+@@ -26,7 +26,7 @@ use serde_json::{json, Map, Value};
+ 
+ /// The refusal of an edit whose settings `blocked` cannot be written in the file `norm` (ADR 1809 D6).
+ pub(crate) fn cannot(norm: &str, set: &Map<String, Value>, blocked: &[Blocked]) -> RpcError {
+-    let keys: Vec<&str> = blocked.iter().map(|b| b.setting.as_str()).collect();
++    let keys: Vec<&str> = set.keys().map(String::as_str).collect();
+     let others: Vec<&String> = set.keys().filter(|k| !keys.contains(&k.as_str())).collect();
+     let reasons: Vec<String> = blocked
+         .iter()

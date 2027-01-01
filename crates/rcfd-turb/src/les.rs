@@ -101,6 +101,8 @@ pub struct WallInfo {
     pub dist: Vec<f64>,
     /// For every cell the index into `faces` of the nearest wall face (by face-centre distance).
     pub nearest: Vec<usize>,
+    /// For every cell its equally near wall faces, indices into `faces` (F-1754, ADR 1810); empty: `nearest` alone counts.
+    pub equal: Vec<Vec<usize>>,
     /// Wall shear velocity of the wall faces from the last [`WallInfo::update_shear`].
     pub u_tau: Vec<f64>,
     /// One momentum face viscosity per periodic seam pair (F-296, ADR 0212 D1): the pairs with
@@ -141,6 +143,7 @@ impl WallInfo {
             faces,
             dist,
             nearest,
+            equal: Vec::new(),
             seam: SeamPairs::default(),
             nu,
             geom: geom.clone(),
@@ -165,13 +168,35 @@ impl WallInfo {
         }
     }
 
+    /// Of several equally near wall faces the greatest shear velocity counts in [`WallInfo::y_plus_cells`] (F-1754, ADR 1810).
+    /// Default off: the first one of the smallest distance, where rounding decides between equal distances.
+    pub fn set_faster_corner_wall(&mut self, on: bool) {
+        self.equal.clear();
+        if !on || self.faces.is_empty() {
+            return;
+        }
+        let (cc, fc) = (self.geom.mesh.cell_centres(), self.geom.mesh.face_centres());
+        let all = (0..self.dist.len()).map(|c| {
+            let far = |i: usize| vec3::norm(vec3::sub(cc[c], fc[self.faces[i]]));
+            let limit = far(self.nearest[c]) * (1.0 + 2.0 * crate::corner::SAME_DISTANCE);
+            let mut at: Vec<usize> = (0..self.faces.len()).filter(|&i| far(i) <= limit).collect();
+            crate::corner::keep_nearest(&mut at, far);
+            at
+        });
+        self.equal = all.collect();
+    }
+
     /// `y+` of every cell, `d u_tau / nu` with the shear velocity of the nearest wall face (0 without walls).
     pub fn y_plus_cells(&self) -> Vec<f64> {
         if self.faces.is_empty() {
             return vec![0.0; self.dist.len()];
         }
+        let u_tau = |c: usize| match self.equal.get(c) {
+            Some(at) => at.iter().map(|&i| self.u_tau[i]).fold(0.0, f64::max),
+            None => self.u_tau[self.nearest[c]],
+        };
         (0..self.dist.len())
-            .map(|c| self.dist[c] * self.u_tau[self.nearest[c]] / self.nu)
+            .map(|c| self.dist[c] * u_tau(c) / self.nu)
             .collect()
     }
 
@@ -371,8 +396,13 @@ impl TurbulenceModel for AlgebraicSgs {
     fn initialize_from_nut(&mut self, nut: &[f64]) {
         self.nut = nut.to_vec();
     }
-    /// `periodic_diffusivity` = `owner` | `pair` (F-296, ADR 0212 D5); any other option is refused as by every model.
+    /// `periodic_diffusivity` = `owner` | `pair` (F-296, ADR 0212 D5), `corner_wall` = `first` | `faster` with van Driest damping
+    /// (F-1754, ADR 1810); any other option is refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
+        if name == "corner_wall" && self.damping {
+            self.wall.set_faster_corner_wall(crate::corner::faster(value)?);
+            return Ok(());
+        }
         if name != "periodic_diffusivity" {
             return Err(format!("the model '{}' has no option '{name}'", self.key()));
         }

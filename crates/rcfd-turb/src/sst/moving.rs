@@ -153,6 +153,9 @@ impl KOmegaSst {
         self.wall_dist = wall_dist;
         self.wall_faces = wall_faces;
         self.cell_wall_face = cell_wall_face;
+        if self.equal_walls.is_some() {
+            self.equal_walls = Some(crate::corner::EqualWalls::of_wall_cells(&g, &self.wall_faces));
+        }
         self.geom = g;
         // ADR 1286 D6, D7: three levels when the flow step has them, else the Euler step
         let older = step

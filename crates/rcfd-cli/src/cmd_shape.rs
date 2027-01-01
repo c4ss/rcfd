@@ -4,16 +4,19 @@
 use super::{FAIL, INVALID, OK, USAGE_ERR};
 use rcfd_io::common::{length_factor, SurfaceImport};
 use rcfd_io::named_surface;
+use rcfd_mesh::narrow::{narrow_places, Bounds, Narrow};
 use rcfd_mesh::shape_report::{check_closed, shape_report, ShapeEntry, ShapeOptions, ShapeReport};
+use rcfd_mesh::wall_shape::FEATURE_ANGLE_DEG;
 use serde_json::{json, Value};
 use std::fmt::Write as _;
 
-const VALUE_OPTS: [&str; 7] = [
+const VALUE_OPTS: [&str; 8] = [
     "--unit",
     "--within",
     "--pull",
     "--between",
     "--spacing",
+    "--size",
     "--weld",
     "--out",
 ];
@@ -206,6 +209,24 @@ fn table(r: &ShapeReport, unit: &str) -> String {
     text
 }
 
+/// The places that are narrow for cells of `--size` (ADR 1821).
+fn narrow_table(n: &Narrow, unit: &str) -> String {
+    let mut text = format!(
+        "{} narrow places for cells of {} {unit} (at most {} {unit} wide)\n",
+        n.total,
+        number(n.size),
+        number(n.limit)
+    );
+    for p in &n.places {
+        let mark = if p.warns() { "warning: " } else { "" };
+        let _ = writeln!(text, "  {mark}{}", p.say(unit));
+    }
+    if n.total > n.places.len() {
+        let _ = writeln!(text, "  and {} more", n.total - n.places.len());
+    }
+    text
+}
+
 fn run(args: &[String]) -> Result<(), Stop> {
     let a = Args::parse(args)?;
     let Some(unit) = a.get("--unit") else {
@@ -233,6 +254,12 @@ fn run(args: &[String]) -> Result<(), Stop> {
     doc["metres_per_unit"] = json!(metres);
     doc["pull"] = json!(opt.pull);
     doc["within"] = json!(opt.within);
+    let narrow = a
+        .length("--size")?
+        .map(|size| narrow_places(&s.surface, &s.patches, Bounds::Part, size, FEATURE_ANGLE_DEG));
+    if let Some(n) = &narrow {
+        doc["narrow"] = serde_json::to_value(n).map_err(|e| (FAIL, e.to_string()))?;
+    }
     let text = format!("{doc:#}\n");
     if let Some(out) = a.get("--out") {
         std::fs::write(out, &text).map_err(|e| (FAIL, format!("cannot write {out}: {e}")))?;
@@ -241,6 +268,9 @@ fn run(args: &[String]) -> Result<(), Stop> {
         print!("{text}");
     } else {
         print!("{}", table(&r, unit.trim()));
+        if let Some(n) = &narrow {
+            print!("{}", narrow_table(n, unit.trim()));
+        }
     }
     Ok(())
 }
