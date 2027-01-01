@@ -134,6 +134,10 @@ struct Active {
     paused: bool,
     cancel_at: Option<Instant>,
     killed_for_cancel: bool,
+    /// The solver said that it ends after a long step (ADR 1868 D7).
+    stopping: bool,
+    /// A second cancel was seen for such a run.
+    asked_again: bool,
     next_probe: Instant,
     /// Consecutive missed liveness probes (adopted solvers).
     misses: u8,
@@ -443,6 +447,11 @@ impl<S: RunStore> Runner<S> {
             .any(|v| event_kind(&v) == Some("cancel_requested"))
     }
 
+    /// Whether the cancel of `id` was asked for twice: the second request writes into the file of the first.
+    fn cancelled_again(&self, id: &str) -> bool {
+        std::fs::metadata(self.dir(id).join(extra::CANCEL)).is_ok_and(|m| m.len() > 0)
+    }
+
     /// End a run that was never launched.
     fn end_pending(&self, id: &str, state: RunState, reason: String) {
         let mut st = RunStatus::new(state);
@@ -587,6 +596,8 @@ impl<S: RunStore> Runner<S> {
             paused: st.state == RunState::Paused,
             cancel_at: None,
             killed_for_cancel: false,
+            stopping: false,
+            asked_again: false,
             next_probe: Instant::now(),
             misses: 0,
             append_failed: false,
@@ -990,6 +1001,8 @@ impl<S: RunStore> Runner<S> {
                     paused: false,
                     cancel_at: None,
                     killed_for_cancel: false,
+                    stopping: false,
+                    asked_again: false,
                     next_probe: Instant::now(),
                     misses: 0,
                     append_failed: false,
@@ -1050,6 +1063,7 @@ impl<S: RunStore> Runner<S> {
             if v["event"] == "finish" {
                 a.finish = Some(v.clone());
             }
+            a.stopping |= v["event"] == "stopping";
             if let (Some(r), Some(f)) = (v.get("turbulence_runaway"), a.finish.as_mut()) {
                 // ADR 1534: `chain_finish` names an earlier stage that ran away, which the last stage's own event does not
                 f["turbulence_runaway"] = r.clone();
@@ -1153,6 +1167,11 @@ impl<S: RunStore> Runner<S> {
             }
             if self.has(&a.id, extra::CANCEL) {
                 let grace = Duration::from_millis(self.cfg.cancel_grace_ms);
+                // ADR 1868 D7: a solver that said so gets the time of its step; the grace counts from a second cancel
+                if a.stopping && !a.asked_again && self.cancelled_again(&a.id) {
+                    (a.asked_again, a.cancel_at) = (true, Some(Instant::now()));
+                }
+                let waits = a.stopping && !a.asked_again;
                 match a.cancel_at {
                     None => {
                         a.cancel_at = Some(Instant::now());
@@ -1166,7 +1185,8 @@ impl<S: RunStore> Runner<S> {
                     // that it is gone (a pid that the system gave to another process is not killed); the probe ends
                     // such a run
                     Some(t)
-                        if t.elapsed() > grace
+                        if !waits
+                            && t.elapsed() > grace
                             && !a.killed_for_cancel
                             && (a.child.is_some() || (self.held)(&self.alive(&a.id)) != Some(false)) =>
                     {
@@ -1938,4 +1958,6 @@ mod tests {
 
     // ADR 0742 (F-262): the order of the final writes of a run
     mod f262;
+    // ADR 1868 (F-1812): a cancel of a solver that ends after a long step
+    mod f1812;
 }

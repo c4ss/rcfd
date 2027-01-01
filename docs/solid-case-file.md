@@ -1221,12 +1221,22 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   service. The two can differ much: in a bar pulled over a rough floor the amplitude is a third smaller at one place, and zero
   instead of an eighth of the pull at another.
 - **It repeats** when the stress of no state changes from one pass to the next by more than `repeat_tolerance` (default 1e-3) of the
-  largest difference between two states. Without that after `max_passes` (default 20) the run ends with an error: friction can carry a
-  part a little further in every pass, and there is no cycle then.
+  largest difference between two states. After each pass from the second on a line tells this change, the node and the state where
+  it is largest, the nearest contact, and how many nodes are above the tolerance. A change that falls from pass to pass is a part
+  that still creeps; one that goes up and down at one node is a point of a contact that opens and closes.
+- **Without a repeat after `max_passes`** (default 20) the last pass is written all the same, and the run ends with exit 5. Its
+  values are no state of service. The first warning of the report says `NOT REPEATED`, `passes` has `verdict = "not repeated"`, and
+  the `.vtu` has the field number `states_not_repeated` with the last change (-1 after a single pass). Friction can carry a part a
+  little further in every pass, and there is no cycle then. When the changes fall steadily, the line and `still_missing` give the
+  sum of what is to come if they go on so. That is an estimate.
+- **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
+  `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
+  while the bolts are tightened ends at once, since there is no pass yet.
 - **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
   refused, since the states are the stages.
 - **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
-  the `number` and the last `change`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
+  the `number`, the last `change`, the `verdict`, all `changes`, and for the last one `largest` (state, node, position, contact)
+  and `nodes_above`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
 - **Time.** Each state is a contact solve, and `"cycle"` goes through all of them two times or more.
 
 Not covered: `[nonlinear]` beside the states, tightening in an order, the stress on the way between two states, a coefficient of

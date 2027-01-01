@@ -5,13 +5,14 @@
 
 use super::bodies::{at_table, circles, contact_fields, name_bodies, BodiesSetup, ContactFields};
 use super::damage::heats;
+use super::last_pass::{Passes, Told};
 use super::*;
+use rcfd_core::cancel;
 use rcfd_fem::contact::approach::{self, Until};
 use rcfd_fem::contact::friction::ContactState;
 use rcfd_fem::contact::{ContactPair, ContactResult};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section, SectionState, Tightened};
-use rcfd_fem::recover::von_mises;
 
 /// The keys of `[contact_solver]` that are for states alone.
 const KEYS: [&str; 4] = ["state_path", "cycle", "max_passes", "repeat_tolerance"];
@@ -49,8 +50,15 @@ pub(super) struct FoundStates {
     states: Vec<Found>,
     /// The bodies that were open while the sections were tightened (ADR 1742 D11).
     opened: Vec<Value>,
-    /// The passes of a cycle and the last change.
-    passes: Option<(usize, f64)>,
+    /// What the passes of a cycle say.
+    passes: Option<Told>,
+}
+
+/// The last change of a cycle that did not repeat, -1 when it has only one pass (ADR 1868 D4); `None` for any other case.
+pub(super) fn not_repeated(setup: &SolidSetup) -> Option<f64> {
+    let found = setup.bodies.as_ref()?.found.as_ref()?;
+    let (_, last) = found.passes.as_ref()?.failed.as_ref()?;
+    Some(last.unwrap_or(-1.0))
 }
 
 /// The fields of [`KEYS`] in `solver`, the schema of the table.
@@ -72,7 +80,7 @@ pub(super) fn fields(solver: Schema) -> Schema {
             "max_passes",
             Schema::int(20)
                 .at_least(2.0)
-                .doc("Passes through the cycle at most; without a repeat until then the run ends with an error"),
+                .doc("Passes through the cycle at most; without a repeat until then the last one is written as not repeated (exit 5)"),
         )
         .field(
             "repeat_tolerance",
@@ -346,28 +354,6 @@ impl Shared<'_> {
     }
 }
 
-/// The largest von Mises stress of the difference of two fields.
-fn difference(a: &SolvedState, b: &SolvedState) -> f64 {
-    let of = |(x, y): (&[f64; 6], &[f64; 6])| von_mises(&std::array::from_fn(|c| x[c] - y[c]));
-    a.stress.iter().zip(&b.stress).map(of).fold(0.0, f64::max)
-}
-
-/// The largest change from the pass `before` to the pass `now`, over the largest difference between two states of `now`.
-fn change(before: &[SolvedState], now: &[SolvedState]) -> f64 {
-    let changed = before.iter().zip(now).map(|(a, b)| difference(a, b));
-    let changed = changed.fold(0.0, f64::max);
-    let pairs = now
-        .iter()
-        .enumerate()
-        .flat_map(|(i, a)| now[..i].iter().map(move |b| (a, b)));
-    let range = pairs.map(|(a, b)| difference(a, b)).fold(0.0, f64::max);
-    if changed == 0.0 {
-        0.0
-    } else {
-        changed / range
-    }
-}
-
 /// Solves the states of a case with contacts or preloads. The model of the setup becomes the one whose sections are cut, and
 /// what the solves found at the contacts and sections is kept in its bodies. `None` for any other case.
 pub(super) fn solve(
@@ -448,7 +434,10 @@ pub(super) fn solve(
             let order: Vec<usize> = order.iter().filter_map(place).collect();
             let mut at = start;
             let mut before: Option<Vec<SolvedState>> = None;
-            let mut last = f64::INFINITY;
+            let names = states.iter().map(|s| s.name.as_str()).collect();
+            let mut passes = Passes::new(names, bodies, *max_passes, *tolerance);
+            // ADR 1868 D5: from here on there is something to write, so a stop ends after the pass in hand
+            cancel::by_long_steps();
             let mut pass = 1;
             loop {
                 let mut now = Vec::with_capacity(states.len());
@@ -459,22 +448,9 @@ pub(super) fn solve(
                 }
                 now.sort_by_key(|(k, _, _)| *k);
                 let (now, found): (Vec<_>, Vec<_>) = now.into_iter().map(|(_, s, f)| (s, f)).unzip();
-                if let Some(b) = &before {
-                    last = change(b, &now);
-                    if last <= *tolerance {
-                        let passes = Some((pass, last));
-                        let states = found;
-                        let opened = Vec::new();
-                        break (now, FoundStates { states, opened, passes });
-                    }
-                }
-                if pass >= *max_passes {
-                    let m = format!(
-                        "the states do not repeat after {pass} passes: the stress of a state still changes by {last:.3e} of the \
-                         largest difference between two states (repeat_tolerance {tolerance:e}). Friction can carry a part a \
-                         little further in every pass; there is no cycle then"
-                    );
-                    return Err(vec![at_table(t, TABLE, m)]);
+                if let Some(told) = passes.after(pass, before.as_deref(), &now, whole.mesh(), &shared.places) {
+                    let (states, opened, passes) = (found, Vec::new(), Some(told));
+                    break (now, FoundStates { states, opened, passes });
                 }
                 before = Some(now);
                 pass += 1;
@@ -498,8 +474,15 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     if !found.opened.is_empty() {
         r.insert("open_start".into(), json!(found.opened));
     }
-    if let Some((number, change)) = found.passes {
-        r.insert("passes".into(), json!({"number": number, "change": change}));
+    if let Some(told) = &found.passes {
+        r.insert("passes".into(), told.entry.clone());
+        if let Some((why, _)) = &told.failed {
+            // the first one, before those of the joints
+            shell_sections::warn(r, why.clone());
+            if let Some(Value::Array(l)) = r.get_mut("warnings") {
+                l.rotate_right(1);
+            }
+        }
     }
     let entries = r.get_mut("states").and_then(Value::as_array_mut);
     for (entry, f) in entries.into_iter().flatten().zip(&found.states) {

@@ -1,23 +1,22 @@
 //! `rcfd solid <case.toml> [--out <dir>] [--check] [--json] [--max-memory <size>]` (F-405, ADR 0873 D1 to D3): a solid
 //! case file (docs/solid-case-file.md) run through the library entry `run_solid_case_any`, which writes its files; `--check` loads
 //! and builds the case without solving. Exit 3 for a case the reader or the build refuses, 1 for a run or a file that
-//! failed, 2 for a usage error, 7 for a run that `--stop-file` ended, 9 for a run that needs more than `--max-memory`
+//! failed, 2 for a usage error, 5 for a cycle of states that did not repeat (F-1812, ADR 1868), 7 for a run that `--stop-file` ended, 9 for a run that needs more than `--max-memory`
 //! (F-1668, ADR 1750). F-1661 (ADR 1743 D8): `--checkpoint`, `--checkpoint-every` and `--continue-from` for a static case with
 //! contacts.
 
 use crate::{usage_error, FAIL, INVALID, OK};
 use rcfd_api::cancel;
 use rcfd_api::case::Diagnostic;
-use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
+use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT, NOT_CONVERGED};
 use rcfd_api::solid_case::cost::{checked, counting, ended, say, Cost};
 use rcfd_api::solid_case::memory::{size, watch};
 use rcfd_api::solid_case::{
-    run_solid_case_any, run_solid_case_late, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint,
-    SolidAnalysis, SolidCase, SolidSetup, SolveLine,
+    not_repeated, run_solid_case_any, run_solid_case_late, stop::on_file, takes_checkpoint, watching, with_checkpoint,
+    CaseRun, Checkpoint, SolidAnalysis, SolidCase, SolidSetup, SolveLine,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 /// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
 pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
@@ -241,18 +240,18 @@ fn print_diagnostics(path: &str, diags: &[Diagnostic]) {
 }
 
 /// The run of `path` until it ends or the file `stop` appears; `None` for one that was stopped without a result (ADR 1743
-/// D8). A run in rounds ends after its round with a result (ADR 1744 D9).
+/// D8). A run in rounds ends after its round with a result (ADR 1744 D9), a cycle after its pass (ADR 1868 D5).
 fn run_until(path: &str, out: Option<&str>, stop: Option<&Path>) -> Option<Result<CaseRun, Vec<Diagnostic>>> {
     let Some(stop) = stop.map(Path::to_path_buf) else {
         return Some(run_solid_case_any(path, out.map(Path::new)));
     };
-    let token = cancel::Token::new();
-    let own = token.clone();
-    std::thread::spawn(move || {
-        while !stop.exists() {
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        own.cancel();
+    let token = cancel::Token::new().stops_twice();
+    // ADR 1868 D5, D6
+    on_file(stop, token.clone(), || {
+        eprintln!(
+            "stop: the run ends after the pass in hand and writes it; write the stop file again to end it at once without a \
+             result"
+        );
     });
     let base = Path::new(path).parent().unwrap_or(Path::new(""));
     let mut before = || {
@@ -509,14 +508,19 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         }
     };
     let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let unrepeated = not_repeated(report);
     let stopped = match &run {
         CaseRun::Growth(r) => r.stopped,
         CaseRun::Layout(r) => r.stopped,
-        _ => false,
+        _ => unrepeated == Some("stopped"),
     };
-    let code = if stopped { INTERRUPTED } else { OK };
+    let code = match unrepeated {
+        _ if stopped => INTERRUPTED,
+        Some(_) => NOT_CONVERGED,
+        None => OK,
+    };
     if as_json {
-        let mut v = json!({"ok": !stopped, "exit_code": code, "analysis": analysis, "report": report,
+        let mut v = json!({"ok": code == OK, "exit_code": code, "analysis": analysis, "report": report,
                            "written": written, "warnings": warns});
         if stopped {
             v["stopped"] = json!(true);
