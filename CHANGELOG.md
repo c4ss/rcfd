@@ -35,14 +35,20 @@ the Python functions, output formats or default numerical results; a patch versi
   * To get the old result, remove the key or write `method = "direct"`; every number stays the same.
   * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
     `[solver]`.
+* **Results change for flows beside a tilted or curved symmetry plane.** No fluid passes such a plane any more. Before, a boundary of
+  `velocity = "symmetry"`, `"shear"`, `"partial_slip"` or `"marangoni"` was tight only where it lay along a coordinate axis; through
+  any other part of it fluid could leave or enter, and the run could still finish as converged. A channel turned by 45 degrees lost
+  1.9 percent of its flow. `solver.oblique_symmetry` is now `"closed"` when a case does not write it; it was `"open"`. This concerns
+  `simple`, `simplec`, `piso`, `pimple` and the variable-density solver. Cases whose symmetry planes all lie along the axes keep every bit.
+  * To repeat an old result, write `oblique_symmetry = "open"` under `[solver]`. The run then warns (SV308) and names the open planes.
+  * The settings hash of a case that does not write the key stays the same although its result can change. Run cases with a tilted
+    plane anew, and do not continue a study that was begun before this change.
+  * `algorithm = "coupled"` refuses a tilted plane, as before; the message now names `solver.oblique_symmetry`.
 
 ### Added
 
-* `turbulence.omega_face_value = "omega_times_distance"` takes the value of `omega` that the flow carries through a face from `omega`
-  times the distance to the wall. On tetrahedra at walls with a wall function the false change of `omega` along the wall goes away,
-  which makes `omega` up to twice too high there. Off by default; for `k_omega_sst` with `simple` and `simplec` and constant density.
-  Set it together with `solver.linear_upwind_gradient = "point_neighbours"`: each alone leaves about 9 percent in a channel.
-  See "Convection of omega near walls" in [docs/case-schema.md](docs/case-schema.md).
+* `solver.symmetry_face_value = "face_centre"` for `simple` and `simplec`: on tetrahedra a symmetry plane takes the speed, the turbulence
+  quantities, the temperature and scalars at the centre of its face, not in front of the cell centre. The default is unchanged (F-1762, ADR 1818).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
