@@ -277,3 +277,22 @@ This is a test of one equation with the rest held. It does not say how the coupl
 **Sources for `1/omega`.** Two-equation models that solve for `tau = 1/omega` are in print: NASA 1990 (NTRS 19900016954) and the k-tau form of SST, used for example in arXiv:2410.05561. The latter reports false structures far from walls, where `tau` grows without bound. That solving for `ln omega` is known in print, as amendment 8 says, was written from memory; the search made for this record did not find a source.
 
 **T1 at 16 cells, read on 2027-01-01.** One layer of prisms, mean y+ 30.8, bricks 19.411: all keys 19.884 (+2.4 percent, settled), none 22.632 (+16.6, settled). Without the layer all keys gave +7.1, none more than +23. Here the layer takes two thirds of the error away with the keys and a part of it without them. So "it does not help at all", written above, holds for 8 cells only.
+
+The last row of T1, F-1747 alone at 16 cells: 22.497 (+15.9 percent, settled).
+
+## Amendment 9, 2027-01-01: why V5 missed, and a fault of symmetry planes
+
+V5 is a plate that slides over split bricks with a linear profile. It missed its limit of 1e-6 by far: 1.04e-2. Largest speed across the gap, which should be zero, over the speed of the plate:
+
+| Keys | `zmin`, `zmax` symmetry planes | `zmin`, `zmax` with the exact speed given |
+|---|---|---|
+| neither | 5.2e-3 | 4.4e-3 |
+| `change_along_wall` alone, the set-up of V5 | 5.5e-3 | 4.4e-3 |
+| `face_velocity` alone | 1.4e-3 | 1e-12 |
+| both | 1.4e-3 | **1e-12** |
+
+So the miss does not come from this key. It has two other causes: the mass flux without `face_velocity` (F-1747), and the symmetry planes. A symmetry plane gives its face the speed of the cell. On tetrahedra the centre of that face does not lie straight beside the centre of the cell but higher or lower, where the speed is another. The convection scheme and point-neighbour fit make no difference.
+
+**The set-up of V5 is changed, its limit is not:** it takes `face_velocity = "face_centre"` as well, and the exact speed on `zmin` and `zmax`. As registered it would have tested these two faults and not the key. This was decided after seeing the result, and the first result stays on record as a miss.
+
+**Open:** the fault of the symmetry planes is not part of this item. All channel rows here have two symmetry planes, so it is in their numbers too; how much it adds is not known.

@@ -373,10 +373,14 @@ fn v5_a_plate_that_slides() {
     };
     let text = format!(
         "{}[boundaries.ymin]\nvelocity = \"fixed\"\n[boundaries.ymax]\nvelocity = \"moving_wall\"\nvelocity_value = [1.0, 0.0, 0.0]\n{}{}",
-        head(&file, 0.1, WALL),
+        head(&file, 0.1, &format!("{CENTRE}{WALL}")),
         side("xmin"),
         side("xmax")
     );
+    // a symmetry plane gives a face the value of its cell, whose centre lies beside that of the face (ADR 1808, amendment 9)
+    let text = ["zmin", "zmax"].iter().fold(text, |t, z| {
+        t.replace(&format!("[boundaries.{z}]\nvelocity = \"symmetry\"\n"), &side(z))
+    });
     let sim = solve(&text, 3000);
     let cells = sim.geom.mesh.cell_centres().iter().zip(&sim.velocity().values);
     let worst = cells
