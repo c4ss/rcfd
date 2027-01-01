@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1796",
+  "item": "F-1740",
+  "base": "a9b17776204728b07909ad8484a257855c63b528",
+  "status": "done",
+  "note": "ADR 1796, 2026-12-31, done: cells whose face neighbours are spread less than 0.01 in some main direction are fitted to all cells that share a point with them, without a slope in a direction that those do not carry either. A linear field comes out exactly in every cell of tetrahedra, polyhedra and hexahedra, and all other cells keep every bit. Used by cell_gradients, by the transfer of a field to another mesh and by node_values. No command or picture showed the values without bound; a restart on another mesh was clipped there.",
+  "follow_ups": []
+}

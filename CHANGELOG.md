@@ -87,6 +87,11 @@ cases and its roadmap note states the gap.
 
 ### Fixed
 
+* **Results change for a start from a run on another mesh of tetrahedra.** Where the neighbours of a tetrahedron lie nearly in one
+  plane with it, as at an edge of a body, the slope of the field was wrong without bound and the value put on the new mesh was
+  clipped to the highest or lowest one near by. It now takes the slope from more cells. This concerns a restart on another mesh
+  (`gradient` and `conservative`), `--interpolate-case` and the coarse start. A steady run converges to the same result from
+  either start. In the Rust library `rcfd_post::surfaces::cell_gradients` and what is built on it had errors of any size there.
 * A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
   temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
   `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,
