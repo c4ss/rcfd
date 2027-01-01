@@ -144,3 +144,13 @@ F-1797 found a gap in the rule of D8. A thousandth of the range of the temperatu
 L2 and L3 hold for this rule too, with their limits as they are. The made-up series get one that grows by 1.9 % to a sweep, which must be seen, and one of the same size that does not rise, which must not. Hosted run 53161453144 was queued before this and tests the rule without it; L2 and L3 are judged on a run with it.
 
 Row M1, set-up only: with the default pressure solve the flow of the 0.5 rad wedge has a continuity residual of 3e-8 after 12 iterations, below the 1e-6 that the row asks for. The case therefore solves the pressure to 0.2 of its residual in every iteration. Seen by hand with and without D9, not judged: without it 300 K drifts by 4e-4 of its value (0.13 K), with it every cell stays at 300 K to rounding.
+
+## Amendment 7, 2027-01-01: tetrahedra on the wall itself, before the first judged run
+
+For laminar runs F-1806 found that the report `heat_flow` leaves out the slanted part of the diffusion at walls of given temperature, the part that appears where the line from the cell to its wall face is not along the normal. In turbulent runs it never did: `heat_flow`, `wall_heat_flux` and `film_coefficient` are all taken from the flux over each face that the equation itself has, slanted part included (read in `wall_heat_flux_faces`, which calls `conductive_face_flows_opt`). The law of the wall does not make this moot. It sets the diffusivity of the wall face, and the slanted part is multiplied by that diffusivity. None of the rows so far has slanted cells at a wall of given temperature together with a balance, so one is added.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W1 | half a channel, 6 long and 0.5 high, of tetrahedra that stand on the wall without layers, wall of given temperature, `linear_upwind`, settled: heat through all sides (`heat_flow`) plus what the flow carries out, less `mass_error_heat`, over the heat of the wall | 1e-8 | as B1 | 1e-11 | 1000 | code verification |
+
+A miss leaves the refusal in place. Planted fault (5): the slanted part left out of the reported flux; W1 must fail.
