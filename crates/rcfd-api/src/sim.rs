@@ -5097,7 +5097,7 @@ impl Simulation {
                     let before = en.turbulent.is_some().then(|| en.solver.t.values.clone());
                     en.sweep(&s.phi, self.radiation.as_mut().map(|r| (r, base_alpha)));
                     if let (Some(h), Some(before), None) = (&mut en.turbulent, before, &udf_error) {
-                        udf_error = h.grown(&before, &en.solver); // ADR 1852 D8
+                        udf_error = h.grown(&before, &en.solver, &self.case); // ADR 1852 D8
                     }
                 }
                 if let Some(cm) = &self.components {
