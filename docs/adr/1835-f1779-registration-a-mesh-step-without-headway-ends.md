@@ -43,3 +43,30 @@ The repair gets its design, rows and planted faults in an amendment, after the l
 ## Decision rule
 
 This registration is **todo** until the repair is done. The measurements decide the rank only: first if D3 shows that a user reaches it, later if not.
+
+## Addendum 1 (2027-01-01): the measurements
+
+Run 53108415645, `ubuntu-24.04`. "Least distance" is that from a new point to the nearest old one, among the last 1000 points of a try. The pipe has a radius of 0.5 and a length of 4.
+
+**D1 and D2, the mesher alone:**
+
+| Pipe, edges round | First try | Least distance | Second try, spaced points | Whole call |
+|---|---|---|---|---|
+| straight, 32 | ends after 0.1 s | 6e-3 | 0.0 s | 2.6 s |
+| straight, 40 | gives up after 593 s with 288,120 points | 9e-19, median 2e-18 | 0.1 s, 2014 points | stopped at 600 s |
+| straight, 48 | 401,043 points after 532 s, not ended | not seen | not reached | stopped at 600 s |
+| straight, 64 | 413,074 points after 452 s, not ended | not seen | not reached | stopped at 600 s |
+| turned, 32, 40, 48 | ends after 0.2, 0.9 and 1.7 s | 2e-3 or more | 0.2, 0.8 and 0.8 s | 8.3, 18.1 and 30.0 s |
+| turned, 64 | ends after 74.3 s | 3e-15 | 12.4 s | 152.4 s |
+
+- **The cause is shown for the straight pipe with 40 edges:** the first try runs away. After a few rounds about 600 cells are bad; from about round 85 on the points and the bad cells nearly double from round to round, 1,308,722 bad cells at the end. The last 1000 points are 1e-18 from the nearest one, which is the rounding error and not a length. They lie along the wall over most of the length, not at one spot. The pipes with 48 and 64 edges grow in the same way; their last points were not seen, as the program was stopped.
+- **The turned pipe with 64 edges runs away too, at one spot:** its last 100 points lie in a box of 1e-9. It ends by itself after 80 rounds, and the mesh is that of the second try.
+- The second try never ran away in the cases that reached it.
+
+**D4:** nearly all of the time of a refinement is the insertion of points; search and sorting take under 1 s in all cases.
+
+**D3, the same surfaces as STL files through `rcfd project build-mesh`,** with 32, 48 and 64 edges: all six gave a mesh, and each refinement took 0.1 s or less. The remesher makes even triangles, and with them nothing ran away. The whole call took 3, 9 and 33 s for the straight pipe and 3, 10 and 31 s for the turned one. So most of that time is in another step, which was not measured, and that step is silent for longer than 10 s as well.
+
+**Can a user reach it?** Not seen through a surface file without layers. With `layers` (F-1749) the surface under the layers is uneven. A finished mesh has the small limit of points there, and its first try still ran out after 15 s in the straight pipe. A surface file with `layers` has the large limit, so by reading it can run as long as the cases above. This was not measured.
+
+**What it means for the repair, a proposal:** a try ends as soon as a new point lies nearer to an old one than a very small part of the shortest edge of the surface. In the tries above that gave the mesh, no such point was seen among the last 1000. That stops the runaway within seconds and needs no smaller limit of points. A mesh that is made today with such points in it would change, so the first row of the repair has to compare the meshes of today.
