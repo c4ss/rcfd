@@ -8,6 +8,7 @@ use super::bodies::{at_table, contact_fields, BodiesSetup};
 use super::yield_verdict::Judged;
 use super::*;
 use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::contact::condense;
 use rcfd_fem::contact::friction::Stage;
 use rcfd_fem::contact::keep::Keep;
 use rcfd_fem::contact::yielding::{solve_stages, Curve, Hardening, Law, Solved, Yielded};
@@ -370,7 +371,7 @@ pub(super) fn solve(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport)
         )]
     };
     let (pairs, names) = (bodies.pairs(), bodies.names());
-    let made = contact::condense::work().sparse_factors;
+    let made = condense::work().sparse_factors;
     let options = bodies.options.clone().keep(Keep::default());
     let laws: Vec<(usize, Law)> = own.materials.iter().map(|(_, m, l, _)| (*m, l.clone())).collect();
 
@@ -444,7 +445,7 @@ pub(super) fn solve(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport)
     let cut: BTreeSet<usize> = held.iter().map(|p| p.node).collect();
     let cut = Some(&cut).filter(|c| !c.is_empty());
     let mut found = judge(setup, own, &told, &solved.yielded, in_cycle, cut).map_err(failed)?;
-    found.entry["factorisations"] = json!(contact::condense::work().sparse_factors - made);
+    found.entry["factorisations"] = json!(condense::work().sparse_factors - made);
     if let Some(cut) = cut {
         let y = &solved.yielded;
         let strains = y.stages.last().unwrap_or(&y.before);
