@@ -22,7 +22,7 @@ use crate::sliding_defect::{annulus_defect, sector_defect, InterfaceDefect};
 use crate::sliding_periodic::{
     periodic_rotor_wall_conditions, periodic_sliding_step, periodic_sliding_step_coupled, PeriodicSlidingStep,
 };
-use crate::smoothing::{smooth_displacement_kept, PatchClass, SmoothingMethod, SmoothingPlan};
+use crate::smoothing::{smooth_displacement_kept, PatchClass, SmoothingMethod, SmoothingPlan, SmoothingResult};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::motion::{face_pyramids, mat_vec, patch_points, rotation_matrix, worst_cell, EdgeCut};
@@ -1230,10 +1230,14 @@ pub struct MovingMesh {
     pub own: Vec<(Vec<String>, RigidMap)>,
     /// The worst cell of the last points, once [`MovingMesh::watch_cells`] is called.
     pub worst: Option<WorstCell>,
+    /// The last mesh was refused for its worst cell (F-1686, ADR 1770).
+    pub refused: bool,
     /// The pyramids of the initial mesh when its cells are watched.
     first: Option<Vec<[f64; 2]>>,
     /// The displacements of unit motions, with one solve for each in a run (F-1600, ADR 1685); `None` = a solve each step.
     units: Option<Mutex<UnitSolves>>,
+    /// What the last smoothing solve left ([`crate::smoothing::SmoothingResult::unsettled`]).
+    unsettled: Mutex<f64>,
     /// The shapes of the walls that points slide along (F-1593, ADR 1678); the distance of the points from them is measured.
     shapes: Option<WallShapes>,
     /// The shapes that the case names.
@@ -1283,8 +1287,10 @@ impl MovingMesh {
             plan: Mutex::new(None),
             own: Vec::new(),
             worst: None,
+            refused: false,
             first: None,
             units: None,
+            unsettled: Mutex::new(0.0),
             shapes: None,
             named: Vec::new(),
             hold: false,
@@ -1345,20 +1351,10 @@ impl MovingMesh {
         Ok(())
     }
 
-    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`] and
-    /// [`MovingMesh::watch_walls`].
-    pub fn watched_points(&mut self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
-        if self.shapes.as_ref().is_some_and(|s| !s.belongs_to(&self.mesh0)) {
-            return Err("the shapes of the walls belong to another mesh: call watch_walls again".into());
-        }
-        let points = self.points(map)?;
-        self.wall_distance = self.shapes.as_ref().and_then(|s| s.measure(&points));
-        self.rim_distance = self.shapes.as_ref().and_then(|s| s.measure_rims(&points));
-        let Some(first) = &self.first else {
-            return Ok(points);
-        };
+    /// The worst cell of the initial mesh with its points at `points`; `first`, the pyramids of the initial mesh.
+    pub fn squeeze(&self, first: &[[f64; 2]], points: &[Vec3]) -> WorstCell {
         let mesh = &self.mesh0;
-        let (cell, ratio) = worst_cell(mesh, first, &face_pyramids(mesh, &points));
+        let (cell, ratio) = worst_cell(mesh, first, &face_pyramids(mesh, points));
         let mean = |ids: &[usize]| {
             let sum = ids.iter().fold(vec3::ZERO, |s, &q| vec3::add(s, points[q]));
             vec3::scale(sum, 1.0 / ids.len() as f64)
@@ -1379,21 +1375,42 @@ impl MovingMesh {
                 }
             }
         }
-        let wall = wall.1.to_string();
-        if ratio <= WORST_CELL_LIMIT {
-            let [x, y, z] = position;
+        WorstCell {
+            cell,
+            ratio,
+            position,
+            wall: wall.1.to_string(),
+        }
+    }
+
+    /// [`MovingMesh::points`], with the measure of [`MovingMesh::watch_cells`] and
+    /// [`MovingMesh::watch_walls`].
+    pub fn watched_points(&mut self, map: &RigidMap) -> Result<Vec<Vec3>, String> {
+        if self.shapes.as_ref().is_some_and(|s| !s.belongs_to(&self.mesh0)) {
+            return Err("the shapes of the walls belong to another mesh: call watch_walls again".into());
+        }
+        let points = self.points(map)?;
+        self.wall_distance = self.shapes.as_ref().and_then(|s| s.measure(&points));
+        self.rim_distance = self.shapes.as_ref().and_then(|s| s.measure_rims(&points));
+        let Some(first) = &self.first else {
+            return Ok(points);
+        };
+        let worst = self.squeeze(first, &points);
+        self.refused = worst.ratio <= WORST_CELL_LIMIT;
+        if self.refused {
+            let WorstCell {
+                cell,
+                ratio,
+                position: [x, y, z],
+                wall,
+            } = worst;
             return Err(format!(
                 "cell {cell} at ({x:.4e}, {y:.4e}, {z:.4e}), next to the moving wall '{wall}', is down to {ratio:.3e} of its first \
                  size (the limit is {WORST_CELL_LIMIT}). The run ends here, before the cell turns over, and keeps the mesh of the \
                  step before. Let the walls move less far, or start from a mesh with more room between them"
             ));
         }
-        self.worst = Some(WorstCell {
-            cell,
-            ratio,
-            position,
-            wall,
-        });
+        self.worst = Some(worst);
         Ok(points)
     }
 
@@ -1414,6 +1431,21 @@ impl MovingMesh {
     pub fn unit_solves(&self) -> usize {
         let units = self.units.as_ref();
         units.map_or(0, |u| u.lock().unwrap_or_else(|e| e.into_inner()).solved())
+    }
+
+    /// 0 when the displacement of the last points was solved to its aim. Else the solve ended before the cells stand still, and one
+    /// more sweep would still move a cell by this share of the largest displacement of a wall (F-1688, ADR 1772).
+    pub fn unsettled(&self) -> f64 {
+        *self.unsettled.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn note_unsettled(&self, left: f64) {
+        *self.unsettled.lock().unwrap_or_else(|e| e.into_inner()) = left;
+    }
+
+    fn noted(&self, solved: SmoothingResult) -> SmoothingResult {
+        self.note_unsettled(solved.unsettled);
+        solved
     }
 
     /// Whether the points of sliding walls are put on the shapes of the walls.
@@ -1462,7 +1494,8 @@ impl MovingMesh {
                     self.independent,
                     shapes.is_some(),
                     &mut plan,
-                )?
+                )
+                .map(|solved| self.noted(solved))?
                 .displacement
             };
             let mut points: Vec<Vec3> = p0.iter().zip(&displacement).map(|(p, dd)| vec3::add(*p, *dd)).collect();
