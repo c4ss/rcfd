@@ -2566,8 +2566,17 @@ impl PimpleSolver {
                     None
                 };
                 // ADR 1670 amendment 4 (opt-in): the convection's gradient over the point neighbours
+                // F-1777: the same for the whole vector, which a turned periodic side mixes
+                let convected = |c: usize| match (extrap, &self.hist_u[k].older) {
+                    (Some(r), Some(_)) => [0, 1, 2].map(|j| {
+                        let h = &self.hist_u[j];
+                        (1.0 + r) * h.old[c] - r * h.older.as_ref().map_or(h.old[c], |o| o[c])
+                    }),
+                    _ => u_iter[c],
+                };
+                let turned = crate::gradient::turned_component(&g, convected, k);
                 let fitted =
-                    |b: &[f64]| crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, b, &[]);
+                    |b: &[f64]| crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, b, &turned);
                 let wide = fitted(&bv);
                 // F-885 (ADR 0824, opt-in): the convection gradient with the extrapolated field's boundary values
                 let grad_e: Option<Vec<Vec3>> = match (&grad, &ub_extrapolated) {

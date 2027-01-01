@@ -112,16 +112,23 @@ fn gg_pass(geom: &FvGeometry, cells: &[f64], bvals: &[f64], corr: Option<&[f64]>
 }
 
 /// The gradient that [`linear_upwind`](crate::convection::ConvScheme::LinearUpwind) extrapolates with where the geometry asks for the fit over
-/// the point neighbours (ADR 1670 amendment 3); `None`: the scheme takes the gradient of [`least_squares_partner`].
+/// the point neighbours (ADR 1670 amendment 3); `None`: the scheme takes the gradient of [`least_squares_partner`]. For a component of a
+/// vector `turned` is that of [`turned_component`], for a scalar it is empty.
 pub fn point_neighbour_gradient(
     geom: &FvGeometry,
     scheme: crate::convection::ConvScheme,
     cells: &[f64],
     bvals: &[f64],
-    partner: &[(usize, Vec3, f64)],
+    turned: &[f64],
 ) -> Option<Vec<Vec3>> {
     let fit = geom.point_fit.as_ref()?;
-    (scheme == crate::convection::ConvScheme::LinearUpwind).then(|| fit.gradient(geom, cells, bvals, partner))
+    (scheme == crate::convection::ConvScheme::LinearUpwind).then(|| fit.gradient(geom, cells, bvals, turned))
+}
+
+/// Component `k` of the vectors `at(cell)` in the cells behind turned periodic sides, for [`point_neighbour_gradient`]; empty where there is
+/// none (F-1777, ADR 1833).
+pub fn turned_component(geom: &FvGeometry, at: impl Fn(usize) -> Vec3 + Sync, k: usize) -> Vec<f64> {
+    (geom.point_fit.as_ref()).map_or_else(Vec::new, |fit| fit.turned(geom, at, k))
 }
 
 fn solve3(m: [[f64; 3]; 3], b: Vec3) -> Vec3 {
