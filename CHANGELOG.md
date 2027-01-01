@@ -38,7 +38,6 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
-<<<<<<< HEAD
 * `solver.change_along_wall = "wall"` takes the change of the velocity along a wall from the wall itself, not from the gradient of the
   wall cell. On tetrahedra that stand on a wall with a wall function, that gradient takes 12 to 14 percent off the friction of a
   straight channel, on finer meshes too. Off by default; for `simple` and `simplec` with constant density. Layers of prisms do not
@@ -55,10 +54,8 @@ the Python functions, output formats or default numerical results; a patch versi
   in the duct, such as a stem. The project tool `sample_field` and
   `rcfd project sample` give the same with `line: {points, mean: "flow"}`. See "Where along a duct the total pressure is lost" in
   [docs/run-control.md](docs/run-control.md).
-=======
 * `solver.symmetry_face_value = "face_centre"` for `simple` and `simplec`: on tetrahedra a symmetry plane takes the speed, the turbulence
   quantities, the temperature and scalars at the centre of its face, not in front of the cell centre. The default is unchanged (F-1762, ADR 1818).
->>>>>>> f1762-tangential-symmetry-face
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
