@@ -23,6 +23,7 @@ use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section};
 use rcfd_fem::tie::{add_tie, assemble_parts, tie_pressure, TieMethod, TieOptions};
 use rcfd_io::vtk::FeArray;
+use rcfd_linalg::factor_file::{FactorFolder, FactorStore};
 use std::collections::BTreeMap;
 
 /// The tables of this module.
@@ -264,6 +265,16 @@ pub fn bodies_schema() -> Schema {
                 "on factors the bodies once and iterates on their contact nodes only; auto does so where that is \
                  estimated to be faster; off factors all in every iteration",
             ),
+        )
+        .field(
+            "condensed_factor",
+            Schema::enumeration("memory", &["memory", "file"])
+                .doc(
+                    "file keeps the factor of the condensed bodies in a file of the run, which goes when the run ends: much less \
+                     memory, the same results, and more time; needs condense",
+                )
+                .hash_omit_default()
+                .write_omit_default(),
         );
     let solver = states_contact::fields(solver);
     Schema::object()
@@ -476,6 +487,10 @@ impl SolidCase {
         }
         for k in ["tolerance", "search_distance"] {
             positive(format!("contact_solver.{k}"), f64_at(&v["contact_solver"], k));
+        }
+        if v["contact_solver"]["condensed_factor"] == "file" && v["contact_solver"]["condense"] == "off" {
+            let m = "\"file\" needs `condense = \"on\"` or \"auto\": without it there is no such factor";
+            out.push(diag(t, "contact_solver.condensed_factor", m));
         }
         for name in sorted_names(&v["contacts"]) {
             let at = |k: &str| format!("contacts.{name}.{k}");
@@ -734,6 +749,13 @@ impl SolidCase {
             Some("auto") => Condense::Auto,
             _ => Condense::Off,
         });
+        if solver["condensed_factor"] == "file" {
+            // a run puts it into its folder when that is there
+            options.condensed_factor = FactorStore::File(FactorFolder {
+                path: std::env::temp_dir(),
+                free: memory::free_disk,
+            });
+        }
         if self.given("contact_solver.search_distance") {
             options = options.search_distance(f64_at(solver, "search_distance"));
         }
@@ -785,6 +807,13 @@ pub(super) fn name_bodies(model: &SolidModel, text: String) -> String {
 }
 
 impl BodiesSetup {
+    /// Puts a factor that goes to a file into `folder` (ADR 1866 D4).
+    pub(super) fn factor_file_in(&mut self, folder: &Path) {
+        if let FactorStore::File(f) = &mut self.options.condensed_factor {
+            f.path = folder.to_path_buf();
+        }
+    }
+
     /// The contact solve; with `open_start` a body may start open, and what brought it to touch is added to `opened`. The
     /// values `held` of a cut-out do not go with `open_start`, which is refused at the key.
     pub(super) fn solve(
@@ -1288,7 +1317,7 @@ pub(super) fn contact_fields(
         circles: Vec::new(),
         other_faces: solved.steps.last().and_then(|s| s.solves.last()?.other_faces),
         condensed: solved.condensation.as_ref().map(|c| {
-            json!({
+            let mut v = json!({
                 "condensed": c.refused.is_none(),
                 "why_not": c.refused,
                 "unknowns": c.unknowns.0,
@@ -1297,7 +1326,12 @@ pub(super) fn contact_fields(
                 "steps_between": c.steps,
                 "reused": c.reused,
                 "again": c.again,
-            })
+            });
+            let file = bodies.options.kept_bodies.in_file().filter(|_| c.refused.is_none());
+            if let Some((bytes, seconds)) = file {
+                v["factor_file"] = json!({"bytes": bytes, "read_seconds": seconds});
+            }
+            v
         }),
     })
 }

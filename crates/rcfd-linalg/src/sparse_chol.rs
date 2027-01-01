@@ -25,11 +25,14 @@
 
 use crate::complex::C64;
 use crate::cskyline::{ComplexCsr, ComplexSkylineError};
+use crate::factor_file::{FactorFile, FactorStore};
 use crate::matrix::CsrMatrix;
 use crate::reorder::inverse_permutation;
 use crate::skyline::{check_permutation, validate, PivotRule, SkylineError};
 use rcfd_core::cancel::point;
+use std::borrow::Cow;
 use std::ops::{Add, AddAssign, Div, DivAssign, Mul, Sub, SubAssign};
+use std::sync::Arc;
 
 /// The work package that fills this module; `None` once it has landed.
 pub const PENDING: Option<&'static str> = None;
@@ -1028,6 +1031,21 @@ struct Trapezoids<T> {
     start: Vec<usize>,
 }
 
+impl<T: Copy> Trapezoids<T> {
+    /// Without a number yet, with room for `entries`.
+    fn with_room(entries: usize) -> Trapezoids<T> {
+        Trapezoids {
+            all: Vec::with_capacity(entries),
+            start: vec![0],
+        }
+    }
+
+    fn push(&mut self, one: &[T]) {
+        self.all.extend_from_slice(one);
+        self.start.push(self.all.len());
+    }
+}
+
 impl<T> std::ops::Index<usize> for Trapezoids<T> {
     type Output = [T];
     fn index(&self, s: usize) -> &[T] {
@@ -1187,6 +1205,36 @@ pub struct FrontWork {
 }
 
 impl FrontWork {
+    /// That of `fronts`: the order and the count of eliminated columns of each.
+    fn of(mut fronts: Vec<(usize, usize)>) -> FrontWork {
+        fronts.sort_unstable();
+        let operations: f64 = fronts.iter().map(|&(m, ns)| panel_work(m, ns)).sum();
+        let order = |sixths: f64| {
+            let mut left = sixths / 6.0 * operations;
+            let at = fronts.iter().find(|&&(m, ns)| {
+                left -= panel_work(m, ns);
+                left <= 0.0
+            });
+            at.or(fronts.last()).map_or(1, |f| f.0)
+        };
+        let mut w = FrontWork {
+            orders: [order(1.0), order(3.0), order(5.0)],
+            entries: 0.0,
+            updates: 0.0,
+            products: 0.0,
+        };
+        for (m, ns) in fronts {
+            w.entries += off(m, m) as f64;
+            for p0 in (0..ns).step_by(NB) {
+                let nb = (ns - p0).min(NB);
+                let update = (off(m, m) - off(p0 + nb, m)) as f64;
+                w.updates += update;
+                w.products += update * nb as f64;
+            }
+        }
+        w
+    }
+
     /// The time of the numeric phase on this machine now, s, about, from a trial of about `trial` seconds: the set-up of the
     /// middle one of `orders`, and panels of two columns and full panels in each.
     pub fn seconds(&self, trial: f64) -> f64 {
@@ -1268,6 +1316,57 @@ struct Symbolic {
 }
 
 impl Symbolic {
+    /// The order and the count of eliminated columns of every front before the column `stop`.
+    fn fronts(&self, stop: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let sizes = self
+            .sn_ptr
+            .windows(2)
+            .take_while(move |w| w[0] < stop)
+            .map(|w| w[1] - w[0]);
+        self.rows.iter().map(Vec::len).zip(sizes)
+    }
+
+    /// The entries of the trapezoids of the fronts before the column `stop`.
+    fn trapezoids(&self, stop: usize) -> usize {
+        self.fronts(stop).map(|(m, ns)| off(ns, m)).sum()
+    }
+
+    /// The most entries of pending updates at once, and those of the largest front, before the column `stop`.
+    fn waiting_and_front(&self, stop: usize) -> (usize, usize) {
+        let sizes: Vec<(usize, usize)> = self.fronts(stop).collect();
+        let update = |s: usize| off(sizes[s].0, sizes[s].0) - off(sizes[s].1, sizes[s].0);
+        let (mut live, mut most) = (0, 0);
+        for s in 0..sizes.len() {
+            live -= self.children[s].iter().map(|&c| update(c)).sum::<usize>();
+            let parent = self.rows[s].get(sizes[s].1);
+            if parent.is_some_and(|&r| r < stop) {
+                live += update(s);
+                most = most.max(live);
+            }
+        }
+        (most, sizes.iter().map(|&(m, _)| off(m, m)).max().unwrap_or(0))
+    }
+
+    /// The most entries of fronts and pending updates at once, when the elimination ends before the column `stop`.
+    fn peak_front(&self, stop: usize) -> usize {
+        let update = |m: usize, ns: usize| off(m, m) - off(ns, m);
+        let sizes: Vec<(usize, usize)> = self.fronts(stop).collect();
+        let (mut live, mut peak) = (0, 0);
+        for (s, &(m, ns)) in sizes.iter().enumerate() {
+            live += off(m, m);
+            peak = peak.max(live);
+            for &c in &self.children[s] {
+                live -= update(sizes[c].0, sizes[c].1);
+            }
+            live -= off(ns, m);
+            // an update of the unknowns from `stop` on does not wait
+            if self.rows[s].get(ns).is_some_and(|&r| r >= stop) {
+                live -= update(m, ns);
+            }
+        }
+        peak
+    }
+
     /// Half the squares of the fronts' orders at each eliminated column.
     fn multiply_adds(&self) -> f64 {
         let of = |(s, r): (usize, &Vec<usize>)| -> f64 {
@@ -1286,7 +1385,14 @@ fn supernodal_factor<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
 ) -> Result<Supernodal<T>, Refusal<T>> {
     let cols = columns_of(&c, T::ZERO);
     let sym = analyse(&c, cols.ptr, cols.idx, c.diag.len());
-    let (values, d, max_front, split_fronts, peak) = numeric(&sym, &c.diag, &cols.val, test, None)?;
+    let mut values = Trapezoids::with_room(sym.trapezoids(c.diag.len()));
+    let Numeric {
+        d,
+        max_front,
+        split_fronts,
+        peak,
+        ..
+    } = numeric(&sym, &c.diag, &cols.val, test, None, &mut |t| values.push(t))?;
     let Symbolic {
         sn_ptr, col_sn, rows, ..
     } = sym;
@@ -1381,18 +1487,30 @@ fn analyse<T>(c: &Permuted<T>, cols_ptr: Vec<usize>, cols_idx: Vec<usize>, stop:
     }
 }
 
-/// The values, pivots, largest front, split fronts and peak front bytes of a numeric factorisation.
-type Numeric<T> = (Trapezoids<T>, Vec<T>, usize, usize, usize);
+/// A numeric factorisation without its trapezoids.
+struct Numeric<T> {
+    /// The pivots.
+    d: Vec<T>,
+    /// The order of the largest front.
+    max_front: usize,
+    split_fronts: usize,
+    /// The most bytes of fronts and pending updates at once.
+    peak: usize,
+    /// Those of the pending updates alone.
+    waiting: usize,
+}
 
 /// The numeric phase of ADR 0503 D3 on the symbolic phase `sym`, with the diagonal `diag` of the permuted matrix and the
 /// values `colval` of its strict lower triangle in the column structure of `sym`. With `rest` (ADR 1724 D1) it stops before
-/// the column `rest.0`, and what is left of the matrix there goes to the packed lower triangle `rest.1`.
+/// the column `rest.0`, and what is left of the matrix there goes to the packed lower triangle `rest.1`. `keep` gets the
+/// trapezoid of each supernode in turn.
 fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     sym: &Symbolic,
     diag: &[T],
     colval: &[T],
     test: &P,
     mut rest: Option<(usize, &mut [T])>,
+    keep: &mut dyn FnMut(&[T]),
 ) -> Result<Numeric<T>, Refusal<T>> {
     let n = diag.len();
     let stop = rest.as_ref().map_or(n, |r| r.0);
@@ -1410,14 +1528,11 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
     let bytes = std::mem::size_of::<T>();
     let mut d = vec![T::ZERO; stop];
     let sizes = || (0..nsn).map(|s| (rows[s].len(), sn_ptr[s + 1] - sn_ptr[s]));
-    let mut values = Trapezoids {
-        all: Vec::with_capacity(sizes().map(|(m, ns)| off(ns, m)).sum()),
-        start: vec![0],
-    };
     // one front after the other in the same memory
     let mut front: Vec<T> = Vec::with_capacity(sizes().map(|(m, _)| off(m, m)).max().unwrap_or(0));
     let mut pending: Vec<Option<Vec<T>>> = vec![None; nsn];
     let (mut live, mut peak, mut max_front, mut split_fronts) = (0usize, 0usize, 0usize, 0usize);
+    let mut waiting = 0;
     let mut local: Vec<usize> = Vec::new();
     for s in 0..nsn {
         let (f, l) = (sn_ptr[s], sn_ptr[s + 1]);
@@ -1487,18 +1602,25 @@ fn numeric<T: FrontScalar, P: Fn(T, T, usize) -> Option<(f64, f64)>>(
                 None => {
                     live += std::mem::size_of_val(upd);
                     pending[s] = Some(upd.to_vec());
+                    waiting = waiting.max(live);
                 }
             }
         }
-        values.all.extend_from_slice(&front[..at]);
-        values.start.push(values.all.len());
+        keep(&front[..at]);
     }
-    Ok((values, d, max_front, split_fronts, peak))
+    Ok(Numeric {
+        d,
+        max_front,
+        split_fronts,
+        peak,
+        waiting,
+    })
 }
 
 impl<T: FrontScalar> Supernodal<T> {
     fn factor_entries(&self) -> usize {
-        self.values.all.len() - self.d.len()
+        // the places are there also when a file has the numbers
+        self.values.start.last().copied().unwrap_or(0) - self.d.len()
     }
 
     fn supernodes(&self) -> usize {
@@ -1635,8 +1757,7 @@ impl SupernodalAnalysis {
 
     /// The order and the count of eliminated columns of every front.
     fn fronts(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
-        let sizes = self.sym.sn_ptr.windows(2).map(|w| w[1] - w[0]);
-        self.sym.rows.iter().map(Vec::len).zip(sizes)
+        self.sym.fronts(self.n)
     }
 
     /// Entries of the strict lower factor, before it is made ([`SupernodalLdlt::factor_entries`]).
@@ -1657,18 +1778,7 @@ impl SupernodalAnalysis {
 
     /// The most bytes of fronts and pending updates at once ([`SupernodalLdlt::peak_front_bytes`]), `bytes` a value.
     pub fn peak_front_bytes(&self, bytes: usize) -> usize {
-        let update = |m: usize, ns: usize| off(m, m) - off(ns, m);
-        let sizes: Vec<(usize, usize)> = self.fronts().collect();
-        let (mut live, mut peak) = (0, 0);
-        for (s, &(m, ns)) in sizes.iter().enumerate() {
-            live += off(m, m);
-            peak = peak.max(live);
-            for &c in &self.sym.children[s] {
-                live -= update(sizes[c].0, sizes[c].1);
-            }
-            live -= off(ns, m);
-        }
-        bytes * peak
+        bytes * self.sym.peak_front(self.n)
     }
 
     /// Multiply-adds of the factorisation, `c^2/2` for a column of `c` entries below the diagonal.
@@ -1678,33 +1788,7 @@ impl SupernodalAnalysis {
 
     /// What the numeric phase has to do, for a guess of its time.
     pub fn front_work(&self) -> FrontWork {
-        let mut fronts: Vec<(usize, usize)> = self.fronts().collect();
-        fronts.sort_unstable();
-        let operations = self.operations();
-        let order = |sixths: f64| {
-            let mut left = sixths / 6.0 * operations;
-            let at = fronts.iter().find(|&&(m, ns)| {
-                left -= panel_work(m, ns);
-                left <= 0.0
-            });
-            at.or(fronts.last()).map_or(1, |f| f.0)
-        };
-        let mut w = FrontWork {
-            orders: [order(1.0), order(3.0), order(5.0)],
-            entries: 0.0,
-            updates: 0.0,
-            products: 0.0,
-        };
-        for (m, ns) in fronts {
-            w.entries += off(m, m) as f64;
-            for p0 in (0..ns).step_by(NB) {
-                let nb = (ns - p0).min(NB);
-                let update = (off(m, m) - off(p0 + nb, m)) as f64;
-                w.updates += update;
-                w.products += update * nb as f64;
-            }
-        }
-        w
+        FrontWork::of(self.fronts().collect())
     }
 
     /// Whether `a` has the analysed pattern: the same dimensions, row pointers and column indices.
@@ -1788,8 +1872,15 @@ impl SupernodalLdlt {
             (dk <= theta || !dk.is_finite()).then_some((theta, 0.0))
         };
         let order = &analysis.order;
-        match numeric(&analysis.sym, &diag, &colval, &test, None) {
-            Ok((values, d, max_front, split_fronts, peak)) => Ok(SupernodalLdlt {
+        let mut values = Trapezoids::with_room(analysis.sym.trapezoids(a.n));
+        match numeric(&analysis.sym, &diag, &colval, &test, None, &mut |t| values.push(t)) {
+            Ok(Numeric {
+                d,
+                max_front,
+                split_fronts,
+                peak,
+                ..
+            }) => Ok(SupernodalLdlt {
                 n: a.n,
                 order: order.clone(),
                 f: Supernodal {
@@ -1939,6 +2030,40 @@ impl CondensedAnalysis {
     pub fn multiply_adds(&self) -> f64 {
         self.sym.multiply_adds()
     }
+
+    /// Entries of the strict lower factor of the eliminated unknowns, the rows of the kept ones included.
+    pub fn factor_entries(&self) -> usize {
+        self.sym.fronts(self.stop).map(|(m, ns)| off(ns, m) - ns).sum()
+    }
+
+    /// Bytes of the factor, as [`CondensedLdlt::storage_bytes`] without the Schur complement.
+    pub fn storage_bytes(&self) -> usize {
+        let arrays: usize = self.sym.fronts(self.stop).map(|(m, ns)| off(ns, m) + m).sum();
+        8 * (arrays + 2 * self.order.len())
+    }
+
+    /// The most bytes of fronts and pending updates at once ([`CondensedLdlt::peak_front_bytes`]).
+    pub fn peak_front_bytes(&self) -> usize {
+        8 * self.sym.peak_front(self.stop)
+    }
+
+    /// The bytes of the trapezoids, which a file can hold (ADR 1866 D2).
+    pub fn file_bytes(&self) -> usize {
+        8 * self.sym.trapezoids(self.stop)
+    }
+
+    /// What [`CondensedLdlt::peak_bytes`] is going to be, with the factor in a file or in memory.
+    pub fn peak_bytes(&self, in_file: bool) -> usize {
+        let m = self.order.len() - self.stop;
+        let (waiting, front) = self.sym.waiting_and_front(self.stop);
+        let held = if in_file { 0 } else { self.file_bytes() };
+        held + 8 * (off(m, m) + front + waiting)
+    }
+
+    /// What the elimination has to do, for a guess of its time.
+    pub fn front_work(&self) -> FrontWork {
+        FrontWork::of(self.sym.fronts(self.stop).collect())
+    }
 }
 
 /// The supernodal `L D L^T` of a symmetric matrix stopped before the kept unknowns `c`: the factor of `K_ii` and the Schur
@@ -1948,6 +2073,10 @@ pub struct CondensedLdlt {
     order: Vec<usize>,
     stop: usize,
     f: Supernodal<f64>,
+    /// Where the trapezoids are when `f` does not have them.
+    file: Option<Arc<FactorFile>>,
+    /// The bytes of the pending updates, at most.
+    waiting: usize,
     tree: Tree,
     schur: Vec<f64>,
 }
@@ -1998,6 +2127,16 @@ impl Tree {
 impl CondensedLdlt {
     /// Eliminates the unknowns that `analysis` does not keep; the pivots must be positive.
     pub fn factor(analysis: CondensedAnalysis) -> Result<CondensedLdlt, SkylineError> {
+        CondensedLdlt::factor_in(analysis, &FactorStore::Memory)
+    }
+
+    /// As [`CondensedLdlt::factor`], with the factor where `store` says: the same numbers in every bit (ADR 1866).
+    pub fn factor_in(analysis: CondensedAnalysis, store: &FactorStore) -> Result<CondensedLdlt, SkylineError> {
+        // first, since a disk without room ends it
+        let mut file = match store {
+            FactorStore::Memory => None,
+            FactorStore::File(folder) => Some((FactorFile::create(folder, analysis.file_bytes() as u64)?, folder)),
+        };
         let CondensedAnalysis {
             order,
             stop,
@@ -2021,8 +2160,29 @@ impl CondensedLdlt {
             threshold,
         };
         let rest = Some((stop, &mut schur[..]));
-        let (values, d, max_front, split_fronts, peak) =
-            numeric(&sym, &diag, &colval, &positive_pivot, rest).map_err(refused)?;
+        let mut values = Trapezoids::with_room(if file.is_none() { sym.trapezoids(stop) } else { 0 });
+        let mut failed = None;
+        let mut keep = |t: &[f64]| match &mut file {
+            None => values.push(t),
+            Some((file, folder)) => {
+                if failed.is_none() {
+                    failed = file.push(t, folder).err();
+                }
+                // the places, without the numbers
+                let end = values.start[values.start.len() - 1] + t.len();
+                values.start.push(end);
+            }
+        };
+        let Numeric {
+            d,
+            max_front,
+            split_fronts,
+            peak,
+            waiting,
+        } = numeric(&sym, &diag, &colval, &positive_pivot, rest, &mut keep).map_err(refused)?;
+        if let Some(e) = failed {
+            return Err(e);
+        }
         let ns = values.start.len() - 1;
         let Symbolic {
             mut sn_ptr,
@@ -2047,6 +2207,8 @@ impl CondensedLdlt {
             order,
             stop,
             f,
+            file: file.map(|(file, _)| Arc::new(file)),
+            waiting,
             tree,
             schur,
         })
@@ -2064,23 +2226,40 @@ impl CondensedLdlt {
 
     /// The right-hand side `b` taken to the kept unknowns, `b_c - K_ci K_ii^-1 b_i`, and what
     /// [`CondensedLdlt::expand`] needs of it.
+    ///
+    /// # Panics
+    /// If the factor is in a file that cannot be read; [`CondensedLdlt::try_condense`] gives the error.
     pub fn condense(&self, b: &[f64]) -> (Vec<f64>, Vec<f64>) {
+        self.try_condense(b).expect("a factor that can be read")
+    }
+
+    /// [`CondensedLdlt::condense`], with the error of a file that cannot be read.
+    pub fn try_condense(&self, b: &[f64]) -> Result<(Vec<f64>, Vec<f64>), SkylineError> {
         assert_eq!(b.len(), self.order.len(), "right-hand side length");
         let mut z: Vec<f64> = self.order.iter().map(|&o| b[o]).collect();
-        self.forward(&mut z);
+        self.forward(&mut z)?;
         let of_kept = z.split_off(self.stop);
-        (of_kept, z)
+        Ok((of_kept, z))
+    }
+
+    /// The trapezoid of a supernode.
+    fn trapezoid(&self, s: usize) -> Result<Cow<'_, [f64]>, SkylineError> {
+        let v = &self.f.values;
+        match &self.file {
+            None => Ok(Cow::Borrowed(&v[s])),
+            Some(file) => file.read(v.start[s], v.start[s + 1] - v.start[s]).map(Cow::Owned),
+        }
     }
 
     /// `z <- L^-1 z`: each supernode takes what its children leave for its rows, and leaves the rest to its parent.
-    fn forward(&self, z: &mut [f64]) {
+    fn forward(&self, z: &mut [f64]) -> Result<(), SkylineError> {
         use rayon::prelude::*;
         let f = &self.f;
         let mut left: Vec<Vec<f64>> = vec![Vec::new(); f.supernodes()];
         for level in &self.tree.up {
             point();
             let (seen, known) = (&*z, &left);
-            let done: Vec<Vec<f64>> = level
+            let done: Result<Vec<Vec<f64>>, SkylineError> = level
                 .par_iter()
                 .map(|&s| {
                     let (rows, ns) = (&f.rows[s], f.sn_ptr[s + 1] - f.sn_ptr[s]);
@@ -2096,11 +2275,11 @@ impl CondensedLdlt {
                             y[t] += v;
                         }
                     }
-                    pass_down(&f.values[s], ns, &mut y);
-                    y
+                    pass_down(&self.trapezoid(s)?, ns, &mut y);
+                    Ok(y)
                 })
                 .collect();
-            for (&s, mut y) in level.iter().zip(done) {
+            for (&s, mut y) in level.iter().zip(done?) {
                 let ns = f.sn_ptr[s + 1] - f.sn_ptr[s];
                 let rest = y.split_off(ns);
                 z[f.sn_ptr[s]..][..ns].copy_from_slice(&y);
@@ -2113,43 +2292,76 @@ impl CondensedLdlt {
                 self.tree.children[s].iter().for_each(|&c| left[c] = Vec::new());
             }
         }
+        Ok(())
     }
 
     /// `z <- L^-T D^-1 z`, `D` of the eliminated unknowns.
-    fn backward(&self, z: &mut [f64]) {
+    fn backward(&self, z: &mut [f64]) -> Result<(), SkylineError> {
         use rayon::prelude::*;
         let f = &self.f;
         z.iter_mut().zip(&f.d).for_each(|(v, d)| *v /= d);
         for level in &self.tree.down {
             let seen = &*z;
-            let done: Vec<Vec<f64>> = level
+            let done: Result<Vec<Vec<f64>>, SkylineError> = level
                 .par_iter()
                 .map(|&s| {
                     let ns = f.sn_ptr[s + 1] - f.sn_ptr[s];
                     let mut y: Vec<f64> = f.rows[s].iter().map(|&r| seen[r]).collect();
-                    pass_up(&f.values[s], ns, &mut y);
+                    pass_up(&self.trapezoid(s)?, ns, &mut y);
                     y.truncate(ns);
-                    y
+                    Ok(y)
                 })
                 .collect();
-            for (&s, y) in level.iter().zip(done) {
+            for (&s, y) in level.iter().zip(done?) {
                 z[f.sn_ptr[s]..][..y.len()].copy_from_slice(&y);
             }
         }
+        Ok(())
     }
 
     /// The solution at every unknown from that at the kept ones, `z` as [`CondensedLdlt::condense`] gave it.
-    pub fn expand(&self, mut z: Vec<f64>, kept: &[f64]) -> Vec<f64> {
+    ///
+    /// # Panics
+    /// As [`CondensedLdlt::condense`].
+    pub fn expand(&self, z: Vec<f64>, kept: &[f64]) -> Vec<f64> {
+        self.try_expand(z, kept).expect("a factor that can be read")
+    }
+
+    /// [`CondensedLdlt::expand`], with the error of a file that cannot be read.
+    pub fn try_expand(&self, mut z: Vec<f64>, kept: &[f64]) -> Result<Vec<f64>, SkylineError> {
         assert_eq!(z.len() + kept.len(), self.order.len(), "solution length");
         z.extend_from_slice(kept);
         // D acts on the eliminated ones only
-        self.backward(&mut z);
+        self.backward(&mut z)?;
         let mut x = vec![0.0; z.len()];
         self.order.iter().zip(&z).for_each(|(&o, v)| x[o] = *v);
-        x
+        Ok(x)
     }
 
-    /// Bytes of the factor and of the Schur complement.
+    /// The most bytes of fronts and pending updates at once while it was made.
+    pub fn peak_front_bytes(&self) -> usize {
+        self.f.peak_front_bytes
+    }
+
+    /// The most bytes at once while it was made, by the lengths of the arrays: the factor if it is in memory, the Schur
+    /// complement, the largest front, which stays to the end, and the pending updates (ADR 1866 D7).
+    pub fn peak_bytes(&self) -> usize {
+        let front = off(self.f.max_front, self.f.max_front);
+        8 * (self.f.values.all.len() + self.schur.len() + front) + self.waiting
+    }
+
+    /// The bytes of the factor in a file and the seconds of reading it so far, added up over the threads; `None` in memory.
+    pub fn in_file(&self) -> Option<(u64, f64)> {
+        self.file.as_ref().map(|f| (f.bytes(), f.seconds()))
+    }
+
+    /// Cuts the file of the factor to `bytes`, for a test of what follows.
+    #[doc(hidden)]
+    pub fn cut_file(&self, bytes: u64) -> std::io::Result<()> {
+        self.file.as_ref().map_or(Ok(()), |f| f.cut(bytes))
+    }
+
+    /// Bytes of the factor in memory and of the Schur complement.
     pub fn storage_bytes(&self) -> usize {
         let v = self.f.values.all.len();
         let r: usize = self.f.rows.iter().map(Vec::len).sum();
@@ -2388,6 +2600,17 @@ pub struct UnitColumns {
 }
 
 impl UnitColumns {
+    /// The bytes of the columns and products.
+    pub fn bytes(&self) -> usize {
+        8 * (self.w.iter().chain(&self.g).map(Vec::len).sum::<usize>())
+    }
+
+    /// The most that [`UnitColumns::bytes`] becomes with a factor of order `m`: the first half of the columns.
+    pub fn most_bytes(m: usize) -> usize {
+        let rows = m / 2;
+        8 * (rows * m - rows * rows.saturating_sub(1) / 2 + rows * (rows + 1) / 2)
+    }
+
     /// The places of the increasing `rows`, after the columns that were not there are made with `of`.
     fn at(&mut self, of: &PackedLdlt, rows: &[usize]) -> Vec<usize> {
         use rayon::prelude::*;

@@ -3355,8 +3355,11 @@ fn run_any(path: &Path, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
     run_built(&case, setup, out)
 }
 
-fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
+fn run_built(case: &SolidCase, mut setup: SolidSetup, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
     out.or_in(&case.base_dir);
+    if let (Some(b), Some(dir)) = (&mut setup.bodies, out.dir.as_ref().filter(|d| d.is_dir())) {
+        b.factor_file_in(dir);
+    }
     let t = case.text.as_str();
     if setup.growth.is_some() {
         return growth::run(case, setup, out).map(|r| CaseRun::Growth(Box::new(r)));

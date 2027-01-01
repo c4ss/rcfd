@@ -6,8 +6,8 @@ use super::*;
 use rcfd_fem::assemble::pattern;
 use rcfd_fem::conduction::Conduction;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
-use rcfd_fem::contact::condense::{most_kept, Condense};
-use rcfd_fem::contact::fields::closed_entries;
+use rcfd_fem::contact::condense::{dearer, dense_bytes, kept_equations, Condense};
+use rcfd_fem::contact::fields::closed_entries_and_parts;
 use rcfd_fem::contact::{ContactOptions, ContactPair};
 use rcfd_fem::mesh::ElementKind;
 use rcfd_fem::mpc::wide::{row_blocks, wide_unknowns, Border};
@@ -15,9 +15,10 @@ use rcfd_fem::mpc::{transformation, uses_transformation};
 use rcfd_fem::nonlinear::add_triplets;
 use rcfd_fem::solve::{node_blocks, CgPreconditioner, IcOrdering};
 use rcfd_fem::thermal::temperature_field;
+use rcfd_linalg::factor_file::FactorStore;
 use rcfd_linalg::precond::ic_fill_count;
 use rcfd_linalg::skyline::rcm_envelope;
-use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, FrontWork, SupernodalAnalysis};
+use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, CondensedAnalysis, FrontWork, SupernodalAnalysis};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -40,6 +41,22 @@ const FRONT_TRIAL_S: f64 = 0.9;
 
 /// How often a contact solve factors its matrix in a load step, as a rule, least and most (ADR 1713, amendment 3).
 const CONTACT_SOLVES: [usize; 2] = [10, 40];
+/// How often a contact solve with metal that yields factors its matrix without friction: for each stage and for each load step,
+/// counted in runs with 4-node cells and with cells that have nodes on their edges (F-1771, ADR 1827 D1).
+const YIELDING_SOLVES: [[usize; 2]; 2] = [[6, 1], [16, 4]];
+/// The same with friction, for each load step.
+const YIELDING_ROUGH: usize = 35;
+/// The time of such a run goes from the product of count and speed over this to the product times this: two independent
+/// factors of 2, `2^sqrt(2)` (D2).
+const YIELDING_RANGE: f64 = 2.7;
+/// The copies of the matrix beside the factor in such a run (D3).
+const YIELDING_MATRICES: u64 = 5;
+/// The memory of such a run over the sum with open contacts, least, and over that with closed ones, most (D4).
+const YIELDING_MEMORY: [f64; 2] = [0.8, 1.25];
+/// The bytes that an iteration with condensed bodies holds for the contacts (ADR 1827 D12): for each part of an entry its place in
+/// a list of 24 bytes with the room to grow, its second derivative, and its place in the rows by which the parts are added up;
+/// for each entry its place in the lower triangle, now and for the last factor.
+const CONTACT_ENTRY: [u64; 2] = [56, 24];
 /// The usual passes through a cycle of states until it repeats (ADR 1737 D15).
 const CYCLE_PASSES: [usize; 2] = [2, 4];
 
@@ -142,6 +159,12 @@ pub struct Cost {
     pub condensations: Option<[usize; 2]>,
     /// The case has states that follow each other.
     states: bool,
+    /// The usual factorisations of a run with metal that yields (ADR 1827 D1).
+    yielding: Option<usize>,
+    /// The memory of such a run, least and most, bytes (ADR 1827 D4).
+    yielding_memory: Option<[u64; 2]>,
+    /// The bytes of the factor of condensed bodies that a file can hold, and whether it does (ADR 1866 D5).
+    factor_file: Option<(u64, bool)>,
     /// The range of [`measured_range`], for a solve with contacts whose memory is that of its bodies.
     measured: Option<[f64; 2]>,
 }
@@ -197,6 +220,8 @@ struct Matrix {
     /// The matrix without the border of its wide unknowns, and the entries of the border: what `cg` makes its preconditioner
     /// from with linear equations (ADR 1756 D9); `None` where that is `a`.
     rest: Option<(CsrMatrix, usize)>,
+    /// The parts that the contacts of `bodies` add when they are closed, and the entries that come of them.
+    closed: [u64; 2],
 }
 
 impl Matrix {
@@ -209,12 +234,14 @@ impl Matrix {
         why: &RefCell<String>,
     ) -> Option<Matrix> {
         let closed_entries = |m: &SolidModel, p: &[ContactPair], o: &ContactOptions| {
-            closed_entries(m, p, o).map_err(|e| *why.borrow_mut() = format!("the contacts: {e}"))
+            closed_entries_and_parts(m, p, o).map_err(|e| *why.borrow_mut() = format!("the contacts: {e}"))
         };
         let dofs = model.dof_map();
         let mut k = pattern(model.mesh(), &dofs);
+        let mut closed = [0; 2];
         if let Some(b) = bodies.filter(|b| !b.contacts.is_empty()) {
-            let entries = closed_entries(model, &b.pairs(), &b.options).ok()?;
+            let (entries, parts) = closed_entries(model, &b.pairs(), &b.options).ok()?;
+            closed = [parts, entries.len()].map(|n| n as u64);
             add_triplets(&mut k, &entries);
         }
         let mut extra = Vec::new();
@@ -252,6 +279,7 @@ impl Matrix {
             pair: false,
             envelope: None,
             rest,
+            closed,
         })
     }
 
@@ -409,11 +437,17 @@ const LESS_FILL: &str =
 const ABOVE: &str = "above the first natural frequency a complex factor is made in its place, with twice the memory";
 /// ADR 1742: 5 to 8 solves with springs and one without, in its tests.
 const OPEN: &str = "a body that starts open is brought to touch by a row of contact solves, which is not counted";
-/// ADR 1724: the time is that of the factors without it.
-const CONDENSED: &str = "with condense the bodies are factorised once and not in every iteration, which is not counted";
+const WHOLE: &str = "the stiffness of one contact iteration";
+/// ADR 1827 D7, D8.
+const CONDENSED: &str =
+    "with condense the bodies are factorised once and not in every iteration, and the iterations are not counted; a body that \
+     its contact nodes do not hold is only found in the run, which then takes the whole factor and more memory";
 const BOTH: &str =
     "the row of contact solves of a body that starts open, and that condense factorises the bodies less often, \
                     are not counted";
+/// ADR 1827 D1, D2.
+const YIELDING_WORDS: &str =
+    "; the count is a rule from a few counted runs with metal that yields, and the range is a guess: a run can lie outside";
 const STEPS: &str = "the time of the steps is not counted";
 const CG: &str = "[solver] method = \"cg\" makes no factor";
 const STATES: &str = "[fatigue.states] with [solver] method = \"cg\" makes no factor";
@@ -430,24 +464,76 @@ fn states_of(setup: &SolidSetup) -> Option<(usize, &BodiesSetup)> {
 
 /// The least and the most memory over the estimate in the measured runs of the kind of `setup` (ADR 1764 D5, D9); `None` with
 /// bodies that start open, of which none was measured.
-fn measured_range(setup: &SolidSetup, b: &BodiesSetup) -> Option<[f64; 2]> {
+fn measured_range(setup: &SolidSetup, b: &BodiesSetup, condensed: bool) -> Option<[f64; 2]> {
     let on_edges = |k: ElementKind| k.is_solid() && k.nodes_per_element() > k.corners();
-    (!b.open_start).then(|| match b.options.condense {
-        Condense::On if setup.model.mesh().blocks().iter().any(|b| on_edges(b.kind())) => MEASURED_CONDENSED_EDGES,
-        Condense::On => MEASURED_CONDENSED,
-        _ => MEASURED,
+    (!b.open_start).then(|| match condensed {
+        true if setup.model.mesh().blocks().iter().any(|b| on_edges(b.kind())) => MEASURED_CONDENSED_EDGES,
+        true => MEASURED_CONDENSED,
+        false => MEASURED,
     })
 }
 
-/// The most bytes of the dense matrices of condensed bodies (ADR 1724): the bodies seen from their contact nodes, that with
-/// the contact entries, and its factor. 0 without `condense`.
-fn condensed_bytes(setup: &SolidSetup, b: &BodiesSetup) -> u64 {
-    if b.options.condense == Condense::Off {
-        return 0;
+/// The elimination with which a run condenses the bodies (F-1771, ADR 1827 D7).
+struct Condensed {
+    factor: Factorisation,
+    /// The most bytes beside the factor: the fronts with one dense matrix, or the dense matrices of the iterations.
+    beside: u64,
+    /// The bytes that a file can hold, and whether it does.
+    file: (u64, bool),
+}
+
+/// What a run of `model` counts that condenses its bodies as `b` asks; `None` where it factors them whole (D8).
+fn condensed(model: &SolidModel, b: &BodiesSetup, why: &RefCell<String>) -> Option<Condensed> {
+    let o = &b.options;
+    if o.condense == Condense::Off || o.coupled_friction {
+        return None;
+    }
+    let equations = kept_equations(model, &b.pairs(), o).ok().filter(|e| !e.is_empty())?;
+    let m = Matrix::of(model, None, None, why)?;
+    let mut kept: Vec<usize> = if uses_transformation(model) {
+        let t = transformation(model, &[]).ok()?;
+        let t = t.t();
+        let of = |&eq: &usize| t.col[t.row_ptr[eq]..t.row_ptr[eq + 1]].iter().copied();
+        equations.iter().flat_map(of).collect()
+    } else {
+        let mut place = vec![Some(0); model.dof_map().n_equations()];
+        for (eq, _) in prescribed_equations(model, &[]).ok()? {
+            place[eq] = None;
+        }
+        (place.iter_mut().flatten().enumerate()).for_each(|(k, p)| *p = k);
+        equations.iter().filter_map(|&eq| place[eq]).collect()
+    };
+    kept.sort_unstable();
+    kept.dedup();
+    let analysis = CondensedAnalysis::new(&m.a, &kept).ok()?;
+    if kept.is_empty() || (o.condense == Condense::Auto && dearer(&m.a, &analysis, kept.len()).ok()?.is_some()) {
+        return None;
     }
     // and the two unknowns of each section (ADR 1754)
-    let m = (most_kept(&setup.model, &b.pairs(), &b.options).unwrap_or(0) + 2 * b.preloads.len()) as u64;
-    3 * 8 * m * (m + 1) / 2
+    let dense = kept.len() + 2 * b.preloads.len();
+    let (fronts, one) = (analysis.peak_front_bytes(), 4 * dense * (dense + 1));
+    let (file, used) = (
+        analysis.file_bytes(),
+        matches!(o.condensed_factor, FactorStore::File(_)),
+    );
+    Some(Condensed {
+        factor: Factorisation {
+            what: "the bodies away from their contacts",
+            kind: Kind::Supernodal,
+            unknowns: m.a.n - kept.len(),
+            entries: analysis.factor_entries(),
+            operations: analysis.multiply_adds(),
+            times: None,
+            held: 1,
+            bytes: (analysis.storage_bytes() - if used { file } else { 0 }) as u64,
+            matrices: 0,
+            fronts: Some(analysis.front_work()),
+            usual: None,
+            note: Some(CONDENSED),
+        },
+        beside: (fronts + one).max(dense_bytes(dense)) as u64,
+        file: (file as u64, used),
+    })
 }
 
 /// How often the run of `setup` condenses its bodies, least and most (ADR 1764 D4): once, and again for each solve whose
@@ -525,6 +611,9 @@ impl Cost {
             joint: (setup.bodies.iter()).any(|b| !(b.contacts.is_empty() && b.preloads.is_empty())),
             condensations: condensations(setup),
             states: setup.time_random.is_some(),
+            yielding: None,
+            yielding_memory: None,
+            factor_file: None,
             measured: None,
         };
         if let Some(l) = &setup.layout {
@@ -563,13 +652,8 @@ impl Cost {
                 // the states have one factor, unless their temperatures change the stiffness
                 c.cut_sections(&mut m, first + if setup.temperature.is_some() { n } else { 1 });
             } else {
-                c.contact(
-                    &mut m,
-                    passes.map(|p| (first + p * n) * b.options.steps),
-                    b,
-                    measured_range(setup, b),
-                );
-                dense = condensed_bytes(setup, b);
+                let steps = passes.map(|p| (first + p * n) * b.options.steps);
+                dense = c.contact(&mut m, steps, b, Some(setup), why);
             }
         } else if let Some(a) = &setup.time_random {
             c.part2(a, &mut m);
@@ -599,12 +683,12 @@ impl Cost {
                 c.help = Some(SUPERNODAL);
             }
         } else if let (Some(b), Some(y)) = (&setup.bodies, &setup.yielding) {
-            c.contact(&mut m, [y.load_steps(b); 2], b, None);
+            c.contact(&mut m, [y.load_steps(b); 2], b, None, why);
+            c.yields(y.load_steps(b), b, &setup.model, &m, why)?;
         } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
             // a preload is tightened first and then loaded
             let stages = if b.preloads.is_empty() { 1 } else { 2 };
-            c.contact(&mut m, [stages * b.options.steps; 2], b, measured_range(setup, b));
-            dense = condensed_bytes(setup, b);
+            dense = c.contact(&mut m, [stages * b.options.steps; 2], b, Some(setup), why);
         } else if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
             // tightened, then under load, each on its own cut model
             c.cut_sections(&mut m, 2);
@@ -625,6 +709,17 @@ impl Cost {
         let largest = c.factorisations.iter().map(|f| f.held as u64 * f.bytes + f.matrices);
         let matrices = 16 * 2 * m.a.col.len() as u64;
         c.memory_bytes = BASE + dense + largest.max().unwrap_or(0).max(matrices);
+        if let Some(range) = &mut c.yielding_memory {
+            // until here the sum beside the factor with open contacts, and that factor
+            let [beside, open] = *range;
+            c.memory_bytes += beside;
+            let closed = c.factorisations.iter().map(|f| f.bytes).max().unwrap_or(0);
+            let all_open = c.memory_bytes - closed + open.min(closed);
+            *range = [
+                (YIELDING_MEMORY[0] * all_open as f64) as u64,
+                (YIELDING_MEMORY[1] * c.memory_bytes as f64) as u64,
+            ];
+        }
         if let Some(p) = &c.preconditioned {
             c.memory_bytes = c.memory_bytes.max(BASE + mesh_bytes(&setup.model) + p.bytes);
         }
@@ -679,27 +774,93 @@ impl Cost {
         self.push(m.factor(what, Kind::Supernodal, Some(times), 1, [2, 0]));
     }
 
-    /// The Newton iterations of a contact, each with a factor of the whole stiffness; `steps`: the load steps of the run,
-    /// least and most; `range`: that of [`measured_range`].
-    fn contact(&mut self, m: &mut Matrix, steps: [usize; 2], b: &BodiesSetup, range: Option<[f64; 2]>) {
+    /// The Newton iterations of a contact, each with a factor of the whole stiffness, or once with one of the bodies alone;
+    /// `steps`: the load steps of the run, least and most; `setup`: the case, unless its metal yields. The bytes beside the
+    /// factor and the matrices.
+    fn contact(
+        &mut self,
+        m: &mut Matrix,
+        steps: [usize; 2],
+        b: &BodiesSetup,
+        setup: Option<&SolidSetup>,
+        why: &RefCell<String>,
+    ) -> u64 {
         // a contact that stays open has fewer entries than the pattern
         self.approximate = true;
-        self.measured = range;
-        let mut f = m.factor(
-            "the stiffness of one contact iteration",
-            Kind::Supernodal,
-            None,
-            1,
-            [2, 0],
-        );
-        f.note = match (b.open_start, b.options.condense != Condense::Off) {
-            (true, true) => Some(BOTH),
-            (true, false) => Some(OPEN),
-            (false, true) => Some(CONDENSED),
-            (false, false) => None,
-        };
+        let apart = setup.and_then(|s| condensed(&s.model, b, why));
+        self.measured = setup.and_then(|s| measured_range(s, b, apart.is_some()));
+        if let Some(mut c) = apart {
+            if c.file.1 {
+                // none of the measured runs had its factor in a file
+                self.measured = None;
+            }
+            c.factor.matrices = 2 * 16 * m.a.col.len() as u64;
+            let beside = c.beside + m.closed[0] * CONTACT_ENTRY[0] + m.closed[1] * CONTACT_ENTRY[1];
+            if !b.open_start {
+                self.factor_file = Some(c.file);
+                self.push(c.factor);
+                return beside;
+            }
+            // the approach with its springs takes the whole factor
+            let mut f = m.factor(WHOLE, Kind::Supernodal, None, 1, [2, 0]);
+            let more = (c.factor.bytes + beside).saturating_sub(f.bytes);
+            f.note = Some(BOTH);
+            self.push(f);
+            return more;
+        }
+        let mut f = m.factor(WHOLE, Kind::Supernodal, None, 1, [2, 0]);
+        f.note = b.open_start.then_some(OPEN);
         f.usual = f.note.is_none().then(|| [0, 1].map(|k| CONTACT_SOLVES[k] * steps[k]));
         self.push(f);
+        0
+    }
+
+    /// What a run with metal that yields needs beside [`Cost::contact`] (ADR 1827 D1, D3, D4): the count, and for now the
+    /// bytes beside the factor and those of a factor with open contacts.
+    fn yields(
+        &mut self,
+        steps: usize,
+        b: &BodiesSetup,
+        model: &SolidModel,
+        closed: &Matrix,
+        why: &RefCell<String>,
+    ) -> Option<()> {
+        let mesh = model.mesh();
+        let on_edges = mesh
+            .blocks()
+            .iter()
+            .any(|b| b.kind().nodes_per_element() > b.kind().corners());
+        let [of_stage, of_step] = YIELDING_SOLVES[usize::from(on_edges)];
+        let rough = b.pairs().iter().any(|p| p.friction > 0.0);
+        let times = if rough {
+            YIELDING_ROUGH * steps
+        } else {
+            of_stage * (steps / b.options.steps.max(1)) + of_step * steps
+        };
+        if let Some(f) = self.factorisations.last_mut().filter(|f| f.usual.is_some()) {
+            f.usual = Some([times.div_ceil(2), 2 * times]);
+            self.yielding = Some(times);
+        }
+        // the gradients of the nodes at each integration point, and some 50 numbers of its state
+        let state: usize = (mesh.blocks().iter())
+            .map(|b| {
+                let (nodes, points) = match b.kind() {
+                    ElementKind::Tet4 => (4, 1),
+                    ElementKind::Tet10 => (10, 4),
+                    ElementKind::Hex8 => (8, 8),
+                    k => (k.nodes_per_element(), 27),
+                };
+                b.connectivity().len() / b.kind().nodes_per_element() * (24 * nodes + points * (24 * nodes + 400))
+            })
+            .sum();
+        // two copies are counted with the factor
+        let beside = (YIELDING_MATRICES - 2) * 16 * closed.a.col.len() as u64 + state as u64;
+        let mut open = Matrix::of(model, None, None, why)?;
+        let open = open
+            .factor("with open contacts", Kind::Supernodal, None, 1, [2, 0])
+            .bytes;
+        self.yielding_memory = Some([beside, open]);
+        Some(())
     }
 
     fn rotating(&mut self, m: &mut Matrix, o: &RotatingOptions) {
@@ -797,6 +958,9 @@ impl Cost {
                     if let (Some([a, b]), Some([from, to])) = (f.usual, self.usual_seconds(*s)) {
                         why += &format!(", as a rule {a} to {b} times, {from:.0} s to {to:.0} s for the run");
                     }
+                    if self.yielding.is_some() {
+                        why += YIELDING_WORDS;
+                    }
                     if let Some(n) = f.note {
                         why += &format!("; {n}");
                     }
@@ -810,6 +974,10 @@ impl Cost {
     /// The time of the run, s, least and most, from that of its only factorisation, `one`, and how often it is made as a rule.
     pub fn usual_seconds(&self, one: f64) -> Option<[f64; 2]> {
         match &self.factorisations[..] {
+            [_] if self.yielding.is_some() => self.yielding.map(|n| {
+                let run = n as f64 * one;
+                [run / YIELDING_RANGE, run * YIELDING_RANGE]
+            }),
             [f] => f.usual.map(|[a, b]| [a as f64 * one / RANGE, b as f64 * one * RANGE]),
             _ => None,
         }
@@ -817,6 +985,9 @@ impl Cost {
 
     /// The memory that a run with contacts takes by the measured ones, least and most, bytes (ADR 1764 D5).
     pub fn memory_range(&self) -> Option<[u64; 2]> {
+        if self.yielding_memory.is_some() {
+            return self.yielding_memory.filter(|_| !self.conduction_most);
+        }
         let of = |x: f64| (x * self.memory_bytes as f64) as u64;
         self.measured.filter(|_| !self.conduction_most).map(|r| r.map(of))
     }
@@ -866,11 +1037,30 @@ impl Cost {
             // the limit rounded up, so that the number in the message is enough
             Some([least, most]) => format!(
                 "{m}; {}; a memory limit of {:.1} GB or more lets it start, and it still ends itself before it passes that limit",
-                measured(least, most),
+                self.took(least, most),
                 (least as f64 / 1e8).ceil() / 10.0
             ),
             None => m,
         })
+    }
+
+    /// The memory with the factor of condensed bodies in a file, and with it in memory, bytes (ADR 1866 D5).
+    pub fn with_file_and_without(&self) -> Option<[u64; 2]> {
+        let (file, used) = self.factor_file.filter(|_| !self.conduction_most)?;
+        let more = ((1.0 + KEPT) * file as f64) as u64;
+        Some(if used {
+            [self.memory_bytes, self.memory_bytes + more]
+        } else {
+            [self.memory_bytes.saturating_sub(more), self.memory_bytes]
+        })
+    }
+
+    /// The memory range in words.
+    fn took(&self, least: u64, most: u64) -> String {
+        if self.yielding_memory.is_some() {
+            return with_yielding(least, most);
+        }
+        measured(least, most)
     }
 
     /// Whether a run with this estimate can keep to `limit` by the measured ones, though the estimate is above it.
@@ -885,7 +1075,7 @@ impl Cost {
             "this run needs about {} of memory, more than its limit of {}, but {}: it may fit, so it is not refused; it ends itself before it passes the limit",
             gb(self.memory_bytes),
             gb(limit),
-            measured(least, most)
+            self.took(least, most)
         ))
     }
 
@@ -928,6 +1118,13 @@ impl Cost {
         }
         if let Some(range) = self.memory_range() {
             v["memory_range_bytes"] = json!(range);
+            if self.yielding_memory.is_some() {
+                v["memory_range_why"] = json!("by the count with all contacts open and with all closed");
+            }
+        }
+        if let (Some((file, used)), Some([with, without])) = (self.factor_file, self.with_file_and_without()) {
+            v["condensed_factor"] = json!({"in": if used { "file" } else { "memory" }, "file_bytes": file,
+                "memory_bytes_with_file": with, "memory_bytes_without": without});
         }
         if let Some([least, most]) = self.condensations {
             v["condensations"] = if least == most {
@@ -1026,6 +1223,60 @@ pub fn checked(cost: &Result<Cost, String>) -> Option<Value> {
     }
 }
 
+/// What a run expects of itself before its solve, at every size: an `estimate` without the free memory (F-1771, ADR 1827
+/// D10).
+pub fn expected(cost: &Result<Cost, String>) -> Value {
+    let c = match cost {
+        Ok(c) => c,
+        Err(why) => return json!({"memory_bytes": null, "why_not": why}),
+    };
+    let mut v = c.reply_without_free().unwrap_or_else(|| {
+        let mut v = c.to_json(None);
+        add_time(&mut v, &Time::Unknown(None, SMALL.into()));
+        v
+    });
+    if let Some(v) = v.as_object_mut() {
+        v.remove("free_memory_bytes");
+        v.remove("warning");
+    }
+    v
+}
+
+/// What a run took, beside `expected`, for its reply: `seconds` in all, and the most memory it held, which on Windows is only
+/// asked for from 10 s on (D10).
+pub fn took(expected: Value, seconds: f64) -> Value {
+    let short = cfg!(windows) && seconds < 10.0;
+    let most = if short { None } else { memory::peak() };
+    let mut v = json!({"expected": expected, "took": {"seconds": seconds, "memory_bytes": most}});
+    if most.is_none() {
+        v["took"]["why"] = json!(if short {
+            "on Windows the memory is asked for only after a run of 10 s or more"
+        } else {
+            "this system does not tell it"
+        });
+    }
+    v
+}
+
+/// [`took`] as one line.
+pub fn say_took(cost: &Value) -> String {
+    let (e, t) = (&cost["expected"], &cost["took"]);
+    let memory = match t["memory_bytes"].as_u64() {
+        Some(n) => format!("{} of memory at most", gb(n)),
+        None => format!("memory not known ({})", t["why"].as_str().unwrap_or_default()),
+    };
+    let range = &e["memory_range_bytes"];
+    let told = match (e["memory_bytes"].as_u64(), range[0].as_u64(), range[1].as_u64()) {
+        (Some(n), Some(a), Some(b)) => format!("about {} ({} to {})", gb(n), gb(a), gb(b)),
+        (Some(n), ..) => format!("about {}", gb(n)),
+        _ => "not known".into(),
+    };
+    format!(
+        "{memory} and {:.1} s in all; expected before: {told}",
+        t["seconds"].as_f64().unwrap_or_default()
+    )
+}
+
 /// The `estimate` of a reply as one line.
 pub fn say(e: &Value) -> String {
     if let Some(why) = e["why_not"].as_str() {
@@ -1052,11 +1303,28 @@ pub fn say(e: &Value) -> String {
     };
     let range = &e["memory_range_bytes"];
     let range = match (range[0].as_u64(), range[1].as_u64()) {
+        (Some(a), Some(b)) if e["memory_range_why"].is_string() => format!(" ({})", with_yielding(a, b)),
         (Some(a), Some(b)) => format!(" ({})", measured(a, b)),
         _ => String::new(),
     };
+    let file = &e["condensed_factor"];
+    let [size, with, without] =
+        ["file_bytes", "memory_bytes_with_file", "memory_bytes_without"].map(|k| file[k].as_u64());
+    let file = match (size, with, without) {
+        (Some(size), _, Some(without)) if file["in"] == "file" => format!(
+            "; the factor of the bodies lies in a file of {}, and in memory the run needs about {}",
+            gb(size),
+            gb(without)
+        ),
+        (Some(size), Some(with), _) => format!(
+            "; with condensed_factor = \"file\" about {} and a file of {}",
+            gb(with),
+            gb(size)
+        ),
+        _ => String::new(),
+    };
     format!(
-        "{about} {} of memory{range}, {time}{again}",
+        "{about} {} of memory{range}, {time}{again}{file}",
         gb(e["memory_bytes"].as_u64().unwrap_or(0))
     )
 }
@@ -1100,6 +1368,15 @@ pub fn ended(held: u64, limit: u64) -> String {
 fn measured(least: u64, most: u64) -> String {
     format!(
         "measured runs of this kind, {WHERE}, up to {MEASURED_TO} unknowns, took {} to {} for such an estimate",
+        gb(least),
+        gb(most)
+    )
+}
+
+/// The same for metal that yields (ADR 1827 D4).
+fn with_yielding(least: u64, most: u64) -> String {
+    format!(
+        "{} with open contacts to {} with closed ones, by the count and a guess of what it leaves out",
         gb(least),
         gb(most)
     )

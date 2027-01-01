@@ -48,6 +48,7 @@ use crate::mpc::{transformation, uses_transformation, Transformation};
 use crate::nonlinear::{add_triplets, initial_states, solve_from_reusing, Contribution, FactorReuse, NewtonOptions};
 use crate::solve::DirectFactor;
 use rcfd_core::vec3::{add, cross, dot, norm, sub, Vec3};
+use rcfd_linalg::factor_file::FactorStore;
 use rcfd_linalg::skyline::SkylineError;
 use rcfd_linalg::skyline_lu::EnvelopeLu;
 use rcfd_linalg::sparse_chol::{SparseLdlt, SupernodalAnalysis, SupernodalLdlt};
@@ -284,6 +285,8 @@ pub struct ContactOptions {
     pub coupled_friction: bool,
     /// Whether the linear bodies are condensed to their contact nodes (F-1643, ADR 1724); off by default.
     pub condense: condense::Condense,
+    /// Where the factor of the condensed bodies lies (F-1810, ADR 1866); in memory by default.
+    pub condensed_factor: FactorStore,
     /// The condensed bodies of the last solve with these options or a clone of them.
     pub kept_bodies: condense::KeptBodies,
     /// Whether a condition at prescribed displacements that no fair force can close is left out ([`given`], F-1772, ADR 1828
@@ -313,6 +316,7 @@ impl ContactOptions {
             curvature_fallback: false,
             coupled_friction: false,
             condense: condense::Condense::Off,
+            condensed_factor: FactorStore::Memory,
             kept_bodies: condense::KeptBodies::default(),
             leave_out_given: false,
             keep: keep::Keep::default(),
@@ -3556,6 +3560,8 @@ fn drive_with(
 ) -> Result<ContactResult> {
     let model = stages[0].model;
     options.check()?;
+    let made_before = condense::work().sparse_factors;
+    let yields = metal.is_some();
     let mut set = ContactSet::new(model, pairs, options)?;
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -4131,6 +4137,14 @@ fn drive_with(
         true => set.held_among(&fixed, &nodes),
         false => Vec::new(),
     };
+    // F-1771 (ADR 1827 D5): so that the estimate of a check can be compared
+    let made = condense::work().sparse_factors - made_before;
+    if yields && made > 0 {
+        watch::note(&format!(
+            "{made} factorisations in {iterations} iterations of {} load steps",
+            steps.len()
+        ));
+    }
     Ok(ContactResult {
         forces,
         result,

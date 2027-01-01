@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_cost_yielding_f1771 e1_the_factorisations_of_a_run_that_yields_are_in_the_range_told
+diff --git a/crates/rcfd-api/src/solid_case/cost.rs b/crates/rcfd-api/src/solid_case/cost.rs
+--- a/crates/rcfd-api/src/solid_case/cost.rs
++++ b/crates/rcfd-api/src/solid_case/cost.rs
+@@ -750,7 +750,7 @@
+             .blocks()
+             .iter()
+             .any(|b| b.kind().nodes_per_element() > b.kind().corners());
+-        let [of_stage, of_step] = YIELDING_SOLVES[usize::from(on_edges)];
++        let [of_stage, of_step] = YIELDING_SOLVES[usize::from(on_edges || steps > 0)];
+         let rough = b.pairs().iter().any(|p| p.friction > 0.0);
+         let times = if rough {
+             YIELDING_ROUGH * steps

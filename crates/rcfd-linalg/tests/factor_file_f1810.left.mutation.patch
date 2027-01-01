@@ -1,0 +1,22 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test factor_file_f1810 f1_no_file_stays
+diff --git a/crates/rcfd-linalg/src/factor_file.rs b/crates/rcfd-linalg/src/factor_file.rs
+index 3e54f039d..3c04a4f21 100644
+--- a/crates/rcfd-linalg/src/factor_file.rs
++++ b/crates/rcfd-linalg/src/factor_file.rs
+@@ -155,7 +155,7 @@ fn open(path: &Path) -> std::io::Result<File> {
+         .write(true)
+         .create_new(true)
+         .attributes(SHORT_LIVED)
+-        .custom_flags(GONE)
++        .custom_flags(GONE & 0)
+         .open(path)
+ }
+ 
+@@ -163,7 +163,6 @@ fn open(path: &Path) -> std::io::Result<File> {
+ fn open(path: &Path) -> std::io::Result<File> {
+     let file = OpenOptions::new().read(true).write(true).create_new(true).open(path)?;
+     // an open file without a name lives until it is closed
+-    std::fs::remove_file(path)?;
+     Ok(file)
+ }
+ 
