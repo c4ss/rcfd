@@ -10,7 +10,9 @@ use serde_json::json;
 
 const CASE: &str =
     "[mesh]\nlengths = [0.1, 0.1, 0.1]\ndivisions = [1, 1, 1]\n\n[materials.steel]\nyoungs_modulus = 2.0e11\n\
-    poisson_ratio = 0.3\n\n[cut_out]\nsurfaces = [\"xmin\"]\nresult = \"inside.vtu\"\n\n\
+    poisson_ratio = 0.3\n\n[loads.some]\nkind = \"pressure\"\nset = \"xmax\"\npressure = 1.0e6\n\n\
+    [fatigue]\nfrequency = 1.0\nfatigue_strength = 9.0e8\nfatigue_exponent = -0.09\nultimate_strength = 1.2e9\n\
+    design_life = 1.0e7\n\n[fatigue.states]\nhigh = [\"some\"]\nlow = []\n\n[cut_out]\nsurfaces = [\"xmin\"]\nresult = \"inside.vtu\"\n\n\
     [cut_out.states.low]\n\n[cut_out.states.high]\nresult = \"../../outside.vtu\"\n";
 
 #[test]
