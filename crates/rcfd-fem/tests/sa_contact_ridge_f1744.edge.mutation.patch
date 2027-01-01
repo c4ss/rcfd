@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_ridge_f1744 e1
+diff --git a/crates/rcfd-fem/src/contact/normals.rs b/crates/rcfd-fem/src/contact/normals.rs
+--- a/crates/rcfd-fem/src/contact/normals.rs
++++ b/crates/rcfd-fem/src/contact/normals.rs
+@@ -48,6 +48,6 @@
+ /// The normal at `node` for the face with the normal `own` there.
+ fn at_node(reference: &[Vec3], faces: &[TargetFace], round: &Round, node: usize, own: Vec3) -> Vec3 {
+-    let near = |n: usize| round[&n].iter().filter(|(_, m)| dot(*m, own) > ROUND);
++    let near = |n: usize| round[&n].iter().filter(|(_, m)| dot(*m, own) > ROUND - 2.0);
+     let corners = |k: usize| faces[k].nodes[..faces[k].shape.corners()].iter().copied();
+     let mut sum = [0.0; 3];
+     for &(k, _) in near(node) {

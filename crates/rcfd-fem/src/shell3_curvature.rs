@@ -418,7 +418,7 @@ fn stencil(topo: &Topology, i: usize, rings: usize) -> (Vec<usize>, [Vec3; 3]) {
 }
 
 /// Least squares `min |A c - b|` by Householder QR for `N` unknowns; `None` on the rank test of [`RANK_TOLERANCE`].
-fn least_squares_n<const N: usize>(mut a: Vec<[f64; N]>, mut b: Vec<f64>) -> Option<[f64; N]> {
+pub(crate) fn least_squares_n<const N: usize>(mut a: Vec<[f64; N]>, mut b: Vec<f64>) -> Option<[f64; N]> {
     let m = a.len();
     if m < N {
         return None;
