@@ -680,7 +680,7 @@ the number of triangles; the checked meshes have a few thousand cells.
 `file` is a surface as above, or **a finished mesh of the project** as one file that a case can read (`.msh`, `.cas`, `.cgns`, `.exo`, `.e`, `.inp`,
 `.rcfdmesh`). With a mesh leave `unit` and the sizes out: its surface and its groups stay as they are, and the heights are in the unit of its coordinates.
 
-- **The inside of a finished mesh is made anew,** with tetrahedra whose edges follow the edge length that the mesh had at each place. A refinement inside
+- **The inside of a finished mesh is made anew,** with tetrahedra about as large as those that the mesh had at each place. A refinement inside
   survives roughly; the cells themselves do not. `surface.cells_brought` is the number of cells before.
 - A mirror plane, an inlet or an outlet beside a wall stays in its plane; the points on the common edge move within it. `surface.layers.planes` gives the
   largest distance from each plane. **Where such a group is not plane, the layers stop at its edge,** and the report names it. `import_mesh` and

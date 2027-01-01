@@ -13,7 +13,7 @@ use crate::mesh::{Mesh, PatchKind};
 use crate::near_size::NearSize;
 use crate::predicates::orient3d;
 use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
-use crate::tetmesh::{tetrahedralize, TetMesh, TetOptions, TetReport};
+use crate::tetmesh::{flat_delaunay, tetrahedralize, TetMesh, TetOptions, TetReport};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, unit, Vec3};
 use rcfd_core::{cancel, Error, Result};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -269,6 +269,8 @@ pub struct GroupReport {
     pub tet: TetReport,
     /// How far beside the centre of a face the line between two cells of the layers meets it.
     pub lever: Lever,
+    /// Why the inside could not be meshed with higher layers, in the words of the tetrahedral mesher, if all were halved.
+    pub inside: Option<String>,
 }
 
 /// How far beside the centre of a face the line between its two cells meets the plane of the face, in layers (F-1747,
@@ -498,6 +500,8 @@ struct Columns<'a> {
     edges: Vec<(usize, usize, f64)>,
     /// Edges between two points of the walls that lie in a plane.
     chords: Vec<(usize, usize, f64)>,
+    /// What the tetrahedral mesher said when all heights were halved last.
+    inside: Option<String>,
 }
 
 impl<'a> Columns<'a> {
@@ -528,6 +532,7 @@ impl<'a> Columns<'a> {
         let common = |w: &Vec<WallLayers>| if w.is_empty() { none } else { WallLayers::common(w) };
         let mut c = Columns {
             s,
+            inside: None,
             wanted,
             asked: stacks.iter().map(common).collect(),
             planes: Vec::new(),
@@ -777,6 +782,25 @@ impl<'a> Columns<'a> {
     }
 
     /// Lowers the layers until every cell is positive and the envelope does not cross itself. Returns the envelope.
+    /// The triangles of the envelope `env`: those of the surface, in the planes with Delaunay diagonals. The layers push the
+    /// points of a plane together, and a diagonal that is not Delaunay costs the filling many points (ADR 1805). A triangle
+    /// under layers never changes, since a prism stands on it.
+    fn turned(&self, env: &[Vec3]) -> Vec<[usize; 3]> {
+        if self.planes.is_empty() {
+            return self.s.tris.clone();
+        }
+        let n = self.s.tris.len() as u32;
+        let tags = (0..n).zip(self.wanted).zip(&self.s.tags);
+        let s = TriSurface {
+            points: env.to_vec(),
+            tris: self.s.tris.clone(),
+            tags: tags
+                .map(|((i, w), tag)| if w.is_some() { i } else { n + tag })
+                .collect(),
+        };
+        flat_delaunay(&s).map_or(s.tris, |s| s.tris)
+    }
+
     fn make_valid(&mut self) -> Result<Vec<Vec3>> {
         loop {
             cancel::point();
@@ -1135,8 +1159,8 @@ impl Stacks {
     }
 }
 
-fn join(tm: &TetMesh, c: &Columns, env: &[Vec3], names: &BTreeMap<u32, String>) -> Result<Joined> {
-    let from = weights(tm, env, &c.s.tris)?;
+fn join(tm: &TetMesh, c: &Columns, env: &TriSurface, names: &BTreeMap<u32, String>) -> Result<Joined> {
+    let from = weights(tm, &env.points, &env.tris)?;
     let wanted = |g: u32| c.wanted[g as usize];
     // the levels at each point of a wall: as many as the highest count around it
     let mut count = vec![0; tm.points.len()];
@@ -1487,7 +1511,7 @@ fn fill(c: &mut Columns, opt: &TetOptions, names: &BTreeMap<u32, String>) -> Res
         let env = c.make_valid()?;
         let envelope = TriSurface {
             points: env.clone(),
-            tris: surface.tris.clone(),
+            tris: c.turned(&env),
             tags: (0..surface.tris.len() as u32).collect(),
         };
         let tm = match tetrahedralize(&envelope, opt) {
@@ -1498,13 +1522,14 @@ fn fill(c: &mut Columns, opt: &TetOptions, names: &BTreeMap<u32, String>) -> Res
                     1 << RETRIES
                 ))
             }
-            Err(_) => {
+            Err(e) => {
                 retries += 1;
                 c.halve(&all, LayerLimit::Inside);
+                c.inside = Some(e.to_string());
                 continue;
             }
         };
-        match join(&tm, c, &env, names)? {
+        match join(&tm, c, &envelope, names)? {
             Joined::Mesh(mesh, n) => return Ok((*mesh, n, tm)),
             Joined::Bad(points) => c.halve(&points, LayerLimit::InvalidCell),
         }
@@ -1608,6 +1633,7 @@ pub fn layers_on_groups(
         layer_cells,
         tet: tm.report,
         lever: lever(&mesh, tm.cells.len()),
+        inside: c.inside,
     };
     Ok((mesh, report))
 }
@@ -1631,8 +1657,8 @@ pub fn by_tag(
     Ok(out)
 }
 
-/// [`layers_on_groups`] for a finished mesh of tetrahedra: its boundary stays, its inside is made anew with the local edge
-/// length of the old one as the size wanted at each place. `wanted` names patches of the mesh.
+/// [`layers_on_groups`] for a finished mesh of tetrahedra: its boundary stays, its inside is made anew with cells
+/// that have no larger circumradius than the old one at their place. `wanted` names patches of the mesh.
 pub fn layers_on_mesh(
     mesh: &Mesh,
     wanted: &BTreeMap<String, WallLayers>,
@@ -1640,8 +1666,11 @@ pub fn layers_on_mesh(
 ) -> Result<(Mesh, GroupReport)> {
     let (surface, names) = boundary_surface(mesh)?;
     let wanted = by_tag(&names, wanted)?;
+    // a refinement that runs away stops at a number of points that this mesh cannot need
+    let points = (4 * mesh.n_points()).div_ceil(surface.points.len()).max(10);
     let opt = TetOptions {
         near: Some(Arc::new(NearSize::of(mesh))),
+        max_steiner_factor: opt.max_steiner_factor.min(points),
         ..opt.clone()
     };
     layers_on_groups(&surface, &wanted, &opt, &names)

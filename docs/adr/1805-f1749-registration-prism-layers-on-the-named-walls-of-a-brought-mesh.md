@@ -166,3 +166,20 @@ Run 53059684263 missed L5 and L6 (bend and turned pipe with half heights), L8 (a
 3. *L8, the test:* the edge of 30 degrees lies between `upper` and `base`; the test asked `lower` for it, which ends at another edge. It now asks the two that have it.
 4. *A smaller height is never silent.* Where the inside cannot be meshed with the heights asked and all are halved, the report has the message of the mesher beside the reason, also when it is that the points ran out.
 5. *Time.* The time of a filling at a given number of cells is measured and written here, for the shapes of the rows and for one mesh of 0.2 to 0.5 million cells. It is reported, not judged.
+
+## Amendment 5 (2027-01-01, after time measurements of the filling with a program outside the tests, runs of this machine and 53095545297; before any run of the rows with it)
+
+Two causes of the slow and failed fillings. Neither touches a limit or a row.
+
+1. *The filling runs away before it finds its way.* The mesher may add 100 points for each point of the surface. In the straight pipe its first refinement adds points without end and stops at that number; then it begins again with spaced points (ADR 1444) and gives the mesh. The first try is nearly all of the time. In a mesh that is brought the number of points wanted is known, so there the bound is 10 points for each point of the surface, or 4 times the points of the brought mesh if that is more. For every other mesh it stays. Where the points run out in both tries the heights are halved and the report says it in the mesher's words (amendment 4, point 4); where the second try gives the mesh, it is the one that the large bound gives too.
+2. *Diagonals in the bare planes.* The layers push the points of a plane beside them together. A diagonal there that was a good one before need not be one after, and with coordinates that are rounded, as in a pipe turned in space, the recovery of the surface then halves edges without end. So the triangles of the planes beside the layers get the Delaunay diagonals before the filling (ADR 1468 has the exchange). Points, planes and groups stay. A triangle under layers never changes.
+
+What was measured, heights as asked, one filling on `ubuntu-24.04`, the time with that of bringing the mesh left out:
+
+| Shape | Tetrahedra brought | Cells in the new mesh | Main of 2027-01-01 with the layers | With 1 | With 1 and 2 |
+|---|---|---|---|---|---|
+| straight pipe | 16,397 | 42,803 | over 200 s (on another machine; 450 to 760 s before F-1676) | 13.7 s | 13.8 s |
+| turned pipe | 30,181 | 84,930 | stopped after 400 s, the points ran out after 344 s | 31.7 s, heights halved | 20.9 s, full heights |
+| bend | 8,269 | 31,290 | 3.2 s on another machine | not run | 1.5 s |
+
+Without 2 the turned pipe has no full stack, so L5 would fail there.

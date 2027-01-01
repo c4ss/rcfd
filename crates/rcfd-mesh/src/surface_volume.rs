@@ -2,11 +2,8 @@
 //! their places, the orientation of its shells, remeshing ([`crate::surface_remesh`]), tetrahedra ([`crate::tetmesh`])
 //! and the solver mesh with one patch per region.
 
-<<<<<<< HEAD
 use crate::boundary_layers::{by_tag, layers_on_groups, GroupReport, WallLayers};
-=======
 use crate::crossings::crossings;
->>>>>>> origin/main
 use crate::overset::triangle_solid_angle;
 use crate::surface::{diagnose, edge_groups, DiagOptions, EdgeUse, TriSurface};
 use crate::surface_remesh::{remesh, RemeshOptions, RemeshReport, SizeField};
@@ -25,13 +22,10 @@ pub struct VolumeOptions {
     pub remesh: RemeshOptions,
     /// The tetrahedral mesher's options.
     pub tet: TetOptions,
-<<<<<<< HEAD
     /// Prism layers by the name of the patch (F-1749, ADR 1805 D8).
     pub layers: BTreeMap<String, WallLayers>,
-=======
     /// Tries with smaller edges where the first surface gives no mesh (ADR 1760); [`VolumeOptions::new`] allows 8.
     pub more_tries: usize,
->>>>>>> origin/main
 }
 
 impl VolumeOptions {
@@ -39,16 +33,13 @@ impl VolumeOptions {
     pub fn new(size: SizeField) -> Self {
         VolumeOptions {
             size,
+            layers: BTreeMap::new(),
             remesh: RemeshOptions {
                 refuse_collinear: true,
                 ..RemeshOptions::default()
             },
             tet: TetOptions::default(),
-<<<<<<< HEAD
-            layers: BTreeMap::new(),
-=======
             more_tries: 8,
->>>>>>> origin/main
         }
     }
 }
@@ -64,15 +55,12 @@ pub struct Volume {
     pub remesh: RemeshReport,
     /// The tetrahedral mesher's counters.
     pub tet: TetReport,
-<<<<<<< HEAD
     /// What became of the layers, where some were asked for.
     pub layers: Option<GroupReport>,
-=======
     /// Surfaces that were made; more than 1 if the first gave no mesh (ADR 1760).
     pub tries: usize,
     /// The least edge length that the later tries asked for, where they did; `None` after one try.
     pub finest: Option<f64>,
->>>>>>> origin/main
 }
 
 /// What is wrong with a surface.
@@ -364,28 +352,21 @@ fn longest_edge([a, b, c]: [Vec3; 3]) -> f64 {
 /// Where the remeshed surface crosses itself or cannot be filled, it is made again with smaller edges: at the crossing, or
 /// everywhere if there is none (ADR 1760). A surface that gives a mesh at the first try is not touched by this.
 pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOptions) -> Result<Volume> {
-<<<<<<< HEAD
-    let (surface, remesh) = remesh(s, &opt.size, &opt.remesh)?;
-    if !opt.layers.is_empty() {
-        let (mesh, r) = layers_on_groups(&surface, &by_tag(names, &opt.layers)?, &opt.tet, names)?;
-        return Ok(Volume {
-            mesh,
-            surface,
-            remesh,
-            tet: r.tet.clone(),
-            layers: Some(r),
-        });
+    let v = volume_without_layers(s, names, opt)?;
+    if opt.layers.is_empty() {
+        return Ok(v);
     }
-    let tm = tetrahedralize(&surface, &opt.tet)?;
-    let mesh = tm.to_mesh(names)?;
+    // on the surface that could be filled (F-1749, ADR 1805 D8)
+    let (mesh, r) = layers_on_groups(&v.surface, &by_tag(names, &opt.layers)?, &opt.tet, names)?;
     Ok(Volume {
-        layers: None,
         mesh,
-        surface,
-        remesh,
-        tet: tm.report,
+        tet: r.tet.clone(),
+        layers: Some(r),
+        ..v
     })
-=======
+}
+
+fn volume_without_layers(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOptions) -> Result<Volume> {
     let mut size = opt.size.clone();
     let mut finest: Option<f64> = None;
     let mut most = usize::MAX;
@@ -413,7 +394,6 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
             }
         } else {
             match tetrahedralize_bounded(&surface, &opt.tet) {
-                // prism layers that shrink the surface belong before this
                 Ok(tm) => match tm.to_mesh(names) {
                     Ok(mesh) => {
                         let good = tm.report.angle_left == 0;
@@ -424,6 +404,7 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
                             tet: tm.report,
                             tries,
                             finest,
+                            layers: None,
                         };
                         if good {
                             return Ok(v);
@@ -504,5 +485,4 @@ fn no_volume(stop: &Stop, surface: &TriSurface, longest: f64, tries: usize) -> E
         if tries == 1 { "try" } else { "tries" },
         stop.why.trim_start_matches("mesh error: ")
     ))
->>>>>>> origin/main
 }

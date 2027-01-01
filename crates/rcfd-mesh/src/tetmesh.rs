@@ -72,7 +72,7 @@ pub struct TetOptions {
     pub max_radius_edge: f64,
     /// Split tetrahedra with a circumradius above this size (`None` disables the size test).
     pub size: Option<f64>,
-    /// Split tetrahedra with a circumradius above `1 / sqrt(2)` of the size at their centroid (F-1749, ADR 1805 D1).
+    /// Split tetrahedra with a larger circumradius than this allows at their centroid (F-1749, ADR 1805 D1).
     pub near: Option<Arc<NearSize>>,
     /// Run the refinement stage at all.
     pub refine: bool,
@@ -1235,7 +1235,7 @@ fn build(surface: &TriSurface, opt: &Within, spaced: bool) -> Made<Ctx> {
 
 /// The surface with every diagonal of a flat pair of triangles of one tag exchanged that is not the Delaunay one in the plane,
 /// or `None` if there is none (ADR 1468 D1). Shape, points and tags stay. A triangle of three points in a line goes with it.
-fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
+pub(crate) fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
     let mut s = surface.clone();
     let mut edges: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
     let key = |a: usize, b: usize| (a.min(b), a.max(b));
@@ -1642,9 +1642,8 @@ fn is_bad(p: &[Vec3; 4], opt: &TetOptions) -> bool {
         }
     }
     if let Some(near) = &opt.near {
-        let most = |h: f64| h * std::f64::consts::FRAC_1_SQRT_2;
         let centre = || scale(add(add(p[0], p[1]), add(p[2], p[3])), 0.25);
-        return r > most(near.least()) && r > most(near.at(centre()));
+        return r > near.least() && r > near.at(centre());
     }
     false
 }

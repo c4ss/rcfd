@@ -1,13 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-io --test layers_on_walls_f1749 l12_a_refinement_inside_survives
 diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+index 1403a0574..1f89a27d6 100644
 --- a/crates/rcfd-mesh/src/boundary_layers.rs
 +++ b/crates/rcfd-mesh/src/boundary_layers.rs
-@@ -1593,7 +1593,7 @@
-     let (surface, names) = boundary_surface(mesh)?;
-     let wanted = by_tag(&names, wanted)?;
+@@ -1669,7 +1669,7 @@ pub fn layers_on_mesh(
+     // a refinement that runs away stops at a number of points that this mesh cannot need
+     let points = (4 * mesh.n_points()).div_ceil(surface.points.len()).max(10);
      let opt = TetOptions {
 -        near: Some(Arc::new(NearSize::of(mesh))),
 +        near: None,
+         max_steiner_factor: opt.max_steiner_factor.min(points),
          ..opt.clone()
      };
-     layers_on_groups(&surface, &wanted, &opt, &names)

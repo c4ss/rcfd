@@ -9,12 +9,14 @@ use rcfd_mesh::boundary_layers::{
     layers_on_mesh, lever, tetrahedralize_with_layers, GroupReport, LayerLimit, RegionLayers, WallLayers,
 };
 use rcfd_mesh::gen::{box_mesh, Grading};
+use rcfd_mesh::near_size::NearSize;
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface::{box_surface, icosphere, TriSurface};
-use rcfd_mesh::tetmesh::TetOptions;
+use rcfd_mesh::tetmesh::{tetrahedralize, TetOptions};
 use rcfd_mesh::Mesh;
 use std::collections::{BTreeMap, BTreeSet};
 use std::f64::consts::PI;
+use std::sync::Arc;
 
 mod f1749;
 
@@ -493,7 +495,7 @@ fn l_wedge() {
         .collect();
     assert!(edge.len() >= 5);
     assert_eq!(bare, edge, "L8: the points without layers");
-    for name in ["upper", "lower"] {
+    for name in ["upper", "base"] {
         let l = &reported(&s, &r, name).limits;
         let sharp = l.iter().find(|l| l.reason == LayerLimit::SharpEdge).unwrap();
         assert_eq!(
@@ -661,6 +663,88 @@ fn l12_a_refinement_inside_survives() {
     let near = |a: f64, b: f64| a / b < 1.5 && b / a < 1.5;
     assert!(new.0 <= 0.75 * new.1, "L12: the middle is finer");
     assert!(near(new.0, old.0) && near(new.1, old.1), "L12: as it was");
+}
+
+/// Tetrahedra of a grid whose steps are 0.043 in a box of 0.3 x 0.3 x 0.6 about `middle` and large around it.
+fn guide(middle: Vec3) -> Mesh {
+    let steps = |d: usize| -> Vec<f64> {
+        let (half, n) = if d == 2 { (0.3, 14) } else { (0.15, 7) };
+        let fine = (0..=n).map(|i| middle[d] + half * (2.0 * i as f64 / n as f64 - 1.0));
+        [middle[d] - 3.0]
+            .into_iter()
+            .chain(fine)
+            .chain([middle[d] + 3.0])
+            .collect()
+    };
+    let x = [0, 1, 2].map(steps);
+    let n = [0, 1, 2].map(|d| x[d].len());
+    let id = |p: [usize; 3]| (p[2] * n[1] + p[1]) * n[0] + p[0];
+    let mut points = vec![[0.0; 3]; n[0] * n[1] * n[2]];
+    let mut cells = Vec::new();
+    for k in 0..n[2] {
+        for j in 0..n[1] {
+            for i in 0..n[0] {
+                points[id([i, j, k])] = [x[0][i], x[1][j], x[2][k]];
+                if i + 1 == n[0] || j + 1 == n[1] || k + 1 == n[2] {
+                    continue;
+                }
+                for (a, b, odd) in [(0, 1, 0), (1, 2, 0), (2, 0, 0), (1, 0, 1), (2, 1, 1), (0, 2, 1)] {
+                    let p = [i, j, k];
+                    let mut q = p;
+                    q[a] += 1;
+                    let mut r = q;
+                    r[b] += 1;
+                    let t = [p, q, r, [i + 1, j + 1, k + 1]].map(id);
+                    let [p, mut q, mut r, s] = t;
+                    if odd == 1 {
+                        (q, r) = (r, q);
+                    }
+                    cells.push(vec![vec![p, r, q], vec![p, q, s], vec![q, r, s], vec![r, p, s]]);
+                }
+            }
+        }
+    }
+    Mesh::from_cell_faces(points, &cells, &[]).unwrap()
+}
+
+/// L13, L14: `s` brought with a refinement inside about `middle`, which the new inside keeps.
+fn refined_inside(what: &str, s: &Shape, walls: &[(&str, WallLayers)], middle: Vec3) {
+    let near = NearSize::of(&guide(middle));
+    let fine = TetOptions {
+        near: Some(Arc::new(near)),
+        ..TetOptions::default()
+    };
+    let names: BTreeMap<u32, String> = (0u32..).zip(s.names.iter().cloned()).collect();
+    let brought = tetrahedralize(&s.surface, &fine).unwrap().to_mesh(&names).unwrap();
+    let wanted = walls.iter().map(|(n, w)| (n.to_string(), *w)).collect();
+    let (new, r) = layers_on_mesh(&brought, &wanted, &TetOptions::default()).unwrap();
+    let within = |p: Vec3| (0..3).all(|d| (p[d] - middle[d]).abs() < [0.15, 0.15, 0.3][d]);
+    let of = |m: &Mesh, n: usize| (mean_edge(m, n, within), mean_edge(m, n, |p| !within(p)));
+    let (old, is) = (of(&brought, brought.n_cells()), of(&new, r.tets));
+    println!(
+        "{what}: brought {} cells, middle {:.4}, outside {:.4}; new {} tetrahedra, middle {:.4}, outside {:.4}; {:?}",
+        brought.n_cells(),
+        old.0,
+        old.1,
+        r.tets,
+        is.0,
+        is.1,
+        r.inside
+    );
+    let near = |a: f64, b: f64| a / b <= 1.5 && b / a <= 1.5;
+    assert!(near(is.0, old.0) && near(is.1, old.1), "{what}: as it was");
+    assert!(is.0 / is.1 <= 1.25 * old.0 / old.1, "{what}: the contrast");
+}
+
+#[test]
+fn l13_a_refinement_inside_the_pipe_survives() {
+    refined_inside("L13", &pipe(), &[("wall", SIX)], [0.0, 0.25, 2.0]);
+}
+
+#[test]
+fn l14_a_refinement_inside_the_bend_survives() {
+    let r = 1.5 * 0.5f64.sqrt();
+    refined_inside("L14", &bend(), &[("outer", SIX), ("inner", NINE)], [r, 0.25, r]);
 }
 
 /// C1: two stacks of bricks that meet at a kink, against the closed form.

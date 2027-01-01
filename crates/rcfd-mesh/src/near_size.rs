@@ -1,8 +1,10 @@
-//! The edge length of a mesh as a size for another one (F-1749, ADR 1805 D1): at a place, the longest edge of the cell
-//! whose centre is nearest.
+//! The cell size of a mesh as a bound for another one (F-1749, ADR 1805 D1): at a place, the circumradius of the cell whose
+//! centre is nearest, at most its longest edge over the square root of 2.
 
 use crate::mesh::Mesh;
+use crate::tetmesh::circumsphere;
 use rcfd_core::vec3::{norm, sub, Vec3};
+use std::collections::BTreeSet;
 
 /// Sizes at the centres of the cells of a mesh, in a regular grid of boxes.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,20 +23,27 @@ pub struct NearSize {
 impl NearSize {
     /// The sizes of `mesh`, which has cells.
     pub fn of(mesh: &Mesh) -> NearSize {
-        let longest = |c: usize| {
-            let mut most = 0.0f64;
+        let radius = |c: usize| {
+            let (mut most, mut points) = (0.0f64, BTreeSet::<usize>::new());
             for &f in mesh.cell_faces(c) {
                 let l = mesh.face_points(f);
+                points.extend(l);
                 for (i, &a) in l.iter().enumerate() {
                     let b = l[(i + 1) % l.len()];
                     most = most.max(norm(sub(mesh.points()[b], mesh.points()[a])));
                 }
             }
-            most
+            // a flat cell has a large sphere
+            let most = most * std::f64::consts::FRAC_1_SQRT_2;
+            let points: Vec<Vec3> = points.into_iter().map(|p| mesh.points()[p]).collect();
+            match points[..] {
+                [a, b, c, d] => circumsphere([a, b, c, d]).1.min(most),
+                _ => most,
+            }
         };
         NearSize::new(
             (0..mesh.n_cells())
-                .map(|c| (mesh.cell_centres()[c], longest(c)))
+                .map(|c| (mesh.cell_centres()[c], radius(c)))
                 .collect(),
         )
     }

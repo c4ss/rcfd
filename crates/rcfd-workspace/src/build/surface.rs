@@ -440,14 +440,12 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     if !converter.is_null() {
         surface["converter"] = converter;
     }
-<<<<<<< HEAD
     if let Some(r) = &made.layers {
         surface[LAYERS] = told(r, &read.patch_names());
-=======
+    }
     if let Some(h) = made.finest {
         // the first surface gave no mesh (ADR 1760 D9)
         surface["refined"] = json!({"tries": made.tries, "smallest_edge": h});
->>>>>>> origin/main
     }
     Ok(SurfaceBuild {
         surface,
@@ -481,12 +479,16 @@ fn told(r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
         json!({"group": name(&g.tag), "asked": {"first": asked.first, "growth": asked.growth, "count": asked.count},
             "area": g.area, "area_full": g.area_full, "first": g.first, "total": g.total, "limits": limits})
     };
-    json!({
+    let mut v = json!({
         "walls": r.walls.iter().map(wall).collect::<Vec<_>>(),
         "planes": r.planes.iter().map(|(t, d)| json!({"group": name(t), "largest_distance": d})).collect::<Vec<_>>(),
         "tetrahedra": r.tets, "layer_cells": r.layer_cells,
         "kink": {"most": r.lever.most, "place": r.lever.place, "faces_above_1": r.lever.above_one},
-    })
+    });
+    if let Some(why) = &r.inside {
+        v["inside"] = json!(why);
+    }
+    v
 }
 
 /// Layers in a finished mesh (ADR 1805 D1, D8): its groups stay, its inside is made anew.
