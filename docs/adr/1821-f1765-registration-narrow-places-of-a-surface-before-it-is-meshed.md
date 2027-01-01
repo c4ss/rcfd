@@ -73,3 +73,11 @@ The time for a surface of about 200,000 triangles is reported, not judged.
 - A narrow face whose edges are not sharp, such as a strip that a CAD program left within one plane as a group of its own. The mesher keeps the border of a group, so it costs cells too; but a clean fillet that is its own group looks the same by its borders, and must not be named.
 - Two parts that come near each other without touching: `rcfd shape --between` gives their distance.
 - Ledges whose edges turn by less than the feature angle.
+
+## Amendment 1 (2027-01-01, while the code was written and before any run)
+
+**D3, which side the material is on.** The surface of `build_mesh` and of `inspect_mesh` bounds the fluid. Seen from there the rim of a plate in the flow has two inward edges and would be called a groove, with a warning, and the slot in a wall a thickness, without one. So the measure is told what the surface bounds: a part (`rcfd shape`) or a fluid (the other two), and "outward" in the table of D3 is meant from the material. A strip whose two edges have the same sense and whose neighbours are not within 45 degrees of opposite is a `bevel`, also where both edges are inward, such as a filled corner.
+
+Row N3 gets the same plate as a hole in a box of fluid: again `thickness` only. N8 gets the slot as the boundary of a fluid: `groove`.
+
+`inspect_mesh` lists five places at most, since its reply has a size budget.
