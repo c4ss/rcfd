@@ -72,3 +72,24 @@ for every field: the face departs from its cell by no more than a neighbour does
 - The other conditions named above.
 - piso, pimple and the other solvers of D5.
 - Users' large cases: they can show the gain, and they are not in this repository.
+
+## Amendment 1 (2027-01-01, before any run of this item; the code of D2 to D4 is written in part, not compiled)
+
+New finding of F-1752's agent, handed on by the lead: a turbulent channel of split bricks, 8 cells across, k-omega SST, mean speed against bricks. With two symmetry planes at the sides -1.6, -5.7 and -4.3 percent for a width of 4, 8 and 16 cells; periodic across instead +10.3, +10.7 and +10.9 percent. y+ goes from 45 to 83 along the wall.
+
+**What this says before a run.** A fault that sits in the cells at the planes alone should fade with the width: 16 cells are two channel heights. It does not fade. So D2 may not be the only cause, or not the main one. Candidates, each with what would show it:
+
+| Candidate | It is right if |
+|---|---|
+| C1: the face value of the speed (D2), which puts a false change normal to the plane into the strain of the plane's cells, of the order of the true shear | the key moves the channel most of the way; the strain is wrong in the cells at the plane only |
+| C2: the face values of k and omega | the speed alone at the face centre leaves a rest that the two scalars take away |
+| C3: a flow across: the split of the bricks leans one way and pushes the fluid sideways. Periodic sides let it drift, planes turn it back into a roll that carries slow fluid off the walls | cross speed is uniform with periodic sides and a roll of the width of the channel with planes; it stays with the key, and it is smaller on a split that does not lean |
+| C4: the flux through the planes | the sum of the flux over a plane is not 0 |
+| C5: the pressure at the plane, which holds at the foot point | the pressure of the plane's cells differs from that of the cells inside by more than the roll explains |
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+|---|---|---|---|---|---|
+| F11 | that channel, width 8 and 16 cells, planes with this key against periodic sides without it; without the keys of the others and with them | mean speed within 2 percent of each other in all four pairs | the lead: the two must agree; 2 percent is the scatter between two splits that are not the same mesh | C1 alone: 2; C3: not met | consistency |
+| F12 | the same four channels: cross speed, flux through the planes, strain, k and omega by distance from the plane | recorded; it names which of C1 to C5 hold | diagnosis | none | diagnosis |
+
+The decision rule gains F11: **done** needs it. If F11 misses because of C3, the item is **partial**, the cause is named with its numbers and goes to an item of its own.
