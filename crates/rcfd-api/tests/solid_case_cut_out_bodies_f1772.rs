@@ -1,6 +1,6 @@
 //! ADR 1828 (F-1772), checks A to I, K and L of amendment 3, N of amendment 4, P and Q of amendments 6 and 9, R of
-//! amendment 10: the bodies of a cut-out named by the user. "The fit" is a quarter of a shaft in a ring on a coarse mesh; the piece is its lower half with both bodies, 1, 2 or
-//! 3 times as fine.
+//! amendment 10: the bodies of a cut-out named by the user. "The fit" is a quarter of a shaft in a ring on a coarse mesh; the
+//! piece is its lower half with both bodies, 1, 2 or 3 times as fine.
 
 use rcfd_api::solid_case::{
     run_solid_case_any, watching, CaseRun, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine,
