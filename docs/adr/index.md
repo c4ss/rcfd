@@ -987,7 +987,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1627](1627-f1523-registration-prism-layers-around-any-closed-surface.md) | F-1523 registration: prism layers around any closed surface | REGISTERED | 2026-12-27 | 0 | F-1523 | todo |
 | [1639](1639-f1534-registration-step-and-iges-files-of-the-family-surface-through-the-user-s-gmsh.md) | F-1534 registration: STEP and IGES files of the family `surface`, through the user's own Gmsh | REGISTERED | 2026-12-27 | 0 | F-1534 | partial |
 | [1640](1640-f1535-record-three-unused-mesh-builders-deleted.md) | F-1535 record: three mesh builders that no program used are deleted | ACCEPTED | 2026-12-27 | 0 | F-1535 | done |
-| [1675](1675-f1571-registration-a-report-of-the-shape-of-a-closed-surface.md) | F-1571 registration: a report of the shape of a closed surface: walls, gaps, draft, undercut, area, volume | REGISTERED | 2026-12-27 | 4 | F-1571 | todo |
+| [1675](1675-f1571-registration-a-report-of-the-shape-of-a-closed-surface.md) | F-1571 registration: a report of the shape of a closed surface: walls, gaps, draft, undercut, area, volume | REGISTERED | 2026-12-27 | 5 | F-1571 | todo |
 | [1760](1760-f1676-registration-the-volume-mesher-ends-with-a-mesh.md) | F-1676 registration: the volume mesher ends with a mesh where its budget of points ran out | REGISTERED | 2026-12-31 | 1 | F-1676 | todo |
 
 ## Post-processing and output (6)
@@ -1455,7 +1455,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1638](1638-f1533-registration-the-use-of-shape-builders-cannot-rise.md) | F-1533 registration: the use of shape builders cannot rise | REGISTERED | 2026-12-27 | 2 | F-1533 | done |
 | [1645](1645-f1540-registration-a-record-s-number-is-not-a-year.md) | F-1540 registration: the number of a record is not a year | REGISTERED | 2026-12-27 | 1 | F-1540 | done |
 
-## Records with no item in the file name (308)
+## Records with no item in the file name (311)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1757,13 +1757,16 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1802](1802-f1746-registration-the-diffusion-of-k-and-omega-on-slanted-cells.md) | F-1746 registration: the diffusion of k, omega, epsilon and nuTilda on slanted cells |  |  | 0 |  |
 | [1805](1805-f1749-registration-prism-layers-on-the-named-walls-of-a-brought-mesh.md) | F-1749 registration: prism layers on the named walls of a mesh that is brought | REGISTERED | 2026-12-31 | 0 |  |
 | [1806](1806-f1750-registration-a-switch-shows-what-was-asked.md) | F-1750 registration: a switch shows what was asked of it | REGISTERED | 2026-12-31 | 0 |  |
+| [1807](1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md) | F-1751 registration: the reported wall friction is not the applied one |  |  | 1 |  |
 | [1809](1809-f1753-registration-edit-case-adds-tables-and-entries.md) | F-1753 registration: edit_case adds tables and entries, and a refusal names only what cannot be written | REGISTERED | 2027-01-01 | 1 |  |
+| [1810](1810-f1754-registration-two-walls-equally-near-a-cell.md) | F-1754 registration: two walls equally near a cell |  |  | 0 |  |
 | [1812](1812-f1756-registration-time-steps-that-did-not-settle-are-said.md) | F-1756 registration: time steps that did not settle are said | REGISTERED | 2027-01-01 | 1 |  |
 | [1814](1814-f1758-registration-a-contact-solve-with-metal-that-yields-ends-at-the-first-try.md) | F-1758 registration: a contact solve with metal that yields ends at the first try | REGISTERED | 2027-01-01 | 0 |  |
 | [1815](1815-f1759-registration-the-verdict-on-cycles-says-where-and-leaves-out-the-cut.md) | F-1759 registration: the verdict on cycles says where, and leaves out the cut |  |  | 0 |  |
 | [1818](1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md) | F-1762 registration: the velocity of a symmetry plane at the centre of its face | REGISTERED | 2027-01-01 | 0 |  |
 | [1819](1819-f1763-registration-a-loose-body-that-slides-far-ends-the-run.md) | F-1763 registration: a loose body that slides far ends the run | REGISTERED | 2027-01-01 | 0 |  |
 | [1820](1820-f1764-registration-limited-schemes-for-turbulence-run-away-on-tetrahedra.md) | F-1764 registration: limited schemes for turbulence run away on tetrahedra |  |  | 0 |  |
+| [1821](1821-f1765-registration-narrow-places-of-a-surface-before-it-is-meshed.md) | F-1765 registration: narrow places of a surface before it is meshed | REGISTERED | 2027-01-01 | 2 |  |
 | [1830](1830-f1774-registration-slopes-in-the-cells-at-a-periodic-seam.md) | F-1774 registration: slopes in the cells at a periodic seam |  |  | 0 |  |
 | [1831](1831-f1775-registration-the-hold-lasts-until-the-new-state-is-read.md) | F-1775 registration: the hold lasts until the new state is read | REGISTERED | 2027-01-01 | 0 |  |
 | [1839](1839-f1783-registration-slope-of-the-velocity-at-a-wall-with-a-wall-function.md) | F-1783 registration: slope of the velocity in cells at a wall with a wall function |  |  | 3 |  |
