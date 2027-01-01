@@ -213,3 +213,58 @@ These rows run again with `solver.periodic_gradient = "partner_cell"`, which is 
 | free, 8 and 16 | key with `upwind`, key with `linear_upwind` |
 
 **W2 is judged on the registered rows.** The repeats are reported beside them and say how much of each number is this error. No limit changes.
+
+## Addendum 1, 2027-01-01: results; W5 is still running
+
+**Hosted.** Run 53081396690 (ubuntu): all tests of `omega_face_value_f1760.rs` hold, W1, W1c, W4, W6, W8, W9 and W10. Run 53087442308 (Windows): the same tests, `baseline_hashes` and the unit tests of `rcfd-turb` hold. Run 53082522043, the **planted fault** on a run-only branch, since deleted: W1 fails on both meshes with all three schemes (1.45 to 3.30 against 1.15), W6 fails as well, W4, W8, W9 and W10 do not notice.
+
+**W2**, mean speed against bricks at the same y+, key and `point_neighbours`, periodic in x and z:
+
+| Mesh, cells | Reynolds number | key, `upwind` | key, `linear_upwind` | no key, `upwind` | no key, `linear_upwind` |
+|---|---|---|---|---|---|
+| free, 8 | 1000 | -3.4 % | -2.8 % | +9.8 % | |
+| free, 16 | 1000 | -1.1 % | -0.3 % | | |
+| free, 24 | 1000 | -1.1 % | -0.2 %, 3000 iterations | | |
+| free, 8 | 5000 | -1.8 % | -1.4 % | | |
+| free, 16 | 5000 | +0.7 % | +1.7 % | | |
+| **mirrored, 8** | 1000 | **+13.0 %** | **+14.3 %** | +20.3 % | +17.5 % |
+| **mirrored, 16** | 1000 | **+11.6 %** | **+13.7 %** | +27.8 % | +15.2 % |
+| **mirrored, 8** | 5000 | **+14 %** | **+15 %** | | |
+| **mirrored, 16** | 5000 | **+13 %**, still rises | **+15 %**, still rises | | |
+
+**W2 holds on the free mesh and is missed on mirrored bricks** (limit 5 percent). The mean speed across is below 1 percent in every row. The row with everything at its default (R1) gives 15.47 on mirrored bricks with 8 cells (-21 %) and does not settle.
+
+**Why mirrored bricks miss.** R2 showed the error without any turbulence: the laminar channel is 6.7 and 8.6 percent too slow on mirrored bricks, and 5.7 and 6.3 on the free mesh. The expectation that only the mirrored one shows it was wrong. The cause is in [ADR 1825](1825-f1769-registration-a-laminar-channel-that-does-not-converge-on-tetrahedra.md): the mass flux takes the velocity beside the centre of the face. With that velocity moved to the centre, `upwind` and this key are 1.3 percent above bricks at 8 cells and 1.5 below at 16. That setting has faults of its own (F-1773) and is not on `main`.
+
+**The repeats of amendment 9**, `periodic_gradient = "partner_cell"`, mean speed, in brackets the registered row:
+
+| Mesh, cells | key, `upwind` | key, `linear_upwind` |
+|---|---|---|
+| mirrored, 8 | 22.209 (22.205) | 22.455 (22.450) |
+| mirrored, 16 | 21.749 (21.746) | 22.155 (22.151) |
+| free, 8 | 19.219 (18.975), -2.2 % | 19.329 (19.086), -1.6 % |
+| free, 16 | 19.351 (19.234), -0.5 % | 19.501 (19.382), +0.3 % |
+
+Without the key, mirrored, 8 cells: 23.626 (23.645). No verdict changes.
+
+**W3**, layers from y+ 1, bricks with the same layers 20.885. **Holds.**
+
+| | no key | key |
+|---|---|---|
+| `upwind` | 21.097 (+1.0 %) | 21.078 (+0.9 %) |
+| `linear_upwind` | 20.909 (+0.1 %) | 20.866 (-0.1 %) |
+
+**W7**, kinked duct, loss; bricks with 32 cells 0.692, which still moves from 16 cells to 32. **Holds with `upwind`**, 0.3 and 0.6 percent further off, limit 1. **No answer with `linear_upwind`**: it runs away within 6 iterations with and without the key.
+
+| Cells | no key, `upwind` | key, `upwind` |
+|---|---|---|
+| 8 | 0.4857 | 0.4839 |
+| 16 | 0.6147 | 0.6103 |
+
+**W12 holds** for both schemes: 24 cells, 3000 iterations, no run ends early. **W13** is a report and stands in amendment 6. **W11** and the sets with `slanted_diffusion` go with whichever of F-1746 and F-1760 lands second.
+
+**With a limiter.** `barth_jespersen` on the velocity takes away a part of the gain: with the key 18.751 (-3.6 %) at 16 cells and 18.540 (-3.8 %) at 24. That is F-1766.
+
+**The hint SV330 is dropped.** Its condition was that `linear_upwind` with the key holds in W2, W3, W7 and W12. It misses W2 and has no answer in W7.
+
+**State: partial**, because of W2 on mirrored bricks. W5 is added when its run has ended.
