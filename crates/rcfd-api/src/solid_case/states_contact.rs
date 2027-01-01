@@ -526,8 +526,16 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
         .flatten()
         .map(|s| str_at(s, "name").to_string())
         .collect();
-    let of = |(name, f): &(&String, &Found)| (Some(name.as_str()), f.contact.as_ref().map_or(&[][..], |c| &c.drags));
-    let drags: Vec<_> = names.iter().zip(&found.states).map(|x| of(&x)).collect();
+    let drags: Vec<_> = names
+        .iter()
+        .zip(&found.states)
+        .map(|(name, f)| {
+            (
+                Some(name.as_str()),
+                f.contact.as_ref().map_or(&[][..], |c| c.drags.as_slice()),
+            )
+        })
+        .collect();
     fixed_sets::warn(r, &drags);
 }
 
