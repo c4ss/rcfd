@@ -1255,8 +1255,9 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   difference, and `own_change`, the share of the region's own, which is `swing` in Pa. From pass 4 `missing` is the estimate of what is
   still to come, a share of the own one; changes that do not fall count as if they went on for `max_passes` passes. `judges` says
   whether the region decides, and `passes.judged` lists who decided (`at`) and who was only watched (`watched`).
-- **A region that hardly swings** is held against `repeat_floor`, 1e6 Pa by default, and its entry then has `floor`. Lower it where a
-  swing below 1 MPa matters.
+- **A region that hardly swings** would make every change look large. So a swing below `repeat_floor` counts as `repeat_floor`, and the
+  entry of the region then has `floor`. The default of 1e6 Pa (1 MPa) is a choice of this program, made with metals in mind, and not a
+  measured limit. For a part in which less than 1 MPa matters, as of plastic or rubber, set it well below the swing that you care about.
 - When the regions repeat while the whole model does not, a warning says how much still changes and where. What you read outside of the
   regions can still change then.
 - **Going on after the last pass:** a cycle that did not repeat leaves `restart.rcfd` beside its files. Raise `max_passes`, which counts
