@@ -1300,6 +1300,10 @@ see = "case-schema.md#turbulence"
 [keys."turbulence.convection"]
 advanced = "Numerics of the turbulence equations; the defaults are tested."
 
+[keys."turbulence.corner_wall"]
+see = "case-schema.md#two-walls-equally-near-a-cell-turbulencecorner_wall-f-1754-adr-1810"
+advanced = "Only for corners of square cells; the default keeps earlier results."
+
 [keys."turbulence.e_wall"]
 advanced = "A model constant; change it only to reproduce a published set-up."
 
