@@ -697,6 +697,8 @@ the number of triangles; the checked meshes have a few thousand cells.
   as high as the whole stack, so y+, friction and heat flux are not to be trusted there. `"incomplete": "stop"` is what holds without the key.
 - **The flow on such a mesh** may not settle with `convection = "linear_upwind"` and its usual gradient, since most cells are tetrahedra: the residuals stop above the
   tolerance. Set `solver.linear_upwind_gradient = "point_neighbours"` ([what it does](case-schema.md#neighbours-of-the-linear-upwind-gradient-solverlinear_upwind_gradient-f-1570-adr-1670)).
+  Near steep faces, as in a narrow groove, the pressure can swing from one iteration to the next and grow until the run fails; the program warns of it. Set
+  `solver.velocity_correction = "face_flux"` as well: it has the same converged solution.
 - **At a kink of a wall** the line between two columns meets the face between them at another distance from the wall. `surface.layers.kink.most` says how
   many half layers away at the worst place, `place` where, and `faces_above_1` at how many faces. By hand it is `l sin(t) / h` for wall edges of length
   `l` on both sides of a kink that turns by `t`, with cells of height `h`: 200 and more with thin layers. Layers of like height on both sides do not

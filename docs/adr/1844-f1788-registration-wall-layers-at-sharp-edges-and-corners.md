@@ -148,7 +148,7 @@ The tries used the general shapes of this record and sizes from 0.07 to 0.15. Th
 
 F-1795 comes to main in one pull request with this record and [ADR 1805](1805-f1749-registration-prism-layers-on-the-named-walls-of-a-brought-mesh.md), on the lead's word, so that they do not wait for each other. So the line of D10 is in now. [ADR 1851](1851-f1795-registration-the-surface-recovery-ends-at-needle-triangles.md) has the option itself.
 
-## Addendum 1 (2027-01-01): results of run 53154264870 (`ubuntu-24.04`, this code with that of ADR 1851 and, for the trial, of ADR 1757 and ADR 1835)
+## Addendum 1 (2027-01-01): results of run 53154264870 (`ubuntu-24.04`, this code with that of ADR 1851 and, for the trial, of ADR 1821 and ADR 1835)
 
 | Row | Result |
 |---|---|

@@ -1820,9 +1820,14 @@ pub fn layers_on_whole_groups(
     check_crossings(surface)?;
     let over: Vec<Option<WallLayers>> = surface.tags.iter().map(|t| wanted.get(t).copied()).collect();
     let mut c = Columns::new(surface, &over, true);
-    // a wall brought from elsewhere may have needles, and its triangles must stay as they are (ADR 1851)
+    // a wall brought from elsewhere may have needles, where the usual recovery of the surface runs away (ADR 1851, ADR 1844 D12)
+    let needle = |i: usize| {
+        let [a, b, c] = surface.tri_points(i);
+        let longest = norm(sub(b, a)).max(norm(sub(c, b))).max(norm(sub(a, c)));
+        norm(cross(sub(b, a), sub(c, a))) < 0.1 * longest * longest
+    };
     let opt = &TetOptions {
-        by_triangle: true,
+        by_triangle: opt.by_triangle || (0..surface.n_tris()).any(needle),
         ..opt.clone()
     };
     let (mesh, layer_cells, tm) = fill(&mut c, opt, names, whole)?;
