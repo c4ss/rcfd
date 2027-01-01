@@ -140,3 +140,7 @@ In run 53093883737 the four elastic cases of N4 met the limit: at most 0.24 %, a
 ## Amendment 5, 2027-01-01: which cases get other numbers
 
 The new normals have no key of their own: they come with `sliding = "small"`, for linear first faces against a surface of the mesh, and with nothing else. Neither `[yielding]` nor an interference switches them on. The main branch does not know `sliding = "small"` yet, so no case that runs there today gets other numbers. Cases run with a trial build that has the key do: the normal forces of the press fit of ADR 1814 moved by up to 5.9e-4 of the force when pressed in; the friction and single pressures move by more, as the results above say.
+
+## Results of N4, 2027-01-01
+
+N4 is met on Linux and Windows (runs 53093883737 and 53101506248). Largest deviation of the sum from the interference over the five heights, limit 2 %: elastic 0.17 % with cells alike, 0.23 % with cells that do not match, 0.24 % with friction; 0.37 % with the normals of the faces; where the outer ring yields, 0.25 %, and 0.27 % with friction. The edges are no worse than the middle.

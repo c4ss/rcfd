@@ -158,3 +158,7 @@ Size (actual): six commits of the agent; three hosted runs; not measured.
 Run 53093883737 had F-1758 together with F-1744. S2 and S3 missed their limit of 1e-6 there, with 5.9e-4, 4.5e-4 and 5.9e-4. The forces to compare with had been recorded with the normals of the single faces, and F-1744 takes other normals. The iterations met their limits.
 
 The same three cases were run by hand with the normals of F-1744 and whole steps in the first try, as before this item. Their forces take the place of the old ones in the test where both items are joined. The limits stay. The forces of the missed run are within 1e-9 of them, over the force when pressed in.
+
+## Results joined with F-1744, F-1759 and F-1763, 2027-01-01
+
+With the forces of amendment 3 every check is met on Linux and Windows (run 53101506248): S1 at most 5 iterations in a solve and none begun again, S2 at most 7.6e-10, S3 74 iterations and 5.0e-10. The loose ring, the third case of S1, now ends the run (ADR 1819, L4).
