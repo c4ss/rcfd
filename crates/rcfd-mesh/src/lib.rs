@@ -11,6 +11,7 @@
 pub mod adapt;
 pub mod boundary_layers;
 pub mod box_tree;
+pub mod crossings;
 pub mod edit;
 pub mod fan;
 pub mod fan_cgrid;
@@ -25,6 +26,7 @@ pub mod layers;
 pub mod measures;
 pub mod mesh;
 pub mod motion;
+pub mod nearly_plane;
 pub mod non_conformal;
 pub mod octree;
 pub mod overlap;

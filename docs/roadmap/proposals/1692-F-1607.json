@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1692",
+  "item": "F-1607",
+  "base": "a37d384dc6fa41ca72f39706ab353d75f3551bf7",
+  "status": "done",
+  "note": "ADR 1692, 2026-12-31, done: with solver.coupled_schur = row_sum the coupled solver settles on one row of tall cells: 30 of 30 boxes within 3.5e-11 m/s (limit 1e-8), 28 of which blow up without it, the 14 of F-1602 among them. Its flow is that of SIMPLE within 6e-10 on one row, in a cavity at Re 400 and in a channel with a given, frozen eddy viscosity. The coupled solver takes no turbulence model, so no turbulent flow is validated. The default keeps its bits.",
+  "follow_ups": [
+    {
+      "title": "The warning of the coupled solver about an unsolved mass balance names solver.coupled_schur",
+      "deps": [
+        "F-1607"
+      ],
+      "acceptance": "Item F-1610. The warning mass_balance_unsolved (F-1482, ADR 1608) names solver.coupled_schur = row_sum beside solver.pressure_rel_tol, where the key can act. A one-row box of tall cells that gives the warning settles within 1e-8 of its reference once the key is set as the warning says. No number of any run changes and no existing test is edited."
+    }
+  ]
+}

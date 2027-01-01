@@ -799,6 +799,10 @@ pub fn drive(
     if let Some(f) = outlet {
         body["rotor_outlet"] = f.to_json();
     }
+    if let Some(n) = lock_sim(sim).unsettled_steps() {
+        // ADR 1812 D5: the count alone; a notice, where there is one, has the same with its message
+        body["unsettled_steps"] = n;
+    }
     for l in lagging {
         body[l.key] = l.fields;
     }

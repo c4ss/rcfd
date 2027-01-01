@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test symmetry_face_value_f1762 f1_a_change
+diff --git a/crates/rcfd-fv/src/field.rs b/crates/rcfd-fv/src/field.rs
+--- a/crates/rcfd-fv/src/field.rs
++++ b/crates/rcfd-fv/src/field.rs
+@@ -300,7 +300,7 @@ impl VectorField {
+             let change = plane_change(geom, &self.bcs, &cell, face, 3);
+             let n = face.normal;
+             // only the part along the plane; the normal derivative of the coefficients stays
+-            out[face.i].b += change[comp] - n[comp] * vec3::dot(n, change);
++            out[face.i].b += change[comp] - 0.0 * n[comp];
+         }
+         out
+     }

@@ -29,7 +29,7 @@ export class Together {
     for (const name of [...this.pages.keys()]) if (!open.includes(name)) this.pages.delete(name);
     this.stop();
     if (this.complete()) this.shown = this.n;
-    else this.timer = setTimeout(() => this.late(), this.limitMs);
+    else this.wait();
   }
 
   ready(name: string, n: number): void {
@@ -37,17 +37,26 @@ export class Together {
     if (this.waiting && this.complete()) this.settle();
   }
 
-  /** The person has moved the clock: no state is let through until the engine knows it. */
+  /** The person has moved the clock: no state is let through until one is read that the engine has made of it. */
   hold(): void {
     this.holds++;
   }
+  /** F-1775: what is waiting is shown if all are ready; else the time to wait begins again, as it may have run out meanwhile. */
   release(): void {
     this.holds--;
+    if (!this.waiting || this.holds > 0) return;
+    if (this.complete()) this.settle();
+    else this.wait();
   }
 
   stop(): void {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+  }
+
+  private wait(): void {
+    this.stop();
+    this.timer = setTimeout(() => this.late(), this.limitMs);
   }
 
   private complete(): boolean {
