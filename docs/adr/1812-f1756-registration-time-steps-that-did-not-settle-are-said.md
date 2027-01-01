@@ -45,7 +45,7 @@ New files `crates/rcfd-api/tests/unsettled_steps_f1756.rs` and `crates/rcfd-mcp/
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | U1 a gas in a box with a lid, 20 steps, 3 passes at most, tolerance 1e-8: one warning at the first step, the field in `finish` and in the status, the sentence in `reason`; `finished`, 0; `unsettled` is the number of steps whose monitor `inner_iterations` is 3 | met | D1 to D3 | 20 of 20 | exact | code verification |
-| U2 as U1 for a gas in a box whose end moves in to half the length, and for a cavity of constant density with `outer_tolerance` = 1e-6 and `n_outer` = 2, at rest and with a wall that moves; for the cavity `unsettled` is the number of events with `outer_cap` | 3 of 3 | D1 | 3 | exact | code verification |
+| U2 as U1 for a gas in a box whose end moves in to half the length, and for constant density with `outer_tolerance` = 1e-6 and `n_outer` = 2, a cavity at rest and a box that a piston empties to half; for these two `unsettled` is the number of events with `outer_cap` | 3 of 3 | D1 | 3 | exact | code verification |
 | U3 nothing is said: the two gas cases with 400 passes and tolerance 1e-6; the cavity without `outer_tolerance`; the cavity with tolerance 0.5 and 50 passes; a density-based run | 5 of 5 | D1 | 5 | exact | unchanged default output |
 | U4 the first and the worst of a given list of steps, and the counts | met | D3 | met | exact | code verification |
 | U5 a session says it once in its events and has it in its status | met | D2 | met | exact | code verification |
