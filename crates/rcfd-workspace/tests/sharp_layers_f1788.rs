@@ -9,6 +9,7 @@ use rcfd_mesh::Mesh;
 use rcfd_project::Project;
 use rcfd_workspace::Workspace;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 type Vec3 = [f64; 3];
@@ -220,6 +221,62 @@ fn judge(name: &str, m: &Mesh, l: &Value) -> Vec<String> {
         l["kink"]["most"],
         w["limits"]
     );
+    // Q1: the layer cells at the sharp points, those with a neighbour on the wall that turns by 20 degrees or more
+    let (vol, n_in) = (m.cell_volumes(), m.n_internal_faces());
+    let mut at_edge = vec![false; m.n_cells()];
+    let mut beside: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+    for f in floor.faces() {
+        let p = m.face_points(f);
+        for k in 0..p.len() {
+            let (a, b) = (p[k], p[(k + 1) % p.len()]);
+            if let Some(g) = beside.insert((a.min(b), a.max(b)), f) {
+                let (s, t) = (m.face_area_vectors()[f], m.face_area_vectors()[g]);
+                if dot(s, t) < 0.94 * norm(s) * norm(t) {
+                    at_edge[m.owner()[f]] = true;
+                    at_edge[m.owner()[g]] = true;
+                }
+            }
+        }
+    }
+    // from the wall up through the column, whose cells come one after the other
+    for c in (m.n_cells() - cells)..m.n_cells() {
+        if (c + cells - m.n_cells()) % COUNT != 0 && at_edge[c - 1] {
+            at_edge[c] = true;
+        }
+    }
+    let met = compute_metrics(m).non_orthogonality;
+    let (mut lean, mut step) = ((0.0f64, [0.0; 3]), (1.0f64, [0.0; 3]));
+    let mut all_step = 1.0f64;
+    for f in 0..m.owner().len() {
+        let o = m.owner()[f];
+        let n = if f < n_in { m.neighbour()[f] } else { o };
+        let r = (vol[o] / vol[n]).max(vol[n] / vol[o]);
+        all_step = all_step.max(r);
+        if at_edge[o] || at_edge[n] {
+            if met[f] > lean.0 {
+                lean = (met[f], m.face_centres()[f]);
+            }
+            if r > step.0 {
+                step = (r, m.face_centres()[f]);
+            }
+        }
+    }
+    let least = |edge: bool| {
+        let of = (0..m.n_cells()).filter(|&c| !edge || at_edge[c]);
+        of.map(|c| vol[c]).fold(f64::INFINITY, f64::min)
+    };
+    println!(
+        "Q1 {name}: cells at edges {}, steepest face there {:.1} deg at {:?}, least volume there {:.3e} (everywhere {:.3e}), largest \
+         step in volume there {:.1} at {:?} (everywhere {all_step:.1}), largest skewness {:.2}",
+        at_edge.iter().filter(|x| **x).count(),
+        lean.0,
+        lean.1,
+        least(true),
+        least(false),
+        step.0,
+        step.1,
+        q.max_skewness
+    );
     let mut bad = Vec::new();
     if (count - area).abs() > 1e-9 * area || cells != COUNT * floor.size || !l["without"].is_null() {
         bad.push(format!("S1 {name}"));
@@ -357,6 +414,7 @@ velocity = [1.0, 0.0, 0.0]
 [solver]
 algorithm = "simplec"
 convection = "linear_upwind"
+linear_upwind_gradient = "point_neighbours"
 max_iterations = 2000
 tolerance_u = 1e-5
 tolerance_p = 1e-5
@@ -368,6 +426,9 @@ tolerance_p = 1e-5
         let mut last = String::new();
         while !sim.is_done() {
             last = format!("{:?}", sim.step());
+            if sim.iteration() % 100 == 0 {
+                println!("{name}: {last}");
+            }
             assert!(sim.failure().is_none(), "{name}: {:?}", sim.failure());
         }
         // y+ of the first centres from the speed along the wall there

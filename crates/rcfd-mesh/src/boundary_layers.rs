@@ -264,8 +264,13 @@ impl BarePlace {
             true => String::new(),
             false => format!(" ({})", list(&self.beside)),
         };
+        let help = match self.reason {
+            LayerLimit::BesideCurved => "give each plane face of that group a group of its own",
+            LayerLimit::SharpEdge => "round the edge or corner, or cut it off",
+            _ => "ask for thinner layers, or make more room",
+        };
         format!(
-            "{}: no layers at {} point{} around {}, over {:.3e}: {}{beside}",
+            "{}: no layers at {} point{} around {}, over {:.3e}: {}{beside}; {help}",
             list(&self.groups),
             self.points,
             if self.points == 1 { "" } else { "s" },

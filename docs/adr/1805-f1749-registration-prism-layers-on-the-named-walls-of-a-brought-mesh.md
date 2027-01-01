@@ -214,3 +214,9 @@ F-1788 ([ADR 1844](1844-f1788-registration-wall-layers-at-sharp-edges-and-corner
 
 1. *L8.* The edge of 30 degrees gets layers now. The row stays, with a sharper wedge: 12 degrees at the edge in place of 30, for which the best direction is 84 degrees from both sides and the limit is 80. The points without layers must be those of that edge and no others. The wedge of 30 degrees becomes a row too: no point without layers, and L1 to L4 as for the others.
 2. *T2.* The box with the roof and both sides in one group is refused now; the test asks for it with `"incomplete": "allow"`, and also that it is refused without, with the name `sides`.
+
+## Amendment 10 (2027-01-01, after run 53107967338 and before the next run of W1 and W2)
+
+The run met every row but W1 and W2. The flow with layers did not come to rest: 3000 iterations in 5113 s without the residuals of 1e-6, and W2 was not reached. No friction was printed, so none is known.
+
+The case used `linear_upwind` with its usual gradient. That does not settle on tetrahedra, which F-1570 (ADR 1670) had found before, and the cure is a key of the case: `linear_upwind_gradient = "point_neighbours"`. Both flows, with layers and without, use it now. Limits, tolerances and the cap of 3000 iterations stay. The test prints residuals, friction and flow every 100 iterations, so that a flow that does not settle tells more.

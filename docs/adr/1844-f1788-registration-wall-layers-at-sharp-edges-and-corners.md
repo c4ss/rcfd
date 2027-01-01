@@ -92,3 +92,14 @@ Files that the tests write, through `build_mesh` with a size of 0.1 and layers o
 - Openings below 20 and above 340 degrees, and corners without a direction within 80 degrees: they stop, and are refused by default.
 - A plate that begins within a plane.
 - The steep gradient at a kink (F-1747); `surface.layers.kink` tells it as before.
+
+## Amendment 1 (2027-01-01, before any run of the checks)
+
+1. *Quality at the edge,* asked for by the lead: 80 degrees to a face makes thin cells, and they must be usable. One more row, reported beside S1 for each opening. It looks at the cells of the layers over wall triangles that have a neighbour turned by 20 degrees or more.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| Q1 | each shape of S1, at the edge and in the whole mesh: the steepest face, the least volume, the largest ratio of the volumes of two neighbours | none beside the 85 degrees of S3, reported | the lead's request; no limit, since there is no measurement yet that one could rest on | 75 to 84 degrees at 30 and 330 | | solution verification (measured only) |
+
+2. *The refusal says what to do.* Each place has a remedy for its reason: a group that is not plane is to be split into one group for each plane face, a sharp edge is to be rounded or cut off, elsewhere thinner layers or more room. The last entry names `"incomplete": "allow"`. Row T2 of ADR 1805 asks for the first of them.
+3. *S5* uses `linear_upwind_gradient = "point_neighbours"`, the setting for tetrahedra of F-1570 (ADR 1670); the flow rows of ADR 1805 showed that it is needed (its amendment 10).

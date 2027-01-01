@@ -181,7 +181,10 @@ fn l11_a_surface_file_with_and_without_layers() {
     assert_eq!(again["equal"], true, "{again}");
     // T2: roof, left and right as one group, which is not plane
     let e = format!("{:?}", build(&ws, "one", one.clone()).expect_err("refused"));
-    assert!(e.contains("'floor'") && e.contains("'sides'"), "{e}");
+    println!("T2 refused: {e}");
+    for part in ["'floor'", "'sides'", "a group of its own", "incomplete"] {
+        assert!(e.contains(part), "{part}: {e}");
+    }
     one["layers"]["floor"]["incomplete"] = json!("allow");
     let r = build(&ws, "one", one).unwrap();
     let l = &r["surface"]["layers"];
@@ -230,6 +233,7 @@ velocity = [0.0, 0.0, 1.0]
 [solver]
 algorithm = "simplec"
 convection = "linear_upwind"
+linear_upwind_gradient = "point_neighbours"
 max_iterations = 3000
 tolerance_u = 1e-6
 tolerance_p = 1e-6
@@ -256,9 +260,10 @@ field = "p"
     let mut sim = Simulation::new(&case).unwrap_or_else(|e| panic!("{e:?}"));
     let clock = std::time::Instant::now();
     while !sim.is_done() {
-        sim.step();
+        let s = sim.step();
         if sim.iteration() % 100 == 0 {
-            println!("{mesh}: {} iterations, {:?}", sim.iteration(), clock.elapsed());
+            let (i, t) = (sim.iteration(), clock.elapsed());
+            println!("{mesh}: {i} iterations, {t:?}, {s:?}, {:?}", sim.report_values());
         }
         assert!(sim.failure().is_none(), "{:?}", sim.failure());
     }

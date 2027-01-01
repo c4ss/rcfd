@@ -143,8 +143,8 @@ fn no_layers(path: &str, said: &str) -> Vec<Refusal> {
     let n = out.len();
     if let Some(last) = out.last_mut() {
         last.1.push_str(&format!(
-            " (places without layers: {n}; round or split the edge there, or let them through with \"{INCOMPLETE}\": \"allow\" in \
-             the group)"
+            " (places without layers: {n}; to get the mesh all the same, give the group with the layers \"{INCOMPLETE}\": \
+             \"allow\")"
         ));
     }
     out
