@@ -398,11 +398,13 @@ struct Entry {
     /// Looks whether the values grow from sweep to sweep (F-1797), and what it last said.
     guard: GrowthGuard,
     notice: Option<Notice>,
+    /// The values before the sweep, for the guard.
+    before: Option<Vec<f64>>,
 }
 
-/// Gives the guard of `e` the values `before` the sweep that has just ended, and in time its step.
-fn look(e: &mut Entry, before: Option<Vec<f64>>, dt: Option<f64>) {
-    let Some(before) = before else { return };
+/// Lets the guard of `e` look at the sweep that has just ended, and in time at its step.
+fn look(e: &mut Entry, dt: Option<f64>) {
+    let Some(before) = e.before.take() else { return };
     let ScalarTransport {
         geom,
         field,
@@ -653,6 +655,7 @@ fn make(
         balance_key: balance_key(case, section, name),
         guard: GrowthGuard::of(case, section == "species"),
         notice: None,
+        before: None,
     }
 }
 
@@ -833,7 +836,7 @@ impl ScalarState {
                 }
             }
             let geom = e.transport.geom.clone();
-            let before = e.guard.before(&e.transport.field);
+            e.before = e.guard.before(&e.transport.field);
             if let Some(h) = &mut e.hold {
                 let t = &mut e.transport;
                 let gamma = |f: usize| t.diffusivity_face.as_ref().map_or(t.diffusivity, |d| d[f]);
@@ -845,9 +848,12 @@ impl ScalarState {
                 h.after(&geom, &mut t.field.values);
             }
             e.settled = settled(&geom, &t.field, t.source.as_deref(), t.sink.as_deref());
-            look(e, before, None);
             worst = worst.max(e.res);
         }
+        self.passive
+            .iter_mut()
+            .chain(&mut self.species)
+            .for_each(|e| look(e, None));
         self.update_algebraic(ctx);
         worst
     }
@@ -872,7 +878,7 @@ impl ScalarState {
                     e.transport.diffusivity_face = Some(nf.iter().map(|v| v / e.schmidt).collect());
                 }
             }
-            let before = e.guard.before(&e.transport.field);
+            e.before = e.guard.before(&e.transport.field);
             if let Some(key) = &e.balance_key {
                 let geom = e.transport.geom.clone();
                 let t = &mut e.transport;
@@ -892,7 +898,6 @@ impl ScalarState {
                     t.fixed = None;
                     h.after(&geom, &mut t.field.values);
                     worst = worst.max(e.res);
-                    look(e, before, Some(dt));
                     continue;
                 }
             }
@@ -901,9 +906,12 @@ impl ScalarState {
                 "diffusive" => e.transport.advance(&zeros, dt, scheme),
                 _ => e.transport.advance(phi, dt, scheme),
             };
-            look(e, before, Some(dt));
             worst = worst.max(e.res);
         }
+        self.passive
+            .iter_mut()
+            .chain(&mut self.species)
+            .for_each(|e| look(e, Some(dt)));
         self.update_algebraic(ctx);
         worst
     }

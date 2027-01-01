@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib growth_guard::tests::b4_sources_ignition_overshoot_and_a_settled_start_are_left_alone
+diff --git a/crates/rcfd-api/src/growth_guard.rs b/crates/rcfd-api/src/growth_guard.rs
+index 28085c838..774851a4f 100644
+--- a/crates/rcfd-api/src/growth_guard.rs
++++ b/crates/rcfd-api/src/growth_guard.rs
+@@ -111,9 +111,7 @@ impl GrowthGuard {
+             return Verdict::Fine;
+         }
+         let measure = (self.first * step)
+-            .max(self.given_range())
+-            .max(1e-3 * (hi - lo))
+-            .max(self.unit);
++            .max(1e-3 * (hi - lo));
+         let lower = self.slow.add(most.change, SLOW * measure, SLOW_SWEEPS);
+         let stop = self.fast.add(most.change, FieldGrowth::FACTOR * measure, STOP_SWEEPS);
+         if !(stop || lower && can_lower) {
