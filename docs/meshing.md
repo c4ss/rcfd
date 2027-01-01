@@ -662,6 +662,9 @@ Edges that are long against a curve or a wall can make a surface that crosses it
 places, up to 8 times (F-1676, ADR 1760). The reply then has `surface.refined` with the number of tries and the smallest edge asked for, which may be below
 `size_min`. If there is still no mesh, the message names the place. A coarse mesh can still fit a curved part badly: compare its volume with `surface.volume`.
 
+A ledge or a strip that is far narrower than `size` is named in `surface.narrow` with its place and region
+([narrow places](shape-report.md#narrow-places-before-you-mesh)); `rcfd shape --size` finds it before any mesh is made.
+
 There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted, and no sizes inside the volume. The time grows with the square of
 the number of triangles; the checked meshes have a few thousand cells.
 

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --lib the_faster_of_two
+diff --git a/crates/rcfd-turb/src/corner.rs b/crates/rcfd-turb/src/corner.rs
+--- a/crates/rcfd-turb/src/corner.rs
++++ b/crates/rcfd-turb/src/corner.rs
+@@ -33,7 +33,7 @@
+             let mut best = (at[0], speed(at[0]));
+             for &f in &at[1..] {
+                 let s = speed(f);
+-                if s > best.1 {
++                if s < best.1 {
+                     best = (f, s);
+                 }
+             }

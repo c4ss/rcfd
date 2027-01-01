@@ -81,6 +81,7 @@ Example cases (all run in seconds to a minute in a debug build):
 | `wall_epsilon_rows` | `penalty` | how the epsilon of the wall cells is imposed: `penalty` (a diagonal 1e8 times larger, every earlier result) or `exact` (the imposed value alone). `enhanced` needs `exact` to converge on a wall-resolved mesh (ADR 1481); k_epsilon only |
 | `roughness_height`, `roughness_constant` | 0, 0 | sand-grain roughness k_s (0: smooth) and constant C_s (0: Nikuradse value derived from `kappa`, `e_wall`); k_epsilon (standard or scalable) and k_omega_sst (`wall_omega = automatic`) |
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
+| `corner_wall` | `first` | which wall counts when two are equally near a cell: `first` or `faster`, see [below](#two-walls-equally-near-a-cell-turbulencecorner_wall-f-1754-adr-1810) |
 | `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step; `time_fallback` is for that. Opt-in; not with `low_re` |
 | `time_fallback` | `none` | k_omega_sst with `solver.time_scheme = "bdf2"`: `none` (every earlier result) takes `bdf2` in every cell. Where k or omega fell to less than a quarter in one step, the two old values then sum below zero; the result can be negative, is cut to a tiny value, and omega can run away from there. `euler` takes the implicit Euler step in such a cell, for k and for omega each by its own old values, and `bdf2` in all others (ADR 1619). In the sliding cases of ADR 1616 all sixteen refined runs stayed in range with it and `wall_omega_production = "bounded"`. A cell that takes the Euler step is first order in time for that step; the run gives one warning (`time_fallback`) at the first step with such cells, with their number. Opt-in |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
@@ -4181,6 +4182,12 @@ gaps and fine wall layers two or more correctors can still be unstable, which th
 
 ## Symmetry planes at any angle: `solver.oblique_symmetry` (F-1333, ADR 1406)
 
+**What a symmetry plane leaves out.** It forbids every flow that is not symmetric, even where the duct is. In a tight square bend
+(radius 1.0 duct heights, on a mesh of 20 cells over the height) the full model leaned to one side behind the bend and lost 3 to
+4 percent more pressure than the half model, which came to rest as if nothing were missing
+([ADR 1803](adr/1803-f1747-record-half-and-full-bend.md)). That figure belongs to this bend; other parts may differ by less. Where
+such a difference matters, run the full model once.
+
 No fluid passes a `symmetry` plane or a slip wall (`shear`, `partial_slip`, `marangoni`), whatever its angle. Earlier versions kept
 to that only on faces that lie along an axis, to about 1e-6 radian: through any other face fluid left or entered, and a run could
 lose flow and still converge with exit code 0, or run away (ADR 1403). `open` repeats such a result.
@@ -4646,6 +4653,22 @@ it. `barth_jespersen` removes it in every run tried (300 iterations at 0, 6 and 
 8000 iterations at 0 and 6 degrees). The limiter costs about 3 % of `cd_eff` at 0 degrees, all of it in the pressure drag
 (ADR 0171 LL4).
 
+## Two walls equally near a cell (`turbulence.corner_wall`, F-1754, ADR 1810)
+
+In the corner of a duct or a box a cell touches two walls, and the law of the wall is taken at the nearer one. When the cells there are
+square, both are equally near.
+
+- `first` (default): a plain comparison decides, that is the last digit of the two distances, or in an exact tie the order of the
+  boundaries in the case. Shifting the mesh can change the result.
+- `faster`: two distances that agree to 1e-6 count as equal, and the cell takes the wall along which it moves faster, relative to that
+  wall. The result no longer depends on rounding, on the numbering or on the unit of length.
+
+It acts in `k_epsilon`, `k_omega_sst` and `spalart_allmaras`, and in `smagorinsky` and `mixing_length` with
+`wall_damping = "van_driest"`, there in every cell halfway between two walls. Other models refuse it. On a box of 32 x 32 cells the choice
+changed the friction of a whole wall by half a per cent with `k_omega_sst` and by less than 1e-4 with the others; single faces near a
+corner can change more. Nothing changes where no cell has two equally near walls. See
+[ADR 1810](adr/1810-f1754-registration-two-walls-equally-near-a-cell.md).
+
 ## Limited linear-upwind extrapolation (`solver.linear_upwind_limiter`)
 
 `solver.linear_upwind_limiter` (`none` default, `barth_jespersen`) applies to `solver.convection = "linear_upwind"` with
@@ -4712,6 +4735,9 @@ keep the value of the cell.
   steep faces the residuals can still stop above the tolerance, or the run can still diverge. With
   `solver.linear_upwind_limiter = "barth_jespersen"` the residuals can still stop near 1e-4; `"none"` lets them fall further, but
   the speed can overshoot at corners, so check its largest value.
+  At a periodic pair the cells that it touches across the pair count at the place of their images, and a velocity from across a
+  rotational pair is turned with it ([ADR 1833](adr/1833-f1777-registration-the-point-neighbours-across-a-periodic-side.md)).
+  `solver.periodic_gradient` does not act on this fit.
 
 It acts on the convection of the momentum and of each quantity whose own scheme is `linear_upwind`; `turbulence.convection` is
 `upwind` by default and then stays as it is. The diffusion, the pressure gradient, the sources of the turbulence model and the
