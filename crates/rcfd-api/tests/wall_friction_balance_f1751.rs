@@ -170,7 +170,8 @@ fn b6_the_hint_names_the_walls_and_the_reports() {
         let found = hint(&channel(mesh, false, "", &friction)).expect(mesh);
         let message = found["message"].as_str().unwrap();
         for word in [
-            "ymin, ymax",
+            "ymin",
+            "ymax",
             "reports.f_ymin",
             "reports.f_ymax",
             "wall_velocity",

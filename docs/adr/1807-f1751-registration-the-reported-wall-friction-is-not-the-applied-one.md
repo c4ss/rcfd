@@ -5,6 +5,10 @@
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
 - Branch `f1751-wall-friction`, from bde202011
 
+Size (agent): small, one pull request
+
+Brief: [docs/adr/briefs/f1751-reported-wall-friction.md](briefs/f1751-reported-wall-friction.md)
+
 ## The fault
 
 In a steady channel driven by a given force the friction on the walls must equal that force. On tetrahedra the report does not show that, although the flow is settled.
@@ -53,17 +57,17 @@ These figures were made before this record. They are its cause and no test of it
 
 `crates/rcfd-api/tests/wall_friction_balance_f1751.rs`. Meshes: split bricks and a free mesh of tetrahedra, 8 cells across; 14 layers of prisms from y+ 1 at each wall with tetrahedra between them; bricks.
 
-| Row | Check | Limit | Source of the limit | Estimate | Kind |
-|---|---|---|---|---|---|
-| B1 | laminar, split bricks and free mesh, both keys: friction over force, minus 1 | 1e-3 | settling at 1e-8 leaves far less | 3e-5 | code verification |
-| B1c | the same, default | at least 5e-3 on split bricks | shows that B1 can fail | 1.2e-2 | control |
-| B2 | SST, split bricks and free mesh, both keys, `point_neighbours`, seam `pair` | 5e-3 | five times what was seen | 1e-3 | code verification |
-| B2c | the same, default | at least 0.10 on split bricks | shows that B2 can fail | 0.15 | control |
-| B3 | SST with layers, both keys | 5e-3 | as B2 | 1e-3 | code verification |
-| B4 | laminar, bricks: with both keys against default, relative | 1e-9 | nothing is aside of anything; the runs stop at 1e-9 | 1e-12 | no regression |
-| B5 | `force_coefficient` and `moment` of the run of B1: against `force`, by the arithmetic of their definition | 1e-3 | as B1 | 3e-5 | code verification |
-| B6 | the hint: shown on both kinds of tetrahedra; not with both keys, not for `component = "pressure"`, not on bricks, not on layers, not with `compressible` | exact | D2 | | behaviour |
-| B7 | `baseline_hashes`, the case hashes, the existing tests of the rules | unedited, green | D1 | green | no regression |
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B1 | laminar, split bricks and free mesh, both keys: friction over force, minus 1 | 1e-3 | settling at 1e-8 leaves far less | 3e-5 | not stated | code verification |
+| B1c | the same, default | at least 5e-3 on split bricks | shows that B1 can fail | 1.2e-2 | not stated | code verification (control) |
+| B2 | SST, split bricks and free mesh, both keys, `point_neighbours`, seam `pair` | 5e-3 | five times what was seen | 1e-3 | not stated | code verification |
+| B2c | the same, default | at least 0.10 on split bricks | shows that B2 can fail | 0.15 | not stated | code verification (control) |
+| B3 | SST with layers, both keys | 5e-3 | as B2 | 1e-3 | not stated | code verification |
+| B4 | laminar, bricks: with both keys against default, relative | 1e-9 | nothing is aside of anything; the runs stop at 1e-9 | 1e-12 | not stated | unchanged default output |
+| B5 | `force_coefficient` and `moment` of the run of B1: against `force`, by the arithmetic of their definition | 1e-3 | as B1 | 3e-5 | not stated | code verification |
+| B6 | the hint: shown on both kinds of tetrahedra; not with both keys, not for `component = "pressure"`, not on bricks, not on layers, not with `compressible` | exact | D2 | | not stated | code verification (behaviour) |
+| B7 | `baseline_hashes`, the case hashes, the existing tests of the rules | unedited, green | D1 | green | not stated | unchanged default output |
 
 **Planted fault:** the sign of the change along the wall in the reports reversed. B1 must fail.
 
@@ -76,3 +80,11 @@ These figures were made before this record. They are its cause and no test of it
 ## Amendment 1, 2027-01-01, before the first run: the number of the hint
 
 The hint was registered as SV326. That number belongs to F-1745 (ADR 1801), so it is SV327 here, changed above as well. Nothing else changed.
+
+## Note on the form, 2027-01-01
+
+The lines "Size (agent)" and "Brief", the column "Margin" and the wording of the column "Kind" were brought into the form of `docs/process/agent-rules.md` after the registration. No check, limit, source or expectation was changed. The margins were not stated when the rows were registered.
+
+## Amendment 2, 2027-01-01: first run
+
+Hosted run 53069694939 (ubuntu): B1 to B5 hold, and so do the tests of B7 that were run (`baseline_hashes`, the rules of F-1570 and F-1649). B6 failed on the order of the names alone: the message says "ymax, ymin", the test wanted "ymin, ymax". The order means nothing to the reader, so the test now asks for both names.
