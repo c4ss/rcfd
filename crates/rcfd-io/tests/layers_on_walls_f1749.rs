@@ -483,12 +483,24 @@ fn l_wedge() {
         let left = on.filter(|p| tets.contains(p));
         bare.extend(left.map(|&p| m.points()[p].map(|x| (x + 0.0).to_bits())));
     }
-    let edge: BTreeSet<[u64; 3]> = (0..=4).map(|k| [1.0, 0.0, 0.25 * k as f64].map(f64::to_bits)).collect();
+    // the points of the mesh brought on the edge; its filling may have split the edge
+    let b = &s.mesh;
+    let upper = b.patch("upper").unwrap().faces().flat_map(|f| b.face_points(f));
+    let edge: BTreeSet<[u64; 3]> = upper
+        .map(|&p| b.points()[p].map(|x| x + 0.0))
+        .filter(|p| p[..2] == [1.0, 0.0])
+        .map(|p| p.map(f64::to_bits))
+        .collect();
+    assert!(edge.len() >= 5);
     assert_eq!(bare, edge, "L8: the points without layers");
     for name in ["upper", "lower"] {
         let l = &reported(&s, &r, name).limits;
         let sharp = l.iter().find(|l| l.reason == LayerLimit::SharpEdge).unwrap();
-        assert_eq!((sharp.points, sharp.stopped, sharp.least), (5, 5, 0.0), "L8 {name}");
+        assert_eq!(
+            (sharp.points, sharp.stopped, sharp.least),
+            (edge.len(), edge.len(), 0.0),
+            "L8 {name}"
+        );
         assert_eq!(sharp.place[..2], [1.0, 0.0], "L8 {name}");
     }
     verify(&s, &m, &r, &[("mirror", Some(2))], &[]);
@@ -513,7 +525,7 @@ fn l9_equal_input_gives_equal_bits() {
     assert_eq!(made.mesh.content_hash(), SPHERE, "L9 the sphere");
 }
 /// Of the same code on main at bde202011.
-const SPHERE: u64 = 0;
+const SPHERE: u64 = 0x5569_c396_29e1_2ecb;
 
 #[test]
 fn l10_refused_with_the_cause() {

@@ -138,3 +138,11 @@ Rows: P1 gets a case with 40 of the 441 points off, each by 1e-4 of the size; P2
 4. *D1, size field.* The size at a place is that of the brought cell with the nearest centroid, also where another cell holds the place: one search in place of two, and the same within a cell.
 
 Also refused with the cause: a brought mesh with a periodic pair, whose two sides would no longer match.
+
+## Amendment 3 (2027-01-01, after the first hosted run of the rows, run 53053947397, and before the change of the code)
+
+The run had L10 and every row of pipe and step met, with the largest angle 84.1 and 69.1 degrees: D3 holds the 85 degrees at the rim, in the pipe by little. Missed were L12 (0.0583 in the middle, 0.0730 outside, a ratio of 0.80 against 0.75) and the full stack of bend and turned pipe: the inside could not be meshed with the heights asked, so all were halved. The turned pipe got 69,646 tetrahedra where the straight one got 23,200. No limit moves. Three changes:
+
+1. *D1, the size at a place* is the **longest** edge of the brought cell with the nearest centre, not the mean one; the bound on the circumradius stays this length times `1 / sqrt(2)`. By hand: a wall triangle with legs of 0.049 and 0.125 has the circumradius 0.067, and the mean edge of the cells on it, near 0.08, allows 0.057. Every cell on such a triangle is then too large for ever, and the filling splits the surface again and again. With the longest edge, 0.134, it allows 0.095; a triangle without an obtuse angle has at most the longest edge over `sqrt(3)` or, with a right angle, over 2, so the surface brought never asks for a split by itself. In L12 the bound for even cells is 0.97 of the mean edge in place of 0.71. Whether this also cures bend and turned pipe is not known; the next run says.
+2. *L8, the test:* it counted the points of the sharp edge in the shape as drawn. The filling that made the mesh brought had split that edge once. The row stands as written, "those of the 30 degree edge"; the test now takes the points from the mesh brought.
+3. *L9:* the hash of the sphere, `5569c39629e12ecb`, is measured with the code of main at bde202011 in the same run; the new code gave the same.

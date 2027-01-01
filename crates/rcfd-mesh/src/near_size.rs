@@ -1,9 +1,8 @@
-//! The edge length of a mesh as a size for another one (F-1749, ADR 1805 D1): at a place, the mean edge of the cell whose
-//! centre is nearest.
+//! The edge length of a mesh as a size for another one (F-1749, ADR 1805 D1): at a place, the longest edge of the cell
+//! whose centre is nearest.
 
 use crate::mesh::Mesh;
 use rcfd_core::vec3::{norm, sub, Vec3};
-use std::collections::BTreeSet;
 
 /// Sizes at the centres of the cells of a mesh, in a regular grid of boxes.
 #[derive(Debug, Clone, PartialEq)]
@@ -22,19 +21,22 @@ pub struct NearSize {
 impl NearSize {
     /// The sizes of `mesh`, which has cells.
     pub fn of(mesh: &Mesh) -> NearSize {
-        let mean = |c: usize| {
-            let mut edges = BTreeSet::new();
+        let longest = |c: usize| {
+            let mut most = 0.0f64;
             for &f in mesh.cell_faces(c) {
                 let l = mesh.face_points(f);
                 for (i, &a) in l.iter().enumerate() {
                     let b = l[(i + 1) % l.len()];
-                    edges.insert((a.min(b), a.max(b)));
+                    most = most.max(norm(sub(mesh.points()[b], mesh.points()[a])));
                 }
             }
-            let sum = |s, &(a, b): &(usize, usize)| s + norm(sub(mesh.points()[b], mesh.points()[a]));
-            edges.iter().fold(0.0, sum) / edges.len() as f64
+            most
         };
-        NearSize::new((0..mesh.n_cells()).map(|c| (mesh.cell_centres()[c], mean(c))).collect())
+        NearSize::new(
+            (0..mesh.n_cells())
+                .map(|c| (mesh.cell_centres()[c], longest(c)))
+                .collect(),
+        )
     }
 
     fn new(mut cells: Vec<(Vec3, f64)>) -> NearSize {
