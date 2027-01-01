@@ -130,3 +130,9 @@ A miss of M1 or B3 leaves the refusal in place. Planted fault (4): D9 switched o
 **Looked at before this amendment.** Runs by hand with the program without D9, to see whether the cases work at all. A wedge of 5 degrees, near the 0.1 rad of the tests, diverges in the flow itself or trips the rule of D8 while the flow diverges. At 0.5 rad it settles; why was not studied, and the sides, symmetry planes oblique to the axes, are the likely cause. The tests therefore use 0.5 rad. Nusselt number over that of the correlation in these runs, for a pipe of 40 diameters with 3000 iterations: 1.098 (C2), 1.071 (C4), 0.965 (C1), 0.946 (C3). No limit was changed, and no check is judged by these runs.
 
 In L2, a case that does not end may be at most 1000 inlet temperatures away from the inlet; before, the test printed this number only.
+
+## Amendment 5, 2027-01-01: what diverges in the thin wedge
+
+A pipe wedge of one cell in angle, with `velocity = "symmetry"` on its two sides, diverges within 15 to 120 iterations at angles of 0.05 to 0.35 rad and settles at 0.5 and 0.8 rad; this is the flow alone, without temperature, in a steady `k_omega_sst` run with the first cell at y+ 30, whether with `simplec` or `simple`, `linear_upwind` or `upwind`, `alpha_u` 0.8 or 0.5. The sides oblique to the axes are needed for it: a slab of the same thickness and the same cells across, with both sides along an axis, settles to a continuity residual of 2e-13, while a wedge with only one side along an axis still diverges.
+
+Laminar runs of the 0.0873 rad wedge did not diverge in 600 iterations but did not settle either. This is the wedge that users draw for a pipe, so it gets an item of its own; nothing here changes it.
