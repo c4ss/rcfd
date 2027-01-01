@@ -2187,8 +2187,10 @@ same in every digit.
 - What stays in memory: the matrix of the contact unknowns, which grows with the square of their number, its factor in the
   iterations, the stiffness, and the largest working matrix of the factorisation. With large contact surfaces these are the larger part,
   and the key helps less. `rcfd solid CASE --check` says both numbers before a run.
-- The time: every iteration reads the whole file twice. While the system has memory to spare it keeps the file there and this costs
-  little; otherwise the disk decides.
+- **The price is time: use the key when memory is short, and not otherwise.** Every iteration reads the file twice. Measured with 125 000
+  unknowns while the system kept the file in memory: the most memory of the condensation about halved, and a solve with the factor took up
+  to twice as long on Windows (1.85 times) and 1.4 times on Linux. The time of the whole run rises by less, where making the factor and the
+  other work of an iteration count. If the system has no memory to spare for the file, the disk decides, and it is slower.
 - The file lies in the folder of the results (`--out`), or in the folder for temporary files where there is none. It goes when the run
   ends, also after an error or when the run is stopped. Its name begins with `.rcfd-factor-`; on Linux it has no name while it is used.
 - If the disk has less room than the file needs, or a write or a read fails, the run ends with an error that says the folder, the size

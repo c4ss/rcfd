@@ -102,3 +102,38 @@ Hosted run 53198612727, Windows, 4 threads, the code before D8 to D10; for D8 a 
 - **T1 is missed in this run, 2.014 with its limit of 2.** It was 1.981 in the run before. It runs again with the cure.
 - D8 alone leaves a factor of 3.5. D9 and D10 are for the rest.
 - **The number of D8 stays 4096.** Four times as many numbers saves 4 % of the time and takes half as much again of the memory.
+
+## Amendment 2 (2027-01-01): the results, and what is left
+
+**Two tests asked for the wrong thing and were corrected** after run 53181291329; the code was not. F1 in the solid case counted `case.not-a-solution.vtu`, the last state that a failed solve leaves on purpose, as a file of the factor. S1 looked for the key in the tree of the main tables, which does not hold `[contact_solver]`; it now reads the tree of the contact tables. Limits as they were. A test that an edit of a case keeps the key was added.
+
+Hosted run 53202854813, with D8 to D10, Windows and Linux, 4 threads:
+
+| Row | Windows | Linux | |
+| --- | --- | --- | --- |
+| M1 | 0.356, limit 0.5 | 0.356 | met; 0.304 before D8 |
+| M2, M3, M4 | equal; within the count | the same | met |
+| B1, B2 | every bit, every byte | the same | met |
+| T1 | 1.194, limit 2 | 1.098 | met; 2.014 and 1.981 on Windows before the cure |
+| **T2** | **1.85, limit 1.5** | 1.41 | **missed on Windows,** met on Linux |
+| F1, F2, F3, S1 | met | met | met |
+| planted faults | 3 of this item, and 3 older ones of the estimate and the sizes: all found | the same | found |
+
+T2 and T3, one solve, in memory and with the file:
+
+| Unknowns | Threads | Windows | Linux |
+| --- | --- | --- | --- |
+| 8000 | 4 | 4.5 and 6.1 ms, 1.36 | 3.9 and 4.6 ms, 1.18 |
+| 27 000 | 4 | 16 and 25 ms, 1.52 | 12 and 16 ms, 1.31 |
+| 64 000 | 1 | 46 and 75 ms, 1.61 | 45 and 60 ms, 1.33 |
+| 64 000 | 4 | 35 and 61 ms, 1.73 | 32 and 44 ms, 1.38 |
+| 125 000 | 1 | 109 and 184 ms, 1.69 | 112 and 153 ms, 1.37 |
+| 125 000 | 4 | 71 and 131 ms, 1.85 | 70 and 99 ms, 1.41 |
+
+At 125 000 unknowns a solve reads 3012 times, in place of about 170 000, and takes 131 ms on Windows in place of 826. The file has 274 MB, the small trapezoids 33 MB in memory. The ratio grows from each size to the next, on both systems and with 1 and 4 threads, so a larger model pays more than these numbers say.
+
+**What is left, on Windows.** The reading added up over the threads doubles from 1 to 4 threads, 94 to 192 ms; on Linux it grows by half, 77 to 118 ms. So the calls still wait for each other there, although each thread has an open file of its own. Where they wait was not measured. With one thread the ratio is 1.69 already, so that is not all of it. No further cure now, by the decision of the lead. The test of T2 on Windows is ignored as a known miss, with its limit unchanged.
+
+**Older tests (D1): open.** D9 and D10 took the code of every solve with a dense or condensed factor apart into blocks of columns. The older tests of the factors, of contact and of the estimate ran before that, in run 53181291329 on Linux, and have to run again on the code as it is now, before the request is released. What is known from before: G1 of `solid_case_together_f1660` holds the estimate of before D6 and is red; its edit waits for the maintainer and is not part of this branch.
+
+**F-1810 is partial,** for T2 on Windows.

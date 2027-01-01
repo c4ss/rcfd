@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1866",
+  "item": "F-1810",
+  "base": "377fae422933020d08683109da7a7e47e46454b6",
+  "status": "partial",
+  "note": "ADR 1866, 2027-01-01, partial: contact_solver.condensed_factor = \"file\" keeps the factor of condensed bodies in a file that goes with the run; same bits, 0.36 of the most memory of the condensation in the measured case; the estimate says both ways, and counts the columns for changes that it left out.",
+  "gap": "T2 missed on Windows: a solve takes 1.85 times as long as in memory with 125 000 unknowns and 4 threads (limit 1.5; Linux 1.41), and the ratio grows with the size. The reading calls of the threads still wait for each other on Windows; where was not measured. The key is for runs that do not fit in memory otherwise.",
+  "follow_ups": []
+}
