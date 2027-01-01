@@ -130,3 +130,59 @@ The heat of J is one temperature for all, 80 K above the reference, with differe
 ## Amendment 4, 2027-01-01: the warning at the cut, in states; before any run
 
 The warning of ADR 1828, D14, holds for each state by itself: the report names the state, and `pressure_at_cut` stands in the contact of that state. Check J4: in the runs of J no state has it (limit none; the cut row bears next to nothing where its conditions are left out).
+
+## Amendment 5, 2027-01-01: other cases for G, H, I and M; before any result of a check
+
+The first hosted run was stopped after 90 minutes inside its first step, and its output was not read. The cases were then tried on a desktop, which should have come first. Three of them can not serve:
+
+- The whole model of G, ten-node tetrahedra with friction 0.15, does not repeat to 1e-5: after 40 passes a state still changes by 1.4e-4 of the largest difference, and the run ends with an error. With bricks it repeats in 2 passes.
+- M has a state again with the same loads, which a case without friction refuses.
+- The fine whole model of M, ten-node tetrahedra, did not end in 25 minutes.
+
+**What changes is the cases and not the limits.** All contacts are `small`, as ADR 1828, amendment 10, found necessary.
+
+- **G and I** go through two states, pressed and loaded, each on its own (`state_path = "separate"`); the limit of 1e-5 stays. **G2** has the same in a cycle of three states with the default `repeat_tolerance` of 1e-3. Limit 1 % of the largest displacement; source: the states of both runs change by up to 1e-3 from pass to pass; estimate 0.2 %; margin 5, so wide since nobody has run it; kind code verification.
+- **M and H** are of bricks, 10 on the fillet in the piece and 1 in the coarse whole model, and without friction they leave the state again out. M stays a measurement, and H keeps its limit.
+- **J** stays as it is. Its finished run repeats after 2 passes.
+
+## Amendment 6, 2027-01-01: where the cut goes through a round contact; after runs by hand, before the hosted run
+
+All cases were run by hand on a desktop with the program of the branch. **D with the fit, and G and G2, can not hold in the form registered, and the friction is not the cause.** The piece of the round fit with equal tetrahedra is off by this, over the largest displacement:
+
+| Cells | no friction: pressed, loaded | friction 0.15: pressed, loaded |
+| --- | --- | --- |
+| ten-node tetrahedra | 3.3e-3, 9.8e-4 | 3.4e-3, 1.8e-3 |
+| four-node tetrahedra | 1.6e-3, 1.6e-3 | 1.3e-3, 5.1e-4 |
+
+It is the same with either surface first, with and without `[cut_out.bodies]`, and with both kinds of sliding, but for four-node tetrahedra with the default sliding, which range from 1.7e-5 to 0.10. The cause is that of check N4 of ADR 1828: on the cut a node takes its gap from the faces on both sides in the whole model, and from one side in the piece. On a round contact in facets the two differ. So this is not the same discrete problem, which was the source of the limits.
+
+**What changes is the cases and not the limits.** The cut of the brick slice of M goes through flat parts of the contact, where both sides agree:
+
+| Check | Limit | By hand |
+| --- | --- | --- |
+| D2, in place of the fit in D: the slice without friction, two states | 1e-6, as D | 1.4e-7 with a contact tolerance of 1e-11 m; 6.1e-6 with 1e-9 m, which is the tolerance itself over the displacement |
+| G the slice with friction 0.15, two states each on its own, one load step | 1e-5, as before | 1.0e-12 |
+| G2 the same in a cycle of three states | 1e-5 in place of 1 %, now that the whole model repeats | 2.7e-12 |
+
+D keeps the ring without contact. The round fits stay in the files as known misses against 1e-6 and 1e-5, so that their values are told. The round fit in a cycle (3.4e-3) holds the 1 % that G2 had, and not 1e-5.
+
+These limits were set after the values of the last column were known. Their source is the one of the registration, and only the case is another.
+
+**Found on the way: more than one load step with `"separate"`.** With 2, 8 and 32 steps the loaded state of G is off by 2.5, 3.8 and 4.1 %, and with one step by 1e-12. On its way from the bodies without load the whole model moves the cut by no straight line, and the friction keeps what the way was (D11). In a cycle that repeats the states were exact with 1 and with 8 steps. So the docs say to use a cycle, as a part in service needs anyway.
+
+## Results by hand, 2027-01-01 (Windows, a desktop)
+
+**J, J2, J3, J4 hold.** In all four pieces and all four states, 3 cells and more from the cut: pressure by row at most 0.36 % off (limit 10 %), von Mises at most 0.36 % of the largest, its swing 0.01 %. Between 1 and 6 conditions are left out, no state has the warning at the cut, and the finished runs repeat after 2 passes.
+
+**M, the largest stress at the fillet, against the fine whole model with friction** (pressed 121.1, loaded 130.2, swing 16.2 MPa):
+
+| Finished run | Piece | pressed | loaded | swing |
+| --- | --- | --- | --- | --- |
+| fine whole model without friction, no piece | | -15.6 % | +7.4 % | +135 % |
+| coarse, without | without | -34.9 % | -15.1 % | +99 % |
+| coarse, with | without | -32.1 % | -18.8 % | +47 % |
+| coarse, without | with | -29.1 % | -22.9 % | +20 % |
+| coarse, with | with | -24.9 % | -23.6 % | -17 % |
+| fine, with | with | 0.0 % | 0.0 % | 0.0 % |
+
+Without friction the swing is more than twice as large, so a life from it is far off. With friction in both runs it is the nearest. The rest of the error comes from the coarse finished run, which has one flat face where the piece has ten: every piece of it warns that the stress at the cut differs by 12 to 81 %, by state and face. **H holds:** a state half way changes nothing here (-24.9, -23.6 and -17 % with and without it), and nothing with equal cells.

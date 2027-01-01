@@ -1486,7 +1486,9 @@ cut_out = true
 
   **With friction in the piece** the states follow one another, as they do in the finished run: `state_path = "cycle"` and the same
   `cycle` in both, for example `["fitted", "hot", "loaded", "unloaded"]` with `"temperature"` in the last three. Between two states the
-  cut faces move in a straight line; a state half way between them in both files is closer to the finished run. A warning says when the
+  cut faces move in a straight line; a state half way between them in both files is closer to the finished run. With friction
+  take `state_path = "cycle"` in both: with `"separate"` and more than one load step the piece goes another way to its state than
+  the whole part did, and a displacement was 4 % off in a small case. A warning says when the
   finished run (`case`) has no friction at a contact that has it here. Nodes of a contact on the cut that are left out bear no friction.
 - **A node that is also in `[constraints]`**, as on a plane of symmetry, keeps the value there if the finished run agrees.
 - **The report** has `cut_out`: the nodes on the cut faces, how many lay outside and how far, and for each surface its `force` (N; with

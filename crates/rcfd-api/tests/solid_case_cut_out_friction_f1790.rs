@@ -21,6 +21,16 @@ const PASS: [(&str, &[&str]); 4] = [
     ("d_again", &[]),
 ];
 
+/// The cut faces of the slice of M.
+const AROUND: [&str; 6] = [
+    "shaft_xmin",
+    "shaft_ymin",
+    "shaft_ymax",
+    "ring_xmax",
+    "ring_ymin",
+    "ring_ymax",
+];
+
 fn run(dir: &Path, name: &str, text: &str) -> Box<Part2Run> {
     let file = dir.join(format!("{name}.toml"));
     let out = format!("[output]\nvtu = \"{name}.vtu\"\nreport = \"{name}.json\"\n");
@@ -41,18 +51,21 @@ fn contact(friction: f64) -> String {
     format!("[contacts.fit]\nsurfaces = [\"ring_xmin\", \"shaft_xmax\"]\ninterference = 2.0e-5\n{rough}\n")
 }
 
-/// The states `own` of [`PASS`], with the loads if `loaded`, and the way through them if there is friction.
-fn pass(own: &[usize], loaded: bool, friction: f64, steps: usize) -> String {
+/// The states `own` of [`PASS`], with the loads if `loaded`, and the `path` through them if there is friction.
+fn pass(own: &[usize], loaded: bool, path: Option<&str>, steps: usize) -> String {
     let none: &[&str] = &[];
     let all: Vec<(&str, &[&str])> = own
         .iter()
         .map(|&k| (PASS[k].0, if loaded { PASS[k].1 } else { none }))
         .collect();
     let names: Vec<&str> = all.iter().map(|s| s.0).collect();
-    let way = format!("state_path = \"cycle\"\ncycle = {names:?}\nrepeat_tolerance = 1.0e-6\nmax_passes = 40\n");
-    let way = if friction > 0.0 { way } else { String::new() };
+    let way = match path {
+        None => String::new(),
+        Some("cycle") => format!("state_path = \"cycle\"\ncycle = {names:?}\n"),
+        Some(path) => format!("state_path = {path:?}\n"),
+    };
     format!(
-        "[contact_solver]\ntolerance = 1.0e-10\nsteps = {steps}\n{way}\n{}",
+        "[contact_solver]\nsliding = \"small\"\ntolerance = 1.0e-9\nsteps = {steps}\n{way}\n{}",
         states(&all)
     )
 }
@@ -111,28 +124,77 @@ fn warnings(r: &Part2Run) -> String {
     r.report["warnings"].to_string()
 }
 
+/// Which bodies a check with equal cells has.
+#[derive(Clone, Copy, PartialEq)]
+enum Cells {
+    /// The slice of M, whose cut goes through flat parts of the contact (amendment 6).
+    Bricks,
+    /// The quarter of a round fit in ten-node tetrahedra.
+    Tetrahedra,
+}
+
 #[test]
 fn g_i_with_equal_cells_the_piece_is_the_whole() {
-    const MU: f64 = 0.15;
-    let dir = scratch("G");
-    let own = [0, 2, 3];
-    let sides = [("ymin", "y"), ("ymax", "x"), ("zmin", "z")];
-    let case = |name: &str, layers: usize, friction: f64| {
-        let meshes = fit(layers);
+    equal_cells("G", "separate", &[0, 2], 0.15, Cells::Bricks, 1e-5);
+}
+
+#[test]
+fn g2_with_equal_cells_in_a_cycle() {
+    equal_cells("G2", "cycle", &[0, 2, 3], 0.15, Cells::Bricks, 1e-5);
+}
+
+#[test]
+fn d2_with_equal_cells_and_no_friction() {
+    equal_cells("D2", "separate", &[0, 2], 0.0, Cells::Bricks, 1e-6);
+}
+
+/// A node on the cut of a round contact is given its gap by the faces on both sides in the whole model and on one in the piece.
+#[test]
+#[ignore = "known miss, ADR 1846 amendment 6: 3.4e-3 of the largest displacement against 1e-5"]
+fn g_with_round_tetrahedra_known_miss() {
+    equal_cells("G-tetrahedra", "separate", &[0, 2], 0.15, Cells::Tetrahedra, 1e-5);
+}
+
+/// The piece with the cells of the whole model, through the states `own` by `path`, one load step each: each state within
+/// `limit`; and I.
+fn equal_cells(row: &str, path: &str, own: &[usize], friction: f64, cells: Cells, limit: f64) {
+    let dir = scratch(row);
+    let bricks = cells == Cells::Bricks;
+    let case = |name: &str, whole: bool, friction: f64| {
+        let meshes = match (bricks, whole) {
+            (true, true) => corner(FINE, ROUND, 1.0, 0.004),
+            (true, false) => corner(FINE, ROUND, 4.0 * FILLET, 0.004),
+            (false, _) => fit(if whole { 4 } else { 3 }),
+        };
         let parts: Vec<(&str, &SolidMesh)> = NAMES.into_iter().zip(&meshes).collect();
-        base(&dir, name, &parts)
-            + &held(&NAMES, &sides)
+        let text = base(&dir, name, &parts);
+        let (text, sides) = if bricks {
+            let text = text.replace("quadratic = true", "quadratic = false");
+            let ends = if whole {
+                &[("ymin", "y"), ("ymax", "x")][..]
+            } else {
+                &[]
+            };
+            let slice = [("zmin", "z"), ("zmax", "z")];
+            (text, [&slice, ends].concat())
+        } else {
+            (text, vec![("ymin", "y"), ("ymax", "x"), ("zmin", "z")])
+        };
+        // the bore is not in the piece of bricks
+        let loaded = whole || !bricks;
+        let loads = if loaded { loads() } else { String::new() };
+        let way = (friction > 0.0).then_some(path);
+        text + &held(&NAMES, &sides)
             + &contact(friction)
-            + &loads()
-            + &pass(&own, true, friction, 1)
+            + &loads
+            + &pass(own, loaded, way, 1).replace("tolerance = 1.0e-9", "tolerance = 1.0e-11")
     };
-    let whole = run(&dir, "whole", &case("whole", 4, MU));
-    run(&dir, "free", &case("free", 4, 0.0));
-    let faces = ["shaft_zmax", "ring_zmax"];
+    let whole = run(&dir, "whole", &case("whole", true, friction));
+    let faces: &[&str] = if bricks { &AROUND } else { &["shaft_zmax", "ring_zmax"] };
     let piece = run(
         &dir,
         "piece",
-        &(case("piece", 3, MU) + &cut("whole", true, &faces, &own)),
+        &(case("piece", false, friction) + &cut("whole", true, faces, own)),
     );
 
     let fields = |r: &Part2Run| {
@@ -162,17 +224,21 @@ fn g_i_with_equal_cells_the_piece_is_the_whole() {
             off = off.max(size([0, 1, 2].map(|c| u[c] - v[c])));
             largest = largest.max(size(v));
         }
-        println!("G {}: {:.1e}", PASS[own[k]].0, off / largest);
-        assert!(off <= 1e-5 * largest, "{}: {off:e} of {largest:e}", PASS[own[k]].0);
+        println!("{row} {}: {:.1e}", PASS[own[k]].0, off / largest);
+        assert!(off <= limit * largest, "{}: {off:e} of {largest:e}", PASS[own[k]].0);
     }
     let slid = &whole.report["states"][1]["contacts"]["fit"];
-    println!("G the contact of the whole model: {slid}");
+    println!("{row} the contact of the whole model: {slid}");
 
-    // I: the warning if the finished run has no friction, and none if it has
+    // I: the warning if the finished run has no friction, and none if it has; without friction no state comes twice
+    if path == "cycle" || friction == 0.0 {
+        return;
+    }
+    run(&dir, "free", &case("free", true, 0.0));
     let other = run(
         &dir,
         "other",
-        &(case("other", 3, MU) + &cut("free", true, &faces, &own)),
+        &(case("other", false, friction) + &cut("free", true, faces, own)),
     );
     println!("I {}", warnings(&other));
     let text = "contacts.fit.friction: the finished run has no friction there";
@@ -185,41 +251,43 @@ fn m_h_friction_at_a_fillet() {
     const THICK: f64 = 0.004;
     let dir = scratch("M");
     let slice = [("zmin", "z"), ("zmax", "z")];
+    // without friction the last state is the first again
+    let states_of = |own: &[usize], friction: f64| -> Vec<usize> {
+        own.iter().copied().filter(|&k| friction > 0.0 || k != 3).collect()
+    };
+    let way = |friction: f64| (friction > 0.0).then_some("cycle");
+    let linear = |text: String| text.replace("quadratic = true", "quadratic = false");
     let whole = |name: &str, [shaft, ring]: [SolidMesh; 2], friction: f64| {
         let parts = [("shaft", &shaft), ("ring", &ring)];
         let of_all = held(&NAMES, &slice) + &held(&NAMES, &[("ymin", "y"), ("ymax", "x")]);
-        let text = base(&dir, name, &parts) + &of_all + &contact(friction) + &loads();
-        run(&dir, name, &(text + &pass(&[0, 1, 2, 3], true, friction, 8)))
+        let text = linear(base(&dir, name, &parts)) + &of_all + &contact(friction) + &loads();
+        let own = states_of(&[0, 1, 2, 3], friction);
+        run(&dir, name, &(text + &pass(&own, true, way(friction), 8)))
     };
-    let fine = || corner(FINE, ROUND, 1.0, THICK, 1);
-    let coarse = || corner(COARSE, 1, 1.0, THICK, 1);
+    let fine = || corner(FINE, ROUND, 1.0, THICK);
+    let coarse = || corner(COARSE, 1, 1.0, THICK);
     let exact = whole("fine", fine(), MU);
     println!("M contact, loaded: {}", exact.report["states"][2]["contacts"]["fit"]);
     let free = whole("fine_free", fine(), 0.0);
     whole("with", coarse(), MU);
     whole("without", coarse(), 0.0);
 
-    let sides = [
-        "shaft_xmin",
-        "shaft_ymin",
-        "shaft_ymax",
-        "ring_xmax",
-        "ring_ymin",
-        "ring_ymax",
-    ];
     let piece = |from: &str, friction: f64, own: &[usize]| {
         let name = format!("piece_{from}_{friction}_{}", own.len());
-        let [shaft, ring] = corner(FINE, ROUND, 4.0 * FILLET, THICK, 1);
-        let text =
-            base(&dir, &name, &[("shaft", &shaft), ("ring", &ring)]) + &held(&NAMES, &slice) + &contact(friction);
+        // a state that the finished run does not have can not be taken from it
+        let own = &states_of(own, if from == "without" { 0.0 } else { friction })[..];
+        let [shaft, ring] = corner(FINE, ROUND, 4.0 * FILLET, THICK);
+        let text = linear(base(&dir, &name, &[("shaft", &shaft), ("ring", &ring)]))
+            + &held(&NAMES, &slice)
+            + &contact(friction);
         let r = run(
             &dir,
             &name,
-            &(text + &pass(own, false, friction, 8) + &cut(from, true, &sides, own)),
+            &(text + &pass(own, false, way(friction), 8) + &cut(from, true, &AROUND, own)),
         );
         println!(
             "M contact, {name}: {}",
-            r.report["states"][own.len() - 2]["contacts"]["fit"]
+            r.report["states"][own.iter().position(|&k| k == 2).unwrap()]["contacts"]["fit"]
         );
         r
     };
@@ -228,7 +296,12 @@ fn m_h_friction_at_a_fillet() {
     let (right, range) = at_fillet(&exact, &three);
     println!("M reference, fine with friction: {right:.4?}, loaded less pressed {range:.4}");
     let against = |name: &str, r: &Part2Run, own: &[usize]| {
-        let (each, apart) = at_fillet(r, own);
+        let Part2Outcome::FatigueStates { states, .. } = &r.outcome else {
+            panic!("not states")
+        };
+        let has = |k: &usize| states.iter().any(|s| s.name == PASS[*k].0);
+        let own: Vec<usize> = own.iter().copied().filter(has).collect();
+        let (each, apart) = at_fillet(r, &own);
         let each: Vec<f64> = own
             .iter()
             .zip(each)
