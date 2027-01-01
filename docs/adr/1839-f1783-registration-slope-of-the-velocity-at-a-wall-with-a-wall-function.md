@@ -71,3 +71,7 @@ Logarithmic profile held on the cells, `nu_t = kappa y u_tau`, 8 and 16 cells (y
 - The slope **along** the wall, which should be nothing, is 1.5 to 2.4 times the slope of the profile today. That is where W comes from, and on mirrored bricks W is a false 29 percent of the friction.
 
 **Predictions changed for S3, before the runs:** W counts most on mirrored bricks, D less than written above, V hardly with `point_neighbours`. On the free mesh D counts most. S4, S5 and S6 stay as predicted.
+
+## Amendment 1, 2027-01-01 09:13 UTC: W alone at 16 cells too, after the rows at 8 cells and before any at 16
+
+S3 on mirrored bricks: +13.1 percent today, V alone +13.1, D alone +13.2, **W alone -2.1**, all -1.9. So W is the whole of it, as the held layer said. W alone is then a candidate of its own under the decision rule, and is run on both meshes at 16 cells with `pn + omega` and `lu`, with the limits of S4 and S5. Prediction: free 16 is **missed**, about -3; free 8 is already missed (-6.9 with W alone against -3.4 today).
