@@ -139,3 +139,24 @@ Held: the program starts unevenly but lets go of it, so it only tips a flow that
 The first of a, b, c, d is taken that makes its 50 steps without leaving 0.8 to 1.2 times the steady mean, gives no warning of a growing pressure error, and brings B and C to at most 6 hours. If none does, nothing more is run and the lead decides. C restarts from the end of B with an Euler step.
 
 **Smaller points.** The steady mean is that of the last 1000 iterations. T5 is read at each step from the speed along the duct at four points half a width behind the bend, a quarter of a width to the inner and outer side of the middle, at `z` = 0.25 and 0.75; the inner pair counts.
+
+## Result of part A, 2027-01-01: neither mesh swings
+
+Run [53139323383](https://github.com/c4ss/rcfd/actions/runs/53139323383). Both full models lean and come to rest.
+
+| Cells over the height | full, at rest after | its loss | half, at rest after | its loss | full against half | from the own mirror image, rms | lean |
+|---|---|---|---|---|---|---|---|
+| 10 | 1187 | 0.4210 | 1326 | 0.4228 | -0.4 percent | 0.224 | +0.152 |
+| 14 | 1760 | 0.4271 | 870 | 0.4244 | +0.6 percent | 0.239 | +0.153 |
+| 20 (before) | does not rest | 0.4320 | 857 | 0.4192 | +3.0 percent | 0.254 | 0.15 |
+
+So the coarse meshes show the lean in full size, but neither the swing nor the 3 percent. **The item stops here, as amendment 2 says,** and the lead decides again. The price of a step in time was not measured, since no mesh was taken. The steady runs cost less than assumed: 0.38 and 0.65 s an iteration.
+
+**The unevenness at 10 cells,** rms of half the difference from the mirror image, in units of the mean speed:
+
+| After | 1 | 10 | 50 | 200 iterations |
+|---|---|---|---|---|
+| usual solves | 1.3e-3 | 9.2e-3 | 5.0e-3 | 1.6e-2 |
+| tight solves | 9.8e-4 | 5.6e-3 | 4.2e-3 | 4.4e-3 |
+
+N1 is **missed**: after 200 iterations it is above 1e-3 and above its value after 10. N2 is held. After iteration 50 the usual run grows again, which may be the lean beginning; then the check says nothing, as written before, but the stored states cannot tell the two apart. Where the unevenness comes from is being looked for on its own (F-1794).
