@@ -63,3 +63,16 @@ By hand, without D1 unless it says so:
 ## Note, 2026-12-31: used by F-1681
 
 [ADR 1765](1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md) takes D1 for its second try of a solve without friction, with or without `symmetric_points`. A point beside the target that is about to come over it now gets the face beyond when faces are held. The report entry `points_between_two_faces` stands in `contact_out_of_circles`, for each load step.
+
+## Addendum 2, 2026-12-31: the hosted runs
+
+Code: `ff1dbb2b8`, together with F-1681; the runs are listed in ADR 1765, addendum 1. The same on Windows and Linux:
+
+| Check | Result | Limit |
+| --- | --- | --- |
+| R1 cylinders: iterations with the key over those without; most in one solve | 1.18; 9 | 1.25; 15 |
+| R2 block: the same | 0.98; 11 | 1.25; 15 |
+| P, B: the tests that are there, unedited | passed | |
+| planted fault | caught by R1 and R2 | |
+
+**Decision: all met, done.** Size (actual): done; 0; 0; 0; not measured.

@@ -199,7 +199,7 @@ impl SolidCase {
             out.push(diag(t, TABLE, "does not apply with mesh.excluded_sets"));
         }
         if let Some(b) = &self.bodies {
-            if self.given("contact_solver.stages") {
+            if self.given("contact_solver.stages") && self.yielding.is_none() {
                 out.push(diag(t, "contact_solver.stages", "does not apply with [cut_out]"));
             }
             if b["contact_solver"]["open_start"] == true {

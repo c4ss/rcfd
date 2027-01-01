@@ -68,6 +68,7 @@ mod normals;
 pub mod place;
 pub mod points;
 pub mod watch;
+pub mod yielding;
 
 use friction::{ContactState, FrictionNode, Slide, Stage, Track, Updates};
 
@@ -756,6 +757,9 @@ pub struct ContactSet {
     searched: f64,
     /// The tangential state of the pairs with friction (F-1615); `None` without one.
     friction: Option<RefCell<Track>>,
+    /// ADR 1794 D6: how far the points overlap in the undeformed state, pair by pair, and the share of it left out.
+    overlaps: Vec<Vec<f64>>,
+    left_out: f64,
 }
 
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
@@ -1759,6 +1763,8 @@ impl ContactSet {
         let multipliers = out.iter().map(|p| vec![0.0; p.nodes.len()]).collect();
         let friction = Track::new(&out, dofs.n_equations(), options.coupled_friction).map(RefCell::new);
         Ok(ContactSet {
+            overlaps: Vec::new(),
+            left_out: 0.0,
             pairs: out,
             friction,
             dofs,
@@ -2261,6 +2267,14 @@ impl ContactSet {
         }
     }
 
+    /// Looks up the overlaps of the undeformed state, to be put on in steps (ADR 1794 D6).
+    fn measure_overlaps(&mut self) -> Result<()> {
+        let all = self.evaluate_all(&vec![0.0; self.dofs.n_equations()])?;
+        let of = |e: &Eval| if e.gap < 0.0 { -e.gap } else { 0.0 };
+        self.overlaps = all.iter().map(|p| p.iter().map(of).collect()).collect();
+        Ok(())
+    }
+
     fn evaluate_all(&self, u: &[f64]) -> Result<Vec<Vec<Eval>>> {
         self.evaluate_faces(u).map(|(all, _)| all)
     }
@@ -2312,7 +2326,10 @@ impl ContactSet {
                 let (gap, force, active) = match &kin {
                     None => (f64::INFINITY, 0.0, false),
                     Some(kn) => {
-                        let g = kn.gap + p.offsets[i];
+                        let mut g = kn.gap + p.offsets[i];
+                        if self.left_out > 0.0 {
+                            g += self.left_out * self.overlaps[k][i];
+                        }
                         let trial = lam[k][i] - p.eps[i] * g;
                         if !trial.is_finite() {
                             return Err(FemError::InvalidValue {
@@ -2776,6 +2793,11 @@ impl ContactSet {
         self.history.borrow().events > self.max_cycles
     }
 
+    /// The solve that has begun ends each step at the lowest energy; see [`ContactSet::damped`].
+    fn search_each_step(&self) {
+        self.history.borrow_mut().events = self.max_cycles + 1;
+    }
+
     /// Sets the multipliers to the forces of the state `all` (the Uzawa update, D2).
     fn update(&self, all: &[Vec<Eval>]) {
         let mut m = self.multipliers.borrow_mut();
@@ -2951,6 +2973,7 @@ fn linear_solve(
     start: &[f64],
     set: &ContactSet,
     extra: &[&dyn Contribution],
+    metal: Option<&yielding::Metal>,
     o: &NewtonOptions,
     factor: DirectFactor,
     cache: &mut FactorCache,
@@ -2976,6 +2999,7 @@ fn linear_solve(
     // What rounding may leave of the residual, once it is known.
     let mut left = 0.0;
     let mut step_lengths = Vec::new();
+    let mut turns = watch::Turns::default();
     if let Some(s) = hook.from {
         // ADR 1743 D1: at the top of the iteration in which the state was taken
         set.carry(&s.set);
@@ -3012,6 +3036,13 @@ fn linear_solve(
         rcfd_core::cancel::point();
         let mut fint = vec![0.0; n];
         k.matvec(&u, &mut fint);
+        // ADR 1794 D1: the stiffness with the change of its cells that yield
+        let mut yielded = None;
+        if let Some(m) = metal {
+            let mut k = k.clone();
+            m.add(&u, &mut fint, Some(&mut k))?;
+            yielded = Some(k);
+        }
         let internal = fint.clone();
         let elastic_norm = norm2(internal.iter().copied());
         let mut trip = Vec::new();
@@ -3057,6 +3088,17 @@ fn linear_solve(
             changes: &set.history.borrow().changes,
             displacement: &u,
         });
+        if set.friction.is_none() && extra.is_empty() && !set.damped() {
+            // F-1758 (ADR 1814): only words, so that nobody stops a run that has its second try ahead
+            if turns.rounds(&residuals, !set.history.borrow().changes.is_empty()) {
+                watch::note(&format!(
+                    "load step {} of {}, augmentation {augmentation}: for some iterations contact points have opened and \
+                     closed while the residual does not fall. If that goes on, a second try with shorter steps begins after \
+                     iteration {} at the latest",
+                    step.0, step.1, o.max_iterations
+                ));
+            }
+        }
         if it >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * e_first {
             return Ok(Solved {
                 reference,
@@ -3075,7 +3117,9 @@ fn linear_solve(
         // fail, it is accepted if the last three residuals meet the tolerance and are no more than rounding, and the last
         // correction is small against the strain energy. With friction there are many such solves, so two residuals do, at
         // any iterate (ADR 1698 amendment 4).
-        if (it == o.max_iterations && it >= 3) || (set.friction.is_some() && it >= 1) {
+        // With metal that yields every iteration factors the whole matrix, so three do at any iterate (F-1758, ADR 1814 D5).
+        let last_chance = it == o.max_iterations || metal.is_some();
+        if (last_chance && it >= 3) || (set.friction.is_some() && it >= 1) {
             let gaps = if set.friction.is_some() {
                 set.gap_rounding(&u)?
             } else {
@@ -3085,8 +3129,8 @@ fn linear_solve(
             let strain: f64 = u.iter().zip(&internal).map(|(a, b)| a * b).sum();
             let last = if set.friction.is_some() { it - 1 } else { it - 2 };
             let settled = |most: f64, bound: f64| {
-                let small = |r: &f64| *r <= most && r * reference <= bound;
-                residuals[last..].iter().all(small) && e_last <= o.energy_tolerance * strain
+                let tail = residuals[last..].iter().map(|r| (*r, r * reference));
+                watch::at_rounding(tail, most, bound) && e_last <= o.energy_tolerance * strain
             };
             // A thin body that moves far, or a contact with almost no load, has more rounding than the tolerance allows: a
             // residual that falls no more will do up to `ROUNDED`.
@@ -3151,7 +3195,7 @@ fn linear_solve(
             )));
         }
         let build = |contact: &[(usize, usize, f64)]| {
-            let mut kt = k.clone();
+            let mut kt = yielded.as_ref().unwrap_or(k).clone();
             add_triplets(&mut kt, contact);
             add_triplets(&mut kt, &trip_x);
             match ties {
@@ -3249,6 +3293,9 @@ fn linear_solve(
                 let x: Vec<f64> = u.iter().zip(&step).map(|(a, d)| a + s * d).collect();
                 let mut inner = vec![0.0; n];
                 k.matvec(&x, &mut inner);
+                if let Some(m) = metal {
+                    m.add(&x, &mut inner, None)?;
+                }
                 set.add_trial_force(&x, 1.0, &mut inner)?;
                 for c in extra {
                     let mut fx = vec![0.0; n];
@@ -3376,9 +3423,21 @@ fn drive(
     start: Option<&ContactState>,
     extra: &[&dyn Contribution],
 ) -> Result<ContactResult> {
+    drive_with(stages, pairs, options, start, extra, None)
+}
+
+/// [`drive`], with the cells of `metal` as [`yielding::solve_stages`] has them.
+fn drive_with(
+    stages: &[Stage],
+    pairs: &[ContactPair],
+    options: &ContactOptions,
+    start: Option<&ContactState>,
+    extra: &[&dyn Contribution],
+    mut metal: Option<&mut yielding::Metal>,
+) -> Result<ContactResult> {
     let model = stages[0].model;
     options.check()?;
-    let set = ContactSet::new(model, pairs, options)?;
+    let mut set = ContactSet::new(model, pairs, options)?;
     let dofs = model.dof_map();
     let n = dofs.n_equations();
     let tl = options.kinematics == Kinematics::TotalLagrangian;
@@ -3477,6 +3536,7 @@ fn drive(
     let ended = matches!(&begin, keep::Begin::Within(s) if s.steps.len() == planned);
     if options.condense != condense::Condense::Off && !ended {
         condensation = match &k_lin {
+            Some(_) if metal.is_some() => Some(condense::Condensation::not_linear(n, "metal that yields")),
             Some(k) => {
                 let first = (ends[0].fixed.as_slice(), ends[0].ties.as_ref());
                 match condense::condensed(k, first, &set, !extra.is_empty(), options)? {
@@ -3487,7 +3547,7 @@ fn drive(
                     Err(told) => Some(told),
                 }
             }
-            None => Some(condense::Condensation::not_linear(n)),
+            None => Some(condense::Condensation::not_linear(n, "total Lagrangian")),
         };
     }
     let mut run_reference = 0.0f64;
@@ -3509,6 +3569,8 @@ fn drive(
         u.clone_from(&s.displacement);
         from = Some((s.load.clone(), Vec::new()));
         load = Some(s.load.clone());
+    } else if metal.is_some() {
+        set.measure_overlaps()?;
     }
     let plan: Vec<(usize, usize)> = stages
         .iter()
@@ -3585,6 +3647,14 @@ fn drive(
             .iter()
             .map(|p| Prescribed::new(p.node, p.component, lf * p.value))
             .collect();
+        if let Some(m) = metal.as_deref_mut() {
+            if step == 1 {
+                m.begin_stage(stage.model)?;
+            }
+            m.begin_step(stage.model, lf)?;
+            // ADR 1794 D6
+            set.left_out = if at == 0 && start.is_none() { 1.0 - lf } else { 0.0 };
+        }
         match ties {
             None => {
                 for &(eq, v) in &fixed_step {
@@ -3623,6 +3693,11 @@ fn drive(
                 format!("stage {}, load step {step} of {ns}, augmentation {aug}", at + 1)
             };
             set.begin(&label);
+            // F-1758 (ADR 1814): whole steps of metal that yields go too far and open and close the contact in turn
+            let searched = metal.is_some() && set.friction.is_none() && extra.is_empty();
+            if searched {
+                set.search_each_step();
+            }
             let held = set.held.borrow().clone();
             let out = if tl {
                 let mut list: Vec<&dyn Contribution> = vec![&set];
@@ -3668,6 +3743,7 @@ fn drive(
                         &u,
                         &set,
                         extra,
+                        metal.as_deref(),
                         &options.newton,
                         factor,
                         &mut cache,
@@ -3681,7 +3757,7 @@ fn drive(
                 };
                 match solve(newton.take()) {
                     // with friction every solve does so, and a contribution need have no energy
-                    Err(first) if set.friction.is_none() && extra.is_empty() && !resumed => {
+                    Err(first) if set.friction.is_none() && extra.is_empty() && !resumed && !searched => {
                         let reason = match set.take_failure().unwrap_or(first) {
                             FemError::Solver { reason, .. } => reason,
                             other => other.to_string(),
@@ -3691,7 +3767,11 @@ fn drive(
                         ));
                         set.held.borrow_mut().clone_from(&held);
                         set.begin(&label);
-                        set.history.borrow_mut().events = set.max_cycles + 1;
+                        set.search_each_step();
+                        watch::note(&format!(
+                            "{label}: the second try begins, with up to {} iterations",
+                            options.newton.max_iterations
+                        ));
                         // the state left behind is that of the second try, so the message is too
                         solve(None).map_err(|again| match again {
                             FemError::Solver { solver, reason } => FemError::Solver {
@@ -3718,7 +3798,9 @@ fn drive(
                 }
                 Err(e) => {
                     let sliding = set.sliding_pairs();
-                    let sliding = if sliding.is_empty() {
+                    let sliding = if let Some(m) = &metal {
+                        format!("{sliding}{}", m.told(at + 1, (step - 1) as f64 / ns as f64))
+                    } else if sliding.is_empty() {
                         sliding
                     } else {
                         let done = (step - 1) as f64 / ns as f64;
@@ -3771,7 +3853,8 @@ fn drive(
                 active_sets: set.active_sets(),
                 penetration,
                 convex_iterations: out.convex,
-                step_lengths: out.step_lengths,
+                // those of a solve that began again alone
+                step_lengths: if searched { Vec::new() } else { out.step_lengths },
                 other_faces: set.other_faces(&u)?,
                 rounding: out.rounding,
             });
@@ -3811,6 +3894,9 @@ fn drive(
                         }
                     }
                     nodes = set.evaluate(&u)?;
+                }
+                if let Some(m) = metal.as_deref_mut() {
+                    m.commit(&u)?;
                 }
                 friction = set.commit_friction(&all);
                 set.update(&all);
@@ -3864,6 +3950,9 @@ fn drive(
             load = Some(fstep);
         }
         if step == ns {
+            if let Some(m) = metal.as_deref_mut() {
+                m.end_stage();
+            }
             from = Some((f.clone(), Vec::new()));
         }
     }

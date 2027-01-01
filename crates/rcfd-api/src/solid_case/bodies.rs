@@ -20,7 +20,7 @@ use rcfd_fem::contact::condense::Condense;
 use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
-use rcfd_fem::preload::{self, CutModel};
+use rcfd_fem::preload::{self, CutModel, Section};
 use rcfd_fem::tie::{add_tie, assemble_parts, TieMethod, TieOptions};
 use rcfd_io::vtk::FeArray;
 
@@ -32,7 +32,7 @@ const BOX_KEYS: [&str; 4] = ["element", "origin", "lengths", "divisions"];
 const FILE_KEYS: [&str; 3] = ["file", "quadratic", mesh_order::KEY];
 
 /// The tables a contact and a preload do not go with, beside those no table of this module goes with.
-const NOT_WITH_CONTACTS: [&str; 7] = [
+pub(super) const NOT_WITH_CONTACTS: [&str; 7] = [
     "cyclic",
     "linear_constraints",
     "mesh_map",
@@ -66,7 +66,7 @@ pub struct BodiesSetup {
     /// How the surfaces of the contacts and ties lie to each other in the mesh (ADR 1779).
     pub(super) fits: Vec<JointFit>,
     /// The result of the contact solve; `None` before it and without a contact.
-    solved: Option<ContactFields>,
+    pub(super) solved: Option<ContactFields>,
 }
 
 /// The result of a contact solve at the nodes, and what the report says of it.
@@ -476,6 +476,8 @@ impl SolidCase {
             out.extend(self.not_with("contacts"));
             out.extend(self.stage_errors(&v["contact_solver"]));
             out.extend(self.state_path_errors(v));
+        } else if self.yielding.is_some() {
+            out.extend(self.stage_errors(&v["contact_solver"]));
         } else if self.given("contact_solver") {
             out.push(diag(t, "contact_solver", "applies to [contacts.<name>]"));
         }
@@ -576,13 +578,7 @@ impl SolidCase {
         setup.preloads = self.preload_sections(&v["preloads"], model.mesh())?;
         if !setup.preloads.is_empty() {
             // ADR 1697: while the sections are tightened their two sides move apart
-            let mut sections = Vec::new();
-            for p in &setup.preloads {
-                sections.push(p.preload.section.clone());
-                // each with those before it, so that the refusal is at the table of the one it is about
-                CutModel::new(model, &sections)
-                    .map_err(|e| vec![diag(t, &format!("preloads.{}", p.name), e.to_string())])?;
-            }
+            let sections = setup.sections_on(t, model)?;
             let refused = |e: FemError| vec![at_table(t, "preloads", e.to_string())];
             let free = CutModel::new(model, &sections).map_err(refused)?.tightening();
             self.refuse_loose(
@@ -676,7 +672,7 @@ impl SolidCase {
         } else {
             count("max_iterations", 30)
         };
-        let mut options = ContactOptions::new(count("steps", 1), tolerance)
+        let mut options = ContactOptions::new(self.yielding_steps().unwrap_or(count("steps", 1)), tolerance)
             .newton(NewtonOptions::new(1).max_iterations(iterations))
             .factor(DirectFactor::SupernodalNestedDissection)
             .quadratic_contactor(QuadraticContactor::Mortar);
@@ -771,6 +767,18 @@ impl BodiesSetup {
         self.contacts.iter().map(|(_, p)| p.clone()).collect()
     }
 
+    /// The sections of `[preloads]`, or the refusal of the first one that `model` can not be cut at, at its table.
+    pub(super) fn sections_on(&self, text: &str, model: &SolidModel) -> Result<Vec<Section>, Vec<Diagnostic>> {
+        let mut sections = Vec::new();
+        for p in &self.preloads {
+            sections.push(p.preload.section.clone());
+            // each with those before it, so that the refusal is at the table of the one it is about
+            CutModel::new(model, &sections)
+                .map_err(|e| vec![diag(text, &format!("preloads.{}", p.name), e.to_string())])?;
+        }
+        Ok(sections)
+    }
+
     /// The table to blame for an error of the solve.
     pub(super) fn table(&self) -> &'static str {
         match (self.contacts.is_empty(), self.ties.is_empty()) {
@@ -830,6 +838,9 @@ pub(super) fn analysis(analysis: SolidAnalysis, setup: Option<&BodiesSetup>) -> 
 
 /// Solves a case with contacts or preloads; `None` for a case without either.
 pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResult, SolveReport)>, Vec<Diagnostic>> {
+    if setup.yielding.is_some() {
+        return yielding::solve(setup).map(Some);
+    }
     if let Some(b) = &mut setup.bodies {
         b.options.keep = checkpoint::current();
     }
@@ -898,7 +909,7 @@ fn open_start_report(model: &SolidModel, way: &Approach, until: Until) -> Value 
 }
 
 /// What the report says of a contact solve.
-fn contact_report(result: &SolidResult, bodies: &BodiesSetup) -> SolveReport {
+pub(super) fn contact_report(result: &SolidResult, bodies: &BodiesSetup) -> SolveReport {
     let stats = result.stats();
     SolveReport {
         solver: stats.map_or(String::new(), |s| s.solver().to_string()),
@@ -1207,14 +1218,14 @@ fn outline_nodes(mesh: &SolidMesh, set: &str) -> std::collections::BTreeSet<usiz
 
 /// What the report says of the load steps that got out of a circle or off a border of two faces (F-1681, ADR 1765;
 /// F-1678, ADR 1762), of the tightening and of the solve after it: the solves begun again, and the points that would now
-/// have another face. With `friction` no solve begins again. What follows a solve begun again rests on its state, so its
-/// held faces are told as well.
+/// have another face. With `searched`, for friction or metal that yields, no solve begins again. What follows a solve begun
+/// again rests on its state, so its held faces are told as well.
 pub(super) fn circles(
     tightened: Option<&contact::ContactResult>,
     solved: &contact::ContactResult,
-    friction: bool,
+    searched: bool,
 ) -> Vec<Value> {
-    let mut found = friction;
+    let mut found = searched;
     let mut said = Vec::new();
     let tightened = tightened.map(|t| ("tightening", t));
     for (during, r) in tightened.into_iter().chain([("under load", solved)]) {

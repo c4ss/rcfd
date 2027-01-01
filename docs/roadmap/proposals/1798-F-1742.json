@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1798",
+  "item": "F-1742",
+  "base": "2bb18f9e3bd2a934d472e08626d4fb6e15ee91cd",
+  "status": "done",
+  "note": "ADR 1798, 2026-12-31: a temperature that lies beyond an end of a table over temperature by rounding alone (1e-12 of it) is that end, so a part as hot as the last entry is no longer refused. Inside a table every bit stays; truly outside stays refused.",
+  "gap": "",
+  "follow_ups": []
+}

@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1794",
+  "item": "F-1738",
+  "base": "2bb18f9e3bd2a934d472e08626d4fb6e15ee91cd",
+  "status": "partial",
+  "note": "ADR 1794, 2026-12-31, stage 1: [yielding] in a solid case, with strength and hardening over temperature, contact, preload (pressed in, then bolted up), load stages, cycles with a verdict, and [cut_out]. The report gives the plastic strain and the contact force after each stage.",
+  "gap": "Each iteration factors the whole matrix (3 to 4 s at 86 000 unknowns of 4-node cells): stage 2 is a cheaper solve for large parts, the checkpoint and [fatigue.states]. F2 (order of the iteration) is a known miss. No creep, ageing, softening or ratchetting.",
+  "follow_ups": []
+}

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1762",
+  "item": "F-1678",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "done",
+  "note": "ADR 1762, 2026-12-31, with friction and symmetric_points = true a contact solve that stands still at the border of two target faces holds the faces there and converges. The report says how many points would now take another face and by how much their gap would change. Results without the key keep every byte.",
+  "follow_ups": []
+}

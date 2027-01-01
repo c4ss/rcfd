@@ -40,11 +40,18 @@ fn outside(t: f64, temperatures: &[f64]) -> FemError {
     }
 }
 
+/// The share of an end of a table by which a temperature may lie beyond it: rounding, not a hotter part (ADR 1798 D1).
+const ROUNDING: f64 = 1e-12;
+
+/// `t` if it lies from `first` to `last`, the end if it is beyond that by rounding alone, else `None` (F-1742, ADR 1798).
+pub fn within(first: f64, last: f64, t: f64) -> Option<f64> {
+    let near = t >= first - ROUNDING * first.abs() && t <= last + ROUNDING * last.abs();
+    near.then_some(t.clamp(first, last))
+}
+
 fn segment(temperatures: &[f64], t: f64) -> Result<usize> {
     let n = temperatures.len();
-    if !(t.is_finite() && t >= temperatures[0] && t <= temperatures[n - 1]) {
-        return Err(outside(t, temperatures));
-    }
+    let t = within(temperatures[0], temperatures[n - 1], t).ok_or_else(|| outside(t, temperatures))?;
     Ok((0..n - 1).find(|&i| t <= temperatures[i + 1]).unwrap_or(n - 2))
 }
 
@@ -55,9 +62,10 @@ fn on_segment(temperatures: &[f64], values: &[f64], i: usize, t: f64) -> f64 {
 
 /// Piecewise-linear interpolation of `values` over `temperatures` (strictly increasing) at `t`: on the first segment with
 /// `t_i <= t <= t_(i+1)`, `v_i + (v_(i+1) - v_i) (t - t_i)/(t_(i+1) - t_i)`. A constant column gives its value bit for bit.
-/// Refuses a `t` outside the table or not finite (key `"temperature"`).
+/// Refuses a `t` outside the table or not finite (key `"temperature"`); one beyond an end by rounding is the end (ADR 1798).
 pub fn interpolate(temperatures: &[f64], values: &[f64], t: f64) -> Result<f64> {
     let i = segment(temperatures, t)?;
+    let t = t.clamp(temperatures[0], temperatures[temperatures.len() - 1]);
     Ok(on_segment(temperatures, values, i, t))
 }
 
@@ -68,7 +76,8 @@ pub fn smallest_between(temperatures: &[f64], values: &[f64], a: f64, b: f64) ->
     let ends = [
         (interpolate(temperatures, values, a)?, a),
         (interpolate(temperatures, values, b)?, b),
-    ];
+    ]
+    .map(|(v, t)| (v, t.clamp(temperatures[0], temperatures[temperatures.len() - 1])));
     let [start, mut least] = if a <= b { ends } else { [ends[1], ends[0]] };
     let (lo, hi) = (start.1, least.1);
     let inside = temperatures.iter().zip(values).rev();

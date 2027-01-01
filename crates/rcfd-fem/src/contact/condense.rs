@@ -45,9 +45,9 @@ pub struct Condensation {
 }
 
 impl Condensation {
-    /// The body moves far: its stiffness changes with the displacement.
-    pub(super) fn not_linear(unknowns: usize) -> Condensation {
-        let why = "the bodies are not linear (total Lagrangian)".to_string();
+    /// The stiffness of the bodies changes with the displacement, for the reason `what`.
+    pub(super) fn not_linear(unknowns: usize, what: &str) -> Condensation {
+        let why = format!("the bodies are not linear ({what})");
         watch::note(&format!("bodies not condensed: {why}"));
         Condensation {
             unknowns: (unknowns, 0),

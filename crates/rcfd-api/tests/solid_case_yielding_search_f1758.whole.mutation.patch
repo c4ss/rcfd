@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_yielding_search_f1758 s1
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -3684,7 +3684,7 @@
+             };
+             set.begin(&label);
+             // F-1758 (ADR 1814): whole steps of metal that yields go too far and open and close the contact in turn
+-            let searched = metal.is_some() && set.friction.is_none() && extra.is_empty();
++            let searched = metal.is_some() && set.friction.is_some() && extra.is_empty();
+             if searched {
+                 set.search_each_step();
+             }
