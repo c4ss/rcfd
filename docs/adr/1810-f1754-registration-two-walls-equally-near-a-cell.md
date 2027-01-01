@@ -71,3 +71,13 @@ One gap stays: `non_equilibrium` walls of `k_epsilon` also use the pressure grad
 **Planted faults,** as patches: P1, the slower wall instead of the faster one (a check of the value in one corner cell must fail); P2, the tolerance set to 0 (C1 must fail).
 
 **Done** if C1 to C5 are met for all models and both faults are caught; **partial** if a model is left out by name. Whether `faster` becomes the default is the maintainer's decision. If D1 to D4 show no difference above 1e-6 in a model, it gets no setting.
+
+## Amendment 1 (2027-01-01, after the first run of the duct, before the box below): the duct cannot show the fault
+
+The first run (`k_omega_sst`, duct at the origin) gives four walls that agree in 12 digits. That is no surprise on a second look: the flow runs along both walls of a corner at the same speed, both walls are equally far, so the law of the wall gives the same numbers whichever wall is taken. **My expectation above, that the duct reacts in D1 to D4, was wrong.** The rows are run to the end and recorded.
+
+The choice matters only where the cell moves along its two walls at different speeds: where a flow turns in a corner, runs into one, or where one wall moves. So the same measurement is added on such a flow.
+
+**D5:** closed square box, side 1, 32 x 32 square cells, one layer, the lid moving along itself at speed 1, the other walls at rest, `nu` 2e-5, `simplec`. Each model against itself with the shifts of D2, the numbering of D3 and the scale of D4. Measured: the friction force of each of the four walls, largest change over the friction of the lid, and the change of the volume mean of the speed. The run ends at 1e-8 or after 6000 iterations, and how far it still moved over the last quarter is given beside the change; a change below that says nothing.
+
+C1 and C3 use the box as well as the duct. C2 stays with the duct and is met by today's program already, so it checks only that the new choice breaks nothing.
