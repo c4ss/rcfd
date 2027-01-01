@@ -227,3 +227,22 @@ The case used `linear_upwind` with its usual gradient. That may not settle on te
 | W4 | as W2, with `point_neighbours` | its error is at least twice that of W3 | that of W2 | 5 to 10 percent | 2 | code verification |
 
 What this does to the decision rule: it asked for W1 and W2, so F-1749 is **partial** at best until the lead says otherwise, also if W3 and W4 hold.
+
+## Addendum 1 (2027-01-01): results of part 1
+
+Rows L, T and C1 from run 53197233787, the flow from run 53124788358, both on `ubuntu-24.04`.
+
+| Row | Result |
+|---|---|
+| L1, L2 | **met:** volumes and areas to 1e-13, planes to the same bits, the turned pipe to 2e-14. |
+| L3 | **met** for the shapes of this record, 73.7 to 84.9 degrees. The wedge of 30 degrees, which amendment 9 added, has 85.33: a known miss of ADR 1844. |
+| L4 | **met,** at most 0.8 percent of the faces above 70 degrees. |
+| L5, L6, L7 | **met:** the pipes 100 percent, the step 90.3, the bend 100 outside and 77.8 inside. |
+| L8 to L14, T1, T2, C1 | **met.** |
+| W1, W2 | **missed** with the usual gradient (amendment 10). |
+| W3 | **met:** with layers and `point_neighbours` the friction is 1.0296 times that of Hagen and Poiseuille, 3 percent is the limit. The pressure loss is 0.997. |
+| W4 | **met:** without layers the friction is 1.130 times as large, an error 4.4 times that of W3. The pressure loss is 1.077. |
+
+The flow converged after 165 iterations with layers and 140 without. The three planted faults are caught.
+
+The pressure loss is reported and not judged. Because W1 and W2 are missed, the item is **partial**.

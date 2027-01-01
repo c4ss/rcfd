@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-workspace --test sharp_layers_f1788 s_corners_of_three_faces
+# expect-fail: cargo test --release -p rcfd-workspace --test sharp_layers_f1788 s_cone_on_a_cylinder
 diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
 --- a/crates/rcfd-mesh/src/boundary_layers.rs
 +++ b/crates/rcfd-mesh/src/boundary_layers.rs

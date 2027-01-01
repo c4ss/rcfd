@@ -4,7 +4,7 @@ Status: **REGISTERED 2027-01-01, before any code of F-1788 and before any run of
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1788-wall-layers-at-sharp-edges-and-corners.md` ([the brief](briefs/f1788-wall-layers-at-sharp-edges-and-corners.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): todo; 0; 0; 0; 152545
+Size (agent): partial; 0; 0; 0; 152545
 
 Layers on named walls ([ADR 1805](1805-f1749-registration-prism-layers-on-the-named-walls-of-a-brought-mesh.md)) stop at a point whose edge or corner is "too sharp for one direction". The triangles round it then have one cell as high as the whole stack ([ADR 1627](1627-f1523-registration-prism-layers-around-any-closed-surface.md), amendment 1), so the y+ there is many times the one asked for. The report names one place for each reason, and the mesh is made all the same. Who compares shapes that differ by a few percent does not want that.
 
@@ -222,3 +222,21 @@ Planted faults: "limit" is caught. "stop" failed its test, but after 795 s. "hei
 | Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
 | S15 | the four shapes that miss S2: the highest first cell | 1.10 of that asked | a guard against getting worse, so that the fault "height" is seen; no measure of what is good | 1.09 | 1 percent | solution verification |
+
+## Addendum 3 (2027-01-01): results of run 53197233787 (`ubuntu-24.04`, recovery by triangle again)
+
+| Row | Result |
+|---|---|
+| S1, S3 | **met:** the full count on the whole floor in all 15 shapes, the ridge of 330 degrees included, no face above 85 degrees. |
+| S2 | **missed** in the four shapes of addendum 1, 1.052 to 1.079. S15 is **met** there. |
+| S5 | **missed** in the groove of 30 degrees, as in addendum 1. The ridge and the short ridge of 330 degrees converge after 110 and 105 iterations. |
+| S10 | **met:** with `face_flux` the ridge, the groove and the short ridge converge after 119, 131 and 116 iterations. |
+| S6 | the refusal **met**, a mesh of the groove of 12 degrees with `"allow"` **missed.** S11 is **met.** |
+| S7, S8, S13, S14 | **met.** |
+| S9 | **met** but for the wedge of 30 degrees, 85.33 degrees (S12, **missed**). |
+| R1, R3, R5, R6 | **met;** the slot is refused with its places. A refusal takes at most 23 s. R2 misses S2 as above. |
+| R4 | **missed,** 9 of 28 refused: the ridge of 330 degrees at 0.07, the groove of 12 and the slot at every size. |
+
+Planted faults: "limit" and "stop" are caught, and the three of ADR 1805. "height" was **not caught** by the short ridge. It changes a height only where the faces of a point do not all turn equally far from the best direction, and that is so on the cone, not on this ridge. The patch names the test of the cone now; the job of the pull request has to show it.
+
+By the decision rule the item is **partial**. Places without layers, and meshes with a steep face, are refused with their place and never silent.
