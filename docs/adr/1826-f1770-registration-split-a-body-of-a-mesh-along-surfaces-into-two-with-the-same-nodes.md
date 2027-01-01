@@ -89,3 +89,12 @@ Planted faults: nodes of the rim stay common to both bodies (C must fail); the r
 For the lead: roadmap entries
 
 - F-1770: the proposal is `docs/roadmap/proposals/1826-F-1770.json`; it holds only after the checks have run in the pull request.
+
+## Amendment 1, 2027-01-01: two more checks
+
+Asked for by the lead, written before anything was compiled or run. Both use a block of 50 mm, a free mesh of ten cubes a side with seed 1, with the quarter of a pocket cut out of it at one edge: radius 31 mm, depth 28.5 mm, side and floor as two pairs of faces.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R contact: the gap of every node of both pairs before any load, `quadratic`; then the same pairs in a case with an interference of 0.1 micrometre and a pressure of 10 MPa on the top of both bodies and no other key for the contact | 1e-12 of the block, no node without a face opposite; the solve ends, and the floor bears the pressure times the area of the top of the small body within 0.1 % | D7; equilibrium | 1e-16, none; 1e-8 | 1e4 | code verification |
+| S temperature: a gas of 1100 K with a film of 5000 W/(m^2 K) on the top, 350 K at the bottom, a resistance of 1e-5 m^2 K/W at both pairs | every node of the small body between 350 and 1100 K, and by no more than 1 % of the difference outside the range of its neighbours | heat flows from hot to cold | met; 0 | | code verification |
