@@ -3230,7 +3230,8 @@ run gives the bits of a run that was never stopped. **Set the key before the run
 that continues. The temperature of a run with `k_omega_sst` is in the file without the key.
 
 A file without scalars starts a case that has them: they start from their initial values, with a warning. So a dye can be added to a flow that
-has settled. A run in time on the same mesh and a laminar run on another mesh take the scalars of the file too. A turbulent run with chemistry
+has settled. A run in time on the same mesh and a laminar run on another mesh take the scalars of the file too. The messages of a
+run whose file lacks its scalars name the key. A turbulent run with chemistry
 and a run in time with scalars still write no file. See [ADR 1854](adr/1854-f1798-registration-restart-files-that-hold-scalars.md).
 
 ### `chain` (F-241)

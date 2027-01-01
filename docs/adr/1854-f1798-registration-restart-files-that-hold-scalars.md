@@ -23,6 +23,8 @@ A steady run with a turbulence model and a scalar or species writes no restart f
 - **D6.** `restart.from` takes the scalars also into a run in time on the same mesh (F-1620), and onto another mesh with the transfer of `restart.method`, as the temperature.
 - **D7.** Still refused: turbulent runs with chemistry, and runs in time with scalars. The message for turbulent runs with scalars names the key.
 
+- **D8.** (Wish of the lead, before any run.) Most people learn of the key only when a file lacks the scalars. So each message that says so names it: the warning of the run that writes such a file, the warning of the run that continues from one, and the message of a run that writes none for want of the key. A turbulent run said this so far only when it was stopped; with scalars it now says it once at its end, however it ends. Row R2.
+
 ## Checks
 
 "Bits" means: a run of 2n iterations against one that stops after n, writes its file and is continued from it for n by a new simulation; velocity, pressure, flux, turbulence fields, temperature and all scalars are equal in every bit.
@@ -38,6 +40,7 @@ A steady run with a turbulence model and a scalar or species writes no restart f
 | T2 | a laminar file onto a mesh of half the cell size, scalar between 0 and 1: lowest and highest value; a uniform scalar | within 0 and 1 to 1e-12; uniform to 1e-12 | the limited transfer makes no new extreme | 1e-15 | 1000 | code verification |
 | N1 | a file whose `scalar.<name>` has a wrong length | an error that names the section, the run unchanged | ADR 1395 row N2 | | not stated | code verification (behaviour) |
 | R1 | D7: both refusals; the turbulent one without the key names it | as said | D7 | | not stated | code verification (behaviour) |
+| R2 | D8: laminar file without scalars, written and continued, also into a run in time; laminar and turbulent run that writes none, by the driver of `rcfd run` | each message names `restart.hold_scalars` | D8 | | not stated | code verification (behaviour) |
 | U1 | all tests and `baseline_hashes` that exist | unedited, green | | green | not stated | unchanged default output |
 
 **Planted fault.** The mean of the start is not written: B3 (only the start sets the level) must fail, or, if the two means agree to the last bit there, a second one in which the values are not restored: B1 must fail.

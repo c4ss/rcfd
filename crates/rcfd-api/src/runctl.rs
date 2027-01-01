@@ -434,13 +434,16 @@ pub fn drive(
         if !g.supports_restart() {
             // ADR 1395 D4: a run that had a file until then says so once, at its end, also when it ends by itself
             let refusal = g.restart_refusal();
-            let at_end = refusal.as_ref().is_some_and(|r| r.1);
+            let hint = g.hold_scalars_hint();
+            let at_end = refusal.as_ref().is_some_and(|r| r.1) || !hint.is_empty();
             if (at_end && why == "periodic") || !(at_end || matches!(why, "interrupted" | "time_limit" | "periodic")) {
                 return;
             }
             let message = match refusal {
                 Some((r, _)) => format!("this run cannot be restarted, no restart file is written: {r}"),
-                None => "this run cannot be restarted (supported: steady SIMPLE/SIMPLEC, and transient PISO/PIMPLE without energy, scalars or statistics, each laminar or with k_epsilon or k_omega_sst)".into(),
+                None => format!(
+                    "this run cannot be restarted (supported: steady SIMPLE/SIMPLEC, and transient PISO/PIMPLE without energy, scalars or statistics, each laminar or with k_epsilon or k_omega_sst){hint}"
+                ),
             };
             sink(&event(
                 "warning",

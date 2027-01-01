@@ -128,6 +128,18 @@ fn in_words(states: &[Missing]) -> String {
     each.join(", ")
 }
 
+/// How to have the scalars in the file, for a message that misses them (ADR 1854 D8).
+pub(crate) const HOLD_HINT: &str =
+    "; restart.hold_scalars = true, set before the run that writes the file and kept in the continued one, puts the scalars of a steady run in it";
+
+fn hint(states: &[Missing]) -> &'static str {
+    if states.iter().any(|s| s.0 == SCALARS.0) {
+        HOLD_HINT
+    } else {
+        ""
+    }
+}
+
 fn names_of(states: &[Missing]) -> Vec<&'static str> {
     states.iter().map(|s| s.0).collect()
 }
@@ -239,6 +251,16 @@ impl Simulation {
             && self.overset.is_none()
     }
 
+    /// [`HOLD_HINT`] for a steady run that writes no file for want of `restart.hold_scalars`, else nothing (ADR 1854 D8).
+    pub(crate) fn hold_scalars_hint(&self) -> &'static str {
+        let steady = matches!(self.engine, Engine::Steady(_));
+        if steady && self.scalars.is_some() && self.chem.is_none() && !self.holds_scalars() {
+            HOLD_HINT
+        } else {
+            ""
+        }
+    }
+
     /// Why a run on a sliding mesh (ADR 1591), or a laminar run that the engine could restart (ADR 1395 D1), writes no file, and
     /// whether it wrote one before ADR 1395.
     /// `None` for a run that writes one and for every other run.
@@ -259,7 +281,7 @@ impl Simulation {
             "the mesh has moved, and a continued run starts on the mesh of the case (dynamic mesh)"
         } else if steady && self.scalars.is_some() && !self.holds_scalars() && weakest_level(&self.case) == Level::Start
         {
-            "it would lack a scalar or species without a fixed value or a linear sink anywhere, whose level only its start sets"
+            "it would lack a scalar or species without a fixed value or a linear sink anywhere, whose level only its start sets (restart.hold_scalars = true puts it in the file)"
         } else {
             return None;
         };
@@ -308,13 +330,14 @@ impl Simulation {
                 "kind": "restart_state_not_held",
                 "not_held": names_of(&states),
                 "message": format!(
-                    "the restart file does not hold {}: a continued run needs more iterations{}",
+                    "the restart file does not hold {}: a continued run needs more iterations{}{}",
                     in_words(&states),
                     if states.iter().any(|s| s.1 == OPEN_LEVEL) {
                         ", and it may reach another solution"
                     } else {
                         " to the same solution"
-                    }
+                    },
+                    hint(&states)
                 ),
             })
         })
@@ -718,8 +741,9 @@ impl Simulation {
                 "kind": "restart_state_missing",
                 "missing": names_of(&file.missing),
                 "message": format!(
-                    "the restart file does not hold {}: the run differs from one that was not stopped",
-                    in_words(&file.missing)
+                    "the restart file does not hold {}: the run differs from one that was not stopped{}",
+                    in_words(&file.missing),
+                    hint(&file.missing)
                 ),
             }));
         }
@@ -1369,7 +1393,7 @@ impl Simulation {
             self.landing_warnings.push(json!({
                 "kind": "restart_state_missing",
                 "missing": names_of(&anew),
-                "message": format!("the restart file does not hold {}", in_words(&anew)),
+                "message": format!("the restart file does not hold {}{}", in_words(&anew), hint(&anew)),
             }));
         }
         if let (Some(en), Some(t)) = (&mut self.energy, t) {

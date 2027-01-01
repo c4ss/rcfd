@@ -5,11 +5,13 @@ mod f1317;
 
 use f1317::{cavity, channel, chemistry, closed_chemistry, closed_scalar, simplec, NU, P_OUT, V_IN};
 use rcfd_api::case::Case;
+use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
 use rcfd_io::container::Container;
 use rcfd_post::remap::RemapMethod;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 const HOLD: &str = "[restart]\nhold_scalars = true\n";
 const INLET: &str = "velocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\nturbulence_length = 0.05";
@@ -320,6 +322,45 @@ fn r1_what_still_writes_no_file() {
         println!("R1 {what}: {e}");
         assert!(e.contains(says), "{what}: {e}");
         assert!(!dir.file("none").exists(), "{what}");
+    }
+}
+
+#[test]
+fn r2_the_messages_name_the_key() {
+    let dir = Dir::new("R2");
+    let key = "restart.hold_scalars";
+    let file = dir.file("r.rcfd");
+    let text = channel(V_IN, P_OUT, NU, &simplec(), DYE);
+    let mut s = sim(&text);
+    steps(&mut s, 3);
+    assert!(s.restart_not_held_warning().unwrap().to_string().contains(key));
+    s.save_restart(&file).unwrap();
+    for solver in [simplec(), f1317::piso("")] {
+        let mut b = sim(&channel(V_IN, P_OUT, NU, &solver, DYE));
+        b.restart_from(&file, RemapMethod::Gradient, None).unwrap();
+        let said = warnings(&mut b);
+        println!("R2 {said:?}");
+        assert!(said.len() == 1 && said[0].to_string().contains(key), "{said:?}");
+    }
+    let closed = cavity(&simplec(), "[scalars.c]\ndiffusivity = 0.1\ninitial = 0.5\n");
+    let turbulent = channel(INLET, P_OUT, "nu = 1e-3", &simplec(), &format!("{SST}{DYE}"));
+    for text in [closed, turbulent] {
+        let seen = Mutex::new(Vec::new());
+        let none = dir.file("none.rcfd");
+        let opts = RunOptions {
+            max_steps: Some(3),
+            checkpoint: Some(none.clone()),
+            ..RunOptions::default()
+        };
+        let run = Mutex::new(sim(&text));
+        runctl::drive(&run, &opts, &|| false, &mut |e| {
+            seen.lock().unwrap().push(e.to_string())
+        });
+        let seen = seen.into_inner().unwrap();
+        let about: Vec<_> = seen.iter().filter(|e| e.contains("cannot be restarted")).collect();
+        println!("R2 {about:?}");
+        assert!(about.len() == 1 && about[0].contains(key), "{about:?}");
+        assert!(!none.exists());
     }
 }
 
