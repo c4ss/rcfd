@@ -72,3 +72,17 @@ The limit of 1 % and the rule stay.
 S3 as registered did not settle on any mesh, the reference included: the forces still moved by 10 % and more after 3000 iterations. As the registration asks, a case that settles takes its place: the same flow with `linear_upwind_limiter = "barth_jespersen"` and the factors 0.5 and 0.5. In a trial with one pitch its forces stood still to 4e-10.
 
 S1 and S2 on the 8-cell meshes were already known when this was written (largest difference 0.25 %). They are not changed.
+
+## Amendment 3, 2027-01-01: when the three-pitch reference is no reference
+
+Known when this was written: S1 and S2 on 8 cells, and of S3 (as replaced) the reference and the seam between the bodies. That one is off by 3 % in the force along the flow, 10 % across it and 6 % in the pressure loss.
+
+**The three bodies of the reference do not agree with each other.** Force along the flow on the three: 0.02412, 0.02241, 0.02218. In S1 they agree to 0.07 %, in S2 to 0.1 % along and 1.3 % across the flow. In S3 the flow separates, and with three pitches the passages can differ, while one pitch forces them to be equal. So the difference of S3 is another flow, not the place of the seam. `partner_cell` changes it by 0.04 % at most.
+
+Therefore:
+
+- A reference counts only if the force along the flow on its three bodies agrees to 0.5 %.
+- Where it does not count, the two runs with one pitch are compared with each other: seam between the bodies against seam through them. Same cells, same flow, only the seam lies elsewhere. This is also given for the other rows.
+- **S5 is added**, for a turbulent case with a reference that counts: the ellipse turned by 10 degrees instead of 30, everything else as in S3.
+
+The limit of 1 % and the rule stay, and S3 is reported, not dropped.
