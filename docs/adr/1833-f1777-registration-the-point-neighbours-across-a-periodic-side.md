@@ -95,3 +95,10 @@ The moment after the repair depends less on the place of the seam than before, b
 P1 to P4 and P7 are tests and run on GitHub only.
 
 **Row K5 of F-1766** (run by the agent of that item, its branch with this repair, residuals at 1e-9): the mean speed is 19.79279692 with `barth_jespersen_points`, without a limiter and with `upwind`. Before it was 19.79681230, 19.89906961 and 19.79279692. The limit of 1e-6 of that row holds. Three cases without this fault (`upwind` everywhere on the periodic bricks, and a box without a periodic side with and without the limiter) gave the same files bit for bit.
+
+**A row of cylinders** (row S1 of ADR 1830, F-1774): pitch 1.5 diameters, Reynolds number 40, free triangles, 8 cells a pitch, `simple`. The same cells, only the place of the seam differs; the reference has three pitches. Largest difference of a force, the pressure loss or the heat flow with `point_neighbours`:
+
+| Seam | Before | With the repair |
+|---|---|---|
+| between the cylinders | 1.33 % | 0.02 % |
+| through them | 1.13 % | 0.03 % |
