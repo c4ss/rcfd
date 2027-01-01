@@ -127,3 +127,14 @@ Cause: `neighbours` in `crates/rcfd-fv/src/point_fit.rs` goes through internal f
 **What this means for the other rows.** K1 and K2 run on tetrahedra with periodic sides and `point_neighbours`, so they contain this error too. How large it is there was not measured.
 
 **Test.** `k5_bricks_stay_near_the_flow_without_convection` compares the new value with `upwind` (2e-4 by hand) and allows 1e-3. K3 also asks for less overshoot than without a limiter. Both bounds were set after these runs; they guard the state and are no evidence for the rows.
+
+## Amendment 6, 2027-01-01, before its run: one more control
+
+The error at periodic sides of amendment 5 is F-1777 (ADR 1833). The case of K3 and K3c has an inlet, an outlet and symmetry, no periodic side, so that error does not explain the miss of K3c.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K3d | as K3, but speed 2 only in a quarter of the inlet (`y > 0.5` and `z > 0.25`), 1 elsewhere, with the new value, 2000 iterations | 0.15 | as K3 | 0.10 to 0.15 | not stated | code verification |
+| K3e | the same without a limiter | at least 0.20 | as K3c | 0.2 to 0.3, since two steps meet in the corner | not stated | code verification (control) |
+
+K3d and K3e do not replace K3c, whose miss stays.

@@ -6,9 +6,9 @@ ADR: 1822
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2027-01-01
-Size (lead): not given; not given; not given; not given; 331941
+Size (lead): not given; not given; not given; not given; 141156
 
-The lead gave this work as messages; the agent filed it here in its own words. The reading list is the agent's.
+The lead gave this work as messages; the agent filed it here in its own words. The reading list is the agent's. `crates/rcfd-api/src/schema.rs` was searched, not read.
 
 Registration: [ADR 1822](../1822-f1766-registration-a-limiter-that-leaves-a-curved-profile-alone.md).
 
@@ -20,7 +20,6 @@ One more value of `solver.linear_upwind_limiter`, default unchanged, whose error
 
 - crates/rcfd-fv/src/gradient.rs 35902
 - crates/rcfd-fv/src/simple.rs 105254
-- crates/rcfd-api/src/schema.rs 190785
 
 ## Task
 

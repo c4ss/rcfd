@@ -268,3 +268,11 @@ Without the key, mirrored, 8 cells: 23.626 (23.645). No verdict changes.
 **The hint SV330 is dropped.** Its condition was that `linear_upwind` with the key holds in W2, W3, W7 and W12. It misses W2 and has no answer in W7.
 
 **State: partial**, because of W2 on mirrored bricks. W5 is added when its run has ended.
+
+## Addendum 2, 2027-01-01: a second error at the periodic sides in W2 and W3
+
+`linear_upwind_gradient = "point_neighbours"` leaves out the cells that a cell at a periodic side touches across an edge or a point (F-1777, ADR 1833; shown in amendment 5 of [ADR 1822](1822-f1766-registration-a-limiter-that-leaves-a-curved-profile-alone.md)). `periodic_gradient = "partner_cell"` does not cure it, so the repeats of amendment 9 contain it too.
+
+- **With it:** every row of W2, W3, W12 and R1 on tetrahedra, except the R1 and R2 rows with the default gradient. **Without it:** the bricks that are the reference, which ran with the default gradient, and W13, W6 by hand and the cases with an inlet and outlet.
+- **With the key against without it** compares runs with the same fault. That covers W3 and the gain of the key in W2.
+- **Against bricks** does not: only one side has the fault. So the verdicts of W2, held on the free mesh and missed on mirrored bricks, may depend on it. On a channel of plain bricks with 8 cells it is +0.5 percent of the mean speed. On tetrahedra it was not measured. W2 has to run again after F-1777; until then both verdicts stand as measured.
