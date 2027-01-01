@@ -310,6 +310,10 @@ impl TurbulenceModel for KEpsilonModel {
                 let mode = crate::eddy::seam_mode(value)?;
                 self.m.set_periodic_diffusivity(mode).map_err(|e| e.to_string())
             }
+            "slanted_diffusion" => {
+                self.m.slanted_diffusion = crate::slanted::mode(value)?;
+                Ok(())
+            }
             "wall_epsilon_rows" => {
                 self.m.wall_epsilon_rows = match value {
                     "penalty" => WallEpsilonRows::Penalty,
@@ -638,6 +642,10 @@ impl TurbulenceModel for SstModel {
     /// periodic seams (F-1252, ADR 1302), and `periodic_scheme` = `central` | `internal` (F-1322, ADR 1394); any other option is
     /// refused as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
+        if name == "slanted_diffusion" {
+            self.m.slanted_diffusion = crate::slanted::mode(value)?;
+            return Ok(());
+        }
         if name == "linear_tolerance" {
             return self.m.set_linear_tolerance(value);
         }
@@ -887,6 +895,7 @@ impl TurbulenceModel for SpalartAllmaras {
             return self.set_periodic_diffusivity(mode).map_err(|e| e.to_string());
         }
         match (name, value) {
+            ("slanted_diffusion", v) => self.slanted_diffusion = crate::slanted::mode(v)?,
             ("destruction", "lagged") => self.destruction = SaDestruction::Lagged,
             ("destruction", "newton") => self.destruction = SaDestruction::Newton,
             ("wall_switch", "step") => self.wall_switch = SaWallSwitch::Step,

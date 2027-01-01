@@ -1065,6 +1065,13 @@ impl TurbState {
                 .map_err(|e| vec![diag("turbulence.wall_omega_production", e)])?;
         }
 
+        // F-1746, ADR 1802
+        if crate::slanted_turbulence_opt::always(case) {
+            model
+                .set_option("slanted_diffusion", "always")
+                .map_err(|e| vec![diag(crate::slanted_turbulence_opt::KEY, e)])?;
+        }
+
         // F-1490, ADR 1619
         if get_s(case, TIME_FALLBACK_KEY) == "euler" {
             model

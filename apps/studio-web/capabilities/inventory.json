@@ -1683,6 +1683,7 @@
     {"id":"case:turbulence.sa.negative_nutilde","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:turbulence.sa.wall_mode","kind":"case_key","source":"settings.schema","type":"string","enum":["auto","resolved","auto_sa_law"]},
     {"id":"case:turbulence.sa.wall_switch","kind":"case_key","source":"settings.schema","type":"string","enum":["step","blend"]},
+    {"id":"case:turbulence.slanted_diffusion","kind":"case_key","source":"settings.schema","type":"string","enum":["by_scheme","always"]},
     {"id":"case:turbulence.sst_variant","kind":"case_key","source":"settings.schema","type":"string","enum":["sst","bsl"]},
     {"id":"case:turbulence.stop_on_runaway","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:turbulence.time_fallback","kind":"case_key","source":"settings.schema","type":"string","enum":["none","euler"]},

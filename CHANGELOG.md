@@ -38,6 +38,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `turbulence.slanted_diffusion = "always"` keeps the part of the diffusion of `k`, `omega`, `epsilon` and `nuTilda` that comes from
+  slanted cells, such as tetrahedra, with every convection scheme. Today it is left out with `turbulence.convection = "upwind"`, the
+  default. Off by default; for `simple` and `simplec` with constant density. See "Diffusion of the turbulence quantities on slanted
+  cells" in [docs/case-schema.md](docs/case-schema.md).
 * `solver.change_along_wall = "wall"` takes the change of the velocity along a wall from the wall itself, not from the gradient of the
   wall cell. On tetrahedra that stand on a wall with a wall function, that gradient takes 12 to 14 percent off the friction of a
   straight channel, on finer meshes too. Off by default; for `simple` and `simplec` with constant density. Layers of prisms do not

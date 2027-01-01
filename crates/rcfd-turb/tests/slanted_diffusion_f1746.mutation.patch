@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test slanted_diffusion_f1746 m1_k_epsilon
+diff --git a/crates/rcfd-turb/src/slanted.rs b/crates/rcfd-turb/src/slanted.rs
+index 6fc63771f..c87e73387 100644
+--- a/crates/rcfd-turb/src/slanted.rs
++++ b/crates/rcfd-turb/src/slanted.rs
+@@ -27,7 +27,8 @@ pub(crate) fn part(
+     let grad = least_squares(g, cells, bvals);
+     // without the given normal slopes the right side of the operator holds the slanted part alone
+     let bare: Vec<FaceCoeffs> = bc.iter().map(|c| FaceCoeffs { d: 0.0, ..*c }).collect();
+-    laplacian_opt(g, gamma, &bare, Some(&grad), cells, bvals, options).b
++    let whole = laplacian_opt(g, gamma, &bare, Some(&grad), cells, bvals, options).b;
++    whole.iter().map(|p| 0.0 * p).collect()
+ }
+ 
+ /// Adds `part` to the equation of a quantity that can not be negative: what comes in to the right side, what goes out in proportion

@@ -203,6 +203,9 @@ pub struct KOmegaSst {
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
     pub gradient: Option<GradientOptions>,
+    /// The diffusion has its part on slanted cells with every convection scheme, not only with those that need a gradient (F-1746,
+    /// ADR 1802); `false` from `new`.
+    pub slanted_diffusion: bool,
     wall_names: Vec<String>,
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
@@ -282,6 +285,7 @@ impl KOmegaSst {
             time_fallback: false,
             fallbacks: [0; 2],
             gradient: None,
+            slanted_diffusion: false,
             wall_names: walls.iter().map(|w| w.to_string()).collect(),
             wall_dist,
             wall_faces,
@@ -548,6 +552,10 @@ impl KOmegaSst {
             &bvals,
             self.gradient,
         ));
+        if self.slanted_diffusion && grad.is_none() {
+            let part = crate::slanted::part(g, gamma_f, &bc, &cells, &bvals, self.gradient);
+            crate::slanted::add_bounded(&mut m, &part, &cells);
+        }
         m
     }
 

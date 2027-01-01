@@ -4612,6 +4612,20 @@ with `coupled`, `piso`, `pimple`, `compressible`, variable density, VOF, `solver
 solids, a source of type `mrf` and components of type `fan` or `porous_jump`, because it was not tried there. Faces of periodic pairs keep
 `centre_line`. `"upwind"`, `"central"` and `"blended"` leave out a part of the friction on such meshes; this key does not add it.
 
+## Diffusion of the turbulence quantities on slanted cells (`turbulence.slanted_diffusion`, F-1746, ADR 1802)
+
+Where the line between two cell centres does not go straight through their face, as on tetrahedra, diffusion has a second part that
+comes from the slope of the quantity inside the cells.
+
+- `by_scheme` (default): `k`, `omega`, `epsilon` and `nuTilda` have this part only if `turbulence.convection` is a scheme that needs the
+  slope anyway, such as `linear_upwind` or the `tvd` schemes. With `upwind`, the default, it is left out, and that error stays on finer
+  meshes.
+- `always`: they have it with every scheme. What the part takes out of a cell is taken in proportion to what the cell holds, so with
+  `upwind` no value falls below zero. The settled solution does not depend on that. On bricks and with `linear_upwind` nothing changes.
+
+The key is for `simple` and `simplec` with constant density and for the models `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and
+`spalart_allmaras`. It is refused elsewhere, because it was not tried there.
+
 ## Change of the velocity along a wall (`solver.change_along_wall`, F-1752, ADR 1808)
 
 The friction at a wall needs the slope of the velocity straight above the wall face. Where the centre of the wall cell does not lie

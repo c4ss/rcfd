@@ -397,6 +397,9 @@ pub struct KEpsilon {
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
     pub gradient: Option<GradientOptions>,
+    /// The diffusion has its part on slanted cells with every convection scheme, not only with those that need a gradient (F-1746,
+    /// ADR 1802); `false` from `new`.
+    pub slanted_diffusion: bool,
     /// One diffusivity per periodic seam pair (F-296, ADR 0212 D1): the pairs with `periodic_seam.diffusivity = "pair"`.
     seam: crate::eddy::SeamPairs,
     wall_dist: Vec<f64>,
@@ -471,6 +474,7 @@ impl KEpsilon {
             sigma_k,
             sigma_e,
             gradient: None,
+            slanted_diffusion: false,
             seam: Default::default(),
             wall_log: vec![false; geom.n_cells()],
             wall_dist,
@@ -689,6 +693,10 @@ impl KEpsilon {
             &bvals,
             self.gradient,
         ));
+        if self.slanted_diffusion && grad.is_none() {
+            let part = crate::slanted::part(g, &gamma, &bc, &cells, &bvals, self.gradient);
+            crate::slanted::add_bounded(&mut m, &part, &cells);
+        }
         m
     }
 

@@ -9,6 +9,7 @@ pub mod model;
 pub mod restart;
 pub mod rsm;
 pub mod sa;
+mod slanted;
 pub mod sst;
 pub mod synthetic_inflow;
 pub mod wall;
