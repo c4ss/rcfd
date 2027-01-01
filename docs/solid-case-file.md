@@ -1320,11 +1320,14 @@ interference = 1.0e-5
   holds the body along the axis. The error names the contact and says so. In the cone of ADR 1843 one and two steps failed with
   linear cells; 5, 10 and 20 gave the same pressure to 0.03 %. If more steps do not help, look for a load that is missing or sits
   on another surface.
+- **The largest pressure at the edge of a seat is a peak that depends on the mesh,** so it is no value for a proof. In the same
+  cone it was 318 MPa with quadrilaterals of 4 nodes and 398 MPa with quadrilaterals of 8, under the same force. Use the
+  `normal_force` over the area, or the mean over neighbouring nodes away from the edge.
 - **Pressure at single nodes of a contact.** Where the cells of the two sides do not match, it was off by up to 6 % with linear
   and 1.3 % with quadratic cells in a press fit whose pressure is known; the force and the mean pressure were right to 3e-4 and
   3e-6. With linear cells it is the nodes that lie opposite a node of the other side that read 6 % too low, and the others 1 to
   1.5 % too high; with quadratic cells neighbouring nodes are too high and too low in turn. Both go on all along the joint, not
-  only at its ends. So take the mean over some nodes, not one node. Matching quadratic cells give it to 0.3 %. Matching linear cells do so only away from the end of the joint: where both
+  only at its ends. So take the mean over neighbouring nodes, not one node. Matching quadratic cells give it to 0.3 %. Matching linear cells do so only away from the end of the joint: where both
   parts end level, the last node can open and its neighbour reads too high. Use quadratic cells when the pressure matters. At a
   sharp edge of a contact the largest pressure grows with every finer mesh and means nothing.
 - **How it works.** The section is turned by 0.1 degrees into one layer of prisms and bricks whose far side follows the near
