@@ -4675,7 +4675,8 @@ square, both are equally near.
   wall. The result no longer depends on rounding, on the numbering or on the unit of length.
 
 It acts in `k_epsilon`, `k_omega_sst` and `spalart_allmaras`, and in `smagorinsky` and `mixing_length` with
-`wall_damping = "van_driest"`, there in every cell halfway between two walls. Other models refuse it. On a box of 32 x 32 cells the choice
+`wall_damping = "van_driest"`, there in every cell halfway between two walls. With
+`periodic_seam.wall_distance = "across"` walls seen across a periodic side count there too. Other models refuse it. On a box of 32 x 32 cells the choice
 changed the friction of a whole wall by half a per cent with `k_omega_sst` and by less than 1e-4 with the others; single faces near a
 corner can change more. Nothing changes where no cell has two equally near walls. See
 [ADR 1810](adr/1810-f1754-registration-two-walls-equally-near-a-cell.md).
