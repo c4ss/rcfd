@@ -53,3 +53,27 @@ Seen by hand with the program of main 3544a8f66 (Windows), a wedge of a pipe wit
 ## Sources
 
 None outside the repository: ADR 1387, ADR 1565, ADR 1728.
+
+## Amendment 1, 2027-01-01: the second harm was overstated
+
+The section "A second harm" says that the watch reported nothing because the noise hid the growth. Two things are wrong with that.
+
+- The run had `solver.steady_divergence_guard = "off"`, which the section does not say. With the default guard the run ends.
+- The noise was not the cause. With `balance`, so without noise in `res_u`, the watch of ADR 1387 is silent as well. The flow leaves its solution about 50 iterations after the restart, before the watch, which needs 50 quiet iterations, has a low level to compare with.
+
+The same case repeated by hand (Windows), and printed here at the lead's request: does a run that truly leaves its solution get reported, and does that depend on the norm? The flow settles for 500 iterations with `face_flux`, then goes on with `gradient`. "F-1797" is a build of its branch of 2027-01-01, with a carried scalar that enters with 1 and starts at 0.
+
+| Program | Divergence guard | Norm | What the run says |
+|---|---|---|---|
+| main 3544a8f66 | on (default) | default | pressure swings and grows, iteration 524; ended by the growth of the continuity error, 581 |
+| main 3544a8f66 | on | `balance` | the same, same iterations |
+| main 3544a8f66 | off | default | pressure swings and grows, 524; goes on to its limit |
+| main 3544a8f66 | off | `balance` | the same |
+| F-1797 | on | default | the same as main with the guard on, and the scalar grows, 563 |
+| F-1797 | off | default | the scalar grows, 563; the run ends at 660, scalar at 2e7 |
+| F-1797 | off | `balance` | the same, same iterations |
+| F-1797, from the start, without the settled part | off | default | the scalar grows, 63; the run ends at 86 |
+
+So each of these reports is independent of the norm. The guard of F-1797 compares the values of the scalar, not a residual. It looks at carried quantities only; a flow without one is left to the divergence guard and to the warning about the pressure.
+
+Row F1 stays: by the functions, a growth after a long quiet time is hidden by the noise. No whole run has shown that.
