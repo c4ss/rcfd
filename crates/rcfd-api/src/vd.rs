@@ -162,7 +162,6 @@ fn check_turbulence(case: &Case, out: &mut Vec<Diagnostic>) {
     for (key, default) in [
         ("turbulence.sst_variant", "sst"),
         ("turbulence.wall_omega", "automatic"),
-        ("turbulence.wall_omega_production", "limited"),
         ("turbulence.time_fallback", "none"),
     ] {
         let v = get_s(case, key);

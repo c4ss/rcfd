@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/hidden-place-f1734.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/scene/Readings.tsx b/apps/studio-web/src/renderer/scene/Readings.tsx
+index 123e9de8a..93f383f4a 100644
+--- a/apps/studio-web/src/renderer/scene/Readings.tsx
++++ b/apps/studio-web/src/renderer/scene/Readings.tsx
+@@ -60,7 +60,7 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
+   const shownOf = (run: string) => Object.values(shown?.draw ?? {}).find((d) => d.run === run)?.snapshot;
+   /** The reading that something is faint for; only at the time it was read at (ADR 1790 D3). */
+   const freed = useRef<Reading | null>(null);
+-  const isNow = (r: Reading) => (shownOf(r.run) ?? r.snapshot) === r.snapshot;
++  const isNow = (r: Reading) => (shownOf(r.run) ?? r.snapshot) >= 0;
+   const free = (r: Reading, names: readonly string[]) => {
+     freed.current = r;
+     picture.fade(isNow(r) ? names : []);

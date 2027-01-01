@@ -15,7 +15,11 @@ USAGE:
 
 COMMANDS:
     serve                      run the service in the foreground (exit 3 if one already runs for the project)
-    ensure [output]            start the service, detached, unless it runs
+    ensure [--take-over] [output]
+                               start the service, detached, unless it runs. A service that calculates with another build
+                               of rcfd is replaced when no run is queued, running or paused; else a warning says so.
+                               --take-over: also when that build came to the project after this one (exit 1 while a run is
+                               open)
     start <case> [--priority n] [--threads n] [--mem-mb n] [--set path=value]... [--continue-from <run-id>]
           [--max-steps n] [--site <name>] [--no-runner] [output]
                                queue a run (and start the service unless --no-runner); prints the run id.
@@ -107,7 +111,7 @@ fn run(args: &[String]) -> Result<u8, String> {
         } else if a.starts_with("--") {
             skip = !matches!(
                 a.as_str(),
-                "--no-runner" | "--stdout" | "--foreground" | "--quiet" | "--replace"
+                "--no-runner" | "--stdout" | "--foreground" | "--quiet" | "--replace" | "--take-over"
             );
         } else {
             pos.push(a.as_str());
@@ -121,7 +125,15 @@ fn run(args: &[String]) -> Result<u8, String> {
         "-h" | "--help" | "help" => print!("{USAGE}"),
         "site" => return rcfd_runner::site::cmd::run(rest),
         "serve" => return rcfd_runner::runner::serve(&project).map(|c| c as u8),
-        "ensure" => client.with_output(output(rest)?).ensure_runner()?,
+        "ensure" => {
+            let client = client.with_output(output(rest)?);
+            if rest.iter().any(|a| a == "--take-over") {
+                client.take_over()?;
+            } else {
+                client.ensure_runner()?;
+            }
+            warn_other_build(&client);
+        }
         "start" => {
             let case = pos.first().ok_or("start needs a case file")?;
             let settings = RunSettings {
@@ -153,7 +165,9 @@ fn run(args: &[String]) -> Result<u8, String> {
                 None => client.submit_with(case.as_ref(), &settings, &launch, &RunTags::default())?,
             };
             if !rest.iter().any(|a| a == "--no-runner") {
-                client.with_output(output(rest)?).ensure_runner()?;
+                let client = client.with_output(output(rest)?);
+                client.ensure_runner()?;
+                warn_other_build(&client);
             }
             println!("{id}");
         }
@@ -178,7 +192,9 @@ fn run(args: &[String]) -> Result<u8, String> {
                 None => client.rerun(src, &over)?,
             };
             if !rest.iter().any(|a| a == "--no-runner") {
-                client.with_output(output(rest)?).ensure_runner()?;
+                let client = client.with_output(output(rest)?);
+                client.ensure_runner()?;
+                warn_other_build(&client);
             }
             println!("{id}");
         }
@@ -208,23 +224,34 @@ fn run(args: &[String]) -> Result<u8, String> {
             return Ok(u8::from(st.state != rcfd_runner::records::RunState::Finished));
         }
         "shutdown" => client.shutdown(Duration::from_secs(30))?,
-        "config" => return config(&project, &pos, rest),
+        "config" => return config(&client, &pos, rest),
         other => return Err(format!("unknown command '{other}' (see rcfd-runner --help)")),
     }
     Ok(0)
+}
+
+/// ADR 1761 D4: one line on standard error when the service calculates with another build of the solver.
+fn warn_other_build(client: &Client) {
+    if let Some(w) = client.other_service().as_ref().and_then(|s| s["warning"].as_str()) {
+        eprintln!("rcfd-runner: warning: {w}");
+    }
 }
 
 /// Exit code of `rcfd-runner config set` when the file changed since `--base` (ADR 0733 Q3 (a)).
 const EXIT_CONFLICT: u8 = 4;
 
 /// `config` and `config set` (ADR 0733 P2).
-fn config(project: &std::path::Path, pos: &[&str], rest: &[String]) -> Result<u8, String> {
+fn config(client: &Client, pos: &[&str], rest: &[String]) -> Result<u8, String> {
+    let project = client.project();
     use rcfd_runner::config::{Base, ConfigError, SetOptions};
     use rcfd_runner::runner::Config;
     let pretty = |v: &serde_json::Value| serde_json::to_string_pretty(v).unwrap_or_default();
     match pos.first().copied() {
         None => {
-            println!("{}", pretty(&Config::state(project).map_err(|e| e.to_string())?));
+            let mut state = Config::state(project).map_err(|e| e.to_string())?;
+            // ADR 1761 D4: which solver the service calculates with
+            state["service"] = client.service();
+            println!("{}", pretty(&state));
             Ok(0)
         }
         Some("set") => {

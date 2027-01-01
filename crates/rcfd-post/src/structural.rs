@@ -405,8 +405,8 @@ fn solve3(m: [[f64; 3]; 3], b: Vec3) -> Option<Vec3> {
 }
 
 /// Values at the nodes of `mesh` from cell values: mean over the cells around a node of `T_c + g_c . (x_node - x_c)`, `g_c` the
-/// least-squares gradient over the face neighbours (exact for linear fields, boundary nodes included; a cell without a full-rank
-/// stencil uses a zero gradient).
+/// least-squares gradient over the face neighbours (exact for linear fields, boundary nodes included; [`crate::slopes`] where
+/// those cannot carry one; a mesh of one layer has a zero gradient).
 pub fn node_values(mesh: &Mesh, cells: &[f64]) -> Result<Vec<f64>, String> {
     if cells.len() != mesh.n_cells() {
         return Err(format!(
@@ -435,6 +435,9 @@ pub fn node_values(mesh: &Mesh, cells: &[f64]) -> Result<Vec<f64>, String> {
         if let Some(x) = solve3(a, b) {
             *g = x;
         }
+    }
+    for fit in crate::slopes::poorly_surrounded(mesh) {
+        grad[fit.cell] = fit.slope(cells);
     }
     let mut sum = vec![0.0; mesh.n_points()];
     let mut cnt = vec![0usize; mesh.n_points()];

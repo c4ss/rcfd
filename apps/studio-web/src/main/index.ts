@@ -85,10 +85,10 @@ import { serviceConfig } from './service/config.js';
 import type { KeepRunner, RunnerChoice } from '../shared/runner-lifetime.js';
 import { deriveEngine } from './data/derive.js';
 import { DataPorts } from './data/port.js';
-import { ScreensLife, screensOnly, showsScreens, showsSmall, type Listed } from './screens.js';
+import { afterFailure, ScreensLife, screensOnly, showsScreens, showsSmall, type Listed } from './screens.js';
 import { WindowPlaces, windowTitle } from './places.js';
 import { placeRect, SceneWindowSet, type SceneNative } from './windows.js';
-import { SMALL_HASH, WINDOW_HASH } from '../shared/windows.js';
+import { READING_HASH, SMALL_HASH, WINDOW_HASH } from '../shared/windows.js';
 import { DataRoots } from './data/roots.js';
 import { StudioData } from './data/studio-data.js';
 import {
@@ -185,7 +185,7 @@ const mainWindows = (): BrowserWindow[] => BrowserWindow.getAllWindows().filter(
 /** The project home (F-805): the engine's project server (src/main/project/config.ts). */
 const projects = new ProjectHome({
   engine,
-  ...(SCREENS ? { startServer: (exe: string, folder: string) => ProjectServer.start(exe, folder, undefined, { canvas: true, screens: true }) } : {}),
+  ...(SCREENS ? { screens: true, startServer: (exe: string, folder: string) => ProjectServer.start(exe, folder, Infinity, { canvas: true, screens: true }) } : {}),
   keepRunner,
   recent: new RecentStore(recentFile(process.env, app.getPath('userData'))),
   // F-848 (ADR 0739 Q8): the Where choice of each project, beside the recent list; the sites file opens in the system's editor
@@ -659,8 +659,8 @@ function openWindow(scene: { readonly name: string; readonly place: string; read
 }
 
 /** F-1546 (ADR 1625, addendum 3): the one small window where there is nothing to show; `project`: the open one's name. */
-function openSmall(project: string | null): BrowserWindow {
-  const win = openWindow(null, project === null ? SMALL_HASH : `${SMALL_HASH}/${encodeURIComponent(project)}`);
+function openSmall(project: string | null, hash = SMALL_HASH): BrowserWindow {
+  const win = openWindow(null, project === null ? hash : `${hash}/${encodeURIComponent(project)}`);
   win.once('closed', () => sceneNatives.delete(win));
   return win;
 }
@@ -730,14 +730,15 @@ projects.onState((s) => {
 const SCREENS_FAILED_MS = 60_000;
 /** F-1521: the project's windows and nothing else, until none is open. */
 function showScreens(folder: string | null): void {
-  const failed = async (why: string): Promise<void> => {
+  const failed = (why: string): Promise<void> => {
     console.error(`rcfd Studio: ${why}`);
-    if (!HEADLESS) {
-      const options = { type: 'error' as const, title: 'rcfd Studio', message: 'The windows of the project cannot be shown.', detail: why, signal: AbortSignal.timeout(SCREENS_FAILED_MS) };
-      await dialog.showMessageBox(options).catch(() => undefined);
-    }
-    await projects.shutdown().catch(() => undefined);
-    app.exit(1);
+    const say = async (): Promise<boolean> => {
+      if (HEADLESS) return false;
+      const buttons = folder ? ['Try again', 'End'] : ['End'];
+      const options = { type: 'error' as const, title: 'rcfd Studio', message: 'The windows of the project cannot be shown.', detail: why, buttons, defaultId: 0, cancelId: buttons.length - 1, signal: AbortSignal.timeout(SCREENS_FAILED_MS) };
+      return (await dialog.showMessageBox(options)).response < buttons.length - 1;
+    };
+    return afterFailure({ close: () => projects.shutdown(), say, again: () => begin(), end: () => app.exit(1) });
   };
   if (!folder) return void failed('--screens needs the project folder: rcfd-studio --screens <PROJECT_DIR>');
   // the folder it was started in, often the project's, is not held
@@ -756,14 +757,30 @@ function showScreens(folder: string | null): void {
     },
     hide: () => small?.destroy(),
   };
-  const life = new ScreensLife({
-    open: () => projects.open(folder),
-    close: () => projects.close(),
-    reconnect: () => projects.refresh(),
-    list,
-    ...(screensOnly(process.argv) ? {} : { small: smallWindow }),
-    end: (why) => (why === null ? quitWithoutAsking() : void failed(why)),
-  });
+  // F-1689: also for a tool, since a start that takes minutes looks like none
+  let reads: BrowserWindow | null = null;
+  const reading = {
+    show: () => {
+      reads = openSmall(path.basename(folder), READING_HASH);
+      reads.once('closed', () => life.readingClosed());
+    },
+    hide: () => reads?.destroy(),
+  };
+  const newLife = (): ScreensLife =>
+    new ScreensLife({
+      open: () => projects.open(folder),
+      close: () => projects.close(),
+      reconnect: () => projects.refresh(),
+      list,
+      ...(screensOnly(process.argv) ? {} : { small: smallWindow }),
+      reading,
+      end: (why) => (why === null ? quitWithoutAsking() : void failed(why)),
+    });
+  let life = newLife();
+  const begin = (): void => {
+    life = newLife();
+    void projects.open(folder);
+  };
   projects.onState((s) => life.update(s));
   void projects.init().then(() => projects.open(folder));
 }

@@ -202,18 +202,21 @@ struct WallFace {
     y_plus: f64,
 }
 
-/// Of every cell with a wall face, `(cell, entry of walls)` of the nearest one.
-fn nearest_walls(geom: &FvGeometry, walls: &[WallFace]) -> Vec<(usize, usize)> {
+/// Two distances that differ by less than this part of the smaller one are the same distance (ADR 1810).
+const SAME_DISTANCE: f64 = 1e-6;
+
+/// Of every cell with a wall face, `(cell, entries of walls)` of the nearest one and of those equally near.
+fn nearest_walls(geom: &FvGeometry, walls: &[WallFace]) -> Vec<(usize, Vec<usize>)> {
     let distance = |i: usize| geom.dn[walls[i].face - geom.n_internal];
-    let mut nearest = vec![usize::MAX; geom.n_cells()];
+    let mut of_cell = std::collections::BTreeMap::<usize, Vec<usize>>::new();
     for (i, w) in walls.iter().enumerate() {
-        let best = &mut nearest[geom.mesh.owner()[w.face]];
-        if *best == usize::MAX || distance(i) < distance(*best) {
-            *best = i;
-        }
+        of_cell.entry(geom.mesh.owner()[w.face]).or_default().push(i);
     }
-    let with_wall = nearest.into_iter().enumerate().filter(|&(_, i)| i != usize::MAX);
-    with_wall.collect()
+    for near in of_cell.values_mut() {
+        let least = near.iter().map(|&i| distance(i)).fold(f64::INFINITY, f64::min);
+        near.retain(|&i| distance(i) <= least * (1.0 + SAME_DISTANCE));
+    }
+    of_cell.into_iter().collect()
 }
 
 /// k-omega SST with a variable density: steady, or transient after [`VarDensitySst::begin_step`].
@@ -237,10 +240,13 @@ pub struct VarDensitySst {
     pub law: SpaldingLaw,
     /// `y+` of a wall cell above which its omega is held at the blended viscous and logarithmic value.
     pub omega_fix_y_plus: f64,
+    /// Whether the omega production of a wall cell stays below `gamma S^2`, as [`super::KOmegaSst::bounded_wall_production`]
+    /// (ADR 1616); `true` here (ADR 1646, amendment 10): without it a step with y+ below 5 may never settle.
+    pub bounded_wall_production: bool,
     wall_names: Vec<String>,
     walls: Vec<WallFace>,
-    /// The entry of `walls` nearest to each cell that has one, `(cell, entry)`.
-    wall_cells: Vec<(usize, usize)>,
+    /// The entries of `walls` nearest to each cell that has one, `(cell, entries)`; more than one when they are equally near.
+    wall_cells: Vec<(usize, Vec<usize>)>,
     wall_dist: Vec<f64>,
     f1: Vec<f64>,
     started: bool,
@@ -270,6 +276,7 @@ impl VarDensitySst {
             prandtl_t: 0.9,
             law: SpaldingLaw::default(),
             omega_fix_y_plus: 5.0,
+            bounded_wall_production: true,
             wall_names: Vec::new(),
             walls: Vec::new(),
             wall_cells: Vec::new(),
@@ -485,9 +492,14 @@ impl VarDensitySst {
             self.omega.field.set_bc(&g, name, bc).expect("a patch of the mesh");
         }
         let friction = map_costly(self.walls.len(), |i| self.friction(gas, &ub, self.walls[i].face));
+        // of equally near walls a cell takes the one along which it moves faster, the first if the speeds are equal (ADR 1810)
+        let faster = |a: usize, b: usize| if friction[b].1 > friction[a].1 { b } else { a };
+        let wall_cells: Vec<(usize, usize)> = (self.wall_cells.iter())
+            .filter_map(|(c, near)| Some((*c, near.iter().copied().reduce(faster)?)))
+            .collect();
         self.omega.held.clear();
         let mut wall_production: Vec<Option<f64>> = vec![None; n];
-        let above: Vec<bool> = (self.wall_cells.iter())
+        let above: Vec<bool> = (wall_cells.iter())
             .map(|&(_, i)| {
                 let f = self.walls[i].face;
                 friction[i].0 * g.dn[f - g.n_internal] * gas.rho_face[f] / gas.mu_face[f] > self.omega_fix_y_plus
@@ -497,7 +509,7 @@ impl VarDensitySst {
             (Some(of_step), Some(_)) => of_step.clone(),
             _ => above,
         };
-        for (&(c, i), &hold) in self.wall_cells.iter().zip(&holds) {
+        for (&(c, i), &hold) in wall_cells.iter().zip(&holds) {
             let f = self.walls[i].face;
             let (ut, speed) = friction[i];
             if ut <= 0.0 {
@@ -569,7 +581,11 @@ impl VarDensitySst {
             gas.mass_flux,
             &diffusivity(SIGMA_W),
             |c| {
-                let made = blend_constant(f1[c], GAMMA) * production[c] / nut_now[c].max(1e-30);
+                let gamma = blend_constant(f1[c], GAMMA);
+                let mut made = gamma * production[c] / nut_now[c].max(1e-30);
+                if self.bounded_wall_production && wall_production[c].is_some() {
+                    made = made.min(gamma * strain[c] * strain[c]);
+                }
                 gas.rho[c] * (made + squeeze(c) * wv[c] + cross[c].0)
             },
             |c| gas.rho[c] * (blend_constant(f1[c], BETA) * wv[c] + stretch(c) + cross[c].1),

@@ -497,3 +497,131 @@ All six jobs of the run are green. That says nothing of the fault: its job print
 So it is about a hundredth of the error of the time step. It does **not** halve with the step. The comparison also holds what the steps that never settled add to the old numbers, so it is no clean measure of the delay alone. Stuck steps fell from 22 to 2 of 1358 (20 us) and from 10 to 0 of 2712 (10 us).
 
 **Not run again with this change:** the transient rows of this record (D1 to D4, K1 to K4 where they are transient). They run in the checks of the pull request.
+
+## Amendment 10 (2027-01-01): the production of omega in a wall cell is bounded
+
+Written before the code and before any run of its checks. Small local previews with a trial switch came first; their numbers are given below and count as previews only.
+
+**What is wrong.** In a wall cell the production of k comes from the law of the wall, and the production of omega is that value over the eddy viscosity of the cell, `gamma P / nu_t`. Above y+ 5 omega is held at its wall value and this does not matter. Below y+ 5 it does: in the cell that was looked at, `P` is about 80 times `nu_t S^2`. Omega of one pass then sets k of the next, which sets omega of the one after, and the two go to and fro. In a closed box at rest, compressible, first cell 1e-5 m, gas starting at 20 m/s, omega of a wall cell went between 1.56e7 and 1.62e7 1/s, and the step ended at 400 passes with a change of 3.2e-2, while the pressure had settled to 6e-8. The mesh stood still, so the fault belongs to this record and not to F-1585.
+
+**Change.** In the cells that take their production from the law of the wall, the production of omega stays at or below `gamma S^2`, with the `S` of that law. This is decision D1 of [ADR 1616](1616-f1488-registration-sst-wall-omega-production-bounded.md) for the model at constant density, under the same name: the field `bounded_wall_production`. The k equation keeps its production. Here the bound is **on from the start**, by decision of the lead: this model is not on main yet, so no result there changes. At constant density the key `turbulence.wall_omega_production` stays off by default and every bit stays.
+
+**The case file.** With `fluid.density = "ideal_gas"` the production is always bounded. `wall_omega_production = "bounded"` was refused by row R and is now accepted, since it says what is done. The default of the key reads `limited`, and a case file cannot tell a default from a value written out, so `limited` has no effect with a gas; `docs/case-schema.md` says so.
+
+**Rows A1 and K1** compare with the SST model at constant density as "the same discrete problem by two routes". That needs the same form on both sides:
+
+- A1 runs twice, with the bound on in both solvers and with it off in both. The second is A1 as it was registered.
+- K1 sets `wall_omega_production = "bounded"` in the case at constant density.
+
+Row A2 and every later comparison with the constant-density model need the same form on both sides too; that is written into those tests before their run.
+
+**Every limit stays as registered,** D1 to D4 and K1 to K4 included. A row that misses with the bound on is a miss.
+
+**New row, and its negative control:**
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E1 | the box above at rest: 32 by 32 cells, 20 steps of at most 400 passes, inner tolerance 1e-11: steps that end without settling | 0 | every step has to settle | 0 | none | code verification |
+| E1 off | the same with the bound off | at least 1 | negative control | 1 or more | none | negative control |
+
+Not blind: in the previews 0 steps of 50 failed with the bound and several, from step 4 on, without it.
+
+**Not cured by this.** With a first cell of 6e-3 m (y+ to about 110 at the start) step 4 of the same box ends at 4.1e-2 with the bound on. There k and omega change by less than 1e-3 and the eddy viscosity by 4.1e-2. The cause is not known yet.
+
+## Amendment 11 (2027-01-01): results of amendment 10, and why the other step does not settle
+
+Hosted run 53061364952 on `5e403e569`. Every row of the three test files that ran meets its limit: `varden_sst_f1503` 7 of 7, `varden_sst_solver_f1503` 6 of 6, `vd_sst_case_f1503` 6 of 6. The heat rows C1 to C5 and row A2 were not part of it.
+
+| Row | Result | Limit |
+|---|---|---|
+| A1, bound on in both solvers | largest difference 9.8e-10 | 1e-8 |
+| A1, bound off in both, as registered | 1.0e-9 | 1e-8 |
+| K1, `wall_omega_production = "bounded"` at constant density | 7.8e-11 | 1e-8 |
+| E1 | 0 steps end without settling | 0 |
+| E1 off, negative control | 9 steps, the worst at 4.9e-1 | at least 1 |
+
+**The step that ends at 4.1e-2** (amendment 10, last paragraph). The same run carried a study of it, with trial switches that are in no branch of this record. Box at rest, compressible, first cell 6e-3 m:
+
+| Changed | Step 4 |
+|---|---|
+| nothing | 4.1e-2 after 400 passes |
+| the side from which the face takes its pressure held to the flux | 4.1e-2, so it is not the cause; this was the guess before the run |
+| laminar | settles |
+| `barth_jespersen`, or upwind convection | settles |
+| `low_mach` | no step above 4e-10, though some miss the tolerance of 1e-11 |
+
+In passes 398 to 400 pressure, temperature and speed change by 5e-5 or less and the eddy viscosity by 4.1e-2. The largest change sits in one wall cell, which goes between two states:
+
+| Eddy viscosity of the pass before | Strain rate it leads to | `a1 omega` | New eddy viscosity |
+|---|---|---|---|
+| 3.857e-2 | 17.65 | 16.04 | 3.652e-2 |
+| 3.652e-2 | 16.71 | 15.87 | 3.857e-2 |
+
+Both states lie on the branch `mu_t = rho a1 k / (S F2)`. More viscosity gives more strain there, and more strain gives less viscosity, with a gain near one. In a steady run the eddy viscosity moves only half the way in each pass (`relax_mu_t`); in time it moves the whole way. So the cause is in the coupling of this model and not in the flow solver. Going part of the way in time as well would not change the state in which a step settles. Whether it cures the step, at which factor, and what it costs in passes is being measured; a cure gets its own registration first.
+
+**A step that becomes infinite** ends the run with exit code 6 and the message "variable-density solver diverged at time ... (non-finite inner iteration)". Seen in three cases made for it; before, this was only read in the code.
+
+## Amendment 12 (2027-01-01): part steps of the eddy viscosity are no cure; a known limit
+
+Hosted run 53071823485, trial switches in no branch of this record. In each pass of a step in time the eddy viscosity went only part of the way to its new value. Settling was judged by the whole way, as a part step would otherwise look more settled than it is. The box of amendment 11 at rest, and a second one:
+
+| Part | First cell 6e-3 m, compressible, step 4 | First cell 5e-2 m, `low_mach`, step 13 |
+|---|---|---|
+| 1 | 4.1e-2 after 400 passes | 2.0e-1 |
+| 0.8 | 3.3e-2 | 2.6e-2 |
+| 0.6 | 9.6e-3 | 2.3e-2 |
+| 0.4 | 1.1e-2 | settles; two others stop at 6.4e-10 and 4.2e-11 |
+
+**So no part is taken, and the code stays as it is.** The step gets better and does not settle.
+
+**Amendment 11 said too much.** What was seen there stands: the two states of one wall cell, and that the step settles in a laminar run, with `barth_jespersen` and with upwind convection. But if the eddy viscosity and the strain answered each other with a gain near one, as it says, part steps of 0.6 would have settled. They do not. Where the flip comes from is open. The cell lies beside a corner; the speed along its wall goes between 0.115 and 0.123 m/s, in a gas that moves at 7.6 m/s towards or away from that wall.
+
+**Part steps do not move a settled answer.** Where the full step settles, friction and heat of every wall face after 50 steps, at rest and moving, against those of full steps:
+
+| Box | 0.8 | 0.6 | 0.4 | Full steps, start disturbed by 1e-13 |
+|---|---|---|---|---|
+| first cell 6e-3 m, `barth_jespersen` | 1.6e-11 | 2.3e-11 | 2.4e-11 | 3.1e-12 |
+| the same, upwind | 3.0e-12 | 9.2e-12 | 1.8e-11 | 2.7e-12 |
+| first cell 1e-5 m | 8.6e-8 | 5.7e-7 | 1.6e-6 | 3.1e-9 |
+
+The inner tolerance is 1e-11; one step with 0.8 stopped at 3.2e-11. In the third row the friction answers far more to what the tolerance leaves over.
+
+**Known limit of this item.** With `linear_upwind` and no limiter, single steps of a run in time can use up their passes with the eddy viscosity of a wall cell still changing by some percent. Seen in step 4 and in step 13 of these boxes; the steps after them go on. What it does to the end of a run was not measured. `linear_upwind_limiter = "barth_jespersen"` or upwind convection avoided it in the box with 6e-3 m. Today a case file run does not say that it happened; only the monitor `inner_iterations` shows it. The message is item F-1756 (ADR 1812), which is not on main yet, and this item should not go in before it.
+
+## Amendment 13 (2027-01-01): of two walls equally near a cell the faster one counts
+
+Written before the code goes into this pull request and before any run of its row. Found in F-1585 (ADR 1774, on its own branch), with a trial by hand.
+
+**What is wrong.** A cell in a corner touches two walls, and the nearer one gives it the law of the wall. In the corner of square cells both are equally near, and the last digit of the distance decides. By hand, 32 x 32 square cells, a box that moves through gas at rest against the same box at rest in moving gas: friction of a wall face apart by 0.204 of the largest, heat by 0.060.
+
+**Change.** Walls whose distances agree to 1e-6 count as equally near, and of those the cell takes the one along which it moves faster; at equal speeds the first, which then gives the same numbers. This is the rule of ADR 1810 (F-1754, on its own branch) for the other models. There it is a key that is off by default. Here it holds from the start and without a key, by decision of the lead: this model is not on main yet, so no result there changes. It acts only in cells with two equally near walls.
+
+**Row A1** compares with the model at constant density, and its channel has no such cell. K1 and every later comparison in a shape with square corners would need the same rule on both sides.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| N2 | closed box at rest, 32 by 32 square cells, first cell centre 2e-3 m from the wall, walls 60 K warmer, gas starting at 20 m/s, `low_mach`, 50 steps: friction and heat of every wall face with the box wider by 1e-12 of itself, narrower by as much, and with the walls named in the other order, over the largest value | 1e-6 | that of row G1 of ADR 1774 | 1e-10 | 10,000 | code verification |
+| F5 | Planted: the tolerance for equally near walls set to 0 | N2 fails | this record | fails by 1e-2 or more | - | negative control |
+
+Not blind: the trial by hand agreed to 2e-11 with another rule for the tie.
+
+## Amendment 14 (2027-01-01): `fluid.convective_diagonal = "kept"` is no cure either
+
+Hosted run 53092637806, on a trial branch. In shorter trials by hand the step of amendment 11 settled with `kept` after 6 steps, so it was measured over the full 50. Boxes as in amendments 11 and 12, `linear_upwind` without a limiter, at most 400 passes, tolerance 1e-11:
+
+| Box at rest | Without `kept` | With `kept` |
+|---|---|---|
+| first cell 6e-3 m, compressible | step 4 ends at 4.1e-2 | step 4 settles; step 2 ends at 1.6e-10 |
+| first cell 5e-2 m, `low_mach` | step 13 ends at 2.0e-1 | step 13 ends at 1.9e-1; steps 2 and 46 at 1.0e-9 and 5.4e-11 |
+
+**It also changes the answer.** Friction and heat of every wall face after 50 steps, with `kept` against without, over the largest value. The box is at rest, its first cell 6e-3 m; the moving box gives the same to three digits:
+
+| Case | Friction | Heat | Steps that did not settle |
+|---|---|---|---|
+| compressible, `barth_jespersen` | 0.106 | 0.035 | none in either run |
+| compressible, upwind | 0.084 | 0.033 | none without; with `kept` two, at 7.2e-3 and 1.2e-7 |
+| `low_mach`, `barth_jespersen` | 8.6e-4 | 4.1e-4 | several in the two runs together, the first five at 9.3e-10 or less |
+
+In the first row every step settled in both runs, so the difference belongs to the key and is not left over from the passes. Which of the two answers is nearer to the truth was not measured; the boxes are coarse.
+
+**Decision.** `kept` is not advised against steps that do not settle, and this model keeps the default `net`. No code changes. The known limit of amendment 12 stands, and its cause is still open.

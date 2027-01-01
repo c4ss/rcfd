@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test slopes_f1740 a_a_linear_field_has_its_slope_in_every_cell
+diff --git a/crates/rcfd-post/src/slopes.rs b/crates/rcfd-post/src/slopes.rs
+index 9e29fd505..dd7494870 100644
+--- a/crates/rcfd-post/src/slopes.rs
++++ b/crates/rcfd-post/src/slopes.rs
+@@ -9,7 +9,7 @@ use rcfd_mesh::Mesh;
+ 
+ /// The least spread of the cells around a cell that carries a slope: the least over the largest of the main values of
+ /// `sum d d^T / |d|^2`, `d` the way to each of them.
+-pub const SPREAD: f64 = 0.01;
++pub const SPREAD: f64 = 0.0;
+ 
+ /// The main values of the cells `around` cell `c` and their directions (columns).
+ fn main_values(mesh: &Mesh, c: usize, around: &[usize]) -> ([f64; 3], [[f64; 3]; 3]) {

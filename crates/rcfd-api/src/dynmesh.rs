@@ -31,7 +31,7 @@ use rcfd_fv::fsi::{
 use rcfd_fv::mesh_change::{Changed, MeshChange, LARGEST_WALL_DIFFERENCE, SPACE_TOLERANCE};
 use rcfd_fv::motion_mesh::{
     step_explicit, BodyMotion, DofState, FluidLoad, MotionSource, MovingMesh, Prescribed, RigidMap, SolvedSource,
-    TimeFn, WorstCell,
+    TimeFn, WorstCell, WORST_CELL_LIMIT,
 };
 use rcfd_fv::pimple::{PimpleSolver, StepInfo};
 use rcfd_fv::sixdof::{quat_from_axis_angle, quat_matrix, Body, BodySpec, BodyState, Integrator, Rotation};
@@ -42,7 +42,7 @@ use rcfd_fv::FvGeometry;
 use rcfd_io::native_mesh::{mesh_differences, LayerStackRecord};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::layering::{remap, remap_face_flux, ExtrudedStack, LayerChange, LayerStack, Section};
-use rcfd_mesh::motion::{moved_mesh, patch_points, EdgeCut};
+use rcfd_mesh::motion::{face_pyramids, moved_mesh, patch_points, EdgeCut};
 use rcfd_mesh::overlap::{Fault, GapSpec};
 use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
 use rcfd_mesh::surface::box_surface;
@@ -53,7 +53,9 @@ use serde_json::Value;
 use std::sync::Arc;
 
 mod gaps;
+mod motion_check;
 use gaps::Gaps;
+pub use motion_check::{can_check_motion, check_motion, Left, MotionCheck, Tried};
 
 /// Removal threshold of the layer stack, ADR 0090 D3's registered value (ADR 0191 W2, Q1: no key).
 pub const LAYER_REMOVAL_RATIO: f64 = 0.4;
@@ -1938,6 +1940,16 @@ pub struct DynMesh {
     cap_warning: Option<serde_json::Value>,
     /// F-440, ADR 0342 D2: the force reports take the corrected wall pressure with `wall_dpdn`.
     report_wall_gradient: bool,
+    /// The run records its worst cell: a case with `[dynamic_mesh.wall_motions]` or `[dynamic_mesh.meshes]`.
+    report_cells: bool,
+    /// A displacement that was not solved to its aim has been said (F-1688, ADR 1772).
+    unsettled_said: bool,
+    /// The pyramids of the initial mesh, once [`DynMesh::look`] has needed them (F-1686, ADR 1770).
+    first: Option<Vec<[f64; 2]>>,
+    /// The worst cell of the last mesh, whatever moves it (ADR 1770 D4).
+    squeezed: Option<WorstCell>,
+    /// The squeeze has been said.
+    said: bool,
 }
 
 /// The time `left` in the fewest equal steps that are not longer than `dt`: the step and their number. `dt` itself where it goes
@@ -2110,6 +2122,9 @@ fn with_bare_walls(mesh: Mesh, first: &Mesh, bare: &[String]) -> Result<Mesh, St
     }
     Mesh::from_topology(topo).map_err(|e| e.to_string())
 }
+
+/// The share of its first size below which the worst cell of a stretched mesh is said (F-1686, ADR 1770 D3).
+pub const SQUEEZE_LEVEL: f64 = 0.2;
 
 /// The strong coupling of a six-DOF body (ADR 0266 D2) or of a solved motion (ADR 1258).
 struct StrongDrive {
@@ -2457,12 +2472,20 @@ impl DynMesh {
             layers,
             remeshing,
             mesh_speed_step: compressible && get_s(case, TIME_STEP) == "mesh_speed",
+            report_cells: !own.is_empty(),
+            unsettled_said: false,
+            first: None,
+            squeezed: None,
+            said: false,
         };
         dm.changes = !dm.later.is_empty();
-        if !own.is_empty() || dm.changes {
+        dm.report_cells |= dm.changes;
+        let smooths = get_s(case, "dynamic_mesh.deformation") == "smoothing";
+        // F-1688, ADR 1772: the explicit step of the gas shrinks with the smallest cell, so a run towards a flat one has no end
+        if dm.report_cells || (compressible && smooths) {
             dm.tech.watch_cells();
         }
-        if get_s(case, "dynamic_mesh.deformation") == "smoothing" {
+        if smooths {
             // F-1593, ADR 1678: measured in every case, held with the table
             let named = slide_walls(case);
             check_slide_walls(mesh, &dm.tech.classes, &named)?;
@@ -2510,6 +2533,9 @@ impl DynMesh {
         self.tech.start_from(geom).map_err(misfit)?;
         // F-1593, ADR 1678 amendment 2: the distances are those from the new mesh
         self.warned = [0.0; 2];
+        // F-1686, ADR 1770 amendment 3: and so are the shares of the cells
+        self.first = None;
+        self.squeezed = None;
         if let Drive::Prescribed(p) = &mut self.drive {
             p.start_at(t);
         }
@@ -2567,9 +2593,10 @@ impl DynMesh {
         self.tech.own = self.walls.iter().map(|(p, m)| (p.clone(), m.map_at(t))).collect();
     }
 
-    /// The worst cell of the mesh of the last step (F-1554, ADR 1662); `None` without `[dynamic_mesh.wall_motions]`.
+    /// The worst cell of the mesh of the last step (F-1554, ADR 1662); `None` without `[dynamic_mesh.wall_motions]` and
+    /// `[dynamic_mesh.meshes]`.
     pub fn worst_cell(&self) -> Option<&WorstCell> {
-        self.tech.worst.as_ref()
+        self.tech.worst.as_ref().filter(|_| self.report_cells)
     }
 
     /// The wall point that is farthest off its wall in the mesh of the last step (F-1593, ADR 1678).
@@ -2589,10 +2616,25 @@ impl DynMesh {
         far.filter(|_| self.report_walls)
     }
 
-    /// The warnings of points that have left their wall, those that slide and those of a moving rim: above the limit, and again
-    /// each time the distance has doubled.
+    /// The warnings of the last mesh: a displacement that was not solved to its aim, once; and points that have left their wall,
+    /// those that slide and those of a moving rim: above the limit, and again each time the distance has doubled.
     pub(crate) fn take_wall_warnings(&mut self) -> Vec<Value> {
         let mut out: Vec<Value> = self.gaps.as_mut().and_then(Gaps::take_note).into_iter().collect();
+        let left = self.tech.unsettled();
+        if left != 0.0 && !self.unsettled_said {
+            // F-1688, ADR 1772
+            self.unsettled_said = true;
+            out.push(serde_json::json!({
+                "message": format!(
+                    "dynamic_mesh: t = {:.6e}: the solve of the mesh displacement ended after {} iterations before the cells stand \
+                     still: the next one would still move a cell by {left:.1e} of the wall's displacement, so cells can be squeezed \
+                     more than they need to be. Raise dynamic_mesh.smoothing.tolerance, or lower dynamic_mesh.smoothing.exponent \
+                     (said once)",
+                    self.placed, self.tech.control.max_iter
+                ),
+                "kind": "displacement_unsettled", "time": self.placed, "left": left,
+            }));
+        }
         for (w, warned) in [&self.tech.wall_distance, &self.tech.rim_distance]
             .into_iter()
             .zip(&mut self.warned)
@@ -2639,6 +2681,60 @@ impl DynMesh {
             out.push(body);
         }
         out
+    }
+
+    /// Measures the worst cell of the mesh `mesh` that a step has reached, and gives the one warning of the run at the first
+    /// one below [`SQUEEZE_LEVEL`] (F-1686, ADR 1770). Only a mesh that smoothing stretches has one.
+    pub(crate) fn look(&mut self, mesh: &Mesh, time: f64) -> Option<serde_json::Value> {
+        let own_cells = self.layers.is_some() || self.remeshing.is_some();
+        if self.tech.rigid || own_cells || mesh.n_points() != self.tech.mesh0.n_points() {
+            return None;
+        }
+        let watched = self.tech.worst.clone();
+        let worst = watched.unwrap_or_else(|| {
+            let m = &self.tech.mesh0;
+            let first = self.first.get_or_insert_with(|| face_pyramids(m, m.points()));
+            self.tech.squeeze(first, mesh.points())
+        });
+        let warning = (worst.ratio < SQUEEZE_LEVEL && !self.said).then(|| {
+            serde_json::json!({
+                "message": format!(
+                    "the moving mesh is squeezed: at t = {time:.6e} {}. A run can break down on such cells, and where \
+                     they are guarded it ends at {WORST_CELL_LIMIT}; {} (notice level {SQUEEZE_LEVEL}; said once)",
+                    squeeze_text(&worst), self.way_out()
+                ),
+                "kind": "squeezed_cell", "time": time, "cell": worst.cell, "ratio": worst.ratio,
+                "position": worst.position, "wall": worst.wall,
+            })
+        });
+        self.said |= warning.is_some();
+        self.squeezed = Some(worst);
+        warning
+    }
+
+    /// What the message `failure` of a run that ended early lacks about its squeezed mesh (F-1686, ADR 1770 D2).
+    pub(crate) fn squeeze_note(&self) -> Option<String> {
+        if self.tech.refused {
+            // the guard has named the cell and says to move less far or to leave more room
+            return (self.tech.method == SmoothingMethod::Laplacian).then(|| self.way_out());
+        }
+        let w = self.squeezed.as_ref().filter(|w| w.ratio < SQUEEZE_LEVEL)?;
+        Some(format!(
+            "the moving mesh is squeezed, and a run can break down on such cells: {}; {}",
+            squeeze_text(w),
+            self.way_out()
+        ))
+    }
+
+    fn way_out(&self) -> String {
+        match self.tech.method {
+            SmoothingMethod::Laplacian => {
+                "try dynamic_mesh.smoothing.method = \"inverse_volume\" with dynamic_mesh.smoothing.exponent = 1.0, or \
+                 \"inverse_distance\" with the same; which one is better depends on the mesh"
+                    .into()
+            }
+            _ => "let the walls move less far, or start from a mesh with more room between them".into(),
+        }
     }
 
     /// The rigid map at `t_new` (F-1065, ADR 1232): the prescribed source's map, or the body's.
@@ -3039,9 +3135,20 @@ pub(crate) fn uneven_warning(p: &FalsePart) -> serde_json::Value {
     })
 }
 
+/// How a message of [`failure_message`] begins.
+pub(crate) const FAILURE: &str = "dynamic_mesh: ";
+
+fn squeeze_text(w: &WorstCell) -> String {
+    let [x, y, z] = w.position;
+    format!(
+        "cell {} at ({x:.4e}, {y:.4e}, {z:.4e}), next to the moving wall '{}', is down to {:.3e} of its first size",
+        w.cell, w.wall, w.ratio
+    )
+}
+
 /// Wrap a run-time failure into the message the run reports.
 pub fn failure_message(step: usize, time: f64, e: &str) -> String {
-    format!("dynamic_mesh: step {step}, t = {time:.6e}: {e}")
+    format!("{FAILURE}step {step}, t = {time:.6e}: {e}")
 }
 
 #[cfg(test)]
@@ -3071,6 +3178,38 @@ mod tests {
         }
         println!("T1: angle and rate off by {worst:e} (at most 1e-12)");
         assert!(worst <= 1e-12);
+    }
+
+    /// E3 of ADR 1772: a displacement that was not solved to its aim is said once.
+    #[test]
+    fn e3_a_displacement_that_is_not_solved_is_said_once() {
+        // the wall turns, so its rim leaves the sides, and that has a warning of its own (amendment 3)
+        let said = |dm: &mut DynMesh| {
+            let mut all = dm.take_wall_warnings();
+            all.retain(|w| w["kind"] == "displacement_unsettled");
+            all
+        };
+        let mesh = rcfd_mesh::gen::box_2d(8, 8, 1.0, 1.0, false, false).unwrap();
+        let geom = FvGeometry::new(Arc::new(mesh)).unwrap();
+        for method in ["laplacian", "inverse_volume", "inverse_distance"] {
+            let text = format!(
+                "[dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\nmoving_patches = [\"xmax\"]\n\
+                 displacement_expression_x = \"0.1 [m/s] * t\"\nfixed_patches = [\"xmin\"]\n\
+                 rotation_angle_expression = \"0.2 [1/s] * t\"\n[dynamic_mesh.smoothing]\nmethod = \"{method}\"\n\
+                 [solver]\nalgorithm = \"piso\"\n[boundaries.xmin]\nvelocity = \"fixed\"\n[boundaries.xmax]\nvelocity = \"fixed\"\n"
+            );
+            let case = Case::parse_toml(&text).unwrap();
+            let mut dm = DynMesh::from_case(&case, &geom).unwrap().unwrap();
+            dm.new_points(0.1).unwrap();
+            assert!(said(&mut dm).is_empty(), "{method}");
+            dm.tech.control.max_iter = 2;
+            dm.new_points(0.2).unwrap();
+            let first = said(&mut dm);
+            assert_eq!(first.len(), 1, "{method}: {first:?}");
+            assert!(first[0]["left"].as_f64().unwrap() > 0.0);
+            dm.new_points(0.3).unwrap();
+            assert!(said(&mut dm).is_empty(), "{method}: said once");
+        }
     }
 
     /// A1 of ADR 1396: the velocity of a hinge that starts with a rate.
