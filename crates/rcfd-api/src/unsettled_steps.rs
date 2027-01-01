@@ -88,8 +88,8 @@ impl UnsettledSteps {
         let first_step = self.said?;
         let (first, worst, p) = self.found.as_ref()?;
         let message = format!(
-            "{} of {} time steps did not settle: {} = {} passes were used up before {} = {:e} was reached. First: step {} at {:.6e} s, \
-             last change {:.2e}; worst: step {} at {:.6e} s, {:.2e}. Shorten the time step or raise {} (ADR 1812)",
+            "{} of {} time steps did not settle: {} = {} passes were used up before {} = {:e} was reached; mass and values \
+             may be wrong there. First: step {} at {:.6e} s, last change {:.2e}; worst: step {} at {:.6e} s, {:.2e} (ADR 1812)",
             self.unsettled,
             self.steps,
             p.most_key,
@@ -102,7 +102,6 @@ impl UnsettledSteps {
             worst.step,
             worst.time,
             worst.change,
-            p.most_key
         );
         let mut fields = self.count()?;
         fields["message"] = json!(&message);
@@ -167,9 +166,12 @@ mod tests {
             "3 of 5 time steps",
             "the.passes = 30",
             "the.tolerance = 1e-8",
-            "raise the.passes",
+            "may be wrong there",
         ] {
             assert!(n.message.contains(part), "{part}: {}", n.message);
+        }
+        for advice in ["horten", "raise", "convective_diagonal"] {
+            assert!(!n.message.contains(advice), "{}", n.message);
         }
         assert!(n.message.find("(ADR 1812)").unwrap() < 300, "{}", n.message);
     }

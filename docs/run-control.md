@@ -227,8 +227,8 @@ step is more than 1000 times the tolerance. With the default tolerance about one
 * A run that says so: one `warning` event, `kind = "unsettled_steps"`, at the step where it first holds. At the end `reason` ends with the sentence, `unsettled_steps` has it as
   `message`, and the report page and the last line of `rcfd run` have it too.
 
-State, exit code and results stay those of the run. What to do: shorten the time step or allow more passes. A `change` just above the tolerance does little harm, one far above it
-does. The monitor `inner_iterations` of a gas run and `outer_iterations` in the `iteration` events show every step. Nothing is said where the number of passes is fixed: `piso`, `pimple`
+State, exit code and results stay those of the run. Mass and values may be wrong in the steps that did not settle, and `change` says how far they were from it.
+rcfd names no cure, because none has been shown to help in general. The monitor `inner_iterations` of a gas run and `outer_iterations` in the `iteration` events show every step. Nothing is said where the number of passes is fixed: `piso`, `pimple`
 without `solver.outer_tolerance`, two phases, and the `compressible` solver, which has none.
 
 ### A run whose turbulence quantities ran away (ADR 1415)

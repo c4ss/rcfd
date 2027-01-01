@@ -1,6 +1,6 @@
 # ADR 1812: F-1756 registration: time steps that did not settle are said
 
-Status: **REGISTERED 2027-01-01, written before any code of F-1756 and before any run of its checks.** Amendment 1 changes who is warned. Results go in addenda at the end.
+Status: **REGISTERED 2027-01-01, written before any code of F-1756 and before any run of its checks.** Amendment 1 changes who is warned, amendment 2 takes the advice out of the message. Results go in addenda at the end.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1756-unsettled-steps](briefs/f1756-unsettled-steps.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the main branch.
 
@@ -99,6 +99,12 @@ This replaces the paragraph "A tolerance that is not set" above. The checks chan
 | U7 the case of U1 with the default tolerance (its worst step was at 77 times): no warning and nothing in `reason`; `unsettled_steps` in `finish` and in the status with the right count and without `message` | met | D5, D6 | 20 of 20 counted, none said | exact | code verification |
 
 The decision rule reads U1 to U7.
+
+## Amendment 2 (2027-01-01, before any run that decides): no advice
+
+D3 and the docs named a shorter step or more passes as what helps. Nothing measured here shows that either does, and a full-length run of a user's large case with `fluid.convective_diagonal = "kept"` settled in some steps and not in others. So the message says what happened and that mass and values may be wrong in those steps, and recommends nothing. This replaces "which names what helps" in D3. U4 asks that no advice is in the message.
+
+Runs 53088545143 (Windows) and 53088557322 (Ubuntu) had the text with the advice and were stopped before their end. They decide nothing.
 
 ## Left for later
 
