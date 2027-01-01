@@ -54,12 +54,18 @@ impl FvMatrix {
 
     /// Solve in place. Symmetric systems use CG with DIC; others BiCGStab
     /// with ILU(0).
+    #[track_caller]
     pub fn solve(&self, x: &mut [f64], ctl: &SolveControl) -> SolveStats {
+        let t = std::time::Instant::now();
         if self.a.is_symmetric() {
-            cg(&self.a, &self.b, x, &Ic0::new(&self.a), ctl)
+            let p = Ic0::new(&self.a);
+            eprintln!("T13 setup ic0 {:.5}", t.elapsed().as_secs_f64());
+            cg(&self.a, &self.b, x, &p, ctl)
         } else {
             let csr = self.a.to_csr();
-            bicgstab(&csr, &self.b, x, &Ilu0::new(&csr), ctl)
+            let p = Ilu0::new(&csr);
+            eprintln!("T13 setup ilu0 {:.5}", t.elapsed().as_secs_f64());
+            bicgstab(&csr, &self.b, x, &p, ctl)
         }
     }
 

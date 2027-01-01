@@ -2058,7 +2058,14 @@ impl PimpleSolver {
     /// Advance one time step of size `dt`; `hook` (if any) is called at the start of every outer iteration with the current
     /// velocity and flux and supplies the solution-dependent momentum sources of that iteration (ADR 0045). The hook is not
     /// used by the non-iterative fractional-step advance.
-    pub fn step_with(&mut self, dt: f64, mut hook: Option<&mut OuterHook>) -> StepInfo {
+    pub fn step_with(&mut self, dt: f64, hook: Option<&mut OuterHook>) -> StepInfo {
+        let t = std::time::Instant::now();
+        let r = self.step_with_in(dt, hook);
+        eprintln!("T13 end flow {:.5}", t.elapsed().as_secs_f64());
+        r
+    }
+
+    fn step_with_in(&mut self, dt: f64, mut hook: Option<&mut OuterHook>) -> StepInfo {
         // ADR 0162 D2: the landing mark holds for this step only
         let landing = std::mem::take(&mut self.correctors.landing);
         self.pressure_ends.clear();

@@ -113,7 +113,15 @@ impl<A: LinearOperator> LinearOperator for ByRow<'_, A> {
 }
 
 /// Preconditioned conjugate gradients for symmetric positive definite systems.
+#[track_caller]
 pub fn cg<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditioner, c: &SolveControl) -> SolveStats {
+    let (w, t) = (std::panic::Location::caller(), std::time::Instant::now());
+    let s = cg_in(a, b, x, m, c);
+    t13(w, "cg", b.len(), t, &s, c);
+    s
+}
+
+fn cg_in<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditioner, c: &SolveControl) -> SolveStats {
     let a = &ByRow(a, a.by_row());
     let n = a.size();
     let (mut r, mut z, mut p, mut q) = (vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]);
@@ -165,7 +173,21 @@ pub fn cg<A: LinearOperator>(a: &A, b: &[f64], x: &mut [f64], m: &dyn Preconditi
 }
 
 /// Preconditioned BiCGStab for general nonsingular systems.
+#[track_caller]
 pub fn bicgstab<A: LinearOperator>(
+    a: &A,
+    b: &[f64],
+    x: &mut [f64],
+    m: &dyn Preconditioner,
+    c: &SolveControl,
+) -> SolveStats {
+    let (w, t) = (std::panic::Location::caller(), std::time::Instant::now());
+    let s = bicgstab_in(a, b, x, m, c);
+    t13(w, "bicgstab", b.len(), t, &s, c);
+    s
+}
+
+fn bicgstab_in<A: LinearOperator>(
     a: &A,
     b: &[f64],
     x: &mut [f64],
@@ -488,3 +510,10 @@ mod tests {
         assert!(x1.iter().zip(&x4).all(|(a, b)| a.to_bits() == b.to_bits()));
     }
 }
+
+/// Trial print of F-1813.
+fn t13(w: &std::panic::Location, name: &str, n: usize, t: std::time::Instant, s: &SolveStats, c: &SolveControl) {
+    let f = w.file().rsplit(['/', '\\']).next().unwrap_or("?");
+    eprintln!("T13 solve {f}:{} {name} {n} {:.5} {} {} {:e} {:e} {} {:e}", w.line(), t.elapsed().as_secs_f64(), s.iterations, c.max_iter, s.initial_residual, s.final_residual, s.converged, c.tol_rel);
+}
+

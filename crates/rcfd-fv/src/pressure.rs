@@ -137,7 +137,9 @@ pub fn coupled_pressure_builds() -> (usize, usize) {
 fn with_amg<R>(a: &CsrMatrix, settings: AmgSettings, f: impl FnOnce(&Amg) -> R) -> R {
     AMG_CACHE.with(|c| {
         let mut c = c.borrow_mut();
+        let t13 = Instant::now();
         let amg = c.get(a, settings);
+        eprintln!("T13 setup amg {:.5} levels {:?}", t13.elapsed().as_secs_f64(), amg.level_sizes());
         AMG_READY.with(|r| {
             if let Some(r) = r.borrow_mut().as_mut() {
                 r.levels = amg.level_sizes();

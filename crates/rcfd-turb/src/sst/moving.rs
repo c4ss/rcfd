@@ -274,6 +274,7 @@ impl KOmegaSst {
 
     /// Solve `m x = b` with the partners of the wrap pairs, and of the true seams with `periodic_partner = new_level`, at the new
     /// level; `x` enters with the values of the start of the sweep.
+    #[track_caller]
     pub(super) fn solve_paired(&self, mut m: FvMatrix, x: &mut [f64], phi: &[f64], gamma: &[f64]) {
         let pairs = self
             .moving
