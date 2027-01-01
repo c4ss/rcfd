@@ -125,3 +125,22 @@ A user's runs with condensed contacts took clearly less memory than they were to
 **Decision rule.** M1 to M3 judge, and no constant is changed after them. Smaller cases, below 1 GB, may be run while the code is written; they are listed with the results.
 
 **The set-up of E1, E2, E3 and E5.** The first hosted run refused the case file, which named no hardening rule. Tried by hand, the ring with an interference of 0.06 mm did not yield at all, so it is not the case of those rows. It now has 0.12 mm, with which 21 percent of the outer ring yields, and the test asserts that something does. The counts with 0.06 mm were seen: 4 (4-node cells), 3 (10-node) and 399 with friction. Without friction they lie far below the range told, as D1 said of a case in which nothing yields. Those with 0.12 mm were not looked at before this was written.
+
+### Addendum 1 to amendment 4 (2027-01-01, before the hosted run): what an iteration holds of the contacts
+
+The first count after D7 was too low for 10-node cells: two small runs took 1.22 and 1.27 times it. The log beside the memory showed the peak inside the iterations. There a list holds every part of every contact entry, for each contactor point the square of all unknowns that it touches, which with 10-node cells is 1296.
+
+- **D12.** With `condense` the estimate also counts, with all contacts closed, 56 bytes for each such part (its place in a list of 24 bytes with half of that again for the growth of the list, 8 for its second derivative, 12 for the rows by which the parts are added up) and 24 for each entry that comes of them (its lower half, now and for the last factor). These figures come from the code; the share of the growth is an average. They were set once and not fitted afterwards.
+
+The development runs, on Windows, 2 threads, two boxes with one contact, `condense = "on"`:
+
+| Cells | Unknowns | At the contact | Estimate, GB | Peak, GB | Ratio |
+| --- | --- | --- | --- | --- | --- |
+| 4 nodes | 15 928 | 1 841 | 0.164 | 0.112 | 0.68 |
+| 4 nodes | 43 220 | 3 415 | 0.418 | 0.362 | 0.87 |
+| 4 nodes | 50 472 | 5 829 | 0.698 | 0.596 | 0.85 |
+| 8 nodes | 23 470 | 2 203 | 0.270 | 0.217 | 0.80 |
+| 10 nodes | 20 732 | 1 946 | 0.487 | 0.376 | 0.77 |
+| 10 nodes | 37 740 | 2 982 | 0.903 | 0.784 | 0.87 |
+
+Without `condense` the same list explains at least a part of why such runs take 1.0 to 1.5 times their estimate. That count stays as it is.
