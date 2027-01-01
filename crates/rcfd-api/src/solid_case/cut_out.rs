@@ -205,7 +205,7 @@ fn not_repeated_warning(dir: &Path, file: &str) -> Option<String> {
     };
     Some(format!(
         "{file}: the finished run is the last pass of a cycle that did NOT REPEAT ({told}). This piece takes its displacements \
-         over from the cut, so its values are no state of service either, also when its own cycle repeats"
+         over from the cut, so its values are not to be used, also when its own cycle repeats"
     ))
 }
 

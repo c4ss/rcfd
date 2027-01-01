@@ -200,3 +200,13 @@ ADR 1868 D4 leaves it to this item. It needs both branches, so it stands in the 
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | N the ring in two states from a file without the mark, with 2.5e-3 and with -1: no warning; one with the number; one that names the single pass; the displacements of the three pieces | met; the same bits | D12 | met | exact | code verification |
+
+## Amendment 8, 2027-01-01: the piece says when its friction is not that of the finished run; before its run
+
+Amendment 7 stands in the branch that joins this item with F-1812. Until now only one direction of D8 was said: friction in the piece and none in the finished run. A piece without friction of a finished run with it was off without a word.
+
+**D13.** With `cut_out.case` the piece warns for each contact whose coefficient of friction is not that of the contact of the same name in the finished run, with both numbers. Where the finished run has no contact of that name, it warns for a contact without friction when all contacts there have friction; the other direction stays as in D8. This holds for a cut-out with one field too. The values do not change. Without `case` the friction of the finished run is not known, and nothing is said of it.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| O the fit with friction 0.15 in the finished run and 0.15, 0.1 and 0 in the piece: none, one and one warning with both numbers; without `case` none | met | D13 | met | exact | code verification |
