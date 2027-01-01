@@ -6,7 +6,7 @@ ADR: 1834
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2027-01-01
-Size (lead): not given; not given; not given; not given; not given
+Size (lead): not given; not given; not given; not given; 153442
 
 The lead gave this work as a message; the agent filed it here, leaving out names of other agents. The reading list and its sizes are the agent's.
 
@@ -20,7 +20,6 @@ The lead gave this work as a message; the agent filed it here, leaving out names
 - docs/process/tolerances.md 2978
 - crates/rcfd-fv/src/varden.rs 100471
 - docs/adr/1704-f1623-registration-the-variable-density-solver-behind-a-sudden-widening.md 33480
-- docs/adr/1646-f1503-registration-sst-in-the-variable-density-solver.md 53088
 
 ## Task
 
