@@ -74,3 +74,16 @@ Written after the runs 53063170489 (Windows) and 53065978404 (planted faults) on
 - **Cause:** the third part of that test turned the bar, whose mesh is made from `element`, `lengths` and `divisions`, into one that reads a file outside the project. Those three keys do not go with a file, and the check says so first, each with its key and line. The edit was refused and no file changed, but not because of the place of the file. F-1613's own base has the same code, so neither this item nor the merge of main is the cause.
 - **Changed:** only this part of the test. It now starts from a case that reads its mesh from a file, and asks for the refusal at `mesh.file`, its line and the reason. The limit of D in ADR 1696 stays.
 - **Found with it, not covered:** `edit_case` cannot turn a made mesh into one from a file, since that takes settings out.
+
+## Addendum 1, 2027-01-01: results
+
+On 0fec8a41c, which has main 7744426ae: 53070133752 (Windows) and 53070136639 (Linux), 27 test files with the two new ones, that of F-1613 and those of the tools that write cases; 53070139599 (Windows) for the planted faults.
+
+| Check | Limit | Windows | Linux |
+| --- | --- | --- | --- |
+| A to I | as registered | met | met |
+| J the tests of ADR 1696 and the existing tests of these files | 0 failed | 0 of 154, 18 ignored as before | 0 of 154, 18 ignored as before |
+
+The three faults are caught, each by the line that is meant for it: a comment lost elsewhere in the file by the comparison of the whole text in A; a refusal that names every setting by `data.settings` in D; a solid case written without its check by the refusal that does not come in D of ADR 1696.
+
+**Partial** until the pull request has run the whole list (J).
