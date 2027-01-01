@@ -217,6 +217,16 @@ box_max = [0.1, 1.0, 1.0]
 - At a wall the heat flux is that of the law of the wall for heat of [ADR 1646](adr/1646-f1503-registration-sst-in-the-variable-density-solver.md).
   It follows the y+ of the cell, as the friction does: conduction at y+ 1, a wall function at y+ 30. With `turbulence.wall_omega = "low_re"`
   there is conduction only, so the wall has to be resolved.
+- **What to expect.** Measured in straight pipes against the correlation of Gnielinski, which is good to about 10 % itself, at a Prandtl
+  number near 0.7:
+  - Bricks with a wall function (y+ about 30): 1 to 10 % high. Bricks with fine layers from y+ 1: 4 % low far down the pipe, 11 to 13 % low
+    at 17 diameters.
+  - Tetrahedra in the core with a wall function and `linear_upwind`: 8 % low with four prism layers, 4 % low with seven.
+  - **Tetrahedra in the core with fine prism layers from y+ 1: up to a quarter too low**, and the friction 8 % low. The heat balance closes
+    all the same, so nothing in the run shows it. The cause is open (F-1808).
+
+  Until then use bricks where the value itself matters. On tetrahedra with fine layers read only the ratio of two places, and only where
+  both have the same kind of mesh. Flow that separates or turns sharply was not tried.
 - A wall with `heat_flux` gets this flux, whatever its y+.
 - `solver.convection` is that of the flow. With `"linear_upwind"` the temperature can go beyond the temperatures of the boundaries where it
   changes fast. `solver.linear_upwind_limiter = "barth_jespersen"` limits it together with the flow.

@@ -144,3 +144,48 @@ F-1797 found a gap in the rule of D8. A thousandth of the range of the temperatu
 L2 and L3 hold for this rule too, with their limits as they are. The made-up series get one that grows by 1.9 % to a sweep, which must be seen, and one of the same size that does not rise, which must not. Hosted run 53161453144 was queued before this and tests the rule without it; L2 and L3 are judged on a run with it.
 
 Row M1, set-up only: with the default pressure solve the flow of the 0.5 rad wedge has a continuity residual of 3e-8 after 12 iterations, below the 1e-6 that the row asks for. The case therefore solves the pressure to 0.2 of its residual in every iteration. Seen by hand with and without D9, not judged: without it 300 K drifts by 4e-4 of its value (0.13 K), with it every cell stays at 300 K to rounding.
+
+## Amendment 7, 2027-01-01: tetrahedra on the wall itself, before the first judged run
+
+For laminar runs F-1806 found that the report `heat_flow` leaves out the slanted part of the diffusion at walls of given temperature, the part that appears where the line from the cell to its wall face is not along the normal. In turbulent runs it never did: `heat_flow`, `wall_heat_flux` and `film_coefficient` are all taken from the flux over each face that the equation itself has, slanted part included (read in `wall_heat_flux_faces`, which calls `conductive_face_flows_opt`). The law of the wall does not make this moot. It sets the diffusivity of the wall face, and the slanted part is multiplied by that diffusivity. None of the rows so far has slanted cells at a wall of given temperature together with a balance, so one is added.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W1 | half a channel, 6 long and 0.5 high, of tetrahedra that stand on the wall without layers, wall of given temperature, `linear_upwind`, settled: heat through all sides (`heat_flow`) plus what the flow carries out, less `mass_error_heat`, over the heat of the wall | 1e-8 | as B1 | 1e-11 | 1000 | code verification |
+
+A miss leaves the refusal in place. Planted fault (5): the slanted part left out of the reported flux; W1 must fail.
+
+## Amendment 8, 2027-01-01: a check by hand of the lead, and what a wall function can be trusted with
+
+Not judged and no row. The lead ran the program of this branch on a case of their own: a quarter of a round pipe, 20 diameters long, 24,195 tetrahedra in the core and 17,904 prisms in four layers, largest y+ 41, Reynolds number 50,000, Prandtl number 0.71, gas at 900 K against a wall at 450 K, `simplec`, `linear_upwind` with `barth_jespersen` and `point_neighbours`, 1200 iterations.
+
+- Nusselt number between 16 and 19 diameters: 96.8 from the heat of the wall, 97.8 from the cooling of the gas between two sections, 104.9 by the correlation.
+- Friction: 1.03 of the formula for a smooth pipe.
+- `film_coefficient` times temperature difference times area is the heat of the wall within 0.14 %, on a faceted wall.
+- The flow did not settle (`res_u` stayed at 2.6e-4), but the heat of the wall moved by 1e-8 over the last 200 iterations, and `mass_error_heat` was 1.7e-8 of it. The highest temperature was 900.05 K.
+
+The wedge of C2 had read 1.10 of the correlation, this pipe 0.92. Runs by hand to find out why, all with a wall function, as the ratio to the correlation:
+
+| Case | Ratio |
+|---|---|
+| wedge, given heat flux, at 37.5 diameters | 1.10 |
+| the same at 17.5 diameters | 1.06 |
+| wedge, given wall temperature, at 17.5 diameters | 1.02 |
+| the same, mean y+ from 21 to 58; 6 to 40 cells in the core; `upwind` | 1.01 to 1.02 |
+| quarter pipe of bricks with the four layers of the lead, with and without limiter | 1.01 |
+| the lead's mesh, `linear_upwind` with the limiter | 0.92 |
+| the lead's mesh, `linear_upwind` without the limiter, 450 iterations | 0.91 |
+| the lead's mesh, `upwind`, 450 iterations | 1.02 |
+| the lead's mesh with seven layers in place of four, the core squeezed into what is left, 450 iterations | 0.96 |
+
+A wedge at y+ 1 with a wall of given temperature reads 0.89 at 17.5 diameters.
+
+So the place and the kind of wall make about half of the difference. The other half appears only where `linear_upwind` meets tetrahedra in the core, and more layers halve it. Why was not studied. That `upwind` comes close is no reason to use it: it is first order, and its own error can hide another one.
+
+## Amendment 9, 2027-01-01: fine layers with tetrahedra read up to a quarter low
+
+Checks by hand, not judged and no row. The lead ran the quarter pipe of amendment 8 with twelve layers from y+ 1 (first cell 0.0008 of the diameter, growth 1.35) and tetrahedra in the core, at Reynolds numbers of 50,000 and 22,000, Prandtl number 0.73. Both runs settled. The heat of the wall is 0.76 of the correlation, the cooling of the gas gives 0.78, the friction is 0.92 of the formula.
+
+The same layers on a quarter pipe of bricks, at 50,000 and a Prandtl number of 0.71, between 16 and 19 diameters: heat 0.87, friction 0.89. So about half of what is missing is there on bricks too, at this place in the pipe; the rest comes with the tetrahedra.
+
+The heat of the wall and the cooling of the gas agree, so the equation is solved as written and the report is the flux of the equation. What is wrong lies in the turbulence or the convection on such meshes, and F-1808 looks for it. The sentence "about 10 % either way" in the docs, from amendment 8, does not hold there and is replaced. C5, tetrahedra with layers from y+ 1 within 15 %, was registered before this and keeps its limit; it may well miss, and the item is then partial.

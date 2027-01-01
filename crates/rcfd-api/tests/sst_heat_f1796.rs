@@ -881,6 +881,31 @@ fn flat_tetrahedra(wall: Wall) -> Mesh {
     split(&box_mesh(n, [20.0, 0.5, 0.2], g).unwrap(), n)
 }
 
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: a channel of tetrahedra, run in release")]
+fn w1_tetrahedra_on_a_wall_of_given_temperature() {
+    let dir = Dir::new("W1");
+    let n = [60, 8, 2];
+    let mesh = split(&box_mesh(n, [6.0, 0.5, 0.2], [Grading::Uniform; 3]).unwrap(), n);
+    let wall = "temperature = \"fixed\"\ntemperature_value = 2.0";
+    let sim = run(&case(&dir.mesh(mesh), 0.71, wall, 4000, ""));
+    let g = &sim.geom;
+    let (t, vol) = (sim.field("T").unwrap(), g.mesh.cell_volumes());
+    let mean = t.iter().zip(vol).map(|(t, v)| t * v).sum::<f64>() / vol.iter().sum::<f64>();
+    let side = sim.boundary_field("T").unwrap();
+    let carried: f64 = (g.n_internal..g.mesh.n_faces())
+        .map(|f| sim.flux()[f] * (side[f - g.n_internal] - mean))
+        .sum();
+    let conducted: f64 = SIDES.iter().map(|s| report(&sim, s)).sum();
+    let open = sim.monitors.last("mass_error_heat").unwrap();
+    let off = ((conducted + carried - open) / report(&sim, "ymin")).abs();
+    println!(
+        "W1 wall heat {:.6e}, mass error {open:.1e}, balance off by {off:.2e}, limit 1e-8",
+        report(&sim, "ymin")
+    );
+    assert!(off <= 1e-8, "{off}");
+}
+
 /// The steepest angle between the line of two cells and the normal of their face, in degrees.
 fn steepest(m: &Mesh) -> f64 {
     (0..m.n_internal_faces())
