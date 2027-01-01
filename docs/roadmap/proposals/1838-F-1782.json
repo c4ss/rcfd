@@ -3,7 +3,7 @@
   "adr": "1838",
   "item": "F-1782",
   "base": "3fea4f6cc28bbea96f2b94eea0e25b485a4b6fac",
-  "status": "todo",
-  "note": "ADR 1838, 2027-01-01, registered: the distance to the nearest wall ignores walls behind a periodic side, in all turbulence models but the sliding k-omega SST. A fault, small in the one flow measured (lift 0.6 %, drag 0.1 % with the side through the bodies, nothing with the side between them); the distance itself can be wrong by a large factor beside strongly staggered bodies.",
+  "status": "done",
+  "note": "ADR 1838, 2027-01-01: turbulence.periodic_seam.wall_distance = across counts walls behind a periodic side in the distance to the nearest wall (k_epsilon, k_omega_sst, spalart_allmaras, smagorinsky, wale, mixing_length); off by default. Size of the fault: nothing in rows with the side halfway between the bodies, up to 2.8 % of lift and 0.16 % of drag where a side runs close along a wall. Open: whether across becomes the default, with the count of stored values that then move (row W4).",
   "follow_ups": []
 }

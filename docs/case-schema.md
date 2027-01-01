@@ -155,6 +155,7 @@ on a row of ellipses, 8 cells a pitch, the default against `"across"`:
 | bodies turned by 60 degrees, straight side halfway | 0.00 % | 0.00 % | 0.00 % |
 | bodies turned by 45 degrees, straight side halfway | -0.02 % | 0.00 % | -0.02 % |
 | bodies not turned, side close below the body (0.02 of the chord) | +0.15 % | +2.8 % | +0.16 % |
+| the same with Spalart-Allmaras | +0.07 % | +1.0 % | +0.07 % |
 
 So lay the sides halfway between the walls, or set `"across"` where a side must run close along a wall.
 

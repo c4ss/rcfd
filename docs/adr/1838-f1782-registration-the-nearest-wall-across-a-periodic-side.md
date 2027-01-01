@@ -110,3 +110,25 @@ As expected: **the fault is small in rows as people build them, and a few percen
 - **Fourth flow, D, written down before it runs:** row C (side close below the body) with `spalart_allmaras`, `sa.wall_mode = "auto"`, the default inlet value of `nuTilda`, everything else as in C, `inside` against `across`. Expected: more than with k-omega SST, since the destruction goes with the inverse square of the distance. **Rule:** if drag, lift or pressure loss moves by more than 5 %, the default is worth a question to the maintainer now; otherwise it waits.
 
 **Before flow D ran:** `solver.periodic_partner = "implicit"` is refused with Spalart-Allmaras, so D takes the default there, in both runs.
+
+## Result, 2027-01-01
+
+**Flow D, Spalart-Allmaras, `inside` / `across`:** drag 0.0022913 / 0.0022897 (+0.07 %), lift 0.0014856 / 0.0014705 (+1.0 %), inlet pressure 0.038974 / 0.038947 (+0.07 %). Less than with k-omega SST, so my expectation was wrong. By the rule (5 %) the default is no question for now. Row C repeated with the key gives the numbers of Amendment 1 again.
+
+**By hand** (the program's `wall_distance` against a search over all images in a script of its own, after one iteration):
+
+| Mesh | `across`, largest difference | `inside`, largest difference |
+|---|---|---|
+| bent bricks, a shift, side beside the block | 2.7e-15 | 7.3e-2 |
+| the same, side through the block | 2.7e-15 | 5.6e-3 |
+| 90 degree sector, side beside the block | 2.4e-15 | 0.28 |
+| the same, side through the block | 2.7e-15 | 2.7e-15 |
+
+| Row | State |
+|---|---|
+| W1 | held by hand for a shift and a turn; two pairs at once and a wall several periods away are in the tests only |
+| W2, W3, W5 | in the tests; they run with the checks of the pull request |
+| W4 | not counted (Amendment 3), nothing stored moves; **open** until the default is asked about |
+| W6 | drag, lift and pressure loss the same in all digits written (below 2e-4) by hand, limit 1e-3; k-omega SST, 8 cells |
+
+**Planted faults** `one_ring` (only the images across one side) and `no_turn` (a turn taken as a shift) have not run here.
