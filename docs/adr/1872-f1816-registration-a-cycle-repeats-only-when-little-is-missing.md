@@ -92,3 +92,27 @@ The checks use the bar of ADR 1868 with two regions: `tip`, the nodes of its fre
 | Q a cycle saved after 3 passes with `repeat_at` goes on to the bits and the report of one without a stop; a file of form 1 is refused as older | the same bits; met | D12, ADR 1873 B3 | equal; met | exact | code verification |
 
 **A third planted fault:** the region is held against the swing of the whole model: J must fail. The decision rule names J to Q too.
+
+## Amendment 4, 2027-01-01: C is missed; after runs by hand, before the hosted run
+
+The bar was run by hand on a desktop. The distance to the state after 300 passes was taken from the displacements along one edge of the bar, over the largest swing; the stress of the test itself is not in the files.
+
+| `repeat_tolerance` | by the change alone: pass, distance | with the missing part: pass, distance |
+| --- | --- | --- |
+| 2e-4 | 3, 1.15e-3 | 4, 1.07e-3 |
+| 1.5e-4 | 3, 1.15e-3 | 58, 1.63e-4 |
+| 1e-4 | 4, 1.07e-3 | 71, 1.12e-4 |
+| 5e-5 | 7, 9.1e-4 | 99, 5.1e-5 |
+| 2e-5 | 20, 5.4e-4 | 136, 1.9e-5 |
+
+**C can not hold:** its tolerance of 2e-4 is just above the estimate of pass 4, 1.9e-4, and that estimate is five times too low. So the run ends there, 1.07e-3 from the end against a limit of 4e-4. My source for the limit was the estimate from pass 21 on, and the run never gets there. The limit stays, and C is kept as an ignored test.
+
+**What the table shows:** once the run gets past the first passes, the distance is the tolerance, where the change alone is up to 27 times off. The weak place is the first estimate. Asking for more passes before the first judgement would move it and not remove it, so it is not done here.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| C2, beside C: the same with a tolerance of 1e-4 | 2e-4 | twice the tolerance, as C | 1.1e-4, known by hand | 1.8 | solution verification |
+
+C2 was chosen after its value was known, so it shows what the key does and does not stand for C. **By the decision rule F-1816 is partial.**
+
+Two more changes from these runs. A case without `repeat_floor` was refused, since the default is not written into the case; it has its default now. In J, K and M the region `bar` is replaced by `middle`, the nodes of the bar from x = 40 to 60, because the largest swing of the whole model lies in `bar` itself and both shares were then equal.

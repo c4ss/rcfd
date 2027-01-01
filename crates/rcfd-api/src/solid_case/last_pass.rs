@@ -405,21 +405,17 @@ impl<'a> Passes<'a> {
                 "change": c.value, "nodes_above": c.above, "own_change": own, "swing": c.swing, "missing": rest,
                 "judges": set.judges, "of": set.kind,
             });
-            let (role, low) = (
-                if set.judges { "judges" } else { "watched" },
-                if c.swing < self.floor {
-                    ", held against repeat_floor"
-                } else {
-                    ""
-                },
-            );
-            if c.swing < self.floor {
+            let role = if set.judges { "judges" } else { "watched" };
+            let of = if c.swing < self.floor {
                 v["floor"] = json!(self.floor);
-            }
-            text += &format!(
-                "; at '{}' {:.3e}, and {own:.3e} of its own swing of {:.3e} Pa{low} ({role})",
-                set.name, c.value, c.swing
-            );
+                format!(
+                    "the repeat_floor of {:.3e} Pa, since its own swing is only {:.3e} Pa",
+                    self.floor, c.swing
+                )
+            } else {
+                format!("its own swing of {:.3e} Pa", c.swing)
+            };
+            text += &format!("; at '{}' {:.3e}, and {own:.3e} of {of} ({role})", set.name, c.value);
             if let Some((k, node)) = c.at {
                 v["state"] = json!(self.names[k]);
                 v["node"] = json!(node);
@@ -427,7 +423,7 @@ impl<'a> Passes<'a> {
                 text += &format!(" in state '{}' at node {node}", self.names[k]);
             }
             if let Some(rest) = rest {
-                text += &format!(", about {rest:.1e} of its swing is still missing (an estimate)");
+                text += &format!(", about {rest:.1e} of that is still missing (an estimate)");
             }
             self.at.insert(set.name.clone(), v);
         }

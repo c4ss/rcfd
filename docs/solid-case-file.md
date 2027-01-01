@@ -1239,6 +1239,8 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   as if they went on for `max_passes` passes. `passes` has the number as `missing`. This does not make the default tolerance safe: in a
   small case the cycle then repeats in pass 4 in place of 2, and up to 1.05e-3 was still to come. **Where a small swing counts,
   `repeat_tolerance` must be smaller as well.**
+  The first estimate, in pass 4, is the weakest, and a cycle that creeps slowly can end on it. In that case 2e-4 still ended in pass 4, five
+  times further from the end than the tolerance; 1.5e-4 went on to pass 58, and from there on down the distance was the tolerance.
 - **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
   `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
   while the bolts are tightened ends at once, since there is no pass yet.
