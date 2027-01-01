@@ -1076,7 +1076,7 @@ pub struct SimFacts {
     pub wall_push: Option<crate::wall_force::WallPush>,
     /// The slow cells beside an inlet into a porous zone (SV314, ADR 1582).
     pub slow_inlet: Option<crate::porous_inlet::SlowInlet>,
-    /// Set-ups that cannot be meant (SV315, SV316, SV317, ADR 1597).
+    /// Set-ups that cannot be meant (SV315, SV316, SV317, ADR 1597; SV333, ADR 1871).
     pub slips: Vec<RuleDiagnostic>,
     /// The symmetry and slip planes that the solver leaves open (SV308, ADR 1406).
     pub open_planes: Vec<(String, String, rcfd_fv::pressure::ObliqueOpen)>,
@@ -1098,7 +1098,7 @@ impl SimFacts {
     }
 }
 
-/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, SV314 to SV317, then SV308 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597,
+/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, SV314 to SV317, SV333 (ADR 1871), then SV308 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597,
 /// ADR 1406), SV320 (ADR 1670) and SV327 (ADR 1807): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
