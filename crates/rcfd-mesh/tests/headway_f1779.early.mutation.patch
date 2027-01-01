@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test headway_f1779 e1_the_meshes_of_today_stay
+--- a/crates/rcfd-mesh/src/tetmesh.rs
++++ b/crates/rcfd-mesh/src/tetmesh.rs
+@@ -1377,7 +1377,7 @@
+         shortest: if opt.bounded { runaway_edge(surface) } else { shortest },
+         nearest: if opt.limit_face_angle && opt.stop_without_headway {
+             // far above the rounding error of the coordinates, if the surface has edges that small
+-            runaway_edge(surface).max(64.0 * f64::EPSILON * norm(sub(hi, lo)))
++            (1e5 * runaway_edge(surface)).max(64.0 * f64::EPSILON * norm(sub(hi, lo)))
+         } else {
+             0.0
+         },
