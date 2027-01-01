@@ -75,3 +75,16 @@ Pipe: Reynolds number 50,000 on the diameter, a wedge of bricks, uniform inlet, 
 
 - **S1** J. H. Lienhard IV and J. H. Lienhard V, A Heat Transfer Textbook, 6th edition, version 6.00, https://ahtt.mit.edu: p. 365 Table 7.1, pp. 368 and 369 with Eqs. 7.41 and 7.42.
 - Law of the wall for heat: ADR 1646 (F-1503), derived there from Spalding's velocity law without a new constant.
+
+## Amendment 1, 2027-01-01: one more use and one more refusal, before the first run
+
+Writing the code showed two things.
+
+- A restart file of a turbulent run can take the temperature with it at no cost, and a file without temperature can start a run that has it, since temperature does not act on the flow. So a settled flow need not be computed again. The temperature then starts from its initial value, and the run says so, as [ADR 1701](1701-f1620-registration-a-run-in-time-that-starts-from-a-steady-run.md) has it. The flow is still iterated along; holding it still stays a separate step.
+- `chemistry.model` is refused too, because the flame models read the turbulence and heat the flow, and no row covers that.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S2 | a settled flow saved without temperature, continued with it, against the run that had it from the start: temperature over `dT` | 1e-6 | both have the same settled state; judgement, two orders above the tolerance of the runs | 1e-8 | 100 | code verification |
+
+`[reports.<n>.region]` counts a face that lies in a side of the box as inside, so two boxes that share such a side both count it.
