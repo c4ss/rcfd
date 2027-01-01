@@ -74,7 +74,7 @@ These are iterations of a steady solver, not times. Whether their mean is the me
 
 ## What a user should take from it
 
-A symmetry plane forbids the lean. Here the half model gives 3 to 4 percent less loss, and it comes to rest where the full one does not. The docs say so at the symmetry plane.
+A symmetry plane forbids the lean. Here the half model gives 3 to 4 percent less loss, and it comes to rest where the full one does not. That is this tight square bend; other parts may differ by less, and nothing here says by how much. The docs say so at the symmetry planes.
 
 ## Not covered
 
