@@ -519,6 +519,60 @@ pub struct RunSummary {
     pub last: IterationInfo,
 }
 
+/// How far the way from the centre line to the centre of each internal face reaches in the two cells of the face (ADR 1803): the
+/// largest share, over the faces of both cells, of the distance from the centre of the cell to the plane of its face that the way
+/// covers along the normal of that face. At 1 it ends level with a face of the cell.
+pub fn face_centre_levers(g: &FvGeometry) -> Vec<f64> {
+    let way = crate::overset::GeometryCorrections::new(g).skew;
+    (0..g.n_internal).map(|f| lever(g, f, way[f])).collect()
+}
+
+fn lever(g: &FvGeometry, f: usize, way: Vec3) -> f64 {
+    let (cf, cc) = (g.mesh.face_centres(), g.mesh.cell_centres());
+    let share = |c: usize| {
+        let of = move |&e: &usize| {
+            let n = g.normal(e);
+            vec3::dot(way, n).abs() / vec3::dot(vec3::sub(cf[e], cc[c]), n).abs().max(f64::MIN_POSITIVE)
+        };
+        g.mesh.cell_faces(c).iter().map(of).fold(0.0, f64::max)
+    };
+    share(g.mesh.owner()[f]).max(share(g.mesh.neighbour()[f]))
+}
+
+/// The way from the centre line to the centre of every internal face of one mesh, bounded to a lever of 1 (F-1747, ADR 1803 K6):
+/// where thin layers turn a corner the centre line passes the face many layers away, and the gradient across them times that way
+/// is far more than the two cells differ by.
+#[derive(Debug)]
+struct FaceCentres {
+    of: Arc<FvGeometry>,
+    way: crate::overset::GeometryCorrections,
+    /// Faces whose way was bounded.
+    bounded: usize,
+    /// The largest lever before the bound.
+    largest: f64,
+}
+
+impl FaceCentres {
+    fn new(g: &Arc<FvGeometry>) -> Self {
+        let mut way = crate::overset::GeometryCorrections::new(g);
+        let (mut bounded, mut largest) = (0, 0.0f64);
+        for (f, s) in way.skew.iter_mut().enumerate() {
+            let l = lever(g, f, *s);
+            largest = largest.max(l);
+            if l > 1.0 {
+                bounded += 1;
+                *s = vec3::scale(*s, 1.0 / l);
+            }
+        }
+        FaceCentres {
+            of: g.clone(),
+            way,
+            bounded,
+            largest,
+        }
+    }
+}
+
 /// Steady SIMPLE/SIMPLEC solver state.
 pub struct SimpleSolver {
     /// Geometry.
@@ -650,7 +704,7 @@ pub struct SimpleSolver {
     /// The mass flux of an internal face takes the velocity at the centre of the face (F-1747, ADR 1803, case value
     /// `solver.face_velocity`); `false` (default) takes it where the line between the cell centres meets the face. Set it with
     /// [`Self::take_velocity_at_face_centres`].
-    face_centres: Option<(Arc<FvGeometry>, crate::overset::GeometryCorrections)>,
+    face_centres: Option<FaceCentres>,
     /// The walls, by patch name, on which the momentum equation takes the change of the velocity along the wall from the wall itself in
     /// place of the gradient of the wall cell (F-1752, ADR 1808, case value `solver.change_along_wall`); empty (default): none.
     pub change_along_walls: Vec<String>,
@@ -791,8 +845,7 @@ impl SimpleSolver {
     /// F-1747, ADR 1803 K1: from now on the mass flux of an internal face takes the velocity at the centre of the face. Faces of
     /// periodic pairs keep theirs (K4).
     pub fn take_velocity_at_face_centres(&mut self) {
-        let of = crate::overset::GeometryCorrections::new(&self.geom);
-        self.face_centres = Some((self.geom.clone(), of));
+        self.face_centres = Some(FaceCentres::new(&self.geom));
     }
 
     /// Whether [`Self::take_velocity_at_face_centres`] was called.
@@ -809,15 +862,22 @@ impl SimpleSolver {
             .collect()
     }
 
+    /// The internal faces where the way to the centre is bounded, and the largest lever; `None` without
+    /// [`Self::take_velocity_at_face_centres`] or without such a face (ADR 1803 K6).
+    pub fn bounded_face_centres(&self) -> Option<(usize, f64)> {
+        let at = self.face_centres.as_ref().filter(|at| at.bounded > 0)?;
+        Some((at.bounded, at.largest))
+    }
+
     /// Adds to the flux `phi` of the internal faces what the way to the face centre adds to the velocity, with the gradients of
     /// `u`, the velocity of the last iteration, and its boundary values `ub`.
     fn move_to_face_centres(&mut self, g: &Arc<FvGeometry>, u: &[Vec3], ub: &[Vec3], phi: &mut [f64]) {
-        if self.face_centres.as_ref().is_some_and(|(of, _)| !Arc::ptr_eq(of, g)) {
+        if self.face_centres.as_ref().is_some_and(|at| !Arc::ptr_eq(&at.of, g)) {
             self.take_velocity_at_face_centres();
         }
-        if let Some((_, at)) = &self.face_centres {
+        if let Some(at) = &self.face_centres {
             let grads = crate::overset::GeometryCorrections::vector_gradients(g, u, ub, None);
-            at.add_flux_correction(g, &grads, phi);
+            at.way.add_flux_correction(g, &grads, phi);
         }
     }
 

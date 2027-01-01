@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test face_velocity_f1747 v9_layers_that_turn_a_corner
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -559,7 +559,7 @@
+         for (f, s) in way.skew.iter_mut().enumerate() {
+             let l = lever(g, f, *s);
+             largest = largest.max(l);
+-            if l > 1.0 {
++            if l > f64::MAX {
+                 bounded += 1;
+                 *s = vec3::scale(*s, 1.0 / l);
+             }

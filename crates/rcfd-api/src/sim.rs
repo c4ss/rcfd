@@ -4466,6 +4466,9 @@ impl Simulation {
                 let sums: Vec<f64> = s.u.planes().iter().flat_map(|p| p.sums()).map(|(_, sum)| sum).collect();
                 let bounded = sums.iter().filter(|s| **s > 1.0).count();
                 slips.extend((bounded > 0).then(|| crate::symmetry_face_opt::rule(bounded, sums.len())));
+                // SV329 (ADR 1803)
+                let bounded = s.bounded_face_centres();
+                slips.extend(bounded.map(|(n, l)| crate::face_velocity_opt::rule(n, self.geom.n_internal, l)));
                 slips
             }
             Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),

@@ -3292,6 +3292,13 @@ turn and drift apart, also with `simplec_boundary_compensation = true`. The limi
 **SV331** (info, `solver`, at `solver.symmetry_face_value`; [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md)) needs a built simulation: with
 `face_centre`, the number of faces on symmetry planes where the change from the cell to the face is bounded. See [the key](#value-at-symmetry-planes-solversymmetry_face_value-f-1762-adr-1818).
 
+**SV328** (warning, `solver`, at `solver.face_velocity`; [ADR 1803](adr/1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md)) needs the mesh: `face_centre` with `k_epsilon`,
+`k_omega_sst` or `k_omega_wilcox`, and tetrahedra on at least half of the wall area. It does not know y+, so it also comes where the cells
+at the wall are fine enough to need no wall function.
+
+**SV329** (info, `solver`, at `solver.face_velocity`; [ADR 1803](adr/1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md)) needs the mesh: with `face_centre`, the number of inner faces where
+the way to the centre of the face is bounded, and the largest one. See [the key](#point-of-the-face-velocity-solverface_velocity-f-1747-adr-1803).
+
 **SV323** (warning, `solver`, at `solver.linear_upwind_limiter`; [ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)) needs the mesh: a gas of variable density with `convection = "linear_upwind"` and
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
@@ -4681,7 +4688,17 @@ Laminar flow between two plates, `simplec`, `linear_upwind`, 8 and 16 cells acro
 | free mesh of tetrahedra | +6.3 and +6.6 percent | -0.5 and -0.3 percent |
 | bricks split into tetrahedra | +6.2 and +5.8 percent | +1.9 and +1.4 percent |
 
+**What to use it for:** laminar flow, and meshes with layers of prisms on the walls. With a k model and its wall function on a free mesh
+of tetrahedra without layers the key alone makes the result worse: in a channel (`k_omega_sst`, 8 cells across) the mean speed at a
+given force was 10.1 percent above that of bricks without the key and 17.1 percent with it (half-height Reynolds number 1000); at 5000
+it was 8.5 and 14.8 percent. There two errors partly cancel; the other one lies in the turbulence part and is not cured yet. The warning SV328 names
+such a set-up. In a channel with layers from y+ 1 the key moved the mean speed by less than 0.1 percent.
+
 With `centre_line` a finer mesh does not take the error away. On bricks that are not skewed both values give the same result.
+
+Where thin layers turn a sharp corner, the line between two cell centres can pass the centre of the face many layers away. There
+`face_centre` goes only as far as the distance from a cell centre to a face of the cell; without that bound a run can run away. The
+note SV329 says at how many faces this is so.
 
 The key is for the steady solver of constant density (`simple`, `simplec`), with or without a turbulence model. It is an error
 with `coupled`, `piso`, `pimple`, `compressible`, variable density, VOF, `solver.frozen_flow`, `mesh.overset`, `mesh.adapt`, `mesh.sliding`,

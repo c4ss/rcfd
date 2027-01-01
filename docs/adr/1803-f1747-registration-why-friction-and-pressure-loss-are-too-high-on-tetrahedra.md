@@ -117,3 +117,74 @@ K2 also refuses `[mesh.sliding]` and solids: neither was tried.
 | V8 | `face_flux`, `linear_upwind_gradient = "point_neighbours"`, `linear_upwind_limiter = "none"`, `alpha_u = 0.8`: loss, friction | 2e-2, 3e-2 | those of V1 | 5e-3, 1.5e-2 | code verification |
 
 **A turbulent pair that is thrown away.** k-omega SST on a free mesh, 20 cells, no layers, `linear_upwind` with its default gradient: after 3000 iterations the velocity residual stood at 7e-2 without the change and 1e-1 with it, with a cross-speed of 65 and 119 in one cell at a mean speed near 23. Neither is a solution. The pair is repeated with `point_neighbours` (ADR 1670).
+
+## Amendment 4, 2027-01-01: a bound on the way to the face centre, before its code
+
+**What happened.** On a user's large mesh with prism layers, tetrahedra inside and a steep corner (k-omega SST, `simplec`, `alpha_u` 0.8) a run with `face_centre` ran away from a cold start, and the guard stopped it. Without the key the same run is sound. It also ran away with `alpha_u` 0.5, with `upwind` and without `point_neighbours`. Without `velocity_correction = "face_flux"` it did not run away in 120 iterations, but its largest speed swung. So rows V1 to V8 were not enough: none of their meshes has layers.
+
+**The cause, by geometry.** K1 adds the gradient of the velocity times the way `s` from the point where the centre line meets the face to the centre of the face. `lever` is the largest share, over the faces of both cells, of the distance from the centre of a cell to the plane of its face that `s` covers along the normal of that face. At 1 the way ends level with a face of the cell. Measured on a duct with a sharp kink (length 1 before and 2 behind, height 1, 8 cells across, 22 prism layers from 2e-4 on both walls, split bricks inside; 12,464 inner faces):
+
+| Faces | largest lever, kink of 60 degrees | 90 degrees |
+|---|---|---|
+| between tetrahedra | 0.9 | 0.9 |
+| between tetrahedra and prisms | 0.3 | 0.3 |
+| between prisms | 232, above 1 on 88 faces | 312, above 1 on 88 faces |
+
+At the kink the centre line of two neighbouring columns of prisms passes the face at another distance from the wall, many layers away. Across thin layers the gradient is steep, so what is added is far larger than the difference of the two cells. The pressure must take the divergence of it away, and `face_flux` writes that answer into the velocity of the cells. Amendment 3 was right that K1 cancels in the difference of the two fluxes, and wrong to conclude that nothing feeds back: it left out the way through the pressure.
+
+**The fault shows on the kinked duct too**, though no run there ran away. Kink of 60 degrees, `nu` 1e-5, mean speed 1, inlet intensity 0.05 and length 0.07, `linear_upwind` with `barth_jespersen` and `point_neighbours`, `face_flux`, `alpha_u` 0.8; twice the inlet pressure:
+
+| Mesh | loss |
+|---|---|
+| bricks with the same layers, 8 and 16 cells across | 1.154 (speeds still moved, residual 3e-3), 1.219 |
+| prisms and tetrahedra, 8 cells, default | 1.082 (400 iterations, residual 1e-3) |
+| the same, `face_centre` as it is | 0.673 (400 iterations, residual 1e-3) |
+
+**K6.** Where `lever` is above 1, the way is bounded. It is fixed by the mesh alone, so it cannot make a run swing as a bound on values can. 1 was chosen because no face between tetrahedra of the meshes here reaches it, so the gain there stays. The limit is not tuned afterwards.
+
+**K7.** The run says how many faces were bounded and the largest lever, once at the start.
+
+**Two ways to bound, decided by this rule:** (a) the way is shortened to lever 1; (b) the correction of the way is left out on that face. Both run by hand on the kinked ducts of 60 and 90 degrees, each with even wall triangles and with wall triangles shifted by up to a quarter of a cell. For each, the loss is compared with that of bricks with the same layers and 16 cells. The way with the smaller mean distance is taken; if both are within 1 percent of each other, (a), since it changes less. Both results are written down.
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+|---|---|---|---|---|---|
+| V9 | kinked duct of 60 degrees, prisms and tetrahedra with shifted wall triangles, settings as above, cold start: loss against bricks with the same layers, 16 cells (1.219) | 15 percent | the default is 11 percent off on this mesh size; 4 for the bound | not known; today about 45 percent off | validation against a finer mesh |
+| V9c | V9 without the bound (planted fault) | V9 fails | shows that V9 can fail | 45 percent | negative control |
+| V10 | the free mesh and the split bricks of V1 and V2: largest lever; number of bounded faces | below 1; 0 | K6: so V1, V2, V7 and V8 keep every bit | 0.9 | code verification |
+| V11 | the message of K7 on V9, and none on V1 | there, and not there | K7 | | behaviour |
+
+V1 to V8 keep their limits. The first planted fault stays.
+
+**Not claimed:** that the bound is enough on every mesh. Before the key is handed out it is tried on the large mesh that showed the fault; that result is reported and is no row here. If it is not enough, a bound of the value to the cells round the face is registered next.
+
+**Added the same day, before the first run with the bound:** on the mesh of V9 the default gives 1.029 (1500 iterations, residual 1e-3), 15.6 percent below the bricks and not 11, which was the mesh with even wall triangles; `face_centre` as it is gives 0.642. So V9 can miss by the coarseness of the mesh alone. Its limit stays at 15 percent, and a miss is recorded as one.
+
+## Amendment 5, 2027-01-01: where the key does harm, and two notes
+
+**Measured under F-1752** ([hosted run 53061048864](https://github.com/c4ss/rcfd/actions/runs/53061048864), not by this record): a channel with k-omega SST and its wall function on a free mesh of tetrahedra without layers, 8 cells across, this key as the only change (commit fe8191bb6 or its trial build, without the bound, which such a mesh does not need). Mean speed at a given force against bricks:
+
+| half-height Reynolds number | default | `face_centre` |
+|---|---|---|
+| 1000 | +10.1 percent | +17.1 percent |
+| 5000 | +8.5 percent | +14.8 percent |
+
+In laminar flow and with a given viscosity the key helps. So two errors partly cancel there, and the other one sits in the turbulence part. On bricks split into tetrahedra the key moves the mean speed towards bricks, by other runs of F-1752; so the direction depends on the mesh.
+
+With layers from y+ 1 (17 layers of prisms, friction Reynolds number 395, `periodic_seam.diffusivity = "pair"`) the mean speed against bricks with the same layers is +0.60 percent by default and +0.67 with the key at 8 cells, +0.84 and +0.85 at 16: no harm and hardly any use.
+
+- **K8.** The docs name the use: laminar flow, and meshes with layers on the walls.
+- **K9.** The warning **SV328**: `face_centre` with `k_epsilon`, `k_omega_sst` or `k_omega_wilcox`, and tetrahedra on at least half of the wall area. It does not know y+.
+- The note of K7 is **SV329**.
+
+| Row | Check | Limit | Kind |
+|---|---|---|---|
+| V12 | SV328 comes on the free mesh of V1 with `k_omega_sst`; not without the key, not in laminar flow, not on the layers of V9 | all | behaviour |
+
+## Amendment 6, 2027-01-01, before any run of the test file with the bound
+
+By hand, with a trial build of both bounds, V9 with (a) is 1.033: **15.3 percent off against a limit of 15, a miss.** The limit stays and F-1747 is partial at most. Without the key the same mesh is 15.6 percent off. So the miss comes with the mesh or the layers, and V9 cannot judge the key. A test that gates on V9 would only ever be red, so V9 is printed and a second row gates:
+
+| Row | Check | Limit | Kind |
+|---|---|---|---|
+| V9d | the run of V9 against the same mesh without the key (1.0285 by hand, 1500 iterations) | 5 percent | the key does not run away at the kink; **not blind**: 0.4 percent is known from the trial build, 38 percent without the bound |
+| V9c | V9 without the bound (planted fault) | V9d fails | negative control; replaces "V9 fails" |
