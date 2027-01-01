@@ -120,3 +120,5 @@ The first run, of an incomplete state of the code on the machine of the lead, me
 - **J** had a plane at 0.0002 for the refusal, which leaves 0.011, above the 0.01 of D10. It is at 0.0001 now. D10 is unchanged.
 
 G also checks now that `det J` is above 0 at every node of every cell.
+
+The second run added one. **T failed:** a second split was refused, because the first had given the name `<old body>.<face>`. D14 is changed: such a name keeps its meaning and its part gets none for the whole face, which the answer tells. The part still has the name `<old body>.<old body>.<face>`, as a part of the face that the first split named. Two tests were wrong: N asked for cut edges where moved nodes were enough, and A compared two sums of the same volumes in different order to the last bit; the program now adds them in the order of the file. **R failed** because its case held the block in y twice and the small body not at all in x; the case now holds both at x = 0. R also asks the same of a mesh of ten-node cells, with the same limits.
