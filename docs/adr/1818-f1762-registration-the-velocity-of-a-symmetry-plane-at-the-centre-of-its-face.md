@@ -1,0 +1,74 @@
+# ADR 1818: F-1762 registration: the velocity of a symmetry plane at the centre of its face
+
+Status: **REGISTERED 2027-01-01, written before any code of F-1762 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): done; 0; 0; 0; 86326
+
+A symmetry plane gives its face the speed of the cell. On tetrahedra the centre of that face does not lie straight in front of the cell centre, so a speed that changes along the plane comes out wrong there. F-1752 (ADR 1808, amendment 9, not on `main` yet) measured it with a plate that slides over fluid at rest between two symmetry planes: a cross flow of 1.4e-3 of the plate's speed that should be 0, and 1e-12 with the exact speed given at the same two planes.
+
+## What the face gets today, read on `main`
+
+With `x_P` the cell centre, `x_f` the face centre, `n` the normal out of the cell, `dn` the distance of the cell centre from the plane and `P = I - n n^T`:
+
+| Quantity at a symmetry plane | Value of the face | Point where it holds |
+|---|---|---|
+| velocity (`Symmetry` in `bc.rs`) | `P u_P` | the foot point `x_P + dn n` |
+| k, omega, epsilon, nu tilde, temperature, scalars | the cell value (`ZeroGradient`) | the foot point |
+| pressure | the cell value, as at every face with a given flux, walls too | the foot point |
+
+The error is the change over the way `e = x_f - x_P - dn n`, which lies in the plane. It is 0 on bricks.
+
+`solver.symmetry_coupling` (ADR 1573) treats the cross terms of a tilted plane as unknowns, in piso and pimple. `solver.oblique_symmetry` (F-1333, ADR 1406) decides which planes the pressure equation closes. Neither touches the point.
+
+Read by: the least-squares gradients of the cell (and through them linear upwind, the non-orthogonal part of the diffusion and the strain of the turbulence models), the Green-Gauss gradients of k and omega, and the reports. The mass flux through the plane is 0 either way.
+
+**Other conditions with the same fault, named and not repaired here:** the slip walls `shear`, `partial_slip` and `marangoni`; the outlets with zero gradient, for velocity and scalars; a wall with a given heat flux (`FixedGradient`, the change along the wall); the pressure of every wall and inlet.
+
+The pressure of a symmetry plane stays as it is. In a full model the plane is an internal face between a cell and its mirror image, and the pressure there is the mean of two equal cell values, so half and full model agree today.
+
+## Design
+
+**D1. The key.** `solver.symmetry_face_value` = `cell` (default, today's value bit for bit) | `face_centre`.
+
+**D2. The value.** `u_f = P (u_P + G e)`, and for k, omega, epsilon, nu tilde, temperature and transported scalars `phi_f = phi_P + g . e` where their condition at the plane is a plain zero gradient. The normal derivative that the diffusion uses stays as it is: a shear along the plane has none.
+
+**D3. The gradient.** A least-squares gradient of its own, formed for the cells at a symmetry plane only. In it a symmetry plane counts with its foot point, which is the same as the mirror image of the cell beyond the plane. Slip walls and zero-gradient conditions count with the foot point too, all other faces as in the usual fit. So the value of the face never enters the gradient it is made from, and nothing lags: it is a fixed sum over the neighbours of the cell, `u_f = P (u_P + sum_j w_j (u_j - u_P))`, with weights that depend on the mesh alone.
+
+**D4. The bound.** F-1747 found that a correction of this sort can run away at layers that turn a corner with `velocity_correction = "face_flux"`, and its bound by the lever (the way against the distance of the faces) only delays that on a large mesh. That bound is not taken over. Here the sum itself is bounded: `S = sum_j |w_j|`; where `S > 1`, all weights of the face are divided by `S`. Then
+
+`|u_f - P u_P| <= max_j |u_j - u_P|`
+
+for every field: the face departs from its cell by no more than a neighbour does. This is one pass of the scheme; without the bound the factor is `S`. Arithmetic on the meshes at hand, no run: split bricks at most 0.90; a free mesh of tetrahedra 2.3, above 1 at 24 of 646 faces; the kinked duct of ADR 1803 with 22 layers of prisms **62**, above 1 at 127 of 2,688 faces, while the lever of the same cells stays at 0.81. So the lever does not see the sliver that the sum sees. At a face with `S > 1` a linear change is not exact any more; the number of such faces is told.
+
+**D5. Solvers.** `simple` and `simplec` of constant density. Refused by name: all other algorithms, variable density, VOF, the compressible solver, overset, adapted, sliding and moving meshes, solids, the Reynolds stress model, a plugin model, and the adjoint. The key without a symmetry plane is allowed and changes nothing.
+
+## Checks
+
+"Keys of the others" are `face_velocity = "face_centre"` (F-1747) and `change_along_wall = "wall"` (F-1752). They are not on `main`, so the rows that need them run on a branch that merges them, and their tests come to `main` after them.
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+|---|---|---|---|---|---|
+| F1 | a shear along the plane given in the cells, on split bricks with moved points, on prisms, and both turned by 31 degrees about a skew axis: velocity and a scalar at the faces, and the least-squares gradient of the cells at the plane | 1e-11 of the change over the box; with `cell` at least 1e-3; no face with `S > 1` on these meshes | D2, D3 | 1e-14 | code verification |
+| F2 | random values in the cells of the kinked duct: departure of the face from its cell | no more than the largest difference to a neighbour, times 1 + 1e-12; at least one face with `S > 1` | D4 | as stated | code verification |
+| F3 | the plate that slides, 4 x 8 x 4 bricks split in six, with the keys of the others | largest cross flow 1e-8 of the plate's speed (1.4e-3 without this key) | exact solution | 1e-11 | verification against an exact solution |
+| F4 | flow between plates on a free mesh of tetrahedra, side planes of symmetry, against the mesh mirrored at one of them, with the keys of the others; laminar, and k-omega SST at Re_tau 1000 | bulk speed within 0.2 percent laminar, 0.5 percent turbulent; nearer than with `cell` in the laminar case | half and full model are the same flow | 0.05 / 0.2 percent | consistency |
+| F5 | cylinder at Re 20, a slab of free tetrahedra, half model against the mirrored mesh, with the keys of the others | drag within 0.5 percent | as F4 | 0.1 percent | consistency |
+| F6 | the kinked duct, `velocity_correction = "face_flux"`, 1,500 iterations, this key alone | no failure; loss within 5 percent of the same run without the key | D4; the limit of ADR 1803 | 1 percent | robustness |
+| F7 | F6 with the keys of the others as well | no failure; loss within 5 percent of the same run without this key | as F6 | 1 percent | robustness |
+| F8 | key absent and `cell`: fields bit-identical and the same case hash; on bricks `face_centre` gives the same flow as `cell` | bits; 1e-12 | D1; `e = 0` on bricks | exact | unchanged default output |
+| F9 | every refusal of D5 | named message, before the run | D5 | as stated | code verification |
+| F10 | the existing tests | pass, none edited | rules | pass | unchanged default output |
+
+**Planted faults,** committed as patches: M1, the face value without the projection of D2 on a tilted plane (F1 must fail); M2, no bound (F2 must fail).
+
+## Decision rule
+
+**Done** if F1 to F10 are met and both faults are caught. **Partial** if F4 or F5 alone misses. **Todo** otherwise: with a miss in F6 or F7 the key is not offered. The default does not change in this item.
+
+## Not covered
+
+- The other conditions named above.
+- piso, pimple and the other solvers of D5.
+- Users' large cases: they can show the gain, and they are not in this repository.
