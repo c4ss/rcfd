@@ -295,7 +295,9 @@ fn f_a_solid_case_too() {
 #[test]
 fn i_an_unread_change_of_the_person_in_a_solid_case_is_asked_for() {
     let b = Bench::new("i", SOLID);
-    let studio = Workspace::open(&b.dir).unwrap().with_actor(Actor::this_process("studio"));
+    let studio = Workspace::open(&b.dir)
+        .unwrap()
+        .with_actor(Actor::this_process("studio"));
     b.by(&studio, &json!({"materials.steel.poisson_ratio": 0.28})).unwrap();
     let before = b.text();
     let e = b
