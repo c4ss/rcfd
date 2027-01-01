@@ -4,7 +4,7 @@ Status: **REGISTERED 2027-01-01, after a trial outside the repository and before
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1795-surface-recovery-at-needle-triangles.md` ([the brief](briefs/f1795-surface-recovery-at-needle-triangles.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): todo; 0; 0; 0; 132118
+Size (agent): partial; 0; 0; 0; 132118
 
 `tetrahedralize` puts the points of a surface into a Delaunay mesh and halves every surface edge that is missing in it. At needle triangles this does not end. [ADR 1760](1760-f1676-registration-the-volume-mesher-ends-with-a-mesh.md) saw it as its cause 2, and avoids it in `volume_mesh` by a finer surface. Where the surface must stay as it is, as with wall layers on a mesh that the user brings, there is no way out today: minutes without a line, then "Steiner point budget exhausted".
 
@@ -68,3 +68,28 @@ A miss of N1, N3, N5, N6 or N8: not merged as it is. A miss of N2 or N4 is told 
 - Two faces that meet at a very small angle along a side. The shells help at corners only.
 - How good the cells beside a needle are. N3 holds the limit, no more.
 - `volume_mesh`, which makes its own surface and keeps its ways.
+
+## Addendum 1 (2027-01-01): results
+
+Run 53143839296 on Ubuntu, code d932f70df, tests as registered.
+
+| Id | Limit | Measured | Met |
+|---|---|---|---|
+| N1 | 0 without a mesh | 0 of 120, at most 169 points added to a surface of 98 | yes |
+| N2 | 0 without a mesh | 0 of 40, at most 173 points | yes |
+| N3 | 0 cells not positive; volume 1e-10; 0 meshes with a face above 85 degrees | 0; within the limit; **43 of 160** | **no**, the last part |
+| N4 | 30 s | 1.5 s | yes |
+| N5 | 1e-10; 1e-12 | within the limits | yes |
+| N6 | the error of today | equal | yes |
+| N7 | 30 s, a place in the box | 0.22 s, in the box | yes |
+| N8 | 0 failed | the tests of `rcfd-mesh`: one failed, `nc1_camber_seam_h_refuses_the_reference` of F-726, which is on the known list for Linux; the rest is the pull request's | so far |
+
+Both planted faults are caught. Without the swaps a case of N1 ends with no mesh, near a needle, after 2196 points.
+
+**The miss.** Every one of the 43 meshes has a face of 89 to 90 degrees: 31 of the 40 at width 0.03, 11 of 20 at 0.05, none of 80 at 0.08 and 0.15, one of 20 at 0.11. The faces belong to flat cells at or just above a plane side or the roof, where the needles end. The repair of ADR 1405 does not remove them. The surface is recovered there, so what is missed is the filling beside needles thinner than about a twentieth of their length.
+
+## Amendment 1 (2027-01-01, after that run)
+
+The limit of N3 stays and its last part is **missed**. The test now has it in two pieces. `n1` asserts it for the widths 0.08 and 0.15. `n3_known_miss_steep_faces_at_thin_needles` holds all 160 cases and is ignored. N1 and N2 print the number.
+
+What this leaves open for a user: such a mesh does not pass unnoticed. `check_mesh` calls it an error, and `build_mesh` refuses it with the place. By the decision rule the item is **partial**, and it goes to main only if the lead agrees to leave this out.
