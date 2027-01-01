@@ -10,6 +10,39 @@ use std::process::Command;
 const RHO: f64 = 1.25;
 const LINE: &str = "[[0.1, 0.75, 0.05], [1.0, 0.75, 0.05], [2.5, 0.6, 0.05], [5.0, 0.5, 0.05], [7.9, 0.5, 0.05]]";
 
+/// A valid case with a sliding interface, of the density [`RHO`].
+const SLIDING: &str = r#"[mesh]
+generator = "annulus_3d_cylindrical_interface"
+nx = 144
+ny = 8
+nz = 1
+nx_right = 120
+ny_right = 8
+nz_right = 1
+r_in = 1.0
+r_interface = 1.5
+r_out = 2.0
+lz = 0.1
+[mesh.sliding]
+angular_velocity = 1.0
+rotor_walls = "rest"
+[physics]
+nu = 0.01
+rho = 1.25
+[boundaries.inner]
+velocity = "fixed"
+[boundaries.outer]
+velocity = "fixed"
+[boundaries.zmin]
+velocity = "symmetry"
+[boundaries.zmax]
+velocity = "symmetry"
+[solver]
+algorithm = "piso"
+dt = 0.005
+end_time = 0.25
+"#;
+
 fn rcfd(at: &Path, args: &[&str]) -> String {
     let mut c = Command::new(env!("CARGO_BIN_EXE_rcfd"));
     let o = c.current_dir(at).args(args).output().unwrap();
@@ -172,9 +205,8 @@ fn f_a_file_that_does_not_belong_is_not_used() {
 
     std::fs::write(&file, &whole).unwrap();
     assert_eq!(json(&d)["face_flow"]["used"], true);
-    // the same case with a sliding interface, which has a note of its own
-    let case = std::fs::read_to_string(d.join("case.toml")).unwrap() + "[mesh.sliding]\nangular_velocity = 1.0\n";
-    std::fs::write(d.join("case.toml"), case).unwrap();
+    // beside a case with a sliding interface, which has a note of its own; of the case only the density and the kind count
+    std::fs::write(d.join("case.toml"), SLIDING).unwrap();
     let v = json(&d);
     let why = v["face_flow"]["why"].as_str().unwrap_or_default();
     assert!(
