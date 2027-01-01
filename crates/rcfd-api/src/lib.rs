@@ -30,6 +30,7 @@ pub mod feature_catalogue;
 pub mod feature_toggle;
 pub mod features;
 pub mod fieldstore;
+mod field_growth;
 pub mod flat_cells;
 mod flow_tol_opt;
 pub mod fmi;

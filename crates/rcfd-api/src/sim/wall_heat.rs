@@ -2,6 +2,7 @@
 
 use super::{Engine, ReportDef, ReportKind, Simulation};
 use crate::case::Case;
+use crate::field_growth::FieldGrowth;
 use crate::turb::TurbState;
 use crate::wall_heat::{film_reference, turbulent, FILM, FLUX, PRANDTL_KEY};
 use rcfd_core::{vec3, Error, Result};
@@ -14,30 +15,7 @@ pub(super) struct TurbulentHeat {
     prandtl_t: f64,
     /// Patches of given heat flux, with the flux into the domain over `rho cp` (K m/s) at each face.
     given: Vec<(String, Vec<f64>)>,
-    growth: Growth,
-}
-
-/// The rule that ends a run whose temperature grows from sweep to sweep (D8).
-#[derive(Default)]
-struct Growth {
-    sweeps: usize,
-    /// Largest change of the first [`Growth::FIRST`] sweeps.
-    first: f64,
-}
-
-impl Growth {
-    const FIRST: usize = 10;
-    const FACTOR: f64 = 100.0;
-
-    /// Takes the largest change of a sweep and the range of the temperature; whether the temperature grows.
-    fn grows(&mut self, change: f64, range: f64) -> bool {
-        self.sweeps += 1;
-        if self.sweeps <= Self::FIRST {
-            self.first = self.first.max(change);
-            return false;
-        }
-        change > Self::FACTOR * self.first.max(1e-3 * range)
-    }
+    growth: FieldGrowth,
 }
 
 impl TurbulentHeat {
@@ -59,7 +37,7 @@ impl TurbulentHeat {
         Some(TurbulentHeat {
             prandtl_t: super::get_f(case, PRANDTL_KEY),
             given: given.collect(),
-            growth: Growth::default(),
+            growth: FieldGrowth::default(),
         })
     }
 
@@ -79,16 +57,8 @@ impl TurbulentHeat {
 
     /// Why the run ends after a sweep that started from the temperatures `before`, if it does (D8).
     pub(super) fn grown(&mut self, before: &[f64], en: &EnergySolver) -> Option<String> {
-        let t = &en.t.values;
-        let (mut change, mut cell) = (0.0, 0);
-        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
-        for (c, (new, old)) in t.iter().zip(before).enumerate() {
-            if (new - old).abs() > change {
-                (change, cell) = ((new - old).abs(), c);
-            }
-            (lo, hi) = (lo.min(*old), hi.max(*old));
-        }
-        self.growth.grows(change, hi - lo).then(|| {
+        self.growth.check(before, &en.t.values).map(|m| {
+            let (cell, change) = (m.cell, m.change);
             let x = en.geom.mesh.cell_centres()[cell];
             format!(
                 "the temperature grows from iteration to iteration: it changed by {change:.3e} K in cell {cell} at ({:.4e}, {:.4e}, \
@@ -97,8 +67,8 @@ impl TurbulentHeat {
                 x[0],
                 x[1],
                 x[2],
-                Growth::FACTOR,
-                Growth::FIRST
+                FieldGrowth::FACTOR,
+                FieldGrowth::FIRST
             )
         })
     }
@@ -226,31 +196,5 @@ impl Simulation {
             ReportKind::AreaMax => faces.values(at, &v).fold(f64::NEG_INFINITY, f64::max),
             _ => faces.integral(at, &v),
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Growth;
-
-    /// L2 and L3 of ADR 1852 on made-up series: a growth of 1.24 to a sweep from sweep 13 on, a run that settles, and one that
-    /// starts settled and is disturbed by rounding.
-    #[test]
-    fn l2_l3_the_rule_sees_growth_and_nothing_else() {
-        let first = |change: &dyn Fn(usize) -> f64| {
-            let mut g = Growth::default();
-            (1..=400).find(|&n| g.grows(change(n), 1.0))
-        };
-        let grows = first(&|n| {
-            if n < 13 {
-                0.5_f64.powi(n as i32)
-            } else {
-                1e-4 * 1.24_f64.powi(n as i32 - 13)
-            }
-        });
-        println!("L2 a growing series is seen at sweep {grows:?}");
-        assert!(grows.is_some_and(|n| n < 100));
-        assert_eq!(first(&|n| 0.9_f64.powi(n as i32)), None);
-        assert_eq!(first(&|n| if n % 2 == 0 { 1e-15 } else { 3e-13 }), None);
     }
 }
