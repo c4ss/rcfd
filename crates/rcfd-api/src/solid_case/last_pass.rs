@@ -29,6 +29,41 @@ struct Change {
     at: Option<(usize, usize)>,
     /// The nodes that change by more than the tolerance in some state.
     above: usize,
+    /// The same three in each set of [`Watched`], over the same largest difference.
+    sets: Vec<Change>,
+}
+
+/// A node set of `contact_solver.change_at` (F-1817, ADR 1873).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Watched {
+    pub(super) name: String,
+    /// Whether each node is in it.
+    within: Vec<bool>,
+    /// The change of each pass from the second on.
+    changes: Vec<f64>,
+}
+
+impl Watched {
+    /// The sets `names` of `mesh`, or what is wrong with one.
+    pub(super) fn of(names: &[String], mesh: &SolidMesh) -> Result<Vec<Watched>, String> {
+        let one = |(i, name): (usize, &String)| {
+            if names[..i].contains(name) {
+                return Err(format!("node set '{name}' is there twice"));
+            }
+            let Some(nodes) = mesh.node_set(name) else {
+                let known: Vec<&str> = mesh.node_set_names().collect();
+                return Err(format!("node set '{name}' does not exist (node sets: {})", known.join(", ")));
+            };
+            let mut within = vec![false; mesh.nodes().len()];
+            nodes.iter().for_each(|&n| within[n] = true);
+            Ok(Watched {
+                name: name.clone(),
+                within,
+                changes: Vec::new(),
+            })
+        };
+        names.iter().enumerate().map(one).collect()
+    }
 }
 
 /// The von Mises stress of the difference of two fields at each place.
@@ -38,7 +73,13 @@ fn differences<'a>(a: &'a SolvedState, b: &'a SolvedState) -> impl Iterator<Item
 }
 
 impl Change {
-    fn between(before: &[SolvedState], now: &[SolvedState], places: &Places, tolerance: f64) -> Change {
+    fn between(
+        before: &[SolvedState],
+        now: &[SolvedState],
+        places: &Places,
+        tolerance: f64,
+        sets: &[Watched],
+    ) -> Change {
         let pairs = now
             .iter()
             .enumerate()
@@ -46,6 +87,7 @@ impl Change {
         let range = pairs.flat_map(|(a, b)| differences(a, b)).fold(0.0, f64::max);
         let (mut changed, mut at) = (0.0f64, None);
         let mut above = vec![false; places.len()];
+        let mut of_sets = vec![(0.0f64, None); sets.len()];
         for (k, (a, b)) in before.iter().zip(now).enumerate() {
             for (place, d) in differences(a, b).enumerate() {
                 let node = places.node(place);
@@ -53,11 +95,27 @@ impl Change {
                     (changed, at) = (d, Some((k, node)));
                 }
                 above[node] |= d > tolerance * range;
+                for (most, set) in of_sets.iter_mut().zip(sets) {
+                    if d > most.0 && set.within[node] {
+                        *most = (d, Some((k, node)));
+                    }
+                }
             }
         }
-        let value = if changed == 0.0 { 0.0 } else { changed / range };
-        let above = above.into_iter().filter(|a| *a).count();
-        Change { value, at, above }
+        let share = |changed: f64| if changed == 0.0 { 0.0 } else { changed / range };
+        let of_set = |((most, at), set): ((f64, Option<(usize, usize)>), &Watched)| Change {
+            value: share(most),
+            at,
+            above: above.iter().zip(&set.within).filter(|(a, w)| **a && **w).count(),
+            sets: Vec::new(),
+        };
+        let sets = of_sets.into_iter().zip(sets).map(of_set).collect();
+        Change {
+            value: share(changed),
+            at,
+            above: above.iter().filter(|a| **a).count(),
+            sets,
+        }
     }
 }
 
@@ -107,6 +165,9 @@ pub(super) struct Passes<'a> {
     changes: Vec<f64>,
     largest: Value,
     above: usize,
+    watched: Vec<Watched>,
+    /// The entry `at` of the last pass, without the changes.
+    at: Map<String, Value>,
 }
 
 /// What the passes of a cycle say in the report.
@@ -121,7 +182,13 @@ pub(super) struct Told {
 }
 
 impl<'a> Passes<'a> {
-    pub(super) fn new(names: Vec<&'a str>, bodies: &'a BodiesSetup, max: usize, tolerance: f64) -> Passes<'a> {
+    pub(super) fn new(
+        names: Vec<&'a str>,
+        bodies: &'a BodiesSetup,
+        max: usize,
+        tolerance: f64,
+        watched: Vec<Watched>,
+    ) -> Passes<'a> {
         Passes {
             names,
             bodies,
@@ -130,6 +197,8 @@ impl<'a> Passes<'a> {
             changes: Vec::new(),
             largest: Value::Null,
             above: 0,
+            watched,
+            at: Map::new(),
         }
     }
 
@@ -143,7 +212,7 @@ impl<'a> Passes<'a> {
         places: &Places,
     ) -> Option<Told> {
         if let Some(b) = before {
-            self.add(number, &Change::between(b, now, places, self.tolerance), mesh);
+            self.add(number, &Change::between(b, now, places, self.tolerance, &self.watched), mesh);
         }
         let ended = if self.changes.last().is_some_and(|c| *c <= self.tolerance) {
             "repeated"
@@ -191,6 +260,18 @@ impl<'a> Passes<'a> {
         if let Some(why) = no_estimate(&self.changes).filter(|_| c.value <= self.tolerance) {
             text += &format!("; what is still missing could not be estimated ({why})");
         }
+        for (c, set) in c.sets.iter().zip(&mut self.watched) {
+            set.changes.push(c.value);
+            let mut v = json!({"change": c.value, "nodes_above": c.above});
+            text += &format!("; at '{}' {:.3e}", set.name, c.value);
+            if let Some((k, node)) = c.at {
+                v["state"] = json!(self.names[k]);
+                v["node"] = json!(node);
+                v["position"] = json!(mesh.nodes()[node]);
+                text += &format!(" in state '{}' at node {node}", self.names[k]);
+            }
+            self.at.insert(set.name.clone(), v);
+        }
         let mut entry = self.entry(number);
         entry["tolerance"] = json!(self.tolerance);
         progress::say(text.clone(), json!({"note": text, "pass": entry}));
@@ -206,6 +287,9 @@ impl<'a> Passes<'a> {
         if let Some(rest) = still_missing(&self.changes) {
             v["still_missing"] = json!(rest);
         }
+        if !self.at.is_empty() {
+            v["at"] = Value::Object(self.at.clone());
+        }
         v
     }
 
@@ -216,6 +300,9 @@ impl<'a> Passes<'a> {
         entry["ended"] = json!(ended);
         entry["tolerance"] = json!(self.tolerance);
         entry["changes"] = json!(self.changes);
+        for set in self.watched.iter().filter(|_| !self.at.is_empty()) {
+            entry["at"][&set.name]["changes"] = json!(set.changes);
+        }
         if let Some(why) = no_estimate(&self.changes).filter(|_| repeated) {
             entry["no_estimate"] = json!(why);
         }

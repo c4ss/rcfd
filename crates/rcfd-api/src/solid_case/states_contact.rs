@@ -5,7 +5,7 @@
 
 use super::bodies::{at_table, circles, contact_fields, name_bodies, BodiesSetup, ContactFields};
 use super::damage::heats;
-use super::last_pass::{Passes, Told};
+use super::last_pass::{Passes, Told, Watched};
 use super::*;
 use rcfd_core::cancel;
 use rcfd_fem::contact::approach::{self, Until};
@@ -15,7 +15,8 @@ use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section, SectionState, Tightened};
 
 /// The keys of `[contact_solver]` that are for states alone.
-const KEYS: [&str; 4] = ["state_path", "cycle", "max_passes", "repeat_tolerance"];
+const KEYS: [&str; 5] = ["state_path", "cycle", "max_passes", "repeat_tolerance", CHANGE_AT];
+const CHANGE_AT: &str = "change_at";
 const TABLE: &str = "contact_solver";
 
 /// The way to the states where friction makes it count.
@@ -31,6 +32,8 @@ pub(super) enum StatePath {
         max_passes: usize,
         /// The largest change from pass to pass, of the largest difference between two states.
         tolerance: f64,
+        /// The node sets whose own change each pass tells as well (ADR 1873 A1).
+        change_at: Vec<String>,
     },
 }
 
@@ -87,6 +90,13 @@ pub(super) fn fields(solver: Schema) -> Schema {
             Schema::float(1.0e-3).doc(
                 "The cycle repeats when the stress of no state changes by more than this share of the largest difference \
                  between two states",
+            ),
+        )
+        .field(
+            CHANGE_AT,
+            Schema::list(Schema::string("")).doc(
+                "Node sets whose own largest change each pass tells beside that of the whole model; they do not decide when the \
+                 cycle repeats",
             ),
         )
 }
@@ -174,7 +184,17 @@ impl SolidCase {
             order: strings(solver, "cycle"),
             max_passes: solver["max_passes"].as_i64().map_or(20, |n| n as usize),
             tolerance: f64_at(solver, "repeat_tolerance"),
+            change_at: strings(solver, CHANGE_AT),
         }
+    }
+
+    /// Refuses a set of `change_at` that `mesh` does not have, or that is there twice.
+    pub(super) fn change_at_errors(&self, path: &StatePath, mesh: &SolidMesh) -> Result<(), Vec<Diagnostic>> {
+        let StatePath::Cycle { change_at, .. } = path else {
+            return Ok(());
+        };
+        let refused = |m| vec![diag(&self.text, &format!("{TABLE}.{CHANGE_AT}"), m)];
+        Watched::of(change_at, mesh).map(drop).map_err(refused)
     }
 }
 
@@ -429,13 +449,15 @@ pub(super) fn solve(
             order,
             max_passes,
             tolerance,
+            change_at,
         } => {
             let place = |name: &String| states.iter().position(|s| s.name == *name);
             let order: Vec<usize> = order.iter().filter_map(place).collect();
             let mut at = start;
             let mut before: Option<Vec<SolvedState>> = None;
             let names = states.iter().map(|s| s.name.as_str()).collect();
-            let mut passes = Passes::new(names, bodies, *max_passes, *tolerance);
+            let watched = Watched::of(change_at, whole.mesh()).map_err(|m| vec![at_table(t, TABLE, m)])?;
+            let mut passes = Passes::new(names, bodies, *max_passes, *tolerance, watched);
             // ADR 1868 D5: from here on there is something to write, so a stop ends after the pass in hand
             cancel::by_long_steps();
             let mut pass = 1;
