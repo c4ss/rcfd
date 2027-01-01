@@ -4,7 +4,7 @@
 
 use super::*;
 use rcfd_fem::fatigue::{evaluate_lines, LinesResult, StrengthLine, StrengthTable};
-use rcfd_fem::mat_table::smallest_between;
+use rcfd_fem::mat_table::{smallest_between, within};
 use rcfd_fem::recover::von_mises;
 use rcfd_fem::thermal::temperature_field;
 use std::borrow::Cow;
@@ -329,7 +329,7 @@ impl<'a> Hot<'a> {
                 };
                 for (k, state) in states.iter().enumerate() {
                     let t = self.temperature_in(node, k);
-                    if !(t >= *first && t <= *last) {
+                    if within(*first, *last, t).is_none() {
                         return Err((
                             format!("temperature.materials.{}.temperatures", m.name),
                             format!(

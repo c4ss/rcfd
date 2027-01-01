@@ -78,6 +78,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `drawn_distance` (`"count"`; [`"ignore"`](#several-bodies-ties-and-contact) takes the surfaces as lying on each other in the mesh), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
 | `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `sliding` (`"finite"`; [`"small"`](#one-answer-for-bodies-that-slide-little)), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
+| `[yielding]` | `materials.<name>` (`yield_strength`, `hardening`, `hardening_rule`), `cycles` (default 1), `cycle_stages` (default all): metal that yields ([below](#metal-that-yields)) |
 | `[growth]` | `surface` (a surface set, required), `by` = `von_mises` (default) / `fatigue`, `target` (stress) or `target_safety`, `keep_volume`, `rounds` (30), `even_within` (0.02), `stay` (surface sets), `smallest_radius`, `smallest_wall`, `largest_move`, `smoothing` (lengths), `continue_from`, `[growth.cases.<name>]` with `loads`: the surface moves until its stress is even ([below](#a-surface-that-grows-where-its-stress-is-high)) |
 
 Preconditioners of `method = "cg"`: `block_jacobi` and `ic0` (ADR 0282), `ic_fill` (the default, ADR 0357), `amg` (ADR 0305),
@@ -1880,6 +1881,135 @@ force = 1.0e4                   # N
   a flat face that is not across the normal. The message has the angle between the direction of the face and the plane of the section.
 
 Not covered: tightening one bolt after another, a preload given as a length or an angle, threads, creep and settling.
+
+## Metal that yields
+
+A part may yield in a thin zone once and then bear its load for good: a press fit in a soft metal, a bead, a hot thin wall. An
+elastic run only says that the stress is above the yield strength, and it makes the grip of such a fit too high. With `[yielding]`
+the metal flows where it has to, over the stages of the loading (F-1738,
+[ADR 1794](adr/1794-f1738-registration-metal-that-yields-in-a-solid-case.md)).
+
+```toml
+[contacts.fit]
+surfaces = ["housing_bore", "ring_outside"]
+interference = 4.0e-5
+
+[contact_solver]
+sliding = "small"
+steps = 5                                        # of each stage; 5 is the default with [yielding]
+stages = [[], ["temperature", "gas"], []]        # pressed in; hot and loaded; cold again
+
+[temperature]
+reference = 293.15
+uniform = 423.15
+
+[temperature.materials.alloy]
+temperatures = [293.15, 423.15, 573.15]
+youngs_modulus = ["72 GPa", "67 GPa", "57 GPa"]
+yield_strength = ["200 MPa", "170 MPa", "90 MPa"]
+
+[yielding]
+cycles = 3
+cycle_stages = 2                                 # hot, cold, hot, cold, hot, cold
+
+[yielding.materials.alloy]                       # the entry [materials.alloy]
+hardening = "1 GPa"
+hardening_rule = "kinematic"
+```
+
+- **The material.** `yield_strength` is given here, or over temperature as a column of `[temperature.materials.<name>]`; `hardening`,
+  the slope of the stress over the plastic strain, likewise. Without `hardening` the metal bears no more than its yield strength.
+  The metal yields by the von Mises stress. Materials without an entry stay elastic.
+- **Which `hardening_rule`.** Take `"kinematic"` for loads that come and go, such as heating and cooling: metal that yielded in one
+  direction then yields earlier in the other, so yielding in turns is seen. Take `"isotropic"` for a load that comes once; over cycles
+  it hardens until nothing yields any more, and so calls a part settled that is not.
+- **The way counts.** What yields depends on the order of the loads. `stages` names what acts at the end of each stage; `[]` is the part
+  without load, with its fits and preloads. An interference is put on in equal shares over the load steps of the first stage. With `[preloads]` the bodies are
+  pressed in first, with a hundredth of the preload on the bolts, and then bolted up; the stages follow.
+- **Cycles.** The last `cycle_stages` stages are gone through `cycles` times. The verdict in the report is `settled` when the last cycle
+  added at most a thousandth of the strain at first yield, `yields_in_every_cycle` when it added at least 0.9 of what the one before
+  did (3 cycles or more), else `not_settled_yet`: then take more cycles.
+- **The report** has `yielding`: for each material the largest plastic strain with its place, and the volume that yielded; for each stage the
+  plastic strain it added and the normal force and largest pressure of each contact, so what is left of a fit after the first cycle is
+  the normal force of the last cold stage; and the cycles with the verdict. The `.vtu` has the point array `plastic_strain`. Every stress
+  is that of the metal that has yielded, so without load it is the rest stress.
+- **A part that can not bear its load** has no solution. The run then ends with the stage and the share of its loads that was reached.
+- **A piece of a finished run** (`[cut_out]`) may have `stages` here. The name `cut_out` in a stage puts the displacements of the finished run
+  on the cut faces; without it they are held where they are undeformed. The finished run is elastic, so cut well outside the metal
+  that yields; a warning says when it yields at the cut.
+- **The mesh.** Take cells with 10 or 20 nodes. Those with 4 or 8 are too stiff where much of the metal flows, and the limit load and
+  the grip come out too high; the report warns. Take several cells across the zone that yields: with irregular cells one layer or two leave the
+  rest stress some per cent off (2.6 % on a sphere of the record of F-422).
+- **The time.** Each iteration factors the whole matrix, `condense` or not, so a large part takes long: with 86 000 unknowns in
+  4-node cells 3 to 4 s for an iteration on 4 threads, 1.2 GB, and about 4 minutes for a fit pressed in, heated and cooled. A stage in which the
+  plastic zone grows much takes more iterations; more `steps` make each solve easier.
+- **Not in the model:** creep, relaxation and ageing, softening over cycles, and growth cycle by cycle (ratchetting), which real metals
+  show under a steady load with cycles on top. Aluminium alloys creep and age when they are hot for long, by a rule of thumb above
+  about 150 C, and then lose more grip than this says. A verdict after a few cycles says nothing about hundreds of them.
+- **Refused:** `[fatigue.states]`, `open_start`, `condense = "on"`, a `force` in `[flat_faces]`, `--checkpoint`, orthotropic materials that
+  yield, `[properties]`, and every analysis but the static one.
+
+### An example: press in, bolt up, heat and load, cool down
+
+A steel liner is pressed into an aluminium housing, and a bolt beside them stands between fixed ends. Then the whole is heated to
+250 C with 30 MPa in the bore, and cooled again without load, three times. The model is a quarter; of the case file only what
+matters here is shown.
+
+```toml
+[contacts.fit]
+surfaces = ["housing_bore", "liner_rim"]
+interference = 1.6e-4                          # on a bore of 20 mm radius
+
+[preloads.bolt]
+element_set = "bolt"
+surface = "bolt_mid"
+force = 150000.0
+
+[loads.gas]
+kind = "pressure"
+set = "liner_bore"
+pressure = "30 MPa"
+
+[contact_solver]
+sliding = "small"
+stages = [["temperature", "gas"], []]          # after the pressing in and the bolting up, which come by themselves
+
+[temperature]
+reference = 293.15
+uniform = 523.15
+
+[temperature.materials.housing]
+temperatures = [293.15, 423.15, 573.15]        # up to the hottest temperature at least
+youngs_modulus = ["72 GPa", "67 GPa", "57 GPa"]
+yield_strength = ["200 MPa", "170 MPa", "90 MPa"]
+
+[yielding]
+cycles = 3                                     # both stages, three times
+
+[yielding.materials.housing]
+hardening = "1 GPa"
+hardening_rule = "kinematic"
+```
+
+The report has under `yielding.stages`:
+
+| `loads` | `added_plastic_strain` | `contacts.fit.normal_force` |
+| --- | --- | --- |
+| `press in` | 4.2e-3 | 17 983 N |
+| `bolt up` | 3e-7 | 17 983 N |
+| `temperature`, `gas` | 7.2e-4 | 11 353 N |
+| none | 0 | 15 587 N |
+| `temperature`, `gas` | 5e-8 | 11 353 N |
+| none | 0 | 15 587 N |
+| `temperature`, `gas` | 8e-11 | 11 353 N |
+| none | 0 | 15 587 N |
+
+- The pressing in alone makes the housing yield; `materials.housing.yielded_share` says 80 % of its volume at the end.
+- The first time hot, it yields a little more. Cold again, 87 % of the force of the fit is left.
+- The second and third cycle add nothing that counts, so `verdict` is `settled`: the force stays at 11 353 N hot and 15 587 N cold.
+- `preloads.bolt` gives the force of the bolt at the end, 150 000 N as after the tightening: the bolt did not yield.
+
+This says nothing of creep and ageing, which at 250 C take away more of the fit of an aluminium part with time.
 
 ## How far the stress can be trusted
 

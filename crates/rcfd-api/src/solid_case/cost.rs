@@ -598,6 +598,8 @@ impl Cost {
             if n.options.factor == DirectFactor::Envelope {
                 c.help = Some(SUPERNODAL);
             }
+        } else if let (Some(b), Some(y)) = (&setup.bodies, &setup.yielding) {
+            c.contact(&mut m, [y.load_steps(b); 2], b, None);
         } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
             // a preload is tightened first and then loaded
             let stages = if b.preloads.is_empty() { 1 } else { 2 };

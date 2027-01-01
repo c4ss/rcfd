@@ -33,7 +33,7 @@ const BOX_KEYS: [&str; 4] = ["element", "origin", "lengths", "divisions"];
 const FILE_KEYS: [&str; 3] = ["file", "quadratic", mesh_order::KEY];
 
 /// The tables a contact and a preload do not go with, beside those no table of this module goes with.
-const NOT_WITH_CONTACTS: [&str; 7] = [
+pub(super) const NOT_WITH_CONTACTS: [&str; 7] = [
     "cyclic",
     "linear_constraints",
     "mesh_map",
@@ -70,7 +70,7 @@ pub struct BodiesSetup {
     /// How the surfaces of the contacts and ties lie to each other in the mesh (ADR 1779).
     pub(super) fits: Vec<JointFit>,
     /// The result of the contact solve; `None` before it and without a contact.
-    solved: Option<ContactFields>,
+    pub(super) solved: Option<ContactFields>,
 }
 
 /// A tie with an interference (F-1737, ADR 1793).
@@ -506,6 +506,8 @@ impl SolidCase {
             out.extend(self.not_with("contacts"));
             out.extend(self.stage_errors(&v["contact_solver"]));
             out.extend(self.state_path_errors(v));
+        } else if self.yielding.is_some() {
+            out.extend(self.stage_errors(&v["contact_solver"]));
         } else if self.given("contact_solver") {
             out.push(diag(t, "contact_solver", "applies to [contacts.<name>]"));
         }
@@ -713,7 +715,7 @@ impl SolidCase {
         } else {
             count("max_iterations", 30)
         };
-        let mut options = ContactOptions::new(count("steps", 1), tolerance)
+        let mut options = ContactOptions::new(self.yielding_steps().unwrap_or(count("steps", 1)), tolerance)
             .newton(NewtonOptions::new(1).max_iterations(iterations))
             .factor(DirectFactor::SupernodalNestedDissection)
             .quadratic_contactor(QuadraticContactor::Mortar);
@@ -883,6 +885,9 @@ pub(super) fn analysis(analysis: SolidAnalysis, setup: Option<&BodiesSetup>) -> 
 
 /// Solves a case with contacts or preloads; `None` for a case without either.
 pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResult, SolveReport)>, Vec<Diagnostic>> {
+    if setup.yielding.is_some() {
+        return yielding::solve(setup).map(Some);
+    }
     if let Some(b) = &mut setup.bodies {
         b.options.keep = checkpoint::current();
     }
@@ -985,7 +990,7 @@ pub(super) fn press_ties(setup: &mut SolidSetup, result: &SolidResult) -> Result
 }
 
 /// What the report says of a contact solve.
-fn contact_report(result: &SolidResult, bodies: &BodiesSetup) -> SolveReport {
+pub(super) fn contact_report(result: &SolidResult, bodies: &BodiesSetup) -> SolveReport {
     let stats = result.stats();
     SolveReport {
         solver: stats.map_or(String::new(), |s| s.solver().to_string()),
