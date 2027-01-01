@@ -42,7 +42,7 @@ New test file `crates/rcfd-api/tests/solid_case_loose_body_f1763.rs` (L1 to L3: 
 | --- | --- | --- | --- | --- | --- | --- |
 | L1 | the inner ring pushed along the axis by 10 N, which nothing holds: the run ends, and the message has the body and the three remedies | yes | D1 to D4 | yes | none | code verification |
 | L2 | the same with friction 0.2; with one node held: the run ends well, and the ring slid by at most | 1e-4 m | the remedies | 1e-5 | 10 | code verification |
-| L3 | both ends of the ring moved by 10 mm (20 mm by amendment 1) without friction: the run ends well with the warning of before; way told, against it | 1e-4 m | D3 | 3e-5 | 3 | code verification |
+| L3 | both ends of the ring moved by 10 mm without friction: the run ends well with the warning of before; way told, against 10 mm | 1e-4 m | D3 | 3e-5 | 3 | code verification |
 | L4 | the quarter ring in a seat of ADR 1814 between its two symmetry planes, with nothing that holds it along the axis; before, it went 136 mm with a warning: the run ends and names the ring | yes | D1 to D4 | yes | none | code verification |
 | L5 | the ring of L4 begins 12 mm above the floor, about 4 edges, and 1 MPa presses it there in the first of its load steps: the run ends well, with that way; the force on the floor against pressure times area | 2 % | D2: the contacts at the end of the step count | 0.2 % | 10 | code verification |
 | U | a block on a plate, displacements given: the free way when it is moved along a held direction; along a held and a free one; with friction; held on a line and moved along the held direction; turned about that line | 0; 20 mm; 0; 0; 7.5 mm, each within 1e-9 m | D2, D3 | rounding | 1e6 | code verification |
