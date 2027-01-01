@@ -1,7 +1,7 @@
 # Brief: F-1759, the verdict on cycles says where
 
 Issued: 2027-01-01, by the lead, from a complaint of users about trial 15
-Size (lead): not given; not given; not given; not given; 191000
+Size (lead): not given; not given; not given; not given; 154218
 
 ## Task
 
@@ -11,10 +11,11 @@ Size (lead): not given; not given; not given; not given; 191000
 
 New fields are added. Keys that exist keep their meaning, except that the verdict leaves out the cut; the record says so.
 
-## Read
+## Reading list
 
-- crates/rcfd-api/src/solid_case/yielding.rs
-- crates/rcfd-api/src/solid_case/bodies.rs
-- crates/rcfd-fem/src/tie/interference.rs
-- crates/rcfd-fem/src/contact/fields.rs
-- docs/adr/1794 and 1793
+- crates/rcfd-api/src/solid_case/yielding.rs 26239
+- crates/rcfd-api/src/solid_case/bodies.rs 62261
+- crates/rcfd-fem/src/tie/interference.rs 11717
+- crates/rcfd-fem/src/contact/fields.rs 13276
+- docs/adr/1793-f1737-registration-a-tie-takes-an-interference.md 10672
+- docs/adr/1794-f1738-registration-metal-that-yields-in-a-solid-case.md 30053

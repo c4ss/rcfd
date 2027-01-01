@@ -1,0 +1,21 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_yield_verdict_f1759 n_v1_an_error_at_the_cut_does_not_decide_the_verdict
+--- a/crates/rcfd-api/src/solid_case/yield_verdict.rs
++++ b/crates/rcfd-api/src/solid_case/yield_verdict.rs
+@@ -101,7 +101,7 @@
+                 own == 0 || own > n
+             })
+         };
+-        let (rest, verdict) = self.region(&|q| beyond(q, LAYERS));
++        let (rest, verdict) = self.region(&|q| layer.is_none() || !beyond(q, LAYERS));
+         let whole = self.cycles.iter().zip(rest).map(|(added, mut told)| {
+             told["added_plastic_strain"] = json!(added.iter().copied().fold(0.0, f64::max));
+             told["over_strain_at_first_yield"] = json!(self.worst(added, &|_| true).map_or(0.0, |w| w.1));
+@@ -112,7 +112,7 @@
+         if layer.is_none() {
+             return Vec::new();
+         }
+-        let (cycles, at_cut) = self.region(&|q| !beyond(q, LAYERS));
++        let (cycles, at_cut) = self.region(&|q| beyond(q, LAYERS));
+         let can = |q: &usize| (self.law)(*q).is_some();
+         let volume = |of: &dyn Fn(usize) -> bool| -> f64 {
+             let points = (0..self.yielded.volumes.len()).filter(can).filter(|&q| of(q));
