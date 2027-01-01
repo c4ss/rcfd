@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test solid_last_pass_f1812 e_a_stop_ends_after_the_pass_in_hand
+diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
+index 482fadf10..2a81863b9 100644
+--- a/crates/rcfd-api/src/solid_case/states_contact.rs
++++ b/crates/rcfd-api/src/solid_case/states_contact.rs
+@@ -442,6 +442,9 @@ pub(super) fn solve(
+             loop {
+                 let mut now = Vec::with_capacity(states.len());
+                 for &k in &order {
++                    if cancel::asked() && !now.is_empty() {
++                        break;
++                    }
+                     let (s, f, end) = shared.solve(k, at.as_ref(), Some(pass)).map_err(|e| in_state(k, e))?;
+                     at = end;
+                     now.push((k, s, f));

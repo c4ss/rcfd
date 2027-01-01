@@ -553,7 +553,9 @@ impl Client {
         }
         let p = self.store.run_dir(id).join(name);
         if on {
-            std::fs::write(&p, b"").map_err(err)
+            // ADR 1868 D6: a second cancel is told from the first by what the file holds
+            let again = name == extra::CANCEL && p.exists();
+            std::fs::write(&p, if again { &b"again\n"[..] } else { b"" }).map_err(err)
         } else {
             match std::fs::remove_file(&p) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(err(e)),

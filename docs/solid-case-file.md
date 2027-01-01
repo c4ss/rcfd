@@ -1221,15 +1221,28 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   service. The two can differ much: in a bar pulled over a rough floor the amplitude is a third smaller at one place, and zero
   instead of an eighth of the pull at another.
 - **It repeats** when the stress of no state changes from one pass to the next by more than `repeat_tolerance` (default 1e-3) of the
-  largest difference between two states. Without that after `max_passes` (default 20) the run ends with an error: friction can carry a
-  part a little further in every pass, and there is no cycle then. The message says by how much the states still change: in a press
-  fit of ten-node tetrahedra with a `repeat_tolerance` of 1e-5 it was 1.4e-4 after 40 passes, where bricks repeated after 2. If such
-  a change does not matter to you, set `repeat_tolerance` above it; if it does, look at the slip in `contacts`: the parts may
-  really creep along each other, and then they have no cycle.
+  largest difference between two states. After each pass from the second on a line tells this change, the node and the state where
+  it is largest, the nearest contact, and how many nodes are above the tolerance. A change that falls from pass to pass is a part
+  that still creeps; one that goes up and down at one node is a point of a contact that opens and closes.
+- **Without a repeat after `max_passes`** (default 20) the last pass is written all the same, and the run ends with exit 5. Its
+  values are no state of service. The first warning of the report says `NOT REPEATED`, `passes` has `verdict = "not repeated"`, and
+  the `.vtu` has the field number `states_not_repeated` with the last change (-1 after a single pass). Friction can carry a part a
+  little further in every pass, and there is no cycle then. When the changes fall steadily, the line and `still_missing` give the
+  sum of what is to come if they go on so. That is an estimate: in a small case it was three times too low at pass 6 and right to
+  12 % from pass 21 to 61. A small last change does not mean that little is missing:
+  a cycle that counts as repeated while the estimate is above `repeat_tolerance` has a warning with both numbers. The estimate needs
+  three changes, so a cycle that repeats before pass 4 has none and no such warning. The line and
+  `no_estimate` then say why nothing could be estimated. In a press
+  fit of ten-node tetrahedra with a `repeat_tolerance` of 1e-5 the change was still 1.4e-4 after 40 passes, where bricks repeated
+  after 2. If such a change does not matter to you, set `repeat_tolerance` above it; if it does, look at the slip in `contacts`.
+- **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
+  `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
+  while the bolts are tightened ends at once, since there is no pass yet.
 - **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
   refused, since the states are the stages.
 - **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
-  the `number` and the last `change`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
+  the `number`, the last `change`, the `verdict`, all `changes`, and for the last one `largest` (state, node, position, contact)
+  and `nodes_above`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
 - **Time.** Each state is a contact solve, and `"cycle"` goes through all of them two times or more.
 
 Not covered: `[nonlinear]` beside the states, tightening in an order, the stress on the way between two states, a coefficient of
