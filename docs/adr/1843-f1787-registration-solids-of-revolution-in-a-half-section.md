@@ -123,3 +123,43 @@ Written before the registered run. Trials of the built program on small tubes, a
 - **D7.** The first form carried each element's stress to its nodes and averaged. In the tube of B with the cells of a quick trial that left 6 % in the radial stress at the nodes of linear quadrilaterals. D7 is now done as it says, over the section: at a node, the polynomial in r and z that fits the points of the elements around the node best, of degree 1 for linear elements (one value per element, the mean of its points) and degree 2 for quadratic ones. Where fewer than four linear or three quadratic elements meet, the next ring of elements is taken too. A material's own elements only, where the stress is told per material.
 - **Symmetry.** Eliminating the copies cancels large stiffnesses across the thin layer and leaves their rounding, and the direct solver refused the bar of E and the pocket of Q as not symmetric. In a half section the reduced matrix is therefore replaced by the mean of itself and its transpose; not where friction is coupled to the normal force, whose tangent is not symmetric. A model without a half section takes the same path as before.
 - **C.** In the same trials the pressure at single nodes of the joint was off by up to 6 % for linear and 1.3 % for quadratic elements, while the force was right to 1e-4. The cells of the two tubes do not match there. This is above the limits of C, which stay: if the run shows the same, C is missed at the nodes and the docs say so.
+
+## Amendment 5, 2027-01-01: metal that yields, as the second step
+
+Asked for by the lead. Written before any code of this step and before any run of its checks. It comes before the preloaded sections. The first step goes in without it and still refuses `[yielding]`.
+
+`[yielding]` is the table of F-1738, which is not on main yet, so this step has a branch of its own on top of both and waits for that item. It takes that item's path as it is: contact and press fit, the overlap put on in load steps, stages in order (press in, pressure on, pressure off), plastic strain and verdict in the report.
+
+**Locking was measured first,** with the program of the first step. A tube of 10/20 mm with held ends under inner pressure, elastic, with a Poisson ratio near 0.5 in place of plastic flow; largest error of the displacement over the largest displacement:
+
+| Cells | Through the wall | 0.3 | 0.49 | 0.4999 | 0.499999 |
+| --- | --- | --- | --- | --- | --- |
+| quadrilaterals, 4 nodes | 32 | 1.6e-4 | 2.6e-3 | 0.20 | 0.96 |
+| triangles, 3 nodes | 32 | 8.6e-4 | 8.3e-3 | 0.19 | 0.94 |
+| quadrilaterals, 8 nodes | 4 | 6.3e-5 | 1.0e-3 | 9.0e-2 | 0.91 |
+| quadrilaterals, 8 nodes | 16 | 2.6e-7 | 4.2e-6 | 4.1e-4 | 4.0e-2 |
+| triangles, 6 nodes | 4 | 8.3e-4 | 3.5e-3 | 8.4e-2 | 0.66 |
+| triangles, 6 nodes | 16 | 1.8e-5 | 9.2e-5 | 8.5e-4 | 4.0e-2 |
+
+The usual round element of 3 nodes in r alone, without a layer and written apart from rcfd, gives the digits of the quadrilaterals of 8 nodes at 4, 8 and 16 cells: the thin layer adds no locking, the full integration does it. With its volume change fitted by a straight line over each cell that element has 2.6e-5 or less at 4 cells in every column. The other kinds have not been tried with a fit.
+
+- **D10, the volume change.** In a cell of yielding metal of a half section, the volume part of the strain is replaced by its fit over the cell (mean dilatation): a constant for quadrilaterals of 4 nodes and triangles of 6, a plane in r and z for quadrilaterals of 8 nodes. The same fit is used in the force, the tangent and the recovered stress. **Nothing else changes:** cells of a metal that does not yield, every half section without `[yielding]`, and every case without a half section, with `[yielding]` or not, keep their element and every byte.
+- **D11, a kind that still locks is refused.** Triangles of 3 nodes are refused at the material's key in `[yielding]`: with a constant fit they keep one volume condition per triangle, as now. Any other kind that misses R1 or S3 is refused there too.
+- **D12, the state.** The points of the layer keep their plastic strain in the axes of the body, and the law does not depend on direction. The plastic strain is taken off before the stress is turned into the section.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R1 locking: the tube of the table with D10 at 0.499999, quadrilaterals of 4 nodes (32 cells) and 8 nodes (4 cells), triangles of 6 nodes (16 cells): displacement | 1 %, 0.1 %, 1 % | closed form | 0.1 %, 0.003 %, 0.3 % | 3 to 30 | code verification |
+| R2 the same without D10, 4 cells of 8 nodes | above 0.5 | the table | 0.91 | 1.8 | negative control |
+| S1 thin ring, inner radius a, outer 2 a, free ends, no hardening, pressure 0.70224 of the yield strength, so that it is plastic up to 1.5 a: growth of the outer radius; hoop stress at the nodes more than a cell from that radius | 1 %; 1 % of the yield strength, quadratic | closed form of ADR 1794 | 0.3 %, 0.5 % | 2 to 3 | code verification |
+| S2 S1 unloaded: hoop stress at the bore, -0.72769 of the yield strength | 2 % of the yield strength | the same | 0.6 % | 3 | code verification |
+| S3 the limit load of a tube with held ends that yields throughout, outer radius twice the inner, no hardening, each kind of R1: 0.98 of the exact `(2 / sqrt 3) ln 2 = 0.80037` of the yield strength is borne, 1.02 is refused with its stage and load share | said | closed form | met | exact | code verification |
+| T1 press fit of an elastic shaft in a yielding hub, partly plastic: mean pressure and growth of the outer radius on the curve of S1 | 1 % | the same | 0.4 % | 2.5 | code verification |
+| T2 an overlap that makes the whole hub plastic: mean pressure 0.76976 of the yield strength; and the same case without `[yielding]` above 1.2 times that | 1 % | the same | 0.4 % | 2.5 | code verification, negative control |
+| U a ring pressed into the pocket of row Q with yielding metal around it, then pressure on and off: force at the side and largest plastic strain after each stage, against the same section as a quarter in 3D with 12 and 24 bricks round and the limit of these two | force 1 %, plastic strain 5 % | this program in 3D | 0.3 %, 2 % | 3 | comparison |
+| V contact at 0.1 against 1 degree for T1 | as O | as O | 1e-4 | 10 | independence of the angle |
+| W every existing test, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+Planted faults: the fit of D10 is left out (S3 must fail); the plastic strain stays in the recovered stress (S2 must fail).
+
+**Decision rule.** This step is done when R1 to W hold on every system the pull request runs on and both faults are caught; a limit that is missed stays and is told.
