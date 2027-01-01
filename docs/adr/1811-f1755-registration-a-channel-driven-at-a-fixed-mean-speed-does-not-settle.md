@@ -149,7 +149,7 @@ Split bricks, given speed 19.647, 8000 iterations. Friction over its value for f
 
 ## Amendment 3 (2027-01-01): the cure, run by hand on Windows; the hosted run decides
 
-`solver.bulk_velocity_control = "damped"`, asked for the mean speed that the run with the force 2 (laminar: 1) ends with. Friction over its value for friction velocity 1; a friction in the run with a given force is 1 less what it had left to settle.
+`solver.bulk_velocity_control = "damped"`, asked for the mean speed that the run with the force 2 (laminar: 1) ends with. Friction over its value for friction velocity 1.
 
 | Case | Given force: iterations, friction | `plain` | `damped`: iterations, friction |
 |---|---|---|---|
