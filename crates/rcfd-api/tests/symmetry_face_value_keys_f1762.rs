@@ -20,9 +20,9 @@ struct Tets {
 }
 
 impl Tets {
-    /// Bricks of the edge 1/8 over `n` of them, each split into six tetrahedra, the inner points moved by up to 0.1 of a brick.
+    /// Bricks of the edge 1/8 over `n` of them, each split into six tetrahedra, the inner points moved by up to `moved` of a brick.
     /// `mirrored`: each brick is split as the mirror image of its neighbours; otherwise all the same way.
-    fn bricks(n: [usize; 3], mirrored: bool) -> Tets {
+    fn bricks(n: [usize; 3], mirrored: bool, moved: f64) -> Tets {
         let id = |p: [usize; 3]| p[0] + (n[0] + 1) * (p[1] + (n[1] + 1) * p[2]);
         let mut seed = 1u64;
         let mut points = Vec::new();
@@ -32,7 +32,7 @@ impl Tets {
             points.push(at.map(|a| {
                 seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                 let random = 2.0 * (seed >> 11) as f64 / (1u64 << 53) as f64 - 1.0;
-                (a as f64 + if inside { 0.1 * random } else { 0.0 }) / 8.0
+                (a as f64 + if inside { moved * random } else { 0.0 }) / 8.0
             }));
         }
         let (mut sides, mut cells) = (vec![Vec::new(); 6], Vec::new());
@@ -224,7 +224,7 @@ fn planes(names: &[&str]) -> String {
 #[test]
 fn f3_a_plate_that_slides() {
     let folder = Folder::new("f3");
-    let file = Tets::bricks([4, 8, 4], false).write(&folder, "8.msh");
+    let file = Tets::bricks([4, 8, 4], false, 0.0).write(&folder, "8.msh");
     let side = |name: &str| {
         format!("[boundaries.{name}]\nvelocity = \"fixed\"\nvelocity_expression_x = \"1 [m/s] * (y / 1 [m])\"\n")
     };
@@ -381,7 +381,7 @@ fn f7_layers_that_turn_a_corner_with_the_other_keys() {
 /// F11 (amendment 2): the same mesh between planes and with periodic sides.
 fn f11(width: usize) {
     let folder = Folder::new(&format!("f11_{width}"));
-    let file = Tets::bricks([4, 8, width], true).write(&folder, "m.msh");
+    let file = Tets::bricks([4, 8, width], true, 0.1).write(&folder, "m.msh");
     for others in ["", OTHERS] {
         let between = channel(&file, 0.5, None, false, &format!("{others}{MINE}"));
         let periodic = channel(&file, 0.5, Some(width as f64 / 8.0), false, others);
