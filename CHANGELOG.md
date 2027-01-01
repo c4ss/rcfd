@@ -38,9 +38,6 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
-* `solver.linear_upwind_limiter = "barth_jespersen_points"` limits `linear_upwind` at constant density by all cells that share a point
-  with a cell, not only by those across its faces. On tetrahedra `barth_jespersen` also cuts smooth profiles. Off by default. See
-  "Limited linear-upwind extrapolation" in [docs/case-schema.md](docs/case-schema.md).
 * `turbulence.omega_face_value = "omega_times_distance"` takes the value of `omega` that the flow carries through a face from `omega`
   times the distance to the wall. On tetrahedra at walls with a wall function the false change of `omega` along the wall goes away,
   which makes `omega` up to twice too high there. Off by default; for `k_omega_sst` with `simple` and `simplec` and constant density.
