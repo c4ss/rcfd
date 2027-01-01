@@ -93,3 +93,7 @@ Known before: with `barth_jespersen` the residual stays at 2.8e-4 (K9) and 1.0e-
 ## Amendment 3, 2027-01-01, before the first run of K9: an error at periodic faces
 
 Another agent (F-1773) found that the velocity gradient in cells at a periodic face is wrong on tetrahedra; the channel of K9 is periodic both ways. K9 therefore runs once more with `solver.periodic_gradient = "partner_cell"`, which is exact for the momentum of `simple` and `simplec`, for both limiters. K9 is judged on the registered pair; the second pair is a report.
+
+## Amendment 4, 2027-01-01, before the first run of K4: its case
+
+K4 runs with the program: box 2 x 1 x 0.5 of `f1760_inlet_box.msh`, `y` divided by 5, 10, 20 and 40, walls at both sides of the gap, symmetry at the sides, uniform inlet of speed 1, outlet with fixed pressure. Laminar, Reynolds number 1000 with the gap, `simplec`, `linear_upwind`, `point_neighbours`, 3000 iterations, started from speed 1. Each factor runs without a limiter, with `barth_jespersen` and with `barth_jespersen_points`. The rule of the row stays.
