@@ -73,3 +73,11 @@ The `omega` equation alone, `u`, `k` and `nu_t` of the log layer held, 8 cells; 
 **Decision rule.** Done when every row holds. A miss of W1, W4, W8, W9 or W11 leaves the item todo; any other miss makes it partial. W2 is judged again together with F-1761, in the ADR of that item. Whether the key may ever be the default is the maintainer's decision.
 
 **Not claimed:** heat transfer, transient flow, gas, moving meshes, `k_omega_wilcox`, a validation beyond W5.
+
+## Amendment 1, 2027-01-01, before any result of the code: more sets of keys for W2, and the follow-up
+
+The lead wants the smallest set of keys that gives a good answer. So the channel of W2 is also run with fewer keys: everything at its default and this key alone; with the wider fit of the gradient (`point_neighbours`) added; with `face_velocity` added; with `change_along_wall` added; with `slanted_diffusion = "always"` added. The limit of 5 percent stays with the full set, as registered. The other rows are only reported.
+
+Expected: this key alone does not reach 5 percent, because without `face_velocity` the mass flux is taken beside the face centre (ADR 1803) and without `change_along_wall` the friction is 12 to 14 percent off (ADR 1808). With `upwind` and without `slanted_diffusion` about 7 percent too much `omega` stays.
+
+**Follow-up, not part of this item:** gas of variable density and moving, sliding and adapted meshes, which users need later. On a moving mesh the distances of the face centres have to be computed again with those of the cells.
