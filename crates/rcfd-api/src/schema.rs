@@ -1901,7 +1901,7 @@ pub fn case_schema() -> Schema {
         .field(
             "wall_distance",
             Schema::enumeration("inside", &["inside", "across"])
-                .doc("Walls that the distance to the nearest wall counts on a mesh with periodic patches (F-1782, ADR 1838), with k_epsilon, k_omega_sst, spalart_allmaras, smagorinsky, wale and mixing_length: inside (default, every earlier result) only those of the mesh, so a wall just behind a periodic side is not seen and the distance is too large there; across also their images across the periodic sides, as on a mesh of several periods. The moving steps of a sliding mesh with k_omega_sst always take across. Needed only where a periodic side runs close along a wall. Any other model with across is a located error; no effect on a mesh without periodic patches")
+                .doc("Walls that the distance to the nearest wall counts on a mesh with periodic patches (F-1782, ADR 1838), with k_epsilon, k_omega_sst, spalart_allmaras, smagorinsky, wale and mixing_length: inside (default, every earlier result) only those of the mesh, so a wall just behind a periodic side is not seen and the distance is too large there; across also their images across the periodic sides, as on a mesh of several periods. The moving steps of a sliding mesh with k_omega_sst count the walls one period away also with inside. Needed only where a periodic side runs close along a wall. Any other model with across is a located error; no effect on a mesh without periodic patches")
                 .hash_omit_default(),
         )
         .hash_omit_default();

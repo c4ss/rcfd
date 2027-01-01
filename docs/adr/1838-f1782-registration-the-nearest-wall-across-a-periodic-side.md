@@ -132,3 +132,10 @@ As expected: **the fault is small in rows as people build them, and a few percen
 | W6 | drag, lift and pressure loss the same in all digits written (below 2e-4) by hand, limit 1e-3; k-omega SST, 8 cells |
 
 **Planted faults** `one_ring` (only the images across one side) and `no_turn` (a turn taken as a shift) have not run here.
+
+## Amendment 4, 2027-01-01: the sliding steps keep their range
+
+Amendment 3 says that the sliding steps of k-omega SST take `across` always, "as before". That was not right. They looked one period to each side of each pair, while `across` looks over any number of sides. A case with a wall more than one period away could have changed without a setting.
+
+- **Without the key** the sliding steps keep the old search, the unchanged function `wall_distance_periodic`. **With `across`** they take the full search, now a function of its own, `wall_distance_across`.
+- **Row W7** (added before it has run): `KOmegaSst::moved_wall_distance`, which every sliding step asks, is bit-equal to the old search without the key and agrees with a search of the test's own over one period to each side within 1e-12. With the key it is bit-equal to the full search. In the mesh of the test, a strongly leaning block, the two differ by more than 1e-3.

@@ -147,7 +147,8 @@ Walls across a periodic side (ADR 1838): `turbulence.periodic_seam.wall_distance
 wall counts, for `k_epsilon`, `k_omega_sst`, `spalart_allmaras`, `smagorinsky`, `wale` and `mixing_length`. `"inside"` (the
 default, every earlier result) counts only the walls of the mesh. A wall just behind a periodic side is then not seen, and the
 distance is too large next to that side. This is a fault, kept as the default so that earlier results stay. `"across"` also counts
-the walls behind the sides, as a mesh of several periods would. Other models refuse it. Measured with k-omega SST and wall functions
+the walls behind the sides, as a mesh of several periods would. Other models refuse it. The moving steps of a sliding mesh with
+`k_omega_sst` count the walls one period to each side also with `"inside"`; with `"across"` there is no such limit. Measured with k-omega SST and wall functions
 on a row of ellipses, 8 cells a pitch, the default against `"across"`:
 
 | Row | Drag | Lift | Pressure loss |

@@ -7,7 +7,7 @@
 
 use crate::eddy::{effective_viscosity, patch_faces, SeamPairs};
 use crate::model::{CoefficientInfo, ModelContext, TurbulenceModel};
-use crate::wall::{nearest_periodic, wall_distance, wall_distance_periodic};
+use crate::wall::{nearest_periodic, wall_distance, wall_distance_across};
 use rcfd_core::{vec3, Result};
 use rcfd_fv::gradient::green_gauss;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -165,7 +165,7 @@ impl WallInfo {
         if !self.faces.is_empty() {
             let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
             let nearest = nearest_periodic(&self.geom, &walls, &self.faces)?;
-            self.dist = wall_distance_periodic(&self.geom, &walls)?;
+            self.dist = wall_distance_across(&self.geom, &walls)?;
             self.nearest = nearest;
         }
         Ok(())

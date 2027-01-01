@@ -205,6 +205,8 @@ pub struct KOmegaSst {
     pub gradient: Option<GradientOptions>,
     wall_names: Vec<String>,
     wall_dist: Vec<f64>,
+    /// [`KOmegaSst::set_walls_across`] was called; read by [`KOmegaSst::moved_wall_distance`].
+    walls_across: bool,
     wall_faces: Vec<usize>,
     cell_wall_face: Vec<usize>,
     f1: Vec<f64>,
@@ -284,6 +286,7 @@ impl KOmegaSst {
             gradient: None,
             wall_names: walls.iter().map(|w| w.to_string()).collect(),
             wall_dist,
+            walls_across: false,
             wall_faces,
             cell_wall_face,
             f1: vec![1.0; n],
@@ -337,7 +340,8 @@ impl KOmegaSst {
     /// F-1782, ADR 1838).
     pub fn set_walls_across(&mut self) -> Result<()> {
         let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
-        self.wall_dist = crate::wall::wall_distance_periodic(&self.geom, &walls)?;
+        self.wall_dist = crate::wall::wall_distance_across(&self.geom, &walls)?;
+        self.walls_across = true;
         Ok(())
     }
     /// The diffusivity rule of the periodic pairs ([`KOmegaSst::set_periodic_diffusivity`]).

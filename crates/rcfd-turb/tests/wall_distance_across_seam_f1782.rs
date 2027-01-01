@@ -12,7 +12,7 @@ use rcfd_turb::les::WallInfo;
 use rcfd_turb::model::{create_model, ModelContext};
 use rcfd_turb::sa::{SLimiter, SaWallMode};
 use rcfd_turb::zeroeq::MixingProfile;
-use rcfd_turb::{wall_distance, wall_distance_periodic};
+use rcfd_turb::{wall_distance, wall_distance_across, KOmegaSst};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 
@@ -166,7 +166,7 @@ fn shifts(x: Vec3, y: Option<Vec3>) -> Vec<Box<dyn Fn(Vec3) -> Vec3>> {
 
 /// The largest difference between two lists, and how far the distance inside the mesh alone is off.
 fn compare(name: &str, g: &FvGeometry, hand: &[f64]) -> Vec<f64> {
-    let d = wall_distance_periodic(g, &["body"]).unwrap();
+    let d = wall_distance_across(g, &["body"]).unwrap();
     let inside = wall_distance(&g.mesh, &["body"]).unwrap();
     let far = |a: &[f64]| a.iter().zip(hand).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
     println!("W1 {name}: {:.2e}; without the sides {:.2e}", far(&d), far(&inside));
@@ -277,7 +277,7 @@ fn w5_without_periodic_sides_the_same_bits() {
     let walls = ["xmin", "zmax"];
     assert_eq!(
         bits(wall_distance(&g.mesh, &walls).unwrap()),
-        bits(wall_distance_periodic(&g, &walls).unwrap())
+        bits(wall_distance_across(&g, &walls).unwrap())
     );
 }
 
@@ -313,7 +313,7 @@ fn w3_every_model_takes_the_option() {
     let g = Arc::new(g);
     let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
     let inside = bits(&wall_distance(&g.mesh, &["body"]).unwrap());
-    let across = bits(&wall_distance_periodic(&g, &["body"]).unwrap());
+    let across = bits(&wall_distance_across(&g, &["body"]).unwrap());
     assert_ne!(inside, across);
     for key in [
         "k_epsilon",
@@ -350,4 +350,27 @@ fn w3_the_nearest_face_of_the_algebraic_models() {
         assert!(to(near) <= least + 1e-12, "cell {c}");
     }
     assert_ne!(before, w.nearest);
+}
+
+/// W7.
+#[test]
+fn the_sliding_steps_keep_their_range_without_the_key() {
+    let lean = |x: Vec3| [0.2 * x[0] + 0.6 * x[2], 0.5 * x[1], x[2]];
+    let top: Solid = |i, j, k| k == 4 && i == 3 && j == 2;
+    let (g, _) = bricks([0, 0], false, None, top, lean);
+    let g = Arc::new(g);
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    let mut model = KOmegaSst::new(g.clone(), 0.01, &["body"], 0.01, 5.0).unwrap();
+    let before = model.moved_wall_distance(&g).unwrap();
+    assert_eq!(
+        bits(&before),
+        bits(&rcfd_turb::wall_distance_periodic(&g, &["body"]).unwrap())
+    );
+    let far = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+    let hand = far(&before, &by_hand(&g, &shifts([0.2, 0.0, 0.0], None)[4..7]));
+    assert!(hand <= 1e-12, "one period to each side: {hand:.2e}");
+    model.set_walls_across().unwrap();
+    let after = model.moved_wall_distance(&g).unwrap();
+    assert_eq!(bits(&after), bits(&wall_distance_across(&g, &["body"]).unwrap()));
+    assert!(far(&before, &after) > 1e-3, "the range does not matter here");
 }

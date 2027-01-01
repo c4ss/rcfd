@@ -538,12 +538,43 @@ impl Crossing {
     }
 }
 
-/// [`wall_distance`] on a mesh with periodic patches, to the wall faces and to their images across the periodic sides (F-1046, ADR
-/// 1273 D3; across several sides F-1782, ADR 1838); without periodic patches the same as [`wall_distance`].
+/// [`wall_distance`] on a mesh with periodic patches, to the wall faces and their images one period forward and back (F-1046,
+/// ADR 1273 D3); without periodic patches the same as [`wall_distance`].
+pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<Vec<f64>> {
+    let mesh = &geom.mesh;
+    let base = wall_triangles(mesh, wall_patches)?;
+    let mut tris = base.clone();
+    for (pi, p) in mesh.patches().iter().enumerate() {
+        // the period from the partner patch to this one: x -> R x + t
+        let (Some(map), Some(f)) = (&geom.periodic_partner[pi], p.faces().next()) else {
+            continue;
+        };
+        let turn = |v: Vec3| match &geom.periodic_rot[pi] {
+            Some(r) => [0, 1, 2].map(|i| vec3::dot(r[i], v)),
+            None => v,
+        };
+        let cf = mesh.face_centres();
+        let t = vec3::sub(cf[f], turn(cf[map[0]]));
+        let image: Vec<[Vec3; 3]> = base.iter().map(|q| q.map(|v| vec3::add(turn(v), t))).collect();
+        // the wrap patches repeat the period of the seams
+        let known = tris.chunks(base.len()).any(|c| {
+            c[0].iter()
+                .zip(&image[0])
+                .all(|(a, b)| vec3::norm(vec3::sub(*a, *b)) <= 1e-9 * vec3::norm(*a))
+        });
+        if !known {
+            tris.extend(image);
+        }
+    }
+    distance_to(mesh, &tris)
+}
+
+/// [`wall_distance`] on a mesh with periodic patches, to the wall faces and to their images across any number of periodic sides
+/// (F-1782, ADR 1838); [`wall_distance_periodic`] looks across one side only. Without periodic patches the same as [`wall_distance`].
 ///
 /// The images come in rings: across one side, across two, and so on. The line from a point to its nearest wall across `n` sides runs
 /// through a copy of the mesh where that wall is `n - 1` sides away, so the search ends with the first ring that is nearer to no cell.
-pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<Vec<f64>> {
+pub fn wall_distance_across(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<Vec<f64>> {
     Ok(distance_and_ways(geom, wall_patches)?.0)
 }
 
@@ -578,7 +609,7 @@ pub(crate) fn nearest_periodic(
         .collect())
 }
 
-/// The distances of [`wall_distance_periodic`] and the ways across the sides that were searched, the first of them none at all.
+/// The distances of [`wall_distance_across`] and the ways across the sides that were searched, the first of them none at all.
 fn distance_and_ways(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<(Vec<f64>, Vec<Crossing>)> {
     let mesh = &geom.mesh;
     let base = wall_triangles(mesh, wall_patches)?;

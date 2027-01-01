@@ -714,7 +714,7 @@ impl SpalartAllmaras {
     /// F-1782, ADR 1838).
     pub fn set_walls_across(&mut self) -> Result<()> {
         let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
-        self.wall_dist = crate::wall::wall_distance_periodic(&self.geom, &walls)?;
+        self.wall_dist = crate::wall::wall_distance_across(&self.geom, &walls)?;
         Ok(())
     }
     /// The diffusivity rule of the periodic pairs ([`SpalartAllmaras::set_periodic_diffusivity`]).
