@@ -4661,6 +4661,17 @@ It acts on `k`, `omega`, `epsilon` and `nuTilda` of `k_epsilon`, `k_omega_sst`, 
 velocity. It is refused where it would change nothing: with another model, or with a `turbulence.convection` that has no limiter.
 It removes this one cause of a runaway; others can remain.
 
+**What to take on tetrahedra.** The key is for those who want to stay with a limited scheme; it is no gain in accuracy over `upwind` in a
+single cell. `omega` that decays in a uniform stream, free tetrahedra, 8 cells to a unit, error against the exact decay:
+
+| `turbulence.convection` | largest in a cell | rms | between two plates on the same mesh |
+|---|---|---|---|
+| `upwind` | 4.1 % | 0.92 % | runs |
+| `tvd_van_leer`, `bounded` | 5.6 % | 0.80 % | runs |
+| `linear_upwind` | 1.7 % | 0.17 % | **ran away at iteration 4** |
+
+`linear_upwind` has about a fifth of the scatter where it runs, but it has no limiter (rule SV309). `upwind` is the safe choice.
+
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 
 `linear_upwind` carries a cell value to the face with the gradient of the cell, fitted to neighbouring cells.

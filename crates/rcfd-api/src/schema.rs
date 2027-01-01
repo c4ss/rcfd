@@ -1996,7 +1996,7 @@ pub fn case_schema() -> Schema {
         .field(
             "limited_upstream",
             Schema::enumeration("gradient", &["gradient", "bounded"])
-                .doc("The value one cell further upstream that a limited scheme of turbulence.convection (tvd_van_leer and its kind) needs, on tetrahedra, pyramids and prisms (F-1764, ADR 1820): gradient (default, every earlier result) = from the slope in the cell; on tetrahedra the schemes ran away with it. bounded = that value kept between the lowest and the highest that flows into the cell. Nothing changes on bricks")
+                .doc("The value one cell further upstream that a limited scheme of turbulence.convection (tvd_van_leer and its kind) needs, on tetrahedra, pyramids and prisms (F-1764, ADR 1820): gradient (default, every earlier result) = from the slope in the cell; on tetrahedra the schemes ran away with it. bounded = that value kept between the lowest and the highest that flows into the cell: it stops that runaway, but is no more exact in a single cell than upwind. Nothing changes on bricks")
                 .hash_omit_default()
                 .write_omit_default(),
         )

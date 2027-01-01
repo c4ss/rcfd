@@ -170,3 +170,7 @@ Reported, not judged. Own small cases with the program of run 53082042286, `k_om
 | | `tvd_superbee` | +0.72 % | 23 % |
 
 A wedge of 5 degrees gave no comparison: it diverged with and without the key, and with `upwind` too. The pressure of the channel of prisms is 24 percent below that of bricks of the same size with every scheme, so these numbers do not show which of the two values is the better one.
+
+## What follows, 2027-01-01
+
+The key stays off by default. The run with the key as if it were the default is held back on the lead's word: so far there is no gain that would speak for it. `linear_upwind` had about a fifth of the scatter in the uniform stream, but ran away at iteration 4 between the plates on the same mesh, so the page of the case schema gives both numbers and names `upwind` as the safe choice.
