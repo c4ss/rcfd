@@ -98,3 +98,33 @@ A second trial build, not for main. It prints for every level its size, its entr
 | B-3 | pressure at the inlet after 5 steps against B0 | 1e-5 relative | a hundred times the tolerance of the solve | 1e-7 | 100 | solution verification |
 
 **Reading, fixed now.** A change is a candidate for a repair if a step on L takes at most half the time of B0 and a step on N at most 1.2 times. If only B1 does it on L, the candidate is a choice by mesh. If none does, the time of the levels says where to look next. A repair is registered before it is written.
+
+## Amendment 3, 2027-01-01, before the result of part B, before any code of part C and of the line in the log
+
+**Part B, one more reading.** The visits alone do not explain a factor of seven. Part B prints the entries of every level. So two numbers are given for L and N: entries for each row on every level, and the **operator complexity**, the entries of all levels over those of the finest. With the visits counted, the work of a cycle is the sum of visits times entries over the entries of the finest. If that weighted sum on L is at least three times that on N **and** a cycle without the repeated visits still costs at least three times as much on L, the dense levels are the cause and not the visits. If the weighted sum explains less than half of the measured factor, the work is not the cause, and how the sweeps are spread over the threads is looked at next (B3, one thread).
+
+**Part C, a cheaper estimate of stability: what it would be.** No code yet. In A1 on L the estimate made 56 of its 136 pressure solves before the first step and 80 in the third one. Each solve went to the tolerance of the run, 1e-7. Three ways, tried alone and together in a trial build:
+
+| Way | What | Acts on |
+|---|---|---|
+| C1 | the solves inside the estimate to 1e-3 in place of the tolerance of the run | every estimate |
+| C2 | at most 30, and at most 20, power iterations in place of 60; the early stop of ADR 1408 stays | every estimate |
+| C3 | a repeated estimate starts from the shape that the last one ended with | the later looks only |
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| C-1 | SV301 from the cheap and from the present estimate, on all set-ups of ADR 1408 A2 (32, of which 14 warn) and on L | the same verdict everywhere | the purpose of the rule | equal | none | code verification |
+| C-2 | nearest distance of the cheap growth factor to the level 1.3 on a set-up where the two factors differ by more than half that distance | none such | a verdict that holds by luck is no verdict | none | none | code verification |
+| C-3 | seconds of the estimate on L, cheap over present | at most 0.5 | below that a change is not worth a new rule | 0.4 | 1.2 | solution verification |
+| C-4 | a run of 200 steps: share of the time in estimates, present and cheap | reported | no limit | 10 and 4 percent | none | solution verification |
+
+**The form in which it would be built:** the cheap estimate decides only where it is clear, at a growth factor below half the level. Everywhere else the present estimate follows. So every warning keeps its text and its numbers, and no existing test has to change. That costs a little more where a warning comes, which is where a user should wait.
+
+**A line in the log, written now.** Before the first step nothing is printed while the estimate runs, 20 s in A1 on L. `rcfd run` says so when the setup checks have taken longer than 2 s: what runs, how the key is called, and that it happens once at the start. Shorter checks print nothing, so the output of small cases does not change. `--quiet` silences it. The estimate of a later step still runs without a line; that needs a new event and is not done here.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L-1 | work that outlasts the wait: one line; work that ends before it: none | as stated | the rule above | met | none | code verification |
+| L-2 | existing tests, unedited | pass | rule 3 | pass | none | unchanged default output |
+
+**Planted fault.** The notice comes without waiting: L-1 must fail.
