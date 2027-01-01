@@ -1,0 +1,21 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test edit_case_new_entries_f1753 a_reports_and_an_optional_table_are_added_in_one_call
+diff --git a/crates/rcfd-api/src/case_place.rs b/crates/rcfd-api/src/case_place.rs
+index 1519fdec3..02beb609d 100644
+--- a/crates/rcfd-api/src/case_place.rs
++++ b/crates/rcfd-api/src/case_place.rs
+@@ -287,9 +287,14 @@ fn insert(text: &str, path: &str, block: &[String]) -> Option<String> {
+     };
+     let at = behind(&lines, own + 1, Some(next));
+     let gap = if lines[at].trim().is_empty() { "" } else { eol };
++    let head = lines[..at].concat();
++    let head = match head.split_once(" # ") {
++        Some((a, b)) => format!("{a}{}", &b[b.find('\n').unwrap_or(0)..]),
++        None => head,
++    };
+     Some(format!(
+         "{}{eol}{block}{gap}{}",
+-        lines[..at].concat(),
++        head,
+         lines[at..].concat()
+     ))
+ }

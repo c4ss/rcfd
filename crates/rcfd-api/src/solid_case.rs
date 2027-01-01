@@ -3558,6 +3558,28 @@ pub fn intermediate_schema() -> Schema {
     part2_fields(advanced_fields(dynamic_fields(s)))
 }
 
+/// The names a solid case file may have at its top level, of [`schema`] and of the tables read outside it (ADR 1696 D4), each
+/// with whether it is a table of named entries.
+pub fn top_level_names() -> std::collections::BTreeMap<String, bool> {
+    use rcfd_core::settings::Kind;
+    let schemas = [
+        schema(),
+        intermediate_schema(),
+        nonlinear_schema(),
+        load_only_schema(),
+        shell_sections_schema(),
+        mode_stress_schema(),
+    ];
+    let mut out = std::collections::BTreeMap::from([("mass_properties".to_string(), false)]);
+    for s in schemas {
+        if let Kind::Object(fields) = s.kind {
+            let named = |k: &Kind| matches!(k, Kind::Named(_));
+            out.extend(fields.into_iter().map(|f| (f.name, named(&f.schema.kind))));
+        }
+    }
+    out
+}
+
 /// The parsed file split into the part [`schema`] checks and the tables of ADR 0863; `(None, None)` without them.
 fn split_intermediate(raw: &Value) -> (Option<Value>, Option<Value>) {
     let Some(top) = raw.as_object() else {
