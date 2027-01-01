@@ -144,3 +144,19 @@ The development runs, on Windows, 2 threads, two boxes with one contact, `conden
 | 10 nodes | 37 740 | 2 982 | 0.903 | 0.784 | 0.87 |
 
 Without `condense` the same list explains at least a part of why such runs take 1.0 to 1.5 times their estimate. That count stays as it is.
+
+## Amendment 5 (2027-01-01): the larger run of amendment 1, judged
+
+Hosted run 53119098220, Linux, 4 threads, one job after the other on one machine; the run before the change was made twice.
+
+| Run | Whole, s | Ordering, factors, back substitution, cg steps, s | Factors | Steps | Peak, GB |
+| --- | --- | --- | --- | --- | --- |
+| before | 1816.6 | 1781.5 | 28 | 0 | 4.36 |
+| old factor, tight | 1461.5 | 1428.9 | 7 | 1243 | 4.31 |
+| old factor, loose | 1149.0 | 1110.9 | 3 | 1511 | 4.31 |
+| before, again | 1809.6 | 1774.9 | 28 | 0 | 4.36 |
+
+- 5.45 percent of the volume yields. The two normal forces agree to 6e-11 (loose) and 1e-12 (tight) of their value.
+- **Gain in the time of the solves: 1.25 tight and 1.60 loose.** The prediction was 1.8 and 3, so both gain less than expected. A step takes 0.6 to 0.8 s where a factor takes 61 s, and it runs on one thread.
+- **By the rule of amendment 1** the tight one is dropped for good, and the loose one, above 1.5, is to be registered as a setting that is off by default. It is not part of this step; it has no code here.
+- **E4 is met:** the peak of 4.36 GB lies in the told range of 2.1 to 5.4 GB; the estimate was 4.3 GB. It is one case, and the one of whose kind the rule was made.
