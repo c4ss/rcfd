@@ -19,6 +19,7 @@ mod cmd_study;
 mod cmd_w19c;
 mod cmd_wiring;
 mod convert_formats;
+mod slow_notice;
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::schema::case_schema;
@@ -779,7 +780,18 @@ fn cmd_run(args: &[String]) -> u8 {
     // restart is applied (so a continued run estimates its restarted state); like the static rules' warnings: stderr and a
     // `warning` status event after `start`
     let mut rule_warnings = rule_warnings;
-    let dynamic = rcfd_api::rules::dynamic_setup_diagnostics(&sim);
+    let announce = sim.lag_watch_applies() && !quiet;
+    let tell = move || {
+        if announce {
+            eprintln!(
+                "checking once before the first step whether the pressure coupling is stable at this time step \
+                 (solver.pressure_lag_check); on large meshes and thin wall layers this can take as long as many steps"
+            );
+        }
+    };
+    let dynamic = slow_notice::tell_if_slow(slow_notice::WAIT, tell, || {
+        rcfd_api::rules::dynamic_setup_diagnostics(&sim)
+    });
     for d in &dynamic {
         eprintln!("{label}: {d}");
     }

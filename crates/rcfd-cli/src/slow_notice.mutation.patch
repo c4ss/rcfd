@@ -1,0 +1,13 @@
+diff --git a/crates/rcfd-cli/src/slow_notice.rs b/crates/rcfd-cli/src/slow_notice.rs
+index 0aed5105a..2aca48cb1 100644
+--- a/crates/rcfd-cli/src/slow_notice.rs
++++ b/crates/rcfd-cli/src/slow_notice.rs
+@@ -11,7 +11,7 @@ pub fn tell_if_slow<R>(wait: Duration, tell: impl FnOnce() + Send, work: impl Fn
+     std::thread::scope(|s| {
+         let (done, waiting) = channel::<()>();
+         s.spawn(move || {
+-            if waiting.recv_timeout(wait) == Err(RecvTimeoutError::Timeout) {
++            if waiting.recv_timeout(wait * 0) == Err(RecvTimeoutError::Timeout) {
+                 tell();
+             }
+         });

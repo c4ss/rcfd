@@ -3232,6 +3232,8 @@ likely unstable (in ADR 0154's cylinder runs every clean set-up was at most 1.16
 `solver.corrector_control = "adaptive"`.
 
 The estimate changes no result (the solver itself is not touched) and costs at most about 61 steps' worth of linear algebra once.
+`rcfd run` says that it is at work when the checks before the first step take longer than 2 seconds, but not with `--quiet`.
+For a short try `pressure_lag_check = "off"` leaves it out, and the warning with it.
 The trial step uses the viscosity the first step would use (ADR 0160): a rheology law's on the current velocity, else a
 turbulence model's present eddy viscosity.
 
