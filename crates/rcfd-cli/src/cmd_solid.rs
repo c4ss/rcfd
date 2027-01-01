@@ -17,7 +17,7 @@ use rcfd_api::solid_case::{
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// ADR 0873 D3: the analysis of a built case, in the order `run_solid_case_any` takes them.
 pub(crate) fn analysis_name(setup: &SolidSetup) -> &'static str {
