@@ -61,7 +61,8 @@ fn duct(name: &str, floor_in_walls: bool, more: &str) -> Case {
         "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n{more}[physics]\nnu = 0.05\n\
          [boundaries.inlet]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
          [boundaries.outlet]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n\
-         [boundaries.floor]\nvelocity = \"no_slip\"\n[boundaries.walls]\nvelocity = \"no_slip\"\n\
+         [boundaries.floor]\nvelocity = \"fixed\"\nvelocity_value = [0.0, 0.0, 0.0]\n\
+         [boundaries.walls]\nvelocity = \"fixed\"\nvelocity_value = [0.0, 0.0, 0.0]\n\
          [boundaries.sides]\nvelocity = \"symmetry\"\n[solver]\nmax_iterations = 20\n"
     );
     Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}\n{text}"))

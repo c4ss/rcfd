@@ -188,7 +188,7 @@ impl LostFaces {
 }
 
 /// Polyhedral finite-volume mesh with derived geometry.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Mesh {
     topo: MeshTopology,
     n_cells: usize,
@@ -203,6 +203,39 @@ pub struct Mesh {
     node_sets: Vec<Zone>,
     /// What a reader says of the surface groups of its file (F-1776, ADR 1832); not part of the mesh, its hash or its file.
     lost_faces: Vec<LostFaces>,
+}
+
+/// The derived form; [`Mesh::lost_faces`] only where there are any, so that the form of every other mesh stays as it was
+/// (ADR 1832, amendment).
+impl std::fmt::Debug for Mesh {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Mesh {
+            topo,
+            n_cells,
+            face_centres,
+            face_area_vectors,
+            cell_centres,
+            cell_volumes,
+            cell_face_offsets,
+            cell_faces,
+            node_sets,
+            lost_faces,
+        } = self;
+        let mut out = f.debug_struct("Mesh");
+        out.field("topo", topo);
+        out.field("n_cells", n_cells);
+        out.field("face_centres", face_centres);
+        out.field("face_area_vectors", face_area_vectors);
+        out.field("cell_centres", cell_centres);
+        out.field("cell_volumes", cell_volumes);
+        out.field("cell_face_offsets", cell_face_offsets);
+        out.field("cell_faces", cell_faces);
+        out.field("node_sets", node_sets);
+        if !lost_faces.is_empty() {
+            out.field("lost_faces", lost_faces);
+        }
+        out.finish()
+    }
 }
 
 /// A fault of one cell as [`Mesh::validate`] names it; its text is validate's (F-1248, ADR 1298).

@@ -63,3 +63,10 @@ Written with the first code, before it was compiled or run.
 - **D4, flow cases.** The warning is the set-up rule SV324 in category `mesh`, so `rcfd check`, a run and the service show it as they show the others. This is a new entry in the list of rules; no existing one changes. The readers also put the line into their notes, which `import_mesh` and `rcfd check-mesh` show.
 - **D3, flow cases.** The line goes on with what it means: a face has one boundary condition.
 - **Solid cases** come second. F-1770 (ADR 1826 D15) changes the same lines: there a group all of whose faces are outside and which has no set becomes one with all its faces. So a group that lost all its faces is whole in a solid case, and only one that kept some lacks the rest. The solid half is written on main after F-1770 is merged; until then this item is partial.
+
+## Amendment 2, 2027-01-01: the printed form of a mesh, and a value in the test of D
+
+After the first run of the pull request (53116112267). No limit changes.
+
+- **The printed form.** The existing test `calculix_wedge_f1159::d1_default_reader_keeps_its_output` compares a hash of the debug text of a mesh and its report with that of an earlier base. The new field stood in that text as an empty list, so all 18 hashes differed; the points, faces and zones were the same. The debug text now names the field only where a surface lost faces. That test stays as it is.
+- **D and E.** The case of this item's own test gave the walls `velocity = "no_slip"`, which is not a value of that key. It is now `"fixed"` with the value zero, which means the same.
