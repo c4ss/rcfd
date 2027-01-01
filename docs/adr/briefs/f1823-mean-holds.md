@@ -1,5 +1,17 @@
 # Brief: F-1823, a hold by the mean of a set (ADR 1879)
 
+Branch: f1823-mean-holds
+Items: F-1823
+ADR: 1879
+Rules version: 10
+Model: Claude Opus 5.6
+Issued: 2027-01-01
+Size (lead): not given; not given; not given; not given; 120000
+
+The lead gave this work as messages; the agent filed it here. The reading list is the agent's, with the bytes of the parts that concern the item.
+
+## Goal
+
 From a user's complaint: a round ring pressed into a round seat with friction, in a cycle of load states. Nothing holds it exactly against a turn about its own axis, so one node was fixed in space. The body around it warms and moves, and the node drags the ring round against the friction.
 
 Wanted:
@@ -13,7 +25,7 @@ Wanted:
 
 ## Reading list
 
-- crates/rcfd-fem/src/contact.rs 174213
-- crates/rcfd-fem/src/contact/condense.rs 27764
-- crates/rcfd-api/src/solid_case/bodies.rs 63567
-- crates/rcfd-api/src/solid_case/states_contact.rs 21726
+- crates/rcfd-fem/src/contact.rs 50000
+- crates/rcfd-fem/src/contact/condense.rs 20000
+- crates/rcfd-api/src/solid_case/bodies.rs 30000
+- crates/rcfd-api/src/solid_case/states_contact.rs 20000
