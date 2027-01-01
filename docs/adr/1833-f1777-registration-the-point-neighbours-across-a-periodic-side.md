@@ -50,3 +50,13 @@ Measured without a limit: a row of bodies with the seam between and through them
 P5 is also the acceptance of row K5 of F-1766.
 
 Planted faults: the velocity across a turned side is not turned (P2 must fail); the search stops at periodic faces (P4 must fail).
+
+## Amendment 1, 2027-01-01, before any result: one more check
+
+Asked for by the lead. Row W2 of ADR 1816 (F-1760, not in main yet) failed with `point_neighbours`, on meshes with periodic sides, so it may contain this fault.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| P8 | row W2 of ADR 1816 again with the repair: the mean speed of turbulent channels of tetrahedra against bricks | 5 %, that of W2 | ADR 1816 | not stated | solution verification |
+
+The result is recorded whichever way it falls. It says whether this fault explains the miss of W2; the repair does not depend on it.
