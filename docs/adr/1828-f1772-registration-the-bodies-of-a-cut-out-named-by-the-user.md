@@ -242,3 +242,16 @@ The press fit of P with "small" sliding and 6 facets, 4 and 6 layers and the sur
 **The second half of Q3 misses.** With quadratic cells and the same interference in both runs the nodes on the cut that bear have 33 MPa and the second row 13: 2.5 times, so the warning comes. The estimate of 1.3 took all nodes of the cut and not only those that bear. The pressure there is wrong, so the measure and the limit stay and the check is an ignored known miss. With 30 um it is 1193 MPa against 17.
 
 Also seen: where the second row bears nothing, any pressure on the cut gives the warning. Of 8 pieces with two contacts one did, with 3 MPa on the cut.
+
+### Addendum 2 to amendment 8, 2027-01-01: single peaks where the two bodies have other facets; local runs
+
+A piece with two contacts and bricks, its cut displacements from a coarse whole run; the first body has 6 cells on the quarter circle of a fillet. Largest pressure of the fit in MPa, by the cells of the other body there, for the default sliding, `small`, and both again with the surfaces the other way round. All cells of the two bodies alike: 111, 77, 99, 78.
+
+| Cells on the other side | default | small | turned | turned, small |
+| --- | --- | --- | --- | --- |
+| 3 | 3879 | 2583 | 63 | 547 |
+| 4 | 2011 | 748 | 72 | 267 |
+| 6, other cells on the straight parts | 115 | 74 | 75 | 76 |
+| 12 | 133 | 135 | 90 | 88 |
+
+So the peaks come from the different facets in the fillet, not from the cut: they lie in the fillet, and cells that differ only on the straight parts do no harm.
