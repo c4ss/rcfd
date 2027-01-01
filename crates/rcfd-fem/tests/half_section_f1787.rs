@@ -279,6 +279,7 @@ fn press_fit(
     nu: f64,
     overlap: f64,
     friction: f64,
+    push: f64,
 ) -> (SolidModel, ContactPair, ContactOptions) {
     let (a, b, c, h) = (10.0 * MM, 20.0 * MM, 40.0 * MM, 10.0 * MM);
     let n = if kind.quadratic() { 1 } else { 3 };
@@ -286,7 +287,7 @@ fn press_fit(
     let outer = rectangle(kind, [b, c], [0.0, h], [7 * n, 5 * n]);
     let flat = FlatMesh::assembled(&[("inner", inner), ("outer", outer)]);
     let mut m = model(&flat, degrees, nu);
-    held(&mut m, "inner.bottom", 1, 0.0);
+    held(&mut m, "inner.bottom", 1, push);
     held(&mut m, "outer.bottom", 1, 0.0);
     hold_in_section(&mut m);
     let (penalty, options) = contact_options(&m, "inner.right", friction > 0.0);
@@ -321,7 +322,7 @@ const EXACT: f64 = 30e6;
 #[test]
 fn c_the_pressure_of_a_press_fit() {
     for kind in KINDS {
-        let (m, pair, options) = press_fit(kind, LAYER_DEGREES, NU, OVERLAP, 0.0);
+        let (m, pair, options) = press_fit(kind, LAYER_DEGREES, NU, OVERLAP, 0.0, 0.0);
         let r = contact::solve(&m, &[], &[], std::slice::from_ref(&pair), &options).unwrap();
         let p = pressures(&m, &pair, &options, &r);
         let limit = if kind.quadratic() { 3e-3 } else { 1e-2 };
@@ -498,15 +499,8 @@ const FRICTION: f64 = 0.15;
 
 /// The press fit without lateral contraction, and the inner tube pushed along the outer one until all of it slides.
 fn push_out(kind: FlatKind, degrees: f64) -> (SolidModel, ContactPair, ContactOptions, ContactResult) {
-    let (m, pair, options) = press_fit(kind, degrees, 0.0, OVERLAP, FRICTION);
-    let constraints = m.constraints().to_vec();
-    let pushed = constraints.into_iter().map(|c| match c {
-        Constraint::Displacement { set, component, .. } if set == "inner.bottom" => {
-            Constraint::displacement(&set, component, 0.02 * MM)
-        }
-        c => c,
-    });
-    let end = m.on_mesh(m.mesh().clone(), pushed.collect(), Vec::new());
+    let (m, pair, options) = press_fit(kind, degrees, 0.0, OVERLAP, FRICTION, 0.0);
+    let end = press_fit(kind, degrees, 0.0, OVERLAP, FRICTION, 0.02 * MM).0;
     let stages = [Stage::new(&m, 1), Stage::new(&end, 4)];
     let r = solve_stages(&stages, std::slice::from_ref(&pair), &options, None).unwrap();
     (end, pair, options, r)
@@ -697,7 +691,7 @@ fn same_at_both(what: &str, [thin, thick]: [AtAngle; 2]) {
 fn o_contact_does_not_depend_on_the_angle() {
     for kind in KINDS {
         let fits = [LAYER_DEGREES, 1.0].map(|degrees| {
-            let (m, pair, options) = press_fit(kind, degrees, NU, OVERLAP, 0.0);
+            let (m, pair, options) = press_fit(kind, degrees, NU, OVERLAP, 0.0, 0.0);
             let r = contact::solve(&m, &[], &[], std::slice::from_ref(&pair), &options).unwrap();
             at_angle(&m, &pair, &options, &r)
         });

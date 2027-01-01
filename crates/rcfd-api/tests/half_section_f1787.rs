@@ -343,12 +343,12 @@ fn k_what_is_refused() {
         "not round",
     );
     says(
-        &load("kind = \"centrifugal\"\nomega = 100.0\naxis = [1.0, 0.0, 0.0]\norigin = [0.0, 0.0, 0.0]\n"),
+        &load("kind = \"centrifugal\"\nspeed = 100.0\naxis = [1.0, 0.0, 0.0]\norigin = [0.0, 0.0, 0.0]\n"),
         "loads.p.axis",
         "own axis",
     );
     says(
-        &load("kind = \"centrifugal\"\nomega = 100.0\naxis = [0.0, 1.0, 0.0]\norigin = [0.1, 0.0, 0.0]\n"),
+        &load("kind = \"centrifugal\"\nspeed = 100.0\naxis = [0.0, 1.0, 0.0]\norigin = [0.1, 0.0, 0.0]\n"),
         "loads.p.origin",
         "own axis",
     );

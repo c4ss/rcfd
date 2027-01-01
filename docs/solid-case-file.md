@@ -68,6 +68,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[load_only.<name>]` | `element_set` (required): its elements carry loads and mass but no stiffness ([below](#load-only-element-sets)) |
 | `[shell_sections.<name>]` | `element_set` (required) and either `thickness` with `material`, or `plies` (bottom first, each `{ material, thickness, angle }`, degrees); `orientation` (3 numbers, optional) ([below](#shell-sections)) |
 | `[mode_stress]` | `mode` (from 1, required), `speed` (rad/s, with `[rotating]`, required there), and one amplitude: `displacement` (length) with `set` (node set), or `modal_coordinate` (m sqrt(kg)); `vtu` (default `mode_stress.vtu`) ([below](#stress-of-a-mode-at-a-stated-amplitude)) |
+| `[half_section]` | `axis` (`y` or `z`, required): the meshes are flat half sections of bodies of revolution, and the numbers those of the full 360 degrees ([below](#a-half-section-of-a-body-of-revolution)) |
 | `[temperature]` | `reference` (required), and one of `uniform`, `file` (CSV) or `boundaries.<name>` (`surface` with `temperature`, `flux`, or `film_coefficient` and `gas_temperature`: the case solves for the temperature); `contacts.<name>` (`surfaces`, `resistance`); `materials.<name>` (`temperatures`, `youngs_modulus`, `poisson_ratio`, `expansion`, `conductivity`, and for `[fatigue.states]` `fatigue_strength`, `fatigue_strength_cycles`, `endurance`, `ultimate_strength`, `yield_strength`) ([below](#temperature-and-steady-heat-conduction)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size) |
@@ -1254,6 +1255,64 @@ steps = 10                      # equal load steps in each stage
 
 Not covered: sliding across many faces, a different coefficient at rest and in motion, friction that depends on speed or
 temperature, wear, and heat from friction.
+
+## A half section of a body of revolution
+
+Round parts under round loads (a tube under pressure, a press fit, a conical seat) need no mesh in 3D: a flat mesh of half
+the section stands for the full body (F-1787,
+[ADR 1843](adr/1843-f1787-registration-solids-of-revolution-in-a-half-section.md)).
+
+```toml
+[half_section]
+axis = "y"                     # the axis of revolution: "y" or "z"
+
+[bodies.inner]
+file = "inner.msh"             # flat: triangles and quadrilaterals
+
+[bodies.outer]
+file = "outer.msh"
+
+[materials.inner]
+element_set = "inner.all"
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+
+[materials.outer]
+element_set = "outer.all"
+youngs_modulus = "200 GPa"
+poisson_ratio = 0.3
+
+[constraints.foot]
+set = "outer.bottom"
+components = ["y"]
+
+[constraints.rest]
+set = "inner.bottom"
+components = ["y"]
+
+[contacts.joint]
+surfaces = ["inner.out", "outer.in"]
+interference = 1.0e-5
+```
+
+- **The mesh.** A Gmsh `.msh` file in the plane of x and the axis: x is the radius and 0 is the axis, which a solid body may
+  touch. Triangles of 3 or 6 nodes and quadrilaterals of 4 or 8, also mixed. A physical curve gives a surface set and a node
+  set, a physical surface an element set. Several files are `[bodies.<name>]`, one is `[mesh]` with `source = "file"`.
+- **Directions.** `x` is radial. The third direction goes round the axis; nothing moves along it, so a constraint names `x`
+  and the axis only. In the result file the third normal stress (`zz` with the axis y, `yy` with the axis z) is the stress
+  round the axis.
+- **Loads.** `surface_force` is the **total of the full 360 degrees**. `pressure` and `traction` are per area, `gravity` and
+  `centrifugal` per mass; they are the same numbers as in 3D. A traction, a force and gravity act along the axis, a
+  centrifugal load about it.
+- **Results.** Forces, reactions and heat in the report are those of the full 360 degrees, and it says so beside them. A
+  radial force over the full turn has no resultant, so a force vector has only its part along the axis; the `normal_force` of
+  a contact is the sum over its surface. The `.vtu` has the flat mesh with the nodes of the file, and `reaction` at a node is
+  that of its whole ring.
+- **What goes with it.** A static analysis of linear elastic bodies: `[temperature]` with its heat flow, `[ties]`,
+  `[contacts]` with friction and stages, node sets, `[output]`. Everything else is refused by name, among it other analyses,
+  `[nonlinear]`, `[fatigue]`, `[preloads]`, `nodal_force` and orthotropic materials.
+- **How it works.** The section is turned by 0.1 degrees into one layer of prisms and bricks whose far side follows the near
+  side. That angle costs 2e-7 of the answer, far less than any mesh.
 
 ## Preload on a section
 
