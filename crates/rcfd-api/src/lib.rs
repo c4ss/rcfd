@@ -6,6 +6,7 @@ pub mod bc_cat;
 mod bc_time;
 pub mod built;
 pub mod case;
+pub mod case_place;
 pub mod case_save;
 pub mod case_text;
 mod central_opt;
