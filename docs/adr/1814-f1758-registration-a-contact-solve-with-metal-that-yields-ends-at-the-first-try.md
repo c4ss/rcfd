@@ -162,3 +162,9 @@ The same three cases were run by hand with the normals of F-1744 and whole steps
 ## Results joined with F-1744, F-1759 and F-1763, 2027-01-01
 
 With the forces of amendment 3 every check is met on Linux and Windows (run 53101506248): S1 at most 5 iterations in a solve and none begun again, S2 at most 7.6e-10, S3 74 iterations and 5.0e-10. The loose ring, the third case of S1, now ends the run (ADR 1819, L4).
+
+## Amendment 4, 2027-01-01, after a run with the whole test list of solid cases, before the next one: a word of the log is no iteration
+
+Run 53114428025 had the tests of F-1639 in it. C5 there counts the lines of a stage and wants one for each iteration. The early words of D3 came as a line more, since a note carried the `stage` too: 18 of 17 and 17 of 16.
+
+A note now has `note` alone, as the description of the line already said. Its text still names the stage. The test of F-1639 stays as it is.
