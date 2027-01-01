@@ -141,10 +141,9 @@ fn c_a_run_that_needs_more_than_it_says_ends_itself() {
         o.status.code()
     );
     assert_eq!(o.status.code(), Some(9), "{t}");
-    assert!(
-        t.contains("it has ended itself") && t.contains("limit of 1.4 GB"),
-        "{t}"
-    );
+    // ADR 1779 amendment 1: near the limit while the case is still counted, it says that the run does not start
+    let ended = t.contains("it has ended itself") || t.contains("the run does not start");
+    assert!(ended && t.contains("limit of 1.4 GB"), "{t}");
     none_written(&dir);
     assert!(most > 0 && most <= limit, "{most}");
     let (free, o) = go(&[]);
