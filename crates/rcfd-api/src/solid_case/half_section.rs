@@ -255,13 +255,14 @@ pub(super) fn whole_rings(model: &SolidModel, result: SolidResult) -> Result<Sol
 pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     if let Some(half) = of(&setup.model) {
         let axis = ["x", "y", "z"][half.axis()];
+        let across = ["xx", "yy", "zz"][half.across()];
         r.insert(
             "half_section".into(),
             json!({
                 "axis": axis,
                 "forces_and_heat_of": TURN,
                 "force_vectors": format!("along {axis} alone: a radial force has no resultant over the full turn"),
-                "stress_round_the_axis": ["xx", "yy", "zz"][half.across()],
+                "stress_round_the_axis": across,
             }),
         );
     }
