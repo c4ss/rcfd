@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1814",
+  "item": "F-1758",
+  "base": "2bb18f9e3bd2a934d472e08626d4fb6e15ee91cd",
+  "status": "done",
+  "note": "ADR 1814, 2027-01-01, done: with [yielding] and without friction every contact solve looks for the lowest energy along each of its steps from its first try. Before, a try of up to 30 iterations was lost in many load steps, mostly when a part gets hot. In a press fit of 1352 nodes that is 134 iterations in place of 165, with the same forces to 2e-8. Where the metal does not yield it costs one iteration in 83. The log says early that a second try lies ahead, and when it begins. Cases without [yielding] are as before but for those words. How many iterations a large yielding zone needs by itself is as before, and [yielding] with friction was not looked at. The whole gate has not run with it."
+}
