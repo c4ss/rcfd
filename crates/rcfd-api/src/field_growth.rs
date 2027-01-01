@@ -93,7 +93,8 @@ mod tests {
     fn l2_the_advice_names_what_the_run_lacks() {
         let case = |more: &str| {
             Case::parse_toml(&format!(
-                "[solver]\nalgorithm = \"simplec\"\nconvection = \"linear_upwind\"\n{more}"
+                "[boundaries.lid]\nvelocity = \"fixed\"\n[boundaries.walls]\nvelocity = \"fixed\"\n\
+                 [solver]\nalgorithm = \"simplec\"\nconvection = \"linear_upwind\"\n{more}"
             ))
             .unwrap()
         };
