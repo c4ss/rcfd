@@ -82,3 +82,15 @@ Planted faults, each a patch: the first try takes whole steps again (S1 must fai
 The estimates are values of the program itself, and the limits of S1 and S3 were set after they were known. They guard against losing a try again; they do not show that the count is the least possible.
 
 Not covered: what `[yielding]` with friction costs; the number of iterations that a large plastic zone needs at all.
+
+## Amendment 1, 2027-01-01, before any hosted run: a solve that is stuck does not end early
+
+Asked by the lead. D5 lets a solve end from its third iteration on, so a row must show that it ends only at its rounding. The rule is a function of its own now (`watch::at_rounding`), with the same terms: each of the last three residuals meets the limit and is no more than what rounding can leave at this displacement, and the last correction is small against the strain energy.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | three residuals at rounding end a solve; three of 0.98, three that stand still below the limit but above rounding, only two at rounding, and three that are no numbers do not; where rounding allows more than the limit, the limit holds | yes | D5 | yes | none | code verification |
+
+Planted faults: the bound of rounding is left out; two residuals do in place of three. E must fail with each.
+
+By hand, the whole solve: with D5 and whole steps in the first try, the case of 0.2 mm still went to its 30th iteration in the first hot step, with a residual near 1. So D5 did not end a solve that goes round.

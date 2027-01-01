@@ -1,0 +1,11 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --lib e_a_solve_that_is_stuck
+diff --git a/crates/rcfd-fem/src/contact/watch.rs b/crates/rcfd-fem/src/contact/watch.rs
+--- a/crates/rcfd-fem/src/contact/watch.rs
++++ b/crates/rcfd-fem/src/contact/watch.rs
+@@ -104,5 +104,5 @@
+ /// Whether a solve rests at its rounding: each of its last residuals, as (relative, as a force), is at most `most` and no more
+ /// than rounding can leave, `bound`. A solve that is stuck above that has not ended, however still it stands (ADR 1814 D5).
+ pub(super) fn at_rounding(mut last: impl Iterator<Item = (f64, f64)>, most: f64, bound: f64) -> bool {
+-    last.all(|(relative, force)| relative <= most && force <= bound)
++    last.all(|(relative, _)| relative <= most + 0.0 * bound)
+ }
