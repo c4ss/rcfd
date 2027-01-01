@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1840",
+  "item": "F-1784",
+  "base": "3fea4f6cc28bbea96f2b94eea0e25b485a4b6fac",
+  "status": "todo",
+  "note": "ADR 1840, 2027-01-01, registered: with linear_upwind a periodic face takes an interpolated value, a face inside the mesh does not. piso and pimple have solver.periodic_scheme = internal for it, simple and simplec not. Side through the bodies of a turbulent row: drag 7 to 16 %, lift 34 to 46 % off; side between the bodies, as usual: below 0.3 %.",
+  "follow_ups": []
+}
