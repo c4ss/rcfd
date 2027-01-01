@@ -131,9 +131,9 @@ fn step() -> Shape {
 }
 
 /// The wedge of ADR 1627, one edge of 30 degrees at x = 1 and two of 75 at x = -1, on the mirror plane z = 0.
-fn wedge() -> Shape {
+fn wedge(half: f64) -> Shape {
     const N: usize = 8;
-    let b = 2.0 * (2.0 - 3f64.sqrt());
+    let b = 2.0 * half;
     let at = |i: usize, j: usize, k: usize| -> Vec3 {
         let (u, v) = (i as f64 / N as f64, j as f64 / N as f64);
         [1.0 - 2.0 * u, b * u - 2.0 * b * v, 0.25 * k as f64]
@@ -477,9 +477,24 @@ fn l_step() {
     verify(&s, &m, &r, &flat, &[("floor", SIX, 0.9)]);
 }
 
+/// The tangent of 6 degrees, of half an edge too sharp for any direction (ADR 1805, amendment 9).
+const TAN_6: f64 = 0.105_104_235_265_676_46;
+
+/// The edge of 30 degrees has layers (F-1788, ADR 1844).
+#[test]
+fn l_wedge_of_30_degrees() {
+    let s = wedge(2.0 - 3f64.sqrt());
+    let (m, r) = s.layers(&BODY);
+    assert!(r.bare.is_empty(), "{:?}", r.bare);
+    for (_, g) in &r.walls {
+        assert!((g.area_count - g.area).abs() <= 1e-12 * g.area, "{g:?}");
+    }
+    verify(&s, &m, &r, &[("mirror", Some(2))], &[]);
+}
+
 #[test]
 fn l_wedge() {
-    let s = wedge();
+    let s = wedge(TAN_6);
     let (m, r) = s.layers(&BODY);
     // L8: the points of the body that a tetrahedron has
     let tets: BTreeSet<usize> = (0..r.tets)
@@ -511,6 +526,9 @@ fn l_wedge() {
         );
         assert_eq!(sharp.place[..2], [1.0, 0.0], "L8 {name}");
     }
+    // ADR 1844 D3: one place, the edge
+    assert_eq!(r.bare.len(), 1, "{:?}", r.bare);
+    assert_eq!((r.bare[0].points, r.bare[0].groups.len()), (edge.len(), 2));
     verify(&s, &m, &r, &[("mirror", Some(2))], &[]);
 }
 

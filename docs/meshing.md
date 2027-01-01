@@ -683,12 +683,18 @@ the number of triangles; the checked meshes have a few thousand cells.
 - **The inside of a finished mesh is made anew,** with tetrahedra about as large as those that the mesh had at each place. A refinement inside
   survives roughly; the cells themselves do not. `surface.cells_brought` is the number of cells before.
 - A mirror plane, an inlet or an outlet beside a wall stays in its plane; the points on the common edge move within it. `surface.layers.planes` gives the
-  largest distance from each plane. **Where such a group is not plane, the layers stop at its edge,** and the report names it. Several plane
+  largest distance from each plane. **Where such a group is not plane, the layers stop at its edge,** and the build is refused with its name unless the group with the layers has `"incomplete": "allow"`. Several plane
   faces in one group, such as the roof and both sides of a duct, are not plane together: give each face a group of its own. `surface.layers.notes` says so. `import_mesh` and
   `check_case_mesh` warn of a group that is nearly plane, with the point that is off.
 - For each wall `surface.layers.walls` has its area, the area with the full stack, the smallest and largest first and total height, and under `limits` every
   reason for less, with the number of points and the place. Reasons are a sharp edge, a narrow place, a group beside it that is not plane, too little room in
   the plane, and an edge shared with a wall of another stack. Read `area_full` against `area` before a run.
+- **Sharp edges and corners** (F-1788, ADR 1844) have the full count where one direction is within 80 degrees of every face: an edge with 20 to 340
+  degrees on the side of the flow, and most corners. The heights go down step by step towards an inner edge, and the count stays; `area_count` is the area
+  with the full count. At a corner whose faces turn far no first cell is higher than asked, and some are lower ("one direction for faces that turn far").
+- **A place without layers stops the build.** The refusal names each one: group, number of points, place, size and reason. Round or split the edge there, or give
+  the group `"incomplete": "allow"`: then the mesh is made, `surface.layers.without` lists the places, and a note warns. The wall cells round such a place are
+  as high as the whole stack, so y+, friction and heat flux are not to be trusted there. `"incomplete": "stop"` is what holds without the key.
 - **At a kink of a wall** the line between two columns meets the face between them at another distance from the wall. `surface.layers.kink.most` says how
   many half layers away at the worst place, `place` where, and `faces_above_1` at how many faces. By hand it is `l sin(t) / h` for wall edges of length
   `l` on both sides of a kink that turns by `t`, with cells of height `h`: 200 and more with thin layers. Layers of like height on both sides do not

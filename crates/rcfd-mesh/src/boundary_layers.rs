@@ -21,6 +21,8 @@ use std::sync::Arc;
 
 /// cos 70 degrees: the largest angle between the direction of a column and the normal of a triangle of its point.
 const COS_LEAN: f64 = 0.342_020_143_325_668_7;
+/// cos 80 degrees: the same for the best direction, where the usual one leans more than that (F-1788, ADR 1844 D6).
+const COS_BEST: f64 = 0.173_648_177_666_930_35;
 /// The part of its length that an offset edge keeps at least.
 const KEEP: f64 = 0.4;
 /// The part of a gap that the layers of one side take at most.
@@ -174,6 +176,8 @@ pub enum LayerLimit {
     PlaneRoom,
     /// The point has the common stack of two groups with layers.
     Shared,
+    /// The triangles of the point turn so far that one direction gives some of them less height.
+    OneDirection,
 }
 
 impl LayerLimit {
@@ -190,6 +194,7 @@ impl LayerLimit {
             LayerLimit::BesideCurved => "beside a group without layers that is not plane",
             LayerLimit::PlaneRoom => "no room in the plane beside the wall",
             LayerLimit::Shared => "shares its points with the layers of another group",
+            LayerLimit::OneDirection => "one direction for faces that turn far",
         }
     }
 }
@@ -220,6 +225,8 @@ pub struct RegionLayers {
     pub area: f64,
     /// Area of the triangles that have the layers as asked at all three corners.
     pub area_full: f64,
+    /// Area of the triangles that have layers at all three corners, so the count asked.
+    pub area_count: f64,
     /// Smallest and largest height of the first layer, over the points that have layers. Over a triangle with a point that
     /// has none, one cell takes all layers.
     pub first: [f64; 2],
@@ -227,6 +234,46 @@ pub struct RegionLayers {
     pub total: [f64; 2],
     /// Where and why the layers are thinner or stop, by reason.
     pub limits: Vec<LimitedPoints>,
+}
+
+/// Points of walls without any layer, joined by edges of the surface, with one reason (ADR 1844 D3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarePlace {
+    /// Tags of the groups with layers whose points they are.
+    pub groups: BTreeSet<u32>,
+    /// The reason.
+    pub reason: LayerLimit,
+    /// Number of points.
+    pub points: usize,
+    /// The point nearest to their middle.
+    pub place: Vec3,
+    /// Diagonal of the box round the triangles of these groups that touch them.
+    pub size: f64,
+    /// [`LayerLimit::BesideCurved`]: the tags of the groups that are not plane.
+    pub beside: BTreeSet<u32>,
+}
+
+impl BarePlace {
+    /// The place in words.
+    pub fn text(&self, names: &BTreeMap<u32, String>) -> String {
+        let list = |tags: &BTreeSet<u32>| {
+            let of = |t: &u32| names.get(t).cloned().unwrap_or_else(|| format!("tag {t}"));
+            format!("'{}'", tags.iter().map(of).collect::<Vec<_>>().join("', '"))
+        };
+        let beside = match self.beside.is_empty() {
+            true => String::new(),
+            false => format!(" ({})", list(&self.beside)),
+        };
+        format!(
+            "{}: no layers at {} point{} around {}, over {:.3e}: {}{beside}",
+            list(&self.groups),
+            self.points,
+            if self.points == 1 { "" } else { "s" },
+            at(self.place),
+            self.size,
+            self.reason.text()
+        )
+    }
 }
 
 /// What [`tetrahedralize_with_layers`] made.
@@ -271,6 +318,8 @@ pub struct GroupReport {
     pub lever: Lever,
     /// Why the inside could not be meshed with higher layers, in the words of the tetrahedral mesher, if all were halved.
     pub inside: Option<String>,
+    /// The places without layers.
+    pub bare: Vec<BarePlace>,
 }
 
 /// How far beside the centre of a face the line between its two cells meets the plane of the face, in layers (F-1747,
@@ -493,6 +542,8 @@ struct Columns<'a> {
     moved: Vec<Vec3>,
     /// Offset at height 1, zero where there are no layers.
     dir: Vec<Vec3>,
+    /// The least height over a triangle of the point, as a part of `height`: below 1 where one direction does not serve all.
+    least: Vec<f64>,
     /// Height of all layers together.
     height: Vec<f64>,
     limit: Vec<Option<LayerLimit>>,
@@ -505,7 +556,8 @@ struct Columns<'a> {
 }
 
 impl<'a> Columns<'a> {
-    fn new(s: &'a TriSurface, wanted: &'a [Option<WallLayers>]) -> Self {
+    /// With `best` a point whose usual direction leans too far gets the best one (ADR 1844 D6).
+    fn new(s: &'a TriSurface, wanted: &'a [Option<WallLayers>], best: bool) -> Self {
         let n = s.points.len();
         let mut normals: Vec<Vec<(Vec3, f64)>> = vec![Vec::new(); n];
         let mut stacks: Vec<Vec<WallLayers>> = vec![Vec::new(); n];
@@ -540,6 +592,7 @@ impl<'a> Columns<'a> {
             curved: vec![Vec::new(); n],
             moved: vec![[0.0; 3]; n],
             dir: vec![[0.0; 3]; n],
+            least: vec![1.0; n],
             height: vec![0.0; n],
             limit: vec![None; n],
             levels: vec![Vec::new(); n],
@@ -553,25 +606,20 @@ impl<'a> Columns<'a> {
                 c.limit[v] = Some(LayerLimit::BesideCurved);
                 continue;
             }
-            if !c.on[v].is_empty() {
-                let planes: Vec<Vec3> = c.on[v].iter().map(|&p| c.planes[p].normal).collect();
-                let d = offset_in_planes(ns, &planes);
-                let l = norm(d);
-                if l > 0.0 && ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) {
-                    c.dir[v] = d;
-                    c.height[v] = asked.total();
-                } else {
-                    c.limit[v] = Some(LayerLimit::SharpEdge);
-                }
-                continue;
-            }
             if ns.is_empty() {
                 continue;
             }
-            let d = offset(ns);
+            let planes: Vec<Vec3> = c.on[v].iter().map(|&p| c.planes[p].normal).collect();
+            let d = match planes.is_empty() {
+                true => offset(ns),
+                false => offset_in_planes(ns, &planes),
+            };
             let l = norm(d);
-            if ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) && l > 0.0 {
+            if l > 0.0 && ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) {
                 c.dir[v] = d;
+                c.height[v] = asked.total();
+            } else if let Some((d, least)) = best.then(|| best_direction(ns, &planes)).flatten() {
+                (c.dir[v], c.least[v]) = (d, least);
                 c.height[v] = asked.total();
             } else {
                 c.limit[v] = Some(LayerLimit::SharpEdge);
@@ -906,6 +954,52 @@ fn offset_in_planes(normals: &[(Vec3, f64)], planes: &[Vec3]) -> Vec3 {
     } else {
         [0.0; 3]
     }
+}
+
+/// The direction in all of `planes` whose largest angle to a normal is the smallest, if that is within 80 degrees: the middle
+/// of the smallest cap round the normals, which two or three of them fix (ADR 1844 D6). Its length gives the height 1 over the
+/// triangle most nearly square to it; the second value is the least height over a triangle.
+fn best_direction(normals: &[(Vec3, f64)], planes: &[Vec3]) -> Option<(Vec3, f64)> {
+    let mut ns: Vec<Vec3> = Vec::new();
+    for &(n, _) in normals {
+        // the triangles of one plane count once
+        if ns.iter().all(|&m| norm(sub(m, n)) > 1e-9) {
+            ns.push(n);
+        }
+    }
+    let mut best = (0.0, [0.0; 3]);
+    let mut take = |d: Vec3| {
+        let l = norm(d);
+        if l > 1e-9 {
+            for d in [scale(d, 1.0 / l), scale(d, -1.0 / l)] {
+                let worst = ns.iter().map(|&n| dot(n, d)).fold(f64::INFINITY, f64::min);
+                if worst > best.0 {
+                    best = (worst, d);
+                }
+            }
+        }
+    };
+    let pairs = || (0..ns.len()).flat_map(|i| (0..i).map(move |j| (i, j)));
+    if let Some(&m) = planes.first() {
+        let line = planes.iter().map(|&q| cross(m, q)).find(|&l| norm(l) > 1e-6);
+        if let Some(l) = line {
+            if planes.iter().all(|&q| dot(q, unit(l)).abs() <= 1e-6) {
+                take(l);
+            }
+        } else {
+            ns.iter().for_each(|&n| take(sub(n, scale(m, dot(n, m)))));
+            pairs().for_each(|(i, j)| take(cross(m, sub(ns[i], ns[j]))));
+        }
+    } else {
+        ns.iter().for_each(|&n| take(n));
+        for (i, j) in pairs() {
+            take(add(ns[i], ns[j]));
+            (0..j).for_each(|k| take(cross(sub(ns[i], ns[k]), sub(ns[j], ns[k]))));
+        }
+    }
+    let (worst, d) = best;
+    let most = ns.iter().map(|&n| dot(n, d)).fold(0.0, f64::max);
+    (worst >= COS_BEST).then(|| (scale(d, 1.0 / most), worst / most))
 }
 
 /// Points, each with its share or weight.
@@ -1374,12 +1468,16 @@ fn chosen_shells(s: &TriSurface, regions: &BTreeSet<u32>, names: &BTreeMap<u32, 
 }
 
 fn report(c: &Columns, regions: &BTreeSet<u32>) -> Vec<RegionLayers> {
-    let full = |v: usize| c.height[v] > 0.0 && c.height[v] >= c.asked[v].total() * (1.0 - 1e-12);
+    let high = |v: usize| c.height[v] > 0.0 && c.height[v] >= c.asked[v].total() * (1.0 - 1e-12);
+    // rounding alone is no lower height
+    let level = |v: usize| c.least[v] >= 1.0 - 1e-6;
+    let full = |v: usize| high(v) && level(v);
     let of = |&tag: &u32| {
         let mut r = RegionLayers {
             tag,
             area: 0.0,
             area_full: 0.0,
+            area_count: 0.0,
             first: [f64::INFINITY, 0.0],
             total: [f64::INFINITY, 0.0],
             limits: Vec::new(),
@@ -1392,19 +1490,24 @@ fn report(c: &Columns, regions: &BTreeSet<u32>) -> Vec<RegionLayers> {
             if t.iter().all(|&v| full(v)) {
                 r.area_full += a;
             }
+            if t.iter().all(|&v| c.height[v] > 0.0) {
+                r.area_count += a;
+            }
             points.extend(t);
             own = c.wanted[i];
         }
         let mut limits: BTreeMap<LayerLimit, LimitedPoints> = BTreeMap::new();
         for &v in &points {
-            let h = c.height[v];
+            let part = if level(v) { 1.0 } else { c.least[v] };
+            let h = part * c.height[v];
             if h > 0.0 {
                 let (first, all) = (c.levels[v][1], c.levels[v][c.asked[v].count]);
-                r.first = [r.first[0].min(first), r.first[1].max(first)];
-                r.total = [r.total[0].min(all), r.total[1].max(all)];
+                r.first = [r.first[0].min(part * first), r.first[1].max(first)];
+                r.total = [r.total[0].min(part * all), r.total[1].max(all)];
             }
             let shared = own.is_some_and(|w| w != c.asked[v]).then_some(LayerLimit::Shared);
-            let Some(reason) = c.limit[v].filter(|_| !full(v)).or(shared) else {
+            let leans = (!level(v)).then_some(LayerLimit::OneDirection);
+            let Some(reason) = c.limit[v].filter(|_| !high(v)).or(leans).or(shared) else {
                 continue;
             };
             let e = limits.entry(reason).or_insert(LimitedPoints {
@@ -1434,6 +1537,80 @@ fn report(c: &Columns, regions: &BTreeSet<u32>) -> Vec<RegionLayers> {
     };
     regions.iter().map(of).collect()
 }
+
+/// The places without layers, in the order of their first points.
+fn bare(c: &Columns) -> Vec<BarePlace> {
+    let s = c.s;
+    let without = |v: usize| c.asked[v].count > 0 && c.height[v] <= 0.0;
+    let why = |v: usize| c.limit[v].unwrap_or(LayerLimit::SharpEdge);
+    let mut next: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for &(a, b, _) in &c.edges {
+        if without(a) && without(b) && why(a) == why(b) {
+            next.entry(a).or_default().push(b);
+            next.entry(b).or_default().push(a);
+        }
+    }
+    let mut around: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (i, t) in s.tris.iter().enumerate().filter(|(i, _)| c.wanted[*i].is_some()) {
+        for &v in t.iter().filter(|&&v| without(v)) {
+            around.entry(v).or_default().push(i);
+        }
+    }
+    let mut seen: BTreeSet<usize> = BTreeSet::new();
+    let mut out = Vec::new();
+    for &start in around.keys() {
+        if !seen.insert(start) {
+            continue;
+        }
+        let mut points = vec![start];
+        let mut i = 0;
+        while i < points.len() {
+            for &w in next.get(&points[i]).map_or(&[][..], Vec::as_slice) {
+                if seen.insert(w) {
+                    points.push(w);
+                }
+            }
+            i += 1;
+        }
+        let sum = points.iter().fold([0.0; 3], |m, &v| add(m, s.points[v]));
+        let middle = scale(sum, 1.0 / points.len() as f64);
+        let far = |v: usize| norm(sub(s.points[v], middle));
+        let place = points.iter().fold(start, |a, &b| if far(b) < far(a) { b } else { a });
+        let tris = || points.iter().flat_map(|v| &around[v]);
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for &p in tris().flat_map(|&i| &s.tris[i]) {
+            for d in 0..3 {
+                lo[d] = lo[d].min(s.points[p][d]);
+                hi[d] = hi[d].max(s.points[p][d]);
+            }
+        }
+        out.push(BarePlace {
+            groups: tris().map(|&i| s.tags[i]).collect(),
+            reason: why(start),
+            points: points.len(),
+            place: s.points[place],
+            size: norm(sub(hi, lo)),
+            beside: points.iter().flat_map(|&v| c.curved[v].iter().copied()).collect(),
+        });
+    }
+    out
+}
+
+/// Refuses walls of the groups `whole` with a place without layers: one line for each.
+fn refuse_bare(c: &Columns, whole: &BTreeSet<u32>, names: &BTreeMap<u32, String>) -> Result<()> {
+    if whole.is_empty() {
+        return Ok(());
+    }
+    let places = bare(c).into_iter().filter(|p| !p.groups.is_disjoint(whole));
+    let lines: Vec<String> = places.map(|p| p.text(names)).collect();
+    match lines.is_empty() {
+        true => Ok(()),
+        false => merr(format!("{BARE}{}", lines.join("\n"))),
+    }
+}
+
+/// How the message of [`layers_on_whole_groups`] begins where it refuses places without layers; a line for each follows.
+pub const BARE: &str = "layers: incomplete\n";
 
 /// Mesh the inside of a closed surface with prism layers on the shells whose tags are in `regions` and tetrahedra
 /// elsewhere. A shell is a connected piece of the surface; all its regions are chosen or none. `names` gives the patch names
@@ -1468,8 +1645,8 @@ pub fn tetrahedralize_with_layers(
     let chosen = chosen_shells(surface, regions, names)?;
     check_crossings(surface)?;
     let wanted: Vec<Option<WallLayers>> = chosen.iter().map(|&with| with.then_some(layers)).collect();
-    let mut c = Columns::new(surface, &wanted);
-    let (mesh, layer_cells, tm) = fill(&mut c, opt, names)?;
+    let mut c = Columns::new(surface, &wanted, false);
+    let (mesh, layer_cells, tm) = fill(&mut c, opt, names, &BTreeSet::new())?;
     Ok(done(mesh, report(&c, regions), tm.cells.len(), layer_cells, tm.report))
 }
 
@@ -1502,13 +1679,20 @@ fn check_crossings(surface: &TriSurface) -> Result<()> {
 }
 
 /// The mesh of the envelope with the cells of the layers, their number, and the mesh of the inside alone.
-fn fill(c: &mut Columns, opt: &TetOptions, names: &BTreeMap<u32, String>) -> Result<(Mesh, usize, TetMesh)> {
+/// Places without layers on the groups `whole` are refused.
+fn fill(
+    c: &mut Columns,
+    opt: &TetOptions,
+    names: &BTreeMap<u32, String>,
+    whole: &BTreeSet<u32>,
+) -> Result<(Mesh, usize, TetMesh)> {
     let surface = c.s;
     c.limit_by_room();
     let all: BTreeSet<usize> = surface.tris.iter().flatten().copied().collect();
     let mut retries = 0;
     loop {
         let env = c.make_valid()?;
+        refuse_bare(c, whole, names)?;
         let envelope = TriSurface {
             points: env.clone(),
             tris: c.turned(&env),
@@ -1599,6 +1783,18 @@ pub fn layers_on_groups(
     opt: &TetOptions,
     names: &BTreeMap<u32, String>,
 ) -> Result<(Mesh, GroupReport)> {
+    layers_on_whole_groups(surface, wanted, &BTreeSet::new(), opt, names)
+}
+
+/// [`layers_on_groups`], where the groups `whole` must have layers at every point: a mesh is refused with a message that
+/// begins with [`BARE`] and has one line for each place without (F-1788, ADR 1844 D3).
+pub fn layers_on_whole_groups(
+    surface: &TriSurface,
+    wanted: &BTreeMap<u32, WallLayers>,
+    whole: &BTreeSet<u32>,
+    opt: &TetOptions,
+    names: &BTreeMap<u32, String>,
+) -> Result<(Mesh, GroupReport)> {
     let name = |t: u32| names.get(&t).cloned().unwrap_or_else(|| format!("tag {t}"));
     if wanted.is_empty() {
         return merr("layers: no group is named");
@@ -1613,8 +1809,8 @@ pub fn layers_on_groups(
     check_surface(surface)?;
     check_crossings(surface)?;
     let over: Vec<Option<WallLayers>> = surface.tags.iter().map(|t| wanted.get(t).copied()).collect();
-    let mut c = Columns::new(surface, &over);
-    let (mesh, layer_cells, tm) = fill(&mut c, opt, names)?;
+    let mut c = Columns::new(surface, &over, true);
+    let (mesh, layer_cells, tm) = fill(&mut c, opt, names, whole)?;
     let mut planes = Vec::new();
     // the patches of the mesh are the tags in order
     let tags: BTreeSet<u32> = surface.tags.iter().copied().collect();
@@ -1633,6 +1829,7 @@ pub fn layers_on_groups(
         layer_cells,
         tet: tm.report,
         lever: lever(&mesh, tm.cells.len()),
+        bare: bare(&c),
         inside: c.inside,
     };
     Ok((mesh, report))
@@ -1657,6 +1854,12 @@ pub fn by_tag(
     Ok(out)
 }
 
+/// The tags of the groups with a name in `of`.
+pub fn tags_of(names: &BTreeMap<u32, String>, of: &BTreeSet<String>) -> BTreeSet<u32> {
+    let named = names.iter().filter(|(_, n)| of.contains(*n));
+    named.map(|(&t, _)| t).collect()
+}
+
 /// [`layers_on_groups`] for a finished mesh of tetrahedra: its boundary stays, its inside is made anew with cells
 /// that have no larger circumradius than the old one at their place. `wanted` names patches of the mesh.
 pub fn layers_on_mesh(
@@ -1664,8 +1867,19 @@ pub fn layers_on_mesh(
     wanted: &BTreeMap<String, WallLayers>,
     opt: &TetOptions,
 ) -> Result<(Mesh, GroupReport)> {
+    layers_on_whole_mesh(mesh, wanted, &BTreeSet::new(), opt)
+}
+
+/// [`layers_on_mesh`], where the patches `whole` must have layers at every point, as in [`layers_on_whole_groups`].
+pub fn layers_on_whole_mesh(
+    mesh: &Mesh,
+    wanted: &BTreeMap<String, WallLayers>,
+    whole: &BTreeSet<String>,
+    opt: &TetOptions,
+) -> Result<(Mesh, GroupReport)> {
     let (surface, names) = boundary_surface(mesh)?;
     let wanted = by_tag(&names, wanted)?;
+    let whole = tags_of(&names, whole);
     // a refinement that runs away stops at a number of points that this mesh cannot need
     let points = (4 * mesh.n_points()).div_ceil(surface.points.len()).max(10);
     let opt = TetOptions {
@@ -1673,5 +1887,5 @@ pub fn layers_on_mesh(
         max_steiner_factor: opt.max_steiner_factor.min(points),
         ..opt.clone()
     };
-    layers_on_groups(&surface, &wanted, &opt, &names)
+    layers_on_whole_groups(&surface, &wanted, &whole, &opt, &names)
 }

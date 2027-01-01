@@ -2,7 +2,7 @@
 //! their places, the orientation of its shells, remeshing ([`crate::surface_remesh`]), tetrahedra ([`crate::tetmesh`])
 //! and the solver mesh with one patch per region.
 
-use crate::boundary_layers::{by_tag, layers_on_groups, GroupReport, WallLayers};
+use crate::boundary_layers::{by_tag, layers_on_whole_groups, tags_of, GroupReport, WallLayers};
 use crate::crossings::crossings;
 use crate::overset::triangle_solid_angle;
 use crate::surface::{diagnose, edge_groups, DiagOptions, EdgeUse, TriSurface};
@@ -24,6 +24,8 @@ pub struct VolumeOptions {
     pub tet: TetOptions,
     /// Prism layers by the name of the patch (F-1749, ADR 1805 D8).
     pub layers: BTreeMap<String, WallLayers>,
+    /// Those of them that must have layers at every point (F-1788, ADR 1844 D3).
+    pub whole: BTreeSet<String>,
     /// Tries with smaller edges where the first surface gives no mesh (ADR 1760); [`VolumeOptions::new`] allows 8.
     pub more_tries: usize,
 }
@@ -34,6 +36,7 @@ impl VolumeOptions {
         VolumeOptions {
             size,
             layers: BTreeMap::new(),
+            whole: BTreeSet::new(),
             remesh: RemeshOptions {
                 refuse_collinear: true,
                 ..RemeshOptions::default()
@@ -357,7 +360,13 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
         return Ok(v);
     }
     // on the surface that could be filled (F-1749, ADR 1805 D8)
-    let (mesh, r) = layers_on_groups(&v.surface, &by_tag(names, &opt.layers)?, &opt.tet, names)?;
+    let (mesh, r) = layers_on_whole_groups(
+        &v.surface,
+        &by_tag(names, &opt.layers)?,
+        &tags_of(names, &opt.whole),
+        &opt.tet,
+        names,
+    )?;
     Ok(Volume {
         mesh,
         tet: r.tet.clone(),

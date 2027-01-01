@@ -180,6 +180,9 @@ fn l11_a_surface_file_with_and_without_layers() {
     let again = ws.build_mesh(&json!({"name": "layered", "verify": true})).unwrap();
     assert_eq!(again["equal"], true, "{again}");
     // T2: roof, left and right as one group, which is not plane
+    let e = format!("{:?}", build(&ws, "one", one.clone()).expect_err("refused"));
+    assert!(e.contains("'floor'") && e.contains("'sides'"), "{e}");
+    one["layers"]["floor"]["incomplete"] = json!("allow");
     let r = build(&ws, "one", one).unwrap();
     let l = &r["surface"]["layers"];
     println!("T2: {l}");
@@ -189,8 +192,9 @@ fn l11_a_surface_file_with_and_without_layers() {
         "{wall}"
     );
     let notes = l["notes"].as_array().unwrap();
-    assert_eq!(notes.len(), 1, "{l}");
-    let note = notes[0].as_str().unwrap();
+    assert_eq!(notes.len(), 2, "{l}");
+    assert!(notes[0].as_str().unwrap().starts_with("warning: "), "{l}");
+    let note = notes[1].as_str().unwrap();
     assert!(
         note.contains("'sides'") && note.contains("one group for each of them"),
         "{note}"

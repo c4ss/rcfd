@@ -2,12 +2,12 @@
 diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
 --- a/crates/rcfd-mesh/src/boundary_layers.rs
 +++ b/crates/rcfd-mesh/src/boundary_layers.rs
-@@ -503,7 +503,7 @@
-             }
-             if !c.on[v].is_empty() {
-                 let planes: Vec<Vec3> = c.on[v].iter().map(|&p| c.planes[p].normal).collect();
--                let d = offset_in_planes(ns, &planes);
-+                let d = offset(ns);
-                 let l = norm(d);
-                 if l > 0.0 && ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) {
-                     c.dir[v] = d;
+@@ -612,7 +612,7 @@
+             let planes: Vec<Vec3> = c.on[v].iter().map(|&p| c.planes[p].normal).collect();
+             let d = match planes.is_empty() {
+                 true => offset(ns),
+-                false => offset_in_planes(ns, &planes),
++                false => offset(ns),
+             };
+             let l = norm(d);
+             if l > 0.0 && ns.iter().all(|&(u, _)| dot(u, d) >= COS_LEAN * l) {

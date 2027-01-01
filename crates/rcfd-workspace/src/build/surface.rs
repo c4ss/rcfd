@@ -7,7 +7,9 @@ use crate::{RpcError, Workspace};
 use rcfd_io::common::SurfaceImport;
 use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_io::{gltf, obj, stl};
-use rcfd_mesh::boundary_layers::{boundary_surface, layers_on_mesh, GroupReport, RegionLayers, WallLayers};
+use rcfd_mesh::boundary_layers::{
+    boundary_surface, layers_on_whole_mesh, BarePlace, GroupReport, RegionLayers, WallLayers, BARE,
+};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface_remesh::SizeField;
 use rcfd_mesh::surface_volume::{
@@ -35,6 +37,9 @@ const PARAMS: [&str; 7] = [
 
 /// Prism layers on named groups (F-1749, ADR 1805 D8): recorded only when they are given.
 const LAYERS: &str = "layers";
+
+/// The key of a group in `layers` that says what to do with a place without layers (F-1788, ADR 1844 D1).
+const INCOMPLETE: &str = "incomplete";
 
 /// The mesh files that `file` may name: one file each, as a case reads it.
 const MESHES: [&str; 7] = ["msh", "cas", "cgns", "exo", "e", "inp", "rcfdmesh"];
@@ -79,16 +84,27 @@ fn is_mesh_file(path: &str) -> bool {
     ext.is_some_and(|e| MESHES.contains(&e.as_str()))
 }
 
+/// The stacks by group, and the groups that must have layers at every point.
+type Stacks = (BTreeMap<String, WallLayers>, BTreeSet<String>);
+
 /// The stack for each group that `v` names.
-fn wall_layers(v: &Value) -> Result<BTreeMap<String, WallLayers>, Vec<Refusal>> {
+fn wall_layers(v: &Value) -> Result<Stacks, Vec<Refusal>> {
     let form = "an object with an entry for each group, {\"wall\": {\"first\": 1e-4, \"growth\": 1.2, \"count\": 8}}";
     let Some(groups) = v.as_object().filter(|o| !o.is_empty()) else {
         return Err(vec![(at(LAYERS), format!("{LAYERS}: {form}, not {v}"))]);
     };
-    let (mut out, mut bad) = (BTreeMap::new(), Vec::new());
+    let (mut out, mut whole, mut bad) = (BTreeMap::new(), BTreeSet::new(), Vec::new());
     for (name, w) in groups {
-        let known = |o: &&Map<String, Value>| o.keys().all(|k| ["first", "growth", "count"].contains(&k.as_str()));
+        let keys = ["first", "growth", "count", INCOMPLETE];
+        let known = |o: &&Map<String, Value>| o.keys().all(|k| keys.contains(&k.as_str()));
+        // without the key a place without layers stops the build (ADR 1844 D1)
+        let stop = match w.get(INCOMPLETE).map(Value::as_str) {
+            None | Some(Some("stop")) => Some(true),
+            Some(Some("allow")) => Some(false),
+            _ => None,
+        };
         let stack = w.as_object().filter(known).and_then(|o| {
+            stop?;
             Some(WallLayers {
                 first: o.get("first")?.as_f64().filter(|x| *x > 0.0)?,
                 growth: o.get("growth")?.as_f64().filter(|x| *x >= 1.0)?,
@@ -96,21 +112,42 @@ fn wall_layers(v: &Value) -> Result<BTreeMap<String, WallLayers>, Vec<Refusal>> 
             })
         });
         match stack {
-            Some(s) => _ = out.insert(name.clone(), s),
+            Some(s) => {
+                out.insert(name.clone(), s);
+                if stop == Some(true) {
+                    whole.insert(name.clone());
+                }
+            }
             None => bad.push((
                 format!("{}/{}", at(LAYERS), name.replace('~', "~0").replace('/', "~1")),
                 format!(
-                    "{LAYERS}: '{name}': first (the height of the cell at the wall, above 0), growth (at least 1) and count (at \
-                     least 1), not {w}"
+                    "{LAYERS}: '{name}': first (the height of the cell at the wall, above 0), growth (at least 1), count (at \
+                     least 1) and, if wanted, {INCOMPLETE} (\"stop\" or \"allow\"), not {w}"
                 ),
             )),
         }
     }
     if bad.is_empty() {
-        Ok(out)
+        Ok((out, whole))
     } else {
         Err(bad)
     }
+}
+
+/// The refusals of a mesher's message at `path`: one for each place without layers, or the message.
+fn no_layers(path: &str, said: &str) -> Vec<Refusal> {
+    let Some((_, places)) = said.split_once(BARE) else {
+        return vec![(path.to_string(), said.to_string())];
+    };
+    let mut out: Vec<Refusal> = places.lines().map(|l| (at(LAYERS), l.to_string())).collect();
+    let n = out.len();
+    if let Some(last) = out.last_mut() {
+        last.1.push_str(&format!(
+            " (places without layers: {n}; round or split the edge there, or let them through with \"{INCOMPLETE}\": \"allow\" in \
+             the group)"
+        ));
+    }
+    out
 }
 
 /// The options with every default filled in, and the parameters as the recipe records them. An option that is added later
@@ -203,7 +240,7 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
     });
     opt.remesh.feature_angle_deg = feature;
     if let Some(v) = params.get(LAYERS) {
-        opt.layers = wall_layers(v)?;
+        (opt.layers, opt.whole) = wall_layers(v)?;
     }
     let values = [
         params["file"].clone(),
@@ -407,7 +444,7 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         Some(fewest_cells(s.area(), size)),
     )?;
     let made = volume_mesh(&s, &read.patch_names(), &opt)
-        .map_err(|e| refused(vec![("/params".into(), format!("the mesher: {e}"))]))?;
+        .map_err(|e| refused(no_layers("/params", &format!("the mesher: {e}"))))?;
     ws.within_limit(what, Some(made.mesh.n_cells() as u64))?;
     let quality = quality(&made.mesh).map_err(refused)?;
     let mut recipe = json!({
@@ -477,7 +514,7 @@ fn told(r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
             })
             .collect();
         json!({"group": name(&g.tag), "asked": {"first": asked.first, "growth": asked.growth, "count": asked.count},
-            "area": g.area, "area_full": g.area_full, "first": g.first, "total": g.total, "limits": limits})
+            "area": g.area, "area_full": g.area_full, "area_count": g.area_count, "first": g.first, "total": g.total, "limits": limits})
     };
     let mut v = json!({
         "walls": r.walls.iter().map(wall).collect::<Vec<_>>(),
@@ -494,6 +531,24 @@ fn told(r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
         .flat_map(|(_, g)| &g.limits)
         .flat_map(|l| l.beside.clone())
         .collect();
+    let mut notes: Vec<String> = Vec::new();
+    if !r.bare.is_empty() {
+        let place = |p: &BarePlace| {
+            let of = |t: &BTreeSet<u32>| t.iter().map(name).collect::<Vec<_>>();
+            let mut v = json!({"groups": of(&p.groups), "reason": p.reason.text(), "points": p.points, "place": p.place,
+                "size": p.size});
+            if !p.beside.is_empty() {
+                v["beside"] = json!(of(&p.beside));
+            }
+            v
+        };
+        v["without"] = json!(r.bare.iter().map(place).collect::<Vec<_>>());
+        notes.push(format!(
+            "warning: {} place(s) have no layers, and the wall cells round them are as high as the whole stack: y+, friction and \
+             heat flux there are not to be trusted; see `without`",
+            r.bare.len()
+        ));
+    }
     if !bent.is_empty() {
         let note = |t| {
             format!(
@@ -502,7 +557,10 @@ fn told(r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
                 name(t)
             )
         };
-        v["notes"] = json!(bent.iter().map(note).collect::<Vec<_>>());
+        notes.extend(bent.iter().map(note));
+    }
+    if !notes.is_empty() {
+        v["notes"] = json!(notes);
     }
     v
 }
@@ -521,9 +579,9 @@ fn on_mesh(ws: &Workspace, what: &str, file: &str, params: &Map<String, Value>) 
             (at(k), m)
         })
         .collect();
-    let mut wanted = BTreeMap::new();
+    let (mut wanted, mut whole) = (BTreeMap::new(), BTreeSet::new());
     match params.get(LAYERS).map(wall_layers) {
-        Some(Ok(w)) => wanted = w,
+        Some(Ok(w)) => (wanted, whole) = w,
         Some(Err(l)) => bad.extend(l),
         None => bad.push((
             at(LAYERS),
@@ -549,8 +607,8 @@ fn on_mesh(ws: &Workspace, what: &str, file: &str, params: &Map<String, Value>) 
         .map_err(said)?;
     ws.within_limit(what, Some(brought.n_cells() as u64))?;
     let (surface, names) = boundary_surface(&brought).map_err(|e| no(e.to_string()))?;
-    let (mesh, r) = layers_on_mesh(&brought, &wanted, &TetOptions::default())
-        .map_err(|e| refused(vec![(at(LAYERS), e.to_string())]))?;
+    let (mesh, r) = layers_on_whole_mesh(&brought, &wanted, &whole, &TetOptions::default())
+        .map_err(|e| refused(no_layers(&at(LAYERS), &e.to_string())))?;
     ws.within_limit(what, Some(mesh.n_cells() as u64))?;
     let quality = quality(&mesh).map_err(refused)?;
     let recorded: Map<String, Value> = params
