@@ -50,3 +50,51 @@ Nothing is repaired in part A. A repair is registered here as an amendment befor
 - **A4** starts from a laminar steady run of its own, 300 iterations: a laminar case may not start from a turbulent state.
 - **N** has 21 by 21 cells over the section, 51,597 cells.
 - **Seen while the script was tried** with an ordinary program (2 threads, starts after only 3 steady iterations, whole runs of one step with reading and writing): on N, A1 took 4 s and A2 3 s. On L no step of A1, A2 or A4 ended within 12 s, while A3 (step 0.01) ended after 12 s. So the turbulence model is not needed for it, and a looser tolerance does not obviously cure it. The estimates above stay as written.
+
+## Results of part A, 2027-01-01
+
+[Run 53184724779](https://github.com/c4ss/rcfd/actions/runs/53184724779) (Linux, 4 threads, branch `gate/f1813-a`). All runs ended.
+
+**The suspicion is wrong: no solve of any run ended at its cap, all converged.** In time the pressure needs 8 to 14 iterations of 3000 allowed (4 to 7 with tolerance 1e-3), momentum at most 10 of 500.
+
+| | L, with layers, 48,598 cells | N, without, 51,597 cells |
+|---|---|---|
+| A0, steady iteration | 0.113 s | 0.151 s |
+| A1, the three steps themselves, without the estimates below | 2.2 s each | 0.44 s each |
+| A1, pressure: median of iterations in a solve | 12 | 9 |
+| A1, pressure: time of an iteration for each cell | 582 ns | 82 ns |
+| A1, share of the pressure in the time of the run | 93 percent | 59 percent |
+| A1, whole run | 58 s | 8 s |
+| A2, tolerances 1e-3, whole run | 27 s | 5 s |
+| A3, step 0.01, whole run | 14.5 s | |
+| A4, laminar, whole run | 49 s | |
+
+**By the reading fixed above:** the pressure takes more than half of A1 on L, and its time for each cell there is 11.6 times that on N. So it is the cause. It converges, so the question would be the tolerance, and A2 gains a factor of 2. But that reading did not foresee what the numbers show: two other things cost more.
+
+**1. An estimate at the start, not the steps, takes most of these short runs.** The setup rule SV301 (`solver.pressure_lag_check`, on by default) tests the stability of the pressure coupling by up to 60 repetitions of the pressure part of a step before the run, and looks again in a later step. Of the 148 pressure solves of A1 on L, 12 belong to the three steps and 136 to the estimates. Without them the three steps take about 6.6 of the 58 seconds. The estimates come once at the start and then rarely (at most five looks and one more for each 500 steps), so a long run hardly feels them. A short one is judged wrongly.
+
+**That corrects ADR 1845:** its 429 s a step were measured over two steps and hold these estimates. The true price there is lower, by a factor that was not measured.
+
+**2. One iteration of the pressure costs seven times as much on thin layers.** In time the preconditioner is a multigrid. Its first coarse level has 29 percent of the cells on L and 12 percent on N. The cycle visits each coarser level twice as often as the one above it, so levels that do not shrink fast are paid for many times. That this is the reason is an inference from the code and the level sizes. The steady solver uses an incomplete factorisation instead: 55 iterations to 1e-3 at 11 ns for each cell, that is 0.03 s a solve, where the multigrid takes 0.15 s on L for the same tolerance. On N it is the other way round: 0.06 s against 0.02 s.
+
+**A-3 is missed in part.** Of the time, 95 to 97 percent is named in the runs in time on L, but 75 and 84 percent on N, and 47 to 55 percent in the steady runs. The rest lies outside the linear solves. For the runs on L that decide, the limit is held.
+
+## Amendment 2, 2027-01-01, before its runs: part B, where the time of a multigrid iteration goes
+
+A second trial build, not for main. It prints for every level its size, its entries and the time spent on it. Meshes, starts and step 0.1 as in A1, tolerances as they are, 5 steps, `pressure_lag_check = "off"`, so that only steps are timed.
+
+| Run | Meshes | Changed |
+|---|---|---|
+| B0 | L, N | nothing |
+| B1 | L, N | incomplete factorisation in place of the multigrid |
+| B2 | L, N | each coarser level visited once (V-cycle) |
+| B3 | L | one thread |
+| B4 | L | connections counted as strong from 0.25 on in place of 0.08 |
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B-1 | of every run: seconds a step, iterations and seconds of a pressure solve, time and entries of each level | reported | no limit | B2 three times faster than B0 on L | none | solution verification |
+| B-2 | every pressure solve converges to the tolerance asked for | all | otherwise the times do not compare | all | none | code verification |
+| B-3 | pressure at the inlet after 5 steps against B0 | 1e-5 relative | a hundred times the tolerance of the solve | 1e-7 | 100 | solution verification |
+
+**Reading, fixed now.** A change is a candidate for a repair if a step on L takes at most half the time of B0 and a step on N at most 1.2 times. If only B1 does it on L, the candidate is a choice by mesh. If none does, the time of the levels says where to look next. A repair is registered before it is written.
