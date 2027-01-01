@@ -320,3 +320,15 @@ The stored state was written by another build. Should it not be readable, the st
 - **Coupled solver:** 2.6 times faster on L, 5 percent on N. Here every user with layers gains.
 - **SIMPLEC:** nothing changes, as it does not use the multigrid. With layers the incomplete factorisation stays the faster one also against the repaired multigrid (0.14 against 0.20 s). Without layers the multigrid would be 10 percent faster. That is no reason to change the default.
 - **Seen on the way:** the matrix the coupled solver hands to the multigrid is itself 53 percent exact zeros, on both meshes. They stay, because the repair touches only the prolongator. Leaving them out as well is a question of its own.
+
+## Amendment 8, 2027-01-01, before the code: the coupled solver in the tests of the repair
+
+Ordered by the lead: the coupled solver gains most in steady runs, and E-6 compared only its written fields.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| G-8 | coupled solver, lid-driven cavity of 24 x 20 cells with thin layers at two walls, 10 iterations, without and with the stored zeros: number of linear iterations, velocity and pressure residual, continuity and largest change after every iteration; velocity and pressure at the end; the hierarchy with the zeros has the larger operator complexity | equal in every bit; at least 1.2 times as large | a term of zero changes no sum; otherwise the case would compare nothing | equal; 2 | none | unchanged default output |
+
+For this the library gets one function that builds a hierarchy with the zeros. It is hidden from the documentation and only tests call it.
+
+**The range in which the gain of the coupled solver is measured:** one duct with layers, one run each, laminar, 20 iterations: 5.19 to 1.99 s an iteration. SIMPLEC keeps its default.
