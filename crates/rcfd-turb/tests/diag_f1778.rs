@@ -47,6 +47,10 @@ struct Case {
     n: usize,
     tol: f64,
     seed: f64,
+    alpha: f64,
+    flux_side: bool,
+    cut: usize,
+    laminar: bool,
 }
 
 struct Run {
@@ -90,17 +94,21 @@ fn start(c: Case, keep: bool) -> Run {
         Scheme::Upwind => (s.convection, s.energy_convection) = (ConvScheme::Upwind, ConvScheme::Upwind),
     }
     s.keep_diagonal = keep;
+    s.alpha_u = c.alpha;
+    s.pressure_upwind_of_flux = c.flux_side;
     let p = ScalarField::uniform("p", &g, if c.mode == DensityMode::LowMach { 0.0 } else { P0 });
     let mut model = VarDensitySst::with_walls(g.clone(), &SIDES, 4.0, 4.0 * 1.2 / (10.0 * MU)).unwrap();
     model.k.solver = control(1e-14, 1e-10, 500);
     model.omega.solver = control(1e-14, 1e-10, 500);
     let model = Arc::new(Mutex::new(model));
     let mut flow = VarDensitySolver::new(g, u, p, t, s).unwrap();
-    flow.closure = Some(model.clone());
+    if !c.laminar {
+        flow.closure = Some(model.clone());
+    }
     Run {
         flow,
         model,
-        dt: 0.01 * size / SPEED * 32.0 / c.n as f64,
+        dt: 0.01 * size / SPEED * 32.0 / (c.n * c.cut) as f64,
     }
 }
 
@@ -393,6 +401,10 @@ const LIMITED: Case = Case {
     n: 32,
     tol: 1e-11,
     seed: 0.0,
+    alpha: 0.9,
+    flux_side: false,
+    cut: 1,
+    laminar: false,
 };
 const UPWIND: Case = Case {
     scheme: Scheme::Upwind,
@@ -489,7 +501,7 @@ fn d3_a_tighter_tolerance() {
 
 fn fifty(c: Case, keep: bool) -> Run {
     let mut r = start(c, keep);
-    for n in 1..=50 * c.n / 32 {
+    for n in 1..=50 * c.n / 32 * c.cut {
         let i = step(&mut r);
         if i.change > c.tol {
             println!("   n {} keep {keep} step {n}: NOT settled, {:.1e}", c.n, i.change);
@@ -552,6 +564,84 @@ fn d6_finer_meshes() {
                 total(&a),
                 total(&b)
             );
+        }
+    }
+}
+
+#[test]
+fn d7_the_side_of_the_old_pressure() {
+    for (name, c) in cases().into_iter().take(2) {
+        let c = Case { flux_side: true, ..c };
+        for keep in [false, true] {
+            let mut r = start(c, keep);
+            for n in 1..=50 {
+                let o = old(&r);
+                let i = step(&mut r);
+                if i.change > c.tol {
+                    println!("D7 {name} keep {keep} step {n}: NOT settled, {:.1e}", i.change);
+                }
+                if [1, 2, 10, 20, 50].contains(&n) {
+                    println!(
+                        "D7 {name} keep {keep} step {n} ({} passes): {}",
+                        i.inner,
+                        residuals(&r, &o, c)
+                    );
+                }
+            }
+        }
+        let (a, b) = (fifty(c, false), fifty(c, true));
+        println!(
+            "D7b {name} net against kept, both flux: walls {:?}; {}",
+            walls_apart(&a, &b),
+            text(&apart(&a, &b))
+        );
+        let b = fifty(Case { flux_side: false, ..c }, false);
+        println!(
+            "D7b {name} flux against predicted, net: walls {:?}; {}",
+            walls_apart(&a, &b),
+            text(&apart(&a, &b))
+        );
+    }
+}
+
+#[test]
+fn d8_d9_the_relaxation_inside_a_step() {
+    for (name, c) in cases() {
+        for laminar in [false, true] {
+            // the answers of one alpha_u with the step before, twice as long
+            let mut before: Vec<Option<Run>> = vec![None, None, None];
+            for cut in [1, 2, 4, 8] {
+                let now: Vec<Run> = [1.0, 0.9, 0.7]
+                    .into_iter()
+                    .map(|alpha| {
+                        fifty(
+                            Case {
+                                alpha,
+                                cut,
+                                laminar,
+                                ..c
+                            },
+                            false,
+                        )
+                    })
+                    .collect();
+                for (i, alpha) in [(1, 0.9), (2, 0.7)] {
+                    println!(
+                        "D8 {name} laminar {laminar} step over {cut}: alpha_u {alpha} against 1.0: walls {:?}; {}",
+                        walls_apart(&now[0], &now[i]),
+                        text(&apart(&now[0], &now[i]))
+                    );
+                }
+                for (i, alpha) in [(0, 1.0), (1, 0.9), (2, 0.7)] {
+                    if let Some(b) = &before[i] {
+                        println!(
+                            "D9 {name} laminar {laminar} alpha_u {alpha} step over {cut} against twice as long: walls {:?}",
+                            walls_apart(&now[i], b)
+                        );
+                    }
+                }
+                before = now.into_iter().map(Some).collect();
+            }
         }
     }
 }
