@@ -109,3 +109,7 @@ In K2 176 cells (10.6 %) were still outside, so the points had not moved. The sl
 - K3's inlet has `turbulence_length = 0.07`, without which the case is refused.
 
 No limit, mesh or criterion changes.
+
+## Amendment 5 (2027-01-01, after the first run, before the run that judges)
+
+In the first run the friction of K1 still wavered by 1e-4 of itself at 8000 iterations, from the uniform start, so the criterion "a change below 1e-6 per 100 iterations" may never be met. A run now ends at that change or at 8000 iterations. The value it settles at is the mean of its last 200 iterations, and a run that wavers by more than 0.1 % in them fails the check. The band of 0.5 % and all limits stay. The tests also print the friction along the way.
