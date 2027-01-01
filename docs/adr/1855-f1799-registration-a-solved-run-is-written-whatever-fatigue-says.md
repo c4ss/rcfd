@@ -52,3 +52,11 @@ Goodman, Gerber and Soderberg divide by what the mean stress leaves of the stren
 - V3 is asked only with an amplitude above 0. Without one the factor leads to the strength itself, which the refusing specification refuses.
 - The body, the count and the place in V1 are found in the test from the mesh and the stresses of the two states, the strength of V1 is a number chosen so that some but fewer than half of the nodes lie beyond it.
 - The new wording of the two older tests is run as a patch beside this branch, on both systems, and given to the lead. It is not part of the branch.
+
+## Amendment 1 (2027-01-01): the first hosted run
+
+Run 53157452729: rows on Linux and Windows, older tests on Linux, on the code before the solid stack was merged in.
+
+- V1 to V9 are met on both systems. In V1 80 of 264 nodes are beyond the strength. The factors of V2 are within 2e-15, the sum of V5 within 2.5e-11. Both planted faults are found.
+- **V10 is missed as registered.** Not two but five older tests expect the error: also `k_a_sum_at_the_ultimate_strength` in `solid_case_fatigue_sines_f1645.rs`, `g_a_refusal_names_the_node_and_the_material` in `solid_case_fatigue_two_materials_f1665.rs` and `l_both_measures_from_one_run` in `solid_case_states_contact_f1656.rs`. They were not found before because the search was for one wording of the error and not for what the tests expect. In each the run now ends well and says the same place, material and factor. The row stays missed until all five are edited with a yes, and the older tests then run again with the edits, on both systems.
+- Red for other reasons: four tests of the library and one of the solid case hold bits recorded on Windows, a checksum of the schema belonged to the older base, and the tests of the tool server had no `rcfd` beside them, a fault of the workflow.
