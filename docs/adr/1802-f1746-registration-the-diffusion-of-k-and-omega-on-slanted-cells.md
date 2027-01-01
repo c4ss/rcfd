@@ -153,3 +153,23 @@ Hosted runs 53062549787 (tests) and 53066768433 (channel, step). No limit has ch
 **A limit to the advice.** The record meant to name the scheme for tetrahedra. `linear_upwind` was nearest here, but it is no safe default: between two plates with an inlet, on a coarse free mesh (the case of R1), `omega` ran away in the second iteration with SST, and Wilcox failed there too, with and without this key. In the periodic channel it settled on all four meshes. `tvd_van_leer` ran away on both meshes of 16 cells. The documentation says both. F-1760 works on the cause.
 
 **B3** now prints the hits without the key beside those with it, so that the next run tells whether the model reaches the floor by itself. The limit stays at 0 with the key. **R1**: the text of the case is corrected. With `linear_upwind` the test compares after one iteration, for the reason above, and it compares the eddy viscosity too.
+
+## Amendment 4 (2027-01-01): meshes that are all cut the same way, and the step on a mesh that is not
+
+The agent of F-1752 found (ADR 1808, amendment 10) that split bricks cut alike give the mesh a preferred direction. Periodic across, the channel drifts sideways by 3.5 against 21.7 along. Between symmetry planes, as in every row here, the drift becomes a roll, and the mean speed depends on the width: 19.33, 18.53 and 18.80 for 4, 8 and 16 cells. This was measured there and not repeated here.
+
+**What that does to the rows of amendment 3.**
+
+- **H1 and H2 on split bricks are doubtful.** The distances of 1 to 7 percent from the bricks are as large as what the roll does. The ratio 0.03 of H2 says nothing.
+- **The reading "the convection and not the diffusion" rests on the free mesh alone** (H3: 0.99 and 0.25), which does not drift. Today's run there had not settled, so the two ratios are rough.
+- **M1 to M3 are not touched**: no flow in them.
+- **F1 and F2 use meshes that are cut alike, between symmetry planes.** They may have a roll too; nobody has looked. F2 stays missed as registered.
+
+**The step again.** The mesh is cut so that each brick is the mirror image of its neighbours, in all three directions; nothing else changes. This is written before any run on it, and before any run of F3 and F4.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| F5 | F2 on the mirrored mesh: `d(S) - d(T)` | 0.2 | that of F2 | no estimate | unknown | validation (no harm) |
+| F6 | largest speed across, in the plane of the samples, over the speed of the inlet, today's keys: both meshes | reported, judges nothing | shows whether there is a roll | larger on the mesh that is cut alike | none | solution verification (diagnosis) |
+
+**F3 and F4 are judged on the mirrored mesh**, with `T` and `S` from there. They are run on the first mesh as well and reported. F5 does not undo F2: if F5 holds, the record says that the harm of F2 depends on the mesh, and the item stays partial.
