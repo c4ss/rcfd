@@ -40,6 +40,7 @@ mod create;
 pub mod derive;
 pub mod design;
 pub mod duct_line;
+mod edit_solid;
 pub mod estimate;
 mod evaluation_runs;
 pub mod examples;
