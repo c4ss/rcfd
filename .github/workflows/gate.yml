@@ -1,22 +1,44 @@
-# Run-only branch, never for main: F-1781 (ADR 1837), loss of a round 90 degree pipe bend, first four runs on the coarser mesh.
+# Run-only branch, never for main: F-1781 (ADR 1837), loss of a round 90 degree pipe bend, the other eleven runs.
 name: Full gate
-run-name: F-1781 round pipe bends, first four runs
+run-name: F-1781 round pipe bends, the other eleven runs
 on:
   workflow_dispatch:
 permissions:
   actions: read
   contents: read
 jobs:
+  prog:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: gh run download 53064297505 -R ${{ github.repository }} -n prog -D prog
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: prog
+          path: prog/rcfd
+          retention-days: 14
   pipe:
+    needs: prog
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        radius: ["1.0", "2.0"]
-        scheme: [upwind, tvd_van_leer]
-    name: pipe ${{ matrix.radius }} ${{ matrix.scheme }}
+        include:
+          - {radius: "2.0", scheme: upwind, fine: "1.4"}
+          - {radius: "2.0", scheme: tvd_van_leer, fine: "1.4"}
+          - {radius: "1.0", scheme: upwind, fine: "1.4"}
+          - {radius: "1.0", scheme: tvd_van_leer, fine: "1.4"}
+          - {radius: "1.5", scheme: upwind, fine: "1.4"}
+          - {radius: "1.5", scheme: tvd_van_leer, fine: "1.4"}
+          - {radius: "2.0", scheme: linear_upwind, fine: "1"}
+          - {radius: "1.0", scheme: linear_upwind, fine: "1"}
+          - {radius: "2.0", scheme: linear_upwind, fine: "1.4"}
+          - {radius: "1.0", scheme: linear_upwind, fine: "1.4"}
+          - {radius: "1.5", scheme: linear_upwind, fine: "1.4"}
+    name: pipe ${{ matrix.radius }} ${{ matrix.scheme }} ${{ matrix.fine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,9 +48,9 @@ jobs:
           python-version: "3.13"
       - run: |
           pip install numpy
-          gh run download 53064297505 -R ${{ github.repository }} -n prog -D prog
+          gh run download ${{ github.run_id }} -R ${{ github.repository }} -n prog -D prog
           mkdir work && cp prog/rcfd run-only/pipe.py work/ && chmod +x work/rcfd
-          cd work && python pipe.py make ${{ matrix.radius }} ${{ matrix.scheme }} 1
+          cd work && python pipe.py make ${{ matrix.radius }} ${{ matrix.scheme }} ${{ matrix.fine }}
         env:
           GH_TOKEN: ${{ github.token }}
       - run: |
@@ -38,12 +60,12 @@ jobs:
           r=$?
           echo "exit $r (0 converged, 5 at the cap, 8 time limit)"
           tail -n 4 run.log
-          python pipe.py show "R/D ${{ matrix.radius }} ${{ matrix.scheme }} coarse"
+          python pipe.py show "R/D ${{ matrix.radius }} ${{ matrix.scheme }} mesh ${{ matrix.fine }}"
           case $r in 0|5|8) exit 0;; *) exit $r;; esac
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: pipe-${{ matrix.radius }}-${{ matrix.scheme }}
+          name: pipe-${{ matrix.radius }}-${{ matrix.scheme }}-${{ matrix.fine }}
           path: |
             work/case.toml
             work/pipe.json
