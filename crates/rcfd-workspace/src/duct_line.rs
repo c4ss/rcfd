@@ -132,14 +132,12 @@ fn fields(v: &mut Volume, s: &Setting) -> Result<Fields, String> {
     })
 }
 
+/// A mesh, the flux through each of its faces and the density, or why they do not count.
+type Fluxes = Result<(Mesh, Vec<f64>, f64), String>;
+
 /// The mesh, the flux through each of its faces and the density, from the file beside the solution; `None` without that file,
 /// and the reason when it does not count (ADR 1824 D3).
-fn fluxes(
-    run: &Source,
-    relation: Relation,
-    mesh: &Mesh,
-    u: &[[f64; 3]],
-) -> Option<Result<(Mesh, Vec<f64>, f64), String>> {
+fn fluxes(run: &Source, relation: Relation, mesh: &Mesh, u: &[[f64; 3]]) -> Option<Fluxes> {
     let file = run.file.with_file_name(FLUXES);
     if !file.is_file() {
         return None;
