@@ -2,8 +2,8 @@
   "form": 1,
   "adr": "1818",
   "item": "F-1762",
-  "base": "7744426ae1235ff2a78655dbe83daf1739e470c9",
+  "base": "144527190bb14cda0d8024c66401868ecb4beca1",
   "status": "todo",
-  "note": "ADR 1818, 2027-01-01, registered: solver.symmetry_face_value takes the value of a symmetry plane at the centre of its face. No run yet.",
+  "note": "ADR 1818, 2027-01-01, built, not done: solver.symmetry_face_value = \"face_centre\" (simple, simplec; default cell, unchanged) takes speed, turbulence quantities, temperature and scalars of a symmetry plane at the centre of its face. With this key alone every row is met (run 53078447769): a linear change exact to 3e-15, half against whole laminar channel 1.7e-4 instead of 2.2e-3. With the keys of F-1747 and F-1752, which are not on main, two rows miss (run 53078428159): half against whole turbulent channel 2.0e-2 (limit 5e-3), planes against periodic sides 2.5e-2 (limit 2e-2). By hand the first is -1.86 percent without this key too. Before it is recommended it is to be tried on a large mesh with layers.",
   "follow_ups": []
 }

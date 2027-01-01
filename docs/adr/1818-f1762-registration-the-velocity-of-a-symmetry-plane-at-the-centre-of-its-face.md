@@ -118,3 +118,44 @@ F12 stays as the record of these channels.
 **What is bounded here and was not there.** In F-1747 the way to the face was bounded, and the gradient it is multiplied with was not. Here the product is: the sum of D4. Also, this value goes into gradients and explicit terms only, never into a mass flux, because nothing passes the plane. F-1747 changed the mass flux itself, and its runaway went through the pressure. The bound of D4 is not the one F-1747 asks for, a value between those of the cells around: a face may lie outside their range, by no more than the largest difference to a neighbour. To keep it inside would spoil F1, because the face of a tetrahedron lies outside the centres of its neighbours.
 
 The decision rule gains F13. **Before the key is recommended to users** it is to be tried on a large mesh with layers, like the one F-1747 failed on; that is not part of this item's rows.
+
+## Results (2027-01-01)
+
+Hosted runs on Linux. **Key alone:** run 53078447769 (commit 44f42d8f7, the item and a workflow file), all tests, the planted faults and clippy green. **With the keys of the others:** run 53078428159 (commit cd4f1e09a of the run-only branch `gate/f1762-keys`), two tests red. No limit was moved.
+
+| Row | Key alone | With the keys of the others | Limit | |
+|---|---|---|---|---|
+| F1 | at most 3.1e-15; at least 2.5e-2 with `cell` | | 1e-11; 1e-3 | met |
+| F2 | 139 faces bounded, largest sum 73.3, no face beyond its neighbours | | as stated | met |
+| F3 | | cross flow 1.07e-12; 1.37e-3 without this key | 1e-8 | met |
+| F4 laminar | 1.7e-4; 2.2e-3 without | 7.9e-5; 1.3e-3 without | 2e-3 | met |
+| F4 turbulent | 3.4e-4 | **2.0e-2** (22.905 half, 23.373 whole) | 5e-3 | met alone, **missed** with the others |
+| F5 | -5.2e-4 | -4.4e-4 | 5e-3 | met |
+| F6, F7 | loss +3.0e-4 | loss +1.9e-2 | 0.05 | met |
+| F8 | same bits, same hash; 0 on bricks | | bits; 1e-12 | met |
+| F9 | eight refusals | | as stated | met for these; see below |
+| F11, width 8 | -5.7e-4 | **-2.5e-2** (16.435 planes, 16.852 periodic, mean speed across -0.605) | 2e-2 | met alone, **missed** with the others |
+| F11, width 16 | -7.3e-3 | +1.8e-2 | 2e-2 | met |
+| F13 | loss +2.8 percent, largest speed +0.5 percent | not a row | 5 percent | met |
+
+M1 and M2 are caught. F10 is the check of the pull request.
+
+**The two misses, looked at by hand afterwards** (one Windows program with all three keys, the same settings). They do not come from this key:
+
+- F4 turbulent, half against whole: -1.86 percent with the keys of the others and *without* this key, -2.00 percent with it. With `turbulence.convection = "linear_upwind"` as well the two are -0.36 and -0.37 percent.
+- F11, width 8, planes: 16.979 without this key, 16.998 with it. The periodic run does not settle with the keys of the others (residual 1.5e-3 after 8,000 iterations, against 1e-8 between planes), and it gave 16.94 here and 16.85 on the hosted machine. So that pair compares a steady flow with a moving state. Both have strong rolls, 15 to 19 percent of the mean speed, which are not there without the keys of the others. Why those keys make rolls on this mesh is not known.
+
+**F12, the channel where the fault was reported.** C3 is the cause. All bricks split one way, width 8, no new key: 20.713 between planes (a roll of 2.1 percent, speed along from 0.83 to 1.17 of the average across the width) and 24.358 periodic (mean speed across 10.8 percent). The same bricks mirrored at a plane, periodic: 20.702, as between planes. Bricks split as mirror images: 23.669 and 23.645. So the 12 to 16 percent are two different flows, and no fault of the plane. C1 and C2 are therefore not the cause there. C4, C5 and the profiles of strain and omega by distance from the plane were not evaluated: that part of F12 is open.
+
+**What the key does not show.**
+
+- F3 with this key alone has no gain, 5.8e-3 before and 5.9e-3 after: on `main` the fault of F-1747 is larger and hides it.
+- F4 turbulent by hand with this key alone: 8 cells -0.229 percent before, +0.034 after; 16 cells +0.063 before, **+0.310 after**. Within the limit, but no clear gain.
+
+**Departures from the registration.**
+
+- F3 uses bricks with points that are not moved, as the case it comes from. With points moved by 0.1 of a cell 3e-5 of cross flow remain, also with the exact speed given at the planes. F-1752's agent puts that down to the product of two linear speeds in the convection.
+- The adjoint has nothing to refuse: it has a flow solver of its own and reads no case key. Moving meshes need `piso`, `pimple` or `compressible` and are refused by that.
+- The hosted runs tested eight refusals of F9. The four of overset, adapted and sliding meshes and of solids were added to the test afterwards and run first in the pull request.
+
+**Status by the decision rule: todo.** F4 and F11 both miss with the keys of the others, and the rule allows **partial** only for F4 or F5 alone or for F11 by C3, which is not shown for that pair. That the cause lies in two keys that are not on `main` was found after the run, so it does not change the rule's answer. Every row with this key alone is met, F6, F7 and F13 among them, so the key may be offered, default `cell`. Open: the two pairs, if those keys ever come to `main`; the rest of F12; the trial on a large mesh with layers, before anyone is advised to use the key.

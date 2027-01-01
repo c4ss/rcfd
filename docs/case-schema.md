@@ -4659,6 +4659,10 @@ A symmetry plane has no value of its own: the solver takes it from the cell.
 Nothing changes on bricks. Where thin or uneven cells would carry the value too far, the face differs from its cell by no more than a
 neighbour of the cell does; the note SV331 says at how many faces this is so.
 
+What was shown with this key alone: in a laminar channel of free tetrahedra half and whole model agree to 0.02 percent instead of 0.2.
+In the turbulent channel of [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md) there
+was no clear gain, and it was not tried on a large mesh with thin layers.
+
 The key is for the steady solver of constant density (`simple`, `simplec`), with or without turbulence, temperature and scalars. It is an
 error with `coupled`, `piso`, `pimple`, `compressible`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, solids, the
 Reynolds stress model and plugin models, because it was not tried there. Slip walls (`shear`, `partial_slip`, `marangoni`) and outlets
