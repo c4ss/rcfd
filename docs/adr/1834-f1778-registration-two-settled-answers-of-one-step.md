@@ -130,3 +130,54 @@ Asked by the lead, in the same run.
 The flow through D10 is given by its inlet, so it is no result. At a given pressure loss a difference in the loss means about half as much in the flow.
 
 A run of D10 counts as settled when no cell's speed changes by more than 1e-9 m/s in an iteration, at most 6000 iterations; one that does not is reported with what it reached.
+
+## Amendment 5 (2027-01-01): results of D7 to D10
+
+Hosted run 53123591866. Status of the item: **partial**. D1 and D8 missed their limits, and both stay missed.
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| D7 | mass at most 4.1e-11; energy, momentum, k and omega at most 9.6e-11; `net` and `kept`, `barth_jespersen` and upwind | 1e-8 | met |
+| D7b | `net` against `kept`, both with `flux`: as in D6, friction 0.044 and 0.197. `flux` against `predicted`: friction 6.9e-4, heat 2.1e-4 (limited); 2.7e-3, 4.0e-4 (upwind) | reported | |
+| D8 | table below | 1e-6 | **missed** |
+| D9 | the distance does not fade with a shorter step | reported | |
+| D10 | 100 by 20 laminar: loss of total pressure 1143.039 and 1143.032 Pa, 6.2e-6 apart; heat 5.0e-6 apart; 404 iterations both. The other three: below | reported | part |
+
+D8 and D8b, `alpha_u` 0.9 against 1.0, friction and heat over the largest value of a wall face:
+
+| Cells on a side | 16 | 32 (D8) | 64 | 128 |
+|---|---|---|---|---|
+| model, limited | 0.74, 0.42 | 0.87, 0.49 | 0.92, 0.33 | 0.47, 0.10 |
+| model, upwind | 0.71, 0.41 | 0.86, 0.46 | 0.84, 0.21 | 0.62, 0.15 |
+| model, `low_mach` | 0.87, 0.55 | 0.94, 0.59 | 0.89, 0.35 | 0.98, 0.15 |
+| laminar, limited | 0.40, 5.9e-4 | 0.57, 5.8e-4 | 0.73, 1.6e-3 | 0.88, 0.034 |
+| laminar, upwind | 0.41, 5.8e-4 | 0.57, 5.7e-4 | 0.74, 6.4e-3 | 0.87, 0.033 |
+| laminar, `low_mach` | 0.39, 5.7e-8 | 0.54, 9.9e-6 | 0.67, 4.9e-3 | 0.79, 0.083 |
+
+With 0.7 the friction is further off, up to 0.97. Steps that did not settle do not explain it: all laminar runs of D8 settled in every step, and the worst change left in `low_mach` with the model at 32 cells is 1.6e-9. Some runs with the model at 16 cells, and upwind at 32, 64 and 128, have single steps that did not settle.
+
+### D7: the miss of D1 is the fault of ADR 1705
+
+`flux` closes the mass of every cell, in about as many passes (16 to 24). That goes on as F-1785, ADR 1841.
+
+### D8 and D9: the answer of a step in time depends on `alpha_u`
+
+Shown: in this box it does, with and without the model, in both modes, and not less on finer meshes. I expected it to fall with the mesh; that was wrong. `low_mach`, laminar, friction:
+
+| Step | `alpha_u` 1.0 against itself with the step twice as long | 0.9 | 0.7 | 0.9 against 1.0 |
+|---|---|---|---|---|
+| 1/2 | 2.7e-4 | 0.38 | 0.41 | 0.67 |
+| 1/4 | 1.0e-4 | 0.40 | 0.41 | 0.76 |
+| 1/8 | 1.3e-5 | 0.41 | 0.42 | 0.83 |
+
+With 1.0 the answer settles as the step gets shorter; below 1 it does not. The compressible runs show no such order for any `alpha_u`.
+
+Read in the code, not measured: the flux through a face keeps its difference from the mean of its two cells from one step to the next. In the relaxed equation this memory is multiplied by `alpha_u` once in every step. Halving the step takes the product twice as often, so a shorter step loses more of it. With 1.0 nothing is lost. The constant-density solver has the same property: [ADR 0810](0810-f885-registration-the-fixed-points-of-the-relaxed-and-unrelaxed-outer-iterations.md) found it, and [ADR 0811](0811-f885-registration-a-face-flux-independent-of-alpha-u-then-check-h.md) has a term against it, in the library only.
+
+**The size does not carry over to an ordinary flow.** A uniform stream in a closed box is a pure potential flow. In `low_mach` the walls stop all of it in the first step, so what is left is small and is mostly the difference between face and cell, the very part that `alpha_u` acts on. In compressible mode the stream turns into sound. The percentages are of this small remainder; its absolute size was not printed. The same holds for the percentages of D6. This box was a bad choice for the size of an effect, and a flow that lasts has to be measured before anything is said about one.
+
+**Who has it.** A case file run in time (`pimple`) passes `solver.alpha_u` on, 0.9 by default, so every such run of this solver. `solver.alpha_u = 1` avoids it. That value settled in all laminar runs here; whether it does in a real case is open.
+
+### D10: three of four runs give no answer
+
+With the model at 100 by 20 the run did not settle in 6000 iterations (last change 0.012 m/s); the two values are then 8.3e-5 apart in the loss and 1.1e-5 in the heat. At 200 by 40 all four runs diverged, laminar after 33 and 35 iterations and with the model after 1123 and 1145, with `predicted` as with `flux`. So the setup of the case is at fault, and there is no second mesh. ADR 1841 repeats it.
