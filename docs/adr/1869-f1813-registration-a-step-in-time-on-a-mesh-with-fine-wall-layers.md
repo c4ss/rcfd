@@ -44,3 +44,9 @@ A run that has not ended after 20 minutes is stopped; what it printed by then co
 Nothing is repaired in part A. A repair is registered here as an amendment before it is written, off by default if it changes a result.
 
 **Not covered.** Moving meshes, tetrahedra, the graphics card, other turbulence models.
+
+## Amendment 1, 2027-01-01, before the run of part A
+
+- **A4** starts from a laminar steady run of its own, 300 iterations: a laminar case may not start from a turbulent state.
+- **N** has 21 by 21 cells over the section, 51,597 cells.
+- **Seen while the script was tried** with an ordinary program (2 threads, starts after only 3 steady iterations, whole runs of one step with reading and writing): on N, A1 took 4 s and A2 3 s. On L no step of A1, A2 or A4 ended within 12 s, while A3 (step 0.01) ended after 12 s. So the turbulence model is not needed for it, and a looser tolerance does not obviously cure it. The estimates above stay as written.
