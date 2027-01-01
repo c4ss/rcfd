@@ -1115,6 +1115,27 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
     Ok((result, report))
 }
 
+/// The pressure of a contact on the cut over that of the second row inside from which on it is told (F-1772, ADR 1828 D14).
+const HIGH_AT_CUT: f64 = 2.0;
+
+fn high_at_cut(name: &str, mean: f64, inside: f64) -> String {
+    format!(
+        "contacts.{name}: the mean pressure on the cut is {mean:.3e} Pa and {inside:.3e} Pa two rows inside. If the pressure \
+         does not really rise there, the piece differs from the finished run, as in its interference or its cells: read no \
+         stress or pressure near this cut"
+    )
+}
+
+/// The warnings of [`contact_fields`] for the entries `contacts` of a solve.
+pub(super) fn warn_at_cut(r: &mut Map<String, Value>, contacts: &Value) {
+    for (name, entry) in contacts.as_object().into_iter().flatten() {
+        let at = &entry["pressure_at_cut"];
+        if let (Some(mean), Some(inside)) = (at["mean"].as_f64(), at["inside"].as_f64()) {
+            shell_sections::warn(r, high_at_cut(name, mean, inside));
+        }
+    }
+}
+
 /// The nodal arrays and the entries of the report of the contact solve `solved` through `stages`, whose path began with
 /// `earlier`.
 pub(super) fn contact_fields(
@@ -1193,6 +1214,28 @@ pub(super) fn contact_fields(
                 "contact {name}: {number} nodes are left out, {without:.2e} m2 of {area:.2e} m2, where the cut goes through both bodies \
                  and gives a gap or an overlap that no fair force can close, up to {largest:.2e} m"
             ));
+        }
+        // ADR 1828 D14
+        let bears = |(s, p): (&contact::ContactNode, &f64)| {
+            let closed = s.force > 0.0;
+            (
+                s.node,
+                contact::Bears {
+                    area: s.area,
+                    pressure: *p,
+                    closed,
+                },
+            )
+        };
+        let faces = model.mesh().surface_set(&pair.contactor).unwrap_or(&[]);
+        let faces: Vec<Vec<usize>> = match solved.held.is_empty() {
+            true => Vec::new(),
+            false => faces.iter().map(|&f| model.mesh().face_nodes(f)).collect(),
+        };
+        let at_cut = contact::beside_held(&faces, &solved.held, &of_pair().map(bears).collect());
+        if let Some([mean, inside]) = at_cut.filter(|[mean, inside]| *mean > HIGH_AT_CUT * inside) {
+            contacts[name.as_str()]["pressure_at_cut"] = json!({"mean": mean, "inside": inside});
+            progress::note(&high_at_cut(name, mean, inside));
         }
         if let (Some(way), Some(entry)) = (slid.get(k), contacts.get_mut(name)) {
             if small {
@@ -1413,6 +1456,7 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     }
     place_gaps::warnings(r, b);
     if let Some(s) = &b.solved {
+        warn_at_cut(r, &s.contacts);
         uncertain_places(r, b, s);
     }
 }

@@ -3,9 +3,10 @@
 
 use rcfd_fem::builders::{hex_box, tet_box};
 use rcfd_fem::constraint::Prescribed;
-use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactResult, Target};
+use rcfd_fem::contact::{self, beside_held, Bears, ContactOptions, ContactPair, ContactResult, Target};
 use rcfd_fem::tie::assemble_parts;
 use rcfd_fem::{Constraint, Material, SolidModel};
+use std::collections::BTreeMap;
 
 const DOWN: f64 = 1e-4;
 
@@ -114,4 +115,43 @@ fn p7_without_the_option_the_run_is_refused_as_before() {
         println!("P7 {refused}");
         assert!(refused.contains("gap tolerance"), "{refused}");
     }
+}
+
+/// Q1 of amendment 9. A strip of faces: the nodes `2 k` and `2 k + 1` are its row `k`, and row 0 is held.
+#[test]
+fn q1_the_pressure_at_held_nodes_and_two_rows_inside() {
+    let faces = |n: usize| -> Vec<Vec<usize>> {
+        let face = |k| vec![2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2];
+        (0..n).map(face).collect()
+    };
+    let bears = |values: &[(f64, f64)]| -> BTreeMap<usize, Bears> {
+        let of = |&(area, pressure): &(f64, f64)| Bears {
+            area,
+            pressure,
+            closed: pressure > 0.0,
+        };
+        values.iter().map(of).enumerate().collect()
+    };
+    let close = |found: Option<[f64; 2]>, right: [f64; 2]| {
+        let found = found.unwrap();
+        println!("Q1 {found:?}, by hand {right:?}");
+        assert!((0..2).all(|i| (found[i] - right[i]).abs() <= 1e-12 * right[i]));
+    };
+    // a held node that bears nothing does not count, an open one inside does
+    let all = bears(&[
+        (1.0, 400.0),
+        (3.0, 0.0),
+        (1.0, 90.0),
+        (1.0, 90.0),
+        (1.0, 20.0),
+        (3.0, 0.0),
+        (1.0, 7.0),
+        (1.0, 7.0),
+    ]);
+    close(beside_held(&faces(3), &[0, 1], &all), [400.0, 5.0]);
+    let all = bears(&[(1.0, 400.0), (3.0, 200.0), (1.0, 90.0), (2.0, 30.0)]);
+    close(beside_held(&faces(1), &[0, 1], &all), [250.0, 50.0]);
+    let all = bears(&[(1.0, 0.0), (1.0, 0.0), (1.0, 90.0), (1.0, 90.0)]);
+    assert!(beside_held(&faces(1), &[0, 1], &all).is_none());
+    assert!(beside_held(&faces(1), &[], &all).is_none());
 }
