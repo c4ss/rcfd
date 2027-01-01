@@ -64,3 +64,11 @@ Planted faults: the reactions of the last load step in every step (R1 fails); eq
 ## Order
 
 Part 1 first, as a request of its own if it is ready earlier. Then part 2. Cut-outs may follow later.
+
+## Addition to amendment 1 (2027-01-01, before any run of a check)
+
+The cases of R1 to R6 were tried by hand as case files with a program without this item, which reads every key they use. No limit changes.
+
+- R4 with friction needs `state_path`, and has `"separate"`. Both strengths of the metal stand in `[fatigue]`, not in the material.
+- R5: without friction nothing holds the block across the push or against turning, and the program refuses it. One side of the block is now guided (`constraints.guide`, across the push only). Along the push the node is still the only hold.
+- What that program reports at the end of each run: R2, the node with 400 445 N and the floor with 399 555 N of 800 000 N; R5, the node with 800 000.6 N, and 0.6 N at the floor, 1.6e-7 of the pressure load. The estimate of 1e-9 for R5 was too low, and the margin is about 6. R6 repeats in pass 13.

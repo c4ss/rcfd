@@ -121,12 +121,14 @@ fn r3_a_node_that_bears_nothing_is_not() {
 #[test]
 fn r4_each_state_has_its_reactions() {
     let push = 0.5 * MU * PRESS;
-    let states = "[fatigue]\nfrequency = 1.0\nfatigue_exponent = -0.09\ndesign_life = 1.0e6\n\n\
+    let states =
+        "[fatigue]\nfrequency = 1.0\nfatigue_strength = 9.0e8\nfatigue_exponent = -0.09\nultimate_strength = 1.2e9\n\
+                  design_life = 1.0e6\n\n\
                   [fatigue.states]\nrest = [\"press\"]\npushed = [\"press\", \"push\"]\n\n";
-    let strong = "poisson_ratio = 0.3\nfatigue_strength = 9.0e8\nultimate_strength = 1.2e9\n";
     let tie = "[ties.seat]\nsurfaces = [\"block.zmin\", \"floor.zmax\"]\n\n".to_string();
-    for (tag, joint) in [("r4_contact", contact(MU)), ("r4_tie", tie)] {
-        let text = block(push, &format!("{joint}{states}")).replace("poisson_ratio = 0.3\n", strong);
+    let apart = contact(MU) + "[contact_solver]\nstate_path = \"separate\"\n\n";
+    for (tag, joint) in [("r4_contact", apart), ("r4_tie", tie)] {
+        let text = block(push, &format!("{joint}{states}"));
         let r = report(tag, &text);
         let found = r["states"].as_array().unwrap();
         assert_eq!(found.len(), 2);
@@ -139,11 +141,12 @@ fn r4_each_state_has_its_reactions() {
     }
 }
 
-/// R5: without friction there is no number to compare with.
+/// R5: without friction there is no number to compare with. A side of the block is guided, as no friction holds it there.
 #[test]
 fn r5_without_friction_the_force_is_told_alone() {
     let push = 2.0 * MU * PRESS;
-    let r = report("r5", &block(push, &format!("{NODE}{}{STAGES}", contact(0.0))));
+    let guide = "[constraints.guide]\nset = \"block.ymin\"\ncomponents = [\"y\"]\n\n";
+    let r = report("r5", &block(push, &format!("{NODE}{guide}{}{STAGES}", contact(0.0))));
     let node = force(&r["contact_steps"][3]["reactions"]["node"]);
     close("R5 node", node, [-push * AREA, 0.0, 0.0], PRESS * AREA, 1e-6);
     assert!(warned(&r).is_empty(), "{:?}", warned(&r));
@@ -154,10 +157,10 @@ fn r5_without_friction_the_force_is_told_alone() {
 fn r6_a_cycle_names_the_pass() {
     let push = 2.0 * MU * PRESS;
     let more = "[contact_solver]\nstate_path = \"cycle\"\ncycle = [\"rest\", \"pushed\"]\n\n\
-                [fatigue]\nfrequency = 1.0\nfatigue_exponent = -0.09\ndesign_life = 1.0e6\n\n\
+                [fatigue]\nfrequency = 1.0\nfatigue_strength = 9.0e8\nfatigue_exponent = -0.09\nultimate_strength = 1.2e9\n\
+                  design_life = 1.0e6\n\n\
                 [fatigue.states]\nrest = [\"press\"]\npushed = [\"press\", \"push\"]\n\n";
-    let strong = "poisson_ratio = 0.3\nfatigue_strength = 9.0e8\nultimate_strength = 1.2e9\n";
-    let text = block(push, &format!("{NODE}{}{more}", contact(MU))).replace("poisson_ratio = 0.3\n", strong);
+    let text = block(push, &format!("{NODE}{}{more}", contact(MU)));
     let r = report("r6", &text);
     let pass = r["passes"]["number"].as_u64().unwrap();
     for s in r["states"].as_array().unwrap() {
