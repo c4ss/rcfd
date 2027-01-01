@@ -127,22 +127,33 @@ fn l11_a_surface_file_with_and_without_layers() {
             .unwrap();
         parts[k].1.push(t);
     }
-    let mut stl = String::new();
-    for (name, tris) in &parts {
-        stl += &format!("solid {name}\n");
-        for t in tris {
-            stl += "facet normal 0 0 0\nouter loop\n";
-            for [x, y, z] in t {
-                stl += &format!("vertex {x} {y} {z}\n");
+    let file = |one: bool| {
+        let mut stl = String::new();
+        for (name, tris) in &parts {
+            let name = if one && ["roof", "left", "right"].contains(name) {
+                "sides"
+            } else {
+                *name
+            };
+            stl += &format!("solid {name}\n");
+            for t in tris {
+                stl += "facet normal 0 0 0\nouter loop\n";
+                for [x, y, z] in t {
+                    stl += &format!("vertex {x} {y} {z}\n");
+                }
+                stl += "endloop\nendfacet\n";
             }
-            stl += "endloop\nendfacet\n";
+            stl += &format!("endsolid {name}\n");
         }
-        stl += &format!("endsolid {name}\n");
-    }
-    std::fs::write(root.join("duct.stl"), stl).unwrap();
+        stl
+    };
+    std::fs::write(root.join("duct.stl"), file(false)).unwrap();
+    std::fs::write(root.join("one.stl"), file(true)).unwrap();
     let plain = json!({"file": "duct.stl", "unit": "m", "size": 0.25});
     let mut layered = plain.clone();
     layered["layers"] = json!({"floor": {"first": 0.02, "growth": 1.2, "count": 4}});
+    let mut one = layered.clone();
+    one["file"] = json!("one.stl");
     let keys = |name: &str| -> Vec<String> {
         let text = std::fs::read_to_string(root.join(format!("meshes/{name}.recipe.json"))).unwrap();
         let recipe: Value = serde_json::from_str(&text).unwrap();
@@ -164,9 +175,26 @@ fn l11_a_surface_file_with_and_without_layers() {
         wall["area_full"].as_f64().unwrap() >= 0.99 * wall["area"].as_f64().unwrap(),
         "{wall}"
     );
+    assert!(r["surface"]["layers"].get("notes").is_none(), "{r}");
     assert!(keys("layered").contains(&"layers".to_string()));
     let again = ws.build_mesh(&json!({"name": "layered", "verify": true})).unwrap();
     assert_eq!(again["equal"], true, "{again}");
+    // T2: roof, left and right as one group, which is not plane
+    let r = build(&ws, "one", one).unwrap();
+    let l = &r["surface"]["layers"];
+    println!("T2: {l}");
+    let wall = &l["walls"][0];
+    assert!(
+        wall["area_full"].as_f64().unwrap() < 0.9 * wall["area"].as_f64().unwrap(),
+        "{wall}"
+    );
+    let notes = l["notes"].as_array().unwrap();
+    assert_eq!(notes.len(), 1, "{l}");
+    let note = notes[0].as_str().unwrap();
+    assert!(
+        note.contains("'sides'") && note.contains("one group for each of them"),
+        "{note}"
+    );
 }
 
 /// Laminar flow in the pipe, Re 100 on the diameter, the parabola at the inlet: the friction on `middle` over that of Hagen

@@ -199,3 +199,11 @@ The run met L1 to L7, L9, L10, L12, L13, L14 and C1. L8, one half of L11, W1 and
 1. *L8.* Point 3 of amendment 4 was wrong. The edge of 30 degrees lies between `upper` and `lower`, as the row had it first. The test looked a group up by its place in the list that the shape was made from, but the reader of the file orders the groups by itself; so under the name `lower` it read the report of `top`. It now takes the place from the mesh and asks `upper` and `lower`. The program takes the names from the mesh too, so its reports had the right ones.
 2. *L11, a surface file.* The test put the roof and the two sides of a box into one group. That group is not plane, so the layers stop at its edge, as the lead decided (amendment 1, A2), and the floor had its full stack on 48 percent of its area. The three are groups of their own now.
 3. *W1 and W2* were cut after 45 minutes. The filling of the same pipe had ended in the test beside it, so it is the flow calculation that was still running. The test now prints its progress; iterations and time are looked at before anything is decided.
+
+## Amendment 8 (2027-01-01, before its code and before any run with it)
+
+The fault of the test in L11 can happen to a user too: several plane faces in one group are not plane together, and the layers stop there. The reason was told, but not what helps. Now `surface.layers.notes` has one line for each such group, with its name and the advice to give each plane face a group of its own. Without such a group the key is absent.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| T2 | the box of L11 with the roof and both sides in one group `sides`, and with three groups | one line that names `sides`; no line | the lead's request | as stated | exact | code verification |
