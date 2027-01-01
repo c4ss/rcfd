@@ -186,8 +186,8 @@ impl Field {
     fn find(&self, body: usize, x: Point) -> usize {
         let near = |p: &Point| (0..3).all(|k| (p[k] - x[k]).abs() < 1e-9);
         let all = 0..self.points.len();
-        let found = all.filter(|&n| self.body[n] == body && near(&self.points[n]));
-        found.last().expect("a corner that both meshes have")
+        let mut found = all.filter(|&n| self.body[n] == body && near(&self.points[n]));
+        found.next_back().expect("a corner that both meshes have")
     }
     fn at(&self, n: usize) -> Point {
         [0, 1, 2].map(|k| self.u[3 * n + k])

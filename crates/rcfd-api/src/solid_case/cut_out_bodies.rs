@@ -319,7 +319,7 @@ impl SolidCase {
                     if p.distance == 0.0 {
                         *count.entry(b).or_default() += 1;
                     }
-                    if first.map_or(true, |f| p.distance < f.0) {
+                    if first.is_none_or(|f| p.distance < f.0) {
                         first = Some((p.distance, b));
                     }
                 }
