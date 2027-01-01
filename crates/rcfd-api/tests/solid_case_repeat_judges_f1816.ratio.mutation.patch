@@ -2,7 +2,7 @@
 diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
 --- a/crates/rcfd-api/src/solid_case/last_pass.rs
 +++ b/crates/rcfd-api/src/solid_case/last_pass.rs
-@@ -74,7 +74,7 @@ fn missing(changes: &[f64], max: usize) -> Option<f64> {
+@@ -191,7 +191,7 @@ fn missing(changes: &[f64], max: usize) -> Option<f64> {
      let &[.., a, b, c] = changes else { return None };
      let (first, last) = (b / a, c / b);
      Some(if first < 1.0 && last < 1.0 {

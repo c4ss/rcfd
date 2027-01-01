@@ -65,3 +65,30 @@ The lead asked for it. The docs of `repeat_judges` say beside the key: the secon
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | I the usual count of the factorisations of the bar with the second value, against that without the key | twice, least and most | D5; the bar has no preload | twice | exact | code verification |
+
+## Amendment 3, 2027-01-01: named regions judge; before its code and before any run of this item
+
+The lead asked for it, from a user's large case. The change of a pass is held against the largest difference between two states anywhere in the model. That can be a peak at an edge that nobody reads. A change that is small beside the peak can then be a good part of the swing at the place the user does read, and the place with the largest change can be one that does not matter. From here on this item builds on F-1817 (ADR 1873), whose `change_at` tells the change at named node sets as a share of the whole model.
+
+- **D6, the regions.** `contact_solver.repeat_at` is a list of names like `change_at`. A name in either is a node set, else an element set, else a surface set; a box is a node set of `[node_sets]`. The region is the nodes of the set. A name that is in both lists, or a set without nodes, is refused.
+- **D7, the swing of its own.** For each region of either list the change is also given as a share of the largest difference between two states within that region. The share of the whole model stays as it was.
+- **D8, the floor.** That difference counts as at least `contact_solver.repeat_floor`, a stress, by default 1e6 Pa. Without it a region without a swing would divide by nothing. 1 MPa is chosen by judgement: a swing below it is small for the fatigue of a metal. The report says where the floor was used.
+- **D9, who judges.** Without `repeat_at` the whole model judges, as before. With it only its regions do: the cycle repeats when each of them has its own change within `repeat_tolerance`, and with `"change_and_missing"` its own missing part too. The whole model and the regions of `change_at` are watched.
+- **D10, what is told.** Each pass tells both shares for each region, and from pass 4 what is still missing by D2 and D3 from the changes of its own. This holds for watched regions too. In the report `at.<name>` gets `own_change`, `own_changes`, `swing`, `missing`, `judges`, and `of`, the kind of the set. With `repeat_at` or `"change_and_missing"` the entry `judged` names the measure (`by`), who judged (`at`) and who was watched (`watched`); this takes the place of the `judged` of D4. When the regions repeat while the whole model is above the tolerance, a warning gives both and the node.
+- **D11, why there was no estimate** in a case whose changes fell by 6 and then by 1.7: the estimate of ADR 1868 D9 asks for two ratios within 0.1 of each other, and these are 0.16 and 0.6. D2 does not ask for it and takes the larger one. ADR 1868 D9 stays for the whole model when it judges alone by its change.
+- **D12, the saved cycle** of ADR 1873 holds both shares for each region, so its first line becomes `rcfd solid cycle checkpoint 2`. A file of form 1 is refused as one of an older program. No program that was released has written one.
+
+The checks use the bar of ADR 1868 with two regions: `tip`, the nodes of its free end, and `bar`, all its nodes.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| J both shares, the swing and the missing part of two regions after 4 passes, against those worked out in the test from the states of the same case ended after 3 and 4 passes and from `own_changes` | 1e-12 relative | D7, D10, one quantity by two routes | 1e-15 | 1000, for rounding | code verification |
+| K the regions judge: with `repeat_at` the run ends in the first pass in which the region's own change is within the tolerance, by `own_changes`, while the whole model is above it; the report names who judged and who watched, and the warning is there | met | D9, D10 | met | exact | code verification |
+| L a region with a swing far below the floor: the own change is the change in Pa over the floor, a finite number, and the report says that the floor was used | 1e-12 relative | D8 | 1e-15 | 1000, for rounding | code verification |
+| M an element set and a surface set as regions against the node set with the same nodes | the same bits | D6 | equal | exact | code verification |
+| N refused, each at its key: an unknown name, one in both lists, a floor of 0, `repeat_at` without a cycle | met | D6, D8 | met | exact | code verification |
+| O the changes 0.1, 0.02, 0.012 have the missing part 0.018 | 1e-12 relative | D2, D11, by hand | 1e-15 | 1000, for rounding | code verification |
+| P with only `change_at` in the case: nothing new outside of `at` | equal | D9 | equal | exact | unchanged default output |
+| Q a cycle saved after 3 passes with `repeat_at` goes on to the bits and the report of one without a stop; a file of form 1 is refused as older | the same bits; met | D12, ADR 1873 B3 | equal; met | exact | code verification |
+
+**A third planted fault:** the region is held against the swing of the whole model: J must fail. The decision rule names J to Q too.

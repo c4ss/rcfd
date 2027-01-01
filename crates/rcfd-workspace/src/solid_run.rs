@@ -375,7 +375,14 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     }
     let mut setup = setup;
     let left_out = ask_memory(a, &case, &mut setup)?;
-    let r = run_solid_case_read(&case, setup, &out, &mut before).map_err(failed)?;
+    // ADR 1873 B1: a cycle of load states saves its state after every pass
+    let keep = match takes_checkpoint(&setup, "--checkpoint") {
+        Ok(()) => a.keep.clone(),
+        Err(_) => Checkpoint::default(),
+    };
+    let r = with_checkpoint(&keep, || run_solid_case_read(&case, setup, &out, &mut before))
+        .and_then(|done| done)
+        .map_err(failed)?;
     let (what, report) = r.analysis();
     let mut reason = format!("{what} analysis of the solid case done");
     // a run in rounds says in its own block how it ended

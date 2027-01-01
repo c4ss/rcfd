@@ -2,12 +2,12 @@
 diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
 --- a/crates/rcfd-api/src/solid_case/last_pass.rs
 +++ b/crates/rcfd-api/src/solid_case/last_pass.rs
-@@ -173,7 +173,7 @@ impl<'a> Passes<'a> {
-         if let Some(b) = before {
-             self.add(number, &Change::between(b, now, places, self.tolerance), mesh);
-         }
--        if self.judges_missing && self.missing().is_none_or(|m| m > self.tolerance) {
-+        if false && self.missing().is_none_or(|m| m > self.tolerance) {
-             let ended = if number >= self.max {
-                 "max_passes"
-             } else if cancel::asked() {
+@@ -295,7 +295,7 @@ impl<'a> Passes<'a> {
+     /// Whether `changes`, of the whole model or a set's own, are small enough at their end.
+     fn within(&self, changes: &[f64]) -> bool {
+         changes.last().is_some_and(|c| *c <= self.tolerance)
+-            && (!self.judges_missing || missing(changes, self.max).is_some_and(|m| m <= self.tolerance))
++            && (self.max > 0 || missing(changes, self.max).is_some_and(|m| m <= self.tolerance))
+     }
+ 
+     fn repeats(&self) -> bool {

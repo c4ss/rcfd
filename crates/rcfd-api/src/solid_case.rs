@@ -8146,6 +8146,14 @@ fn write_part2(mut run: Part2Run, out: &mut Output) -> Result<Part2Run, Vec<Diag
             run.written.push(p);
         }
     }
+    // ADR 1873 B2
+    if let Some((name, state)) = states_contact::left_to_go_on(&run.setup) {
+        out.open()?;
+        let p = out.path(name);
+        checkpoint::replace(&p, &state).map_err(|e| vec![diag(&t, "", format!("{}: {e}", p.display()))])?;
+        outputs.insert("restart".into(), json!(p.to_string_lossy()));
+        run.written.push(p);
+    }
     if let (Part2Outcome::Coriolis { campbell: Some(c), .. }, Some(Part2Analysis::Coriolis { table, .. })) =
         (&run.outcome, &run.setup.time_random)
     {

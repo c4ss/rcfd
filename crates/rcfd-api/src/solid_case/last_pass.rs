@@ -6,6 +6,8 @@ use super::fatigue_states::SolvedState;
 use super::places::Places;
 use super::*;
 use rcfd_core::cancel;
+use rcfd_fem::contact::keep::cycle::{Cycle, WatchedSet};
+use rcfd_fem::contact::keep::print;
 use rcfd_fem::contact::{ContactPair, Target};
 use rcfd_fem::recover::von_mises;
 
@@ -21,6 +23,9 @@ pub fn not_repeated(report: &Value) -> Option<&str> {
     (p["verdict"] == "not repeated").then(|| p["ended"].as_str())?
 }
 
+/// The stress of a state at each place.
+pub(super) type Stress = Vec<[f64; 6]>;
+
 /// The change from one pass to the next.
 struct Change {
     /// The largest von Mises stress of the difference, over the largest difference between two states of the later pass.
@@ -29,35 +34,147 @@ struct Change {
     at: Option<(usize, usize)>,
     /// The nodes that change by more than the tolerance in some state.
     above: usize,
+    /// The largest difference between two states, a stress: of the whole model, or within the set.
+    swing: f64,
+    /// The same in each set of [`Watched`], with the share still of the whole model.
+    sets: Vec<Change>,
+}
+
+/// A set of `contact_solver.change_at` (F-1817, ADR 1873) or of `repeat_at` (F-1816, ADR 1872 D6).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Watched {
+    pub(super) name: String,
+    /// Whether each node is in it.
+    within: Vec<bool>,
+    /// The change of each pass from the second on, as a share of the largest swing of the whole model and of that in the set;
+    /// `None` for one of a run before, which did not look at the set.
+    changes: Vec<Option<[f64; 2]>>,
+    /// Whether it decides when the cycle repeats.
+    judges: bool,
+    /// What the name stands for.
+    kind: &'static str,
+}
+
+impl Watched {
+    /// The sets `judges` and `watched` of `mesh`, or what is wrong with one and whether it is one that judges.
+    pub(super) fn both(
+        judges: &[String],
+        watched: &[String],
+        mesh: &SolidMesh,
+    ) -> Result<Vec<Watched>, (bool, String)> {
+        let of = |names, judge| Watched::of(names, judge, mesh).map_err(|m| (judge, m));
+        let mut all = of(judges, true)?;
+        if let Some(name) = watched.iter().find(|n| judges.contains(n)) {
+            return Err((
+                false,
+                format!("set '{name}' is in repeat_at too, which tells its change as well"),
+            ));
+        }
+        all.extend(of(watched, false)?);
+        Ok(all)
+    }
+
+    fn of(names: &[String], judges: bool, mesh: &SolidMesh) -> Result<Vec<Watched>, String> {
+        let one = |(i, name): (usize, &String)| {
+            if names[..i].contains(name) {
+                return Err(format!("set '{name}' is there twice"));
+            }
+            let (kind, nodes) = if let Some(nodes) = mesh.node_set(name) {
+                ("node set", nodes.to_vec())
+            } else if let Some(elements) = mesh.element_set(name) {
+                let nodes = elements.iter().flat_map(|&e| mesh.element_nodes(e));
+                ("element set", nodes.copied().collect())
+            } else if let Ok(nodes) = mesh.surface_set_nodes(name) {
+                ("surface set", nodes)
+            } else {
+                let known = |names: &mut dyn Iterator<Item = &str>| names.collect::<Vec<_>>().join(", ");
+                return Err(format!(
+                    "set '{name}' does not exist (node sets: {}; element sets: {}; surface sets: {})",
+                    known(&mut mesh.node_set_names()),
+                    known(&mut mesh.element_set_names()),
+                    known(&mut mesh.surface_set_names())
+                ));
+            };
+            if nodes.is_empty() {
+                return Err(format!("{kind} '{name}' has no nodes"));
+            }
+            let mut within = vec![false; mesh.nodes().len()];
+            nodes.iter().for_each(|&n| within[n] = true);
+            Ok(Watched {
+                name: name.clone(),
+                within,
+                changes: Vec::new(),
+                judges,
+                kind,
+            })
+        };
+        names.iter().enumerate().map(one).collect()
+    }
+
+    /// The changes over the swing of the set, of the passes that looked at it.
+    fn own(&self) -> Vec<f64> {
+        self.changes.iter().flatten().map(|c| c[1]).collect()
+    }
 }
 
 /// The von Mises stress of the difference of two fields at each place.
-fn differences<'a>(a: &'a SolvedState, b: &'a SolvedState) -> impl Iterator<Item = f64> + 'a {
+fn differences<'a>(a: &'a Stress, b: &'a Stress) -> impl Iterator<Item = f64> + 'a {
     let of = |(x, y): (&[f64; 6], &[f64; 6])| von_mises(&std::array::from_fn(|c| x[c] - y[c]));
-    a.stress.iter().zip(&b.stress).map(of)
+    a.iter().zip(b).map(of)
 }
 
+/// The largest change so far, with its state and its node.
+type Most = (f64, Option<(usize, usize)>);
+
 impl Change {
-    fn between(before: &[SolvedState], now: &[SolvedState], places: &Places, tolerance: f64) -> Change {
-        let pairs = now
-            .iter()
-            .enumerate()
-            .flat_map(|(i, a)| now[..i].iter().map(move |b| (a, b)));
-        let range = pairs.flat_map(|(a, b)| differences(a, b)).fold(0.0, f64::max);
+    fn between(before: &[Stress], now: &[SolvedState], places: &Places, tolerance: f64, sets: &[Watched]) -> Change {
+        let (mut range, mut swings) = (0.0f64, vec![0.0f64; sets.len()]);
+        for (i, a) in now.iter().enumerate() {
+            for (place, d) in now[..i]
+                .iter()
+                .flat_map(|b| differences(&a.stress, &b.stress).enumerate())
+            {
+                range = range.max(d);
+                for (swing, set) in swings.iter_mut().zip(sets) {
+                    if set.within[places.node(place)] {
+                        *swing = swing.max(d);
+                    }
+                }
+            }
+        }
         let (mut changed, mut at) = (0.0f64, None);
         let mut above = vec![false; places.len()];
+        let mut of_sets = vec![(0.0f64, None); sets.len()];
         for (k, (a, b)) in before.iter().zip(now).enumerate() {
-            for (place, d) in differences(a, b).enumerate() {
+            for (place, d) in differences(a, &b.stress).enumerate() {
                 let node = places.node(place);
                 if d > changed {
                     (changed, at) = (d, Some((k, node)));
                 }
                 above[node] |= d > tolerance * range;
+                for (most, set) in of_sets.iter_mut().zip(sets) {
+                    if d > most.0 && set.within[node] {
+                        *most = (d, Some((k, node)));
+                    }
+                }
             }
         }
-        let value = if changed == 0.0 { 0.0 } else { changed / range };
-        let above = above.into_iter().filter(|a| *a).count();
-        Change { value, at, above }
+        let share = |changed: f64| if changed == 0.0 { 0.0 } else { changed / range };
+        let of_set = |((most, set), swing): ((Most, &Watched), f64)| Change {
+            value: share(most.0),
+            at: most.1,
+            above: above.iter().zip(&set.within).filter(|(a, w)| **a && **w).count(),
+            swing,
+            sets: Vec::new(),
+        };
+        let sets = of_sets.into_iter().zip(sets).zip(swings).map(of_set).collect();
+        Change {
+            value: share(changed),
+            at,
+            above: above.iter().filter(|a| **a).count(),
+            swing: range,
+            sets,
+        }
     }
 }
 
@@ -120,9 +237,14 @@ pub(super) struct Passes<'a> {
     tolerance: f64,
     /// Whether what is missing has to be within the tolerance too (F-1816).
     judges_missing: bool,
+    /// The least stress the change of a set is held against (ADR 1872 D8).
+    floor: f64,
     changes: Vec<f64>,
     largest: Value,
     above: usize,
+    watched: Vec<Watched>,
+    /// The entry `at` of the last pass, without the changes.
+    at: Map<String, Value>,
 }
 
 /// What the passes of a cycle say in the report.
@@ -132,58 +254,99 @@ pub(super) struct Told {
     pub(super) entry: Value,
     /// The warning and the last change of a cycle that did not repeat.
     pub(super) failed: Option<(String, Option<f64>)>,
-    /// The warning of one that repeats while its estimate of what is missing is above the tolerance.
-    pub(super) creeps: Option<String>,
+    /// The warnings of one that repeats and still changes somewhere.
+    pub(super) creeps: Vec<String>,
 }
 
 impl<'a> Passes<'a> {
-    pub(super) fn new(names: Vec<&'a str>, bodies: &'a BodiesSetup, max: usize, tolerance: f64) -> Passes<'a> {
+    pub(super) fn new(
+        names: Vec<&'a str>,
+        bodies: &'a BodiesSetup,
+        max: usize,
+        tolerance: f64,
+        watched: Vec<Watched>,
+    ) -> Passes<'a> {
         Passes {
             names,
             bodies,
             max,
             tolerance,
             judges_missing: false,
+            floor: f64::MIN_POSITIVE,
             changes: Vec::new(),
             largest: Value::Null,
             above: 0,
+            watched,
+            at: Map::new(),
         }
     }
 
-    /// With `repeat_judges = "change_and_missing"` if `missing`.
-    pub(super) fn judging(mut self, missing: bool) -> Passes<'a> {
-        self.judges_missing = missing;
+    /// What has to be within the tolerance: also what is missing if `missing`; `floor` is the least swing of a set.
+    pub(super) fn judging(mut self, missing: bool, floor: f64) -> Passes<'a> {
+        (self.judges_missing, self.floor) = (missing, floor);
         self
     }
 
-    /// What is missing, when it is judged and can be told.
+    /// The sets that judge; none when the whole model does.
+    fn judges(&self) -> impl Iterator<Item = &Watched> {
+        self.watched.iter().filter(|s| s.judges)
+    }
+
+    /// Whether `changes`, of the whole model or a set's own, are small enough at their end.
+    fn within(&self, changes: &[f64]) -> bool {
+        changes.last().is_some_and(|c| *c <= self.tolerance)
+            && (!self.judges_missing || missing(changes, self.max).is_some_and(|m| m <= self.tolerance))
+    }
+
+    fn repeats(&self) -> bool {
+        match self.judges().next() {
+            Some(_) => self.judges().all(|s| self.within(&s.own())),
+            None => self.within(&self.changes),
+        }
+    }
+
+    /// What is missing in the whole model by ADR 1872 D2, where that is told.
     fn missing(&self) -> Option<f64> {
-        missing(&self.changes, self.max).filter(|_| self.judges_missing)
+        missing(&self.changes, self.max).filter(|_| self.told_by_kind())
+    }
+
+    /// Whether the report says who judged, and by what: not for the whole model by its change alone.
+    fn told_by_kind(&self) -> bool {
+        self.judges_missing || self.judges().next().is_some()
+    }
+
+    /// Goes on after the passes of `state`.
+    pub(super) fn go_on(&mut self, state: &Cycle) {
+        self.changes.clone_from(&state.changes);
+        for set in &mut self.watched {
+            let of = state.sets.iter().find(|s| s.0 == set.name && s.1 == print(&set.within));
+            set.changes = of.map_or_else(|| vec![None; self.changes.len()], |s| s.2.clone());
+        }
+    }
+
+    /// The changes so far for the state of the cycle: of the whole model and of each set.
+    pub(super) fn so_far(&self) -> (Vec<f64>, Vec<WatchedSet>) {
+        let set = |s: &Watched| (s.name.clone(), print(&s.within), s.changes.clone());
+        (self.changes.clone(), self.watched.iter().map(set).collect())
     }
 
     /// Looks at the pass `number`, `now`, after the one `before`; what the cycle says when it ends with it.
     pub(super) fn after(
         &mut self,
         number: usize,
-        before: Option<&[SolvedState]>,
+        before: Option<&[Stress]>,
         now: &[SolvedState],
         mesh: &SolidMesh,
         places: &Places,
     ) -> Option<Told> {
         if let Some(b) = before {
-            self.add(number, &Change::between(b, now, places, self.tolerance), mesh);
+            self.add(
+                number,
+                &Change::between(b, now, places, self.tolerance, &self.watched),
+                mesh,
+            );
         }
-        if self.judges_missing && self.missing().is_none_or(|m| m > self.tolerance) {
-            let ended = if number >= self.max {
-                "max_passes"
-            } else if cancel::asked() {
-                "stopped"
-            } else {
-                return None;
-            };
-            return Some(self.told(number, ended));
-        }
-        let ended = if self.changes.last().is_some_and(|c| *c <= self.tolerance) {
+        let ended = if self.repeats() {
             "repeated"
         } else if number >= self.max {
             "max_passes"
@@ -224,14 +387,49 @@ impl<'a> Passes<'a> {
         }
         text += &format!("; {} nodes change by more than the tolerance", c.above);
         if let Some(rest) = self.missing() {
-            text += &format!("; about {rest:.1e} is still missing (an estimate, judged too)");
+            text += &format!("; about {rest:.1e} is still missing (an estimate)");
+        } else if !self.told_by_kind() {
+            if let Some(rest) = still_missing(&self.changes).filter(|_| c.value > self.tolerance) {
+                text += &format!("; by the last changes about {rest:.1e} is still missing (an estimate)");
+            }
+            if let Some(why) = no_estimate(&self.changes).filter(|_| c.value <= self.tolerance) {
+                text += &format!("; what is still missing could not be estimated ({why})");
+            }
         }
-        let by_change = !self.judges_missing;
-        if let Some(rest) = still_missing(&self.changes).filter(|_| by_change && c.value > self.tolerance) {
-            text += &format!("; by the last changes about {rest:.1e} is still missing (an estimate)");
-        }
-        if let Some(why) = no_estimate(&self.changes).filter(|_| by_change && c.value <= self.tolerance) {
-            text += &format!("; what is still missing could not be estimated ({why})");
+        let whole = c.swing;
+        for (c, set) in c.sets.iter().zip(&mut self.watched) {
+            let own = c.value * whole / c.swing.max(self.floor);
+            set.changes.push(Some([c.value, own]));
+            let rest = missing(&set.own(), self.max);
+            let mut v = json!({
+                "change": c.value, "nodes_above": c.above, "own_change": own, "swing": c.swing, "missing": rest,
+                "judges": set.judges, "of": set.kind,
+            });
+            let (role, low) = (
+                if set.judges { "judges" } else { "watched" },
+                if c.swing < self.floor {
+                    ", held against repeat_floor"
+                } else {
+                    ""
+                },
+            );
+            if c.swing < self.floor {
+                v["floor"] = json!(self.floor);
+            }
+            text += &format!(
+                "; at '{}' {:.3e}, and {own:.3e} of its own swing of {:.3e} Pa{low} ({role})",
+                set.name, c.value, c.swing
+            );
+            if let Some((k, node)) = c.at {
+                v["state"] = json!(self.names[k]);
+                v["node"] = json!(node);
+                v["position"] = json!(mesh.nodes()[node]);
+                text += &format!(" in state '{}' at node {node}", self.names[k]);
+            }
+            if let Some(rest) = rest {
+                text += &format!(", about {rest:.1e} of its swing is still missing (an estimate)");
+            }
+            self.at.insert(set.name.clone(), v);
         }
         let mut entry = self.entry(number);
         entry["tolerance"] = json!(self.tolerance);
@@ -248,9 +446,35 @@ impl<'a> Passes<'a> {
         if let Some(rest) = still_missing(&self.changes) {
             v["still_missing"] = json!(rest);
         }
-        if self.judges_missing {
-            v["judged"] = json!("change_and_missing");
+        if self.told_by_kind() {
+            let names = |judge: bool| {
+                self.watched
+                    .iter()
+                    .filter(move |s| s.judges == judge)
+                    .map(|s| s.name.as_str())
+            };
+            let by = if self.judges_missing {
+                "change_and_missing"
+            } else {
+                "change"
+            };
+            let whole = || std::iter::once("whole model");
+            v["judged"] = match self.judges().next() {
+                Some(_) => json!({
+                    "by": by,
+                    "at": names(true).collect::<Vec<_>>(),
+                    "watched": whole().chain(names(false)).collect::<Vec<_>>(),
+                }),
+                None => json!({
+                    "by": by,
+                    "at": whole().collect::<Vec<_>>(),
+                    "watched": names(false).collect::<Vec<_>>(),
+                }),
+            };
             v["missing"] = json!(self.missing());
+        }
+        if !self.at.is_empty() {
+            v["at"] = Value::Object(self.at.clone());
         }
         v
     }
@@ -262,22 +486,60 @@ impl<'a> Passes<'a> {
         entry["ended"] = json!(ended);
         entry["tolerance"] = json!(self.tolerance);
         entry["changes"] = json!(self.changes);
-        if let Some(why) = no_estimate(&self.changes).filter(|_| repeated && !self.judges_missing) {
+        for set in self.watched.iter().filter(|_| !self.at.is_empty()) {
+            let share = |k: usize| json!(set.changes.iter().map(|c| c.map(|c| c[k])).collect::<Vec<_>>());
+            entry["at"][&set.name]["changes"] = share(0);
+            entry["at"][&set.name]["own_changes"] = share(1);
+        }
+        if let Some(why) = no_estimate(&self.changes).filter(|_| repeated && !self.told_by_kind()) {
             entry["no_estimate"] = json!(why);
         }
         let last = self.changes.last().copied();
         let failed = (!repeated).then(|| (self.warning(number, ended == "stopped"), last));
-        let rest =
-            still_missing(&self.changes).filter(|rest| repeated && !self.judges_missing && *rest > self.tolerance);
-        let creeps = rest.zip(last).map(|(rest, c)| {
+        let creeps = if repeated { self.creeps() } else { Vec::new() };
+        Told { entry, failed, creeps }
+    }
+
+    /// The warnings of a cycle that repeats and still changes: where a judge by its change has more missing than the tolerance,
+    /// and where the sets judged while the whole model goes on.
+    fn creeps(&self) -> Vec<String> {
+        let more = |at: String, c: f64, rest: f64| {
             format!(
-                "contact_solver.repeat_tolerance: the cycle counts as repeated, since its last change {c:.3e} is within {:e}, \
+                "contact_solver.repeat_tolerance: the cycle counts as repeated, since its last change{at} {c:.3e} is within {:e}, \
                  but by the last changes about {rest:.1e} is still missing (an estimate): the states still creep. A smaller \
                  repeat_tolerance goes on",
                 self.tolerance
             )
-        });
-        Told { entry, failed, creeps }
+        };
+        let mut all = Vec::new();
+        let Some(&last) = self.changes.last() else { return all };
+        if self.judges().next().is_none() {
+            let rest = still_missing(&self.changes).filter(|r| !self.judges_missing && *r > self.tolerance);
+            all.extend(rest.map(|rest| more(String::new(), last, rest)));
+            return all;
+        }
+        for set in self.judges().filter(|_| !self.judges_missing) {
+            let own = set.own();
+            let rest = missing(&own, self.max).filter(|r| *r > self.tolerance);
+            all.extend(
+                rest.zip(own.last())
+                    .map(|(rest, c)| more(format!(" at '{}'", set.name), *c, rest)),
+            );
+        }
+        if last > self.tolerance {
+            let names: Vec<&str> = self.judges().map(|s| s.name.as_str()).collect();
+            let node = &self.largest;
+            all.push(format!(
+                "contact_solver.repeat_at: only {} judged that the cycle repeats. In the whole model the stress still changes by \
+                 {last:.3e} of its largest difference between two states (repeat_tolerance {:e}), most in state {} at node {}: \
+                 what is read elsewhere can still change",
+                names.join(", "),
+                self.tolerance,
+                node["state"],
+                node["node"]
+            ));
+        }
+        all
     }
 
     /// The warning of a cycle that did not repeat after `number` passes.
@@ -293,11 +555,26 @@ impl<'a> Passes<'a> {
                 self.tolerance
             ),
         };
+        for set in self.judges() {
+            let own = set.own();
+            if let Some(c) = own.last().filter(|_| !self.within(&own)) {
+                m += &format!(
+                    "; at '{}', which judges, by {c:.3e} of the largest difference there",
+                    set.name
+                );
+                if let Some(rest) = missing(&own, self.max) {
+                    m += &format!(", and about {rest:.1e} is still missing (an estimate)");
+                }
+            }
+        }
         m += ". The values are those of the last pass and no state of service";
-        if self.judges_missing {
-            m += &match self.missing() {
+        if self.told_by_kind() {
+            m += &match self.missing().filter(|_| self.judges().next().is_none()) {
                 Some(rest) => format!("; about {rest:.1e} is still missing (an estimate), which repeat_judges holds to the same tolerance"),
-                None => "; repeat_judges = \"change_and_missing\" needs four passes at least".to_string(),
+                None if self.judges_missing && number < 4 => {
+                    "; repeat_judges = \"change_and_missing\" needs four passes at least".to_string()
+                }
+                None => String::new(),
             };
         } else if let Some(rest) = still_missing(&self.changes) {
             m += &format!("; by the last changes about {rest:.1e} is still missing (an estimate)");
@@ -323,6 +600,8 @@ mod tests {
         assert_eq!(missing(&[1e-13, 3e-13, 2e-13], 20), Some(3e-13 * 20.0));
         assert_eq!(missing(&[0.0; 3], 20), Some(0.0));
         assert_eq!(missing(&[0.3, 0.1], 20), None);
+        // O: the first change is far larger than the others
+        assert!((missing(&[0.1, 0.02, 0.012], 20).unwrap() / 0.018 - 1.0).abs() <= 1e-12);
     }
 
     /// Check L of ADR 1868: the reason why there is no estimate.

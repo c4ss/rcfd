@@ -1,12 +1,14 @@
 //! F-1816 (ADR 1872): `contact_solver.repeat_judges`, by which a cycle of states repeats only when little is still missing.
-//! Checks A to E, G and I; F is beside the rule.
+//! Checks A to E, G, I and, for the regions of `repeat_at` and `change_at`, J to N, P and Q; F and O are beside the rule.
 
 mod creeping_bar;
 
-use creeping_bar::bar;
+use creeping_bar::{bar, never};
 use rcfd_api::solid_case::cost::Cost;
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, Part2Outcome, Part2Run, SolidCase};
-use std::path::Path;
+use rcfd_api::solid_case::{with_checkpoint, Checkpoint};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
 
 const CELLS: usize = 22;
 const BOTH: &str = "repeat_judges = \"change_and_missing\"";
@@ -75,7 +77,10 @@ fn b_the_bar_repeats_when_little_is_missing() {
     let (both, _) = run("b_both", &bar(CELLS, BOTH));
     let p = &both.report["passes"];
     assert_eq!((&p["verdict"], &p["number"]), (&"repeated".into(), &4.into()));
-    assert_eq!(p["judged"], "change_and_missing");
+    assert_eq!(
+        p["judged"],
+        json!({"by": "change_and_missing", "at": ["whole model"], "watched": []})
+    );
     let c: Vec<f64> = p["changes"]
         .as_array()
         .unwrap()
@@ -156,4 +161,193 @@ fn i_the_cost_counts_the_passes() {
     let (one, both) = (times(""), times(BOTH));
     println!("I {one:?} and {both:?}");
     assert_eq!(both, one.map(|n| 2 * n));
+}
+
+/// The bar with two regions: `tip`, the nodes of its pulled end, and `all_of_bar`, all its nodes.
+fn regions(keys: &str) -> String {
+    bar(CELLS, keys)
+        + "\n[node_sets.tip]\nby = \"surface\"\nsurface = \"bar.xmax\"\n\n\
+           [node_sets.all_of_bar]\nbox_min = [-1.0, -0.1, -1e-4]\nbox_max = [111.0, 1.1, 1.1]\nbody = \"bar\"\n"
+}
+
+fn number(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("{v} is no number"))
+}
+
+fn numbers(v: &Value) -> Vec<f64> {
+    v.as_array().unwrap().iter().map(number).collect()
+}
+
+/// The stress of the nodes `of` alone.
+fn only(s: &[[f64; 6]], of: &[usize]) -> Vec<[f64; 6]> {
+    of.iter().map(|&n| s[n]).collect()
+}
+
+/// J and L: the shares of two regions after the fourth pass from the states after three and after four, and the floor.
+#[test]
+fn j_l_the_change_of_a_region_by_its_own_swing() {
+    let keys = |n: usize, more: &str| regions(&format!("{}\nchange_at = [\"tip\", \"all_of_bar\"]\n{more}", never(n)));
+    let (three, _) = run("j_three", &keys(3, ""));
+    let (four, _) = run("j_four", &keys(4, ""));
+    let (high, _) = run("l_floor", &keys(4, "repeat_floor = 1.0e12"));
+    let (a, b) = (stress(&three), stress(&four));
+    let whole = apart(&b[0], &b[1]);
+    for name in ["tip", "all_of_bar"] {
+        let nodes = four.setup.model.mesh().node_set(name).unwrap();
+        let most = (0..2)
+            .map(|k| apart(&only(&a[k], nodes), &only(&b[k], nodes)))
+            .fold(0.0, f64::max);
+        let swing = apart(&only(&b[0], nodes), &only(&b[1], nodes));
+        let at = &four.report["passes"]["at"][name];
+        println!("J {name}: {at}; by hand {:e} of {swing:e}", most / swing.max(1e6));
+        let near = |got: f64, want: f64| got == want || (got / want - 1.0).abs() <= 1e-12;
+        assert!(near(number(&at["swing"]), swing), "J {name}");
+        assert!(near(number(&at["change"]), most / whole), "J {name}");
+        assert!(near(number(&at["own_change"]), most / swing.max(1e6)), "J {name}");
+        let c = numbers(&at["own_changes"]);
+        assert_eq!(c.len(), 3);
+        let (first, last) = (c[1] / c[0], c[2] / c[1]);
+        let want = if first < 1.0 && last < 1.0 {
+            let r = first.max(last);
+            c[2] * r / (1.0 - r)
+        } else {
+            c.iter().copied().fold(0.0, f64::max) * 4.0
+        };
+        assert!(near(number(&at["missing"]), want), "J {name}");
+        assert_eq!((&at["judges"], &at["of"]), (&false.into(), &"node set".into()));
+        assert_eq!(at.get("floor").is_some(), swing < 1e6);
+        // L
+        let at = &high.report["passes"]["at"][name];
+        println!("L {name}: {at}");
+        assert!(near(number(&at["own_change"]), most / 1e12), "L {name}");
+        assert_eq!(at["floor"], 1e12);
+    }
+    let at = &four.report["passes"]["at"];
+    assert!(number(&at["tip"]["own_change"]) != number(&at["tip"]["change"]));
+}
+
+/// K: one region judges, and the whole model and the other one are watched.
+#[test]
+fn k_a_region_decides_when_the_cycle_repeats() {
+    let text = regions("repeat_tolerance = 1.0e-4\nrepeat_at = [\"tip\"]\nchange_at = [\"all_of_bar\"]");
+    let (r, _) = run("k", &text);
+    let p = &r.report["passes"];
+    assert_eq!(p["verdict"], "repeated");
+    let own = numbers(&p["at"]["tip"]["own_changes"]);
+    let (last, before) = own.split_last().unwrap();
+    assert!(*last <= 1e-4 && before.iter().all(|c| *c > 1e-4), "K: {own:?}");
+    assert!(number(&p["change"]) > 1e-4, "K: the whole model repeats too");
+    assert_eq!(
+        p["judged"],
+        json!({"by": "change", "at": ["tip"], "watched": ["whole model", "all_of_bar"]})
+    );
+    assert_eq!(
+        (&p["at"]["tip"]["judges"], &p["at"]["all_of_bar"]["judges"]),
+        (&true.into(), &false.into())
+    );
+    let said = numbers_of_warnings(&r, "contact_solver.repeat_at: only tip judged");
+    assert_eq!(said, 1);
+    // where the region does not repeat, the warning names it
+    let (r, _) = run(
+        "k_not",
+        &regions(&format!("{}\nrepeat_at = [\"all_of_bar\"]", never(2))),
+    );
+    assert_eq!(r.report["passes"]["verdict"], "not repeated");
+    assert_eq!(numbers_of_warnings(&r, "at 'all_of_bar', which judges"), 1);
+}
+
+fn numbers_of_warnings(r: &Part2Run, part: &str) -> usize {
+    let list = r.report["warnings"].as_array();
+    let all = list.into_iter().flatten().filter_map(Value::as_str);
+    all.filter(|w| w.contains(part)).count()
+}
+
+/// M: an element set and a surface of the mesh against node sets with the same nodes.
+#[test]
+fn m_the_kinds_of_a_region() {
+    let keys = format!(
+        "{}\nchange_at = [\"tip\", \"all_of_bar\", \"bar.xmax\", \"bar\"]",
+        never(3)
+    );
+    let (r, _) = run("m", &regions(&keys));
+    let at = &r.report["passes"]["at"];
+    for (a, b) in [("tip", "bar.xmax"), ("all_of_bar", "bar")] {
+        let (mut x, mut y) = (at[a].clone(), at[b].clone());
+        println!("M {a} {x}, {b} {y}");
+        for v in [&mut x, &mut y] {
+            v.as_object_mut().unwrap().remove("of");
+        }
+        assert_eq!(x, y);
+    }
+    assert_eq!(at["bar"]["of"], "element set");
+}
+
+/// N: what is refused, at its key.
+#[test]
+fn n_refused_regions() {
+    for (key, text) in [
+        ("repeat_at", regions("repeat_at = [\"nowhere\"]")),
+        ("change_at", regions("repeat_at = [\"tip\"]\nchange_at = [\"tip\"]")),
+        ("repeat_floor", regions("repeat_at = [\"tip\"]\nrepeat_floor = 0.0")),
+        (
+            "repeat_at",
+            regions("repeat_at = [\"tip\"]").replace(
+                "state_path = \"cycle\"\ncycle = [\"pulled\", \"rest\"]",
+                "state_path = \"separate\"",
+            ),
+        ),
+    ] {
+        let Err(m) = built(&text) else {
+            panic!("N: {key} is not refused")
+        };
+        println!("N {m}");
+        assert!(m.starts_with(&format!("contact_solver.{key}: ")), "N: {m}");
+    }
+}
+
+/// P: regions that are only watched change nothing outside of `at`.
+#[test]
+fn p_a_watched_region_changes_nothing_else() {
+    let (with, vtu_a) = run("p_with", &regions(&format!("{}\nchange_at = [\"tip\"]", never(4))));
+    let (without, vtu_b) = run("p_without", &regions(&never(4)));
+    let mut a = with.report["passes"].clone();
+    assert!(a.as_object_mut().unwrap().remove("at").is_some());
+    assert_eq!(a, without.report["passes"]);
+    assert!(vtu_a == vtu_b && stress(&with) == stress(&without));
+}
+
+/// Q: a cycle whose region judges goes on from its file, and a file of form 1 is refused as an older one.
+#[test]
+fn q_it_goes_on_from_a_file() {
+    let text = |n: usize| regions(&format!("{}\nrepeat_at = [\"tip\"]", never(n)));
+    let (six, _) = run("q_six", &text(6));
+    run("q_three", &text(3));
+    let file = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f1816/q_three/restart.rcfd");
+    let go_on = |from: PathBuf| {
+        let keep = Checkpoint {
+            from: Some(from),
+            ..Checkpoint::default()
+        };
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f1816/q_more");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("case.toml"), text(6)).unwrap();
+        with_checkpoint(&keep, || run_solid_case_any(dir.join("case.toml"), None)).and_then(|r| r)
+    };
+    let Ok(CaseRun::Part2(more)) = go_on(file.clone()) else {
+        panic!("Q: does not go on")
+    };
+    assert!(stress(&more) == stress(&six), "Q: other bits");
+    assert_eq!(more.report["passes"], six.report["passes"]);
+    let mut old = std::fs::read(&file).unwrap();
+    let digit = old.iter().position(|b| *b == b'\n').unwrap() - 1;
+    assert_eq!(old[digit], b'2');
+    old[digit] = b'1';
+    let of_before = file.with_file_name("form1.rcfd");
+    std::fs::write(&of_before, old).unwrap();
+    let why: String = match go_on(of_before) {
+        Err(d) => d.iter().map(|d| d.message.clone()).collect(),
+        Ok(_) => panic!("Q: a file of form 1 is taken"),
+    };
+    println!("Q {why}");
+    assert!(why.contains("of an older or a newer program"));
 }

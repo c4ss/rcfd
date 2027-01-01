@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cycle_goes_on_f1817 b1_the_bar
+diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
+index aff17b49f..0ac791b3c 100644
+--- a/crates/rcfd-api/src/solid_case/states_contact.rs
++++ b/crates/rcfd-api/src/solid_case/states_contact.rs
+@@ -548,7 +548,9 @@ pub(super) fn solve(
+                 ));
+                 continued = Some((file, state.pass));
+                 pass = state.pass + 1;
+-                at = Some(state.end);
++                let mut end = state.end;
++                end.tangential.iter_mut().flatten().for_each(|t| *t = [0.0; 3]);
++                at = Some(end);
+                 before = Some(state.stress);
+                 if let Some(of) = state.factor {
+                     bodies.options.kept_bodies.make_again(of);
