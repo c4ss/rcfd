@@ -19,7 +19,7 @@ use crate::convection::face_flux;
 use crate::ddt::TimeScheme;
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::pressure::{boundary_values_pbc, face_interpolate, PressureBc, PressureControls};
+use crate::pressure::{boundary_values_pbc, face_interpolate, impermeable, PressureBc, PressureControls};
 use crate::uneven::{self, FalsePart, Shift, UnevenSteps};
 use rcfd_core::vec3;
 use rcfd_core::Result;
@@ -212,7 +212,7 @@ impl VarDensitySolver {
         let given = self.set_flow_faces();
         let mut sealed: Vec<bool> = wall_dpdn.iter().map(|g| g.is_finite()).collect();
         for (pi, patch) in new.mesh.patches().iter().enumerate() {
-            let slip = self.u.bc(pi).type_name() == "symmetry";
+            let slip = impermeable(self.u.bc(pi).type_name());
             let inlet = self.settings.inlets.iter().any(|i| i.patch == patch.name);
             for f in patch.faces() {
                 let i = f - n_int;
