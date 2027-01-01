@@ -25,7 +25,7 @@ pub(crate) fn geometry(case: &Case, geom: Arc<FvGeometry>) -> Arc<FvGeometry> {
 }
 
 /// Why the case cannot take the key, if it cannot: nothing reads it, or it is not served (ADR 1670 amendment 4).
-fn refusal(case: &Case) -> Option<String> {
+pub(crate) fn refusal(case: &Case) -> Option<String> {
     let algorithm = get_s(case, "solver.algorithm");
     let linear_upwind = |k: &str| get_s(case, k) == "linear_upwind";
     let why = if algorithm == "compressible" {

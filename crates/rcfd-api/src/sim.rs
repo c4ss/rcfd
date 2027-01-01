@@ -4415,7 +4415,8 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
-    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730).
+    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, SV323 (ADR 1730) and
+    /// SV330 (ADR 1848).
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
         match &self.engine {
             Engine::Steady(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),

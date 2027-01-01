@@ -102,6 +102,7 @@ pub mod stats;
 pub mod steep_faces;
 pub mod study;
 mod symmetry_opt;
+mod tetra_wall;
 pub mod timectl;
 pub mod turb;
 pub mod turbulence_range;
