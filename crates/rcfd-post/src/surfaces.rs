@@ -144,7 +144,8 @@ impl Quadric {
 }
 
 /// Least-squares cell gradients of a cell field (neighbours through internal faces; a direction without any spread, the
-/// thin direction of a one-cell-thick mesh, gets a zero gradient component). Exact for linear fields.
+/// thin direction of a one-cell-thick mesh, gets a zero gradient component). Exact for linear fields. Cells whose neighbours lie
+/// nearly in one plane with them are fitted to more cells ([`crate::slopes`]).
 pub fn cell_gradients(mesh: &Mesh, values: &[f64]) -> Vec<Vec3> {
     let cc = mesh.cell_centres();
     let n = mesh.n_cells();
@@ -163,7 +164,7 @@ pub fn cell_gradients(mesh: &Mesh, values: &[f64]) -> Vec<Vec3> {
             }
         }
     }
-    (0..n)
+    let mut out: Vec<Vec3> = (0..n)
         .map(|c| {
             let tr = (m[c][0][0] + m[c][1][1] + m[c][2][2]).max(1e-300);
             let mut a = m[c];
@@ -174,7 +175,11 @@ pub fn cell_gradients(mesh: &Mesh, values: &[f64]) -> Vec<Vec3> {
             }
             solve3(a, rhs[c])
         })
-        .collect()
+        .collect();
+    for fit in crate::slopes::poorly_surrounded(mesh) {
+        out[fit.cell] = fit.slope(values);
+    }
+    out
 }
 
 fn solve3(a: [[f64; 3]; 3], b: Vec3) -> Vec3 {
