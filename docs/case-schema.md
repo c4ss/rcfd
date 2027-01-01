@@ -4672,6 +4672,11 @@ single cell. `omega` that decays in a uniform stream, free tetrahedra, 8 cells t
 
 `linear_upwind` has about a fifth of the scatter where it runs, but it has no limiter (rule SV309). `upwind` is the safe choice.
 
+**Near walls with a wall function it is no help.** `omega` over its exact value in a held log layer, free tetrahedra, cells at the wall and
+those above them: `upwind` 1.89 and 2.22, `linear_upwind` 1.67 and 1.75, `tvd_van_leer` 1.35 and 1.34, with `bounded` 1.75 and 1.99. What
+counts there is how the value of `omega` on a face is formed, not the scheme: with the repair of F-1760 (ADR 1816) all four lie between
+1.01 and 1.09.
+
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 
 `linear_upwind` carries a cell value to the face with the gradient of the cell, fitted to neighbouring cells.
