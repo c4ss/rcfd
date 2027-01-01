@@ -184,6 +184,22 @@ impl EnergySolver {
             .map(|(f, gr)| gr * vec3::norm(g.mesh.face_area_vectors()[f]))
             .sum::<f64>()
     }
+
+    /// Conductive heat flow out of the domain through `patch` as the equation has it: [`EnergySolver::heat_flow_out_var`] plus the
+    /// part of the conduction along slanted faces of a given temperature, where the scheme has a gradient (F-1806, ADR 1862).
+    pub fn solved_heat_flow_out(&self, patch: &str, k_of_t: &dyn Fn(f64) -> f64) -> f64 {
+        let straight = self.heat_flow_out_var(patch, k_of_t);
+        if !self.convection.needs_gradient() {
+            return straight;
+        }
+        let g = &self.geom;
+        let along = scalar::slanted_boundary_slopes(g, &self.t, self.gradient, self.coupled);
+        let wall = self.t.boundary_values(g);
+        let faces = g.mesh.patch(patch).expect("known patch").faces();
+        faces
+            .map(|f| f - g.n_internal)
+            .fold(straight, |q, i| q - k_of_t(wall[i]) * along[i])
+    }
 }
 
 /// Boussinesq body acceleration `-beta (T - t_ref) g` of a temperature field, with the
