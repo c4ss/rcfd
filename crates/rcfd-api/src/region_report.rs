@@ -211,7 +211,7 @@ pub(crate) fn check_mesh(case: &Case, mesh: &Mesh, cht: Option<&ChtModel>) -> Ve
             let patch = get_s(case, &format!("reports.{n}.patch"));
             // a patch that the mesh lacks is reported at its own key
             if mesh.patch(&patch).is_some() {
-                if let Err(e) = part.make_faces(mesh, &patch) {
+                if let Err(e) = part.faces(mesh, &patch) {
                     out.push(diag(format!("reports.{n}.region"), e.to_string()));
                 }
             }
@@ -281,31 +281,13 @@ pub struct Part {
     axis: Vec3,
     centre: Vec3,
     speed: f64,
-    /// The cells or faces of the last evaluation and the mesh they were made on (ADR 1690 amendment 1). Copies of the report share it.
-    kept: Arc<Mutex<Kept>>,
+    /// The cells of the last evaluation and the mesh they were made on (ADR 1690 amendment 1). Copies of the report share it.
+    kept: Arc<Mutex<Option<Kept>>>,
 }
 
 /// A run never changes its mesh in place: a step of a moving mesh, a refinement and a restart put a new one there. The weak
 /// reference holds the address of the old one, so another address means another mesh.
-type On<T> = Option<(Weak<Mesh>, Arc<T>)>;
-
-#[derive(Debug, Default)]
-struct Kept {
-    cells: On<Cells>,
-    faces: On<Faces>,
-}
-
-/// What `kept` holds for `mesh`, else what `make` gives, which is then held.
-fn keep<T>(kept: &mut On<T>, mesh: &Arc<Mesh>, make: impl FnOnce() -> Result<T>) -> Result<Arc<T>> {
-    if let Some((at, v)) = kept {
-        if Weak::as_ptr(at) == Arc::as_ptr(mesh) {
-            return Ok(v.clone());
-        }
-    }
-    let v = Arc::new(make()?);
-    *kept = Some((Arc::downgrade(mesh), v.clone()));
-    Ok(v)
-}
+type Kept = (Weak<Mesh>, Arc<Cells>);
 
 impl Part {
     /// The tables of the report `name`.
@@ -340,20 +322,22 @@ impl Part {
     /// The cells of the report on `mesh`, each with the volume it counts with; made again when `mesh` is another one than last time.
     pub(crate) fn cells(&self, mesh: &Arc<Mesh>) -> Result<Arc<Cells>> {
         let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        keep(&mut kept.cells, mesh, || self.make_cells(mesh))
+        if let Some((at, cells)) = &*kept {
+            if Weak::as_ptr(at) == Arc::as_ptr(mesh) {
+                return Ok(cells.clone());
+            }
+        }
+        let cells = Arc::new(self.make_cells(mesh)?);
+        *kept = Some((Arc::downgrade(mesh), cells.clone()));
+        Ok(cells)
     }
 
-    fn make_faces(&self, mesh: &Mesh, patch: &str) -> Result<Faces> {
+    /// The faces of the report on `patch`, each with the area it counts with.
+    pub(crate) fn faces(&self, mesh: &Mesh, patch: &str) -> Result<Faces> {
         match &self.region {
             Some(r) => r.faces(mesh, patch),
             None => Faces::all(mesh, patch),
         }
-    }
-
-    /// The faces of the report on `patch`, each with the area it counts with, kept as [`Part::cells`] are. A report has one patch.
-    pub(crate) fn faces(&self, mesh: &Arc<Mesh>, patch: &str) -> Result<Arc<Faces>> {
-        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        keep(&mut kept.faces, mesh, || self.make_faces(mesh, patch))
     }
 
     /// The angular momentum of the cell fields `rho` and `u`, or its ratio to the reference speed.

@@ -1061,15 +1061,6 @@ impl Simulation {
         Ok(())
     }
 
-    /// F-1620, ADR 1701 D2: a warning that the file lacks these.
-    fn warn_missing(&mut self, states: &[Missing]) {
-        self.landing_warnings.push(json!({
-            "kind": "restart_state_missing",
-            "missing": names_of(states),
-            "message": format!("the restart file does not hold {}", in_words(states)),
-        }));
-    }
-
     /// F-1622, ADR 1703 D5: the sums of `[iteration_means]` are not in a file, so a window that began before it is refused.
     pub(super) fn check_means_window(&self, meta: &Value) -> Result<()> {
         let at = meta["iteration"].as_u64().unwrap_or(0) as usize;
@@ -1200,7 +1191,11 @@ impl Simulation {
             if self.energy.is_some() && !meta["energy"].as_bool().unwrap_or(false) {
                 // only a turbulent run comes here without an error (F-1796, ADR 1852)
                 missing.push(TEMPERATURE.0);
-                self.warn_missing(&[TEMPERATURE]);
+                self.landing_warnings.push(json!({
+                    "kind": "restart_state_missing",
+                    "missing": [TEMPERATURE.0],
+                    "message": format!("the restart file does not hold {}", in_words(&[TEMPERATURE])),
+                }));
             }
             let mut report = json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()});
             if let (Some(says), Engine::Transient(s)) = (motion, &self.engine) {
@@ -1344,7 +1339,11 @@ impl Simulation {
         .collect();
         if !anew.is_empty() {
             report["missing"] = json!(names_of(&anew));
-            self.warn_missing(&anew);
+            self.landing_warnings.push(json!({
+                "kind": "restart_state_missing",
+                "missing": names_of(&anew),
+                "message": format!("the restart file does not hold {}", in_words(&anew)),
+            }));
         }
         if let (Some(en), Some(t)) = (&mut self.energy, t) {
             // ADR 1701 D1: the first step in time reads the old level from here

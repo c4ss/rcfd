@@ -237,7 +237,9 @@ impl Shape {
         }
         (inside / whole).clamp(0.0, 1.0)
     }
+}
 
+impl Shape {
     /// The share of the area of face `f` that is in the shape.
     fn share_of_face(&self, mesh: &Mesh, f: usize) -> f64 {
         let (x, xf, loop_) = (mesh.points(), mesh.face_centres()[f], mesh.face_points(f));
