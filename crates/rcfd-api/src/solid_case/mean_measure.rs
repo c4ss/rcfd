@@ -61,6 +61,8 @@ pub(super) fn both(
     }
     let mut signed = spec.clone();
     signed.equivalent = Equivalent::VonMises;
+    // `factor` takes the part of the stress that is not refused (D21)
+    signed.beyond = false;
     let mut by_signed: Vec<Lower> = Vec::with_capacity(places.len());
     for place in 0..places.len() {
         let mut least: Option<Lower> = None;

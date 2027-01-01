@@ -1002,9 +1002,8 @@ load that does not exist, a load in both cases, and the strength of another corr
 cycle and per second, and the safety factor with `design_life`); the `.vtu` has `mean_displacement`, `re_1` and `im_1`.
 With `fields = true` (F-533, [ADR 1271](adr/1271-f533-registration-fatigue-fields-of-the-solid-case-file.md)) the `.vtu` also
 has the point arrays `life` (cycles; `inf` for an infinite life), `damage_rate` (1/s, 0 for an infinite life) and, with
-`design_life`, `safety_factor`, each number that of the library's `FatigueField`; it requires `output.vtu`. A mean stress at
-or above the strength of the correction is refused at `fatigue` with the point (the node), the mean and the strength, with
-or without the key.
+`design_life`, `safety_factor`, each number that of the library's `FatigueField`; it requires `output.vtu`. Where the mean
+stress reaches the strength, see [below](#where-the-mean-stress-reaches-the-strength).
 
 **`coriolis = true` in `[rotating]`** adds the Coriolis matrix of the rotating frame (F-415,
 [ADR 0472](adr/0472-f415-registration-coriolis-split-campbell-modal-subspace.md)): at each speed the split modes on the modal
@@ -1103,6 +1102,22 @@ What this does not cover: one pass counts as one cycle of the worst pair, so wit
 inside a pass are missing and the damage can be too low. The stress on the way between two states is not looked at. Where the
 principal axes turn between states the result is an estimate, because the mean is one signed equivalent stress and no critical
 plane is searched. The states are linear solves: `[nonlinear]` beside them is refused.
+
+### Where the mean stress reaches the strength
+
+At a sharp edge, that of a press fit for example, the mean stress alone can be at or above the strength of the mean-stress correction.
+No swing is allowed there. The run still ends well and writes all its files (F-1799,
+[ADR 1855](adr/1855-f1799-registration-a-solved-run-is-written-whatever-fatigue-says.md)):
+
+- **The life** is 0 at such a node. The corrected amplitude and the damage have no end: `null` in the report, `inf` in the `.vtu`.
+  In `[damage]` the sum is `"infinite"` and the `passes` are 0.
+- **The safety factor** (with `design_life`) is the usual one: the number by which the whole cycle at that node, mean and swing together,
+  has to be multiplied to give the design life. It is at most the strength over the mean, so not above 1. It is no factor on the
+  loads where a preload, a press fit, contact or temperature takes part, since the stress there does not grow with the loads alone.
+- **The report** has `beyond_strength`: the number of `nodes`, and for the one with the largest mean over its strength the `node`,
+  `position`, `body`, `material`, `states`, `mean`, `strength` and `safety_factor`. `warnings` says it in a sentence.
+
+The stress at a sharp edge grows with every finer mesh. Before you change the part, see whether the node lies on such an edge.
 
 ### The mean stress of a fatigue check
 
@@ -1323,8 +1338,8 @@ fatigue_exponent = -0.09
   point where this stress is zero has the rate 0, the life `inf` and no zero-crossing rate.
 
 The report says under `fatigue` what the life rests on: `method`, `stress`, `plane_normal` at unit length, the `curve` as given and
-as `N = c S^-m`, the `assumptions`, the number of points, of points without stress, and `largest_damage`. The stress has a zero mean:
-there is no mean-stress correction and no endurance limit, so the keys of the two load cases above (`mean_loads`, `mean_stress`,
+as `N = c S^-m`, the `assumptions`, the number of points, of points without stress, and `largest_damage`. A rate that is not a finite number at some point, as with a far too small strength, leaves `not_judged` with the reason in the place of
+the numbers, and a warning; the response and its tables are written. The stress has a zero mean: there is no mean-stress correction and no endurance limit, so the keys of the two load cases above (`mean_loads`, `mean_stress`,
 `endurance`, `equivalent`, `design_life` and the others) are refused beside `method`. The plane is the one given; the file does not look for the
 worst one.
 

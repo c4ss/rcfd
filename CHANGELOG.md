@@ -30,6 +30,11 @@ the Python functions, output formats or default numerical results; a patch versi
   * `[mesh.adapt]`, `[mesh.overset]` and the consistent pressure correctors now work with `"corrected"`, the last also on periodic
     patches and moving meshes. Their key `solver.consistent_correctors.component_diagonal` is `true` when it is not written; a
     written `false` beside `"corrected"` is an error.
+* **A fatigue check no longer throws a solved run away.** Where the mean stress reached the strength at some node, as at the sharp
+  edge of a press fit, `rcfd solid` ended with an error after all solves and wrote nothing. It now writes all results. The life there is
+  0 and the safety factor at most 1; `beyond_strength` and a warning name the worst node with its body, material, states, stress
+  and strength. `[damage]` and the random vibration with `fatigue.method` are treated alike. A script that took the error as the
+  verdict has to read the report. A strength or a `design_life` that is not positive is refused before the solve.
 * **`rcfd solid` refuses `[solver] method = "cg"` beside `[fatigue]` with `mean_loads` and `alternating_loads`.** Such a file ran
   until now, but the key had no effect: both cases were solved with a factor. The error names the key and its line.
   * To get the old result, remove the key or write `method = "direct"`; every number stays the same.

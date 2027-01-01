@@ -138,7 +138,7 @@ impl Places {
         let p = &field.points;
         let life = self.decide(|a, b| {
             let (a, b) = (&p[a], &p[b]);
-            b.life < a.life || (b.life == a.life && b.equivalent_amplitude > a.equivalent_amplitude)
+            b.is_worse_than(a)
         });
         let safety = if p.iter().all(|x| x.safety_factor.is_some()) {
             self.decide(|a, b| p[b].safety_factor < p[a].safety_factor)
@@ -160,7 +160,7 @@ impl Places {
     }
 
     /// The name of the material of a place, of all where equal ones meet; `names` are pairs of element set and name.
-    fn name(&self, model: &SolidModel, names: &[(String, String)], place: usize) -> String {
+    pub(super) fn name(&self, model: &SolidModel, names: &[(String, String)], place: usize) -> String {
         let of = |&m: &usize| {
             let set = &model.materials()[m].0;
             let name = names.iter().find(|(s, _)| s == set).map(|(_, n)| n);

@@ -134,6 +134,7 @@ mod speed_history;
 mod stages;
 pub(crate) use motion_reference::CP007;
 pub use speed_history::{speed_history_loads, SpeedHistory};
+mod beyond_strength;
 pub mod cost;
 mod excluded_sets;
 mod fatigue_fields;
@@ -7518,7 +7519,7 @@ impl SolidCase {
         };
         let spec = match curve {
             Ok(c) => {
-                let s = FatigueSpec::new(c, MeanStressCorrection::new(kind), equivalent);
+                let s = FatigueSpec::new(c, MeanStressCorrection::new(kind), equivalent).judging_beyond();
                 if self.given("fatigue.design_life") {
                     s.with_design_life(f64_at(v, "design_life"))
                 } else {
@@ -7530,6 +7531,15 @@ impl SolidCase {
                 return None;
             }
         };
+        // ADR 1855 D6: a strength or a design life that no point could be judged by
+        for key in ["ultimate_strength", "yield_strength", "design_life"] {
+            let path = format!("fatigue.{key}");
+            let x = f64_at(v, key);
+            if self.given(&path) && !(x > 0.0 && x.is_finite()) {
+                errs.push(diag(t, &path, format!("{x} must be positive and finite")));
+                return None;
+            }
+        }
         if self.fatigue_states() {
             return self.fatigue_states_setup(unloaded, named_loads, spec, errs);
         }
@@ -7798,15 +7808,28 @@ fn solve_part2(mut setup: SolidSetup) -> Result<Part2Run, Vec<Diagnostic>> {
     if let Value::Object(r) = &mut report {
         stress_error::add_to_report(r, own.as_ref());
     }
+    if let Value::Object(r) = &mut report {
+        beyond_strength::add_to_report(r, &setup, &analysis, &outcome);
+    }
     mean_measure::add_to_report(&mut report, &analysis, &outcome).map_err(err)?;
     let mut spectral_fatigue = None;
     if let (Part2Outcome::Random { response, .. }, Part2Analysis::Random { fatigue: Some(f), .. }) =
         (&outcome, &analysis)
     {
         if let Some(s) = &response.stress {
-            let points = f.evaluate(s).map_err(|m| vec![diag(t, "fatigue.method", m)])?;
-            report["fatigue"] = f.report(&points);
-            spectral_fatigue = Some(points);
+            match f.evaluate(s) {
+                Ok(points) => {
+                    report["fatigue"] = f.report(&points);
+                    spectral_fatigue = Some(points);
+                }
+                // ADR 1855 D5: the response is as good as before
+                Err(why) => {
+                    report["fatigue"] = json!({"not_judged": why});
+                    if let Value::Object(r) = &mut report {
+                        shell_sections::warn(r, format!("fatigue.method: no fatigue result, since {why}"));
+                    }
+                }
+            }
         }
     }
     if let Value::Object(r) = &mut report {

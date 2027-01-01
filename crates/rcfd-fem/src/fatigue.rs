@@ -4,7 +4,8 @@
 //! * Curves (D1): [`SnCurve`], Basquin `sigma_a = sigma_f (2 N)^b` (so `N = (sigma_a/sigma_f)^(1/b)/2`), a power law
 //!   `N = c S^-m`, or a table interpolated in log-log, each with an optional endurance limit.
 //! * Mean stress (D2): [`MeanStressCorrection`] of a [`MeanStress`] kind, Goodman `sigma_a/(1 - sigma_m/sigma_u)`, Gerber
-//!   `sigma_a/(1 - (sigma_m/sigma_u)^2)`, Soderberg `sigma_a/(1 - sigma_m/sigma_y)`; a mean at or above the strength is refused;
+//!   `sigma_a/(1 - (sigma_m/sigma_u)^2)`, Soderberg `sigma_a/(1 - sigma_m/sigma_y)`; a mean at or above the strength is refused,
+//!   or judged with life 0 ([`FatigueSpec::judging_beyond`], F-1799, ADR 1855);
 //!   a compressive mean gets no credit unless asked. [`safety_factor`] on the whole stress against a design life.
 //! * Equivalent stresses (D2): [`harmonic_von_mises_amplitude`] (the closed-form maximum over the phase of the von Mises stress
 //!   of `Re((A + i B) e^{i w t})`), [`harmonic_max_principal`], [`signed_von_mises`], [`sum_of_normal_stresses`],
@@ -476,6 +477,22 @@ impl MeanStressCorrection {
         self
     }
 
+    /// The strength at which no amplitude is left; `None` without a correction.
+    pub fn limit(&self) -> Option<f64> {
+        match self.kind {
+            MeanStress::None => None,
+            MeanStress::Goodman { ultimate: s }
+            | MeanStress::Gerber { ultimate: s }
+            | MeanStress::Soderberg { yield_strength: s } => Some(s),
+        }
+    }
+
+    /// Whether the mean `sm` leaves no amplitude: what [`MeanStressCorrection::equivalent_amplitude`] refuses.
+    pub fn is_beyond(&self, sm: f64) -> bool {
+        let gerber = matches!(self.kind, MeanStress::Gerber { .. }) && self.compressive_credit;
+        self.limit().is_some_and(|s| sm >= s || (gerber && sm <= -s))
+    }
+
     fn strength(&self) -> Result<Option<(f64, &'static str)>> {
         let (s, name) = match self.kind {
             MeanStress::None => return Ok(None),
@@ -552,6 +569,18 @@ pub fn safety_factor(
     }
     // validates the arguments and the strength
     correction.equivalent_amplitude(sa, sm)?;
+    factor_on_cycle(curve, correction, sa, sm, design_life)
+}
+
+/// [`safety_factor`] of checked arguments. The formulas hold for a mean beyond the strength too; the factor is then at most
+/// the strength over the mean (ADR 1855 D2).
+fn factor_on_cycle(
+    curve: &SnCurve,
+    correction: &MeanStressCorrection,
+    sa: f64,
+    sm: f64,
+    design_life: f64,
+) -> Result<f64> {
     let s = curve.strength_at(design_life)?;
     let plain = s / sa;
     let Some((strength, _)) = correction.strength()? else {
@@ -723,6 +752,8 @@ pub struct FatigueSpec {
     pub equivalent: Equivalent,
     /// A design life in cycles for the safety factor, if wanted.
     pub design_life: Option<f64>,
+    /// Whether a mean at or above the strength is judged and not refused ([`FatigueSpec::judging_beyond`]).
+    pub beyond: bool,
 }
 
 /// The fatigue result at one point.
@@ -745,7 +776,18 @@ pub struct PointFatigue {
 impl PointFatigue {
     /// Whether the life is shorter than that of `other`, or as long with a larger corrected amplitude.
     pub fn is_worse_than(&self, other: &PointFatigue) -> bool {
-        self.life < other.life || (self.life == other.life && self.equivalent_amplitude > other.equivalent_amplitude)
+        self.life < other.life || (self.life == other.life && self.has_larger_amplitude_than(other))
+    }
+
+    /// Whether the mean stress leaves no amplitude: the life is 0 and the corrected amplitude has no end (ADR 1855 D1).
+    pub fn is_beyond_strength(&self) -> bool {
+        self.equivalent_amplitude == f64::INFINITY
+    }
+
+    /// By the corrected amplitude; where neither has an end, by the mean.
+    fn has_larger_amplitude_than(&self, other: &PointFatigue) -> bool {
+        self.equivalent_amplitude > other.equivalent_amplitude
+            || (self.is_beyond_strength() && other.is_beyond_strength() && self.mean.abs() > other.mean.abs())
     }
 }
 
@@ -757,7 +799,15 @@ impl FatigueSpec {
             mean,
             equivalent,
             design_life: None,
+            beyond: false,
         }
+    }
+
+    /// The same specification, which judges a mean at or above the strength in place of refusing it: life 0, a corrected
+    /// amplitude and a damage without end, and a safety factor of at most the strength over the mean (ADR 1855 D1, D2).
+    pub fn judging_beyond(mut self) -> FatigueSpec {
+        self.beyond = true;
+        self
     }
 
     /// The same specification with a design life for the safety factor.
@@ -808,6 +858,18 @@ impl FatigueSpec {
 
     /// The result of an equivalent amplitude and an equivalent mean.
     fn judge(&self, amplitude: f64, sm: f64) -> Result<PointFatigue> {
+        if self.beyond && amplitude.is_finite() && sm.is_finite() && self.mean.is_beyond(sm) {
+            self.mean.strength()?;
+            let factor = |n: f64| factor_on_cycle(&self.curve, &self.mean, amplitude, sm, n);
+            return Ok(PointFatigue {
+                amplitude,
+                mean: sm,
+                equivalent_amplitude: f64::INFINITY,
+                life: 0.0,
+                damage_per_cycle: f64::INFINITY,
+                safety_factor: self.design_life.map(factor).transpose()?,
+            });
+        }
         let equivalent_amplitude = self.mean.equivalent_amplitude(amplitude, sm)?;
         let life = self.curve.life(equivalent_amplitude)?;
         let damage_per_cycle = if life.is_infinite() { 0.0 } else { 1.0 / life };
@@ -995,13 +1057,18 @@ impl FatigueField {
         self.frequency_hz * self.points[p].damage_per_cycle
     }
 
-    /// The first point of largest damage per cycle (`None` for an empty field).
+    /// The first point of largest damage per cycle (`None` for an empty field); of points beyond the strength that with the
+    /// largest mean.
     pub fn largest_damage(&self) -> Option<usize> {
         let mut best: Option<usize> = None;
         for (p, r) in self.points.iter().enumerate() {
             let better = match best {
                 None => true,
-                Some(b) => r.damage_per_cycle > self.points[b].damage_per_cycle,
+                Some(b) => {
+                    let b = &self.points[b];
+                    r.damage_per_cycle > b.damage_per_cycle
+                        || (r.is_beyond_strength() && r.has_larger_amplitude_than(b))
+                }
             };
             if better {
                 best = Some(p);
@@ -1115,7 +1182,7 @@ impl StatesFatigue {
                             safety = Some((f, [i, j]));
                         }
                     }
-                    if !worst.is_some_and(|(w, _)| r.equivalent_amplitude <= w.equivalent_amplitude) {
+                    if !worst.is_some_and(|(w, _)| !r.has_larger_amplitude_than(&w)) {
                         worst = Some((r, [i, j]));
                     }
                 }

@@ -46,3 +46,9 @@ Goodman, Gerber and Soderberg divide by what the mean stress leaves of the stren
 **Planted faults.** (1) The solid case does not turn the refusal off: V1 must fail. (2) The factor is taken from the amplitude alone: V2 must fail.
 
 **Decision rule.** Done if V1 to V10 hold.
+
+## Addendum 1, before any run
+
+- V3 is asked only with an amplitude above 0. Without one the factor leads to the strength itself, which the refusing specification refuses.
+- The body, the count and the place in V1 are found in the test from the mesh and the stresses of the two states, the strength of V1 is a number chosen so that some but fewer than half of the nodes lie beyond it.
+- The new wording of the two older tests is run as a patch beside this branch, on both systems, and given to the lead. It is not part of the branch.
