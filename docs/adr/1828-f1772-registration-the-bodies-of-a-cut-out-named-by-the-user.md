@@ -296,3 +296,9 @@ P4 0.27 %, P5 at most 0.98 against 1.5, P6 at most 0.74 against 1. N3 2.0 to 3.2
 **Three checks miss and stay ignored known misses,** and the run has them as failed: N4 (2 nodes left out with equal linear tetrahedra, where none was registered), the second half of Q3 (a warning with the same interference in both runs), and P with the default sliding in the finished run.
 
 **Decision: done** by the rule above, which names A to J. The three misses belong to checks of the amendments. They are open, and no one works on them: a user who takes `sliding = "small"` in both runs avoids the third.
+
+### Correction of the decision, 2027-01-01
+
+**Decision: partial.** The lead's rule is the same for all items: done only if no registered limit was missed, those of the amendments too. N4, the second half of Q3 and P with the default sliding in the finished run missed theirs. What the second half of Q3 means for a user: with quadratic cells the pressure of a contact on the cut itself is too high, 2.5 times the one inside in that case, also when both runs have the same interference. So no value is to be read at the cut.
+
+Size, actual: partial; 0; 0; 0; about 1200.
