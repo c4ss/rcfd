@@ -289,3 +289,16 @@ Ordered by the lead after part D, as a pull request of its own so that it is sma
 **Planted fault.** The zeros are stored again: G-1 must fail.
 
 Not covered by the comparison of amendment 5: 18 long test files with bit comparisons, the files of solids, and the callers that no test of its list reaches. They are named in the pull request.
+
+## Amendment 7, 2027-01-01, before the runs: how G-6 is measured, and the price of F-1789 again
+
+Two programs are built from the branch of the repair: as it is, and with the `amg.rs` of `main`.
+
+- **G-6:** L and N from their steady state, 4 threads, `dt` 0.1, once with `solver.pressure_lag_check` at its default and once `off`, for 1 step and for 200 steps. The estimates cost the difference between default and off. The one-step runs give the wait before a user sees the first step.
+- **G-7:** the bend of ADR 1845, amendment 4, with 20 cells across, from the same stored steady state, with the repaired program: settings a to d, 50 steps, estimate off, at most 20 minutes each. Then a with the estimate at its default.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| G-7 | seconds a step of settings a to d, and the hours for B and C of ADR 1845 that follow | reported; 6 hours is what ADR 1845 allows | ADR 1845, amendment 3 | 7 to 15 s a step, 25 to 55 hours | none | solution verification |
+
+The stored state was written by another build. Should it not be readable, the steady run is made again first.
