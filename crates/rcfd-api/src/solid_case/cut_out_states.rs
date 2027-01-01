@@ -178,9 +178,7 @@ pub(super) fn add_to_report(
         let said = format!("state '{}'", own.name);
         // the stress of both runs with the temperature of this state
         let mut model = given[k].model.clone();
-        let heated = hot.map_or(Ok(()), |h| {
-            model.add_load(h.load(k)).map(|_| ()).map_err(|e| e.to_string())
-        });
+        let heated = hot.map_or(Ok(()), |h| model.add_load(h.load(k)).map_err(|e| e.to_string()));
         match heated.and_then(|()| cut.compare(r, &model, solved, &own.finished, Some(&said))) {
             Ok(surfaces) => entry.insert("surfaces".into(), Value::Object(surfaces)),
             Err(m) => entry.insert("not_compared".into(), json!(m)),
