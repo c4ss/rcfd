@@ -110,3 +110,7 @@ If both radii stay below it, the question is closed with "the scheme does not mo
 ## Note, 2027-01-01: the second of the four runs
 
 `R/D` 1.0, `tvd_van_leer`, coarser mesh, same run: `K` = 0.243 after 4000 iterations, against 0.257 with `upwind`. The residual targets were not met, but the loss at the inlet no longer changes in its fifth decimal. Slopes before and behind the bend differ by 2.5 percent; friction 0.01463, as with `upwind`. Both values lie inside the smooth sets of R4. The scheme moves `K` by 5.6 percent of the `upwind` value, just above the 5 percent of amendment 1. The two runs at `R/D` 2.0 follow; nothing is concluded before them.
+
+## Note, 2027-01-01: the third of the four runs
+
+`R/D` 2.0, `upwind`, coarser mesh, same run: at rest after 885 iterations, `K` = 0.110. That is below the smooth sets of R4 (0.133 to 0.182): **missed on this mesh.** Slopes before and behind the bend, 0.01462 and 0.01506, differ by 3.0 percent, at the limit of R2, and the slope behind still falls from one piece of 5 diameters to the next (0.01535, 0.01508, 0.01495). The fourth run is open, and so is what it says about the scheme.
