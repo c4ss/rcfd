@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cut_out_bodies_f1772 n_a_cut_through_both_bodies_of_a_contact
+diff --git a/crates/rcfd-fem/src/contact/given.rs b/crates/rcfd-fem/src/contact/given.rs
+index e9e9509d8..3ab99d624 100644
+--- a/crates/rcfd-fem/src/contact/given.rs
++++ b/crates/rcfd-fem/src/contact/given.rs
+@@ -32,7 +32,7 @@ impl ContactSet {
+                     }
+                 }
+             }
+-            at_free <= most * every
++            at_free < 0.0 * most
+         };
+         let mut marks = self.given.borrow_mut();
+         let mut found = false;

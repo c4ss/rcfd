@@ -102,24 +102,26 @@ fn body(nodes: &mut Vec<[f64; 3]>, grid: Grid, keep: impl Fn(f64, f64) -> bool, 
     (cells, faces.into_values().flatten().collect())
 }
 
-/// The mesh as Gmsh 2.2 text.
-fn mesh() -> String {
+/// The mesh as Gmsh 2.2 text; the ring begins `lift` above the floor, in a bore that is as much higher.
+fn mesh(lift: f64) -> String {
     let mut nodes = Vec::new();
     let r = [&levels(BORE, FIT, 4)[..4], &levels(FIT, RIM, 6)].concat();
-    let z = [&levels(-FLOOR, 0.0, 2)[..2], &levels(0.0, HIGH, 3)].concat();
+    let rows = 3 + (lift / HIGH * 3.0).round() as usize;
+    let z = [&levels(-FLOOR, 0.0, 2)[..2], &levels(0.0, HIGH + lift, rows)].concat();
     let (seat, seat_faces) = body(&mut nodes, (&r, 19, &z), |r, z| r > FIT || z < 0.0, 1);
-    let (r, z) = (levels(BORE, FIT, 3), levels(0.0, HIGH, 3));
+    let (r, z) = (levels(BORE, FIT, 3), levels(lift, HIGH + lift, 3));
     let (ring, ring_faces) = body(&mut nodes, (&r, 16, &z), |_, _| true, 9);
     let radius = |x: [f64; 3]| x[0].hypot(x[1]);
     let on_fit = |x: [f64; 3]| (radius(x) - FIT).abs() < 1e-9 && x[2] > -1e-9;
-    let on_floor = |x: [f64; 3]| x[2].abs() < 1e-12 && radius(x) < FIT + 1e-9;
-    let on_top = |x: [f64; 3]| (x[2] - HIGH).abs() < 1e-12;
+    let floor_at = |height: f64| move |x: [f64; 3]| (x[2] - height).abs() < 1e-12 && radius(x) < FIT + 1e-9;
+    let (on_floor, on_foot) = (floor_at(0.0), floor_at(lift));
+    let on_top = |x: [f64; 3]| (x[2] - HIGH - lift).abs() < 1e-12;
     type Place<'a> = &'a dyn Fn([f64; 3]) -> bool;
     let surfaces: [(&str, &[[usize; 3]], Place); 5] = [
         ("seat_bore", &seat_faces, &on_fit),
         ("seat_floor", &seat_faces, &on_floor),
         ("ring_outside", &ring_faces, &on_fit),
-        ("ring_floor", &ring_faces, &on_floor),
+        ("ring_floor", &ring_faces, &on_foot),
         ("ring_top", &ring_faces, &on_top),
     ];
     let mut names = String::from("3 1 \"seat\"\n3 2 \"ring\"\n");
@@ -236,10 +238,18 @@ struct Ran {
 }
 
 fn run(name: &str, text: &str) -> Ran {
+    try_run(name, text).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+fn try_run(name: &str, text: &str) -> Result<Ran, String> {
+    try_mesh(name, text, 0.0)
+}
+
+fn try_mesh(name: &str, text: &str, lift: f64) -> Result<Ran, String> {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f1758").join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("m.msh"), mesh()).unwrap();
+    std::fs::write(dir.join("m.msh"), mesh(lift)).unwrap();
     let file = dir.join("case.toml");
     std::fs::write(&file, text).unwrap();
     let said = Rc::new(RefCell::new((Vec::new(), Vec::new())));
@@ -255,10 +265,10 @@ fn run(name: &str, text: &str) -> Ran {
     let run = match watching(sink, || run_solid_case_any(&file, None)) {
         Ok(CaseRun::Solid(r)) => r,
         Ok(_) => panic!("not a plain run"),
-        Err(e) => panic!("{name}: {e:?}"),
+        Err(e) => return Err(format!("{e:?}")),
     };
     let (notes, solves) = said.borrow().clone();
-    Ran { run, notes, solves }
+    Ok(Ran { run, notes, solves })
 }
 
 /// The normal forces of the fit and of the floor at the end of each stage, N.
@@ -270,21 +280,22 @@ fn forces(r: &Ran) -> Vec<[f64; 2]> {
 
 const STRENGTH: [f64; 2] = [2.0e8, 9.5e7];
 
-/// The normal forces at the end of each stage, the ring held, when the first try takes whole steps as before (Windows).
+/// The normal forces at the end of each stage, the ring held, when the first try takes whole steps as before, with the normals
+/// of F-1744 (Windows; ADR 1814 amendment 3).
 const LITTLE: [[f64; 2]; 3] = [
-    [48036.342165, 385.127832],
-    [10964.410895, 8229.530210],
-    [48036.344500, 385.127750],
+    [48008.156416, 391.546023],
+    [10947.769563, 8232.806737],
+    [48008.158716, 391.546021],
 ];
 const MUCH: [[f64; 2]; 3] = [
-    [82176.379191, 381.118148],
-    [40273.821133, 8224.560646],
-    [79420.903032, 381.809264],
+    [82139.483789, 390.837396],
+    [40254.431847, 8231.760504],
+    [79390.021965, 390.900164],
 ];
 const ELASTIC: [[f64; 2]; 3] = [
-    [48037.877900, 385.134948],
-    [10965.545600, 8229.537363],
-    [48037.880349, 385.134871],
+    [48009.577487, 391.546164],
+    [10948.819799, 8232.807048],
+    [48009.579929, 391.546162],
 ];
 
 fn same_forces(c: &mut Checks, name: &str, r: &Ran, before: &[[f64; 2]; 3]) {
@@ -298,13 +309,9 @@ fn same_forces(c: &mut Checks, name: &str, r: &Ran, before: &[[f64; 2]; 3]) {
 #[test]
 fn s1_s2_every_solve_ends_at_the_first_try_with_the_same_forces() {
     let mut c = Checks(Vec::new());
-    let cases = [
-        ("little", 1e-4, Some(&LITTLE)),
-        ("much", 2e-4, Some(&MUCH)),
-        ("loose", 2e-4, None),
-    ];
+    let cases = [("little", 1e-4, &LITTLE), ("much", 2e-4, &MUCH)];
     for (name, interference, before) in cases {
-        let r = run(name, &case(interference, STRENGTH, before.is_some()));
+        let r = run(name, &case(interference, STRENGTH, true));
         println!("S1 {name}: iterations of the solves {:?}", r.solves);
         let again = r.notes.iter().filter(|n| n.contains("did not end")).count();
         c.holds(
@@ -329,9 +336,7 @@ fn s1_s2_every_solve_ends_at_the_first_try_with_the_same_forces() {
             .map(|e| &e["solves_begun_again"]);
         let none = begun.into_iter().all(|n| n == 0);
         c.holds(&format!("S1 {name}: the report"), none, &format!("{circles}"));
-        if let Some(before) = before {
-            same_forces(&mut c, &format!("S2 {name}"), &r, before);
-        }
+        same_forces(&mut c, &format!("S2 {name}"), &r, before);
     }
     c.finish();
 }
@@ -344,4 +349,35 @@ fn s3_a_strength_out_of_reach_costs_nothing() {
     c.at_most("S3 iterations", r.solves.iter().sum::<u64>() as f64, 87.0);
     same_forces(&mut c, "S3", &r, &ELASTIC);
     c.finish();
+}
+
+/// F-1763 (ADR 1819), L4: the ring that nothing holds ends the run. Before, it went 165 mm with a warning.
+#[test]
+fn l4_a_ring_that_nothing_holds_ends_the_run() {
+    let said = match try_run("loose", &case(2e-4, STRENGTH, false)) {
+        Ok(r) => panic!("L4 solved: {:?}", r.run.report["contacts"]["fit"]["slid"]),
+        Err(e) => e,
+    };
+    println!("L4: {said}");
+    assert!(said.contains("body 'ring' is loose"), "L4: {said}");
+}
+
+/// F-1763 (ADR 1819), L5: a ring that begins 12 mm above the floor and lands on it in the first load step is not loose: what
+/// holds it at the end of the step counts, not how far it went.
+#[test]
+fn l5_a_ring_that_lands_is_not_loose() {
+    let text = case(2e-4, [1e12, 1e12], true).replace("steps = 5", "steps = 1\nsearch_distance = \"20 mm\"");
+    assert!(text.contains("search_distance"));
+    let r = try_mesh("land", &text, 0.012).unwrap_or_else(|e| panic!("L5: {e}"));
+    let contacts = &r.run.report["contacts"];
+    println!("L5: {contacts}");
+    let of = |c: &str, k: &str| contacts[c][k].as_f64().unwrap();
+    let slid = |k: &str| contacts["fit"]["slid"][k].as_f64().unwrap();
+    assert!((slid("length") - 0.012).abs() < 2e-4, "L5: the way");
+    assert!(slid("length") > 3.0 * slid("mean_edge_opposite"), "L5: too short a way");
+    // 1 MPa on the quarter of the ring
+    let pressed = 1e6 * FRAC_PI_2 / 2.0 * (FIT * FIT - BORE * BORE);
+    let off = (of("floor", "normal_force") / pressed - 1.0).abs();
+    println!("L5: the force on the floor is off by {off:.2e} (limit <= 2e-2)");
+    assert!(off <= 0.02, "L5: {off}");
 }

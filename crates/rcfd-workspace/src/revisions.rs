@@ -6,12 +6,14 @@
 //! A revision is never replaced, and nothing here takes one away: that is `Workspace::trash_revision`, through the
 //! project trash (ADR 0736). `.rcfd/` is not watched and not read by the project's own validation.
 //!
-//! Limits: the gate checks the case file, not the entries of `set`; a write of the file between the gate's reading and
+//! The gate checks the case as the run will see it, with the entries of `run_time` and `set` (F-1685, ADR 1769).
+//!
+//! Limit: a write of the file between the gate's reading and
 //! the submission is not seen (the run's `case.snapshot` says what ran).
 
 use crate::create::is_json_text;
 use crate::{err, project_error as perr, text_len, RpcError, Workspace, TEXT_BUDGET, VALIDATION};
-use rcfd_api::validate_case::{validate, Input, Report};
+use rcfd_api::validate_case::{validate_as_run, Input, Report};
 use rcfd_project::records::hash_bytes;
 use rcfd_project::{atomic, ProjectError};
 use serde_json::{json, Value};
@@ -86,12 +88,20 @@ fn count(report: &Report, severity: &str) -> usize {
 /// Store `report`, the check of case `rel` at revision `hash`, beside the revision (in place of the last one: the mesh a
 /// case reads may have changed since).
 pub fn record(root: &Path, rel: &str, hash: &str, report: &Report) -> Result<(), ProjectError> {
+    record_as_run(root, rel, hash, report, &[])
+}
+
+/// [`record`] of a check made with the entries `set`, which the record names when there are any (ADR 1769 D3).
+fn record_as_run(root: &Path, rel: &str, hash: &str, report: &Report, set: &[String]) -> Result<(), ProjectError> {
     let errors = count(report, "error");
-    let v = json!({
+    let mut v = json!({
         "revision": hash, "case": rel, "kind": report.kind, "ok": errors == 0,
         "counts": {"error": errors, "warning": count(report, "warning"), "info": count(report, "info")},
         "diagnostics": report.diagnostics,
     });
+    if !set.is_empty() {
+        v["set"] = json!(set);
+    }
     let name = record_name(hash.trim_start_matches("fnv64:"));
     atomic::write_json(&root.join(DIR).join(name), &v)
 }
@@ -99,13 +109,37 @@ pub fn record(root: &Path, rel: &str, hash: &str, report: &Report) -> Result<(),
 /// `validate_case`'s check of the case file at `path` with the content `bytes` (`text`), its mesh and data files
 /// confined to the project.
 pub fn check(root: &Path, path: &Path, bytes: &[u8], text: &str, is_json: bool) -> Report {
+    check_as_run(root, path, bytes, text, is_json, &[])
+}
+
+/// [`check`] of the case as a run with the entries `set` sees it (F-1685, ADR 1769 D1).
+fn check_as_run(root: &Path, path: &Path, bytes: &[u8], text: &str, is_json: bool, set: &[String]) -> Report {
+    with_input(root, path, bytes, text, is_json, |i| validate_as_run(i, set))
+}
+
+/// Whether the flow case `text` at `path` with the settings `settings` uses a mesh of which no unit is known (ADR 1769 D4).
+pub(crate) fn unit_not_stated(root: &Path, path: &Path, text: &str, settings: &Value) -> bool {
+    with_input(root, path, text.as_bytes(), text, is_json_text(text), |i| {
+        rcfd_api::rotor_rules::unit_not_stated(i, settings)
+    })
+}
+
+/// What `ask` says of the case at `path`, its mesh and data files confined to the project.
+fn with_input<T>(
+    root: &Path,
+    path: &Path,
+    bytes: &[u8],
+    text: &str,
+    is_json: bool,
+    ask: impl FnOnce(&Input) -> T,
+) -> T {
     let base = path.parent().unwrap_or(root);
     let confine = |key: &str, file: &str| {
         crate::meshes::resolve_mesh_file(root, base, file)
             .map(|_| ())
-            .map_err(|m| format!("{key}: {m}"))
+            .map_err(|m| crate::meshes::at_key(key, &m))
     };
-    validate(&Input {
+    ask(&Input {
         text,
         is_json,
         solid: !is_json && rcfd_runner::mesh::solid_case(bytes, path),
@@ -120,7 +154,22 @@ pub fn check(root: &Path, path: &Path, bytes: &[u8], text: &str, is_json: bool) 
 pub(crate) struct Checked {
     rel: String,
     bytes: Vec<u8>,
+    report: AsRun,
+}
+
+/// The check of a case with the entries `set` that it was made with (F-1685, ADR 1769).
+#[derive(Debug, Clone)]
+struct AsRun {
     report: Report,
+    set: Vec<String>,
+}
+
+impl std::ops::Deref for AsRun {
+    type Target = Report;
+
+    fn deref(&self) -> &Report {
+        &self.report
+    }
 }
 
 impl Checked {
@@ -171,12 +220,25 @@ impl Workspace {
     /// diagnostic stands. `created`: the `new_case` result when this call made the case.
     ///
     /// The check comes first and writes nothing (F-1281, ADR 1370 D6): a cancel during it leaves the folder as it was.
-    pub(crate) fn gate(&self, path: &Path, created: Option<&Value>) -> Result<Value, RpcError> {
-        self.pass(&self.check_revision(path, atomic::read(path).map_err(perr)?)?, created)
+    pub(crate) fn gate(&self, path: &Path, set: &[String], created: Option<&Value>) -> Result<Value, RpcError> {
+        self.pass(
+            &self.check_to_run(path, atomic::read(path).map_err(perr)?, set)?,
+            created,
+        )
     }
 
-    /// The first half of [`Workspace::gate`]: the check of a case at `path` with the content `bytes`; writes nothing.
+    /// The check of a case at `path` with the content `bytes`; writes nothing.
     pub(crate) fn check_revision(&self, path: &Path, bytes: Vec<u8>) -> Result<Checked, RpcError> {
+        self.check_to_run(path, bytes, &[])
+    }
+
+    /// The first half of [`Workspace::gate`]: [`Workspace::check_revision`] of the case as a run with the entries `set`
+    /// sees it (F-1685, ADR 1769 D1).
+    pub(crate) fn check_to_run(&self, path: &Path, bytes: Vec<u8>, set: &[String]) -> Result<Checked, RpcError> {
+        let check = |root: &Path, path: &Path, bytes: &[u8], text: &str, is_json| AsRun {
+            report: check_as_run(root, path, bytes, text, is_json, set),
+            set: set.to_vec(),
+        };
         let rel = self.rel(path);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
@@ -197,6 +259,8 @@ impl Workspace {
     /// refuse.
     pub(crate) fn pass(&self, checked: &Checked, created: Option<&Value>) -> Result<Value, RpcError> {
         let Checked { rel, bytes, report } = checked;
+        let record =
+            |root: &Path, rel: &str, hash: &str, report: &AsRun| record_as_run(root, rel, hash, report, &report.set);
         let root = self.project.root();
         let hash = keep(root, bytes).map_err(perr)?;
         record(root, rel, &hash, report).map_err(perr)?;

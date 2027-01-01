@@ -64,6 +64,8 @@ pub mod condense;
 mod covered;
 pub mod fields;
 pub mod friction;
+mod given;
+mod normals;
 pub mod place;
 pub mod points;
 pub mod watch;
@@ -282,6 +284,9 @@ pub struct ContactOptions {
     pub condense: condense::Condense,
     /// The condensed bodies of the last solve with these options or a clone of them.
     pub kept_bodies: condense::KeptBodies,
+    /// Whether a condition at prescribed displacements that no fair force can close is left out ([`given`], F-1772, ADR 1828
+    /// amendment 6). For a cut through both bodies of a contact; `false`, the default, leaves none out.
+    pub leave_out_given: bool,
     /// The states of the solves with these options or a clone of them, to go on from (F-1661, ADR 1743); off by default.
     pub keep: keep::Keep,
 }
@@ -307,6 +312,7 @@ impl ContactOptions {
             coupled_friction: false,
             condense: condense::Condense::Off,
             kept_bodies: condense::KeptBodies::default(),
+            leave_out_given: false,
             keep: keep::Keep::default(),
         }
     }
@@ -323,6 +329,11 @@ impl ContactOptions {
     /// The same options with the places opposite taken from the undeformed model, or not (F-1681, ADR 1765 amendment 2).
     pub fn small_sliding(mut self, on: bool) -> ContactOptions {
         self.small_sliding = on;
+        self
+    }
+    /// The same options with the conditions left out that prescribed displacements mostly give, or not (F-1772, ADR 1828).
+    pub fn leave_out_given(mut self, on: bool) -> ContactOptions {
+        self.leave_out_given = on;
         self
     }
     /// The same options with a handle for the states of the solves (F-1661, ADR 1743 D9).
@@ -540,11 +551,18 @@ pub struct ContactResult {
     pub forces: Vec<Vec3>,
     /// What became of [`ContactOptions::condense`]; `None` when it is off.
     pub condensation: Option<condense::Condensation>,
+    /// The entries of `nodes` whose condition was left out, since prescribed displacements give their gap and it
+    /// misses the tolerance (F-1772, ADR 1828 amendments 4 and 6): ascending, by their place in `nodes`, each with
+    /// that gap, m (below 0 an overlap).
+    pub given: Vec<(usize, f64)>,
 }
 
 /// The part of the mean edge of the opposite faces up to which [`ContactOptions::small_sliding`] serves (F-1681, ADR 1765
 /// amendment 2).
 pub const SMALL_SLIDE: f64 = 0.2;
+
+/// The mean edges of the opposite faces from which on a body that nothing holds ends the run (F-1763, ADR 1819).
+const FAR_SLIDE: f64 = 3.0;
 
 /// What [`ContactSet::slid`] says of a pair.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -656,6 +674,8 @@ struct PairData {
     mortar: Option<Vec<Vec<(usize, f64)>>>,
     /// Of a pair that cuts its faces: what lies opposite each node (F-1699, ADR 1784).
     cover: Option<covered::Cover>,
+    /// Of such a pair: the normal of the target at each corner of each face (F-1744, ADR 1800).
+    normals: Option<Vec<Vec<Vec3>>>,
 }
 
 /// With small sliding: what stays the same in every state, per pair. The gaps are those of the undeformed model.
@@ -757,6 +777,8 @@ pub struct ContactSet {
     /// ADR 1794 D6: how far the points overlap in the undeformed state, pair by pair, and the share of it left out.
     overlaps: Vec<Vec<f64>>,
     left_out: f64,
+    /// The conditions left out since their gap is given ([`given`]); empty until there is one.
+    given: RefCell<Vec<Vec<bool>>>,
 }
 
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
@@ -1751,7 +1773,7 @@ impl ContactSet {
                 }
             }
             let (mut areas, mut points, mut mortar): (Vec<f64>, _, _) = (areas, points, mortar);
-            let mut cover = None;
+            let (mut cover, mut normals) = (None, None);
             if let (true, false, Target::Surface(set)) = (cut, by_points, &p.target) {
                 let opposite = surface_faces(model, set)?;
                 let parts = covered::points(&reference, &contactor, &opposite, options.search_distance);
@@ -1760,6 +1782,7 @@ impl ContactSet {
                 (areas, cover) = (covered, Some(said));
                 points = Some(parts.into_iter().map(|q| q.0).collect());
                 mortar = Some(lists);
+                normals = Some(normals::of(&reference, &opposite));
             }
             let eps = areas.iter().map(|a| p.penalty * a).collect();
             out.push(PairData {
@@ -1774,6 +1797,7 @@ impl ContactSet {
                 points,
                 mortar,
                 cover,
+                normals,
             });
         }
         let multipliers = out.iter().map(|p| vec![0.0; p.nodes.len()]).collect();
@@ -1781,6 +1805,7 @@ impl ContactSet {
         Ok(ContactSet {
             overlaps: Vec::new(),
             left_out: 0.0,
+            given: RefCell::new(Vec::new()),
             pairs: out,
             friction,
             dofs,
@@ -2152,6 +2177,9 @@ impl ContactSet {
             return self.kin_at(pair, u, at, grid, held, curved);
         };
         let mut kin = self.kin_at(pair, unmoved, at, grid, None, false)?;
+        if let Some(n) = &pair.normals {
+            kin = normals::turned(kin, n);
+        }
         if pair.ignore_drawn {
             kin.gap = 0.0;
         }
@@ -2201,6 +2229,18 @@ impl ContactSet {
             out.push(slid);
         }
         Ok(out)
+    }
+
+    /// With [`ContactOptions::small_sliding`]: of the pairs without friction that slid more than [`FAR_SLIDE`] mean edges at
+    /// `u` the one with the shortest edge, and its number.
+    fn slid_far(&self, u: &[f64], nodes: &[ContactNode]) -> Result<Option<(usize, Slid)>> {
+        if self.unmoved.is_none() || self.pairs.iter().all(|p| p.friction > 0.0) {
+            return Ok(None);
+        }
+        let far =
+            |(k, s): &(usize, Slid)| self.pairs[*k].friction == 0.0 && s.edge > 0.0 && s.length > FAR_SLIDE * s.edge;
+        let slid = self.slid(u, nodes)?.into_iter().enumerate().filter(far);
+        Ok(slid.min_by(|(_, a), (_, b)| a.edge.total_cmp(&b.edge)))
     }
 
     /// The length by which a point moved along the opposite surface, against its place there.
@@ -2360,6 +2400,7 @@ impl ContactSet {
             });
         }
         let lam = self.multipliers.borrow();
+        let given = self.given.borrow();
         let held = self.held.borrow();
         let hold = |k: usize, i: usize| held.get(k).and_then(|h: &Vec<Option<usize>>| h[i]);
         let mut choice = Vec::with_capacity(self.pairs.len());
@@ -2394,6 +2435,7 @@ impl ContactSet {
                         self.kin(p, u, at, grid.as_ref(), hold(k, i), curved)
                     }
                 };
+                let kin = kin.filter(|_| !given.get(k).is_some_and(|g| g[i]));
                 let (gap, force, active) = match &kin {
                     None => (f64::INFINITY, 0.0, false),
                     Some(kn) => {
@@ -3905,7 +3947,12 @@ fn drive_with(
             last_residual = *out.residuals.last().expect("one residual at least");
             let unbalanced = last_residual * out.reference;
             u = out.u;
-            let all = set.evaluate_all(&u)?;
+            let mut all = set.evaluate_all(&u)?;
+            // `u` was found with the force of what is left out now: one more solve, not counted
+            let again = options.leave_out_given && set.leave_out_given(&all, fixed, options.penetration_tolerance);
+            if again {
+                all = set.evaluate_all(&u)?;
+            }
             let mut penetration = 0.0f64;
             let mut over = Vec::new();
             for (p, ev) in set.pairs.iter().zip(&all) {
@@ -3932,6 +3979,10 @@ fn drive_with(
                 rounding: out.rounding,
             });
             let unsettled = set.unsettled(&all, options.penetration_tolerance, unbalanced);
+            if again {
+                set.update_faster(&all, &mut updates);
+                continue;
+            }
             let accepted = options.max_augmentations == 0 || (over.is_empty() && unsettled.is_empty());
             if accepted {
                 if let Some(s) = out.states {
@@ -3998,13 +4049,33 @@ fn drive_with(
                     solver: SOLVER_NAME,
                     reason: format!(
                         "{label}: the gap tolerance {:e} (penetration, or gap at an active node) not met after {} \
-                         augmentations; nodes and |gap|: {over:?}",
-                        options.penetration_tolerance, options.max_augmentations
+                         augmentations{}; nodes and |gap|: {over:?}",
+                        options.penetration_tolerance,
+                        options.max_augmentations,
+                        set.sliding_pairs()
                     ),
                 });
             }
             set.update_faster(&all, &mut updates);
             aug += 1;
+        }
+        if let Some((pair, slid)) = set.slid_far(&u, &nodes)? {
+            // F-1763 (ADR 1819): only a way that nothing resists ends the run, not one that the case prescribes
+            let end = set.state(u.clone(), fstep.clone());
+            let drifted = fields::drifted(stage.model, pairs, options, &end)?;
+            if let Some((root, way)) = drifted.filter(|(_, way)| *way > FAR_SLIDE * slid.edge) {
+                return Err(FemError::Solver {
+                    solver: SOLVER_NAME,
+                    reason: format!(
+                        "stage {}, load step {step} of {ns}: the body of node {root} is loose: it went {way:.3e} m, {:.0} times \
+                         the mean edge of the faces opposite at pair {pair}, in a direction in which no constraint, tie, \
+                         friction or closed contact holds it. Hold it in every stage: by `friction`, by a small load that \
+                         presses it against another body, or by holding one point",
+                        at + 1,
+                        way / slid.edge
+                    ),
+                });
+            }
         }
         steps.push(ContactStep {
             step,
@@ -4051,6 +4122,7 @@ fn drive_with(
         .with_reactions(reactions)?
         .with_stats(SolverStats::new(SOLVER_NAME, nf, iterations, last_residual));
     let forces = set.resultants(result.displacement_values(), &nodes)?;
+    let given = set.given_among(result.displacement_values(), &nodes)?;
     Ok(ContactResult {
         forces,
         result,
@@ -4059,5 +4131,6 @@ fn drive_with(
         states,
         end,
         condensation,
+        given,
     })
 }

@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test closing_gap_f1509 g1b_no_mass_passes_a_shut_gap
+--- a/crates/rcfd-fv/tests/valve_f1509/mod.rs
++++ b/crates/rcfd-fv/tests/valve_f1509/mod.rs
+@@ -13,7 +13,7 @@ pub const SEAT: f64 = 1.2;
+ /// Depth of the layer.
+ pub const DEPTH: f64 = 0.1;
+ /// Part of the height of the gap that a shut mesh keeps open above the seat.
+-const SLIT: f64 = 0.0;
++const SLIT: f64 = 0.5;
+ 
+ /// One of its meshes.
+ #[derive(Debug, Clone, Copy)]

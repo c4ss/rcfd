@@ -1,15 +1,16 @@
-//! ADR 1846 (F-1790): friction in a cut-out that follows several states. G and I are checks; M is the measurement of what
+//! ADR 1846 (F-1790): friction in a cut-out that follows several states. G, I and J are checks; M is the measurement of what
 //! friction in the piece and in the finished run changes at a fillet, with H, which asks what a state half way gains.
 //! Every value is printed.
 
 mod cut_out_fit;
 
 use cut_out_fit::{
-    base, corner, fit, held, pressure, scratch, states, Point, COARSE, FILLET, FINE, HALF, NAMES, ROUND,
+    base, bricks, corner, fit, held, pressure, scratch, states, Point, COARSE, FILLET, FINE, HALF, NAMES, ROUND,
 };
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, Part2Outcome, Part2Run};
 use rcfd_fem::recover::von_mises;
 use rcfd_fem::SolidMesh;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The states of a pass: pressed in, with half of the pressure in the bore, with all of it, and pressed again.
@@ -257,4 +258,154 @@ fn m_h_friction_at_a_fillet() {
         half <= direct.max(1e-9),
         "{half:e} with a state half way, {direct:e} without"
     );
+}
+
+/// The states of J in the order of a pass, with their loads.
+const HEATED: [(&str, &[&str]); 4] = [
+    ("fitted", &[]),
+    ("hot", &["temperature"]),
+    ("loaded", &["bore", "temperature"]),
+    ("unloaded", &["temperature"]),
+];
+
+/// For each state and row of nodes at the contact, by height in um: the mean pressure on the first surface, and for each
+/// body the largest von Mises stress; then the same of the stress of `loaded` less that of `unloaded`.
+struct Rows {
+    pressure: Vec<BTreeMap<i64, f64>>,
+    stress: Vec<BTreeMap<(usize, i64), f64>>,
+    swing: BTreeMap<(usize, i64), f64>,
+}
+
+fn rows(dir: &Path, name: &str, r: &Part2Run, first: usize) -> Rows {
+    let Part2Outcome::FatigueStates { states, .. } = &r.outcome else {
+        panic!("not states")
+    };
+    let mesh = r.setup.model.mesh();
+    let mut body = vec![0; mesh.nodes().len()];
+    for &e in mesh.element_set("ring").unwrap() {
+        mesh.element_nodes(e).iter().for_each(|&n| body[n] = 1);
+    }
+    let on = mesh.nodes().iter().enumerate();
+    let on = on.filter(|(_, x)| (x[0].hypot(x[1]) - 0.04).abs() < 1e-9);
+    let on: Vec<(usize, i64)> = on.map(|(n, x)| (n, (x[2] * 1e6).round() as i64)).collect();
+    let largest = |of: &dyn Fn(usize) -> [f64; 6]| {
+        let mut out = BTreeMap::new();
+        for &(n, row) in &on {
+            let most: &mut f64 = out.entry((body[n], row)).or_insert(0.0);
+            *most = most.max(von_mises(&of(n)));
+        }
+        out
+    };
+    let state = |name: &str| states.iter().find(|s| s.name == name).unwrap();
+    let names: Vec<String> = HEATED.iter().map(|s| format!("contact_pressure_{}", s.0)).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let file = rcfd_io::vtu_read::read_fe_vtu(dir.join(format!("{name}.vtu")), &names).unwrap();
+    let pressure = |name: &&str| {
+        let p = &file.point_data[*name].1;
+        let mut sums: BTreeMap<i64, (f64, f64)> = BTreeMap::new();
+        for &(n, row) in on.iter().filter(|(n, _)| body[*n] == first) {
+            let sum = sums.entry(row).or_insert((0.0, 0.0));
+            *sum = (sum.0 + p[n], sum.1 + 1.0);
+        }
+        sums.into_iter().map(|(row, (sum, n))| (row, sum / n)).collect()
+    };
+    let (high, low) = (state("loaded"), state("unloaded"));
+    Rows {
+        pressure: names.iter().map(pressure).collect(),
+        stress: HEATED.iter().map(|s| largest(&|n| state(s.0).stress[n])).collect(),
+        swing: largest(&|n| std::array::from_fn(|c| high.stress[n][c] - low.stress[n][c])),
+    }
+}
+
+#[test]
+fn j_heat_load_and_friction_in_a_piece_of_bricks() {
+    let dir = scratch("J");
+    let sides = [("ymin", "y"), ("ymax", "x"), ("zmin", "z")];
+    let case = |name: &str, meshes: &[SolidMesh; 2], first: usize| {
+        let parts: Vec<(&str, &SolidMesh)> = NAMES.into_iter().zip(meshes).collect();
+        let mut text = base(&dir, name, &parts).replace("quadratic = true", "quadratic = false");
+        // the ring widens more than the shaft
+        for (material, by) in [("shaft", 1.2e-5), ("ring", 1.5e-5)] {
+            let head = format!("[materials.{material}]\n");
+            text = text.replace(&head, &format!("{head}expansion = {by:?}\n"));
+        }
+        let surfaces = [["shaft_xmax", "ring_xmin"], ["ring_xmin", "shaft_xmax"]][first];
+        let names = HEATED.map(|s| s.0);
+        text + &held(&NAMES, &sides)
+            + &pressure("bore", "shaft_xmin", 5.0e7)
+            + &format!("[contacts.fit]\nsurfaces = {surfaces:?}\ninterference = 2.0e-5\nfriction = 0.1\n\n")
+            + &format!(
+                "[contact_solver]\nsliding = \"small\"\nsteps = 4\nstate_path = \"cycle\"\ncycle = {names:?}\n\n"
+            )
+            + &states(&HEATED)
+    };
+    let heat = "[temperature]\nreference = 300.0\nuniform = 380.0\n\n";
+    let of_piece = "[temperature]\nreference = 300.0\ncut_out = true\n\n";
+    let cut: String = HEATED
+        .iter()
+        .map(|s| format!("[cut_out.states.{0}]\nfield = \"displacement_{0}\"\n\n", s.0))
+        .collect();
+    let cut = "[cut_out]\nresult = \"coarse.vtu\"\nsurfaces = [\"shaft_zmax\", \"ring_zmax\"]\n\n".to_string()
+        + &cut
+        + "[cut_out.bodies.shaft]\nelement_set = \"shaft\"\nfinished = \"shaft\"\n\n\
+           [cut_out.bodies.ring]\nelement_set = \"ring\"\nfinished = \"ring\"\n\n";
+    run(
+        &dir,
+        "coarse",
+        &(case("coarse", &bricks(0.02, [[6, 6, 4]; 2]), 0) + heat),
+    );
+
+    // 3 cells of the coarser body from the cut, um
+    let deep = 2500;
+    let mut missed = Vec::new();
+    for along in [[4, 6], [6, 4]] {
+        for first in [0, 1] {
+            let of = format!("{} and {} rows, first {}", along[0], along[1], NAMES[first]);
+            let cells = |k: usize| along.map(|n| [6, 6, k * n]);
+            let fine = format!("fine{}{first}", along[0]);
+            let whole = run(&dir, &fine, &(case(&fine, &bricks(0.02, cells(2)), first) + heat));
+            let name = format!("piece{}{first}", along[0]);
+            let text = case(&name, &bricks(0.01, cells(1)), first) + of_piece + &cut;
+            let piece = run(&dir, &name, &text);
+            let (a, b) = (rows(&dir, &name, &piece, first), rows(&dir, &fine, &whole, first));
+            let mut check = |what: &str, value: f64| {
+                println!("J {of}, {what}: {value:.4}");
+                if value.is_nan() || value > 0.10 {
+                    missed.push(format!("{of}, {what}: {value:.4}"));
+                }
+            };
+            for (k, (state, _)) in HEATED.iter().enumerate() {
+                println!("   {state}: pressure {:.0?}", a.pressure[k]);
+                println!("   whole: {:.0?}", b.pressure[k]);
+                let rows = a.pressure[k].range(..=deep);
+                let off = rows
+                    .map(|(z, x)| (x / b.pressure[k][z] - 1.0).abs())
+                    .fold(0.0, f64::max);
+                check(&format!("pressure, {state}"), off);
+                let rows = a.stress[k].iter().filter(|((_, z), _)| *z <= deep);
+                let off = rows.map(|(z, x)| (x / b.stress[k][z] - 1.0).abs()).fold(0.0, f64::max);
+                check(&format!("von Mises, {state}"), off);
+                let entry = piece.report["states"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|s| s["name"] == *state);
+                let fit = &entry.unwrap()["contacts"]["fit"];
+                println!("   {state}: {fit}");
+                // J3
+                check(
+                    &format!("conditions left out, {state}"),
+                    f64::from(u8::from(fit["nodes_with_given_gap"]["number"].as_u64().is_none())),
+                );
+            }
+            let largest = b.swing.values().fold(0.0f64, |m, x| m.max(*x));
+            let rows = a.swing.iter().filter(|((_, z), _)| *z <= deep);
+            println!("   swing {:.0?}\n   whole {:.3e?}", a.swing, b.swing);
+            check(
+                "swing, loaded less unloaded",
+                rows.map(|(z, x)| (x - b.swing[z]).abs()).fold(0.0, f64::max) / largest,
+            );
+        }
+    }
+    assert!(missed.is_empty(), "{missed:#?}");
 }

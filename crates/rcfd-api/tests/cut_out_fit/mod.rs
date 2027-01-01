@@ -2,7 +2,7 @@
 //! whose edge has a small fillet in a part that follows it, both of ADR 1828.
 #![allow(dead_code)]
 
-use rcfd_fem::builders::tet_box;
+use rcfd_fem::builders::{hex_box, tet_box};
 use rcfd_fem::tie::assemble_parts;
 use rcfd_fem::SolidMesh;
 use std::f64::consts::PI;
@@ -23,7 +23,27 @@ pub fn scratch(name: &str) -> PathBuf {
 
 /// Linear tetrahedra on a grid of `cells`, the node `(i, j, k)` of the grid at `place(i, j, k)`; the sets are those of a box.
 pub fn mapped(cells: [usize; 3], place: impl Fn(usize, usize, usize) -> Point) -> SolidMesh {
-    let flat = tet_box([0.0; 3], cells.map(|n| n as f64), cells).unwrap();
+    bent(tet_box([0.0; 3], cells.map(|n| n as f64), cells).unwrap(), place)
+}
+
+/// Shaft and ring of linear bricks, `high` high, each on its own grid along the radius, the angle and the axis.
+#[allow(dead_code)]
+pub fn bricks(high: f64, cells: [[usize; 3]; 2]) -> [SolidMesh; 2] {
+    let of = |([a, b], cells): ([f64; 2], [usize; 3])| {
+        let flat = hex_box([0.0; 3], cells.map(|n| n as f64), cells).unwrap();
+        bent(flat, |i, j, l| {
+            let (s, c) = (PI / 2.0 * j as f64 / cells[1] as f64).sin_cos();
+            let s = if j == 0 { 0.0 } else { s };
+            let c = if j == cells[1] { 0.0 } else { c };
+            let r = a + (b - a) * i as f64 / cells[0] as f64;
+            [r * c, r * s, high * l as f64 / cells[2] as f64]
+        })
+    };
+    [of(([0.03, 0.04], cells[0])), of(([0.04, 0.05], cells[1]))]
+}
+
+/// `flat`, a box with cells of size 1, with the node `(i, j, k)` of its grid at `place(i, j, k)`.
+fn bent(flat: SolidMesh, place: impl Fn(usize, usize, usize) -> Point) -> SolidMesh {
     let at = |p: &Point| {
         let [i, j, k] = p.map(|x| x.round() as usize);
         place(i, j, k)
@@ -55,7 +75,7 @@ pub fn fit(layers: usize) -> [SolidMesh; 2] {
     })
 }
 
-/// Writes linear tetrahedra as Gmsh 2.2 text; the sets are `<part>_<set>`, the volumes `<part>`.
+/// Writes linear tetrahedra or bricks as Gmsh 2.2 text; the sets are `<part>_<set>`, the volumes `<part>`.
 pub fn write_msh(path: &Path, parts: &[(&str, &SolidMesh)]) {
     let mesh = assemble_parts(parts).unwrap();
     let (mut names, mut elements, mut tag) = (String::new(), Vec::new(), 0);
@@ -65,7 +85,8 @@ pub fn write_msh(path: &Path, parts: &[(&str, &SolidMesh)]) {
             tag += 1;
             writeln!(names, "2 {tag} \"{part}_{face}\"").unwrap();
             for &f in mesh.surface_set(&format!("{part}.{face}")).unwrap() {
-                elements.push(format!("2 2 {tag} {tag} {}", ids(&mesh.face_nodes(f))));
+                let nodes = mesh.face_nodes(f);
+                elements.push(format!("{} 2 {tag} {tag} {}", nodes.len() - 1, ids(&nodes)));
             }
         }
     }
@@ -73,7 +94,9 @@ pub fn write_msh(path: &Path, parts: &[(&str, &SolidMesh)]) {
         tag += 1;
         writeln!(names, "3 {tag} \"{part}\"").unwrap();
         for &e in mesh.element_set(&format!("{part}.all")).unwrap() {
-            elements.push(format!("4 2 {tag} {tag} {}", ids(mesh.element_nodes(e))));
+            let nodes = mesh.element_nodes(e);
+            let kind = if nodes.len() == 8 { 5 } else { 4 };
+            elements.push(format!("{kind} 2 {tag} {tag} {}", ids(nodes)));
         }
     }
     let mut s = format!("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$PhysicalNames\n{tag}\n{names}$EndPhysicalNames\n");

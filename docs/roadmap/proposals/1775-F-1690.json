@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1775",
+  "item": "F-1690",
+  "base": "b4656dda6495cf175bb69a25140db741b4f6de90",
+  "status": "done",
+  "note": "ADR 1775, 2026-12-31, done: rcfd check --motion moves the mesh through its whole prescribed motion without the flow and says what the worst cell has left at each time, with the method of the case and with the others; over MCP check_case_mesh gives the same in the field motion, up to 300,000 cells. The worst cell is that of a run (0.382392 both ways) and that of the closed form within 4.7e-15, also through a change of mesh. Solved motions, bodies and [mesh.sliding] are refused. Runs 53000115079 and 53000147245.",
+  "follow_ups": []
+}

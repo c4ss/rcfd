@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test shape_round_f1571 v13_the_inner_radius_of_an_angle
+diff --git a/crates/rcfd-mesh/src/shape_round.rs b/crates/rcfd-mesh/src/shape_round.rs
+index 1a8cc4266..7f43eb510 100644
+--- a/crates/rcfd-mesh/src/shape_round.rs
++++ b/crates/rcfd-mesh/src/shape_round.rs
+@@ -138,7 +138,7 @@ pub(crate) fn inner_radii(s: &TriSurface, normals: &[Vec3], n: usize) -> Vec<Inn
+         for k in 0..3 {
+             let v = s.points[tri[k]];
+             let (e1, e2) = (sub(s.points[tri[(k + 1) % 3]], v), sub(s.points[tri[(k + 2) % 3]], v));
+-            let weight = 1.0 / (dot(e1, e1) * dot(e2, e2));
++            let weight = 1.0f64;
+             if weight.is_finite() {
+                 let r = joined.root(3 * t + k);
+                 sums[r] = add(sums[r], scale(cross(e1, e2), weight));

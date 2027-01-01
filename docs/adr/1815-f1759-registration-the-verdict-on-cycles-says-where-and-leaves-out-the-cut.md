@@ -82,3 +82,31 @@ The limit is 0.001. Two layers, as estimated, are not enough. **With an error tw
 **T1.** With a hundredth of the area the pressure is 32 times as high, not 100 times: the force at the node falls too, to a third. The cause stands, since the pressure grows while the force falls, but the row asked for less than a factor 3. It is an ignored known-miss test.
 
 T3 runs both shapes with the same gap tolerance of 1e-8 m. The default follows the smallest face, and with the flat triangle it was not reached within 20 passes. That is a fault of its own, not of this item: one flat triangle in a contact surface tightens the tolerance of the whole contact.
+
+## Amendment 2 (2027-01-01): the hosted run
+
+Run 53082011937, program and tests at 2abec87e9, Linux. It confirms what amendment 1 found by hand.
+
+| Row | Found | Limit | Result |
+| --- | --- | --- | --- |
+| N | 3 layers needed on both cell sizes, 3 used | decides | 3 |
+| V1 | both cell sizes: over all points `yields_in_every_cycle`, rest `settled`, cut `yields_in_every_cycle` | the same | met |
+| V2 | `yields_in_every_cycle`, place in the neck | the same | met |
+| V3 | 6.6e-13 | 1e-6 | met |
+| V4 | volume 0, added strain 3.4e-13 off | 1e-9; 1e-6 | met |
+| V5 | no `at_cut`, the verdict and the two older values of a cycle as before; the tests of F-1738 pass unedited | as before | met |
+| T1 | 0.43 and 0.317 | 1/3 to 3 | met, **missed** |
+| T2, T4 | as in amendment 1 | as registered | met |
+| T3 | 1.29 | 2 decides | no such fault |
+
+All three planted faults are caught: the region takes every cell (V2 then says `settled`), the two places are swapped (V1), no node is left out (T2). The tests of F-1737, F-1738 and F-1659 pass unedited.
+
+Not done: the users' large case has not been solved again with this report.
+
+## Amendment 3 (2027-01-01): a wrong cause in amendment 1
+
+Amendment 1 says that the default gap tolerance follows the smallest face and that the flat triangle tightens it. **That is wrong.** The default is a millionth of the root of the mean face area of the surface, and the triangle changes it by 1.5 percent. The contact of T3 did fail to settle with the default tolerance, at the node with almost no area, but for another reason; F-1767 (ADR 1823) looks for it. T3 and its result stand: both shapes ran with one tolerance.
+
+## Amendment 4 (2027-01-01): two small repairs
+
+`volume_still_yielding` is 0.0 and not -0.0 when nothing yields. The older warning that metal yields at a cut face is left out where the verdict on cycles already names the place at the cut, since both give the same advice. No row and no verdict changes. **The program with these two repairs is not compiled yet**; the run of the next join judges it.

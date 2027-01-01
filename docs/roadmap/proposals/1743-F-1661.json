@@ -2,7 +2,7 @@
   "form": 1,
   "adr": "1743",
   "item": "F-1661",
-  "base": "4f52ac82e6feab8ddbf79ae45e8e14f6f628af4e",
+  "base": "37767d9ea808a0b412cdb4bed166d3a6c2c38e42",
   "status": "partial",
   "note": "ADR 1743, 2026-12-30, partial: rcfd solid, the runner and start_run save the state of a static contact solve every 120 s, at the end of a solve and on a stop, and go on from it. Stopped in 11 phases or killed, a joint with preload, friction and two stages gives the bits of the run without a stop; with condensed bodies within 1e-10, after condensing once more (17.7 s at 20 thousand nodes). Saving took 0.03 % of a run. Files that are damaged or of another case are refused.",
   "follow_ups": [

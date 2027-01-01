@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test compressible_moving_threads_f1594 b5_the_kept_smoothing_gives_the_points_of_a_new_one
+diff --git a/crates/rcfd-fv/src/smoothing.rs b/crates/rcfd-fv/src/smoothing.rs
+index aeeba1f47..bb1c21136 100644
+--- a/crates/rcfd-fv/src/smoothing.rs
++++ b/crates/rcfd-fv/src/smoothing.rs
+@@ -194,7 +194,7 @@ impl SmoothingPlan {
+     }
+ 
+     fn is_for(&self, geom: &FvGeometry, classes: &[PatchClass], method: SmoothingMethod) -> bool {
+-        Arc::ptr_eq(&self.mesh, &geom.mesh) && self.classes == classes && self.method == method
++        Arc::ptr_eq(&self.mesh, &geom.mesh) && self.classes == classes
+     }
+ }
+ 

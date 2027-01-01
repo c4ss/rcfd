@@ -105,17 +105,27 @@ fn t4_the_grid_and_all_faces() {
 fn t4_the_tangent_is_the_derivative() {
     for kind in ["tet4", "tet10", "hex8", "hex20"] {
         let m = model(kind);
-        let u = moved(&m);
+        // off the places where two faces are equally near: the force has a step there (ADR 1788 amendment 3)
+        let mut u = moved(&m);
+        for (k, u) in u.iter_mut().enumerate() {
+            *u += 1e-4 * (((13 * k + 5) % 17) as f64 / 17.0 - 0.5);
+        }
         for (name, o) in all_options() {
             let set = ContactSet::new(&m, &[pair()], &o).unwrap();
-            // a direction without a pattern, and a step that opens and closes nothing
+            // a direction without a pattern
             let v: Vec<f64> = (0..u.len()).map(|k| ((7 * k + 3) % 11) as f64 / 11.0 - 0.5).collect();
             let h = 1e-7;
             let at = |s: f64| {
                 let w: Vec<f64> = u.iter().zip(&v).map(|(a, b)| a + s * h * b).collect();
-                force_and_tangent(&ContactSet::new(&m, &[pair()], &o).unwrap(), &w).0
+                let set = ContactSet::new(&m, &[pair()], &o).unwrap();
+                let places: Vec<_> = set.evaluate(&w).unwrap().iter().map(|n| (n.active, n.face)).collect();
+                (force_and_tangent(&set, &w).0, places)
             };
-            let (plus, minus) = (at(1.0), at(-1.0));
+            let ((plus, a), (minus, b)) = (at(1.0), at(-1.0));
+            assert!(
+                a == b,
+                "{kind} {name}: a point opens, closes or changes its face within the step"
+            );
             let mut kv = vec![0.0; u.len()];
             for (r, c, k) in force_and_tangent(&set, &u).1 {
                 kv[r] += k * v[c];
