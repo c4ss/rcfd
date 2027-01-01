@@ -62,3 +62,9 @@ If no factor of K4 separates the two, K4 has no case and says so.
 **Decision rule.** Done when every row holds. A miss of K4, K6, K7 or K8 leaves the item todo; any other miss makes it partial.
 
 **Not covered:** `barth_jespersen` and the default stay as they are, also where they are worse. A wider range is a weaker bound, so a mesh may exist that needs `barth_jespersen`.
+
+## Amendment 1, 2027-01-01: where the rows are tested, before the first run
+
+`crates/rcfd-api/tests/limiter_around_points_f1766.rs` holds K3, K3c, K5, K6 and K7, and K1 at 8 cells on the mesh of ADR 1816 with two symmetry planes. K1 at 16 cells, K2 and K4 are runs of the program. K6 also asks that the new value gives another result than each of the other two, steady and in time. The planted fault must fail that one, since how much `barth_jespersen` costs at 8 cells is not known.
+
+Known since the registration: without a limiter the channel with 24 cells settles at 19.065, 1.1 % below bricks, the same distance as at 16 cells.
