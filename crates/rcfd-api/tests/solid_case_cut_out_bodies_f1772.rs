@@ -925,13 +925,13 @@ fn p_bricks_with_other_cells_on_the_two_sides_of_a_contact_that_is_cut() {
                 let row = fit["area"].as_f64().unwrap() / along[first] as f64;
                 let fair = (1..=7).contains(&number) && area > 0.0 && area <= 0.5 * row * (1.0 + 1e-9) && said == 1;
                 check(format!("P1 {of}"), f64::from(u8::from(!fair)), 0.0);
-                println!("   pressure by row {:.3e?}", got.pressure);
-                println!("   of the whole    {:.3e?}", fine.pressure);
+                println!("   pressure by row {:.0?}", got.pressure);
+                println!("   of the whole    {:.0?}", fine.pressure);
                 let p = rows_off(&got.pressure, &fine.pressure, deep);
                 check(format!("P2/P3 pressure, {of}"), p, limits[0]);
                 let mut stress: f64 = 0.0;
                 for b in [0, 1] {
-                    println!("   von Mises {}: {:.3e?}", NAMES[b], got.stress[b]);
+                    println!("   von Mises {}: {:.0?}", NAMES[b], got.stress[b]);
                     stress = stress.max(rows_off(&got.stress[b], &fine.stress[b], deep));
                 }
                 check(format!("P2/P3 von Mises, {of}"), stress, limits[1]);
