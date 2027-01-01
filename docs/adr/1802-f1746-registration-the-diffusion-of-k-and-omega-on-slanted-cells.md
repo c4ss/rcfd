@@ -173,3 +173,9 @@ The agent of F-1752 found (ADR 1808, amendment 10) that split bricks cut alike g
 | F6 | largest speed across, in the plane of the samples, over the speed of the inlet, today's keys: both meshes | reported, judges nothing | shows whether there is a roll | larger on the mesh that is cut alike | none | solution verification (diagnosis) |
 
 **F3 and F4 are judged on the mirrored mesh**, with `T` and `S` from there. They are run on the first mesh as well and reported. F5 does not undo F2: if F5 holds, the record says that the harm of F2 depends on the mesh, and the item stays partial.
+
+## Amendment 5 (2027-01-01): which fit the rows of the step use, before the runs of F3 to F6
+
+F-1760 depends much on how the gradient is fitted: its agent found the channel at -3.4 percent with `solver.linear_upwind_gradient = "point_neighbours"` and at +9.1 percent without. **Every row of the step and the plate in this record has had that wider fit from the start**, today's too, and so F-1760 in F3 and F4 is the set that users would get. To show what the fit does here, one setting is added on both meshes: F-1760 with the default fit. It is reported and judges nothing (F7). "Both keys" stays, since F3 and F4 need it.
+
+The runs use the program of `f1760-convection-of-omega` at 3766a9d82, ten in all: five settings on two meshes.
