@@ -193,3 +193,93 @@ So V1 and V2 now also run through changes of mesh, 9 in the opening. The runs of
 **6. Row F3 of F-1503** ([ADR 1646](1646-f1503-registration-sst-in-the-variable-density-solver.md), amendment 8) joins this run and counts from it on.
 
 **7. Long runs.** The valve runs take hours. They run side by side, store what they give, and the rows are judged from the stored numbers. They are ignored in an ordinary run of the tests and are called by name. A run that does not end within the 6 hours of a hosted job is a miss of its rows.
+
+## Amendment 5 (2027-01-01): results of the first hosted run, what was wrong, and the cures
+
+Written after hosted run 53040516347 on `d11637861` and the studies below, before the code of the cures. **No limit changes.**
+
+### Results
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| Q1, Q2 | 1.84e-4; 4.61e-4 | 1e-3 | met |
+| Z1 | 0 bits | 0 | met |
+| R1, V0 (0.543), O1 upwind (mass 4.5e-11, energy 0.37 %) | | | met |
+| V1 | 0.25, 0.16, 0.16 % at 4, 6, 8 mm | 3 % | met |
+| V4 | 0 % above y+ 300 | 5 % | met |
+| V3 | the two meshes differ by 0.05, 0.43, 0.35 % | reported | |
+| **V2** | 4.8e-9 | 1e-10 | **missed** |
+| **G1, W1, T1** | no result: steps did not settle | 1e-6, equal bits, 1 % | **missed** |
+| T2 | not judged, it is part of T1 | 1e-10 | open |
+| G2 | no finite result | reported | |
+| F2 `dilatation` | caught | | |
+| F1 `distance` | the test failed, but it fails without the fault too | | does not count |
+| F3 `volume` | **not caught** | | open |
+
+V1 was judged from runs in which some steps had not settled (V2). With upwind convection, V1 is 0.32, 0.44 and 0.29 %.
+
+### Fault 1: two walls equally near a cell
+
+In the corner of square cells two walls are equally near, and rounding decided which one gives the law of the wall in that cell. On a moving mesh it decides afresh in every step. By hand, the box of G1 against the same box at rest: friction apart by 0.204 and heat by 0.060; with a choice that does not depend on rounding 1.7e-11 and 1.1e-11.
+
+**Cure,** the rule of ADR 1810 (F-1754, on its own branch) for the other models: walls whose distances agree to 1e-6 count as equally near, and of those the cell takes the one along which it moves faster. The trial above took the first in the list, which is repeatable but depends on the numbering. The rule holds from the start and without a key, since this model is not on main. It also acts on a mesh at rest, so the numbers of F-1503 in boxes and ducts with such corners can change.
+
+### Fault 2: the flux of the first pass
+
+The model takes its first pass of a moving step with the mass flux of the step before, which is relative to the motion the mesh had *then*. When the speed of the mesh changes, this flux does not fit. By hand, compressible, first cell 1e-5 m, 50 steps: with the choice of the wall cured and the production of omega bounded (ADR 1646, amendment 10), a step of the moving box still became infinite; with the flux corrected as well every step settled and moving and resting box differ by 1.6e-3 and 5.1e-5 (compressible, reported as G2).
+
+**Cure:** before the first pass, the flux through each face becomes the one relative to the new motion, `m + rho_f (m_old - m_new)` with the volume fluxes of the mesh; on a closed wall it is zero. Only with a turbulence model: a laminar run on a moving mesh keeps its bits. It changes where the passes start, not the equations. k-omega SST is the only turbulence model of this solver, so no other one is concerned.
+
+### V2: the steps that use up their passes
+
+The first 5 ms with the disc on its way, and with the disc at rest, error of the mass in each step (run 53083305740, upwind and limited):
+
+| Run | Steps that settled: number, worst | Steps that used up their passes: number, worst |
+|---|---|---|
+| moving, limited | 33, **2.0e-12** | 22, 6.2e-10 |
+| moving, upwind | 47, **2.0e-12** | 8, 8.2e-10 |
+| the same, 400 passes and inner tolerance 1e-10 | 47, **1.1e-12** | 8, 8.1e-10 |
+| at rest, upwind | 48, **2.4e-12** | 2, 4.7e-10 |
+
+So the moving mesh keeps the mass. **Every settled step is forty times below the limit and every miss is a step that did not settle.** A tighter tolerance and more passes do not help, and neither does a tighter pressure solution (run 53071823485: 6.0e-10 against 6.2e-10). V2 and the known limit of ADR 1646, amendment 12, may have the same cause; that is not shown.
+
+### T1: the meshes, not the change of mesh
+
+With the pass limit reached in some steps, T1 gave 0.39 % in the pressure (limit 1) and 3.0 % in the heat (limit 1). One mesh all the way, density upwind:
+
+| Cells | Heat, J | Against 80 x 40 |
+|---|---|---|
+| 160 x 80 | 0.24540 | +8.9 % |
+| 80 x 40 | 0.22529 | |
+| 76 x 40 | 0.22430 | -0.4 % |
+| 72 x 42 | 0.22399 | -0.6 % |
+| 60 x 39 | 0.21919 | -2.7 % |
+| 60 x 38 | 0.21876 | -2.9 % |
+| 48 x 41 | 0.21534 | -4.4 % |
+| 80 x 40, replaced five times by itself | 0.22529 | 1e-6 |
+| 48 x 41, replaced five times by itself | 0.21534 | 7e-6 |
+
+Putting a new mesh in moves the heat by less than 1e-5. The 3 % are the meshes of the test, which differ by more than the limit on their own. The heat itself is not converged on any of them: this row says that a change of mesh does no harm, and nothing on how right the heat is. The fault of ADR 1797 and 1801, heat on slanted cells, has no part: these cells are rectangles and stay so.
+
+### What was wrong in the tests
+
+They are not on main. Changed before their next run, limits as registered, **no longer blind**:
+
+- **W1** found its patch by comparing coordinates with `==`, which a moving mesh breaks. Now within 1e-9.
+- **W1 and T1** took `linear_upwind` without a limiter for the density. That keeps steps from settling even in a laminar gas on a mesh at rest (T1 without turbulence: 5e-7 against the tolerance of 1e-8). Now upwind for density, speed and energy. The docs say so where the scheme is described.
+- **T1** had slabs as thick as a cell is wide, another thickness on every mesh. Now 1e-3 m on all.
+- **T1's meshes** have to agree with the first one on their own by 0.6 % in the heat. They are named by amendment before the run.
+- **G1** asks for a first cell above y+ 30. In a closed box without drive the gas slows down and y+ falls below 24. And a closed box always has places where the gas stands at the wall, so no box can hold every face above 30. The second case is named by amendment before the run, with the share of its faces above 30.
+
+### New row for the blind fault
+
+F3 left `V0/V1` out of the old level of k and omega, and Q1 passed with the very same numbers. In a closed box squeezed evenly, the first guess of the density is the old one times the same ratio, so the fault has no effect.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| N1 | Gas at rest in a closed box with slip walls, 8 by 8 cells, whose inner points move to and fro while the walls stand, 20 steps, no cell's volume changing by more than a fifth, shear part off, both modes: k and omega of every cell against the same gas on the mesh at rest | 1e-9 | tol. same problem by two routes, tightened | 1e-11: inner tolerance | 100 | code verification |
+| F3 | Planted: `V0/V1` left out, now judged by N1 | N1 fails | this record | fails by percents | - | negative control |
+
+### What is being measured
+
+Six steps of one box settle with `fluid.convective_diagonal = "kept"` where step 4 otherwise ends at 4.1e-2. Run 53092637806 takes that to the whole length of the boxes, to T1 and to the valve, and compares the settled answers with and without it.
