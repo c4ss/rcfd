@@ -145,7 +145,9 @@ fn a1_a2_the_change_at_named_sets() {
 #[test]
 fn a3_a_set_that_is_not_there_is_refused_at_the_key() {
     let refused = |text: &str| {
-        let d = SolidCase::parse_toml(text).and_then(|c| c.build()).unwrap_err();
+        let d = SolidCase::parse_toml_in(text, Path::new(""))
+            .and_then(|c| c.build())
+            .unwrap_err();
         println!("A3 {}: {}", d[0].path, d[0].message);
         assert_eq!(d[0].path, "contact_solver.change_at");
         d[0].message.clone()
@@ -340,7 +342,9 @@ fn b6_b9_a_file_that_can_not_be_used_is_refused_with_the_reason() {
     let said = said.and_then(|r| r.map(|_| ())).unwrap_err()[0].message.clone();
     println!("B6 {said}");
     assert!(said.contains("it is of a cycle of load states"));
-    let setup = SolidCase::parse_toml(&more).and_then(|c| c.build()).unwrap();
+    let setup = SolidCase::parse_toml_in(&more, Path::new(""))
+        .and_then(|c| c.build())
+        .unwrap();
     assert!(takes_checkpoint(&setup, "--checkpoint").is_ok());
     assert!(takes_checkpoint(&setup, "--checkpoint-every")
         .unwrap_err()
