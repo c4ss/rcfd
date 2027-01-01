@@ -353,7 +353,7 @@ Hosted run 53103896380. The status is **partial**: V2 and T1 missed, N1 was with
 | V1 `barth_jespersen`, at 4, 6, 8 mm | +0.25, +0.16, +0.16 % | 3 % | met, **from steps of which most did not settle** |
 | V1 upwind | +0.32, +0.44, +0.29 % | reported | the same, about half |
 | **V2** | 6.0e-9; 4.8e-9 opening with `barth_jespersen`; the best run 1.4e-10 | 1e-10 | **missed in every run** |
-| V3, mesh finer by 1.5, at 4 and 6 mm | Cd +0.05 % and -0.43 % | reported | 8 mm follows |
+| V3, mesh finer by 1.5, at 4, 6, 8 mm | Cd +0.05, -0.43, -0.35 % | reported | steps did not settle here either |
 | V4 | 0 % | 5 % | met |
 
 The five planted faults were caught. The edits that wait for the maintainer pass: 4 of 4, 4 of 4 and 6 of 6 tests.
