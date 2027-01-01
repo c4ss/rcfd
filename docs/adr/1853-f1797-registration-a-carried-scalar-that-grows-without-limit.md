@@ -152,3 +152,10 @@ A relaxation from 0.7 down to 0.02 set by hand does not save that case either. L
 
 - **B8, a miss of the rule.** The made-up series ended at sweep 20, not before 19: D9 never acted, D1 ended the run. `M0` is at least 1e-6 of the largest value, and D9 asks for a range above `1e6 M0`. So a field that grows to one side could not meet it at all; one with both signs met it only just, which is why the trial by hand looked right. D9 now takes `M0` without that floor. In its place it acts only where the start and set values differ by more than 1e-6 of their size, or for a mass fraction. After a uniform start any value is "far outside", so there D1 and D8 alone decide. The test has two more series for that: a quantity that sets in late from a uniform 300 and from 0 gets no verdict.
 - **B6, a wrong series.** Its changes of 200 a sweep, with a range of 1 to begin with, are above 100 `M` from the start, so D1 ended all three variants after ten sweeps, as registered. The row is about changes that are small beside the range. The series now makes a range of 5e4 first. Rates and limit (200 sweeps) are unchanged.
+
+**Two more healthy rows, by hand, written down before they run** (asked for by the lead, since the guard is meant to be on by default). Mesh of 75 degrees, in a flow. Each with the default and with `"off"`.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| B9 | start 0, inlet 1, a source of 1e7 per second in a small spot: steady over 400 iterations with the default relaxation and with 0.05; in time over 300 steps, where the source sets in after 100 steps. The values become more than 1000 times the set range | no warning, not stopped, the same bits | the order of the lead | exact | code verification (control) |
+| B10 | start and all set values 300: steady with a source of 50 in the spot; in time with one that sets in after 100 steps | as B9 | the order of the lead | exact | code verification (control) |
