@@ -168,3 +168,22 @@ On the lead's word: the four settings of amendment 3 are priced on the bend with
 The losses of 10 and 14 cells say one more thing. The lean has its full size on all three meshes, but the full model loses 0.4 percent less, 0.6 percent more and 3.0 percent more than the half model. So the 3 percent do not belong to the lean alone.
 
 N1 stays recorded as missed, with both readings. Its cause is looked for in F-1794 ([ADR 1850](https://github.com/c4ss/rcfd/blob/f1794-omega-rows/docs/adr/1850-f1794-registration-the-omega-solve-stops-before-the-interior-is-solved.md)).
+
+## Result of the price run, 2027-01-01: not affordable, the item stops
+
+[Run 53172070376](https://github.com/c4ss/rcfd/actions/runs/53172070376) (Linux, 4 threads), the bend with 20 cells from its stored steady state, steps of 0.02, stopped from outside after 900 s:
+
+| | steps finished | seconds a step | B and C |
+|---|---|---|---|
+| a, as registered | 2 | 429 | about 1490 hours |
+| b, `consistent_correctors` | none | over 900 | |
+| c, up to 10 passes, looser solves | none | over 900 | |
+| d, as c with `consistent_correctors` | none | over 900 | |
+
+The rule allows 6 hours. **No setting meets it, so B and C are not run, and the search with 17 cells falls away.** In its two steps a stayed between 0.4315 and 0.4333, which says nothing about a mean.
+
+**So the question of this item has no answer yet:** whether the mean of the swinging steady run is the mean of the flow in time.
+
+**What makes a step so expensive was not measured.** A pass of a takes some 200 s. Looser linear solves did not help in c, so their tolerance alone is not it. The linear iterations of a step were not printed.
+
+**The unevenness (N1).** F-1794 was to find its source and did not: no wall cell is held on that mesh, and omega is as uneven with the rows solved exactly (ADR 1850, row R5). N1 stays missed, its cause open.
