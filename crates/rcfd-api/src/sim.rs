@@ -2615,7 +2615,7 @@ impl Simulation {
             solver.gradient = gradient_options(case);
             solver.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
             let turbulent = wall_heat::TurbulentHeat::from_case(case, &solver);
-            solver.advective = turbulent.is_some(); // ADR 1852 D9
+            solver.advective = turbulent.is_some() || crate::mass_error_opt::removed(case); // ADR 1852 D9, ADR 1859
             if turbulent.is_some() && get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
                 solver.limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
                 // ADR 1852 D5
@@ -5093,8 +5093,6 @@ impl Simulation {
                     en.sweep(&s.phi, self.radiation.as_mut().map(|r| (r, base_alpha)));
                     if let (Some(h), Some(before), None) = (&mut en.turbulent, before, &udf_error) {
                         udf_error = h.grown(&before, &en.solver); // ADR 1852 D8
-                        let heat = wall_heat::TurbulentHeat::mass_error(&en.solver, &s.phi, en.rho_cp); // D9
-                        self.monitors.push("mass_error_heat", "W", i.iteration as f64, heat);
                     }
                 }
                 if let Some(cm) = &self.components {
@@ -5901,6 +5899,10 @@ impl Simulation {
         self.monitors.push("continuity", "", x, summary.continuity);
         if let Some(en) = &self.energy {
             self.monitors.push("res_T", "", x, en.res_t);
+            if en.solver.advective {
+                let open = rcfd_fv::scalar::mass_error(&self.geom, &en.solver.t.values, self.flux());
+                self.monitors.push("mass_error_heat", "W", x, en.rho_cp * open);
+            }
         }
         if let Some(t) = &self.turb {
             self.monitors.push("res_nut", "", x, t.change);
@@ -5914,6 +5916,9 @@ impl Simulation {
         if let Some(sc) = &self.scalars {
             for (n, v) in sc.residuals() {
                 self.monitors.push(&format!("res_{n}"), "", x, v);
+            }
+            for (n, v) in sc.mass_errors(self.flux()) {
+                self.monitors.push(&format!("mass_error_{n}"), "", x, v);
             }
         }
         let in_window = self.means.as_mut().is_some_and(|m| m.begin(summary.index));

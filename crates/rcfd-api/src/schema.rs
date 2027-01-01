@@ -1284,6 +1284,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "transport_mass_error",
+            Schema::enumeration("kept", &["kept", "removed"])
+                .doc("Mass error of a flow that is not settled in the equations of the temperature, the scalars and the species of constant density (F-1803, ADR 1859): kept (default, every earlier result) = a cell whose fluxes do not add up to zero heats or cools what it carries, so a uniform value does not stay uniform and values beyond those of the inlets can appear; removed = that source is left out: a uniform value stays uniform, and the settled result is the same. The balance over the domain then closes to the mass error only; the monitors mass_error_heat and mass_error_<name> give what is missing. Use removed for a flow that hovers and does not settle. With temperature in a k_omega_sst run that equation has this form always")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "oblique_symmetry",
             Schema::enumeration("closed", &["open", "closed"])
                 .doc("Symmetry and slip planes (velocity = symmetry, shear, partial_slip, marangoni) that do not lie along an axis (F-1333, ADR 1406): closed (default) = no fluid passes at any angle, face by face, as for a plane along an axis; open = the pressure equation treats them as open, so fluid can leave or enter through them, as versions before did (the warning SV308 names such planes). Nothing changes for planes along the axes. Not available with the coupled solver when a plane is oblique")

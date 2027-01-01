@@ -290,6 +290,22 @@ pub fn boundary_flux(geom: &FvGeometry, phi: &[f64], gamma: &[f64], field: &Scal
         .collect()
 }
 
+/// What the mass error of the flow `phi` makes of `values`: the sum over the cells of the value above the mean by volume, times the net
+/// outflow. [`SweepExtras::advective`] leaves it out, so the balance over the domain is open by this much.
+pub fn mass_error(geom: &FvGeometry, values: &[f64], phi: &[f64]) -> f64 {
+    let vol = geom.mesh.cell_volumes();
+    let mean = values.iter().zip(vol).map(|(s, v)| s * v).sum::<f64>() / vol.iter().sum::<f64>();
+    let (own, nei) = (geom.mesh.owner(), geom.mesh.neighbour());
+    let mut sum = 0.0;
+    for (f, q) in phi.iter().enumerate() {
+        sum += q * (values[own[f]] - mean);
+        if f < geom.n_internal {
+            sum -= q * (values[nei[f]] - mean);
+        }
+    }
+    sum
+}
+
 /// A transported scalar with constant or per-face diffusivity.
 pub struct ScalarTransport {
     /// Geometry.
@@ -318,6 +334,8 @@ pub struct ScalarTransport {
     pub gradient: Option<GradientOptions>,
     /// Periodic faces as internal ones, see [`SweepExtras::coupled`] (`false` from [`ScalarTransport::new`]).
     pub coupled: bool,
+    /// Without the mass error of the flow, see [`SweepExtras::advective`] (`false` from [`ScalarTransport::new`]).
+    pub advective: bool,
 }
 
 impl ScalarTransport {
@@ -342,6 +360,7 @@ impl ScalarTransport {
             history,
             gradient: None,
             coupled: false,
+            advective: false,
         }
     }
 
@@ -373,6 +392,7 @@ impl ScalarTransport {
                 fixed: self.fixed.as_deref(),
                 gradient: self.gradient,
                 coupled: self.coupled,
+                advective: self.advective,
                 ..Default::default()
             },
         )
@@ -400,11 +420,17 @@ impl ScalarTransport {
                 fixed: self.fixed.as_deref(),
                 gradient: self.gradient,
                 coupled: self.coupled,
+                advective: self.advective,
                 ..Default::default()
             },
         );
         self.history.push(self.field.values.clone(), dt);
         res
+    }
+
+    /// [`mass_error`] of the current field.
+    pub fn mass_error(&self, phi: &[f64]) -> f64 {
+        mass_error(&self.geom, &self.field.values, phi)
     }
 
     /// Boundary fluxes per patch for the current field.

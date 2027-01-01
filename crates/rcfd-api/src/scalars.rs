@@ -557,6 +557,7 @@ fn make(
     // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
     t.gradient = crate::sim::gradient_options(case);
     t.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
+    t.advective = crate::mass_error_opt::removed(case);
     t.relax = gf(case, &p("relax"));
     let hold = Hold::scalar(case, section, name, &mut t.relax);
     let src = gf(case, &p("source"));
@@ -963,6 +964,16 @@ impl ScalarState {
             .iter()
             .chain(&self.species)
             .map(|e| (e.name.clone(), e.res))
+            .collect()
+    }
+
+    /// [`rcfd_fv::scalar::mass_error`] per entry that the flow carries, with `solver.transport_mass_error = "removed"` (ADR 1859 D5).
+    pub(crate) fn mass_errors(&self, phi: &[f64]) -> Vec<(String, f64)> {
+        self.passive
+            .iter()
+            .chain(&self.species)
+            .filter(|e| e.transport.advective && e.alg.is_none() && !e.is_diffusion_only())
+            .map(|e| (e.name.clone(), e.transport.mass_error(phi)))
             .collect()
     }
 

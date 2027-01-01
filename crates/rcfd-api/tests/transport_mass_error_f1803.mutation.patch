@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test transport_mass_error_f1803 m1_m2_uniform_values_in_a_steady_flow_that_has_not_settled
+diff --git a/crates/rcfd-fv/src/scalar.rs b/crates/rcfd-fv/src/scalar.rs
+index c471b8244..0fd033070 100644
+--- a/crates/rcfd-fv/src/scalar.rs
++++ b/crates/rcfd-fv/src/scalar.rs
+@@ -123,7 +123,7 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs,
+     };
+     if ext.advective {
+         let (own, nei) = (geom.mesh.owner(), geom.mesh.neighbour());
+-        for (f, phi) in inp.phi.iter().enumerate() {
++        for (f, phi) in inp.phi.iter().enumerate().take(geom.n_internal) {
+             m.a.diag[own[f]] -= phi;
+             if f < geom.n_internal {
+                 m.a.diag[nei[f]] += phi;

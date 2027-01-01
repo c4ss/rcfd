@@ -4704,6 +4704,21 @@ Measured (ADR 0081):
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
 
+## Mass error in transport (`solver.transport_mass_error`, F-1803, ADR 1859)
+
+Before a flow has settled, the fluxes of a cell do not add up to zero. In the default form, `kept`, this mass error heats or cools what the
+flow carries: a uniform temperature or scalar does not stay uniform, and values above the largest inlet value can appear. In a run that
+hovers and never settles they stay.
+
+`transport_mass_error = "removed"` leaves that source out of the equations of the temperature, the scalars and the species, in steady runs
+and in time. A uniform value then stays uniform, and a settled result is the same as with `kept`. The price is that the balance over the
+domain closes to the mass error only. Two monitors give what is missing in it, counted from the mean value: `mass_error_heat` (W) for the
+temperature and `mass_error_<name>` for a scalar or species. Compare them with the heat or the flow that you read from the run.
+
+The key is for constant density. It is refused with `fluid.density`, `multiphase.enabled`, `phase_change.enabled` and the compressible solver,
+and where a case carries nothing. The temperature of a [`k_omega_sst` run](#temperature-in-a-run-with-k_omega_sst-f-1796-adr-1852) has this
+form always. See [ADR 1859](adr/1859-f1803-registration-transport-without-the-mass-error-of-the-flow.md).
+
 ## Value at symmetry planes (`solver.symmetry_face_value`, F-1762, ADR 1818)
 
 A symmetry plane has no value of its own: the solver takes it from the cell.
