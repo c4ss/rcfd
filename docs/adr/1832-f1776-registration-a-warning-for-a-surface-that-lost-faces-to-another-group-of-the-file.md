@@ -54,3 +54,12 @@ Recommended: the warning first. Then, if the maintainer agrees, the full reading
 For the lead: roadmap entries
 
 - F-1776: proposal `docs/roadmap/proposals/1832-F-1776.json`, with the first code.
+
+## Amendment 1, 2027-01-01: how the count travels, and the order of the work
+
+Written with the first code, before it was compiled or run.
+
+- **D2.** The count is a field of `rcfd_mesh::Mesh`, as the node sets are. It is not part of the mesh's hash or of the native mesh file, so a mesh built into that file by another tool no longer has it. Scale, pairs, joins, left-out zones, transform and the steps of a recipe keep it.
+- **D4, flow cases.** The warning is the set-up rule SV324 in category `mesh`, so `rcfd check`, a run and the service show it as they show the others. This is a new entry in the list of rules; no existing one changes. The readers also put the line into their notes, which `import_mesh` and `rcfd check-mesh` show.
+- **D3, flow cases.** The line goes on with what it means: a face has one boundary condition.
+- **Solid cases** come second. F-1770 (ADR 1826 D15) changes the same lines: there a group all of whose faces are outside and which has no set becomes one with all its faces. So a group that lost all its faces is whole in a solid case, and only one that kept some lacks the rest. The solid half is written on main after F-1770 is merged; until then this item is partial.

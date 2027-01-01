@@ -3293,6 +3293,9 @@ turn and drift apart, also with `simplec_boundary_compensation = true`. The limi
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
 
+**SV324** (warning, `mesh`, at `boundaries.<patch>` or `mesh.file`; [ADR 1832](adr/1832-f1776-registration-a-warning-for-a-surface-that-lost-faces-to-another-group-of-the-file.md)) needs the mesh: the mesh file puts an outside face into several surface groups. A face has one
+boundary condition, so the group that comes first in the file has it, and the others go without. The message gives the numbers and the groups that have the faces. Put each face into one group in the program that made the mesh.
+
 **SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
 silent for a frozen flow, with pseudo-time, with variable density, and where the start is already the flow (air at rest, or a uniform stream that every patch repeats). A lower `alpha_u` with `alpha_p` 1 was not measured, and the rule does not speak there.

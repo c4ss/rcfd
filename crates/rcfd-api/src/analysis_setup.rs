@@ -292,8 +292,8 @@ struct Read {
 
 /// The excluded regions of a case, for the coupling pairs.
 enum Excluded {
-    Flow(ExcludedFlow),
-    Solid(Solid),
+    Flow(Box<ExcludedFlow>),
+    Solid(Box<Solid>),
 }
 
 /// SU120, SU140 and the lifted SU150 of one case (ADR 1079 D3); its region names when its mesh builds.
@@ -461,7 +461,7 @@ fn read_case(
         let parsed = SolidCase::parse_toml_in(&ctext, &base);
         if let Ok(c) = &parsed {
             let of = catch_unwind(AssertUnwindSafe(|| Solid::of(c, &ctext)));
-            excluded = of.ok().flatten().map(Excluded::Solid);
+            excluded = of.ok().flatten().map(|s| Excluded::Solid(Box::new(s)));
         }
         match parsed.map(|c| catch_unwind(AssertUnwindSafe(|| c.set_names()))) {
             Ok(Ok(Ok([nodes, elements, surfaces]))) => Ok(vec![
@@ -474,7 +474,7 @@ fn read_case(
         }
     } else {
         let case = flow.expect("a flow case");
-        excluded = ExcludedFlow::of(&case).map(Excluded::Flow);
+        excluded = ExcludedFlow::of(&case).map(|ex| Excluded::Flow(Box::new(ex)));
         match catch_unwind(AssertUnwindSafe(|| crate::sim::build_mesh(&case))) {
             Ok(Ok(m)) => Ok(vec![
                 ("patch", m.patches().iter().map(|p| p.name.clone()).collect()),

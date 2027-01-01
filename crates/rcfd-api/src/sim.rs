@@ -711,9 +711,11 @@ fn sliding_sector_pair(
 /// an angle of 0, the mesh is exactly the one built).
 pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     cancel::point();
-    let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
+    let mesh = build_untransformed_mesh(case)?;
+    let lost = mesh.lost_faces().to_vec();
+    let mesh = crate::mesh_exclude::apply(case, mesh)?;
     cancel::point();
-    crate::mesh_transform::apply(case, mesh)
+    crate::mesh_transform::apply(case, mesh).map(|m| m.with_lost_faces(lost))
 }
 
 /// True for a file whose first bytes are the netCDF magic `CDF` (F-1127, ADR 0958 D1); false where it cannot be read.
@@ -799,6 +801,7 @@ pub(crate) fn failed_topology(path: &Path) -> Option<rcfd_mesh::mesh::MeshTopolo
 /// What a case does to the mesh of its file after it is read (split out of [`build_untransformed_mesh`] for F-1099,
 /// ADR 1343 D3): the scale, the periodic pairs, the interfaces.
 pub(crate) fn finish_file_mesh(case: &Case, mesh: Mesh) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+    let lost = mesh.lost_faces().to_vec();
     let s = get_f(case, "mesh.scale");
     let mesh = if (s - 1.0).abs() > 1e-15 {
         gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(|e| diag("mesh", e.to_string()))?
@@ -807,7 +810,9 @@ pub(crate) fn finish_file_mesh(case: &Case, mesh: Mesh) -> std::result::Result<M
     };
     // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
     // F-1030 (ADR 1111 D3): then the joins of `mesh.interfaces`; without the table the mesh unchanged
-    crate::periodic_pairs::apply(case, mesh).and_then(|m| crate::mesh_interfaces::apply(case, m))
+    crate::periodic_pairs::apply(case, mesh)
+        .and_then(|m| crate::mesh_interfaces::apply(case, m))
+        .map(|m| m.with_lost_faces(lost))
 }
 
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
