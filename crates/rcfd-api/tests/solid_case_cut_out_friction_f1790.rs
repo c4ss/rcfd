@@ -400,7 +400,7 @@ fn j_heat_load_and_friction_in_a_piece_of_bricks() {
             }
             let largest = b.swing.values().fold(0.0f64, |m, x| m.max(*x));
             let rows = a.swing.iter().filter(|((_, z), _)| *z <= deep);
-            println!("   swing {:.0?}\n   whole {:.3e?}", a.swing, b.swing);
+            println!("   swing {:.0?}\n   whole {:.0?}", a.swing, b.swing);
             check(
                 "swing, loaded less unloaded",
                 rows.map(|(z, x)| (x - b.swing[z]).abs()).fold(0.0, f64::max) / largest,
