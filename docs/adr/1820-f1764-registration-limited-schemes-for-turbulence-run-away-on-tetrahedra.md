@@ -157,3 +157,16 @@ B-6: `baseline_hashes`, `case_hashes_w48u`, the pages and defaults of the schema
 The smearing along the flow is eight times smaller than with `upwind`, but the scatter from cell to cell is not. The largest value sits in the same cell for all of them, and the row asked for the largest value. So the key takes the runaway away and removes the mean error; **in a single cell it is no more exact than `upwind`**, and far less than `linear_upwind` where that runs. The limit stays and the row is a miss.
 
 The test of B-2 stays as an ignored one that names this miss.
+
+## Prisms and the wedge at an axis, by hand, 2027-01-01
+
+Reported, not judged. Own small cases with the program of run 53082042286, `k_omega_sst`, `simplec`, 3000 iterations; none met its tolerances. The key against the default:
+
+| Case | Scheme | pressure at the inlet | eddy viscosity, largest change over its largest value |
+|---|---|---|---|
+| pipe as a wedge of 30 degrees, 60 x 16 cells, one layer of prisms at the axis | `tvd_van_leer` | below 0.001 % | 0.01 % |
+| | `tvd_superbee` | below 0.001 % | below 0.01 % |
+| half channel, every brick of 50 x 12 cut into two prisms | `tvd_van_leer` | +0.53 % | 17 % |
+| | `tvd_superbee` | +0.72 % | 23 % |
+
+A wedge of 5 degrees gave no comparison: it diverged with and without the key, and with `upwind` too. The pressure of the channel of prisms is 24 percent below that of bricks of the same size with every scheme, so these numbers do not show which of the two values is the better one.
