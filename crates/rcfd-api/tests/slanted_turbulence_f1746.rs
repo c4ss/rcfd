@@ -11,7 +11,7 @@ const MODELS: [&str; 4] = ["k_epsilon", "k_omega_sst", "k_omega_wilcox", "spalar
 
 /// Flow between two plates on free tetrahedra; `more` goes into the turbulence table, `solver` into the solver table.
 fn plates(model: &str, more: &str, solver: &str) -> String {
-    let file = format!("{}/tests/data/f1747_free_tetrahedra.msh", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
+    let file = format!("{}/tests/data/f1746_free_tetrahedra.msh", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
     let start = match model {
         "k_epsilon" => "k_initial = 0.01\nepsilon_initial = 0.01\n",
         "k_omega_sst" | "k_omega_wilcox" => "k_initial = 0.01\nomega_initial = 10.0\n",

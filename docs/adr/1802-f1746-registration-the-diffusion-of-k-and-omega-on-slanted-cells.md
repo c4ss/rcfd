@@ -3,7 +3,7 @@
 - Status: registered 2027-01-01, before the code of the key and before every run named in the rows. What was measured before with a throwaway program stands under "Known before"
 - Item: F-1746, first stage: the steady solver with constant density
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`. The places in the code were found by the agent that had the item before
-- Branch `f1746-diffusion-of-turbulence`, on `f1752-change-along-the-wall` ([ADR 1808](1808-f1752-registration-the-change-of-the-velocity-along-a-wall.md)), which stands on F-1747 ([ADR 1803](1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md))
+- Branch `f1746-diffusion-of-turbulence`, on `f1752-change-along-the-wall` (ADR 1808 (not on main)), which stands on F-1747 (ADR 1803 (not on main))
 
 Size (agent): medium, one pull request
 
@@ -186,3 +186,12 @@ Hosted run 53073173752.
 
 - **R1 is met**: hash, text and fields of the written default; `"always"` with `linear_upwind`; every refusal.
 - **B3 is missed for one case of eight**: k-epsilon from a start a thousand times too small touches the floor 1020 times on the way, counted over all cells and iterations; without the key 38 times. So the model does it by itself, and the key makes it much worse. The other seven cases never touch it. The run settles, and the settled solution is that of M1. The cause has not been looked for. The case is an ignored known-miss test; the other seven are still judged.
+
+## Amendment 7 (2027-01-01): without F-1747
+
+F-1747 (`solver.face_velocity`) is parked: on a large mesh with layers it runs away, and two bounds did not stop it. This item was built on top of it and of F-1752. It now stands on `main` alone, with its own commits in their order; the reasons for a refusal (D5) are a copy in the file of the key. What this changes:
+
+- **The channel, step and plate (F, H and C rows, F3 to F7) were run with `face_velocity = "face_centre"` and `change_along_wall = "wall"`.** They stand as measurements with two keys that `main` does not have. Nobody has run them without.
+- **M, B and M3 rows** use the models alone, without the flow solver, so they do not depend on it.
+- **R1 and R2** have to pass again on this branch. They compare bits on one program.
+- The free mesh of R1 is the same file under a name of its own.

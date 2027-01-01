@@ -4655,6 +4655,16 @@ comes from the slope of the quantity inside the cells.
 - `always`: they have it with every scheme. What the part takes out of a cell is taken in proportion to what the cell holds, so with
   `upwind` no value falls below zero. The settled solution does not depend on that. On bricks and with `linear_upwind` nothing changes.
 
+**Leave it at the default unless you want to study this error.** With `always`, `k-epsilon`, Wilcox and the `k` of SST are more exact on
+tetrahedra. But in a turbulent channel it moved the mean speed by 0.5 percent or less, where the error was far larger, and on a
+backward-facing step the flow reattached at 6.70 step heights, against 6.43 with the default and 6.26 measured. The `omega` of SST and
+`nuTilda` are not exact on tetrahedra with either value.
+
+The larger error on tetrahedra is the `upwind` convection of the turbulence quantities. `turbulence.convection = "linear_upwind"`
+came much nearer in the channel, but it is no safe choice: in two other runs on coarse tetrahedra `omega` or the pressure grew without
+limit, and with `tvd_van_leer` too. Layers of prisms on the walls avoid the question. All numbers:
+[ADR 1802](adr/1802-f1746-registration-the-diffusion-of-k-and-omega-on-slanted-cells.md).
+
 The key is for `simple` and `simplec` with constant density and for the models `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and
 `spalart_allmaras`. It is refused elsewhere, because it was not tried there.
 
