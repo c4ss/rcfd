@@ -161,3 +161,11 @@ A relaxation from 0.7 down to 0.02 set by hand does not save that case either. L
 | B10 | start and all set values 300: steady with a source of 50 in the spot; in time with one that sets in after 100 steps | as B9 | the order of the lead | exact | code verification (control) |
 
 **Results by hand with the repaired rule (2027-01-01):** B9 and B10 hold in all five runs: no warning, not stopped, the bits of `"off"`. In B9 the values go from -6.8e4 to 8.5e5 with a set range of 1; in B10 from 299.7 to 304.1. The mesh pressed 4 to 1 with `"stop"` ends at iteration 31 (32 before). The message now also gives the steepest angle of the cell.
+
+**More healthy rows, asked for by the lead, written down before they run** (by hand first, then in the tests; B9 and B10 go into the tests too). Mesh of 75 degrees. Each with the default and with `"off"`; limit for all: no warning, not stopped, the same bits.
+
+| Row | Check |
+|---|---|
+| B11 | laminar temperature, start and all set values 300: a heat source in a small spot that brings it above 2000, steady with the default relaxation and with 0.05, and in time where it sets in after 100 steps; a wall heat flux with no temperature set anywhere, in time, and steady with a wall that gives heat off to the outside (a steady run with a flux alone has no solution) |
+| B12 | a mass fraction that is 0 everywhere and enters with 1, steady and in time |
+| B13 | gas of variable density, heated fast in a closed box. The guard does not look at that solver: the key must change no bit there. It refuses `[scalars]` and species |
