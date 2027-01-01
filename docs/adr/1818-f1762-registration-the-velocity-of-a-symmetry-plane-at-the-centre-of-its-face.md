@@ -93,3 +93,11 @@ New finding of F-1752's agent, handed on by the lead: a turbulent channel of spl
 | F12 | the same four channels: cross speed, flux through the planes, strain, k and omega by distance from the plane | recorded; it names which of C1 to C5 hold | diagnosis | none | diagnosis |
 
 The decision rule gains F11: **done** needs it. If F11 misses because of C3, the item is **partial**, the cause is named with its numbers and goes to an item of its own.
+
+## Amendment 2 (2027-01-01, before any run with the new key): F11 gets another mesh, the limit stays
+
+C3 of amendment 1 holds, with the program as it is, without the new key. All bricks of that channel are split the same way, and the split pushes the fluid sideways. F-1752's agent finds with periodic sides, width 8, a mean speed across of -3.52 against 21.74 along. Between planes the fluid cannot drift: with the keys of the others off, the width 8 run has a roll (speeds across of 2.1 percent, mean across 0), and the mean speed along goes from 0.83 to 1.17 of the average from one plane to the other. So the two channels are different flows, and the 12 to 16 percent are not the fault of this item.
+
+**F11 as it is now:** each brick is split as the mirror image of its neighbours, in all three directions. Such a mesh leans no way and repeats across an even number of bricks, so planes and periodic sides can use the very same mesh. Width 8 and 16 cells, points moved by 0.1 of a cell as before. Limit as before: 2 percent in all four pairs. The mean speed across is printed with each run.
+
+F12 stays as the record of these channels.
