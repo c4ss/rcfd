@@ -86,3 +86,7 @@ Run 53055919521 (Windows) and run 53058169554 (Ubuntu 24.04), both with the run-
 The failures on Linux are on the skip list of the main branch, except `b0_a_case_with_enabled_alone_is_as_before` and `q_the_study_family_keeps_the_limits`. Those two are recorded as failures of the main branch on Linux in [ADR 1418](1418-f1343-registration-a-full-gate-on-linux-weekly-and-before-a-release.md), the second with the same 63.7 degrees. No existing test moved because of this item.
 
 **Standing: built and green, not done.** C1 in the pull request is open.
+
+## For the lead: roadmap entries
+
+- F-1748 (ADR 1804): a run in time whose time stands still, or whose step has collapsed, ends as `failed`, 1, with `end_kind = "time_step_collapsed"`; done when the checks of the pull request are green.

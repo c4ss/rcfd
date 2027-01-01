@@ -169,3 +169,20 @@ Both runs also had the tests of `rcfd-mesh`, `rcfd-project`, `rcfd-runner`, `rcf
 - Linux: `nc1_camber_seam_h_refuses_the_reference` and `d1_other_cases_keep_their_output_bytes`, both on the skip list of the main branch for Linux ([ADR 1380](1380-f1311-registration-the-integration-tests-on-linux.md)).
 
 **Standing: built and green, not done.** Open are the answers of the maintainer and C1 in the pull request.
+
+## Addendum 2: the answers, 2027-01-01
+
+The maintainer said yes on 2027-01-01 (point 80 of the lead's list), to exactly these edits of existing tests, and they are in this branch:
+
+- `crates/rcfd-api/tests/squeezed_mesh_f1686.rs`, line 91: state `failed` and exit code 1 in place of the exit code 6;
+- `crates/rcfd-api/tests/squeezed_mesh_f1686.mutation.patch`: the same fault, caught by E7 in place of `m1_the_guard_keeps_its_message`;
+- one line `end_kind: None,` in `case_path_wfix.rs`, `listing_budget.rs` and, twice, `records.rs` of `crates/rcfd-project/tests`.
+
+So questions 1 and 2 are answered with yes. Question 3 is not built here; it is an item of its own.
+
+C1 is open until the checks of the pull request have run.
+
+## For the lead: roadmap entries
+
+- F-1739 (ADR 1795): a run whose moving mesh is pressed flat ends as `failed`, 1, with `end_kind = "mesh_squeezed"`, with every solver; done when the checks of the pull request are green.
+- New item, from question 3: other errors of the moving mesh on a gas run end as `failed`, 1, too.
