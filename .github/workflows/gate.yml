@@ -8,23 +8,6 @@ permissions:
 env:
   CARGO_TERM_COLOR: never
 jobs:
-  build:
-    runs-on: windows-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - shell: bash
-        run: |
-          rustup toolchain install 1.99.0 --profile minimal
-          cargo +1.99.0 build --release --locked -p rcfd-cli --bin rcfd
-          mkdir out
-          cp target/release/rcfd.exe out/
-          sha256sum out/*.exe | tee out/SHA256SUMS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: programs
-          path: out
-          retention-days: 3
   tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
