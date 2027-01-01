@@ -187,3 +187,7 @@ The rule allows 6 hours. **No setting meets it, so B and C are not run, and the 
 **What makes a step so expensive was not measured.** A pass of a takes some 200 s. Looser linear solves did not help in c, so their tolerance alone is not it. The linear iterations of a step were not printed.
 
 **The unevenness (N1).** F-1794 was to find its source and did not: no wall cell is held on that mesh, and omega is as uneven with the rows solved exactly (ADR 1850, row R5). N1 stays missed, its cause open.
+
+## Parked, 2027-01-01
+
+On the lead's word the item is parked as partial. **Open question:** in a tight square bend with fine wall layers the steady run of the full model never comes to rest and loses 3 percent more in the mean than the half model. Is that the loss of the real flow in time, or an effect of the steady iteration? Only a run in time can tell, and that is not affordable today. F-1813 (ADR 1869) looks for why a step is so expensive. When it is affordable, parts B and C stand here as registered.
