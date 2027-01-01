@@ -1546,22 +1546,30 @@ impl VarDensitySolver {
         let bvals: Vec<f64> = (0..field_bc.len())
             .map(|i| field_bc[i].value(cells[mesh.owner()[g.n_internal + i]]))
             .collect();
-        let grad = s.diffuses_along_slant().then(|| least_squares(&g, &cells, &bvals));
-        let carried = grad.as_deref().filter(|_| s.energy_convection.needs_gradient());
+        let grad = s
+            .energy_convection
+            .needs_gradient()
+            .then(|| least_squares(&g, &cells, &bvals));
+        let along = (s.diffuses_along_slant() && grad.is_none()).then(|| least_squares(&g, &cells, &bvals));
         // diffusivity k/cp at faces
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
         let gamma: Vec<f64> = tf.iter().map(|&t| s.k.at(t) / s.gas.cp).collect();
-        let limited = self.limited(s.energy_convection == ConvScheme::LinearUpwind, &cells, &bvals, carried);
+        let limited = self.limited(
+            s.energy_convection == ConvScheme::LinearUpwind,
+            &cells,
+            &bvals,
+            grad.as_deref(),
+        );
         let mut m = convection(
             &g,
             &self.phi,
             &cells,
             &field_bc,
             s.energy_convection,
-            limited.as_deref().or(carried),
+            limited.as_deref().or(grad.as_deref()),
         );
-        m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
+        m.add(&laplacian(&g, &gamma, &field_bc, along.as_deref().or(grad.as_deref())));
         let div = divergence(&g, &self.phi);
         self.held[1] = self.balance_diagonal(&mut m, &cells, &field_bc, &div);
         if compressible {
