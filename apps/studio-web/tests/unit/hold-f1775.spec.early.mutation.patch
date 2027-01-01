@@ -1,0 +1,21 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/hold-f1775.spec.ts --project=unit --grep "A1|A2"
+diff --git a/apps/studio-web/src/main/project/session.ts b/apps/studio-web/src/main/project/session.ts
+index 154cb8ade..7f0f37876 100644
+--- a/apps/studio-web/src/main/project/session.ts
++++ b/apps/studio-web/src/main/project/session.ts
+@@ -657,14 +657,13 @@ export class ProjectSession {
+       this.tick = null;
+     }
+     try {
+-      const r = await command();
++      const r = await command().finally(() => clock && this.together.release());
+       if (r.ok && r.same) return { ok: true, n: this.together.n };
+       // reads follow one another, so after one that failed the next is of a later moment too
+       const n = (await this.readNext()) ?? this.together.n + 1;
+       return r.ok ? { ok: true, n } : r;
+     } finally {
+       if (clock) {
+-        this.together.release();
+         if (!this.closed) this.goOn();
+       }
+     }
