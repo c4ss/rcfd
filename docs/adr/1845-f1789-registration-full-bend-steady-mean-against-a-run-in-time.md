@@ -84,3 +84,20 @@ The estimates are guesses: no run in time of this bend exists.
 | T3 | steady mean against the mean in time | 1 percent plus the error | a third of the same 3 percent | 0.5 percent | 2 | solution verification |
 | T4 | mean in time above the half model | at least 1 percent plus the error | a third of the same 3 percent | 3 percent | 3 | solution verification |
 | T5 | changes of sign of the lean | none, reported | no limit | 0 | none | solution verification |
+
+## Amendment 2, 2027-01-01, before any run: what is released, and when a coarse mesh may speak for the fine one
+
+**Released by the lead:** part A (the search) and the line of 10 cells, after run 53112368938 has been read and only if the program does not itself choose the side of the lean. If 10 cells do not swing, the item stops after the search with 14 cells and the lead decides again. 20 cells are not released.
+
+**A further condition on part A.** An answer from a coarser mesh carries over only if its steady flow swings at the same place and leans like the one with 20 cells. So the steady runs store states at iterations 3400, 3700 and 4000, and a mesh is taken only if all of these hold for the change of velocity between them, core only, both pairs:
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A1 | section with the largest rms change | between the middle of the bend and two widths behind it | the 20-cell run with tetrahedra, "Where" above | half a width behind | none | solution verification |
+| A2 | in that section, rms change of the inner half over that of the outer half | above 1 | the same | above 1 | none | solution verification |
+| A3 | rms change before the bend over the largest | at most 0.1 | the same: 0.0001 against 0.030 | 0.003 | none | solution verification |
+| A4 | largest rms distance from the own mirror image | 0.13 to 0.38 of the mean speed | half to one and a half times the 0.25 of 20 cells in bricks | 0.25 | none | solution verification |
+
+The place at 20 cells is known from tetrahedra. For bricks with 20 cells only one state was stored; if run 53112368938 or a later one gives two, the place in bricks is added here as a finding and the limits stay.
+
+A mesh that swings and misses one of A1 to A4 is not used for part B. That is then reported as "swings, but not like the finer mesh".
