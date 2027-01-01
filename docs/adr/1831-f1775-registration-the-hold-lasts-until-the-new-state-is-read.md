@@ -60,3 +60,19 @@ On Windows the other window shows the place that the person chose 166 to 406 ms 
 
 - That time itself.
 - The sampling of C8 and C9 in the test, which is another question.
+
+## Addendum 1 (2027-01-01): results
+
+Jobs of pull request 1758, runs 53096587659 and 53096587589.
+
+| Row | Ubuntu | Windows |
+|---|---|---|
+| A1, A2 | met | met |
+| B1, B2, B3 | met | met |
+| C | met, 1273 tests passed | met, 1264 tests passed |
+
+**Planted faults** (on Windows): M1 caught by A1 and A2, M2 by B2. So the cause is shown: with the hold lifted as the command ends, the old state is drawn. By the decision rule the item is **done**.
+
+**C9 after the change:** the chosen place came to the other window after 78 ms on Ubuntu and 257 ms on Windows, and no older one came after the key. Fifteen more runs of the file on Ubuntu (run 53102545354) gave 57 to 74 ms and no older one. Before the change an older one came in 5 of 43 jobs, so these few runs agree with the repair but do not prove it; A1 and A2 do.
+
+The finding about the time on Windows stays open.

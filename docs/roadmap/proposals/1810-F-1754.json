@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1810",
+  "item": "F-1754",
+  "base": "144527190bb14cda0d8024c66401868ecb4beca1",
+  "status": "partial",
+  "note": "ADR 1810, 2027-01-01: in a corner cell with two equally near walls rounding chose the wall whose law of the wall k_epsilon, spalart_allmaras, k_omega_sst and mixing_length use. On a square duct that moves the friction of a wall by up to 0.5 % (k_omega_sst), below 1e-4 for the others. turbulence.corner_wall = \"faster\" takes the wall along which the cell moves faster, and the result is then repeatable to 3e-9 (hosted run 53099633243 green). The default stays \"first\"; whether \"faster\" becomes the default is the maintainer's decision, which is what keeps this partial. Variable density: F-1585.",
+  "follow_ups": []
+}

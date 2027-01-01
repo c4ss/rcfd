@@ -30,6 +30,8 @@ use rcfd_api::validate_case::participation::{derive, Participation, RegionMesh};
 use rcfd_fem::SolidMesh;
 use rcfd_io::native_mesh::{self, Lattice, LayerStackRecord, NativeMesh, LAYERING};
 use rcfd_io::region_roles::guess_kind_assignment;
+use rcfd_mesh::narrow::{narrow_places, Bounds, Narrow};
+use rcfd_mesh::wall_shape::FEATURE_ANGLE_DEG;
 use rcfd_mesh::{Mesh, PatchKind};
 use rcfd_project::atomic;
 use serde_json::{json, Value};
@@ -938,6 +940,37 @@ struct Inspected {
     excluded: Vec<String>,
 }
 
+/// Places of `inspect_mesh` that are narrow.
+const NARROW_LISTED: usize = 5;
+
+/// The ledges and other narrow places of the boundary of `mesh`, if there are any that are worth a warning and its faces are
+/// triangles (ADR 1821 D6). The size is that of the boundary: the median over its area of the longest edge of a face.
+fn narrow_of(mesh: &Mesh) -> Option<Narrow> {
+    let triangles = |p: &rcfd_mesh::Patch| p.faces().all(|f| mesh.face_points(f).len() == 3);
+    if !mesh.patches().iter().all(triangles) {
+        return None;
+    }
+    let s = rcfd_io::named_surface::of_mesh(mesh).ok()?;
+    let mut edges: Vec<(f64, f64)> = (0..s.surface.n_tris())
+        .map(|i| {
+            let [a, b, c] = s.surface.tri_points(i);
+            let l = |p, q| norm(sub(q, p));
+            let area = 0.5 * norm(cross(sub(b, a), sub(c, a)));
+            (l(a, b).max(l(b, c)).max(l(c, a)), area)
+        })
+        .collect();
+    edges.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let half = 0.5 * edges.iter().map(|e| e.1).sum::<f64>();
+    let mut sum = 0.0;
+    let size = edges.iter().find(|e| {
+        sum += e.1;
+        sum >= half
+    })?;
+    let mut n = narrow_places(&s.surface, &s.patches, Bounds::Fluid, size.0, FEATURE_ANGLE_DEG);
+    n.places.truncate(NARROW_LISTED);
+    n.worst().is_some().then_some(n)
+}
+
 impl Workspace {
     /// `inspect_mesh` (ADR 0938 D6): the region inventory of a case's mesh or of a mesh under `meshes/`, paged.
     /// Reads only.
@@ -1004,6 +1037,9 @@ impl Workspace {
         }
         whole["axis"] = json!(fr.axis);
         whole["origin"] = json!(fr.origin);
+        if let Some(n) = mesh.as_ref().and_then(narrow_of) {
+            whole["narrow"] = json!(n);
+        }
         whole["regions_total"] = json!(regions.len());
         whole["offset"] = json!(offset);
         // the mesh-wide interfaces leave at least a quarter of the budget to the regions
