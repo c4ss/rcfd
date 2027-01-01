@@ -1266,6 +1266,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "symmetry_face_value",
+            Schema::enumeration("cell", &["cell", "face_centre"])
+                .doc("Point of a face on a symmetry plane whose value the steady solver takes (F-1762, ADR 1818): cell (default) = the value of the cell, which holds straight in front of the cell centre; on tetrahedra the centre of the face lies aside of it, and a speed that changes along the plane comes out wrong there, with small flows across it; face_centre = the value at the centre of the face, with the gradient of the cell along the plane, for the velocity, k, omega, epsilon, nu tilde, temperature and scalars. The pressure keeps the value of the cell. Nothing changes on bricks. For simple and simplec with constant density")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "oblique_symmetry",
             Schema::enumeration("closed", &["open", "closed"])
                 .doc("Symmetry and slip planes (velocity = symmetry, shear, partial_slip, marangoni) that do not lie along an axis (F-1333, ADR 1406): closed (default) = no fluid passes at any angle, face by face, as for a plane along an axis; open = the pressure equation treats them as open, so fluid can leave or enter through them, as versions before did (the warning SV308 names such planes). Nothing changes for planes along the axes. Not available with the coupled solver when a plane is oblique")
@@ -1941,6 +1948,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("automatic", &["automatic", "low_re"]).doc(
                 "k_omega_sst wall treatment: automatic (Spalding law blend, y+ about 1 to the log layer) or low_re (k = 0 and the Menter omega on the wall, nu_t = 0 at the wall; needs y+ of order 1)",
             ),
+        )
+        .field(
+            "corner_wall",
+            Schema::enumeration("first", &["first", "faster"])
+                .doc("Which wall a cell takes for the law of the wall when two walls are equally near, as in the corner of square cells (F-1754, ADR 1810): first (default, every earlier result) = the nearer one, and between equal distances the last digit or the order of the boundaries decides, so that shifting the mesh can change the result; faster = the wall along which the cell moves faster. For k_epsilon, k_omega_sst, spalart_allmaras, and for smagorinsky and mixing_length with wall_damping = van_driest")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "wall_omega_production",
