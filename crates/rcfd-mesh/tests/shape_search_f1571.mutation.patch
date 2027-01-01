@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test shape_search_f1571 v23_the_new_search_finds_what_the_old_one_finds
+diff --git a/crates/rcfd-mesh/src/box_tree.rs b/crates/rcfd-mesh/src/box_tree.rs
+index e9a25fcac..1b10ee6ec 100644
+--- a/crates/rcfd-mesh/src/box_tree.rs
++++ b/crates/rcfd-mesh/src/box_tree.rs
+@@ -143,7 +143,7 @@ impl BoxTree {
+             stack.push((point_box2(p, root), 0));
+         }
+         while let Some((d2, i)) = stack.pop() {
+-            if d2 >= best || self.slabs.get(i).is_some_and(|s| s.distance2(p) >= best) {
++            if d2 >= best || self.slabs.get(i).is_some_and(|s| s.distance2(p) >= 0.5 * best) {
+                 continue;
+             }
+             let n = &self.nodes[i];

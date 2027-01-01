@@ -50,3 +50,24 @@ Planted faults: `body` is read and not used (A1 fails); the body is not asked fo
 - Two flat faces on two bodies that a tie joins: the tie is then stretched and nothing says so.
 - `validate_case` does not have the hint.
 - The other tables that select by a box, such as those of `[layout]`.
+
+## Amendment 1, 2026-12-31: the stored checksums of the settings list, check I
+
+Written after the first hosted runs, 53035785042 (Windows) and 53035788126 (Linux), on 4028ba16c, which A to G passed on both. H failed: ten test files hold checksums of the settings list, and the list has the new key `body`. The design above did not say that these would change.
+
+- **What changes:** 14 checksums in ten of the eleven files for which the maintainer has allowed this in general (2026-12-28): those of F-593, F-616, F-621, F-889, F-973, F-1010, F-1028, F-1074, F-1080 and F-1142. No other line, no limit, no calculated value.
+- **Check I, new:** `i_the_old_checksums_without_the_key` takes `body` out of the list and then does what each of these tests does; every old checksum must come back. Limit: all equal. A run of this code as a program on Windows gave 11 of 11 equal.
+- **Not covered by that permission:** the test `l_the_schema_gains_the_kind_and_two_texts` of F-1619 holds one more. It stays red until the maintainer has answered.
+
+Failures of these two runs that do not come from this item: on Windows the test D1 of F-1144, which hashes the lines on stderr too, known since F-1632; on Linux the recorded output bytes on the skip list and check A of F-1680, on the base of this branch.
+
+## Addendum 1, 2027-01-01: the runs of the checksums
+
+On 240b004ad: 53048285596 (Windows) and 53048288408 (Linux), with the ten files of the checksums, check I and the tests of A to G.
+
+| | Windows | Linux |
+| --- | --- | --- |
+| A to G and I | all pass | all pass |
+| the ten files with the new checksums | all pass | all pass but three tests |
+
+The three are `d1_case_files_without_the_keys` of F-616, `b0_case_files_without_the_table` of F-973 and `b1_case_files_keep_their_bits` of F-1142. They compare output bytes recorded on Windows and fail on Linux without this item too; the gate leaves them out there by its skip list (ADR 1418), a run of chosen tests does not. H is open until the pull request has run the whole list.

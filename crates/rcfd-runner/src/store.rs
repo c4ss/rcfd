@@ -64,6 +64,23 @@ pub trait RunStore {
         atomic::write_json_new(&file, launch).map_err(io_error)?;
         Ok(file)
     }
+    /// Make `solver_version` of `run.json` the `version` of the solver that is about to calculate the run, when it is
+    /// another text (ADR 1761 amendment 4): the run was queued under another version. Every other byte stays.
+    fn write_launch_version(&self, id: &str, version: &str) -> io::Result<()> {
+        let file = self.run_dir(id).join("run.json");
+        let text = String::from_utf8(atomic::read(&file).map_err(io_error)?).map_err(|e| bad(e.to_string()))?;
+        let rec: Value = serde_json::from_str(&text)?;
+        if rec["solver_version"] == version {
+            return Ok(());
+        }
+        let member = |v: &Value| format!("\"solver_version\": {v}");
+        let old = member(&rec["solver_version"]);
+        if text.matches(&old).count() != 1 {
+            return Err(bad(format!("{}: {old} is not there once", file.display())));
+        }
+        let new = text.replace(&old, &member(&version.into()));
+        atomic::atomic_write(&file, new.as_bytes()).map_err(io_error)
+    }
 }
 
 /// [`RunStore`] on the project folder.
@@ -245,6 +262,14 @@ impl FsStore {
             run_settings["max_mem_mb"] = json!(mb);
         }
         rcfd_project::records::stamp_numeric_defaults(&mut run_settings, rcfd_project::records::NUMERIC_DEFAULTS);
+        let later = crate::mesh::later_meshes(text, from.name, from.mesh_dir, &settings.set);
+        if !later.is_empty() {
+            let of = |(n, p): (String, PathBuf)| {
+                let mesh = json!({"path": case_in_project(&self.root, &p), "hash": crate::mesh::mesh_hash(&p)});
+                (n, mesh)
+            };
+            run_settings[crate::mesh::LATER_MESHES] = later.into_iter().map(of).collect();
+        }
         let rec = RunRecord {
             id: id.clone(),
             case: from.case.clone(),

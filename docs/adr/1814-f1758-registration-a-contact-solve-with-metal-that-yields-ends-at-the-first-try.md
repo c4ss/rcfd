@@ -135,3 +135,36 @@ The checks change as follows, the others stay:
 | S1 | 0.1 and 0.2 mm held, and 0.2 mm loose as before: no solve begins again; iterations of the longest solve | 0; 15 | D1, D2 | 0; 8 | 0; 1.9 | code verification |
 | S2 | 0.1 and 0.2 mm held: forces against those with whole steps in the first try | 1e-6 | convex, so one answer | 1e-11 | 1e5 | code verification |
 | S3 | strength out of reach, held: iterations of the whole case; forces as in S2 | 87; 1e-6 | 15 % over the 76 before | 74; 1e-11 | 1.18; 1e5 | code verification |
+
+## Results without F-1744, 2027-01-01
+
+Status: **DONE.** Hosted run 53077042632 (8293aa8f2) on Linux and Windows; every check is met.
+
+| Check | Linux | Windows | Limit |
+| --- | --- | --- | --- |
+| S1, solves begun again; longest solve: 0.1 mm, 0.2 mm, 0.2 mm loose | 0; 4, 5, 8 | 0; 4, 5, 8 | 0; 15 |
+| S2, forces: 0.1 mm; 0.2 mm | 5.1e-10; 7.6e-10 | 5.1e-10; 7.6e-10 | 1e-6 |
+| S3, iterations; forces | 74; 5.2e-10 | 74; 5.2e-10 | 87; 1e-6 |
+| T, E | pass | pass | yes |
+| R, the tests of F-1738, F-1742, F-1681 | pass | pass | pass |
+| B, other tests of contact | pass | pass, those with bits recorded on Windows too | pass |
+
+The forces differ by more than the 1e-11 estimated and by far less than the limit. Each of the four planted faults is caught: with whole steps in the first try S1 has a solve of 30 iterations in all three cases.
+
+Size (actual): six commits of the agent; three hosted runs; not measured.
+
+## Amendment 3, 2027-01-01, after the run joined with F-1744, before the next one: other recorded forces
+
+Run 53093883737 had F-1758 together with F-1744. S2 and S3 missed their limit of 1e-6 there, with 5.9e-4, 4.5e-4 and 5.9e-4. The forces to compare with had been recorded with the normals of the single faces, and F-1744 takes other normals. The iterations met their limits.
+
+The same three cases were run by hand with the normals of F-1744 and whole steps in the first try, as before this item. Their forces take the place of the old ones in the test where both items are joined. The limits stay. The forces of the missed run are within 1e-9 of them, over the force when pressed in.
+
+## Results joined with F-1744, F-1759 and F-1763, 2027-01-01
+
+With the forces of amendment 3 every check is met on Linux and Windows (run 53101506248): S1 at most 5 iterations in a solve and none begun again, S2 at most 7.6e-10, S3 74 iterations and 5.0e-10. The loose ring, the third case of S1, now ends the run (ADR 1819, L4).
+
+## Amendment 4, 2027-01-01, after a run with the whole test list of solid cases, before the next one: a word of the log is no iteration
+
+Run 53114428025 had the tests of F-1639 in it. C5 there counts the lines of a stage and wants one for each iteration. The early words of D3 came as a line more, since a note carried the `stage` too: 18 of 17 and 17 of 16.
+
+A note now has `note` alone, as the description of the line already said. Its text still names the stage. The test of F-1639 stays as it is.

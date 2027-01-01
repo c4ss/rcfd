@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/asked-f1750.spec.ts --project=unit
+diff --git a/apps/studio-web/src/renderer/scene/asked.ts b/apps/studio-web/src/renderer/scene/asked.ts
+--- a/apps/studio-web/src/renderer/scene/asked.ts
++++ b/apps/studio-web/src/renderer/scene/asked.ts
+@@ -28,7 +28,7 @@
+   press(): void {
+     this.asked = !this.on;
+     this.changed();
+-    if (!this.sending) void this.go();
++    void this.go();
+   }
+ 
+   private async go(): Promise<void> {

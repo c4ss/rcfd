@@ -121,6 +121,11 @@ impl RunService {
         self.client.runner_running()
     }
 
+    /// The service and its solver, with a warning when that is another build than the tools' ([`Client::service`]).
+    pub fn service(&self) -> Value {
+        self.client.service()
+    }
+
     /// Start the project's runner, detached, unless one is alive; waits up to 10 s for it to hold the lock.
     pub fn ensure_runner(&self) -> Result<(), String> {
         begin_write();
@@ -525,7 +530,7 @@ impl Workspace {
                     // except where the check reads a data file that this call has yet to write
                     let checked = self
                         .checkable(&nc)
-                        .map(|path| self.check_revision(&path, nc.bytes.clone()))
+                        .map(|path| self.check_to_run(&path, nc.bytes.clone(), &timed_set(&timing, &set)))
                         .transpose()?;
                     if self.asks_run(site.as_deref()) && !checked.as_ref().is_some_and(|c| c.refuses()) {
                         admitted = Some(
@@ -554,7 +559,7 @@ impl Workspace {
                     let path = self.project.resolve(&nc.rel).map_err(crate::project_error)?;
                     validation = Some(match checked {
                         Some(c) => self.pass(&c, Some(&created))?,
-                        None => self.gate(&path, Some(&created))?,
+                        None => self.gate(&path, &timed_set(&timing, &set), Some(&created))?,
                     });
                     (path, set, plan, Some(created), timing, None)
                 }
@@ -572,7 +577,17 @@ impl Workspace {
                 refuse_files("start_run", set_files(root, dir, &bytes, &path, &set))?;
                 let checked = match dry_run {
                     true => None,
-                    false => Some(self.check_revision(&path, bytes)?),
+                    false => {
+                        // F-1685 (ADR 1769 D2): the case as it will run; a run time that cannot be planned is refused below
+                        let timing = match run_time.is_some() {
+                            true => self
+                                .read_case_text(&path)
+                                .and_then(|(case, raw)| timed(&case, Some(&raw), &set, &self.rel(&path)))
+                                .unwrap_or_default(),
+                            false => None,
+                        };
+                        Some(self.check_to_run(&path, bytes, &timed_set(&timing, &set))?)
+                    }
                 };
                 let plans = || -> Result<_, RpcError> {
                     let (timing, read) = if run_time.is_some() || dry_run {
@@ -684,6 +699,7 @@ impl Workspace {
         if let Some(v) = validation.filter(|_| show_validation) {
             out["validation"] = v;
         }
+        self.add_other_build(&mut out);
         add_cost(&mut out, cost);
         Ok(out)
     }
@@ -714,7 +730,7 @@ impl Workspace {
             return Ok(None);
         }
         solid_takes(args, rel, false)?;
-        let validation = self.gate(&path, None)?;
+        let validation = self.gate(&path, &[], None)?;
         let rel = self.rel(&path);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{rel} is not UTF-8 text ({e})")))?;
@@ -784,6 +800,7 @@ impl Workspace {
         if show_validation {
             out["validation"] = validation;
         }
+        self.add_other_build(&mut out);
         if let Some((mut e, cost)) = estimate {
             // only now that the service is up: no other program runs on the way of its start (ADR 0143)
             cost.tell_free(&mut e);
@@ -791,6 +808,14 @@ impl Workspace {
         }
         add_cost(&mut out, cost);
         Ok(out)
+    }
+
+    /// ADR 1761 D4: `service` in the answer of `start_run`, only when the service calculates with another build than that
+    /// of these tools.
+    fn add_other_build(&self, out: &mut Value) {
+        if let Some(service) = self.runs.client.other_service() {
+            out["service"] = service;
+        }
     }
 
     /// What `start_run` would do (ADR 0737 P2 `dry_run`), written nowhere: the case, the `--set` entries, the store and
@@ -821,7 +846,8 @@ impl Workspace {
             }
             (None, None) => Value::Null,
         };
-        let running = self.runs.runner_running();
+        let mut runner = self.runs.service();
+        runner["would_start"] = json!(runner["running"] == false);
         json!({
             "dry_run": true,
             "case": rel,
@@ -831,7 +857,7 @@ impl Workspace {
             "check": check,
             "memory_mb": memory["mb"],
             "memory": memory,
-            "runner": {"running": running, "would_start": !running},
+            "runner": runner,
         })
     }
 
@@ -953,6 +979,7 @@ impl Workspace {
         if let Some(s) = site {
             out["site"] = json!(s);
         }
+        self.add_other_build(&mut out);
         add_cost(&mut out, cost);
         Ok(out)
     }

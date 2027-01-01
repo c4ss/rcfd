@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-runner --target-dir target/mutation --test metrics_f1735 n6_no_older_steps_value
+diff --git a/crates/rcfd-runner/src/runner.rs b/crates/rcfd-runner/src/runner.rs
+index 18f7a4214..0021e2a80 100644
+--- a/crates/rcfd-runner/src/runner.rs
++++ b/crates/rcfd-runner/src/runner.rs
+@@ -317,7 +317,7 @@ pub fn report_values(monitors_json: &Path, last_residual: Option<&Value>) -> Val
+         .into_iter()
+         .flatten()
+     {
+-        if v.is_null() {
++        if v.is_null() && mon.is_none() {
+             // no value at the last step: the last sample is an older step's (F-1735, ADR 1791 D3)
+             out.insert(name.clone(), Value::Null);
+             continue;

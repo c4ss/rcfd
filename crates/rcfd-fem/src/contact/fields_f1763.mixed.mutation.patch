@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release --locked --target-dir target/mutation -p rcfd-fem --lib contact::fields
+diff --git a/crates/rcfd-fem/src/contact/fields.rs b/crates/rcfd-fem/src/contact/fields.rs
+--- a/crates/rcfd-fem/src/contact/fields.rs
++++ b/crates/rcfd-fem/src/contact/fields.rs
+@@ -360,7 +360,9 @@ fn free_motions(
+     let vectors = if tolerance > RIGID_TOLERANCE {
+         // first the motions that only the normals of contacts resist, then of these the ones they hardly do: by the slope of
+         // the normals such a motion is mixed with others that are held well
+-        let open = held_least(&firm, n, RIGID_TOLERANCE * largest)?;
++        let firmly = |v: &Vec<f64>| -> f64 { (0..n).map(|i| v[i] * inner(&firm[i * n..(i + 1) * n], v)).sum() };
++        let mut open = held_least(&g, n, tolerance * largest)?;
++        open.retain(|v| firmly(v) <= RIGID_TOLERANCE * largest);
+         let m = open.len();
+         let times = |v: &[f64]| -> Vec<f64> { (0..n).map(|i| inner(&g[i * n..(i + 1) * n], v)).collect() };
+         let images: Vec<Vec<f64>> = open.iter().map(|v| times(v)).collect();

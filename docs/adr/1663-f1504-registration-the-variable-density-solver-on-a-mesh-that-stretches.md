@@ -124,7 +124,7 @@ Runs: 52262718830, Linux at 4b0ade3cd and Windows at 560d9aacf; 52261192922, Lin
 
 ## Amendment 2 (2026-12-28, before its run)
 
-C1 to C3 met on Windows and missed on Linux: the run ends at 0.040 s (compressible) and 0.041 s (low Mach) of 0.1 s. The mesher gives another mesh there, 575 cells instead of 589. The cause is that of V8 in amendment 9 of ADR 1673 (a branch of its own): the default scheme `linear_upwind` has no limiter, and on very flat tetrahedra its lagged part makes the inner iterations grow. It needs no moving mesh.
+C1 to C3 met on Windows and missed on Linux: the run ends at 0.040 s (compressible) and 0.041 s (low Mach) of 0.1 s. The mesher gives another mesh there, 575 cells instead of 589. The cause is that of V8 in amendment 9 of [ADR 1673](1673-f1509-registration-a-run-changes-to-another-mesh-on-the-way.md): the default scheme `linear_upwind` has no limiter, and on very flat tetrahedra its lagged part makes the inner iterations grow. It needs no moving mesh.
 
 The case of C1 to C3 takes `solver.convection = "upwind"`. Limits, steps and motion stay. It must be met on Linux and on Windows. That this cures the Linux mesh of this case as well is what the run shows; before it, it is inferred from V8 and from three meshes at rest.
 

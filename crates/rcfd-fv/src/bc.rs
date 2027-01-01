@@ -83,6 +83,11 @@ pub trait Bc: Send + Sync + std::fmt::Debug {
     fn is_coupled(&self) -> bool {
         false
     }
+    /// The condition for a patch of other faces, whose face `i` takes the data of face `from[i]` (F-1509, ADR 1673); `None`
+    /// if the condition holds nothing per face and stays as it is.
+    fn on_faces(&self, _from: &[usize]) -> Option<Box<dyn Bc>> {
+        None
+    }
     /// Clone into a box.
     fn clone_box(&self) -> Box<dyn Bc>;
 }
@@ -112,6 +117,14 @@ impl Profile {
         match self {
             Profile::Uniform(v) => *v,
             Profile::PerFace(v) => v[i],
+        }
+    }
+
+    /// The profile for a patch whose face `i` takes the value of face `from[i]`.
+    fn on_faces(&self, from: &[usize]) -> Profile {
+        match self {
+            Profile::Uniform(v) => Profile::Uniform(*v),
+            Profile::PerFace(v) => Profile::PerFace(from.iter().map(|&i| v[i]).collect()),
         }
     }
 }
@@ -167,6 +180,9 @@ impl Bc for FixedValue {
     fn coeffs(&self, ctx: &BcCtx, comp: usize) -> FaceCoeffs {
         FaceCoeffs::from_value(0.0, self.0.get(ctx.local_face)[comp], ctx.dn)
     }
+    fn on_faces(&self, from: &[usize]) -> Option<Box<dyn Bc>> {
+        Some(Box::new(FixedValue(self.0.on_faces(from))))
+    }
     fn clone_box(&self) -> Box<dyn Bc> {
         Box::new(self.clone())
     }
@@ -209,6 +225,9 @@ impl Bc for FixedGradient {
             c: 0.0,
             d: g,
         }
+    }
+    fn on_faces(&self, from: &[usize]) -> Option<Box<dyn Bc>> {
+        Some(Box::new(FixedGradient(self.0.on_faces(from))))
     }
     fn clone_box(&self) -> Box<dyn Bc> {
         Box::new(self.clone())
@@ -322,6 +341,13 @@ impl Bc for SlipWall {
             ctx.dn,
         )
     }
+    fn on_faces(&self, from: &[usize]) -> Option<Box<dyn Bc>> {
+        Some(Box::new(SlipWall {
+            law: self.law,
+            wall_velocity: self.wall_velocity.on_faces(from),
+            stress: self.stress.on_faces(from),
+        }))
+    }
     fn clone_box(&self) -> Box<dyn Bc> {
         Box::new(self.clone())
     }
@@ -354,6 +380,12 @@ impl Bc for Directed {
         let others: f64 = (0..3).filter(|&j| j != comp).map(|j| n[j] * ctx.cell_value[j]).sum();
         FaceCoeffs::from_value(e[comp] * n[comp] / nd, e[comp] * others / nd + t[comp], ctx.dn)
     }
+    fn on_faces(&self, from: &[usize]) -> Option<Box<dyn Bc>> {
+        Some(Box::new(Directed {
+            dir: self.dir,
+            tangential: self.tangential.on_faces(from),
+        }))
+    }
     fn clone_box(&self) -> Box<dyn Bc> {
         Box::new(self.clone())
     }
@@ -380,6 +412,14 @@ impl Bc for Switched {
         } else {
             self.off.coeffs(ctx, comp)
         }
+    }
+    fn on_faces(&self, from: &[usize]) -> Option<Box<dyn Bc>> {
+        let part = |b: &dyn Bc| b.on_faces(from).unwrap_or_else(|| b.clone_box());
+        Some(Box::new(Switched {
+            mask: from.iter().map(|&i| self.mask[i]).collect(),
+            on: part(self.on.as_ref()),
+            off: part(self.off.as_ref()),
+        }))
     }
     fn clone_box(&self) -> Box<dyn Bc> {
         Box::new(self.clone())

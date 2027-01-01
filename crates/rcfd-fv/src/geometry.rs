@@ -4,6 +4,7 @@
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{cancel, Error, Result};
 use rcfd_linalg::LduAddressing;
+use rcfd_mesh::overlap::Spaces;
 use rcfd_mesh::{Mesh, PatchKind};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -40,6 +41,9 @@ pub struct FvGeometry {
     pub coupled_face: Vec<bool>,
     /// Shared matrix addressing.
     pub addressing: Arc<LduAddressing>,
+    /// The separate spaces of the mesh, each with a pressure level of its own; `None` = one level for the whole mesh. Set for a
+    /// run that changes its mesh, where a gap that shuts parts the flow (F-1509, ADR 1673 amendment 5).
+    pub spaces: Option<Arc<Spaces>>,
     /// The fit of the `linear_upwind` gradient over the point neighbours; `None`: over the cells across the faces (ADR 1670).
     pub point_fit: Option<Arc<crate::point_fit::PointFit>>,
 }
@@ -133,8 +137,16 @@ impl FvGeometry {
             periodic_rot,
             coupled_face,
             addressing,
+            spaces: None,
             point_fit: None,
         })
+    }
+
+    /// This geometry with its separate spaces, if it has more than one.
+    pub fn with_spaces(mut self) -> Self {
+        let spaces = Spaces::new(&self.mesh);
+        self.spaces = (spaces.count() > 1).then(|| Arc::new(spaces));
+        self
     }
 
     /// This geometry with the `linear_upwind` gradient fitted over the point neighbours (F-1570, ADR 1670 amendment 3).
@@ -144,9 +156,13 @@ impl FvGeometry {
     }
 
     /// The geometry of `mesh`, which takes the place of this one's in a run: with the fit over the point neighbours, formed from the
-    /// new cells, if this one has it. `same_cells`: `mesh` is this mesh with its points moved, so its neighbours stay.
+    /// new cells, if this one has it. `same_cells`: `mesh` is this mesh with its points moved, so its neighbours and
+    /// its separate spaces stay.
     pub fn followed_by(&self, mesh: Arc<Mesh>, same_cells: bool) -> Result<Self> {
         let mut next = Self::new(mesh)?;
+        if same_cells {
+            next.spaces = self.spaces.clone();
+        }
         next.point_fit = match &self.point_fit {
             Some(fit) if same_cells => Some(Arc::new(fit.moved(&next))),
             Some(_) => return Ok(next.with_point_fit()),
