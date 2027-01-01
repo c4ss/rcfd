@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test flow_mean_f1735 n5_a_stop_condition_does_not_take_an_old_value
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index d255e73d1..fc7d25b2b 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -6695,7 +6695,7 @@ impl Simulation {
+         }
+         let same = |(a, b): &(&f64, &f64)| a.to_bits() == b.to_bits();
+         let n = s.x.iter().rev().zip(steps.iter().rev()).take_while(same).count();
+-        Some(&s.y[s.y.len() - n..])
++        Some(&s.y[s.y.len() - n.max(s.y.len())..])
+     }
+ 
+     /// Values of the case's reports at the last step, as `step` appended them to the monitor store (the series

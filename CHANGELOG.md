@@ -41,11 +41,23 @@ the Python functions, output formats or default numerical results; a patch versi
 * **Turbulence in a gas whose density varies.** `turbulence.model = "k_omega_sst"` now works with `fluid.density = "ideal_gas"`,
   steady and in time, with a turbulent heat flux (`fluid.prandtl_turbulent`, 0.9) and wall laws for friction and heat. It is
   checked against the solver of constant density, closed forms and balances, not yet against measured heat transfer. Moving meshes
-  are still refused (F-1503, ADR 1646).
+  are still refused. A few steps of a run in time can use up their passes without settling (F-1503, ADR 1646).
+* `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
+  the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
+  flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
+  in the duct, such as a stem. The project tool `sample_field` and
+  `rcfd project sample` give the same with `line: {points, mean: "flow"}`. See "Where along a duct the total pressure is lost" in
+  [docs/run-control.md](docs/run-control.md).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
   [docs/meshing.md](docs/meshing.md).
+* `build_mesh` with the family `surface` makes a coarse surface finer where it crosses itself, in place of an error about Steiner points
+  after a minute. The reply says so in `surface.refined`; if there is still no mesh, the message names the place. An input that
+  crosses itself is refused with the place. Surfaces that gave a mesh before give the same one.
+* **The coupled solver on meshes one cell deep.** With `solver.algorithm = "coupled"`, `solver.coupled_schur = "row_sum"` lets a flow
+  settle that diverges today in cells taller than about 1.34 times their length at a large viscosity. The converged flow is the
+  same, the number of iterations changes. The default, `"diagonal"`, keeps every bit.
 * A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
   `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
   and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in
@@ -58,9 +70,16 @@ the Python functions, output formats or default numerical results; a patch versi
   fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
   with the smallest values in the report. See "Fatigue and yield of a hot part" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
+* The result of a solid case with several materials or bodies says which material, body and element set each cell has: whole numbers in
+  the `.vtu` with their names in the same file, and the same numbers in the report. The report has the largest stress and the smallest
+  safeties of each material and body, and the values of the whole part name their material. A case with one material keeps every byte.
 * `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
   It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
   place and counts the nodes where they differ. The default is as before.
+* A design study can vary the numbers of a Gmsh script, and can keep limits on the shape: a constraint may be the extent, the area,
+  the volume or the thickness of a candidate's surface. A shape that breaks such a limit is recorded with the measured value and
+  costs no run. The script is a `.geo` file of the mesh family `surface`. A Gmsh script can start any program, so none runs until
+  you allow its folder in `RCFD_GMSH_SCRIPTS`. See [docs/meshing.md](docs/meshing.md) and [docs/design-loop.md](docs/design-loop.md).
 
 ### Fixed
 
@@ -72,7 +91,7 @@ the Python functions, output formats or default numerical results; a patch versi
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 1473 roadmap items, 879 are done, 335 partly done and 259 not started; a partly done item works for some
+comes with no warranty. Of the 1505 roadmap items, 879 are done, 335 partly done and 291 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
 ### Fixed

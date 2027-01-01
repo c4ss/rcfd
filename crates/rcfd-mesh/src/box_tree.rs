@@ -176,6 +176,22 @@ impl BoxTree {
         found
     }
 
+    /// Every item of a leaf whose box meets the box from `lo` to `hi`; the item's own box may still lie beside it.
+    pub fn each_in(&self, lo: Vec3, hi: Vec3, mut visit: impl FnMut(usize)) {
+        let mut stack = vec![0usize];
+        while let Some(i) = stack.pop() {
+            let Some(n) = self.nodes.get(i) else { break };
+            if (0..3).any(|k| n.lo[k] > hi[k] || n.hi[k] < lo[k]) {
+                continue;
+            }
+            if n.count == 0 {
+                stack.extend([n.first, i + 1]);
+                continue;
+            }
+            self.items[n.first..n.first + n.count].iter().for_each(|&k| visit(k));
+        }
+    }
+
     /// The least of `value` below each node, for [`BoxTree::least_within`].
     pub fn least_values(&self, value: impl Fn(usize) -> f64) -> Vec<f64> {
         let mut out = vec![f64::INFINITY; self.nodes.len()];

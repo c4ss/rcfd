@@ -511,7 +511,10 @@ patch; unknown patches are located errors at build time.
 - `area_std`, `area_min` and `area_max`: the area-weighted standard deviation and the smallest / largest face value of a
   boundary field over `patch`.
 - `mass_weighted_average`: `sum phi q / sum phi` over `patch`. The signed face flux is the weight, so the value is the same
-  on an inflow and an outflow patch. A patch whose net flux cancels is an error.
+  on an inflow and an outflow patch. With flow both ways it is the ratio of two net flows and can lie outside the values
+  on the patch. When `abs(sum phi)` is less than a third of `sum abs(phi)` it says nothing about them, and the report has
+  no value at that step: an empty cell in `monitors.csv`, no sample in `monitors.json`, `null` in the step events,
+  `residuals.jsonl` and `metrics.json`, and a stop condition on it is not met (F-1735, ADR 1791).
 - `vector_flux`: the net momentum flux `sum phi (u . d)` through `patch` along the unit vector of `direction` (unit N).
   Incompressible fluxes are scaled by `physics.rho`; the compressible flux is already a mass flux. Not available with the
   variable-density solver.
@@ -525,7 +528,8 @@ interface.
 
 Surfaces (plane, sphere, cylinder, cone and general quadric cuts, iso-clip, offset, rotational / translated instances),
 rakes, point clouds and case difference fields are library objects (`rcfd_post::surfaces`, `rcfd_post::compare`) without
-case-tree keys.
+case-tree keys. `rcfd post` cuts a finished run along a line, see
+[where along a duct the total pressure is lost](run-control.md#where-along-a-duct-the-total-pressure-is-lost).
 
 ### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
 
@@ -1454,11 +1458,14 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   `relax`, `relax_nut`, the start values and the inlet specifications mean what they mean at constant density; a viscosity ratio
   takes `mu/rho` of the start. An `inlet` of `stagnation` or `mass_flow` needs `turbulence_spec = "values"`, because its speed is
   a result. Fields `k`, `omega`, `nut`, `wall_distance`, `y_plus`; report `y_plus`; monitor `res_nut`, which a steady run holds
-  against `solver.tolerance_u` too. `solver.linear_upwind_limiter` does not act on k and omega. Errors: other models, `real_gas`,
-  `sst_variant = "bsl"`, `wall_omega = "low_re"`, `wall_omega_production = "bounded"`, `roughness_height`,
-  `time_fallback = "euler"`, `solver.time_scheme = "bdf2_bounded"`, laminar regions. Settings of a running simulation cannot be
-  changed. It also runs on a moving mesh (`deformation = "smoothing"`, implicit Euler) and through `[dynamic_mesh.meshes]` (F-1585,
-  ADR 1774; its checks have not run yet): the wall distance is computed afresh in every step. Other models are refused there. The heat transfer has not been compared with measurements yet.
+  against `solver.tolerance_u` too. The production of omega in the wall cells is always the `bounded` one of
+  `turbulence.wall_omega_production`, whatever that key says. `solver.linear_upwind_limiter` does not act on k and omega. Errors:
+  other models, `real_gas`, `sst_variant = "bsl"`, `wall_omega = "low_re"`, `roughness_height`, `time_fallback = "euler"`,
+  `solver.time_scheme = "bdf2_bounded"`, laminar regions. Settings of a running simulation cannot be changed. It also runs on a
+  moving mesh (`deformation = "smoothing"`, implicit Euler) and through `[dynamic_mesh.meshes]` (F-1585, ADR 1774; not all of its
+  checks are met yet): the wall distance is computed afresh in every step. Other models are refused there. The heat transfer has
+  not been compared with measurements yet. `fluid.density_scheme` is `linear_upwind` by default, without a limiter: in time the
+  density can then keep a step from settling, even in a laminar gas on a mesh at rest. `"upwind"` settles there.
 * `energy.viscous_heating` (false): viscous heating in the energy equation, the viscous work `div(tau . u)` of the
   total enthalpy in the compressible mode, the dissipation `tau : grad u` in the low_mach mode; `energy.heat_source`
   (W/m3, 0): a uniform volumetric heat source. Both need `fluid.density = "ideal_gas"` (errors otherwise) and work
@@ -2043,6 +2050,11 @@ the flow is missing, the run gives one `warning` with `kind = "mass_balance_unso
 [run-control.md](run-control.md)). The warning changes nothing in the run. The growth starts
 from rounding, so such a run can look settled first and diverge later, and a run that ends in between is not warned by this: with one
 side of the box moving and `nu = 100` the flow had settled at iteration 31, was 4e-3 of the wall speed away at 200, and was warned at 232.
+
+**`solver.coupled_schur`** (`diagonal`, the default, or `row_sum`; F-1607, [ADR 1692](adr/1692-f1607-registration-the-row-sum-in-the-preconditioner-of-the-coupled-solver.md))
+is another way out of the same divergence. In cells taller than about 1.34 times their length the pressure correction computed with the
+diagonal of the momentum matrix is too large, and the error grows. `row_sum` computes it with the row sums, as SIMPLEC does. The
+converged flow is the same; the number of iterations changes. It is an error with any other algorithm and with `solver.alpha_u = 1`.
 
 Wave 19A (ADR 0029) added open boundaries, body forces, the energy equation and solid zones.
 

@@ -181,6 +181,8 @@ pub fn serve(project: &Path) -> Result<i32, String> {
     let dot = dot_dir(project);
     std::fs::create_dir_all(&dot).map_err(|e| format!("{}: {e}", dot.display()))?;
     let cfg = Config::load(project)?;
+    // ADR 1761: asked before the lock is taken, so that the record follows the lock as fast as before
+    let facts = crate::build::version_facts(&cfg.solver());
     // before the lock, so that who sees the lock held sees the sign too (F-1239)
     let _sign = sys::RunnerSign::hold(&dot);
     let lock = sys::acquire_lock(&dot.join("runner.lock")).map_err(|e| format!("runner lock: {e}"))?;
@@ -198,6 +200,7 @@ pub fn serve(project: &Path) -> Result<i32, String> {
     };
     let mut info = json!({"pid": std::process::id(), "started": records::now_iso(), "config": cfg,
                           "config_source": cfg_src, "rcfd_bin": cfg.solver()});
+    crate::service::note_solver(&dot, facts);
     // Q-RL-2 (ADR 0801): who started this runner, additive (G4); absent when the starter did not say
     if let Some(by) = crate::started_by::StartedBy::from_env() {
         by.record(&mut info);
@@ -231,6 +234,7 @@ pub fn serve(project: &Path) -> Result<i32, String> {
     if !gone {
         log(&format!("runner {} shut down cleanly", std::process::id()));
     }
+    let _ = std::fs::remove_file(dot.join(crate::service::SOLVER_FILE));
     let _ = std::fs::remove_file(dot.join("runner.json"));
     drop(lock);
     // after the lock: while this runner held it, the request told a start to wait for it (ADR 0229 D2)
@@ -301,7 +305,7 @@ pub fn residual_line(v: &Value, idx: u64) -> Value {
 
 /// Final report values for `metrics.json` (ADR 0135 amendment 3): the report names are the `monitors` keys of the last
 /// residual line (`rcfd run --status-monitors`); each value is the last `y` of that series in the solver's
-/// `monitors.json`, else the residual line's value. Non-finite values are `null` (as serde_json writes them).
+/// `monitors.json`, else the residual line's value; one without a value in the line has none. Non-finite values are `null` (as serde_json writes them).
 pub fn report_values(monitors_json: &Path, last_residual: Option<&Value>) -> Value {
     let mon: Option<Value> = std::fs::read_to_string(monitors_json)
         .ok()
@@ -313,6 +317,11 @@ pub fn report_values(monitors_json: &Path, last_residual: Option<&Value>) -> Val
         .into_iter()
         .flatten()
     {
+        if v.is_null() {
+            // no value at the last step: the last sample is an older step's (F-1735, ADR 1791 D3)
+            out.insert(name.clone(), Value::Null);
+            continue;
+        }
         let fin = mon
             .as_ref()
             .and_then(|m| m["series"][name.as_str()]["y"].as_array())
@@ -890,6 +899,13 @@ impl<S: RunStore> Runner<S> {
                     dir.display()
                 ),
             );
+        }
+        // ADR 1761: a run queued under another version gets the text of this one. The solid driver has a text of its own,
+        // which run.json never had. A refused write leaves the launch record as the truth.
+        if cmd.get_program() == self.solver.as_os_str() {
+            if let Some(v) = launch["solver"]["version"].as_str() {
+                note("run.json", self.store.write_launch_version(&id, v));
+            }
         }
         match cmd.spawn() {
             Ok(mut child) => {

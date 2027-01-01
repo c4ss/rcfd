@@ -109,8 +109,9 @@ struct Channel {
     iterations: Result<usize, f64>,
 }
 
-/// The channel in the variable-density solver, with adiabatic walls or walls at `T_WALL`.
-fn gas_channel(hot: bool) -> Channel {
+/// The channel in the variable-density solver, with adiabatic walls or walls at `T_WALL`; `bounded` is the production of omega
+/// in the wall cells (amendment 10).
+fn gas_channel(hot: bool, bounded: bool) -> Channel {
     let (g, u, p) = channel();
     let mut t = ScalarField::uniform("T", &g, T_IN);
     at_inlet(&g, &mut t, T_IN);
@@ -133,6 +134,7 @@ fn gas_channel(hot: bool) -> Channel {
     let mut model = VarDensitySst::with_walls(g.clone(), &WALLS, K_IN, W_IN).unwrap();
     model.k.relax = 0.6;
     model.omega.relax = 0.6;
+    model.bounded_wall_production = bounded;
     at_inlet(&g, &mut model.k.field, K_IN);
     at_inlet(&g, &mut model.omega.field, W_IN);
     let model = Arc::new(Mutex::new(model));
@@ -154,10 +156,16 @@ fn gas_channel(hot: bool) -> Channel {
     }
 }
 
-/// A1.
+/// A1, with the production of omega in the wall cells bounded in both solvers and in neither (amendment 10).
 #[test]
-#[cfg_attr(debug_assertions, ignore = "heavy: two channels to 1e-11, run in release")]
+#[cfg_attr(debug_assertions, ignore = "heavy: four channels to 1e-11, run in release")]
 fn a1_with_constant_density_the_solver_equals_the_incompressible_one() {
+    for bounded in [true, false] {
+        a1(bounded);
+    }
+}
+
+fn a1(bounded: bool) {
     let (g, u, p) = channel();
     let mut s = SimpleSettings::new(NU, Coupling::Simplec);
     s.alpha_u = 0.8;
@@ -165,6 +173,7 @@ fn a1_with_constant_density_the_solver_equals_the_incompressible_one() {
     let mut flow = SimpleSolver::new(g.clone(), u, p, s);
     let mut model = KOmegaSst::new(g.clone(), NU, &WALLS, K_IN, W_IN).unwrap();
     model.relax_turb = 0.6;
+    model.bounded_wall_production = bounded;
     at_inlet(&g, &mut model.k, K_IN);
     at_inlet(&g, &mut model.omega, W_IN);
     let old = settle(1e-11, || {
@@ -177,10 +186,10 @@ fn a1_with_constant_density_the_solver_equals_the_incompressible_one() {
             model.omega.values.clone(),
         ]
     });
-    let new = gas_channel(false);
+    let new = gas_channel(false, bounded);
     let m = new.model.lock().unwrap();
     let yp: Vec<f64> = m.y_plus().iter().map(|y| y.1).collect();
-    println!("A1 iterations {old:?} and {:?}", new.iterations);
+    println!("A1 bounded {bounded}: iterations {old:?} and {:?}", new.iterations);
     println!("A1 y+ lower wall {:?}, upper wall {:?}", yp[30], yp[90]);
     let u_scale = largest(&part(&flow.u.values, 0));
     let nut: Vec<f64> = m.mu_t.iter().zip(&new.flow.rho).map(|(m, r)| m / r).collect();
@@ -231,7 +240,7 @@ fn d_the_heated_channel_keeps_mass_energy_and_species() {
         flow,
         model,
         iterations,
-    } = gas_channel(true);
+    } = gas_channel(true, true);
     let g = flow.geom.clone();
     let m = model.lock().unwrap();
     println!("D channel: iterations {iterations:?}");
@@ -781,4 +790,84 @@ fn m2_manufactured_solution_of_the_whole_solver_is_second_order() {
     println!("M2 orders of u, v, p, T, k, omega {orders:.2?}, limit 1.5 for the last; settled {settled:?}");
     assert!(settled.iter().all(|&s| s), "not settled: {settled:?}");
     assert!(orders[2].iter().all(|&p| p >= 1.5), "{orders:?}");
+}
+
+// ---- E1: a step settles with wall cells far below y+ 5 (amendment 10) ------------------------------------------------------
+
+/// Steps of 20 that end at the largest number of passes: gas at 20 m/s in a closed box with hot walls and a first cell centre at
+/// 1e-5 m, compressible.
+fn steps_that_do_not_settle(bounded: bool) -> usize {
+    const SPEED: f64 = 20.0;
+    const MU: f64 = 1.8e-5;
+    const FIRST: f64 = 1e-5;
+    let gas = IdealGas { r: 287.0, cp: 1004.5 };
+    let shape = |size: f64| {
+        let mesh = box_2d_graded(32, 32, size, size, [Grading::Symmetric(200.0); 2], false, false).unwrap();
+        Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap())
+    };
+    let first = |g: &FvGeometry| {
+        let f = g.mesh.patch("xmin").unwrap().faces().next().unwrap();
+        g.dn[f - g.n_internal]
+    };
+    let size = FIRST / first(&shape(1.0));
+    let g = shape(size);
+    let mut u = VectorField::uniform("U", &g, [-SPEED, 0.0, 0.0]);
+    let mut t = ScalarField::uniform("T", &g, 300.0);
+    for p in SIDES {
+        u.set_bc(&g, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        t.set_bc(&g, p, Box::new(FixedValue::scalar(360.0))).unwrap();
+    }
+    let mut s = VdSettings::new(
+        gas,
+        Property::Constant(MU),
+        Property::Constant(MU * gas.cp / PR),
+        Coupling::Simplec,
+    );
+    s.mode = DensityMode::Compressible;
+    s.reference_pressure = 1e5;
+    s.alpha_h = 1.0;
+    s.component_diag_correction = true;
+    s.transient = Some(TransientSettings {
+        scheme: TimeScheme::ImplicitEuler,
+        max_inner: 400,
+        tol: 1e-11,
+    });
+    let control = |tol_abs, tol_rel, max_iter| SolveControl {
+        tol_abs,
+        tol_rel,
+        max_iter,
+    };
+    s.momentum_solver = control(1e-13, 1e-8, 2000);
+    s.pressure_solver = control(1e-14, 1e-8, 20_000);
+    s.energy_solver = control(1e-14, 1e-10, 2000);
+    let p = ScalarField::uniform("p", &g, 1e5);
+    let mut flow = VarDensitySolver::new(g.clone(), u, p, t, s).unwrap();
+    let mut model = VarDensitySst::with_walls(g.clone(), &SIDES, 4.0, 4.0 * 1.2 / (10.0 * MU)).unwrap();
+    model.bounded_wall_production = bounded;
+    model.k.solver = control(1e-14, 1e-10, 500);
+    model.omega.solver = control(1e-14, 1e-10, 500);
+    flow.closure = Some(Arc::new(Mutex::new(model)));
+    let dt = 0.01 * size / SPEED;
+    let mut stuck = 0;
+    for n in 1..=20 {
+        let step = flow.advance(dt).unwrap();
+        if !step.converged {
+            println!(
+                "E1 bounded {bounded}: step {n} ends at {:.1e} after {} passes",
+                step.change, step.inner
+            );
+            stuck += 1;
+        }
+    }
+    stuck
+}
+
+/// E1 and its negative control.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: 40 steps of up to 400 passes, run in release")]
+fn e1_every_step_settles_with_wall_cells_below_y_plus_5() {
+    let (on, off) = (steps_that_do_not_settle(true), steps_that_do_not_settle(false));
+    println!("E1: {on} steps do not settle (limit 0), with the production unbounded {off} (at least 1)");
+    assert_eq!(on, 0);
+    assert!(off >= 1, "the case does not show the fault any more");
 }

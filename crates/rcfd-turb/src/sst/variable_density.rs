@@ -237,6 +237,9 @@ pub struct VarDensitySst {
     pub law: SpaldingLaw,
     /// `y+` of a wall cell above which its omega is held at the blended viscous and logarithmic value.
     pub omega_fix_y_plus: f64,
+    /// Whether the omega production of a wall cell stays below `gamma S^2`, as [`super::KOmegaSst::bounded_wall_production`]
+    /// (ADR 1616); `true` here (ADR 1646, amendment 10): without it a step with y+ below 5 may never settle.
+    pub bounded_wall_production: bool,
     wall_names: Vec<String>,
     walls: Vec<WallFace>,
     /// The entry of `walls` nearest to each cell that has one, `(cell, entry)`.
@@ -270,6 +273,7 @@ impl VarDensitySst {
             prandtl_t: 0.9,
             law: SpaldingLaw::default(),
             omega_fix_y_plus: 5.0,
+            bounded_wall_production: true,
             wall_names: Vec::new(),
             walls: Vec::new(),
             wall_cells: Vec::new(),
@@ -569,7 +573,11 @@ impl VarDensitySst {
             gas.mass_flux,
             &diffusivity(SIGMA_W),
             |c| {
-                let made = blend_constant(f1[c], GAMMA) * production[c] / nut_now[c].max(1e-30);
+                let gamma = blend_constant(f1[c], GAMMA);
+                let mut made = gamma * production[c] / nut_now[c].max(1e-30);
+                if self.bounded_wall_production && wall_production[c].is_some() {
+                    made = made.min(gamma * strain[c] * strain[c]);
+                }
                 gas.rho[c] * (made + squeeze(c) * wv[c] + cross[c].0)
             },
             |c| gas.rho[c] * (blend_constant(f1[c], BETA) * wv[c] + stretch(c) + cross[c].1),
