@@ -2,7 +2,7 @@
 //! named regions become the patches of a mesh of tetrahedra. The chain is `rcfd_mesh::surface_volume::volume_mesh`; here
 //! are its parameters, the files read with their hashes, the refusals with their places and the answer.
 
-use super::{cad, Built, Refusal, RCFD_VERSION};
+use super::{cad, script, Built, Refusal, RCFD_VERSION};
 use crate::{RpcError, Workspace};
 use rcfd_io::common::SurfaceImport;
 use rcfd_io::native_mesh::{self, NativeMesh};
@@ -69,7 +69,7 @@ pub(crate) fn is_cad_file(path: &str) -> bool {
     file_type(path).is_some_and(cad::is_cad)
 }
 
-fn at(p: &str) -> String {
+pub(super) fn at(p: &str) -> String {
     format!("/params/{p}")
 }
 
@@ -289,7 +289,7 @@ fn read(ws: &Workspace, file: &str, unit: &str, (size, angle): (f64, f64)) -> Re
     let no = |m: String| vec![(at("file"), m)];
     let Some(kind) = file_type(file) else {
         return Err(no(format!(
-            "file '{file}' is not a surface file; valid: .{}",
+            "file '{file}' is not a surface file; valid: .{}, and .geo for a Gmsh script",
             EXTENSIONS.join(", .")
         )));
     };
@@ -333,7 +333,7 @@ fn read(ws: &Workspace, file: &str, unit: &str, (size, angle): (f64, f64)) -> Re
 }
 
 /// The native file of a mesh with its recipe.
-fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<Refusal>> {
+pub(super) fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<Refusal>> {
     let nm = NativeMesh {
         mesh: Some(mesh.clone()),
         recipe: Some(recipe.clone()),
@@ -342,7 +342,7 @@ fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<Refusal>> {
     native_mesh::to_bytes(&nm).map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
 }
 
-fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
+pub(super) fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
     let q = check_mesh(mesh);
     if !q.is_ok() {
         return Err(vec![(
@@ -364,6 +364,13 @@ fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
 
 /// Build the family with `params`; the cell limit of `ws` is judged before the mesh is made and on the mesh (D7).
 pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> Result<SurfaceBuild, RpcError> {
+    if params
+        .get("file")
+        .and_then(Value::as_str)
+        .is_some_and(script::is_script)
+    {
+        return script::build(ws, what, params);
+    }
     let refused = |l| super::refused("refused", l);
     if let Some(file) = params.get("file").and_then(Value::as_str).filter(|f| is_mesh_file(f)) {
         return on_mesh(ws, what, file, params);
@@ -433,8 +440,14 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     if !converter.is_null() {
         surface["converter"] = converter;
     }
+<<<<<<< HEAD
     if let Some(r) = &made.layers {
         surface[LAYERS] = told(r, &read.patch_names());
+=======
+    if let Some(h) = made.finest {
+        // the first surface gave no mesh (ADR 1760 D9)
+        surface["refined"] = json!({"tries": made.tries, "smallest_edge": h});
+>>>>>>> origin/main
     }
     Ok(SurfaceBuild {
         surface,

@@ -68,3 +68,13 @@ Who reads the values:
 - Between r = 1/3 and 1 the value can still lie up to one spread outside. It is the ratio of two net flows there and is said to be that in the case schema.
 - A live plot fed by `monitors.get` joins the samples on both sides of a gap by a line; the charts of the windows show the gap.
 - An average over a cycle of an opening (`sum over time of phi q / sum over time of phi`) is what one wants there; it is another report.
+
+## Addendum 1 (2026-12-31): the results
+
+Run 53020460244 (the pull request's tests and planted faults at commit f817fd094, Linux): **N1 to N8 met.** The planted faults M1, M2 and M3 are caught.
+
+**N9 is open in one point.** All other jobs passed, the Studio job on Windows with them. In the Studio job on Linux (run 53020460246) one of 1254 tests failed, K5 of `screens-f1521.spec.ts`, with "apiRequestContext._wrapApiCall: Target page, context or browser has been closed" and no line of the test. The program had ended as the check wants it, after 10.3 s of 25 allowed; the error comes from a call of Playwright into it. F-1735 changes nothing of the Studio. The repeat of that job was cancelled by the merge, so there is no green one of this commit. No existing test was edited.
+
+## Addendum 2 (2027-01-01): N9
+
+**N9 is met.** The run of main on the commit that brought this item in (bde202011, run 53045109262) is green. In its Studio job on Linux 1258 tests passed and none failed, with K5 of `screens-f1521.spec.ts` among them: the program ended 10.3 s after the last window's close, 25 s allowed. N1 to N9 are met and the three faults are caught, so the item is **done**.
