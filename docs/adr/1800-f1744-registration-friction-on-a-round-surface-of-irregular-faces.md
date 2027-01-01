@@ -114,3 +114,11 @@ So a new default would change four records of bits and most tests of a fit on a 
 Size (actual): six commits of the agent; three hosted runs; not measured.
 
 Correction to the list: of `sa_contact_supernodal_f615` one test is named, v2; a second line of its log came from a thread without a name.
+
+## Amendment 2, 2027-01-01, after the results: a false alarm
+
+A press fit without friction seemed to have a fault at its edges: with these normals the movements of both sides added up to 0.186 and 0.213 mm there, with an interference of 0.200 mm. The ring was loose: nothing held it along the axis, and it had moved 165 mm, of which the run had warned; held by 1 MPa it gives 0.200 mm at every height, as the normals of the faces do.
+
+Without these normals the lean of the faces holds such a ring by chance. So a case that seemed to work can now show that a body in it is loose. This reaches users only together with F-1763 (ADR 1819), which is to end such a run with the reason.
+
+To come before F-1744 lands, with its limits registered before its run: the movements of both sides add up to the interference at every height, the edges included, for cells that match and do not, elastic and yielding, with and without friction, and with the normals of the faces as the comparison.
