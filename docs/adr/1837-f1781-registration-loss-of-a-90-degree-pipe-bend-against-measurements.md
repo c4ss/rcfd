@@ -102,3 +102,7 @@ If both radii stay below it, the question is closed with "the scheme does not mo
 | R3 | `K` on the two meshes | 5 percent | the 14 percent to be decided, from run 53085042145 | 3 percent | 1.7 | solution verification |
 | R4 | `K` against the smooth sets | inside the bands above | sources 1 to 3 | inside | none | validation |
 | R5 | `K` at `R/D` 1.0 over `K` at 2.0 | 1.44 to 1.78 | sources 1 and 3 | 1.6 | none | validation |
+
+## Note, 2027-01-01: the first of the four runs, no conclusion yet
+
+`R/D` 1.0, `upwind`, coarser mesh, run [53114409169](https://github.com/c4ss/rcfd/actions/runs/53114409169): at rest after 1280 iterations, `K` = 0.257. Slopes before and behind the bend differ by 2.3 percent. The friction factor before the bend is 0.01462, which is 6.5 percent below smooth Colebrook (0.01564). R1 is registered for the finer mesh and will be judged there; on this mesh it would be missed. Nothing is concluded before the other three runs.
