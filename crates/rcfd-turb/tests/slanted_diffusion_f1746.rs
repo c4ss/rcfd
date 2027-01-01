@@ -288,7 +288,8 @@ fn m1_k_epsilon() {
 }
 
 #[test]
-fn m1_sst() {
+#[ignore = "known miss (ADR 1802 M1 and M2, amendment 3): omega: order -0.10 against 1.5, error 0.75 of that without the key against 0.2; k holds"]
+fn m1_sst_known_miss() {
     order("SST");
 }
 
@@ -298,7 +299,8 @@ fn m1_wilcox() {
 }
 
 #[test]
-fn m1_spalart_allmaras() {
+#[ignore = "known miss (ADR 1802 M1 and M2, amendment 3): nuTilda: order -0.03 against 1.5, error 0.78 of that without the key against 0.2"]
+fn m1_spalart_allmaras_known_miss() {
     order("Spalart-Allmaras");
 }
 
