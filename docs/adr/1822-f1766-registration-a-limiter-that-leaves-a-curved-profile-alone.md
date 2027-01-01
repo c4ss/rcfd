@@ -97,3 +97,33 @@ Another agent (F-1773) found that the velocity gradient in cells at a periodic f
 ## Amendment 4, 2027-01-01, before the first run of K4: its case
 
 K4 runs with the program: box 2 x 1 x 0.5 of `f1760_inlet_box.msh`, `y` divided by 5, 10, 20 and 40, walls at both sides of the gap, symmetry at the sides, uniform inlet of speed 1, outlet with fixed pressure. Laminar, Reynolds number 1000 with the gap, `simplec`, `linear_upwind`, `point_neighbours`, 3000 iterations, started from speed 1. Each factor runs without a limiter, with `barth_jespersen` and with `barth_jespersen_points`. The rule of the row stays.
+
+## Amendment 5, 2027-01-01, after the first hosted run: K5 and K3c missed
+
+Run 53096621847 (ubuntu). K1 at 8 cells, K3, K6, K7 and `baseline_hashes` hold. The limits stay, and both misses count: the item can be `partial` at best.
+
+| Row | Limit | Result |
+|---|---|---|
+| K3 | 0.15 | 0.120 (`barth_jespersen` 0.085) |
+| K3c | at least 0.20 | 0.164, missed |
+| K5 | 1e-6 | 5.5e-3, missed |
+
+**K3c.** Without a limiter the overshoot is only a little above the limit of K3. So K3 holds, but it says little about what the limiter prevents.
+
+**K5: the run without a limiter is the wrong one.** Nothing changes along this channel, so convection does nothing in the exact solution and `upwind` gives the right mean speed of the mesh. Converged to 1e-9, `periodic_seam.diffusivity = "pair"`:
+
+| Scheme | Gradient | Limiter | Mean speed |
+|---|---|---|---|
+| `upwind` | | | 19.7928 |
+| `linear_upwind` | `face_neighbours` | any of the three | 19.7928 |
+| `linear_upwind` | `point_neighbours` | none | 19.8991 |
+| `linear_upwind` | `point_neighbours` | `barth_jespersen` | 19.7966 |
+| `linear_upwind` | `point_neighbours` | `barth_jespersen_points` | 19.7968 |
+
+`periodic_gradient = "partner_cell"` gives the same values. In the cells beside the wall the speed without a limiter is 17.15 in the middle of the period and 18.16 and 16.59 in the two columns at the periodic sides.
+
+Cause: `neighbours` in `crates/rcfd-fv/src/point_fit.rs` goes through internal faces only. A cell at a periodic side gets its partner across the face, but not the cells it touches across an edge or a point. With such a one-sided set a profile that is curved across the flow gives a gradient along the flow: for `u = y^2/2` on bricks of size 1 it is 0.219 in place of 0. This is an error of F-1570, not of the limiter, and needs its own item. K5 as registered belongs to the acceptance of that repair.
+
+**What this means for the other rows.** K1 and K2 run on tetrahedra with periodic sides and `point_neighbours`, so they contain this error too. How large it is there was not measured.
+
+**Test.** `k5_bricks_stay_near_the_flow_without_convection` compares the new value with `upwind` (2e-4 by hand) and allows 1e-3. K3 also asks for less overshoot than without a limiter. Both bounds were set after these runs; they guard the state and are no evidence for the rows.
