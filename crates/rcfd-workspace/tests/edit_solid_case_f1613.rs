@@ -221,7 +221,7 @@ fn d_an_edit_that_makes_an_error_is_refused_with_key_and_line() {
     let e = b.refused(json!({"mesh.file": "../../outside.msh"}));
     assert_eq!(e.code, 1003);
     assert!(e.message.contains("at mesh.file, line 6: "), "{}", e.message);
-    assert!(e.message.contains("outside"), "{}", e.message);
+    assert!(e.message.contains("leaves the project folder"), "{}", e.message);
     let all = found(&e);
     assert!(
         all.iter().any(|d| d["path"] == "mesh.file" && d["line"] == 6),
