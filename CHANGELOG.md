@@ -38,6 +38,11 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* A hint, SV326, when a case reports friction on a wall of tetrahedra. Such a report is not the friction that the flow feels: in a
+  straight channel it came out 1 percent too high in laminar flow and 14 to 16 percent with a wall function. The flow itself is not
+  changed by what is reported. Write `wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }` under `[solver]` to
+  report the friction that is applied; both keys exist already. Layers of prisms are not concerned. See "Friction on tetrahedra" in
+  [docs/case-schema.md](docs/case-schema.md).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
