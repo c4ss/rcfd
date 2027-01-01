@@ -6214,10 +6214,18 @@ impl Simulation {
             held,
             self.loose.notice(),
             self.pressure_floor.notice(),
-            self.unsettled.notice(),
+            self.most_unsettled().or_else(|| self.unsettled.notice()),
             steady,
         ];
         others.into_iter().flatten().collect()
+    }
+
+    /// That more than half of the steps of a turbulent gas on a moving mesh did not settle (F-1585, ADR 1774 amendment 9). No
+    /// other run has this notice.
+    pub(crate) fn most_unsettled(&self) -> Option<crate::held_back::TimeNotice> {
+        let here = vd::takes_sst(&self.case) && get_b(&self.case, "dynamic_mesh.enabled");
+        let last = self.is_done().then(|| self.iteration());
+        here.then(|| self.unsettled.most(last)).flatten()
     }
 
     /// How many steps of this run in time used up their passes, also where no notice says so (F-1756, ADR 1812 D5).

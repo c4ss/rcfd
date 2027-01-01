@@ -112,11 +112,74 @@ impl UnsettledSteps {
             fields,
         })
     }
+
+    /// The notice of a run with turbulence in a gas on a moving mesh, once more than half of its steps did not settle (F-1585,
+    /// ADR 1774 amendment 9). It takes the place of [`Self::notice`]; `last` is the step at which the run ended, if it has.
+    pub(crate) fn most(&self, last: Option<usize>) -> Option<TimeNotice> {
+        let (first, worst, p) = self.found.as_ref()?;
+        if 2 * self.unsettled <= self.steps {
+            return None;
+        }
+        // the key takes at most 1000 passes
+        let other = match 3 * p.most {
+            more @ ..=1000 => format!("{} = {more}", p.most_key),
+            _ => "half of solver.dt".to_string(),
+        };
+        let message = format!(
+            "{} of {} time steps did not settle, more than half: they used all {} passes, last change up to {:.2e} ({} = {:e}); before \
+             you use a result, such as a discharge coefficient, compare it with a run of {other}; mass and values may be wrong. \
+             First: step {} at {:.6e} s; worst: step {} at {:.6e} s (ADR 1774)",
+            self.unsettled,
+            self.steps,
+            p.most,
+            worst.change,
+            p.tolerance_key,
+            p.tolerance,
+            first.step,
+            first.time,
+            worst.step,
+            worst.time,
+        );
+        let mut fields = self.count()?;
+        fields["message"] = json!(&message);
+        Some(TimeNotice {
+            key: "unsettled_steps",
+            first_step: last.or(self.said).unwrap_or(0),
+            message,
+            fields,
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// S3 of ADR 1774: half of the steps is not yet most of them, one more is.
+    #[test]
+    fn s3_more_than_half_of_the_steps() {
+        let mut all = UnsettledSteps::default();
+        for (i, settled) in [false, true, true, false].into_iter().enumerate() {
+            all.add(i + 1, 0.5, passes(settled, 2e-7, false));
+        }
+        assert!(all.most(None).is_none());
+        all.add(5, 2.5, passes(false, 3e-7, false));
+        assert!(all.notice().is_none());
+        assert_eq!(all.most(None).unwrap().first_step, 0);
+        let n = all.most(Some(5)).unwrap();
+        assert_eq!(
+            (n.key, n.first_step, &n.fields["unsettled"]),
+            ("unsettled_steps", 5, &json!(3))
+        );
+        for part in [
+            "3 of 5 time steps did not settle",
+            "all 30 passes",
+            "3.00e-7",
+            "the.passes = 90",
+        ] {
+            assert!(n.message.find(part).is_some_and(|at| at < 250), "{part}: {}", n.message);
+        }
+    }
 
     fn passes(settled: bool, change: f64, asked: bool) -> Passes {
         Passes {

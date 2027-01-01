@@ -226,6 +226,8 @@ step is more than 1000 times the tolerance. With the default tolerance about one
   `change`, the last change in the unit of the tolerance), `tolerance` and `passes` with the names of their keys (`tolerance_key`, `passes_key`).
 * A run that says so: one `warning` event, `kind = "unsettled_steps"`, at the step where it first holds. At the end `reason` ends with the sentence, `unsettled_steps` has it as
   `message`, and the report page and the last line of `rcfd run` have it too.
+* k-omega SST in a gas on a moving mesh (F-1585, ADR 1774): when more than half of the steps did not settle, one more `warning` of this kind comes at the end, also with the default
+  tolerance. It says how many, how large the last change was, and to compare your result with a run of three times the passes. It is then the `message` in all the places above.
 
 State, exit code and results stay those of the run. Mass and values may be wrong in the steps that did not settle, and `change` says how far they were from it.
 rcfd names no cure, because none has been shown to help in general. The monitor `inner_iterations` of a gas run and `outer_iterations` in the `iteration` events show every step. Nothing is said where the number of passes is fixed: `piso`, `pimple`

@@ -372,3 +372,20 @@ Whether V1 can be trusted is measured in ADR 1849 (F-1793, on its own branch), w
 - Nothing in the solver changed for V2 or for the steps that do not settle. [Dynamic mesh](../dynamic-mesh.md) tells the user of both, and a run with such steps says so by `unsettled_steps` (ADR 1812).
 - The tests of T1 and of V1 with V2 stay in the files as known misses. V1 with V2 fails on the mass alone. T2 stays checked in every run, by the test of W1.
 - The heated plate and channel (rows A2 and C1 to C5 of ADR 1646) are not in this branch, and neither are its row F3 and amendments 6 to 8. A2 and C1 to C5 have to run again, and all of it comes with a request of its own. F3 ran and passed in the hosted run of amendment 7.
+
+## Amendment 9 (2027-01-01, before any run of its rows): a run with mostly unsettled steps says so at its end
+
+Asked by the lead: a count alone is easy to overlook, and with a moving valve it is most of the steps. `unsettled_steps` (ADR 1812) gives a sentence only where the case sets the tolerance or the last change is large.
+
+- **When:** k-omega SST, an ideal gas and a moving mesh, and more than half of the steps used up all their passes. No other run changes.
+- **What:** one warning at the end. It has the number of such steps, the largest last change, and the advice to compare a result such as a discharge coefficient with a run of three times the passes. The same sentence stands in the reason of the end, the `finish` event, the status and the report page, under the key `unsettled_steps`.
+- **What it is not:** a proof. Two runs that agree can still share an error.
+- Where the case sets the tolerance itself, the warning of ADR 1812 at the first such step stays; this one comes at the end besides.
+
+| Row | Check | Limit | Kind |
+|---|---|---|---|
+| S1 | a turbulent gas pushed by a wall, 3 passes a step: one warning at the end, the same sentence in all four places | exact | code verification |
+| S2 | the same with settled steps, with the mesh at rest, and laminar: no such sentence | exact | code verification |
+| S3 | two of four steps: nothing; three of five: said; number, last change and advice in the first 250 characters | exact | code verification |
+
+Planted fault: the rule never holds. S1 has to fail.

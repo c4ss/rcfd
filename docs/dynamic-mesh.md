@@ -407,7 +407,8 @@ adaptive time step, velocity expressions and user functions.
   most 100 passes) nearly every step used up all its passes with `barth_jespersen`, and about half with `convection = "upwind"`. The
   valve held still did the same. The reason is not known (F-1793).
 * **The run says so.** `unsettled_steps` counts such steps and names the worst one ([run control](run-control.md)). If it is there, the
-  mass balance and the values of those steps may be wrong.
+  mass balance and the values of those steps may be wrong. When it was more than half of the steps, the run ends with a warning in the
+  log, the report and the status: how many, how large the last change was, and what to compare before you use the result.
 * **The mass of single cells is not closed to the limit set for it.** The worst error was 6e-9 where 1e-10 was asked for.
 * **What agrees all the same:** the mass flow of the slowly opening valve and of the same valve held still at 4, 6 and 8 mm, within
   0.5 percent. Meshes finer by 1.5 changed the discharge coefficient by at most 0.43 percent. Both sides of such a comparison share the
