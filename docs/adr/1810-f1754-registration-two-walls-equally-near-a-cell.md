@@ -81,3 +81,7 @@ The choice matters only where the cell moves along its two walls at different sp
 **D5:** closed square box, side 1, 32 x 32 square cells, one layer, the lid moving along itself at speed 1, the other walls at rest, `nu` 2e-5, `simplec`. Each model against itself with the shifts of D2, the numbering of D3 and the scale of D4. Measured: the friction force of each of the four walls, largest change over the friction of the lid, and the change of the volume mean of the speed. The run ends at 1e-8 or after 6000 iterations, and how far it still moved over the last quarter is given beside the change; a change below that says nothing.
 
 C1 and C3 use the box as well as the duct. C2 stays with the duct and is met by today's program already, so it checks only that the new choice breaks nothing.
+
+## Amendment 2 (2027-01-01, before D5 is run): a box with flow through it
+
+Only `k_omega_sst` takes a moving wall; the other models refuse the case of D5. So D5 uses the same box with all walls at rest and flow through it, for every model alike: in through the left side between the heights 12/32 and 20/32 at speed 1, out through the right side between 4/32 and 12/32. All four corners then have two walls at rest and a flow that turns in them. Measured as in D5, over the friction of the lower wall; the rest of D5 stands.
