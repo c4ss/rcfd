@@ -1,6 +1,9 @@
 //! F-1787 (ADR 1843): solids of revolution in a half section against exact answers, against the same body as a quarter in
 //! 3D, and at two angles of the layer. The checks have the letters of the ADR; its limits are the constants here.
 
+mod flat_section;
+
+use flat_section::{block, quarter, rectangle, ring_and_pocket, MM};
 use rcfd_core::vec3::Vec3;
 use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::contact::friction::{solve_stages, Stage};
@@ -10,91 +13,18 @@ use rcfd_fem::nonlinear::NewtonOptions;
 use rcfd_fem::recover::{nodal_average, principal, von_mises, IntegrationPointField};
 use rcfd_fem::solve::{solve_static_report, DirectFactor, StaticOptions, StaticSolver};
 use rcfd_fem::tie::{tie, TieMethod, TieOptions};
-use rcfd_fem::{Constraint, ElementKind, FaceRef, Load, Material, SolidMesh, SolidModel, SolidResult};
-use std::collections::BTreeMap;
-use std::f64::consts::{FRAC_PI_2, PI};
+use rcfd_fem::{Constraint, Load, Material, SolidModel, SolidResult};
+use std::f64::consts::PI;
 
 const E: f64 = 200e9;
 const NU: f64 = 0.3;
 const RHO: f64 = 7800.0;
-const MM: f64 = 1e-3;
 const KINDS: [FlatKind; 4] = [FlatKind::Quad4, FlatKind::Tri3, FlatKind::Quad8, FlatKind::Tri6];
 
 /// `value <= limit`, which a value that is no number fails.
 fn within(what: &str, value: f64, limit: f64) {
     println!("{what}: {value:.3e} (limit {limit:.1e})");
     assert!(value <= limit, "{what}: {value:e} is not within {limit:e}");
-}
-
-/// A block of `n[0]` by `n[1]` cells over the unit square, placed by `place`. Of the cell (i, j) `split` says whether it is
-/// two triangles. Edge and node sets: left (s = 0), right, bottom (t = 0), top.
-fn block(
-    n: [usize; 2],
-    quadratic: bool,
-    split: impl Fn(usize, usize) -> bool,
-    place: impl Fn(f64, f64) -> [f64; 2],
-) -> FlatMesh {
-    let mut m = FlatMesh::default();
-    let mut at: BTreeMap<(usize, usize), usize> = BTreeMap::new();
-    let (mut quads, mut triangles) = (Vec::new(), Vec::new());
-    for j in 0..n[1] {
-        for i in 0..n[0] {
-            let mut node = |a: usize, b: usize| {
-                let key = (2 * i + a, 2 * j + b);
-                *at.entry(key).or_insert_with(|| {
-                    let [x, y] = place(key.0 as f64 / (2 * n[0]) as f64, key.1 as f64 / (2 * n[1]) as f64);
-                    m.nodes.push([x, y, 0.0]);
-                    m.nodes.len() - 1
-                })
-            };
-            if split(i, j) {
-                triangles.extend([node(0, 0), node(2, 0), node(2, 2)]);
-                if quadratic {
-                    triangles.extend([node(1, 0), node(2, 1), node(1, 1)]);
-                }
-                triangles.extend([node(0, 0), node(2, 2), node(0, 2)]);
-                if quadratic {
-                    triangles.extend([node(1, 1), node(1, 2), node(0, 1)]);
-                }
-            } else {
-                quads.extend([node(0, 0), node(2, 0), node(2, 2), node(0, 2)]);
-                if quadratic {
-                    quads.extend([node(1, 0), node(2, 1), node(1, 2), node(0, 1)]);
-                }
-            }
-        }
-    }
-    let kinds = if quadratic {
-        [FlatKind::Quad8, FlatKind::Tri6]
-    } else {
-        [FlatKind::Quad4, FlatKind::Tri3]
-    };
-    m.blocks = kinds
-        .into_iter()
-        .zip([quads, triangles])
-        .filter(|(_, l)| !l.is_empty())
-        .collect();
-    let (right, top) = (2 * n[0], 2 * n[1]);
-    for (name, along, other) in [("left", 1, 0), ("right", 1, right), ("bottom", 0, 0), ("top", 0, top)] {
-        let on = |k: usize| if along == 1 { (other, k) } else { (k, other) };
-        let edges = (0..n[along]).map(|k| [at[&on(2 * k)], at[&on(2 * k + 2)]]).collect();
-        m.edge_sets.insert(name.into(), edges);
-        let nodes = (0..=2 * n[along]).filter_map(|k| at.get(&on(k)).copied()).collect();
-        m.node_sets.insert(name.into(), nodes);
-    }
-    m.element_sets.insert("all".into(), (0..m.n_elements()).collect());
-    m
-}
-
-/// The rectangle from `r[0]` to `r[1]` and from `z[0]` to `z[1]`, in elements of `kind`.
-fn rectangle(kind: FlatKind, r: [f64; 2], z: [f64; 2], n: [usize; 2]) -> FlatMesh {
-    let triangles = kind.corners() == 3;
-    block(
-        n,
-        kind.quadratic(),
-        |_, _| triangles,
-        |s, t| [r[0] + s * (r[1] - r[0]), z[0] + t * (z[1] - z[0])],
-    )
 }
 
 fn steel(nu: f64) -> Material {
@@ -391,63 +321,6 @@ fn cone_and_seat(kind: FlatKind, open: f64) -> FlatMesh {
         ("cone", block([5 * n, 6 * n], kind.quadratic(), |_, _| triangles, cone)),
         ("seat", block([7 * n, 5 * n], kind.quadratic(), |_, _| triangles, seat)),
     ])
-}
-
-/// The flat quadrilaterals of 4 nodes turned by 90 degrees in `bricks` steps; faces over every edge set, and the two planes
-/// of the quarter as the node sets `plane_x` (x = 0) and `plane_z` (z = 0).
-fn quarter(flat: &FlatMesh, bricks: usize) -> SolidMesh {
-    let n = flat.nodes.len();
-    let mut nodes = Vec::with_capacity(n * (bricks + 1));
-    for k in 0..=bricks {
-        let (sin, cos) = (k as f64 / bricks as f64 * FRAC_PI_2).sin_cos();
-        let cos = if k == bricks { 0.0 } else { cos };
-        nodes.extend(flat.nodes.iter().map(|p| [p[0] * cos, p[1], p[0] * sin]));
-    }
-    let mut list = Vec::new();
-    let mut of_edge: BTreeMap<[usize; 2], (usize, usize)> = BTreeMap::new();
-    let mut e = 0;
-    for (kind, own) in &flat.blocks {
-        assert_eq!(*kind, FlatKind::Quad4);
-        for q in own.chunks(4) {
-            for i in 0..4 {
-                let (a, b) = (q[i], q[(i + 1) % 4]);
-                // face 2 + i of a brick stands on its edge i
-                of_edge.insert([a.min(b), a.max(b)], (e, 2 + i));
-            }
-            e += 1;
-            list.push(q.to_vec());
-        }
-    }
-    let mut all = Vec::new();
-    for k in 0..bricks {
-        for q in &list {
-            all.extend(q.iter().map(|a| a + k * n));
-            all.extend(q.iter().map(|a| a + (k + 1) * n));
-        }
-    }
-    let mut m = SolidMesh::new(nodes).unwrap();
-    m.add_block(ElementKind::Hex8, all).unwrap();
-    for (name, edges) in &flat.edge_sets {
-        let faces = (0..bricks).flat_map(|k| edges.iter().map(move |&[a, b]| (k, [a.min(b), a.max(b)])));
-        let faces = faces.map(|(k, edge)| {
-            let (element, face) = of_edge[&edge];
-            FaceRef {
-                element: element + k * list.len(),
-                face,
-            }
-        });
-        m.add_surface_set(name, faces.collect()).unwrap();
-    }
-    for (name, own) in &flat.node_sets {
-        let of_all = (0..=bricks).flat_map(|k| own.iter().map(move |a| a + k * n)).collect();
-        m.add_node_set(name, of_all).unwrap();
-    }
-    m.add_node_set("plane_z", (0..n).collect()).unwrap();
-    m.add_node_set("plane_x", (bricks * n..(bricks + 1) * n).collect())
-        .unwrap();
-    m.add_element_set("everything", (0..bricks * list.len()).collect())
-        .unwrap();
-    m
 }
 
 /// What F compares: the largest contact pressure, the largest von Mises stress and the axial travel of the cone's top.
@@ -754,76 +627,12 @@ fn p_radial_and_round_stress_are_equal_on_the_axis() {
     }
 }
 
-/// The edges of the set `from` whose two ends `keep` takes, as the set `name`.
-fn part_of_edge(m: &mut FlatMesh, from: &str, name: &str, keep: impl Fn(Vec3) -> bool) {
-    let edges = m.edge_sets[from].iter().copied();
-    let edges: Vec<[usize; 2]> = edges.filter(|e| e.iter().all(|&n| keep(m.nodes[n]))).collect();
-    assert!(!edges.is_empty(), "{name} is empty");
-    m.edge_sets.insert(name.into(), edges);
-    let nodes = m.node_sets[from]
-        .iter()
-        .copied()
-        .filter(|&n| keep(m.nodes[n]))
-        .collect();
-    m.node_sets.insert(name.into(), nodes);
-}
-
-/// A ring with a chamfer and the block with its pocket, lengths in mm; `cells` along the radius of the fillet.
-fn ring_and_pocket(cells: usize) -> FlatMesh {
-    let size = 2.0 / cells as f64;
-    let count = |length: f64| (length / size).round() as usize;
-    let ring = |s: f64, t: f64| {
-        let z = 10.0 * t;
-        [(12.0 + s * (5.0 + z.min(3.0))) * MM, (z - 10.0) * MM]
-    };
-    let mut ring = block([count(6.0), count(10.0)], true, |_, _| false, ring);
-    let low = |y: f64| y < -10.0 * MM + 1e-9;
-    part_of_edge(&mut ring, "right", "side", |p| p[0] > 20.0 * MM - 1e-9);
-    // along the pocket: its floor, the fillet and its side; then out into the block, with growing cells
-    let (floor, arc, side) = (count(18.0), 2 * cells, count(8.0));
-    let along = floor + arc + side;
-    let (growth, mut layers, mut depth) = (1.25f64, 0, 0.0);
-    while depth < 20.0 {
-        depth += size * growth.powi(layers);
-        layers += 1;
-    }
-    let pocket = move |s: f64, t: f64| {
-        let k = s * along as f64;
-        let (inner, outer) = if k <= floor as f64 {
-            let x = 18.0 * k / floor as f64;
-            ([x, -10.0], [x, -30.0])
-        } else if k <= (floor + arc) as f64 {
-            let w = (k - floor as f64) / arc as f64;
-            let (sin, cos) = (w * FRAC_PI_2).sin_cos();
-            let outer = if w <= 0.5 {
-                [18.0 + 44.0 * w, -30.0]
-            } else {
-                [40.0, -30.0 + 44.0 * (w - 0.5)]
-            };
-            ([18.0 + 2.0 * sin, -8.0 - 2.0 * cos], outer)
-        } else {
-            let y = -8.0 + 8.0 * (k - (floor + arc) as f64) / side as f64;
-            ([20.0, y], [40.0, y])
-        };
-        let n = layers as f64;
-        let t = (growth.powf(n * t) - 1.0) / (growth.powf(n) - 1.0);
-        [0, 1].map(|c| ((1.0 - t) * inner[c] + t * outer[c]) * MM)
-    };
-    let mut body = block([along, layers as usize], true, |_, _| false, pocket);
-    part_of_edge(&mut body, "bottom", "floor", |p| low(p[1]) && p[0] < 18.0 * MM + 1e-9);
-    part_of_edge(&mut body, "bottom", "side", |p| p[0] > 20.0 * MM - 1e-9);
-    let fillet = |p: Vec3| p[0] > 18.0 * MM - 1e-9 && p[1] < -8.0 * MM + 1e-9;
-    part_of_edge(&mut body, "bottom", "fillet", fillet);
-    part_of_edge(&mut body, "top", "foot", |p| p[1] < -30.0 * MM + 1e-9);
-    FlatMesh::assembled(&[("ring", ring), ("body", body)])
-}
-
 /// Q: the stress in the fillet of a pocket with a ring pressed in, at three sizes of the cells. Told, without a limit.
 #[test]
 fn q_a_ring_in_a_pocket_with_a_fillet() {
     let force = 10e3;
     for cells in [2, 4, 8] {
-        let flat = ring_and_pocket(cells);
+        let flat = ring_and_pocket(cells, 0.0);
         let mut m = model(&flat, LAYER_DEGREES, NU);
         held(&mut m, "body.foot", 1, 0.0);
         hold_in_section(&mut m);
