@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2027-01-01, a study; no code, and none of its checks has run.** Results go in addenda at the end; nothing above them is changed after a run.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: [agent-rules.md](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 10. Base: the branch of F-1772 ([ADR 1828](1828-f1772-registration-the-bodies-of-a-cut-out-named-by-the-user.md), amendment 10), where it was found.
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1809-answers-of-a-round-contact.md` ([the brief](briefs/f1809-answers-of-a-round-contact.md)). Rules: [agent-rules.md](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 10. Base: the branch of F-1772 ([ADR 1828](1828-f1772-registration-the-bodies-of-a-cut-out-named-by-the-user.md), amendment 10), where it was found.
 
 Size (agent): done; 0; 0; 0; 150000
 
