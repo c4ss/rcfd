@@ -1,6 +1,6 @@
 # ADR 1877: F-1821 registration: a turbulent flow carried onto another mesh
 
-Status: **REGISTERED 2027-01-01, written before any code of F-1821 and before any run of its checks.** Results go in addenda at the end.
+Status: **REGISTERED 2027-01-01, written before any code of F-1821 and before any run of its checks.** Amendment 1, written before the code, leaves `--restart-from` as it is and Spalart-Allmaras out. Results go in addenda at the end.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1821-carry-turbulence](briefs/f1821-carry-turbulence.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the main branch.
 
@@ -70,3 +70,16 @@ Not covered: runs with moving meshes beyond what the laminar transfer allows, Re
 
 - F-1821, "A turbulent flow carried onto another mesh": new; partial or done by the rule above.
 - F-115, interpolation onto a new mesh: its entry may point here for turbulent runs. Its open parts stay open.
+
+## Amendment 1 (2027-01-01, before any code)
+
+The lead's answer to the registration. Where it differs from the text above, this holds.
+
+- **One way, not two.** Only `--interpolate-case` with `--interpolate-checkpoint` is opened (D1), in the command line and in the service. `--restart-from` and `[restart]` keep their refusal and its words. After it the command line adds one line that names the other way, for a steady case. So E1 is not needed.
+- **Spalart-Allmaras is left out**: D7, E2 and K10 fall away. Its restart file is an item of its own, if somebody asks. K7 has three models: `k_epsilon`, `k_omega_sst`, `k_omega_wilcox`.
+- **No existing test is edited.** Searched over the whole repository: none expects "turbulence runs are not supported yet"; the one row with this method and a file of a turbulent run has a laminar case, which stays refused.
+- K12 falls away. K8 takes `spalart_allmaras` and `smagorinsky` by the interpolation, with today's words, and the unchanged refusal of `--restart-from` with its new line.
+- K11 also prints the imbalance after 10 iterations, without a limit.
+- D3: velocity, pressure and temperature go with the gradient of `--interpolate-mode`, which is the same formula, at the point of D2. In a laminar run nothing changes.
+- Scalars: the files hold none on main. F-1798 puts them there; the map is open for them, and whoever merges second adds the call.
+- The model's fields come from a steady file or from a file of a run in time, as today without turbulence. The run that starts is steady, as today.
