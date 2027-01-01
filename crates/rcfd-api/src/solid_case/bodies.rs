@@ -12,7 +12,8 @@
 use super::place_gaps::{self, GivenGap};
 use super::preloads::{preload_schema, PreloadSetup};
 use super::stages::{self, FrictionFields, Stages};
-use super::states_contact::{self, FoundStates, StatePath};
+pub(super) use super::states_contact::StatePath;
+use super::states_contact::{self, FoundStates};
 use super::*;
 use rcfd_fem::constraint::{parts, Prescribed};
 use rcfd_fem::contact::approach::{self, Approach, Until};

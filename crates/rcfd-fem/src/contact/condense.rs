@@ -67,13 +67,43 @@ pub struct KeptBodies {
     last: Arc<Mutex<Option<Kept>>>,
     /// Unknowns to keep beside those that a contact can touch, as node and component.
     also: Arc<Mutex<Vec<(usize, usize)>>>,
+    /// A dense factor to make again before the next solve (F-1817, ADR 1873 B5).
+    again: Arc<Mutex<Option<FactorOf>>>,
 }
+
+/// What a dense factor was made of beside the condensed bodies. With it the factor is made again with the same bits.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FactorOf {
+    /// The contact entries.
+    of: Entries,
+    /// The rows of its further columns, in the order in which they came.
+    columns: Vec<usize>,
+    /// The number of the [`View`] of its solve.
+    view: u64,
+}
+stored!(FactorOf { of, columns, view });
 
 impl KeptBodies {
     /// Names the unknowns, as node and component, in which the next solves differ though no contact touches them: the
     /// lengths of the sections of a preload, [`crate::preload::CutModel::lengths`] (ADR 1754 D1).
     pub fn keep_also(&self, unknowns: Vec<(usize, usize)>) {
         *self.also.lock().unwrap_or_else(PoisonError::into_inner) = unknowns;
+    }
+
+    /// What the dense factor was made of that the last solve left; `None` without one.
+    pub fn factor_of(&self) -> Option<FactorOf> {
+        let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        let (f, view) = last.as_ref()?.factor.as_ref()?;
+        Some(FactorOf {
+            of: f.of.clone(),
+            columns: f.units.rows().to_vec(),
+            view: keep::print(view),
+        })
+    }
+
+    /// Lets the next solve begin with the dense factor made of `of`, in the place of that of the last solve.
+    pub fn make_again(&self, of: FactorOf) {
+        *self.again.lock().unwrap_or_else(PoisonError::into_inner) = Some(of);
     }
 }
 
@@ -503,7 +533,15 @@ pub(super) fn condensed(
     };
     let Kept { bodies, factor } = last;
     // ADR 1754 D3: a factor of a solve that saw the bodies otherwise is no start
-    let earlier = factor.filter(|f| f.1 == view).map(|f| f.0);
+    let mut earlier = factor.filter(|f| f.1 == view).map(|f| f.0);
+    let asked = (options.kept_bodies.again.lock())
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    if let Some(of) = asked.filter(|a| a.view == keep::print(&view)) {
+        // one at a time in the memory
+        drop(earlier.take());
+        earlier = Factored::again(of, &bodies, view.as_ref());
+    }
     // the bodies stay for the next solve even if this one fails
     *kept_bodies.lock().unwrap_or_else(PoisonError::into_inner) = Some(Kept {
         bodies: bodies.clone(),
@@ -523,6 +561,33 @@ pub(super) fn condensed(
         home: options.kept_bodies.clone(),
         told,
     }))
+}
+
+/// `S + C` of `bodies` as `view` sees them, packed, with the contact entries `c`.
+fn with_contact(bodies: &Bodies, view: Option<&View>, c: &Entries) -> Vec<f64> {
+    let schur = bodies.factor.schur();
+    let m = view.map_or(bodies.kept.len(), |v| v.kept.len());
+    let mut a = view.map_or_else(|| schur.to_vec(), |v| v.dense(schur));
+    c.iter().for_each(|&(i, j, v)| a[packed_place(i, j, m)] += v);
+    a
+}
+
+impl Factored {
+    /// The factor that `of` says; `None` when it does not fit the bodies.
+    fn again(of: FactorOf, bodies: &Bodies, view: Option<&View>) -> Option<Factored> {
+        let m = view.map_or(bodies.kept.len(), |v| v.kept.len());
+        if of.of.iter().any(|&(i, j, _)| i >= m || j > i) {
+            return None;
+        }
+        count(|w| w.dense_factors += 1);
+        let factor = PackedLdlt::factor(m, with_contact(bodies, view, &of.of)).ok()?;
+        let units = UnitColumns::again(&factor, &of.columns)?;
+        Some(Factored {
+            of: of.of,
+            factor,
+            units,
+        })
+    }
 }
 
 impl Condensed {
@@ -634,9 +699,7 @@ impl Condensed {
                 self.earlier = None;
                 self.told.dense_factors += 1;
                 count(|w| w.dense_factors += 1);
-                let mut a = self.view.as_ref().map_or_else(|| schur.to_vec(), |v| v.dense(schur));
-                c.iter().for_each(|&(i, j, v)| a[packed_place(i, j, m)] += v);
-                let l = PackedLdlt::factor(m, a)?;
+                let l = PackedLdlt::factor(m, with_contact(&self.bodies, self.view.as_ref(), &c))?;
                 let x = l.solve(&g);
                 self.earlier = Some(Factored {
                     of: c,

@@ -1236,6 +1236,13 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
 - **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
   `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
   while the bolts are tightened ends at once, since there is no pass yet.
+- **The change at a place of your own** (F-1817, [ADR 1873](adr/1873-f1817-registration-a-cycle-goes-on-from-its-last-pass.md)):
+  `change_at = ["seat", "fillet"]` in `[contact_solver]` names node sets, from `[node_sets]` or from the mesh. Each pass then tells the
+  largest change in each of them as well, and `passes.at.<name>` has it with the state, the node, `nodes_above` and the `changes` of all
+  passes. For a point take a small box. The cycle still repeats by the whole model.
+- **Going on after the last pass:** a cycle that did not repeat leaves `restart.rcfd` beside its files. Raise `max_passes`, which counts
+  the passes of both runs, and run `rcfd solid case.toml --out run2 --continue-from run1/restart.rcfd`
+  ([below](#going-on-with-a-cycle-of-load-states)).
 - **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
   refused, since the states are the stages.
 - **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
@@ -2191,9 +2198,25 @@ A static case with `[contacts]` can save the state of its solve and go on from i
   equilibrium ([ADR 1752](adr/1752-f1670-registration-a-contact-solve-that-starts-from-a-neighbouring-load.md)). Loads of one part
   that belong together go into one case as `[fatigue.states]`: with `condense` they share the condensed bodies.
 
-The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases
+The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases but the cycle below
 refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with
 contacts saves its state as `output/restart.rcfd`, also when it is cancelled, and `start_run` with `continue_from` goes on from it.
+
+### Going on with a cycle of load states
+
+With `state_path = "cycle"` the two options work from pass to pass (F-1817):
+
+- `--checkpoint <file>` saves the state after every pass. Without it a cycle that ends as not repeated, at `max_passes` or by a stop, writes
+  `restart.rcfd` beside its other files. The file is replaced in one piece, so a kill while it is written leaves the last good pass.
+- `--continue-from <file>` goes on with the next pass. The result has the bits of a run without a break, on the same machine with the same
+  number of threads, also with `condense`. The preloads are tightened and the bodies condensed once more; that is the price.
+- `max_passes`, `repeat_tolerance`, `change_at`, `condense`, the iterations allowed, the number of threads, the strengths and the output may be
+  others. Another mesh, material, constraint, tie, contact, preload, load, list or order of the states, or another `steps` is refused by name
+  before anything is solved.
+- **The size of the file** is about 48 bytes for each node, times the number of states plus one: 0.3 GB for a million nodes and five
+  states. With condensed bodies come 24 bytes for each pair of unknowns that the contacts couple. The dense factor itself is not in the
+  file; it is made again.
+- The report has `continued` with `from` and `passes_before`. In a project `start_run` with `continue_from` does the same.
 
 ## A face that stays flat and moves freely
 

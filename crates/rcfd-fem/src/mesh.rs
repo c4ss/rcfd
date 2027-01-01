@@ -814,6 +814,13 @@ impl SolidMesh {
         Ok(())
     }
 
+    /// The mesh with those of its node sets alone whose name `keep` takes.
+    pub fn with_node_sets(&self, keep: impl Fn(&str) -> bool) -> SolidMesh {
+        let mut mesh = self.clone();
+        mesh.node_sets.retain(|name, _| keep(name));
+        mesh
+    }
+
     /// Adds a named element set (global element indices).
     pub fn add_element_set(&mut self, name: &str, elements: Vec<usize>) -> Result<()> {
         Self::check_name(SetKind::Element, name, self.element_sets.contains_key(name))?;

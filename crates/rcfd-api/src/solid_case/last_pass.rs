@@ -6,6 +6,7 @@ use super::fatigue_states::SolvedState;
 use super::places::Places;
 use super::*;
 use rcfd_core::cancel;
+use rcfd_fem::contact::keep::{cycle::Cycle, print};
 use rcfd_fem::contact::{ContactPair, Target};
 use rcfd_fem::recover::von_mises;
 
@@ -20,6 +21,9 @@ pub fn not_repeated(report: &Value) -> Option<&str> {
     let p = &report["passes"];
     (p["verdict"] == "not repeated").then(|| p["ended"].as_str())?
 }
+
+/// The stress of a state at each place.
+pub(super) type Stress = Vec<[f64; 6]>;
 
 /// The change from one pass to the next.
 struct Change {
@@ -39,8 +43,8 @@ pub(super) struct Watched {
     pub(super) name: String,
     /// Whether each node is in it.
     within: Vec<bool>,
-    /// The change of each pass from the second on.
-    changes: Vec<f64>,
+    /// The change of each pass from the second on; `None` for one of a run before, which did not look at the set.
+    changes: Vec<Option<f64>>,
 }
 
 impl Watched {
@@ -52,7 +56,10 @@ impl Watched {
             }
             let Some(nodes) = mesh.node_set(name) else {
                 let known: Vec<&str> = mesh.node_set_names().collect();
-                return Err(format!("node set '{name}' does not exist (node sets: {})", known.join(", ")));
+                return Err(format!(
+                    "node set '{name}' does not exist (node sets: {})",
+                    known.join(", ")
+                ));
             };
             let mut within = vec![false; mesh.nodes().len()];
             nodes.iter().for_each(|&n| within[n] = true);
@@ -67,29 +74,25 @@ impl Watched {
 }
 
 /// The von Mises stress of the difference of two fields at each place.
-fn differences<'a>(a: &'a SolvedState, b: &'a SolvedState) -> impl Iterator<Item = f64> + 'a {
+fn differences<'a>(a: &'a Stress, b: &'a Stress) -> impl Iterator<Item = f64> + 'a {
     let of = |(x, y): (&[f64; 6], &[f64; 6])| von_mises(&std::array::from_fn(|c| x[c] - y[c]));
-    a.stress.iter().zip(&b.stress).map(of)
+    a.iter().zip(b).map(of)
 }
 
 impl Change {
-    fn between(
-        before: &[SolvedState],
-        now: &[SolvedState],
-        places: &Places,
-        tolerance: f64,
-        sets: &[Watched],
-    ) -> Change {
+    fn between(before: &[Stress], now: &[SolvedState], places: &Places, tolerance: f64, sets: &[Watched]) -> Change {
         let pairs = now
             .iter()
             .enumerate()
             .flat_map(|(i, a)| now[..i].iter().map(move |b| (a, b)));
-        let range = pairs.flat_map(|(a, b)| differences(a, b)).fold(0.0, f64::max);
+        let range = pairs
+            .flat_map(|(a, b)| differences(&a.stress, &b.stress))
+            .fold(0.0, f64::max);
         let (mut changed, mut at) = (0.0f64, None);
         let mut above = vec![false; places.len()];
         let mut of_sets = vec![(0.0f64, None); sets.len()];
         for (k, (a, b)) in before.iter().zip(now).enumerate() {
-            for (place, d) in differences(a, b).enumerate() {
+            for (place, d) in differences(a, &b.stress).enumerate() {
                 let node = places.node(place);
                 if d > changed {
                     (changed, at) = (d, Some((k, node)));
@@ -202,17 +205,36 @@ impl<'a> Passes<'a> {
         }
     }
 
+    /// Goes on after the passes of `state`.
+    pub(super) fn go_on(&mut self, state: &Cycle) {
+        self.changes.clone_from(&state.changes);
+        for set in &mut self.watched {
+            let of = state.sets.iter().find(|s| s.0 == set.name && s.1 == print(&set.within));
+            set.changes = of.map_or_else(|| vec![None; self.changes.len()], |s| s.2.clone());
+        }
+    }
+
+    /// The changes so far for the state of the cycle: of the whole model and of each set.
+    pub(super) fn so_far(&self) -> (Vec<f64>, Vec<(String, u64, Vec<Option<f64>>)>) {
+        let set = |s: &Watched| (s.name.clone(), print(&s.within), s.changes.clone());
+        (self.changes.clone(), self.watched.iter().map(set).collect())
+    }
+
     /// Looks at the pass `number`, `now`, after the one `before`; what the cycle says when it ends with it.
     pub(super) fn after(
         &mut self,
         number: usize,
-        before: Option<&[SolvedState]>,
+        before: Option<&[Stress]>,
         now: &[SolvedState],
         mesh: &SolidMesh,
         places: &Places,
     ) -> Option<Told> {
         if let Some(b) = before {
-            self.add(number, &Change::between(b, now, places, self.tolerance, &self.watched), mesh);
+            self.add(
+                number,
+                &Change::between(b, now, places, self.tolerance, &self.watched),
+                mesh,
+            );
         }
         let ended = if self.changes.last().is_some_and(|c| *c <= self.tolerance) {
             "repeated"
@@ -261,7 +283,7 @@ impl<'a> Passes<'a> {
             text += &format!("; what is still missing could not be estimated ({why})");
         }
         for (c, set) in c.sets.iter().zip(&mut self.watched) {
-            set.changes.push(c.value);
+            set.changes.push(Some(c.value));
             let mut v = json!({"change": c.value, "nodes_above": c.above});
             text += &format!("; at '{}' {:.3e}", set.name, c.value);
             if let Some((k, node)) = c.at {

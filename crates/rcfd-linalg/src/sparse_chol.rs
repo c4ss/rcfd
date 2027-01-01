@@ -2390,7 +2390,6 @@ pub struct UnitColumns {
 impl UnitColumns {
     /// The places of the increasing `rows`, after the columns that were not there are made with `of`.
     fn at(&mut self, of: &PackedLdlt, rows: &[usize]) -> Vec<usize> {
-        use rayon::prelude::*;
         let mut place = vec![NONE; of.m];
         self.rows.iter().enumerate().for_each(|(k, &r)| place[r] = k);
         let mut new: Vec<usize> = rows.iter().copied().filter(|&r| place[r] == NONE).collect();
@@ -2402,6 +2401,43 @@ impl UnitColumns {
         new.iter().enumerate().for_each(|(k, &r)| place[r] = known + k);
         self.w.extend(of.forward_units(&new));
         self.rows.extend(new);
+        self.multiply(of, known);
+        rows.iter().map(|&r| place[r]).collect()
+    }
+
+    /// The rows of the columns in the order in which they came. With the factor they are all that [`UnitColumns::again`]
+    /// needs.
+    pub fn rows(&self) -> &[usize] {
+        &self.rows
+    }
+
+    /// The columns of `of` at `rows`, which came in this order, with the bits they had (F-1817, ADR 1873 B5). `None` when a
+    /// row is not there or comes twice.
+    pub fn again(of: &PackedLdlt, rows: &[usize]) -> Option<UnitColumns> {
+        let mut order: Vec<usize> = (0..rows.len()).collect();
+        order.sort_by_key(|&k| rows[k]);
+        let sorted: Vec<usize> = order.iter().map(|&k| rows[k]).collect();
+        if sorted.last().is_some_and(|&r| r >= of.m) || sorted.windows(2).any(|p| p[0] == p[1]) {
+            return None;
+        }
+        // a column does not depend on those that are made with it
+        let mut w = vec![Vec::new(); rows.len()];
+        order
+            .into_iter()
+            .zip(of.forward_units(&sorted))
+            .for_each(|(k, c)| w[k] = c);
+        let mut all = UnitColumns {
+            rows: rows.to_vec(),
+            w,
+            g: Vec::new(),
+        };
+        all.multiply(of, 0);
+        Some(all)
+    }
+
+    /// The rows of `G` from `known` on.
+    fn multiply(&mut self, of: &PackedLdlt, known: usize) {
+        use rayon::prelude::*;
         let (rows_of, w) = (&self.rows, &self.w);
         let products = |i: usize| -> Vec<f64> {
             let from = rows_of[i];
@@ -2414,7 +2450,6 @@ impl UnitColumns {
         };
         let g: Vec<Vec<f64>> = (known..rows_of.len()).into_par_iter().map(products).collect();
         self.g.extend(g);
-        rows.iter().map(|&r| place[r]).collect()
     }
 }
 

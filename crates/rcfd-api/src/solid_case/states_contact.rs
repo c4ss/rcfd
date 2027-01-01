@@ -5,11 +5,12 @@
 
 use super::bodies::{at_table, circles, contact_fields, name_bodies, BodiesSetup, ContactFields};
 use super::damage::heats;
-use super::last_pass::{Passes, Told, Watched};
+use super::last_pass::{Passes, Stress, Told, Watched};
 use super::*;
 use rcfd_core::cancel;
 use rcfd_fem::contact::approach::{self, Until};
 use rcfd_fem::contact::friction::ContactState;
+use rcfd_fem::contact::keep::{contacts_print, cycle::Cycle, print};
 use rcfd_fem::contact::{ContactPair, ContactResult};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section, SectionState, Tightened};
@@ -55,6 +56,30 @@ pub(super) struct FoundStates {
     opened: Vec<Value>,
     /// What the passes of a cycle say.
     passes: Option<Told>,
+    /// Where the state of a cycle that did not repeat is saved.
+    saved: Saved,
+    /// The file from which a cycle went on, and its passes (ADR 1873 B9).
+    continued: Option<(PathBuf, usize)>,
+}
+
+/// The state of a cycle after its last pass.
+#[derive(Debug, Clone, PartialEq, Default)]
+enum Saved {
+    /// Not needed.
+    #[default]
+    No,
+    /// In the file of `--checkpoint`.
+    At(PathBuf),
+    /// For a file beside the results (ADR 1873 B2).
+    Here(Box<Cycle>),
+}
+
+/// The state that a cycle which did not repeat leaves beside its results: the name of its file and its content.
+pub(super) fn left_to_go_on(setup: &SolidSetup) -> Option<(&'static str, Vec<u8>)> {
+    match &setup.bodies.as_ref()?.found.as_ref()?.saved {
+        Saved::Here(state) => Some((checkpoint::RESTART, state.bytes())),
+        _ => None,
+    }
 }
 
 /// The last change of a cycle that did not repeat, -1 when it has only one pass (ADR 1868 D4); `None` for any other case.
@@ -374,6 +399,50 @@ impl Shared<'_> {
     }
 }
 
+/// The number of the mesh of `model` with its sets, but for the node sets that no constraint, load or contact names: those of
+/// `change_at` may be others in the run that goes on.
+fn mesh_print(s: &Shared, model: &SolidModel) -> u64 {
+    let mesh = model.mesh();
+    let mut named = format!("{:?}{:?}{:?}", model.constraints(), model.loads(), s.pairs);
+    for x in s.states {
+        named += &format!("{:?}{:?}", x.model.constraints(), x.model.loads());
+    }
+    print(&mesh.with_node_sets(|n| named.contains(&format!("{n:?}"))))
+}
+
+/// What the states of a case depend on, a number for each part with its name for a refusal (ADR 1873 B7).
+fn about(s: &Shared, model: &SolidModel) -> Vec<(String, u64)> {
+    let o = &s.bodies.options;
+    let order = match &s.bodies.path {
+        StatePath::Cycle { order, .. } => &order[..],
+        StatePath::Separate => &[],
+    };
+    let forces: Vec<f64> = s.bodies.preloads.iter().map(|p| p.preload.force).collect();
+    let mut all = vec![
+        ("another mesh".to_string(), mesh_print(s, model)),
+        ("another material".to_string(), print(&model.materials())),
+        ("another constraint or tie".to_string(), print(&model.constraints())),
+        (
+            "another contact (one more or less, its surfaces, penalty, gap, friction, tolerance, search distance, `sliding`, \
+             `symmetric_points` or `open_start`)"
+                .to_string(),
+            print(&(contacts_print(&s.pairs, o), o.symmetric_points, s.bodies.open_start)),
+        ),
+        ("another preload".to_string(), print(&(&s.sections, forces))),
+        (
+            "another list of states, or another order of the cycle".to_string(),
+            print(&(s.states.iter().map(|x| &x.name).collect::<Vec<_>>(), order)),
+        ),
+        ("another `steps` of [contact_solver]".to_string(), print(&o.steps)),
+    ];
+    all.extend(s.states.iter().enumerate().map(|(k, x)| {
+        let hot = s.hot.map(|h| h.load(k));
+        let of = (x.model.loads(), x.model.constraints(), hot);
+        (format!("other loads in state '{}'", x.name), print(&of))
+    }));
+    all
+}
+
 /// Solves the states of a case with contacts or preloads. The model of the setup becomes the one whose sections are cut, and
 /// what the solves found at the contacts and sections is kept in its bodies. `None` for any other case.
 pub(super) fn solve(
@@ -417,6 +486,12 @@ pub(super) fn solve(
         tightened: None,
         opened: Vec::new(),
     };
+    // ADR 1873 B7: before anything is solved
+    let about = about(&shared, &setup.model);
+    let given = match &bodies.path {
+        StatePath::Cycle { max_passes, .. } => checkpoint::cycle(&about, *max_passes)?,
+        StatePath::Separate => None,
+    };
     // ADR 1764 D4
     if let Some(why) = cost::condensed_again(setup) {
         progress::note(&format!("contact: {why}"));
@@ -442,6 +517,8 @@ pub(super) fn solve(
                     states,
                     opened,
                     passes: None,
+                    saved: Saved::No,
+                    continued: None,
                 },
             )
         }
@@ -454,13 +531,29 @@ pub(super) fn solve(
             let place = |name: &String| states.iter().position(|s| s.name == *name);
             let order: Vec<usize> = order.iter().filter_map(place).collect();
             let mut at = start;
-            let mut before: Option<Vec<SolvedState>> = None;
+            let mut before: Option<Vec<Stress>> = None;
             let names = states.iter().map(|s| s.name.as_str()).collect();
             let watched = Watched::of(change_at, whole.mesh()).map_err(|m| vec![at_table(t, TABLE, m)])?;
             let mut passes = Passes::new(names, bodies, *max_passes, *tolerance, watched);
             // ADR 1868 D5: from here on there is something to write, so a stop ends after the pass in hand
             cancel::by_long_steps();
             let mut pass = 1;
+            let mut continued = None;
+            if let Some((state, file)) = given {
+                passes.go_on(&state);
+                progress::note(&format!(
+                    "cycle: goes on after pass {} of {}",
+                    state.pass,
+                    file.display()
+                ));
+                continued = Some((file, state.pass));
+                pass = state.pass + 1;
+                at = Some(state.end);
+                before = Some(state.stress);
+                if let Some(of) = state.factor {
+                    bodies.options.kept_bodies.make_again(of);
+                }
+            }
             loop {
                 let mut now = Vec::with_capacity(states.len());
                 for &k in &order {
@@ -470,11 +563,48 @@ pub(super) fn solve(
                 }
                 now.sort_by_key(|(k, _, _)| *k);
                 let (now, found): (Vec<_>, Vec<_>) = now.into_iter().map(|(_, s, f)| (s, f)).unzip();
-                if let Some(told) = passes.after(pass, before.as_deref(), &now, whole.mesh(), &shared.places) {
+                let told = passes.after(pass, before.as_deref(), &now, whole.mesh(), &shared.places);
+                let stress: Vec<Stress> = now.iter().map(|s| s.stress.clone()).collect();
+                let (changes, sets) = passes.so_far();
+                // D5 of ADR 1698: every solve of a case with friction has an end
+                let state = at.as_ref().map(|end| Cycle {
+                    about: about.clone(),
+                    pass,
+                    changes,
+                    sets,
+                    end: end.clone(),
+                    stress,
+                    factor: bodies.options.kept_bodies.factor_of(),
+                });
+                let file = state.as_ref().and_then(checkpoint::save_cycle);
+                if let Some(mut told) = told {
+                    let mut saved = Saved::No;
+                    if let (Some(failed), Some(state)) = (&mut told.failed, state) {
+                        let place = file.as_deref().unwrap_or(Path::new(checkpoint::RESTART));
+                        failed.0 += &format!(
+                            ". To go on after this pass, run with --continue-from and the file {}",
+                            place.display()
+                        );
+                        if pass >= *max_passes {
+                            failed.0 += &format!(
+                                ", and a contact_solver.max_passes above {pass}, which counts the passes of the file too"
+                            );
+                        }
+                        saved = file.map_or_else(|| Saved::Here(Box::new(state)), Saved::At);
+                    }
                     let (states, opened, passes) = (found, Vec::new(), Some(told));
-                    break (now, FoundStates { states, opened, passes });
+                    break (
+                        now,
+                        FoundStates {
+                            states,
+                            opened,
+                            passes,
+                            saved,
+                            continued,
+                        },
+                    );
                 }
-                before = Some(now);
+                before = state.map(|s| s.stress);
                 pass += 1;
             }
         }
@@ -498,6 +628,10 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     }
     if let Some(told) = &found.passes {
         r.insert("passes".into(), told.entry.clone());
+        if let Some((file, before)) = &found.continued {
+            let said = json!({"from": file.display().to_string(), "passes_before": before});
+            r.insert("continued".into(), said);
+        }
         if let Some((why, _)) = &told.failed {
             // the first one, before those of the joints
             shell_sections::warn(r, why.clone());
