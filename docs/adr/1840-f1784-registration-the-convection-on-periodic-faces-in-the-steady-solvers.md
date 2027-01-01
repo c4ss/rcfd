@@ -68,3 +68,7 @@ Planted faults: the limiter takes the interpolated value (S1 with the limiter mu
 - **Combinations refused** beside those of ADR 1544: `solver.pressure_interpolation = "body_force_weighted"`, and `solver.periodic_gradient = "partner_cell"`, which the key contains.
 - **`simplec`** gets its flux compensation on the periodic faces with the key, as `solver.simplec_boundary_compensation` gives it; without it the converged flux there would carry another coefficient than inside.
 - **One existing test must change:** `periodic_scheme_key_f1411.rs` K3 expects that `simplec` refuses the key. The patch goes to the maintainer.
+
+## Amendment 2, 2027-01-01: the row on 32 cells
+
+The reference of three pitches on 32 cells (101 103 cells) did not finish in the 25 minutes that one job may take on this machine, so it gives no number. Instead, before it runs: one pitch on 32 cells, side between the bodies, `"central"` against `"internal"` with one diffusivity per pair in both. That is the effect of the key itself where people place the side, and needs no third mesh.
