@@ -57,3 +57,18 @@ Both rows now put `T = 300 + 100 x + 50 y` in. The heat through the two walls st
 On the repaired code H2 failed (run 53080362740): 4938.9 J reported, 790.2 J gained. The test is at fault, not the solver. The inner energy of a cell is `p V cv / R = p V (cp / R - 1)`, and the test divided by `cp / R - 1 = 2.5` instead. Heat over gain is 6.25 = 2.5 x 2.5 in every step, for two conductivities, two time steps and with `upwind` too (probe in run 53082042286). The solver's own balance of each step (ADR 1780) closed to 7e-6 J of 264 J there.
 
 So amendment 1 was wrong to say that H2 failed with the fault planted "as it should": it failed whatever the code did. The formula is corrected; the limit of 1e-5, the case and the other rows stay. Written before the corrected test ran.
+
+## Results, first rows, 2027-01-01
+
+Run 53082902344 (Windows), after amendment 2.
+
+| Row | Result | Limit | Verdict |
+|---|---|---|---|
+| H1 | 2.2e-16 and 1.7e-15 | 1e-10 | passed |
+| H1c | 0.247 and 0.253 | at least 1e-3 | passed |
+| H2 | 4938.9171 J reported, 4938.9170 J gained, 2.2e-8 apart | 1e-5 | passed |
+| H3 | not run yet | unedited, green | open |
+
+The planted fault is caught: H1 reads 0.51.
+
+**Without the repair**, same tests, the code of `c856f5e42`: the linear temperature is off by 25 percent, and in H2, walls of one temperature around cold gas, 5318.3 J are reported for 4938.9 J gained: **7.7 percent too much**. That mesh is coarse (4 bricks to a side, each cut into tetrahedra) and the heating is at its start. The 1.7e-4 under "Why" was one case and no measure of how large the error can be.
