@@ -103,3 +103,19 @@ The choice does react to a shift, and the model without a law at the wall does n
 **D6, the whole span:** the box with its width times `1 + 1e-9` against the same with `1 - 1e-9`. All corners then take the one pair of walls, or all the other; the flow itself changes by about 1e-9. The same pair at 1000 times the size, and each size against the other with the same pair of walls, separates the size from the choice.
 
 What D6 gives is the number by which the fault matters on this flow.
+
+D6, measured the same day, largest change of a wall's friction over that of the lower wall, and of the mean speed:
+
+| Model | other walls chosen | mean speed | 1000 times as large, same walls chosen |
+|---|---|---|---|
+| `k_omega_sst` | **4.8e-3** | 2.0e-4 | 1.4e-9 |
+| `mixing_length`, `van_driest` | 4.4e-5 | 2.7e-6 | 2.7e-9 |
+| `k_epsilon` | 2.4e-5 | 4.1e-7 | 7.6e-10 |
+| `spalart_allmaras` | 6.0e-6 | 8.4e-8 | 1.3e-9 |
+| `k_omega_sst`, `wall_omega = "low_re"` | 1.2e-9 | 4.3e-10 | 5.8e-9 |
+
+- **The size plays no part.** The 4.8e-3 of D5 in the larger box was the choice: rounding had turned the corners there.
+- **k-omega SST is the one that matters**: half a per cent of a wall's friction on 32 cells, as a whole wall; the corner cell itself differs more. The others stay below 1e-4 on this flow, but above the 1e-6 that counts as the fault, so each gets the setting, as registered.
+- My guess of a few per cent was too high by a factor of ten and more. F-1585 saw 20 % in the friction of single faces, in a flow where the corner sets the largest friction.
+
+C1 is made sharper: with `faster`, D6 as well must agree to 1e-6, with all corners turned at once.
