@@ -99,3 +99,24 @@ The decision rule now names A to K.
 | L the reason after two changes, after three that do not fall steadily, and none where there is an estimate; the bar with the default tolerance has the first one (in C), the one of K has none | met | D12 | met | exact | code verification |
 
 The decision rule now names A to L.
+
+## Results, 2027-01-01: the hosted run on both systems
+
+Hosted run 53187581778, Windows and Linux, each with the proposed wording of the one test named above. Clippy is clean (on Linux).
+
+| Check | Windows | Linux |
+| --- | --- | --- |
+| A, C, D, E, F, G, K, L | passed | passed |
+| B the change of pass 3 by two routes | 1.1415698215929277e-4 by both; 92 nodes by both | the same |
+| H the estimate against the sum | 2.2e-16 off | the same |
+| the changed test, `g_a_cycle_that_does_not_repeat_says_so` | passed | passed |
+| I the older tests near this, unedited | 0 failed | 1 failed |
+| the three planted faults, and that of the test file F-1656 | caught | caught |
+
+The failed one is `eval_set_files_regenerate_from_rcfd_code` in `rcfd-io`. It compares mesh files with those written on Windows and is on the list of tests that hold on Windows only (`docs/investigations/f1311-linux-gate/skip-list.tsv`). My run did not take it out. This item does not touch what it reads.
+
+By hand on Windows, with amendments 1 and 2: the bar with `repeat_tolerance = 6e-5` repeats in pass 6 with 5.5e-5 and has the warning with 3.2e-4; by the default it repeats in pass 2, and the line says that too few passes were made for an estimate. The longer wait of the run service (D7) was seen in the test only, not by hand with a real service.
+
+**Decision: done,** under the condition of the decision rule: the maintainer has to approve the new wording of the one test. Without it that test fails with this code.
+
+Size, actual: done; 0; 0; 0; about 1100.
