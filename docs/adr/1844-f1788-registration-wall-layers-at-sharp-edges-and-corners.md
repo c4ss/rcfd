@@ -183,3 +183,16 @@ Planted faults: "limit" and "stop" are caught. "height" is not shown, since its 
 | S12 | D12: the wedge, L3 of ADR 1805 | 85 degrees | L3 | 79 | 6 | solution verification |
 
 S11 was tried by hand before, with 14, 16, 18 and 342 to 350 degrees; each has a mesh. 12 degrees has none.
+
+## Amendment 6 (2027-01-01, asked for by the lead, before its code and before any run with it)
+
+**D13, heights as made.** For each wall `first_cell` has the least and the largest height of the cells at the wall, measured in the mesh as row S2 does (twice the distance of the centre of the cell from the face), and the place of the largest. It stands beside the height asked. `first` stays: it has the heights of the columns at the points.
+
+**D14, the step to the free cells.** For each wall `step_to_free` has the median and the largest ratio of the height of the tetrahedron above a stack to that of the last layer below it, and the place of the largest. The height of a tetrahedron is four times, that of a layer twice the distance of its centre from the face between them. Nothing is refused by it. In F-1808 heat flux and friction came out too low on fine layers under free cells, and this step is one of the suspects.
+
+**D15, narrow places.** Where a stack is lower because of a narrow gap or because stacks would cross, `narrowed` has the number of points and the settings of a run that such a mesh needs (addendum 1, S5). The page on meshing has them at the top of its section on layers.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S13 | the shapes of S1: the largest `first_cell` against the one that the test measures; `step_to_free` is above 0, its median at most the largest | 1e-12 relative; as stated | D13, D14 | 1e-15 | 1e3 | code verification |
+| S14 | `narrowed` in the groove of 30 degrees and in none of the shapes without a narrow gap or a crossing among their limits | as stated | D15 | as stated | exact | code verification |
