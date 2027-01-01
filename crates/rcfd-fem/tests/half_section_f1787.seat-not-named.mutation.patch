@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test half_section_f1787 z_a_seat_that_opens_in_one_step_is_named
 diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
-index b06914fb0..ad9a2d07e 100644
+index b06914fb0..3fc693093 100644
 --- a/crates/rcfd-fem/src/contact.rs
 +++ b/crates/rcfd-fem/src/contact.rs
-@@ -3029,7 +3029,7 @@ fn drive(
-                     continue;
-                 }
-                 Err(e) => {
--                    let sliding = set.sliding_pairs() + &set.open_seats();
-+                    let sliding = set.sliding_pairs();
-                     let sliding = if sliding.is_empty() {
-                         sliding
-                     } else {
+@@ -2314,7 +2314,7 @@ impl ContactSet {
+                 let n = cross(sub(x(2), x(0)), sub(x(3), x(1)));
+                 n[3 - across].abs() > 0.5 * norm(n)
+             });
+-            if !closed && along {
++            if closed && along {
+                 out += &format!(
+                     "; pair {k}: it opened everywhere, so without friction nothing may hold the body along the axis {axis}. If its \
+                      load presses it into this contact, take more load steps (`steps = 10`) or hold the body along {axis}; if \
