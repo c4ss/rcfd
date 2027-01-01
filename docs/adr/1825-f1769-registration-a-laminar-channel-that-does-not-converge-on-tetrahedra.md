@@ -94,3 +94,18 @@ The mean speed comes near to that of bricks. But the cross flow grows to 5 to 10
 Another agent (F-1773) found that the velocity gradient in cells at a periodic face is wrong where the line to the image of the partner cell misses the centre of the face: a slope error of 37 percent rms on mirrored bricks and 18 to 21 percent on the free meshes, in those cells alone. All channels of this record are periodic both ways and contain it. `solver.periodic_gradient = "partner_cell"` is the exact form for the momentum of `simple` and `simplec`.
 
 The rows that decide, base, L5, L6 and L7 at 16 cells on both meshes, run again with that setting as the only change. H and H2 are read on them with the same limits. Expected: both still hold, since the error of ADR 1803 was first computed from the mesh alone and was also found with inlet and outlet. Nothing above is changed.
+
+## Addendum 3, 2027-01-01: the repeats with the exact periodic gradient
+
+`solver.periodic_gradient = "partner_cell"`, otherwise as addendum 1, 16 cells. Error of the mean speed, percent, in brackets the value of addendum 1:
+
+| Row | mirrored | free |
+|---|---|---|
+| base | -8.59 (-8.60) | -5.93 (-6.27) |
+| Stokes | -8.50 (-8.51) | -5.77 (-6.10) |
+| `face_centre` | -0.59 (-0.60) | -0.49 (-0.87) |
+| Stokes and `face_centre` | -0.56 (-0.57) | -0.47 (-0.84) |
+
+**H and H2 hold as before:** 0.47 to 0.59 percent against the limit of 2; Stokes over base 0.99 and 0.97. The error at the periodic faces is 0.01 points on mirrored bricks and 0.3 to 0.4 on the free mesh. It is not the cause of what this record is about.
+
+**The reported friction does not follow this setting.** With `partner_cell` the wall term of the momentum equation takes the exact gradient. The correction of the report (`crates/rcfd-fv/src/wall_offset.rs`) always fits with the value at the periodic face. In the settled turbulent channel on the free mesh the reported friction is then 2.6 percent above the force at 8 cells and 1.35 at 16, where both agreed within 0.1 before (ADR 1816). Found by reading the code and by these numbers; no test of it was made. It belongs to F-1774.
