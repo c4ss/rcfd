@@ -68,3 +68,17 @@ Planted fault, committed as a patch: the cells whose centre lies after the plane
 ## For the lead: roadmap entries
 
 > F-1768 is not in the roadmap yet. Title: "`rcfd post --along`: the flow through each cut from the solver's face fluxes". Status after this registration: in progress.
+
+## Addendum, 2027-01-01: the first hosted run
+
+Run 53123473888 on ubuntu-24.04, of 6a9a4b767: clippy clean; A, B and C (3 tests) passed, D and E (1 test) passed, the existing tests of G (F-1733 in three crates, F-1740, the command line, the tool lists, the readings and the documentation pages) passed unedited. The values themselves are not in the log of a test that passes.
+
+F failed by a fault of the test: its case with a sliding interface was not a valid case, so it was refused before any file was looked at. The four parts of F before it, a file of another state, of another mesh, cut off in the middle and with a flux missing, held. The test now has a valid case with a sliding interface. No limit changed, and no code of the program.
+
+D4 says "the columns `face_flow` and `against_face_flow` after the last one": they are two columns at most, in this order.
+
+The corrected F and the planted fault are for the checks of the pull request.
+
+> F-1768: status done by ADR 1824, provided that the checks of its pull request, which run the corrected F and the planted fault, are green. `rcfd post --along` gives the flow through each cut from the solver's face fluxes, where `restart.rcfd` belongs to the solution.
+
+Size, actual: done; 0; 0; 0; about 250.
