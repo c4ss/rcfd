@@ -76,9 +76,14 @@ impl Folder {
             .iter()
             .map(|s| format!("[boundaries.{s}]\nvelocity = \"symmetry\"\n"))
             .collect();
+        let level = if turbulence.contains("k_") {
+            "turbulence_intensity = 0.05\nturbulence_length = 0.1\n"
+        } else {
+            ""
+        };
         format!(
             "[mesh]\nsource = \"file\"\nfile = {:?}\n[physics]\nnu = {nu:?}\n[initial]\nvelocity = [1.0, 0.0, 0.0]\n\
-             [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
+             [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n{level}\
              [boundaries.xmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n\
              [boundaries.ymin]\nvelocity = \"fixed\"\n{sides}\
              [solver]\nalgorithm = \"simplec\"\nmax_iterations = 10\n{solver}\n[turbulence]\n{turbulence}\n",
@@ -173,7 +178,8 @@ fn t3_silent_elsewhere() {
     ] {
         assert!(found(&f.case(nu, solver, turbulence), "SV330").is_none(), "{what}");
     }
-    let still = (f.case(NU, KEY, SST)).replace("velocity = [1.0, 0.0, 0.0]", "velocity = [0.0, 0.0, 0.0]");
+    let start = format!("{SST}\nk_initial = 1e-3\nomega_initial = 10.0");
+    let still = (f.case(NU, KEY, &start)).replace("velocity = [1.0, 0.0, 0.0]", "velocity = [0.0, 0.0, 0.0]");
     let still = still.replace(
         "velocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]",
         "velocity = \"zero_gradient\"\npressure = \"fixed\"\npressure_value = 1.0",
@@ -185,7 +191,7 @@ fn t3_silent_elsewhere() {
     }
     let bricks = format!(
         "[mesh]\ngenerator = \"{}\"\nnx = 8\nny = 8\n[physics]\nnu = {NU:?}\n[boundaries.lid]\nvelocity = \"fixed\"\n\
-         velocity_value = [1.0, 0.0, 0.0]\n[boundaries.walls]\nvelocity = \"fixed\"\n[solver]\nalgorithm = \"simplec\"\n\
+         velocity_value = [1.0, 0.0, 0.0]\nturbulence = \"wall\"\n[boundaries.walls]\nvelocity = \"fixed\"\n[solver]\nalgorithm = \"simplec\"\n\
          [turbulence]\n{SST}\n",
         "cavity_2d"
     );
