@@ -163,7 +163,7 @@ pub(super) fn told(changes: &[Change]) -> String {
 #[cfg(test)]
 mod tests {
     //! F-1758 (ADR 1814), T: when the log speaks of the second try.
-    use super::Turns;
+    use super::{at_rounding, Turns};
 
     /// The iterations at which it speaks, for residuals with or without a change of the contact.
     fn said(residuals: &[f64], changed: impl Fn(usize) -> bool) -> Vec<usize> {
