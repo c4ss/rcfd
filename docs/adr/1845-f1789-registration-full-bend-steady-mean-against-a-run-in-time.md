@@ -107,3 +107,35 @@ A mesh that swings and misses one of A1 to A4 is not used for part B. That is th
 Run [53112368938](https://github.com/c4ss/rcfd/actions/runs/53112368938), 20 cells, bricks; told in full in ADR 1803 (branch `f1747-half-models`). Starts with a flow across of 0, +0.05 and -0.05 lean by -0.153, +0.152 and +0.151, with losses of 0.43193, 0.43195 and 0.43188. So both sides exist and are equal, but the sign of the start does not choose between them. A fixed push of the program is not seen; that its small unevenness picks the side is certain for the start without a flow across, and its size is not measured. Whether the condition of amendment 2 is met by this is for the lead to say. No run is started.
 
 The place in bricks, from the two runs that lean to the same side: the change is largest 0.5 to 1 width behind the bend (rms 0.013 in the core, 0.018 in its inner half against 0.003 in its outer half), and 1e-5 before the bend. So the bricks with 20 cells themselves lie inside A1, A2 and A3, and with 0.25 inside A4. The limits stay.
+
+## Amendment 3, 2027-01-01, before any run of this item on GitHub: the release, the unevenness of the program, and the price
+
+**The release.** Amendment 2 let part A start "only if the program does not itself choose the side". The opposite starts did not clearly meet that: no fixed push is seen, but the program takes part in the choice. The lead lets it go on, because loss and swing do not depend on the side (0.43193, 0.43195, 0.43188), so the condition has served its purpose. Part A is released, and the line of 10 cells.
+
+**Tried on a tiny mesh, before this was written.** The scripts were tried on a mesh of 4 cells over the height, on a shared machine. Its losses answer nothing here. Three things were seen and shaped what follows:
+
+1. *The unevenness.* From a start without a flow across, half the difference between the velocity and its mirror image was rms 2.4e-3 after 1 iteration, 1.1e-2 after 10, 1.7e-3 after 50 and 1.4e-6 after 200. With the linear solves of momentum and pressure a thousand and more times tighter: 1.2e-3, 3.7e-3, 6.0e-4 and 6.4e-8. Laminar with tight solves: 2e-10 after the first iteration. So the unevenness comes with the turbulence model and not from the two tolerances that can be set, and it fades where the symmetric flow holds. Its place in the model is not found; the solves of `k` and `omega` have a fixed tolerance of 1e-6 and are the first place to look.
+2. *`pimple` refuses `velocity_correction = "face_flux"`,* so the run in time has the default.
+3. *The price was assumed too low.* Not one step with the settings of part B ended within 40 seconds, while a steady iteration takes about 0.2. With one pressure corrector a step took 4 seconds and rcfd warned that the lagged pressure error grows 76 times a step.
+
+**The unevenness, with its reading rule.** The full bend with 10 cells from a start without a flow across, states after 1, 10, 50 and 200 iterations, with the usual and with the tight linear solves (1e-6). Half the difference between the velocity of each cell and the mirrored one of its partner, rms over all cells.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| N1 | after 200 iterations, usual solves | below its value after 10 and at most 1e-3 of the mean speed | the relative tolerance 1e-3 of the pressure solve | 1e-5 | none | solution verification |
+| N2 | after 200 iterations, tight against usual | not larger | an error of the solves falls with them | a twentieth | none | solution verification |
+
+Held: the program starts unevenly but lets go of it, so it only tips a flow that would fall to one side anyway. No fault. N1 missed, or N2 missed with a value above 1e-4: the program pushes, and that is registered as a fault of its own. In both cases it is noted that the first iterations are uneven by more than the tolerances explain. Should the lean itself begin before iteration 200, the check says nothing.
+
+**The price before the run.** Part B and C are not started in the same job. On the mesh taken, 50 steps, at most 10 minutes each, from the steady state:
+
+| | outer iterations | `alpha_u` | linear solves | pressure correctors |
+|---|---|---|---|---|
+| a, as registered | 2 | 1.0 | default | default |
+| b | 2 | 1.0 | default | `consistent_correctors` |
+| c | up to 10, `outer_tolerance = 1e-3` | 0.8 | 1e-3 | default |
+| d | as c | 0.8 | 1e-3 | `consistent_correctors` |
+
+The first of a, b, c, d is taken that makes its 50 steps without leaving 0.8 to 1.2 times the steady mean, gives no warning of a growing pressure error, and brings B and C to at most 6 hours. If none does, nothing more is run and the lead decides. C restarts from the end of B with an Euler step.
+
+**Smaller points.** The steady mean is that of the last 1000 iterations. T5 is read at each step from the speed along the duct at four points half a width behind the bend, a quarter of a width to the inner and outer side of the middle, at `z` = 0.25 and 0.75; the inner pair counts.
