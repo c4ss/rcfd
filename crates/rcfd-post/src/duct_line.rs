@@ -229,6 +229,9 @@ pub fn cuts(mesh: &Mesh, f: &Fields, relation: Relation, line: &Curve, n: usize,
     cuts_seen(mesh, f, relation, line, n, values, &mut |_, _, _| ())
 }
 
+/// What is shown a cut: its number, its place and normal, and its section.
+pub type See<'a> = &'a mut dyn FnMut(usize, (Vec3, Vec3), &Section);
+
 /// [`cuts`], which shows each cut that has a value to `see`: its number from 0 on, its place and normal, and its section.
 pub fn cuts_seen(
     mesh: &Mesh,
@@ -237,7 +240,7 @@ pub fn cuts_seen(
     line: &Curve,
     n: usize,
     values: Values,
-    see: &mut dyn FnMut(usize, (Vec3, Vec3), &Section),
+    see: See,
 ) -> Result<Vec<Cut>> {
     let bad = |why: String| Err(Error::Other(why));
     if !(2..=MAX_CUTS).contains(&n) {
