@@ -189,3 +189,22 @@ Checks by hand, not judged and no row. The lead ran the quarter pipe of amendmen
 The same layers on a quarter pipe of bricks, at 50,000 and a Prandtl number of 0.71, between 16 and 19 diameters: heat 0.87, friction 0.89. So about half of what is missing is there on bricks too, at this place in the pipe; the rest comes with the tetrahedra.
 
 The heat of the wall and the cooling of the gas agree, so the equation is solved as written and the report is the flux of the equation. What is wrong lies in the turbulence or the convection on such meshes, and F-1808 looks for it. The sentence "about 10 % either way" in the docs, from amendment 8, does not hold there and is replaced. C5, tetrahedra with layers from y+ 1 within 15 %, was registered before this and keeps its limit; it may well miss, and the item is then partial.
+
+## Amendment 10, 2027-01-01: the first judged run, and four rows beside L1, L2 and L4
+
+Hosted run 53183435919 (91f429d4f, Ubuntu): 13 of 16 tests passed, among them C1 to C5, D1, E, M1, S1, S2, W1 and L2. Three failed.
+
+- **L1 missed.** The run ends with the message of D8 at iteration 48, with a continuity residual of 14.7. By hand the same mesh without temperature diverges in the same way, at iteration 39, with the same pressure swing of two iterations; also with `upwind`, and with `alpha_u = 0.5`. So what fails there is the flow, by the known mode of `solver.velocity_correction = "gradient"` on steep faces (ADR 0084), and rcfd says so and names `"face_flux"`. L1 is neither changed nor repeated: with the default correction such a pipe does not run.
+- **L2 says less than it seems.** It passed, but its steep pipe has the same correction. Its temperature may have grown because the flow did.
+- **L4 was not judged.** Its steepest face is at 79.9 degrees and the row asks for 80. The channel gets 78 cells along its length instead of 80, which makes the tetrahedra flatter. Nothing of its temperature had been seen. L2b keeps its mesh.
+- **R1 stopped in its set-up:** the case for `[solids.<name>]` named a zone kind that does not exist. It is written with one that does. What was to be refused stays the same.
+
+New rows, each with `solver.velocity_correction = "face_flux"`, registered before any run with it:
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L1b | L1 with `face_flux` | as L1: 1e-8; 1e-10 | as L1 | settles | not stated | code verification (robustness) |
+| L2c | the steep pipe of L2 with `face_flux`, `energy.relax = 1`: as L2 | ends with the message of D8, or keeps within 1e3 K of the inlet, all values finite | as L2 | not known | not stated | code verification (behaviour) |
+| L4b | L4 with `face_flux` | as L4 | as L4 | settles | not stated | code verification (robustness) |
+
+These are beside L1, L2 and L4, not instead of them. A miss of L1b or L4b: partial. A miss of L2c counts as one of L2: the refusal stays.
