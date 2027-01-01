@@ -1,6 +1,6 @@
 # Run-only branch, never for main: F-1747 (ADR 1803), the bend as a full model with four walls, in bricks and in tetrahedra, and how far the flow is from its mirror image.
 name: Full gate
-run-name: F-1747 full bend, bricks and tetrahedra, distance from the mirror image
+run-name: F-1747 full bend in bricks from opposite starts
 on:
   workflow_dispatch:
 permissions:
@@ -10,10 +10,6 @@ jobs:
   bend:
     runs-on: ubuntu-24.04
     timeout-minutes: 345
-    strategy:
-      fail-fast: false
-      matrix:
-        kind: [hex, tet]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,18 +20,17 @@ jobs:
       - run: |
           pip install numpy scipy
           gh run download 53064297505 -R ${{ github.repository }} -n prog -D prog
-          mkdir -p work/out && cp prog/rcfd run-only/bend.py run-only/swing.py work/ && chmod +x work/rcfd
-          if [ ${{ matrix.kind }} = tet ]; then gh run download 53073782749 -R ${{ github.repository }} -n bend-full -D saved && cp saved/out/restart.rcfd work/out/; fi
+          mkdir -p work/out && cp prog/rcfd run-only/bend.py run-only/swing.py run-only/lean.py work/ && chmod +x work/rcfd
+          gh run download 53096843117 -R ${{ github.repository }} -n swing-hex -D got && mkdir work/saved && cp got/out/monitors.json got/piece/solution.vtu work/saved/
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: cd work && python swing.py ${{ matrix.kind }} 20 4000 ./rcfd
+      - run: cd work && python lean.py 20 4000 ./rcfd
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: swing-${{ matrix.kind }}
+          name: lean-hex
           path: |
             work/*.log
-            work/out/monitors.json
-            work/last.rcfd
-            work/piece/solution.vtu
+            work/w*/monitors.json
+            work/w*/restart.rcfd
           retention-days: 7
