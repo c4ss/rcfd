@@ -114,3 +114,26 @@ A4 prints its force and largest pressure for the record, without a limit. By han
 The Linux run 53048834563 at 5037973ab: every test met its limits, and the three planted faults of this record and the three of ADR 1792 were caught. The fault of ADR 1765, which looks for the places in the deformed state, was **not** caught by U2.
 
 The reason is D1. The pieces of the faces are cut in the undeformed model and keep their weights. Where the opposite place is then looked for decides much less, and the answers of U2 stay the same within its limits even with the fault. With `drawn_distance = "ignore"` it still decides, since the distance left out is taken at the undeformed places. So the patch stays and its command names K1 of ADR 1792 in place of U2. Limit: K1 must fail with it. U2 stays as a test.
+
+## Results (2027-01-01)
+
+Hosted runs of the code at 5037973ab: 53048834563 on Linux with the new tests and the planted faults, 53048864922 on Windows with the new tests, the solid cases, the contact tests of the solver and those of the program and of projects (381 tests). 53052108732 on Linux for the one fault of amendment 2. Every test passed on both; no test on main was edited.
+
+| Id | Both systems | Limit |
+| --- | --- | --- |
+| O1 force; pressure at a node | 0.0025 %; 0.029 % | 0.1 %; 1 % |
+| O2 the same | 0.0025 %; 0.064 % | 0.1 %; 1 % |
+| O3 | 8.7e-18 m | 1e-12 m |
+| O4 friction; pressure | 4e-15; 4e-14 | 0.1 %; 1 % |
+| O5 | 1e-15 | 1e-9, 1e-12 |
+| O6 largest pressure; solves | 1.143; 2 | 1.2; 6 |
+| A1 force, pressure; areas and shares | 0.50 %; 1e-15 | 1 %; 1e-9, 1e-5 |
+| A2, A3, A4, U, B | met | |
+| T by hand on Windows | 1.05; 1.43 times | 1.5; 2.5 times |
+| planted faults | the three of this record, the three of ADR 1792 and, with K1, the one of ADR 1765: caught | |
+
+A4 for the record: 0.82 of the force and 2.82 times the pressure with ten-node cells.
+
+Decision: done for first surfaces of 3- and 4-node faces. Ten-node first surfaces are open, so the item is partial.
+
+Size (actual): three commits of the agent; three hosted runs; not measured.
