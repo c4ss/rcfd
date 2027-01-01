@@ -16,7 +16,7 @@ In the square bends of ADR 1803 and ADR 1820 the scheme of `turbulence.convectio
 
 This is equation (6) of source 1. Source 2 measures the same: the distance between the two straight lines of the pressure before and behind the elbow, where the gradient is that of the straight pipe (its figure 2).
 
-How far behind the bend that is: source 1 found no effect of the bend beyond its piezometer 7, which its figure 3 puts tens of diameters behind the bend, and measured the straight pipe after it. Source 3 states at least 50 diameters for Ito's tests. **Our cut is the same:** no plane at a fixed distance, but the offset of the two straight lines. Row R2 checks that both lines have the slope of the straight pipe.
+How far behind the bend that is: source 1 found no effect of the bend beyond its piezometer 7, 23 diameters behind the first one after the bend (its figure 3), and measured the straight pipe after it. Source 3 states at least 50 diameters for Ito's tests. **Our cut is the same:** no plane at a fixed distance, but the offset of the two straight lines. Row R2 checks that both lines have the slope of the straight pipe.
 
 The losses of the square bends in ADR 1803 are not this loss: they hold all wall friction, an undeveloped inflow, and only 3 widths behind the bend. They cannot be compared with any number here.
 
