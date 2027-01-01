@@ -66,3 +66,16 @@ With `coupled_friction` the limits follow the pressure inside the solve, so that
 | 5 % yields, coupled | 457 | 2.4 |
 
 The prediction for loose passes is 336 and 334. The coupled matrix is not symmetric, so a factor of it takes about twice the work and the memory of a symmetric one, and rcfd has only the envelope factor for it. It is not clearly better in count and worse in cost. Left, as the lead decided beforehand for this outcome.
+
+## Amendment 2 (2027-01-01): G7, the ring of ADR 1827, on this machine
+
+Windows, one thread for each run, two runs beside each other, so the times are rough and the counts are not.
+
+| 15 load steps | Factorisations, tight and loose | Ratio | Passes, tight and loose | Time, s |
+| --- | --- | --- | --- | --- |
+| nothing yields | 782, 438 | 1.79 | 250, 263 | 104, 60 |
+| 5 % yields | 797, 448 | 1.78 | 224, 229 | tight stopped at its time limit of 115, 76 |
+
+The passes are counted by their updates; the tight solve that ends each step, about 15 more, is not in the loose numbers.
+
+Every number of the report that was compared (normal force, share of friction, sliding share, largest slip, dissipated work, and for the yielding run the largest pressure and plastic strain) agrees to 1.3e-9 or better. **The prediction of 2.3 was too high:** it took the logs of tight runs as they were. The loose ones need a few passes more, and the tight solves at the end of each step come on top. 1.79 is above the limit of 1.5, which G2 judges on other cases.
