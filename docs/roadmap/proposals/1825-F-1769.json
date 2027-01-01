@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1825",
+  "item": "F-1769",
+  "base": "dae25063d653b8f176d103f366f5dca8aae51050",
+  "status": "done",
+  "note": "ADR 1825, 2027-01-01, done as a diagnosis: a laminar channel on tetrahedra is 6 percent too slow on a free mesh and 9 percent on split bricks, and a finer mesh does not cure it. The cause is the velocity of the mass flux, which is taken where the line between two cell centres meets the face and not at the centre of the face. Stokes flow has the same error, and moving that one velocity leaves 0.5 to 0.9 percent. The repair is F-1773.",
+  "follow_ups": []
+}

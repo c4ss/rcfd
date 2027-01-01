@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1816",
+  "item": "F-1760",
+  "base": "dae25063d653b8f176d103f366f5dca8aae51050",
+  "status": "partial",
+  "note": "ADR 1816, 2027-01-01, partial: turbulence.omega_face_value = \"omega_times_distance\" (off by default) takes the omega that the flow carries through a face from omega times the distance to the wall. In a channel on a free mesh of tetrahedra with wall functions, together with solver.linear_upwind_gradient = \"point_neighbours\", the mean speed is 3.4 percent below bricks at 8 cells across and 1.1 at 16, where it was 14.5 percent above at 8 without both. For steady simple and simplec with constant density and k_omega_sst. Runs 53081396690, 53087442308; planted fault 53082522043.",
+  "gap": "W2 on bricks split into tetrahedra in alternating directions: 12 to 15 percent above bricks with the key (15 to 28 without), against the registered 5. The mass flux of F-1747 is the cause (ADR 1825). W7 has no answer with linear_upwind for the turbulence, which runs away with and without the key.",
+  "follow_ups": [
+    {
+      "key": "omega-face-value-other-solvers",
+      "title": "turbulence.omega_face_value for variable density, piso and pimple, and moving meshes",
+      "deps": [
+        "F-1760"
+      ],
+      "acceptance": "Every limit is registered before the run. In a channel on a free mesh of tetrahedra the mean speed of each of these solvers is within 5 percent of bricks at the same y+, the refusals of ADR 1816 D5 that are no longer needed are gone, and the default keeps every bit."
+    }
+  ]
+}

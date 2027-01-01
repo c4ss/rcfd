@@ -4665,7 +4665,7 @@ too high near the wall and the eddy viscosity too low.
 
 Set it together with `solver.linear_upwind_gradient = "point_neighbours"`. Each of the two alone leaves about 9 percent:
 
-| channel of tetrahedra without layers, wall functions, `simplec`, `linear_upwind` | mean speed against bricks |
+| channel, free mesh of tetrahedra without layers, wall functions, `simplec`, `linear_upwind` | mean speed against bricks |
 |---|---|
 | 8 cells across, neither | +14.5 percent |
 | 8 cells, `point_neighbours` alone | +9.8 percent |
@@ -4676,9 +4676,21 @@ Set it together with `solver.linear_upwind_gradient = "point_neighbours"`. Each 
 The channel is driven by a given force, and its Reynolds number is 1000 with the half height and the friction velocity
 ([ADR 1816](adr/1816-f1760-registration-the-convection-of-omega-near-walls.md)).
 
+**How the mesh is made matters.** On bricks that are split into tetrahedra, each brick the mirror image of its neighbours, both settings
+together still leave +13 percent at 8 cells across (+20 percent without this key). The mass flux on tetrahedra has an error of its
+own there, which needs no turbulence: a laminar channel is 6 percent too slow on a free mesh and 9 percent on such bricks, also when
+the mesh is made finer ([ADR 1825](adr/1825-f1769-registration-a-laminar-channel-that-does-not-converge-on-tetrahedra.md)). This key
+does not cure that. Use a free mesh or, better, layers of prisms at the walls.
+
+**What it costs.** Behind a backward-facing step on bricks split into tetrahedra (112 992 cells, `point_neighbours`) the flow came back to
+the wall earlier: at 5.9 to 6.0 step heights with this key, at 6.2 to 6.3 without it, measured 6.26. So near walls with attached flow
+the key helps, and where the length of a separation counts it can make the result worse. Compare both there.
+
 What it does not do: it cures no loss by separation at edges that a mesh without layers does not resolve. And where `omega` is still
 uniform beside a wall, as just behind an inlet, the product is not smooth: in a uniform stream along a wall that moves with it, `omega` was
 off by 14 percent with `turbulence.convection = "upwind"` and by 0.9 percent with `"linear_upwind"` (0.6 and 0.5 percent without the key).
+If a large part of the flow lies just behind an inlet, `turbulence.convection = "linear_upwind"` has less of this error. But it can run
+away on tetrahedra: in a kinked duct with an inlet it did so within ten iterations, with this key and without it, while `"upwind"` ran through.
 
 The key acts with every scheme. It is for `simple` and `simplec` with constant density and the
 model `k_omega_sst`. It is refused elsewhere, also with `solver.periodic_scheme = "internal"`, because it was not tried there.
