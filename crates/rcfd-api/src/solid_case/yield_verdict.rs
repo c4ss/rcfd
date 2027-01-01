@@ -82,7 +82,12 @@ impl Judged<'_> {
         for added in self.cycles {
             let worst = self.worst(added, of);
             let goes_on = |q: &usize| of(*q) && (self.law)(*q).is_some_and(|l| added[*q] > SETTLED * l.1);
-            let volume: f64 = (0..added.len()).filter(goes_on).map(|q| self.yielded.volumes[q]).sum();
+            // an empty sum is -0.0
+            let volume = (0..added.len())
+                .filter(goes_on)
+                .map(|q| self.yielded.volumes[q])
+                .sum::<f64>()
+                + 0.0;
             told.push(json!({
                 "largest": worst.map(|(q, over)| self.place(q, added[q], over)),
                 "volume_still_yielding": volume,
