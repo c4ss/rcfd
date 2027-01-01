@@ -1508,7 +1508,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and
   30 percent on 20, 40 and 80 cells across, and by 0.15 percent or less with `corrected`. A finer mesh made it worse, and no
   other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Remove `averaged`.
-* `solver.oblique_symmetry` = `open` (default) | `closed`: set `closed` when a symmetry or slip plane is not along an axis, see
+* `solver.oblique_symmetry` = `closed` (default) | `open`: symmetry and slip planes that are not along an axis, see
   [below](#symmetry-planes-at-any-angle-solveroblique_symmetry-f-1333-adr-1406).
 * `solver.p_ref_cell`, `solver.p_ref_value`: reference pressure cell for closed domains.
 * `solver.momentum_rel_tol`, `momentum_max_iter`, `pressure_rel_tol`, `pressure_max_iter` (0 keeps
@@ -4145,13 +4145,13 @@ gaps and fine wall layers two or more correctors can still be unstable, which th
 
 ## Symmetry planes at any angle: `solver.oblique_symmetry` (F-1333, ADR 1406)
 
-No fluid passes a `symmetry` plane or a slip wall (`shear`, `partial_slip`, `marangoni`). By default the pressure equation keeps
-to that only on faces that lie along an axis, to about 1e-6 radian. Any other face is open, and fluid leaves or enters there. A run
-can lose flow and still converge with exit code 0, or it runs away (ADR 1403).
+No fluid passes a `symmetry` plane or a slip wall (`shear`, `partial_slip`, `marangoni`), whatever its angle. Earlier versions kept
+to that only on faces that lie along an axis, to about 1e-6 radian: through any other face fluid left or entered, and a run could
+lose flow and still converge with exit code 0, or run away (ADR 1403). `open` repeats such a result.
 
 ```toml
 [solver]
-oblique_symmetry = "closed"     # default "open"
+oblique_symmetry = "open"     # default "closed"
 ```
 
 In `piso` and `pimple` prefer [`symmetry_coupling = "implicit"`](#symmetry-planes-at-any-angle-solversymmetry_coupling-f-1249-adr-1573) where it is
@@ -4159,8 +4159,7 @@ available: it closes the plane and cures the lag of its force too, which `obliqu
 
 `closed` closes these planes at any angle, face by face, so a curved patch is closed as well. It acts in `simple`, `simplec`,
 `piso`, `pimple` and the variable-density solver, with turbulence, energy and scalars. Results of planes along the axes do
-not change by one bit. The default stays `open` so that earlier results can be repeated; the warning SV308 names every plane
-that is open. Keep `solver.component_diagonal` at its default `"corrected"` with it: `averaged` brakes the flow along the plane by an
+not change by one bit. With `open` the warning SV308 names every plane that is open. Keep `solver.component_diagonal` at its default `"corrected"` with it: `averaged` brakes the flow along the plane by an
 amount that depends on the angle.
 
 * A mesh from a file can have open planes that look aligned: coordinates rounded to six digits tilt a face by more than the limit.
@@ -4169,7 +4168,7 @@ amount that depends on the angle.
   outer iteration depends on `alpha_u`. With `alpha_u = 1` it does not.
 * A thin wedge (2 degrees, tested) between two such planes runs away in `piso` with either value once `nu dt / h^2` across the
   wedge is 10 or more; at 0.1 it runs.
-* The variable-density solver closes `symmetry` at any angle with either value, slip walls with `closed` only.
+* The variable-density solver closes `symmetry` at any angle with either value, slip walls with `closed` only. That holds on a moving mesh too.
 
 ## Implicit periodic partner (`solver.periodic_partner`, F-1253, ADR 1318)
 

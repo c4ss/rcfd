@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test displacement_threads_f1722 k3_alone_holds_for_its_thread_and_ends_with_its_call
+diff --git a/crates/rcfd-linalg/src/vecops.rs b/crates/rcfd-linalg/src/vecops.rs
+--- a/crates/rcfd-linalg/src/vecops.rs
++++ b/crates/rcfd-linalg/src/vecops.rs
+@@ -22,7 +22,7 @@
+     struct Back(bool);
+     impl Drop for Back {
+         fn drop(&mut self) {
+-            ALONE.set(self.0);
++            ALONE.set(false);
+         }
+     }
+     let _back = Back(ALONE.replace(true));

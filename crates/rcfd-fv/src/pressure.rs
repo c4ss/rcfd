@@ -304,7 +304,7 @@ pub fn pressure_bc_with(geom: &FvGeometry, u: &VectorField, p: &ScalarField, obl
 }
 
 /// The conditions whose face velocity has no component along the normal: `Symmetry` and `SlipWall`.
-fn impermeable(type_name: &str) -> bool {
+pub(crate) fn impermeable(type_name: &str) -> bool {
     matches!(type_name, "symmetry" | "shear" | "partialSlip")
 }
 
