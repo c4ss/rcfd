@@ -172,6 +172,8 @@ between about 3 and 20, and `validate_case` of the assistant warns with a y+ est
 
 Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
 limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
+**On a mesh with tetrahedra keep `upwind`:** there `tvd_van_leer` and the other limited schemes ran away within 3 to 7 iterations
+([ADR 1820](adr/1820-f1764-registration-limited-schemes-for-turbulence-run-away-on-tetrahedra.md)).
 Such a run ends at once with exit code 6, for every model with transport equations
 ([what counts, and how to switch it off](run-control.md#a-run-whose-turbulence-quantities-ran-away-adr-1415)).
 
@@ -3273,7 +3275,7 @@ by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
 **SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
-below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
+below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`, or `upwind` when the mesh comes from a file: it may have tetrahedra, and there the limited schemes ran away too (ADR 1820). What `tvd_van_leer` costs, in the wall drag of that
 channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
 `upwind` is no guarantee either: with `bdf2` omega of `k_omega_sst` ran away in a sliding ring with it, from the cells at the wall ([dynamic-mesh.md](dynamic-mesh.md), F-1486).
 

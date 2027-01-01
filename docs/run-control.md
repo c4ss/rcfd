@@ -229,7 +229,8 @@ a sentence as its `reason` that names the quantity, its value, the limit, the st
 The results up to there are written, but they are not a solution. A session of the service and a project run end as `failed` with the
 sentence, a study point is `failed`, a map point `diverged`, a candidate of a design study is rejected, and a chain stops at that stage.
 A run in range gives the same results as before. What to do: when the sentence names `turbulence.convection`, the case uses a scheme
-without a limiter there (rule [SV309](case-schema.md)); set `"tvd_van_leer"` or `"upwind"`.
+without a limiter there (rule [SV309](case-schema.md)); set `"tvd_van_leer"` or `"upwind"`, on a mesh with tetrahedra
+always `"upwind"` (ADR 1820).
 
 **To switch it off**, write `stop_on_runaway = false` under `[turbulence]`, or start with `--set turbulence.stop_on_runaway=false`.
 The run then goes on to its end, as it did before:
