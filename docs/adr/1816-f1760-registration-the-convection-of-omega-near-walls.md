@@ -93,3 +93,18 @@ A symmetry plane gives its face the value of the cell, which is wrong on tetrahe
 | 16 | 18.798 (-4.3 %) | 21.779 (+10.9 %) |
 
 In percent of the bricks, 19.647. Periodic, the width hardly matters, as it should be. With symmetry planes it does, and y+ varies from 45 to 83 along the walls. **So the planes hid an error of about 11 percent, and W2 with such planes can not show what this key does.** W2 is therefore judged on meshes that are periodic in x and z. Limits and expectations stay. The rows with symmetry planes are reported beside them.
+
+## Amendment 3, 2027-01-01, before any result of the code: the conclusion of amendment 2 is wrong
+
+Another agent (`aaa157c8fa58fb259`, F-1762) objected that the effect does not fade in a wider channel. They are right. All bricks are split the same way, so the mesh has a preferred direction, and with periodic sides the flow drifts across it. Width 8, periodic: mean speed along x 21.744 and **across -3.515**, near the walls -1.67. Without the three keys, width 4: 2.46 across. The walls see the sum of both speeds. The comparison is not a fair one, and it does not show that symmetry planes hid an error of 11 percent.
+
+The free mesh has no such direction. Made anew, periodic in x and z, 8 cells, mean speed along x and across:
+
+| | symmetry planes | periodic in z |
+|---|---|---|
+| three keys | 20.237, 0.02 | 20.682, -0.09 |
+| none | 21.637 | 21.566, -0.08 |
+
+The two meshes are not the same one. The difference is 2 percent and less, not 12.
+
+**W2 is judged on** the free mesh periodic in x and z, and on bricks split in alternating directions, each the mirror image of its neighbours, also periodic in z. The mean speed across is printed with every row. A row with more than 1 percent of the mean speed across does not count. Split bricks that all lean the same way are not used for it any more. Limits stay.
