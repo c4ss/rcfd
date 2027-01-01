@@ -90,3 +90,15 @@ On the lead's word, since the hosted machines are crowded: `R/D` 1.0 and 2.0 on 
 "The spread of one set" is fixed here, before the runs, as **5 percent of `K`**: Coffield's fit has a correlation coefficient of 0.96 to 0.99 and no stated scatter, and the points of Beij's first bend scatter by about 10 percent around their mean (his figure 5, read by eye). 5 percent is the smaller side of what a single set can hold, so the question is not closed too early.
 
 If both radii stay below it, the question is closed with "the scheme does not move the loss of a developed round bend by more than a single set of measurements can tell". R1, R2 and R4 are then read for the two schemes on the one mesh; R3 stays open and is named as such, and R5 is read on the one mesh.
+
+## Amendment 2, 2027-01-01: the rows in the form of rule 14
+
+`scripts/process_report.py --check` found the table above without the columns of rule 14, no brief, and a size line without its five values. Limits and plan are unchanged. **This was written after the first of the four runs (`R/D` 1.0, `upwind`) had been read,** so the estimates are no forecasts. The brief is filed as `docs/adr/briefs/f1781-loss-of-a-pipe-bend-against-measurements.md` ([the brief](briefs/f1781-loss-of-a-pipe-bend-against-measurements.md)). Size in the form of rule 17: partial; 0; 1; 1; 19491.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R1 | friction factor before the bend against smooth Colebrook | 5 percent | ADR 0064, accuracy of the smooth curve | 5 percent | 1 | validation |
+| R2 | slopes before and behind, against each other | 3 percent | the definition of `K` in source 1, equation (6) | 2 percent | 1.5 | solution verification |
+| R3 | `K` on the two meshes | 5 percent | the 14 percent to be decided, from run 53085042145 | 3 percent | 1.7 | solution verification |
+| R4 | `K` against the smooth sets | inside the bands above | sources 1 to 3 | inside | none | validation |
+| R5 | `K` at `R/D` 1.0 over `K` at 2.0 | 1.44 to 1.78 | sources 1 and 3 | 1.6 | none | validation |
