@@ -282,7 +282,7 @@ impl KOmegaSst {
             wall_mode: SstWallMode::Automatic,
             roughness: Roughness::SMOOTH,
             bounded_wall_production: false,
-            wall_omega_rows: WallEpsilonRows::Penalty,
+            wall_omega_rows: WallEpsilonRows::Exact,
             time_fallback: false,
             fallbacks: [0; 2],
             gradient: None,
