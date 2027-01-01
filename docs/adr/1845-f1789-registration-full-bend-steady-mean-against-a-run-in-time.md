@@ -160,3 +160,11 @@ So the coarse meshes show the lean in full size, but neither the swing nor the 3
 | tight solves | 9.8e-4 | 5.6e-3 | 4.2e-3 | 4.4e-3 |
 
 N1 is **missed**: after 200 iterations it is above 1e-3 and above its value after 10. N2 is held. After iteration 50 the usual run grows again, which may be the lean beginning; then the check says nothing, as written before, but the stored states cannot tell the two apart. Where the unevenness comes from is being looked for on its own (F-1794).
+
+## Amendment 4, 2027-01-01, before the run: the price on the mesh that swings
+
+On the lead's word: the four settings of amendment 3 are priced on the bend with 20 cells, from its stored steady state (run 53096843117), 50 steps of 0.02 and at most 10 minutes each. The rules of amendment 3 hold, with the steady mean 0.4320. Up to 6 hours for B and C the run may follow; above that the item stops and the lead decides. A search with 17 cells follows only if the price is affordable.
+
+The losses of 10 and 14 cells say one more thing. The lean has its full size on all three meshes, but the full model loses 0.4 percent less, 0.6 percent more and 3.0 percent more than the half model. So the 3 percent do not belong to the lean alone.
+
+N1 stays recorded as missed, with both readings. Its cause is looked for in F-1794 ([ADR 1850](https://github.com/c4ss/rcfd/blob/f1794-omega-rows/docs/adr/1850-f1794-registration-the-omega-solve-stops-before-the-interior-is-solved.md)).
