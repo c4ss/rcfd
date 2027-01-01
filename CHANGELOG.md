@@ -38,6 +38,9 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `turbulence.corner_wall = "faster"`: in a corner cell with two equally near walls the law of the wall is taken at the wall along which the
+  cell moves faster. By default rounding decides, so that shifting a mesh of square cells can change the result: half a per cent of a wall's
+  friction with `k_omega_sst` on a small box. The default is unchanged (F-1754, ADR 1810).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part

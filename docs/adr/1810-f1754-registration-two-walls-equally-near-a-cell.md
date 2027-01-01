@@ -119,3 +119,18 @@ D6, measured the same day, largest change of a wall's friction over that of the 
 - My guess of a few per cent was too high by a factor of ten and more. F-1585 saw 20 % in the friction of single faces, in a flow where the corner sets the largest friction.
 
 C1 is made sharper: with `faster`, D6 as well must agree to 1e-6, with all corners turned at once.
+
+## The setting, run by hand (2027-01-01, Windows); the hosted run decides
+
+`turbulence.corner_wall = "faster"` on the box, largest change of a wall's friction over that of the lower wall:
+
+| Model | all corners turned (D6) | shifted by (1/3, 1/7) | 1000 times as large | `faster` against `first` at the origin |
+|---|---|---|---|---|
+| `k_omega_sst` | 1.5e-9 | 2e-14 | 1.4e-9 | 1e-11 |
+| `k_epsilon` | 7e-10 | 4e-13 | 8e-10 | 1e-13 |
+| `spalart_allmaras` | 1.6e-9 | 1e-14 | 1.3e-9 | 5.8e-6 |
+| `mixing_length`, `van_driest` | 2.2e-9 | 2e-14 | 2.7e-9 | 2.6e-5 |
+
+The limit is 1e-6. Without the setting, turning the corners moved k-omega SST by 4.8e-3.
+
+**Implementation.** `crates/rcfd-turb/src/corner.rs` lists the cells with equally near walls once, and again when a sliding mesh moves; the models choose at the start of every update from the speed of that moment. Nothing new goes into a restart file. Models that do not choose a wall refuse the key. The ADR's sentence on the C1 table "each model" means the four models above; `smagorinsky` shares the code of `mixing_length` and is not run on its own. The sliding mesh is not run on its own either.

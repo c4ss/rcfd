@@ -207,6 +207,8 @@ pub struct KOmegaSst {
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
     cell_wall_face: Vec<usize>,
+    /// Equally near walls of a cell: take the faster one (F-1754, ADR 1810); `None` keeps the choice by distance alone.
+    equal_walls: Option<crate::corner::EqualWalls>,
     f1: Vec<f64>,
     y_plus: Vec<f64>,
     started: bool,
@@ -286,6 +288,7 @@ impl KOmegaSst {
             wall_dist,
             wall_faces,
             cell_wall_face,
+            equal_walls: None,
             f1: vec![1.0; n],
             y_plus: vec![0.0; wall_faces_len],
             geom,
@@ -494,6 +497,12 @@ impl KOmegaSst {
         self.face_diffusivity(&self.nut, &self.wall_nut)
     }
 
+    /// Of two equally near walls a cell takes the one along which it moves faster (F-1754, ADR 1810). Default off: the nearer one by
+    /// a plain comparison, in which rounding decides between equal distances.
+    pub fn set_faster_corner_wall(&mut self, on: bool) {
+        self.equal_walls = on.then(|| crate::corner::EqualWalls::of_wall_cells(&self.geom, &self.wall_faces));
+    }
+
     /// Tangential speed of the wall cell relative to the wall (ADR 0075: the cell velocity minus the face boundary velocity, so a
     /// moving wall is treated in its own frame; a wall at rest has the boundary velocity 0 exactly and is unchanged).
     fn tangential_speed(&self, u: &VectorField, ub: &[vec3::Vec3], f: usize) -> f64 {
@@ -565,6 +574,12 @@ impl KOmegaSst {
             .map_or_else(|| vol.clone(), |m| m.source_volumes().to_vec());
         let gr = velocity_gradient(&g, u);
         let ub = u.boundary_values(&g);
+        if let Some(equal) = self.equal_walls.take() {
+            let mut chosen = std::mem::take(&mut self.cell_wall_face);
+            equal.choose(&mut chosen, |f| self.tangential_speed(u, &ub, f));
+            self.cell_wall_face = chosen;
+            self.equal_walls = Some(equal);
+        }
         let mut s_mag: Vec<f64> = (0..n).map(|c| strain_magnitude(&gr, c)).collect();
         let kv = self.k.values.clone();
         let wv = self.omega.values.clone();
