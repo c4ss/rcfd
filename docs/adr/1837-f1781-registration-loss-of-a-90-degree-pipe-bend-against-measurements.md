@@ -145,3 +145,18 @@ The finer mesh comes first among the 11, `R/D` 2.0 before 1.0.
 | here against Ito | 17 percent low | 14 percent low |
 
 If the excess loss itself were low by the same 6.5 percent, which is an assumption and not measured, `K` would become 0.118, still 11 percent below Ito and below the band. **So low friction can explain about a third of the gap to the band's lower edge, not all of it.** At `R/D` 1.0 the same correction gives 0.275 and 0.260, still inside.
+
+## Note, 2027-01-01: the same comparison at `R/D` 1.0, and the sign of the error
+
+Ito at Reynolds 2e5 and `R/D` 1.0: 0.237 without, 0.262 with the friction of the bend's own length (0.023 with our own friction).
+
+| `R/D` | scheme | `K` here | against Ito | with own friction | against Ito |
+|---|---|---|---|---|---|
+| 1.0 | `upwind` | 0.257 | 9 percent high | 0.280 | 7 percent high |
+| 1.0 | `tvd_van_leer` | 0.243 | 2 percent high | 0.266 | 2 percent high |
+| 2.0 | `upwind` | 0.110 | 17 percent low | 0.157 | 14 percent low |
+| 2.0 | `tvd_van_leer` | 0.111 | 16 percent low | 0.158 | 13 percent low |
+
+**Against Ito the error changes sign with the curvature.** So these runs would overstate how much is gained by a gentler bend: `K` falls by 0.147 (`upwind`) or 0.132 (`tvd_van_leer`) from 1.0 to 2.0, where Ito gives 0.104. For comparing shapes that matters more than either value. Two reservations: this is one set of measurements and one mesh, and at 1.0 the excess with `tvd_van_leer` is smaller than the scatter between the sets (0.237 to 0.28). The lack at 2.0 is below every smooth set.
+
+On the lead's word `R/D` 1.0 with `upwind` on the finer mesh follows run 53183224544, so that R5 has both radii on one mesh. The other nine still wait.
