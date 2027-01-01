@@ -1,0 +1,98 @@
+//! N2 of ADR 1828, amendment 4 (F-1772): a condition whose gap is given by prescribed displacements on both sides is left out,
+//! and the free unknowns do not notice. Two blocks are pressed together; on the side `xmin` both are held so that they overlap.
+
+use rcfd_fem::builders::{hex_box, tet_box};
+use rcfd_fem::constraint::Prescribed;
+use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactResult, Target};
+use rcfd_fem::tie::assemble_parts;
+use rcfd_fem::{Constraint, Material, SolidModel};
+
+const DOWN: f64 = 1e-4;
+
+/// The blocks, and the nodes of the upper one at the contact on the side `xmin`.
+fn blocks(hex: bool) -> (SolidModel, Vec<usize>) {
+    let build = |o: [f64; 3]| {
+        if hex {
+            hex_box(o, [3.0; 3], [3; 3])
+        } else {
+            tet_box(o, [3.0; 3], [3; 3])
+        }
+        .unwrap()
+    };
+    let (low, up) = (build([0.0; 3]), build([0.0, 0.0, 3.0]));
+    let mut mesh = assemble_parts(&[("low", &low), ("up", &up)]).unwrap();
+    mesh.add_element_set("every", (0..mesh.n_elements()).collect()).unwrap();
+    let side = mesh.node_set("up.xmin").unwrap().to_vec();
+    let at_contact = side.into_iter().filter(|&n| mesh.nodes()[n][2] < 3.0 + 1e-9).collect();
+    let mut model = SolidModel::new(mesh);
+    let steel = Material::isotropic_elastic(2e11, 0.3, 0.0, 0.0).unwrap();
+    model.add_material("every", steel).unwrap();
+    for (set, value) in [("low.zmin", 0.0), ("up.zmax", -DOWN)] {
+        for k in 0..3 {
+            let v = if k == 2 { value } else { 0.0 };
+            model.add_constraint(Constraint::displacement(set, k, v)).unwrap();
+        }
+    }
+    (model, at_contact)
+}
+
+/// The sides `xmin` of both blocks, held as if neither felt the other: they overlap by a third of [`DOWN`] at the contact.
+fn held(model: &SolidModel) -> Vec<Prescribed> {
+    let mesh = model.mesh();
+    let mut out = Vec::new();
+    for (set, share) in [("low.xmin", 0.0), ("up.xmin", 1.0 / 3.0)] {
+        for &n in mesh.node_set(set).unwrap() {
+            let z = mesh.nodes()[n][2];
+            if z > 1e-9 && z < 6.0 - 1e-9 {
+                let down = if share > 0.0 {
+                    -DOWN * (share + (z - 3.0) / 3.0 * (1.0 - share))
+                } else {
+                    0.0
+                };
+                out.extend(
+                    [0.0, 0.0, down]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(k, v)| Prescribed::new(n, k, v)),
+                );
+            }
+        }
+    }
+    out
+}
+
+fn solve(hex: bool, friction: f64, steps: usize, open: bool) -> (ContactResult, Vec<usize>) {
+    let (model, at) = blocks(hex);
+    let mut pair = ContactPair::new("up.zmin", Target::Surface("low.zmax".into()), 2e12).friction(friction);
+    if open {
+        pair = at.iter().fold(pair, |p, &n| p.initial_gap(n, 1.0));
+    }
+    let options = ContactOptions::new(steps, 1e-10).max_augmentations(200).max_cycles(200);
+    (
+        contact::solve(&model, &held(&model), &[], &[pair], &options).unwrap(),
+        at,
+    )
+}
+
+#[test]
+fn n2_the_free_unknowns_do_not_notice() {
+    for (hex, friction, steps) in [(true, 0.0, 1), (false, 0.0, 1), (false, 0.0, 3), (true, 0.2, 2)] {
+        let name = format!("hex {hex}, friction {friction}, {steps} steps");
+        let (auto, at) = solve(hex, friction, steps, false);
+        let (open, _) = solve(hex, friction, steps, true);
+        let (a, b) = (auto.result.displacement_values(), open.result.displacement_values());
+        let largest = b.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        let off = a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max) / largest;
+        let given: Vec<usize> = auto.given.iter().map(|&i| auto.nodes[i].node).collect();
+        println!("N2 {name}: {off:.1e}, left out {given:?} of {at:?}");
+        assert!(off <= 1e-12, "{name}: {off:e}");
+        assert_eq!(given, at, "{name}");
+        assert!(open.given.is_empty());
+        assert!(auto
+            .given
+            .iter()
+            .all(|&i| auto.nodes[i].force == 0.0 && auto.nodes[i].gap.is_none()));
+        // the rest bears
+        assert!(auto.nodes.iter().filter(|n| n.force > 0.0).count() > at.len());
+    }
+}

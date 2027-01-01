@@ -1181,6 +1181,14 @@ pub(super) fn contact_fields(
             "penalty": pair.penalty,
         });
         contacts.insert(name.clone(), said);
+        let given = solved.given.iter().filter(|&&i| solved.nodes[i].pair == k).count();
+        if given > 0 {
+            contacts[name.as_str()]["nodes_with_given_gap"] = json!(given);
+            progress::note(&format!(
+                "contact {name}: {given} nodes are left out, where prescribed displacements on both sides, as on a cut through \
+                 both bodies, give a gap that no force can close"
+            ));
+        }
         if let (Some(way), Some(entry)) = (slid.get(k), contacts.get_mut(name)) {
             if small {
                 entry["slid"] = json!({"length": way.length, "mean_edge_opposite": way.edge});
