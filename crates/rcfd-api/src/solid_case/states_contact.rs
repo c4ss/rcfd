@@ -3,7 +3,7 @@
 //! on its own loads only. With friction the way counts, and `[contact_solver] state_path` says which one is meant: from the
 //! tightened bodies to each state, or from state to state in a cycle until it repeats.
 
-use super::bodies::{at_table, circles, contact_fields, name_bodies, BodiesSetup, ContactFields};
+use super::bodies::{at_table, circles, contact_fields, many_passes, name_bodies, BodiesSetup, ContactFields};
 use super::damage::heats;
 use super::*;
 use rcfd_fem::contact::approach::{self, Until};
@@ -324,6 +324,7 @@ impl Shared<'_> {
                 let mut fields = contact_fields(&model, bodies, of_state.as_ref(), pairs, c, earlier)?;
                 let tightened = self.tightened.as_ref().and_then(|t| t.solve.contact());
                 fields.circles = circles(tightened, c, bodies.stages.is_some());
+                fields.passes = many_passes(&model, bodies, tightened, c);
                 Some(fields)
             }
             None => None,
@@ -508,6 +509,9 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
             entry["contact_steps"] = c.steps.clone();
             if !c.circles.is_empty() {
                 entry["contact_out_of_circles"] = json!(c.circles);
+            }
+            if let Some(m) = &c.passes {
+                entry["contact_passes"] = json!(m);
             }
             if let Some(v) = &c.condensed {
                 entry["contact_condensation"] = v.clone();

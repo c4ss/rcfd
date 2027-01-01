@@ -52,6 +52,10 @@ the Python functions, output formats or default numerical results; a patch versi
   point of that edge. Until now it could be a place a little aside, and the distance was then given too large: a contact could be
   refused though it was within its tolerance. Contacts whose points all lie over the second surface keep every bit.
 
+* A contact of a solid case without friction takes up to 100 passes in a load step while its largest gap still falls; it was an
+  error after 20. A very flat or small face in the first surface needs them. `warnings` says so and names the place, and so does the
+  error when the gap does not close. Cases that settled before keep every bit.
+
 ### Added
 
 * `body` in `[node_sets.<name>]` of a solid case takes only the nodes of one body or of a list of bodies, with every selector.

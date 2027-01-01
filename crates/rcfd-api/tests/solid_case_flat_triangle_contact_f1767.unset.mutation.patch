@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_flat_triangle_contact_f1767 p1_p2_p4_it_settles_and_the_report_says_what_it_took
+--- a/crates/rcfd-api/src/solid_case/bodies.rs
++++ b/crates/rcfd-api/src/solid_case/bodies.rs
+@@ -724,7 +724,7 @@
+             .newton(NewtonOptions::new(1).max_iterations(iterations))
+             .factor(DirectFactor::SupernodalNestedDissection)
+             .quadratic_contactor(QuadraticContactor::Mortar)
+-            .more_augmentations(MORE_PASSES);
++            .more_augmentations(MORE_PASSES - 80);
+         if rough {
+             // ADR 1698: the limit of friction settles in the updates, and the points that slide change with it
+             options = options.max_augmentations(400).max_cycles(200);

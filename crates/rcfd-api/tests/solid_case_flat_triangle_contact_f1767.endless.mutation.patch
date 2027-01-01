@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_flat_triangle_contact_f1767 p5_passes_that_no_longer_help_end
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -4019,7 +4019,7 @@
+             let falls = !over.is_empty() && largest <= 0.99 * largest_before;
+             largest_before = largest;
+             let most = options.max_augmentations + options.more_augmentations;
+-            let goes_on = set.friction.is_none() && falls && aug < most;
++            let goes_on = set.friction.is_none() && (falls || !over.is_empty()) && aug < most;
+             if aug >= options.max_augmentations && !goes_on {
+                 if over.is_empty() {
+                     return Err(FemError::Solver {

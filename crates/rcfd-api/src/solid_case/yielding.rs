@@ -471,6 +471,7 @@ pub(super) fn solve(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport)
         let mut f =
             contact_fields(&model, bodies, stages.as_ref(), &pairs, &solved.contact, of_path).map_err(failed)?;
         f.circles = bodies::circles(earlier, &solved.contact, true);
+        f.passes = bodies::many_passes(&model, bodies, earlier, &solved.contact);
         Some(f)
     };
     let report = bodies::contact_report(&solved.contact.result, bodies);

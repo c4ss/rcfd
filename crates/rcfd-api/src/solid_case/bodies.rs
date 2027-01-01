@@ -86,6 +86,9 @@ struct PressedTie {
 /// The share of the area of a tie under tension above which the report warns that the joint would open (ADR 1793 D6).
 const TENSION_SHARE: f64 = 0.02;
 
+/// Solves of a load step beyond the 20 of [`ContactOptions::new`] while the largest gap falls (ADR 1823).
+const MORE_PASSES: usize = 80;
+
 /// The result of a contact solve at the nodes, and what the report says of it.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct ContactFields {
@@ -101,6 +104,8 @@ pub(super) struct ContactFields {
     open_start: Vec<Value>,
     /// What [`circles`] says of the tightening and of this solve.
     pub(super) circles: Vec<Value>,
+    /// What [`many_passes`] says of the tightening and of this solve.
+    pub(super) passes: Option<String>,
     /// [`contact::NewtonSolve::other_faces`] of the last solve.
     other_faces: Option<(usize, f64)>,
     /// What became of the key `condense`, when it is given.
@@ -718,7 +723,8 @@ impl SolidCase {
         let mut options = ContactOptions::new(self.yielding_steps().unwrap_or(count("steps", 1)), tolerance)
             .newton(NewtonOptions::new(1).max_iterations(iterations))
             .factor(DirectFactor::SupernodalNestedDissection)
-            .quadratic_contactor(QuadraticContactor::Mortar);
+            .quadratic_contactor(QuadraticContactor::Mortar)
+            .more_augmentations(MORE_PASSES);
         if rough {
             // ADR 1698: the limit of friction settles in the updates, and the points that slide change with it
             options = options.max_augmentations(400).max_cycles(200);
@@ -925,6 +931,7 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
     let mut fields = contact_fields(model, bodies, bodies.stages.as_ref(), &pairs, &solved, None).map_err(failed)?;
     fields.open_start = opened;
     fields.circles = circles(None, &solved, bodies.stages.is_some());
+    fields.passes = many_passes(model, bodies, None, &solved);
     let report = contact_report(&solved.result, bodies);
     if let Some(b) = &mut setup.bodies {
         b.solved = Some(fields);
@@ -1075,6 +1082,7 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let mut fields = fields.map_err(failed)?;
         fields.open_start = opened;
         fields.circles = circles(Some(&r.tightened), &r.service, bodies.stages.is_some());
+        fields.passes = many_passes(&model, bodies, Some(&r.tightened), &r.service);
         let report = contact_report(&r.service.result, bodies);
         (model, r.sections, r.service.result, report, Some(fields))
     };
@@ -1203,6 +1211,7 @@ pub(super) fn contact_fields(
         friction,
         open_start: Vec::new(),
         circles: Vec::new(),
+        passes: None,
         other_faces: solved.steps.last().and_then(|s| s.solves.last()?.other_faces),
         condensed: solved.condensation.as_ref().map(|c| {
             json!({
@@ -1297,6 +1306,47 @@ fn outline_nodes(mesh: &SolidMesh, set: &str) -> std::collections::BTreeSet<usiz
     edges.into_values().filter(|e| e.0 == 1).flat_map(|e| e.1).collect()
 }
 
+/// The warning of a contact that needed more than the usual updates in a load step (ADR 1823 D3): how many, and the node with
+/// the least area of those that carry a force, if that is almost none.
+pub(super) fn many_passes(
+    model: &SolidModel,
+    bodies: &BodiesSetup,
+    tightened: Option<&contact::ContactResult>,
+    solved: &contact::ContactResult,
+) -> Option<String> {
+    let usual = bodies.options.max_augmentations;
+    let steps = || tightened.into_iter().chain([solved]).flat_map(|r| &r.steps);
+    let passes = |s: &contact::ContactStep| s.solves.len().saturating_sub(1);
+    let most = steps().max_by_key(|s| passes(s)).filter(|s| passes(s) > usual)?;
+    let number = steps().filter(|s| passes(s) > usual).count();
+    let mut said = format!(
+        "contacts: {number} load step(s) needed more than {usual} passes to close the gaps, at most {}, which takes time",
+        passes(most)
+    );
+    let mut least: Option<(f64, usize, &str)> = None;
+    for (k, (name, _)) in bodies.contacts.iter().enumerate() {
+        let of_pair = || most.nodes.iter().filter(|n| n.pair == k);
+        let mean = of_pair().map(|n| n.area).sum::<f64>() / of_pair().count().max(1) as f64;
+        for n in of_pair().filter(|n| n.force > 0.0 && n.area < contact::LITTLE_AREA * mean) {
+            let share = n.area / mean;
+            if least.is_none_or(|l| share < l.0) {
+                least = Some((share, n.node, name));
+            }
+        }
+    }
+    if let Some((share, node, name)) = least {
+        let at = model.mesh().nodes().get(node);
+        let at = at.map_or(String::new(), |p| {
+            format!(" at ({:.6e}, {:.6e}, {:.6e}) m", p[0], p[1], p[2])
+        });
+        said += &format!(
+            "; node {node}{at} of contacts.{name} has {share:.1e} of the mean area of a node there: a very flat or small face, \
+             whose gap closes slowly"
+        );
+    }
+    Some(said)
+}
+
 /// What the report says of the load steps that got out of a circle or off a border of two faces (F-1681, ADR 1765;
 /// F-1678, ADR 1762), of the tightening and of the solve after it: the solves begun again, and the points that would now
 /// have another face. With `searched`, for friction or metal that yields, no solve begins again. What follows a solve begun
@@ -1367,6 +1417,7 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
         if !s.circles.is_empty() {
             r.insert("contact_out_of_circles".into(), json!(s.circles));
         }
+        s.passes.iter().for_each(|m| super::shell_sections::warn(r, m.clone()));
         if let Some(c) = &s.condensed {
             r.insert("contact_condensation".into(), c.clone());
         }

@@ -241,6 +241,9 @@ pub struct ContactOptions {
     pub penetration_tolerance: f64,
     /// Newton solves after the first one of a step (Uzawa updates); 0 is the pure penalty without a tolerance test.
     pub max_augmentations: usize,
+    /// Without friction: so many solves more than `max_augmentations`, as long as the largest gap above the tolerance falls by
+    /// a hundredth at least in each (F-1767); 0, the default, is an error at once. A node with almost no area needs them.
+    pub more_augmentations: usize,
     /// Cycle events allowed in one Newton solve (ADR 0507 D6).
     pub max_cycles: usize,
     /// The search distance, m (`None`: the longest current edge of each target face).
@@ -294,6 +297,7 @@ impl ContactOptions {
             steps,
             penetration_tolerance,
             max_augmentations: 20,
+            more_augmentations: 0,
             max_cycles: 3,
             search_distance: None,
             kinematics: Kinematics::Linear,
@@ -358,6 +362,11 @@ impl ContactOptions {
     /// The same options with another augmentation count.
     pub fn max_augmentations(mut self, n: usize) -> ContactOptions {
         self.max_augmentations = n;
+        self
+    }
+    /// The same options with so many augmentations more while the gap falls ([`ContactOptions::more_augmentations`]).
+    pub fn more_augmentations(mut self, n: usize) -> ContactOptions {
+        self.more_augmentations = n;
         self
     }
     /// The same options with another cycle count.
@@ -731,6 +740,10 @@ const FACES_ALONE: usize = 3;
 /// changes the length of a step and not the state in which the solve ends.
 const LOOSE: f64 = 1e-6;
 
+/// A node with less than this part of the mean area of the nodes of its contact is named where the solve needs many
+/// augmentations (F-1767).
+pub const LITTLE_AREA: f64 = 0.05;
+
 /// The contact contribution (ADR 0507 D5): the pairs, their node areas and multipliers, the search and the cycle record.
 pub struct ContactSet {
     pairs: Vec<PairData>,
@@ -847,6 +860,25 @@ fn mortar_kin(pk: &[Option<Kin>], coeffs: &[(usize, f64)]) -> Option<Kin> {
 }
 
 impl ContactSet {
+    /// Of the active node with the gap `largest`: its share of the mean area of its contact, if that is below
+    /// [`LITTLE_AREA`]; else nothing.
+    fn almost_no_area(&self, all: &[Vec<Eval>], largest: f64) -> String {
+        for (p, ev) in self.pairs.iter().zip(all) {
+            let mean = p.areas.iter().sum::<f64>() / p.areas.len().max(1) as f64;
+            for (i, e) in ev.iter().enumerate() {
+                if e.kin.is_some() && e.active && e.gap.abs() == largest && p.areas[i] < LITTLE_AREA * mean {
+                    return format!(
+                        "; the largest is at node {}, which has {:.1e} of the mean area of a node of its contact: a very \
+                         flat or small face there, whose gap closes slowly",
+                        p.nodes[i],
+                        p.areas[i] / mean
+                    );
+                }
+            }
+        }
+        String::new()
+    }
+
     /// ADR 0571 D1 and D3 (F-638): the traction `sum_a (t_a/A_a) Phi_a` of every mortar pair at the load-rule points of its
     /// contactor faces (pairs in order, faces in set order, points in rule order), from the contactor-node states `nodes`
     /// (for example [`ContactResult::nodes`] or [`ContactSet::evaluate`]); pairs that are not mortar pairs give no entries.
@@ -3755,6 +3787,7 @@ fn drive_with(
         let mut updates = Updates::default();
         let (before, start_of_step) = (set.before_step(), u.clone());
         let mut aug = 0;
+        let mut largest_before = f64::INFINITY;
         let mut newton = None;
         if let Some(s) = within.take() {
             (solves, updates, aug, newton) = (s.solves, s.updates, s.augmentation, Some(s.newton));
@@ -3981,7 +4014,13 @@ fn drive_with(
                 aug = 0;
                 continue;
             }
-            if aug == options.max_augmentations {
+            // F-1767 (ADR 1823): the gap of a node with almost no area falls slowly, so the updates go on while it falls
+            let largest = over.iter().map(|a| a.1).fold(0.0, f64::max);
+            let falls = !over.is_empty() && largest <= 0.99 * largest_before;
+            largest_before = largest;
+            let most = options.max_augmentations + options.more_augmentations;
+            let goes_on = set.friction.is_none() && falls && aug < most;
+            if aug >= options.max_augmentations && !goes_on {
                 if over.is_empty() {
                     return Err(FemError::Solver {
                         solver: SOLVER_NAME,
@@ -3994,12 +4033,13 @@ fn drive_with(
                     });
                 }
                 over.sort_by_key(|a| a.0);
+                let small = set.almost_no_area(&all, largest);
                 return Err(FemError::Solver {
                     solver: SOLVER_NAME,
                     reason: format!(
                         "{label}: the gap tolerance {:e} (penetration, or gap at an active node) not met after {} \
-                         augmentations; nodes and |gap|: {over:?}",
-                        options.penetration_tolerance, options.max_augmentations
+                         augmentations; nodes and |gap|: {over:?}{small}",
+                        options.penetration_tolerance, aug
                     ),
                 });
             }
