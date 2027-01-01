@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1833",
+  "item": "F-1777",
+  "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
+  "status": "todo",
+  "note": "ADR 1833, 2027-01-01, registered: with solver.linear_upwind_gradient = point_neighbours a cell at a periodic side misses the cells it touches across an edge or a point of that side, so a curved profile gives a false slope along the flow (+0.5 % mean speed in a channel of bricks). The search is to go through periodic faces, with the place shifted or turned and vectors turned with it. Results change for cases with the key and a periodic pair.",
+  "follow_ups": []
+}
