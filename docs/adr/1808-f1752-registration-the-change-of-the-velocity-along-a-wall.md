@@ -216,3 +216,21 @@ T1 also takes the slant away from the cells that have a wall face, so it cannot 
 **Reading so far.** Two faults, neither of them in the momentum equation: `omega` too high near the wall, in E and in the cells above, and the shear of slanted cells too large everywhere else. Curing only the second would take away `k` in the middle and make the channel faster still. The cause of the first is open. T1 is queued.
 
 **In print.** No publication was found that treats cells touching the wall with an edge only. The general rule found is that `omega` is not solved but set in the cells at the wall, without a word on which cells these are on tetrahedra. Mukha, Bensow and Liefvendahl (arXiv:2009.00295, wall-modelled large-eddy simulation) call prisms at the wall the standard practice and find the shape of their base of secondary importance. One report of NASA on a cell-centred solver for tetrahedra and mixed meshes (NTRS 20140000342) could not be reached.
+
+## Amendment 7, 2027-01-01: the omega equation term by term, registered before it is computed
+
+T2 leaves open why `omega` comes out 1.4 to 1.75 times too high near the wall. The lead named two candidates: the shear (T3), because the source of `omega` is `gamma S^2` in the code too, and the diffusion, because `omega` falls like 1/y and a straight line between two cell centres lies above such a curve. The third is the convection: the flow crosses slanted faces, and what goes in and out of a cell must cancel there exactly.
+
+**T4, no solver, by a separate script after the formulas of the code.** Held are the exact fields of the layer where the law of the wall is logarithmic: `u = ln(E y+)/kappa`, `k = 1/sqrt(beta*)`, `omega = 1/(sqrt(beta*) kappa y)`, `nu_t = kappa y`, inner constants of SST. They satisfy the `omega` equation within 0.3 percent: source 3.31, diffusion 1.67, destruction 4.96, in units of `1/y^2`. Convection is zero.
+
+- **T4a:** each term of the discrete equation, by class of cell, over the destruction. Only cells below 0.3 of the channel height count, where the other wall plays no part. Beside it, bricks of 8 and 16 cells.
+- **T4b:** the discrete `omega` equation solved alone with `u`, `k` and `nu_t` held, the cells with a wall face fixed as the code does, cells above 0.3 held. Then again with one term at a time put to its exact value. The term whose exchange takes away most of the surplus is the cause.
+
+Settings as in the rows with all keys: `linear_upwind` with the gradient over the point neighbours, diffusion with its slanted part; and the shipped ones, `upwind` without the slanted part.
+
+| | Expected |
+|---|---|
+| shear | raises `omega` by 4 to 6 % in E and about 13 % above, by T3. Not enough for what T2 shows |
+| diffusion | the lead expects this term to be the cause. On bricks the same straight line gives only 4 to 5 % too much from the second cell on (T2) |
+| convection | my own expectation: the largest imbalance, because the speed times the slope of `omega` is large against the other terms: about `u+ / (kappa y+)` times the cell's own share of slant |
+| T4b with all terms as in the code | 1.3 to 1.8 in E and just above. If it stays below 1.15, the surplus comes from the coupling with `k` or the speed and not from this equation |
