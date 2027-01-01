@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1830",
+  "item": "F-1774",
+  "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
+  "status": "todo",
+  "note": "ADR 1830, 2027-01-01, measured and parked by the lead (by the registered rule a setting was due, it would not cure the cause): the slope in cells at a periodic side changes forces, pressure loss and heat by less than 0.3 % on 8 cells a pitch and 0.05 % on 16 in laminar rows of bodies. In a turbulent row with the side through the bodies results are up to 46 % off, but not through the slope: partner_cell does not cure it, the cause is the convected value on periodic faces (F-1784). solver.periodic_gradient = partner_cell exists for simple and simplec. Open: the friction report does not follow that key (1.35 to 2.6 % on free meshes).",
+  "follow_ups": []
+}

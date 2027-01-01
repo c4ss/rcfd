@@ -26,10 +26,16 @@ const LONGEST_RUN: usize = 64;
 /// Rows in a level, on average, from which tiles can pay: the coarse levels of a hierarchy, near to a chain, have fewer.
 const LEAST_ROWS: usize = 8;
 
+/// Levels in a band from which the sweeps of [`crate::Ic0`] pay in tiles. In narrower bands a thread waits for another after
+/// every level or two, and tiles took 1.2 to 1.7 times as long as one thread (F-1722, ADR 1787).
+pub(crate) const LEAST_WIDTH: usize = 3;
+
 /// The tiles of a matrix pattern.
 #[derive(Debug, Clone)]
 pub(crate) struct Wave {
     bands: usize,
+    /// Levels of a band.
+    pub(crate) width: usize,
     /// Threads that find work: more would wait for each other.
     workers: usize,
     /// Rows by strip, band and number.
@@ -120,6 +126,7 @@ impl Wave {
         let workers = threads.min((1.25 * gain(width)).ceil() as usize);
         Some(Wave {
             bands,
+            width,
             workers,
             order,
             ptr,
