@@ -205,11 +205,6 @@ fn d_an_edit_that_makes_an_error_is_refused_with_key_and_line() {
             10,
         ),
         (json!({"constraints.clamp.set": "nowhere"}), "constraints.clamp.set", 16),
-        (
-            json!({"mesh.file": "../../outside.msh", "mesh.source": "file"}),
-            "mesh.file",
-            8,
-        ),
     ];
     for (set, key, line) in seeds {
         let e = b.refused(set);
@@ -218,6 +213,20 @@ fn d_an_edit_that_makes_an_error_is_refused_with_key_and_line() {
         assert!(all.iter().any(|d| d["path"] == key && d["line"] == line), "{all:?}");
         assert!(e.message.contains(&format!("at {key}, line {line}: ")), "{}", e.message);
     }
+    // a case that reads its mesh from a file, which then is to lie outside the project
+    let own = "element = \"hex8\"\nlengths = [2.0, 0.5, 0.5]\ndivisions = [4, 1, 1]\n";
+    assert!(BAR.contains(own));
+    let file = BAR.replace(own, "source = \"file\"\nfile = \"bar.msh\"\n");
+    std::fs::write(b.dir.join(CASE), file).unwrap();
+    let e = b.refused(json!({"mesh.file": "../../outside.msh"}));
+    assert_eq!(e.code, 1003);
+    assert!(e.message.contains("at mesh.file, line 6: "), "{}", e.message);
+    assert!(e.message.contains("outside"), "{}", e.message);
+    let all = found(&e);
+    assert!(
+        all.iter().any(|d| d["path"] == "mesh.file" && d["line"] == 6),
+        "{all:?}"
+    );
 }
 
 #[test]
