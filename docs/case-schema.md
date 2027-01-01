@@ -1457,8 +1457,9 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   `relax`, `relax_nut`, the start values and the inlet specifications mean what they mean at constant density; a viscosity ratio
   takes `mu/rho` of the start. An `inlet` of `stagnation` or `mass_flow` needs `turbulence_spec = "values"`, because its speed is
   a result. Fields `k`, `omega`, `nut`, `wall_distance`, `y_plus`; report `y_plus`; monitor `res_nut`, which a steady run holds
-  against `solver.tolerance_u` too. `solver.linear_upwind_limiter` does not act on k and omega. Errors: other models, `real_gas`,
-  `sst_variant = "bsl"`, `wall_omega = "low_re"`, `wall_omega_production = "bounded"`, `roughness_height`,
+  against `solver.tolerance_u` too. The production of omega in the wall cells is always the `bounded` one of
+  `turbulence.wall_omega_production`, whatever that key says. `solver.linear_upwind_limiter` does not act on k and omega. Errors: other models, `real_gas`,
+  `sst_variant = "bsl"`, `wall_omega = "low_re"`, `roughness_height`,
   `time_fallback = "euler"`, `solver.time_scheme = "bdf2_bounded"`, laminar regions, moving meshes. Settings of a running
   simulation cannot be changed. The heat transfer has not been compared with measurements yet.
 * `energy.viscous_heating` (false): viscous heating in the energy equation, the viscous work `div(tau . u)` of the

@@ -91,7 +91,9 @@ fn report(sim: &Simulation, name: &str) -> f64 {
 #[cfg_attr(debug_assertions, ignore = "heavy: two channels, run in release")]
 fn k1_the_case_equals_the_case_at_constant_density() {
     let constant = channel("[physics]\nnu = 4e-5\nrho = 1.5", "", 2000)
-        .replace(&format!("temperature = \"fixed\"\ntemperature_value = {T_IN}\n"), "");
+        .replace(&format!("temperature = \"fixed\"\ntemperature_value = {T_IN}\n"), "")
+        // the form of the gas (amendment 10)
+        .replace("relax = 0.6", "relax = 0.6\nwall_omega_production = \"bounded\"");
     let old = run(&constant);
     let new = run(&channel(&gas(""), "", 2000));
     println!("K1 {:?}; {:?}", old.last(), new.last());
@@ -335,11 +337,7 @@ fn r_what_is_refused_says_so() {
         "turbulence.model",
         "a turbulence model is not supported with fluid.density = \"real_gas\"".into(),
     ));
-    for (key, value) in [
-        ("sst_variant", "bsl"),
-        ("wall_omega", "low_re"),
-        ("wall_omega_production", "bounded"),
-    ] {
+    for (key, value) in [("sst_variant", "bsl"), ("wall_omega", "low_re")] {
         rows.push((
             with(&format!("{key} = \"{value}\"")),
             Box::leak(format!("turbulence.{key}").into_boxed_str()),

@@ -374,3 +374,33 @@ Amendments 7 and 8 belong to the heated plate and channel and follow with their 
 So it is about a hundredth of the error of the time step. It does **not** halve with the step. The comparison also holds what the steps that never settled add to the old numbers, so it is no clean measure of the delay alone. Stuck steps fell from 22 to 2 of 1358 (20 us) and from 10 to 0 of 2712 (10 us).
 
 **Not run again with this change:** the transient rows of this record (D1 to D4, K1 to K4 where they are transient). They run in the checks of the pull request.
+
+## Amendment 10 (2027-01-01): the production of omega in a wall cell is bounded
+
+Written before the code and before any run of its checks. Small local previews with a trial switch came first; their numbers are given below and count as previews only.
+
+**What is wrong.** In a wall cell the production of k comes from the law of the wall, and the production of omega is that value over the eddy viscosity of the cell, `gamma P / nu_t`. Above y+ 5 omega is held at its wall value and this does not matter. Below y+ 5 it does: in the cell that was looked at, `P` is about 80 times `nu_t S^2`. Omega of one pass then sets k of the next, which sets omega of the one after, and the two go to and fro. In a closed box at rest, compressible, first cell 1e-5 m, gas starting at 20 m/s, omega of a wall cell went between 1.56e7 and 1.62e7 1/s, and the step ended at 400 passes with a change of 3.2e-2, while the pressure had settled to 6e-8. The mesh stood still, so the fault belongs to this record and not to F-1585.
+
+**Change.** In the cells that take their production from the law of the wall, the production of omega stays at or below `gamma S^2`, with the `S` of that law. This is decision D1 of [ADR 1616](1616-f1488-registration-sst-wall-omega-production-bounded.md) for the model at constant density, under the same name: the field `bounded_wall_production`. The k equation keeps its production. Here the bound is **on from the start**, by decision of the lead: this model is not on main yet, so no result there changes. At constant density the key `turbulence.wall_omega_production` stays off by default and every bit stays.
+
+**The case file.** With `fluid.density = "ideal_gas"` the production is always bounded. `wall_omega_production = "bounded"` was refused by row R and is now accepted, since it says what is done. The default of the key reads `limited`, and a case file cannot tell a default from a value written out, so `limited` has no effect with a gas; `docs/case-schema.md` says so.
+
+**Rows A1 and K1** compare with the SST model at constant density as "the same discrete problem by two routes". That needs the same form on both sides:
+
+- A1 runs twice, with the bound on in both solvers and with it off in both. The second is A1 as it was registered.
+- K1 sets `wall_omega_production = "bounded"` in the case at constant density.
+
+Row A2 and every later comparison with the constant-density model need the same form on both sides too; that is written into those tests before their run.
+
+**Every limit stays as registered,** D1 to D4 and K1 to K4 included. A row that misses with the bound on is a miss.
+
+**New row, and its negative control:**
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E1 | the box above at rest: 32 by 32 cells, 20 steps of at most 400 passes, inner tolerance 1e-11: steps that end without settling | 0 | every step has to settle | 0 | none | code verification |
+| E1 off | the same with the bound off | at least 1 | negative control | 1 or more | none | negative control |
+
+Not blind: in the previews 0 steps of 50 failed with the bound and several, from step 4 on, without it.
+
+**Not cured by this.** With a first cell of 6e-3 m (y+ to about 110 at the start) step 4 of the same box ends at 4.1e-2 with the bound on. There k and omega change by less than 1e-3 and the eddy viscosity by 4.1e-2. The cause is not known yet.
