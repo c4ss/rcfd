@@ -152,8 +152,17 @@ fn mesh() -> String {
     )
 }
 
-/// The case with the yield strength of the seat cold and hot, Pa.
-fn case(interference: f64, [cold, hot]: [f64; 2]) -> String {
+/// The case with the yield strength of the seat cold and hot, Pa. `held`: 1 MPa presses the ring on the floor in every stage;
+/// without it nothing holds the ring along the axis in the cold stages but faces that lean by chance.
+fn case(interference: f64, [cold, hot]: [f64; 2], held: bool) -> String {
+    let stages = match held {
+        true => r#"[["hold"], ["temperature", "top", "hold"], ["hold"]]"#,
+        false => r#"[[], ["temperature", "top"], []]"#,
+    };
+    let hold = match held {
+        true => "[loads.hold]\nkind = \"pressure\"\nset = \"ring_top\"\npressure = \"1 MPa\"\n",
+        false => "",
+    };
     format!(
         r#"[mesh]
 source = "file"
@@ -177,7 +186,7 @@ interference = 1e-7
 [contact_solver]
 sliding = "small"
 steps = 5
-stages = [[], ["temperature", "top"], []]
+stages = {stages}
 [node_sets.y0]
 box_min = [-1e-6, -1e-6, -1.0]
 box_max = [1.0, 1e-6, 1.0]
@@ -196,7 +205,7 @@ components = ["x"]
 [constraints.low]
 set = "low"
 components = ["z"]
-[loads.top]
+{hold}[loads.top]
 kind = "pressure"
 set = "ring_top"
 pressure = "20 MPa"
@@ -261,10 +270,22 @@ fn forces(r: &Ran) -> Vec<[f64; 2]> {
 
 const STRENGTH: [f64; 2] = [2.0e8, 9.5e7];
 
-/// The normal forces at the end of each stage when the first try takes whole steps, as before, with the normals of F-1744 (Windows).
-const LITTLE: [[f64; 2]; 3] = [[47686.877936, 0.0], [10889.146502, 7840.7231475], [47686.867568, 0.0]];
-const MUCH: [[f64; 2]; 3] = [[80399.468693, 0.0], [38912.740236, 7839.2426287], [76890.544003, 0.0]];
-const ELASTIC: [[f64; 2]; 3] = [[47767.962608, 0.0], [10941.370685, 7840.7534714], [47767.956689, 0.0]];
+/// The normal forces at the end of each stage, the ring held, when the first try takes whole steps as before (Windows).
+const LITTLE: [[f64; 2]; 3] = [
+    [48036.342165, 385.127832],
+    [10964.410895, 8229.530210],
+    [48036.344500, 385.127750],
+];
+const MUCH: [[f64; 2]; 3] = [
+    [82176.379191, 381.118148],
+    [40273.821133, 8224.560646],
+    [79420.903032, 381.809264],
+];
+const ELASTIC: [[f64; 2]; 3] = [
+    [48037.877900, 385.134948],
+    [10965.545600, 8229.537363],
+    [48037.880349, 385.134871],
+];
 
 fn same_forces(c: &mut Checks, name: &str, r: &Ran, before: &[[f64; 2]; 3]) {
     let now = forces(r);
@@ -277,8 +298,13 @@ fn same_forces(c: &mut Checks, name: &str, r: &Ran, before: &[[f64; 2]; 3]) {
 #[test]
 fn s1_s2_every_solve_ends_at_the_first_try_with_the_same_forces() {
     let mut c = Checks(Vec::new());
-    for (name, interference, before) in [("little", 1e-4, &LITTLE), ("much", 2e-4, &MUCH)] {
-        let r = run(name, &case(interference, STRENGTH));
+    let cases = [
+        ("little", 1e-4, Some(&LITTLE)),
+        ("much", 2e-4, Some(&MUCH)),
+        ("loose", 2e-4, None),
+    ];
+    for (name, interference, before) in cases {
+        let r = run(name, &case(interference, STRENGTH, before.is_some()));
         println!("S1 {name}: iterations of the solves {:?}", r.solves);
         let again = r.notes.iter().filter(|n| n.contains("did not end")).count();
         c.holds(
@@ -303,7 +329,9 @@ fn s1_s2_every_solve_ends_at_the_first_try_with_the_same_forces() {
             .map(|e| &e["solves_begun_again"]);
         let none = begun.into_iter().all(|n| n == 0);
         c.holds(&format!("S1 {name}: the report"), none, &format!("{circles}"));
-        same_forces(&mut c, &format!("S2 {name}"), &r, before);
+        if let Some(before) = before {
+            same_forces(&mut c, &format!("S2 {name}"), &r, before);
+        }
     }
     c.finish();
 }
@@ -311,9 +339,9 @@ fn s1_s2_every_solve_ends_at_the_first_try_with_the_same_forces() {
 #[test]
 fn s3_a_strength_out_of_reach_costs_nothing() {
     let mut c = Checks(Vec::new());
-    let r = run("elastic", &case(1e-4, [1e12, 1e12]));
+    let r = run("elastic", &case(1e-4, [1e12, 1e12], true));
     println!("S3: iterations of the solves {:?}", r.solves);
-    c.at_most("S3 iterations", r.solves.iter().sum::<u64>() as f64, 95.0);
+    c.at_most("S3 iterations", r.solves.iter().sum::<u64>() as f64, 87.0);
     same_forces(&mut c, "S3", &r, &ELASTIC);
     c.finish();
 }

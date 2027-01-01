@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2027-01-01, before any hosted run of its checks.** Results go in addenda at the end.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1758-yielding-and-contact.md` ([the brief](briefs/f1758-yielding-and-contact.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: F-1738 and F-1742 ([ADR 1794](1794-f1738-registration-metal-that-yields-in-a-solid-case.md)) joined with F-1699 ([ADR 1784](1784-f1699-registration-a-contact-node-beyond-the-outline-carries-what-lies-opposite.md)) and F-1744 ([ADR 1800](1800-f1744-registration-friction-on-a-round-surface-of-irregular-faces.md)).
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1758-yielding-and-contact.md` ([the brief](briefs/f1758-yielding-and-contact.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: F-1738 and F-1742 ([ADR 1794](1794-f1738-registration-metal-that-yields-in-a-solid-case.md)) joined with F-1699 ([ADR 1784](1784-f1699-registration-a-contact-node-beyond-the-outline-carries-what-lies-opposite.md)).
 
 Size (agent): done; 0; 0; 0; 112000
 
@@ -95,9 +95,9 @@ Planted faults: the bound of rounding is left out; two residuals do in place of 
 
 By hand, the whole solve: with D5 and whole steps in the first try, the case of 0.2 mm still went to its 30th iteration in the first hot step, with a residual near 1. So D5 did not end a solve that goes round.
 
-## Results, 2027-01-01
+## Results of the code joined with F-1744, 2027-01-01
 
-Status: **DONE.** Two hosted runs on Linux and Windows: 53072469524 (220abddd6 with amendment 1) and 53075403223 (the same with one import of a unit test added). The first did not compile the unit tests for want of that import; the library was the same.
+Two hosted runs on Linux and Windows: 53072469524 (220abddd6 with amendment 1) and 53075403223 (the same with one import of a unit test added). The first did not compile the unit tests for want of that import; the library was the same.
 
 | Check | Linux | Windows | Limit |
 | --- | --- | --- | --- |
@@ -112,4 +112,26 @@ Each of the four planted faults is caught: whole steps in the first try give 30 
 
 On Linux four files with recorded bits fail: `sa_contact_f601_default_bits`, `sa_contact_f615_default_bits`, `sa_contact_project_f604_default_bits` and `sa_tie_default_bits`. Their bits were recorded on Windows, and the maintainer's list leaves them out on other systems. As a control the same files ran on Linux without F-1758: every digest is the same.
 
-Size (actual): four commits of the agent; two hosted runs; not measured.
+## Amendment 2, 2027-01-01, after those runs and before the next: without F-1744, and the ring held
+
+The runs above were made on F-1744. F-1758 now lands on F-1699 alone, so that it does not wait for F-1744; the library code of F-1758 is the same. The next run judges this join.
+
+**The case was badly posed.** In its cold stages nothing held the ring along the axis: no friction, no load, and the floor had opened. With F-1699 alone faces that lean held it by chance. With F-1744 it moved 165 mm, and the forces of S2 above belong to that. So they say that two ways end at the same place, and nothing about a press fit. In the tests 1 MPa now presses the ring on the floor in every stage. All numbers by hand before this amendment are of the loose ring.
+
+By hand, the ring held, F-1699 alone, iterations of all 15 steps:
+
+| Case | Before | After | Forces moved by |
+| --- | --- | --- | --- |
+| 0.1 mm | 105, with one lost try | 75 | 3e-13 |
+| 0.2 mm | 129, with one lost try | 99 | 5e-14 |
+| strength out of reach | 76 | 74 | 1e-13 |
+
+**This corrects Q1.** With the ring held the first hot step settles at the first try, in 3 and 5 iterations, and the one try that is lost is in the last step. So a loose body was a part of the cause there. Yielding loses tries without one too: in the last step here, and in a user's case with the fit as a tie. **And Q4:** a small load that holds the loose body helps the program of before, in this case.
+
+The checks change as follows, the others stay:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| S1 | 0.1 and 0.2 mm held, and 0.2 mm loose as before: no solve begins again; iterations of the longest solve | 0; 15 | D1, D2 | 0; 8 | 0; 1.9 | code verification |
+| S2 | 0.1 and 0.2 mm held: forces against those with whole steps in the first try | 1e-6 | convex, so one answer | 1e-11 | 1e5 | code verification |
+| S3 | strength out of reach, held: iterations of the whole case; forces as in S2 | 87; 1e-6 | 15 % over the 76 before | 74; 1e-11 | 1.18; 1e5 | code verification |
