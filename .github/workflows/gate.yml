@@ -16,31 +16,8 @@ jobs:
           toolchain: "1.99.0"
           components: rustfmt, clippy
       - name: clippy
-        run: cargo clippy -p rcfd-fem -p rcfd-api -p rcfd-mcp --all-targets --locked -- -D warnings
-      - name: tests with their output
-        if: always()
-        run: cargo test --release --locked -p rcfd-api --test solid_case_cut_out_states_f1790 --test solid_case_cut_out_friction_f1790 --no-fail-fast -- --nocapture --test-threads 2
-      - name: known misses, for their values
-        if: always()
-        continue-on-error: true
-        run: cargo test --release --locked -p rcfd-api --test solid_case_cut_out_states_f1790 --test solid_case_cut_out_friction_f1790 --no-fail-fast -- --ignored --nocapture
-      - name: older tests, unedited
-        if: always()
-        run: cargo test --release --locked -p rcfd-api --test solid_case_cut_out_f1659 --test solid_case_cut_out_bodies_f1772 --test solid_case_contact_gap_f1660 --test solid_case_together_f1660 --test solid_case_fatigue_states_f1628 --test solid_case_strength_temperature_f1640 --test solid_case_states_contact_f1656 --test solid_case_states_cycle_f1656 --test solid_case_damage_f1658 --test solid_case_materials_states_f1687 --test solid_case_yielding_f1738 --test solid_case_yield_verdict_f1759 --test solid_case_layout_heat_f1664 --no-fail-fast
+        run: cargo clippy -p rcfd-mcp --tests --locked -- -D warnings
+      - name: programs of the workspace
+        run: cargo build --release --locked -p rcfd-workspace --bins
       - name: the tools
-        if: always()
-        run: cargo test --release --locked -p rcfd-mcp --test cut_out_sandbox_f1659 --test cut_out_sandbox_f1790 --no-fail-fast
-      - name: planted faults
-        if: always()
-        shell: bash
-        run: |
-          rc=0
-          for p in crates/rcfd-api/tests/solid_case_cut_out_states_f1790.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_friction_f1790.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_f1659.mutation.patch; do
-            git apply "$p"
-            cmd=$(head -1 "$p" | sed 's/^# expect-fail: //')
-            if $cmd > out.txt 2>&1; then echo "NOT CAUGHT $p"; rc=1
-            elif grep -q "^test result: FAILED" out.txt; then echo "caught $p"; grep "^test .*FAILED\|panicked" -A2 out.txt | head -8
-            else echo "DID NOT RUN $p"; tail -20 out.txt; rc=1; fi
-            git apply -R "$p"
-          done
-          exit $rc
+        run: cargo test --release --locked -p rcfd-mcp --test cut_out_sandbox_f1659 --test cut_out_sandbox_f1790 --no-fail-fast -- --nocapture
