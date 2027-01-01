@@ -1,0 +1,77 @@
+# ADR 1852: F-1796 registration: heat in steady turbulent runs of constant density
+
+- Status: registered 2027-01-01, before any code of F-1796
+- Item: F-1796
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
+- Branch `f1796-heat-in-sst-runs`, from `origin/main` 3544a8f66
+
+Size (agent): small, one pull request
+
+Brief: [docs/adr/briefs/f1796-heat-in-sst-runs.md](briefs/f1796-heat-in-sst-runs.md)
+
+## What is missing
+
+`energy.enabled` with a turbulence model and constant density is refused ("no turbulent heat flux model"). A user who wants the heat transfer of a turbulent duct has to carry a scalar and to scale it by hand, without a law of the wall for heat.
+
+## What exists already
+
+Item F-1503 (ADR 1646, a draft request, not in main) puts k-omega SST into the solver of variable density. Of it this item uses two things, word for word:
+
+- the law of the wall for heat, `SpaldingLaw::t_plus` in `crates/rcfd-turb/src/wall.rs`: `T+` from the eddy viscosity that the velocity law implies. It is a function of `u+` and the two Prandtl numbers and knows nothing of a gas;
+- the key `fluid.prandtl_turbulent`, default 0.9.
+
+So there is one law and one key for both solvers. The rest of F-1503 (equations with density, its own model state) is not needed. Its branch is not taken in.
+
+## Design
+
+- **D1.** Temperature is carried by the flow with the face diffusivity `k/(rho cp) + nu_t/Pr_t`. On a wall face it is `nu y+/T+`, which returns the heat flux of the law of the wall. At y+ 1 that is the plain conduction; with a wall function it is the wall function. With `turbulence.wall_omega = "low_re"` there is no law of the wall for the flow, so there is none for heat.
+- **D2.** Temperature does not act on the flow. `energy.buoyancy = false` has to be written; with the default `true` the run stays refused.
+- **D3.** Taken: `turbulence.model = "k_omega_sst"` with `simple` or `simplec`. Refused, as before: other models (their wall laws differ and need a heat law of their own), runs in time, and together with solids, `temperature = "convection"`, `solver.frozen_flow`, radiation, phase change, `properties`, a conductivity from a user function, and rough walls.
+- **D4.** A wall of given heat flux gets that flux: its gradient is `q` over the diffusivity of D1, not over the molecular conductivity.
+- **D5.** The scheme of the energy equation is that of the flow, as today. With `linear_upwind` the limiter of the flow (`solver.linear_upwind_limiter`) then also acts on the temperature, as in the solver of variable density. In laminar runs it does not, as today.
+- **D6.** Two result fields. `wall_heat_flux` in W/m2, positive out of the fluid, the sign of the report `heat_flow`. `film_coefficient` in W/(m2 K), `wall_heat_flux / (T_ref - T_wall)`, with `T_ref` from the new key `energy.film_reference_temperature`, which has no default: without it there is no such field. Both as face values for reports, as values of the wall cells in the VTK files (as `y_plus`), and per face in `wall_<patch>.vtp` on request (`postprocessing.derived`). Files of laminar runs get them only when the key is set.
+- **D7.** `[reports.<n>.region]` (box, cylinder, zone) is also taken by `area_average`, `area_integral`, `area_min`, `area_max` and `heat_flow`. A face on the edge counts with the part of its area inside, as a cell does with its volume (ADR 1690).
+
+## Checks
+
+Pipe: Reynolds number 50,000 on the diameter, a wedge of bricks, uniform inlet, wall of given heat flux, 40 diameters; the Nusselt number at 38 diameters with the mean temperature from the heat balance. `dT` is the difference between wall and inlet.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A1 | laminar runs with temperature, program of main against this one: reports and VTK files | equal bytes | the order | equal | exact | unchanged default output |
+| A2 | the new keys written with their defaults: results and case hash | equal bits | default unchanged | equal | exact | unchanged default output |
+| B1 | pipe: conduction through all sides plus what the flow carries out, over the heat of the wall | 1e-8 | tolerances.md, one sum by two routes | 1e-10 | 100 | code verification |
+| B2 | wall of given heat flux, y+ 1 and wall function: `heat_flow` against flux times area | 1e-10 | tolerances.md, closed form | 1e-13 | 1000 | code verification |
+| C1 | pipe, Pr 0.71, y+ 1: Nusselt number against S1 Eq. 7.41 with 7.42 | 10 % | S1 p. 368: Petukhov's form is accurate to 6 to 10 %, Gnielinski's is "even more accurate for gases" than 20 % | 5 % | 2 | validation |
+| C2 | as C1, first cell at y+ 30 | 20 % | S1 p. 368: 90 % of the data within 20 % | 8 % | 2.5 | validation |
+| C3 | as C1, Pr 5 | 20 % | as C2 | 10 % | 2 | validation |
+| C4 | as C2, Pr 5 | 20 % | as C2 | 12 % | 1.7 | validation |
+| C5 | pipe of 15 diameters, a quarter, tetrahedra with prism layers from y+ 1, Pr 0.71, wall of given temperature, `linear_upwind` with `point_neighbours` and `barth_jespersen`: Nusselt number at 14 diameters | 15 % | C1 plus the 5 % that an entrance may still add there (S1 Table 7.1) | 8 % | 1.9 | validation |
+| C6 | C5: temperature beyond those of wall and inlet, over `dT` | 1e-3 | judgement: not visible in a picture | 1e-5 | 100 | code verification |
+| C7 | C6 without a limiter | reported | nothing bounds `linear_upwind` then | 1e-2 | none (reported) | code verification |
+| D1 | temperature against a carried scalar with the same sides, `Sc = Pr = Pr_t = 0.9`, y+ 1 and wall function: largest difference over `dT`; and the flow with and without the energy equation | 1e-10; equal bits | the order; the two equations are then the same | 1e-12; equal | 100; exact | code verification |
+| E1 | strip: a pipe wall with another temperature between 20 and 22 diameters. `heat_flow` of the strip plus that of the two other parts, over the whole | 1e-12 | tolerances.md, one sum by two routes | 1e-15 | 1000 | code verification |
+| E2 | strip: temperature field against the sum of the fields of the strip alone and of the rest alone, over `dT` | 1e-10 | the equation is linear in the temperature | 1e-12 | 100 | code verification |
+| E3 | strip: ratio of the mean film coefficient on the strip to that on the two diameters before it, mesh of half the cells each way against the fine one | 5 % | judgement: half of C1, since common errors cancel in a ratio | 2 % | 2.5 | solution verification |
+| E4 | as E3, wall function against y+ 1 | 15 % | judgement: C2 less the common part | 8 % | 1.9 | solution verification |
+| G1 | `area_integral` of `wall_heat_flux` against `heat_flow`; `film_coefficient` times temperature difference against `wall_heat_flux` | 1e-12 | tolerances.md, one sum by two routes | 1e-15 | 1000 | code verification |
+| G2 | both fields in `solution.vtu` and in `wall_<patch>.vtp`, equal to the values of the reports | equal at the digits written | the order | equal | exact | code verification (behaviour) |
+| G3 | area of a box, a cylinder and a zone on a wall against geometry, a cut through faces included; two parts add up | 1e-12; cylinder 1e-6 | tolerances.md, closed form; the prism of ADR 1690 | 1e-15; 1e-7 | 1000; 10 | code verification |
+| H1 | `T+`: `Pr u+` for `Pr = Pr_t`, and `Pr y+` at the wall | 1e-9 | ADR 1646 H1 | 1e-12 | 1000 | code verification |
+| K1 | `prandtl_turbulent = 1.8` lowers the heat of C2 | below 0.95 | the key reaches the solver (ADR 1646, K2 key) | 0.7 | judgement | code verification (behaviour) |
+| R1 | everything D3 refuses, `heat_flow` with a conductivity of its own, `film_coefficient` without the key, a region on a report without one | an error that names the key | D2, D3, D6, D7 | | not stated | code verification (behaviour) |
+| S1 | a run stopped, saved and continued against one in one piece | equal bits | ADR 1383, which could not make this case | equal | exact | code verification |
+| U1 | all tests and `baseline_hashes` that exist | unedited, green | | green | not stated | unchanged default output |
+
+**Strip against measurements.** The published case is a step in wall temperature on a plate (Reynolds, Kays and Kline, NASA Memorandum 12-2-58W, 1958). The server that holds it did not answer on 2027-01-01, so there is no row with it. The ratio is checked between meshes and wall treatments only.
+
+**Planted faults.** (1) `nu_t/Pr_t` left out: C1 or D1 must fail. (2) the wall face takes `k/(rho cp) + nu_t/Pr_t` of the flow's wall function in place of the law for heat: C4 must fail. (3) the film coefficient with `T_wall - T_ref`: G1 must fail.
+
+**Decision rule.** Done when every row with a limit holds. A miss of A1, A2, B1, B2, D1, S1 or U1 leaves the refusal in place. Any other miss makes the item partial and stays in the tests with its limit. No limit changes after a run.
+
+**Not covered:** heat transfer behind separation and in strongly curved flow, where SST is known to be less reliable; rough walls; other models; runs in time; solids together with a turbulent flow. Switching temperature on for a saved flow that is then held still is a separate step: a saved state today needs the same equations as the run that reads it.
+
+## Sources
+
+- **S1** J. H. Lienhard IV and J. H. Lienhard V, A Heat Transfer Textbook, 6th edition, version 6.00, https://ahtt.mit.edu: p. 365 Table 7.1, pp. 368 and 369 with Eqs. 7.41 and 7.42.
+- Law of the wall for heat: ADR 1646 (F-1503), derived there from Spalding's velocity law without a new constant.
