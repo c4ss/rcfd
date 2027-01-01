@@ -113,3 +113,22 @@ The patch `solid_case_preload_f1614.rounding.mutation.patch` does not apply to t
 > F-1772: status done by ADR 1828. `[cut_out.bodies.<name>]` names the body of the finished run for an element set of the piece, by name or by a place inside it.
 
 Size, actual: done; 0; 0; 0; about 480.
+
+## Amendment 3, 2027-01-01: a small fillet with cells of 1/10; written before its code and before any run
+
+The need of the users is a piece whose corner has a small fillet and cells of about 1/10 of the coarse size. The checks above stop at 3 times finer.
+
+**D8, the share of D4 is one of volume.** D4 counts cells. A fine mesh has most of its cells where the two meshes differ, so that a right pair could be refused although next to nothing of the body lies outside. From now on at least half of the **volume** of those cells must belong to cells with their centre in the named body. Of several allowed bodies the one with the largest volume is taken. The report keeps the two counts and adds `volume_outside`, a share from 0 to 1. A swapped pair lies outside with nearly all its volume and is refused as before.
+
+"The corner" is an insert of 40 mm half width with a fillet of 4 mm at its edge, in a part that follows it without a gap. The whole model has one flat face across the fillet, 5.7 mm long; the piece has the fillet with cells of 0.57 mm on it.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K the field of C on the corner, piece with cells of 1/10: every node against the field of its own body; names swapped | 1e-9; refused | as C and G | 1e-15 | 1e6 | code verification |
+| K2 the same with so many cells at the fillet that more than half of them, by number, lie outside | accepted, `volume_outside` below 0.05 | D8 | 0.003 | 10 | code verification |
+| L press fit at the corner and pressure in the insert, slice with fixed thickness; the piece ends 2, 3 and 4 fillet radii from the fillet: largest von Mises stress of the outer part on the fillet, 3 against 4 radii | 5 % | the advice of the documentation, two or three times the size of the detail | 2 % | 2.5 | solution verification |
+| L2 the same at 4 radii against the whole model with the fillet and the cells of the piece | 10 % | the warning level of `stress_difference`, ADR 1741 | 4 % | 2.5 | solution verification |
+
+The piece of L has the very cells of the fine whole model, so that L2 shows the error of the cut alone. The values at 2 radii are written down without a limit. A miss of L or L2 is a statement on where to cut and not on the code: the row then stands as a known miss with its value, and the documentation says it.
+
+Second planted fault: each cell has the volume 1. K2 must fail.
