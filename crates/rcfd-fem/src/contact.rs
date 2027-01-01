@@ -3210,8 +3210,8 @@ fn linear_solve(
             let strain: f64 = u.iter().zip(&internal).map(|(a, b)| a * b).sum();
             let last = if set.friction.is_some() { it - 1 } else { it - 2 };
             let settled = |most: f64, bound: f64| {
-                let small = |r: &f64| *r <= most && r * reference <= bound;
-                residuals[last..].iter().all(small) && e_last <= o.energy_tolerance * strain
+                let tail = residuals[last..].iter().map(|r| (*r, r * reference));
+                watch::at_rounding(tail, most, bound) && e_last <= o.energy_tolerance * strain
             };
             // A thin body that moves far, or a contact with almost no load, has more rounding than the tolerance allows: a
             // residual that falls no more will do up to `ROUNDED`.
