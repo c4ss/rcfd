@@ -49,6 +49,11 @@ impl Carried {
         }
     }
 
+    /// Whether the case leaves the key of this kind alone.
+    pub(crate) fn auto(self, case: &Case) -> bool {
+        matches!(get_s(case, self.key()).as_str(), "" | "auto")
+    }
+
     /// The limiter of the sweeps (D1). The caller knows that the density is constant.
     pub(crate) fn limiter(self, case: &Case) -> Option<Limiter> {
         let own = get_s(case, self.key());
@@ -81,10 +86,10 @@ fn obstacle(case: &Case) -> Option<&'static str> {
 /// The refusals (D3).
 pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     let refusal = |q: Carried| {
-        let value = get_s(case, q.key());
-        if matches!(value.as_str(), "" | "auto") {
+        if q.auto(case) {
             return None;
         }
+        let value = get_s(case, q.key());
         let missing = match q {
             Carried::Temperature => "needs the temperature (energy.enabled = true)",
             Carried::Scalars => "needs a scalar that the flow carries ([scalars.<name>] with equation = \"transport\")",
@@ -117,9 +122,8 @@ pub(crate) fn rule(case: &Case) -> Option<RuleDiagnostic> {
         return None;
     }
     let open = |q: &Carried| {
-        let unset = matches!(get_s(case, q.key()).as_str(), "" | "auto");
         let none = q.limiter(case).is_none() || crate::periodic_scheme_opt::internal(case);
-        unset && none && !q.names(case).is_empty()
+        q.auto(case) && none && !q.names(case).is_empty()
     };
     let without: Vec<Carried> = Carried::ALL.into_iter().filter(open).collect();
     let first = without.first()?;
