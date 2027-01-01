@@ -48,3 +48,72 @@ Boxes as above: `barth_jespersen` and upwind, compressible; `low_mach` for D2 an
 **Decision rule.** F-1778 is done when one of these outcomes is shown with its rows. A repair is not part of it.
 
 **Not claimed:** which of the two answers is nearer to the truth, unless D6 shows both going to one value.
+
+## Amendment 1 (2027-01-01, before any result): two questions to answer if D5 confirms the prediction
+
+Asked by the lead while the run of D1 to D6 was queued. No row or limit changes.
+
+1. **Which form is the better one in principle?** The flux through a face should not depend on how a diagonal is written.
+2. **Does `net` have the same weakness against the time step?** Its damping term also carries the diagonal, and that holds `1/dt`. The solver adds the part of the old face flux that the old cell speeds do not give (`defect` in `iterate`), which is meant to take care of this. It also under-relaxes the momentum inside a step (`alpha_u`, 0.9 with SIMPLEC), and that divides the diagonal too. So a settled step may depend on `alpha_u`, which it should not.
+
+D1 to D6 do not answer the second question: D6 changes the mesh and the step together. If D5 holds, rows for it (the same mesh with smaller steps, and another `alpha_u`) are registered by amendment before they run.
+
+## Amendment 2 (2027-01-01): results of D1 to D6
+
+Hosted run 53110019486, trial file and one switch on a run-only branch. An earlier run (53103908121) did not compile and measured nothing.
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| D1 `compressible` | mass open by 2.6e-4 of the largest face flux in step 10 and 1.3e-5 in step 50, energy the same, momentum up to 1.7e-5, k and omega up to 7.1e-5; **`net` and `kept` alike** | 1e-8 | **missed** |
+| D1 `low_mach` | steps that settled: at most 2.9e-9 | 1e-8 | met |
+| D2 | they part in step 1, in the first pass, in flux, pressure and speed | reported | |
+| D3 | one step from one start, tolerance 1e-8, 1e-11, 1e-13: the distance is the same in the two digits printed | meet, or change below 1 % | **they do not meet** |
+| D4 | friction and heat at most 7300 times the disturbance of 1e-13 and 50 times that of 1e-9. The pressure passes the limit for 1e-13 (14,000 to 650,000 times, over what it varies by), and not for 1e-9 (49 at most) | 1e4 | no split in friction and heat; **missed** in the pressure at 1e-13, where the passes leave as much over |
+| D5 | `kept` with the face flux of `net`, against `net`: friction 7.2e-12 (limited), 2.8e-8 (upwind), 5.1e-10 (`low_mach`), heat less | 1e-6 | **met** |
+| D6 | below | reported | |
+
+Distance of `net` and `kept` at one and the same time, over the largest value of a wall face:
+
+| Cells on a side | limited: friction, heat | upwind: friction, heat | `low_mach`: friction, heat |
+|---|---|---|---|
+| 16 | 0.136, 0.055 | 0.205, 0.091 | 2.5e-4, 1.1e-4 |
+| 32 | 0.044, 0.011 | 0.197, 0.048 | 1.0e-4, 1.8e-5 |
+| 64 | 0.034, 7.4e-4 | 0.173, 3.9e-3 | 2.0e-4, 1.0e-5 |
+| 128 | 2.6e-3, 3.4e-4 | 5.4e-3, 7.7e-4 | 1.6e-3, 2.7e-5 |
+
+### What it means
+
+**Two answers, one cause.** The cause is the pressure-damping term of the face flux, which carries the diagonal. With that one term made as in `net`, `kept` gives the answer of `net`. The two forms are two discretisations; neither is a matter of tolerance, and the flow does not split.
+
+**The distance falls with the mesh in `compressible`,** by no clear order. In `low_mach` it is small and does not fall: the friction rises to 1.6e-3 with 128 cells. I have no explanation for that. The total heat of this box doubles with every halving of the cells (231, 395, 767, 1578 in `limited`), so nothing in it is converged, and which form is nearer to the truth stays unknown.
+
+**The percentages are of a small friction.** In a closed box nothing drives the gas. The largest y+ of the same box in run 53092637806, 22.6, means a friction velocity of 0.06 m/s, so the gas runs along the walls at about 1 m/s, where it started at 20.
+
+**With upwind a switch makes it larger.** From step 3 on omega of a wall cell differs by 0.98 of the largest. That fits a cell beside y+ 5 whose omega one form holds and the other does not; it was not looked at in the cell.
+
+**10.6 percent there, 4.4 here.** ADR 1646, amendment 14, had another number for the same box. That trial took the first of two equally near walls and this one the faster. It is the only difference I know of; not shown.
+
+### The miss of D1
+
+By the meaning registered above, D1 over its limit says that "settled" does not mean solved, and that holds in `compressible`. It is not the cause of the two answers, since both forms have it alike and D5 meets. Nor is it the test that ends the passes: that was the suspicion registered, but a tolerance a hundred times tighter changes nothing in D3.
+
+The likely cause is known. `fluid.pressure_upwind` is `predicted` by default, and ADR 1705 found that a run then converges with a mass error between two neighbouring cells, while the total balances. `low_mach` has no such term, and there D1 holds. Row D7 tests it.
+
+### Which form is the better one
+
+`net`, in principle. `kept` adds the mass equation times the speed to both sides of the momentum equation. That adds nothing to what is solved, and the flux through a face should not notice it. With `net` it cannot; with `kept` it does.
+
+In time the repair of `kept` is the switch of D5: the flux from the diagonal of `net`. ADR 1704 tried the same in steady runs and it diverged, because there that diagonal can go to zero. In time it holds `rho V/dt` and cannot. It ran all cases here. With upwind, step 19 then failed to settle again, exactly as with `net`. So what `kept` does for the settling comes from the changed flux, not from the matrix.
+
+## Amendment 3 (2027-01-01, before any run of its rows): is `net` free of it?
+
+`net` has a diagonal in the same term, with `1/dt` in it, divided by `alpha_u` (0.9 with SIMPLEC). The solver keeps this factor inside a step in time. It changes the diagonal by 11 percent, more than `kept` does here. **Prediction: a settled step depends on `alpha_u`, by about as much as on `kept` or more.** That would concern every run in time of this solver, not only turbulent ones.
+
+| Row | Measured | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| D7 | D1 in `compressible` with `fluid.pressure_upwind = "flux"`: mass, in steps that settled | 1e-8 | that of D1 | 1e-10 | 100 | code verification |
+| D7b | The distance of `net` and `kept`, and of `predicted` and `flux`, 50 steps | reported | | first as before; second about 1e-4 | - | code verification |
+| D8 | `net`, 32 cells, 50 steps, `alpha_u` 0.7 and 0.9 against 1.0, with the model and laminar | 1e-6 if the answer is free of it | the answer of a settled step has no place for `alpha_u` | **misses**, by 1e-2 or more | - | code verification |
+| D9 | D8 with the step in time 2, 4 and 8 times shorter, to the same end time; and the answers of one `alpha_u` against each other | reported | | the distance of D8 falls with the step or stays; rising would mean that the term does not fade | - | solution verification |
+
+**What each outcome means.** D7 meets: the miss of D1 is the fault of ADR 1705, and `flux` is to be advised for runs in time where each cell counts. D7 misses: another one, which comes first. D8 misses: the face flux of a step in time has to be made without `alpha_u`, as its own item for both turbulent and laminar runs, off by default or not by decision of the lead. D8 meets: the prediction is wrong, and `net` needs nothing.
