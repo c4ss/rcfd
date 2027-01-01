@@ -1,6 +1,6 @@
 //! F-1797 (ADR 1853): a carried quantity that grows from sweep to sweep. Checks A1 to D2 with the limits registered in ADR 1853
-//! before this file existed, and with its amendments (A4b, A5b, B5 for A4, A5, B1 and B2; B7); B4 and B6 are unit tests of `growth_guard.rs`. The cases are made here, so `rules_w19c` E2 does not
-//! evaluate them.
+//! before this file existed, and with its amendments (A4b, A5b, B5 for A4, A5, B1 and B2; B7); B4, B6 and B8 are unit tests of
+//! `growth_guard.rs`. The cases are made here, so `rules_w19c` E2 does not evaluate them.
 
 mod pressed_box;
 
@@ -122,6 +122,11 @@ fn a1_a_scalar_that_grows_ends_the_run() {
         "warm",
         120,
         &["iteration", "0.0000e0 to 1.0000e0", "scalars.warm.relax below 1"],
+    );
+    let big = json!({"range_warm": [-2.5e7, 99999.0], "res_warm": 0.5});
+    assert_eq!(
+        runctl::carried_text(&big),
+        "  res_warm 5.000e-1 (-2.500e7 to 99999.0000)"
     );
     assert!(r.lowered().is_empty());
 }

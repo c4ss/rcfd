@@ -4151,7 +4151,8 @@ source adds in a step.
   5000 iterations for a residual of 1e-10. The exception is a quantity whose level nothing fixes
   ([above](#a-steady-scalar-or-temperature-that-nothing-fixes-f-1330-adr-1401)) with a `relax` below 1. If the quantity still grows,
   above 100 times the measure in 10 iterations in a row, the run ends with state `diverged` and exit code 6. Slow growth ends it too:
-  values 10 000 times the measure whose changes have still been rising over 50 iterations.
+  values 10 000 times the measure whose changes have still been rising over 50 iterations. Values a million times the measure that still
+  change fast end it at once.
 * `stop`: only the end of the run. In time there is no relaxation, so `relax` does the same as `stop` there.
 * `off`: nothing is looked at.
 

@@ -119,3 +119,16 @@ In steady runs a set source is the same in every sweep, so the first 10 sweeps h
 | B7 | 75 degrees, start 0: a plume from the inlet and a source of 50, both steady with `relax = 0.05` over 400 iterations; in time a source `1e6 t^2` over 300 steps. Default key against `"off"` | no warning, not stopped, the same bits of values and ranges | the order of the lead | exact | code verification (control) |
 
 **Planted faults, added.** D8 is left out (B6 must fail). The source is left out of the measure (B7 must fail).
+
+## Amendment 3 (2027-01-01): what a trial of the lead showed
+
+The lead ran the program on own meshes: tetrahedra pressed 4 and more to 1, a turbulent flow with a high eddy viscosity at the inlet. With `"off"` the values reached 1e71 and the run ended as not converged; `"stop"` ended it at 34 iterations and the default at 219, both with exit code 6. Two weak points:
+
+- With a flow that broke down itself, the scalar went from 12 to 5e10 in ten iterations and the guard still waited for its ten sweeps in a row. New **D9:** once the first 10 sweeps are over, `change > 100 M0` together with a range of the values above `1e6 M0` ends the run at once.
+- The lower relaxation rescued neither case, and the message of `"stop"` recommended it as if it always helped. It now says that it cures a part of the cases only.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| B8 | made-up series that grows by 9 to a sweep from sweep 11 on: ends the run | before sweep 19 | `9^7` is above 1e6, ten sweeps in a row would take until sweep 22 | not stated | code verification (behaviour) |
+
+**Planted fault, added.** D9 is left out (B8 must fail). The log writes values from 1e5 on with an exponent (in the test of A1).

@@ -860,16 +860,23 @@ fn prune_numbered(path: &Path, keep: usize) {
 /// Residual and smallest and largest value of every carried quantity, for the line of an iteration (F-1797). The residual alone does
 /// not show that a quantity grows.
 pub fn carried_text(ev: &Value) -> String {
+    let short = |v: f64| {
+        if v.abs() < 1e5 {
+            format!("{v:.4}")
+        } else {
+            format!("{v:.3e}")
+        }
+    };
     let fields = ev.as_object().into_iter().flatten();
     fields
         .filter_map(|(k, range)| {
             let name = k.strip_prefix("range_")?;
             let num = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
             Some(format!(
-                "  res_{name} {:.3e} ({:.4} to {:.4})",
+                "  res_{name} {:.3e} ({} to {})",
                 num(&ev[format!("res_{name}")]),
-                num(&range[0]),
-                num(&range[1])
+                short(num(&range[0])),
+                short(num(&range[1]))
             ))
         })
         .collect()

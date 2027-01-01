@@ -23,6 +23,8 @@ const STOP_SWEEPS: usize = 10;
 const CREEP_SWEEPS: usize = 50;
 const CREEP_RISE: f64 = 1.1;
 const CREEP_RANGE: f64 = 1e4;
+/// A range of the values above this many times that measure ends the run at once, when the change is above [`FACTOR`] times it.
+const FAR: f64 = 1e6;
 /// Part of the largest value below which a change is taken for rounding or a late start.
 const CREEP_FLOOR: f64 = 1e-6;
 
@@ -125,7 +127,8 @@ impl GrowthGuard {
         let fast = self.fast.add(most.change, FACTOR * measure, STOP_SWEEPS, 1.0);
         let own = own.max(CREEP_FLOOR * lo.abs().max(hi.abs()));
         let creep = self.creep.add(most.change, FACTOR * own, CREEP_SWEEPS, CREEP_RISE);
-        let stop = fast || creep && hi - lo > CREEP_RANGE * own;
+        let far = most.change > FACTOR * own && hi - lo > FAR * own;
+        let stop = far || fast || creep && hi - lo > CREEP_RANGE * own;
         if !(stop || lower && can_lower) {
             return Verdict::Fine;
         }
@@ -245,7 +248,9 @@ impl Notice {
             );
         }
         let remedy = match self.factor {
-            Some(r) if r > LOWEST => format!("set {section}.relax below {r}, or "),
+            Some(r) if r > LOWEST => {
+                format!("try {section}.relax below {r}, which cures a part of these cases only, or ")
+            }
             Some(_) => "a lower relaxation does not cure it: ".into(),
             None => "make solver.dt smaller, or ".into(),
         };
@@ -349,6 +354,21 @@ mod tests {
         let (m, v) = first(guard(Mode::Stop, [0.0, 1.0], 0.0), grows).unwrap();
         println!("ended at sweep {m}");
         assert!(matches!(v, Verdict::Stop(g) if g.cell == 1) && m > n && m < 80);
+    }
+
+    /// B8 of ADR 1853: a growth of 9 to a sweep does not wait for ten sweeps in a row.
+    #[test]
+    fn b8_values_a_million_times_outside_end_the_run_at_once() {
+        let grows = |n: usize| {
+            if n <= 10 {
+                0.0
+            } else {
+                sign(n) * 9.0_f64.powi(n as i32 - 10)
+            }
+        };
+        let (n, v) = first(guard(Mode::Stop, [0.0, 1.0], 0.0), grows).unwrap();
+        println!("ended at sweep {n}");
+        assert!(matches!(v, Verdict::Stop(_)) && n < 19);
     }
 
     /// B6 of ADR 1853: growth of 1 % to a sweep is small beside the range it has made, and ends the run all the same; a field of that
