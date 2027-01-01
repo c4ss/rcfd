@@ -599,7 +599,7 @@ fn opening_against_rest(scheme: &str) -> [f64; 4] {
 }
 
 #[test]
-#[ignore = "heavy: 2450 steps of a round valve, hours in release"]
+#[ignore = "known miss (ADR 1774 V2, amendment 7): mass of a cell 4.8e-9, limit 1e-10; V1 and V4 hold. Heavy: 2450 steps, hours in release"]
 fn v1_a_valve_that_opens_slowly_passes_the_flow_of_the_valve_at_rest() {
     let [flow, mass, steady, high] = opening_against_rest("limited");
     assert!(steady <= 5e-3, "the valve at rest has no steady flow: {steady}");
