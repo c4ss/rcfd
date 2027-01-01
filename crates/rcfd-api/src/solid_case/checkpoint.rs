@@ -2,6 +2,7 @@
 //! file. The state itself is that of [`rcfd_fem::contact::keep`]. F-1817 (ADR 1873): the same options for a cycle of load
 //! states, which saves the state after each pass.
 
+use super::states_contact::StatePath;
 use super::*;
 use rcfd_fem::contact::keep::{cycle::Cycle, Keep};
 use std::cell::RefCell;

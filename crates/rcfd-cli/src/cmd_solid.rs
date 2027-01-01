@@ -381,8 +381,8 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         ("--continue-from", keep.from.is_some()),
         ("--checkpoint-every", keep.every.is_some()),
     ];
-    let given = options.iter().filter(|o| o.1);
-    if let Some(d) = given.filter_map(|o| takes_checkpoint(&setup, o.0).err()).next() {
+    let mut given = options.iter().filter(|o| o.1);
+    if let Some(d) = given.find_map(|o| takes_checkpoint(&setup, o.0).err()) {
         eprintln!("error: {}: {}", d.path, d.message);
         return crate::USAGE_ERR;
     }
