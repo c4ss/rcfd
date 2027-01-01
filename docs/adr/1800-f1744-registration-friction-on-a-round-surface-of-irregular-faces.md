@@ -136,3 +136,7 @@ For cells that do not match, the normals of the faces cannot be the comparison, 
 ## Amendment 4, 2027-01-01, after the first run of N4, before the next one
 
 In run 53093883737 the four elastic cases of N4 met the limit: at most 0.24 %, and 0.37 % with the normals of the faces. The first case that yields was refused, because the test gave the yield strength in the wrong table. Nothing was solved. The test now gives it under `[yielding.materials.outer]`. Limits and cases stay. By hand, a ring in a seat with a floor that yields, held by 1 MPa: 0.2001 to 0.2006 mm for 0.2 mm, with and without friction.
+
+## Amendment 5, 2027-01-01: which cases get other numbers
+
+The new normals have no key of their own: they come with `sliding = "small"`, for linear first faces against a surface of the mesh, and with nothing else. Neither `[yielding]` nor an interference switches them on. The main branch does not know `sliding = "small"` yet, so no case that runs there today gets other numbers. Cases run with a trial build that has the key do: the normal forces of the press fit of ADR 1814 moved by up to 5.9e-4 of the force when pressed in; the friction and single pressures move by more, as the results above say.
