@@ -6,7 +6,7 @@
 
 ## The fault
 
-`solver.bulk_velocity` drives a periodic channel at a given mean speed: after every iteration the solver changes the driving force until the speed is right. In a turbulent channel with `simplec` the force and the speed swing for as long as the run lasts. The same case with a given force settles.
+In a turbulent channel driven at a given mean speed the speed looks right while the friction can be 1.5 to 4.4 times too high, because the run never settles. `solver.bulk_velocity` sets such a speed: after every iteration the solver changes the driving force until the speed is right. In a turbulent channel with `simplec` the force and the speed swing for as long as the run lasts. The same case with a given force settles.
 
 Channel of height 1, periodic, walls at rest, k-omega SST with wall functions, `nu` 5e-4, mesh of bricks split into six tetrahedra, 8 cells across, `simplec`, `convection = "linear_upwind"` with `linear_upwind_gradient = "point_neighbours"`, all relaxation at its default. Friction is given over its value for the friction velocity 1; the mean speed asked for is 19.647, the one of bricks at that friction.
 
@@ -18,7 +18,7 @@ Channel of height 1, periodic, walls at rest, k-omega SST with wall functions, `
 | `face_centre`, `turbulence.convection = "linear_upwind"` | 1.0e-8, 7942 | stopped at iteration 105, omega had run away | - |
 | all three | 1.0e-8, 6996 | 0.43 | 3.89, 1 % |
 
-`face_velocity` and `change_along_wall` belong to F-1747 and F-1752, which are not merged; the first row needs neither. The smallest residual in any of the five runs was 0.19. The mean speed itself stays within 1.1 % of the one asked for. That makes the fault easy to miss: the speed looks right, and the friction, which is what one runs such a case for, is wrong by a factor of 1.5 to 4.
+`face_velocity` and `change_along_wall` belong to F-1747 and F-1752, which are not merged; the first row needs neither. The smallest residual in any of the five runs was 0.19. The mean speed itself stays within 1.1 % of the one asked for. That makes the fault easy to miss, since the friction is what one runs such a case for.
 
 The program does say that the run stopped without meeting its tolerances.
 

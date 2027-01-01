@@ -4,6 +4,6 @@
   "item": "F-1755",
   "base": "5bf5b412ba088503cc8e53628cc87d98a71bad57",
   "status": "todo",
-  "note": "ADR 1811, 2027-01-01, registered, no repair: with solver.bulk_velocity and simplec a turbulent channel of split bricks, 8 cells across, never settles. Five cases end with velocity residuals of 0.43 to 0.53, one after omega ran away, and friction 1.5 to 4.4 times too high, while the mean speed looks right. The same cases with a given force settle to 1e-8. Until it is repaired, drive turbulent channels with physics.body_force. The cause is not known and no repair is chosen. Rows M1 to M4 come first: other meshes, laminar flow, lower alpha_u, and simple.",
+  "note": "ADR 1811, 2027-01-01, registered, no repair: a turbulent channel driven at a given mean speed (solver.bulk_velocity, simplec) shows the right speed but 1.5 to 4.4 times the right friction, because the run never settles. Seen on split bricks, 8 cells across, in five cases: velocity residuals of 0.43 to 0.53 at the end, one stopped after omega ran away. The same cases with a given force settle to 1e-8. Until it is repaired, drive turbulent channels with physics.body_force. The cause is not known: rows M1 to M4 come first (other meshes, laminar flow, lower alpha_u, simple).",
   "follow_ups": []
 }
