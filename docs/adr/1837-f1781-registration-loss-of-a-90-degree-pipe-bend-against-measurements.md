@@ -106,3 +106,7 @@ If both radii stay below it, the question is closed with "the scheme does not mo
 ## Note, 2027-01-01: the first of the four runs, no conclusion yet
 
 `R/D` 1.0, `upwind`, coarser mesh, run [53114409169](https://github.com/c4ss/rcfd/actions/runs/53114409169): at rest after 1280 iterations, `K` = 0.257. Slopes before and behind the bend differ by 2.3 percent. The friction factor before the bend is 0.01462, which is 6.5 percent below smooth Colebrook (0.01564). R1 is registered for the finer mesh and will be judged there; on this mesh it would be missed. Nothing is concluded before the other three runs.
+
+## Note, 2027-01-01: the second of the four runs
+
+`R/D` 1.0, `tvd_van_leer`, coarser mesh, same run: `K` = 0.243 after 4000 iterations, against 0.257 with `upwind`. The residual targets were not met, but the loss at the inlet no longer changes in its fifth decimal. Slopes before and behind the bend differ by 2.5 percent; friction 0.01463, as with `upwind`. Both values lie inside the smooth sets of R4. The scheme moves `K` by 5.6 percent of the `upwind` value, just above the 5 percent of amendment 1. The two runs at `R/D` 2.0 follow; nothing is concluded before them.
