@@ -1673,7 +1673,9 @@ interference = 2.0e-5          # m
   its status file. In a solve that goes well the residual falls to 1e-10 or less within some iterations, again after each augmentation.
 - **A contact without friction that does not settle** (F-1681, [ADR 1765](adr/1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md)).
   The usual cause is a first step that opens or closes too much at once. The solve then begins again from its start with steps that
-  end at the lowest energy. It says so in the log, and the report has `contact_out_of_circles`, one entry per load step of the
+  end at the lowest energy. When points open and close for some iterations while the residual does not fall, the log says after which
+  iteration at the latest (`max_iterations`, 30 by default) that second try begins, and again when it begins. So do not stop a run
+  before, and do not lower `max_iterations`: the second try has the same limit. The report has `contact_out_of_circles`, one entry per load step of the
   tightening or `under load`, with the number of `solves_begun_again`.
   - **Several answers near each other:** a point at the border of two faces of the other surface can rest on either, and each gives a
     state in balance. Which one a solve finds depends on its way, also on the number of load steps and also without this
@@ -1922,7 +1924,8 @@ hardening_rule = "kinematic"
   rest stress some per cent off (2.6 % on a sphere of the record of F-422).
 - **The time.** Each iteration factors the whole matrix, `condense` or not, so a large part takes long: with 86 000 unknowns in
   4-node cells 3 to 4 s for an iteration on 4 threads, 1.2 GB, and about 4 minutes for a fit pressed in, heated and cooled. A stage in which the
-  plastic zone grows much takes more iterations; more `steps` make each solve easier.
+  plastic zone grows much takes more iterations; more `steps` make each solve easier. Every solve without friction looks for the
+  lowest energy along each of its steps from the start (F-1758, [ADR 1814](adr/1814-f1758-registration-a-contact-solve-with-metal-that-yields-ends-at-the-first-try.md)).
 - **Not in the model:** creep, relaxation and ageing, softening over cycles, and growth cycle by cycle (ratchetting), which real metals
   show under a steady load with cycles on top. Aluminium alloys creep and age when they are hot for long, by a rule of thumb above
   about 150 C, and then lose more grip than this says. A verdict after a few cycles says nothing about hundreds of them.
