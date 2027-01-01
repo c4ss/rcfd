@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test growth_guard_f1797 b5_the_relaxation_goes_down_by_itself_and_the_result_is_the_same
 diff --git a/crates/rcfd-api/src/growth_guard.rs b/crates/rcfd-api/src/growth_guard.rs
-index cf48cfcaf..6bb28a541 100644
+index 1828ea1d6..2859abea6 100644
 --- a/crates/rcfd-api/src/growth_guard.rs
 +++ b/crates/rcfd-api/src/growth_guard.rs
-@@ -160,7 +160,7 @@ impl GrowthGuard {
+@@ -164,7 +164,7 @@ impl GrowthGuard {
              Verdict::Lower => {
                  let r = now.relax.as_deref_mut()?;
                  let old = *r;
