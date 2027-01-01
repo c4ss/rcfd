@@ -191,3 +191,9 @@ The rule allows 6 hours. **No setting meets it, so B and C are not run, and the 
 ## Parked, 2027-01-01
 
 On the lead's word the item is parked as partial. **Open question:** in a tight square bend with fine wall layers the steady run of the full model never comes to rest and loses 3 percent more in the mean than the half model. Is that the loss of the real flow in time, or an effect of the steady iteration? Only a run in time can tell, and that is not affordable today. F-1813 (ADR 1869) looks for why a step is so expensive. When it is affordable, parts B and C stand here as registered.
+
+## Correction, 2027-01-01: the price of a step was stated too high
+
+Part A of F-1813 (ADR 1869) printed every linear solve of a smaller bend with the same kind of layers. Before the first step, and again in an early step, the run estimates the stability of the pressure coupling (setup rule SV301). In three steps there, 136 of 148 pressure solves belonged to these estimates, which come rarely afterwards. **The 429 s a step above were measured over two steps and hold them, so they are not the price of a step in a long run.** The same may be why b, c and d finished no step in 900 s.
+
+If the solves here divide as they do there, a step costs some 25 to 55 s and B and C some 80 to 190 hours. That is an inference, not a measurement. It is still far above the 6 hours, so the decision stands. The price is to be measured again, with `solver.pressure_lag_check = "off"` or over more steps, before the item is taken up.
