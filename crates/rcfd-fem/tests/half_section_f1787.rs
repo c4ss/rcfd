@@ -254,6 +254,12 @@ fn b_a_tube_under_pressure() {
         {
             within(&format!("B {kind:?} {what}"), e, limit);
         }
+        // the stress is that in the section: no shear round the axis is left from the turn of the layer
+        let s = stress(&m, &r);
+        let largest = s.iter().flatten().fold(0.0f64, |a, v| a.max(v.abs()));
+        let round = s.iter().flat_map(|s| [s[4], s[5]]).map(f64::abs);
+        let round = round.fold(0.0, |a, v| if v <= a { a } else { v });
+        within(&format!("B {kind:?} shear round the axis"), round / largest, 1e-6);
     }
 }
 

@@ -39,9 +39,7 @@ impl SolidCase {
 pub(super) fn traction(mesh: &SolidMesh, set: &str, force: Vec3) -> Result<(Load, Value), String> {
     let of = |t: Vec3| traction_forces(mesh, set, t).map_err(|e| e.to_string());
     let unit = of([1.0, 0.0, 0.0])?;
-    let half = mesh.half_section();
-    // ADR 1843 D8: the force is that of the full turn
-    let area = unit.iter().map(|f| f.force[0]).sum::<f64>() * half.map_or(1.0, |h| h.factor());
+    let area: f64 = unit.iter().map(|f| f.force[0]).sum();
     let t = force.map(|c| c / area);
     if !(area > 0.0 && area.is_finite() && t.iter().all(|c| c.is_finite())) {
         return Err(format!(
@@ -52,6 +50,10 @@ pub(super) fn traction(mesh: &SolidMesh, set: &str, force: Vec3) -> Result<(Load
         let moment: f64 = unit.iter().map(|f| f.force[0] * mesh.nodes()[f.node][c]).sum();
         moment / area
     });
+    // ADR 1843 D8: with a half section the force and the area are those of the full turn
+    let half = mesh.half_section();
+    let whole = half.map_or(1.0, |h| h.factor());
+    let (t, area) = (t.map(|c| c / whole), area * whole);
     let forces = of(t)?;
     let mut resultant = [0, 1, 2].map(|c| forces.iter().map(|f| f.force[c]).sum::<f64>());
     if let Some(h) = half {

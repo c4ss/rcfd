@@ -174,12 +174,13 @@ pub fn solid_fields(model: &SolidModel, result: &SolidResult) -> Result<SolidFie
         }
     };
     let field = IntegrationPointField::from_result(model, result)?;
-    let nodal = nodal_average_per_material(model, &field, field.stress())?;
+    let mut nodal = nodal_average_per_material(model, &field, field.stress())?;
+    nodal.truncate(n);
     let mut stress = Vec::with_capacity(6 * n);
     let mut vm = Vec::with_capacity(n);
     let mut ps = Vec::with_capacity(3 * n);
     let mut pd = Vec::with_capacity(9 * n);
-    for of_materials in &nodal[..n] {
+    for of_materials in &nodal {
         let governing = of_materials
             .iter()
             .reduce(|a, b| if von_mises(b) > von_mises(a) { b } else { a });

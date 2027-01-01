@@ -103,3 +103,7 @@ Written before any code and before any run, on the lead's reading of the registr
 | P stress on the axis: the turning disc of H and a bar under side pressure over a part of its length (so the field changes along the axis): radial against round stress at the nodes of the axis | 1 % of the largest stress, quadratic kinds | both are equal on the axis | 0.3 % | 3 | code verification |
 
 Preloaded sections (bolts) are a second step with rows of their own, after the first request is open. Plasticity follows only if somebody asks.
+
+## Amendment 2, 2027-01-01: one more value in B
+
+Written before any run. In the patch A and the bar E the radial stress equals the one round the axis, so a stress that is not turned into the section looks right there, and in B the turn changes the normal stresses by 1e-6 only. B therefore also asks for the two shear stresses round the axis: at most 1e-6 of the largest stress (exact: 0; estimate 1e-9; without the turn 1e-3). The planted fault of the turn is caught by B.

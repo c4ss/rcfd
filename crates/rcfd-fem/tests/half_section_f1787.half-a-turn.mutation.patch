@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test half_section_f1787 j_force_and_weight_of_the_full_turn
+diff --git a/crates/rcfd-fem/src/half_section.rs b/crates/rcfd-fem/src/half_section.rs
+index 6589013dc..a072421ce 100644
+--- a/crates/rcfd-fem/src/half_section.rs
++++ b/crates/rcfd-fem/src/half_section.rs
+@@ -327,7 +327,7 @@ impl FlatMesh {
+         mesh.set_half_section(Arc::new(HalfSection {
+             axis,
+             angle,
+-            factor: std::f64::consts::TAU / swept,
++            factor: std::f64::consts::PI / swept,
+             nodes: n,
+             source,
+             on_axis,

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test half_section_f1787 i_two_tied_tubes_are_one
+diff --git a/crates/rcfd-fem/src/half_section.rs b/crates/rcfd-fem/src/half_section.rs
+index 6589013dc..2c81e7cb0 100644
+--- a/crates/rcfd-fem/src/half_section.rs
++++ b/crates/rcfd-fem/src/half_section.rs
+@@ -422,7 +422,7 @@ impl HalfSection {
+             }
+             let mut sum: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+             for t in &terms[1..] {
+-                let (node, angle) = self.source[t.node];
++                let (node, angle) = (t.node, 0.0f64);
+                 let turn = if t.component == 0 { angle.cos() } else { 1.0 };
+                 *sum.entry((node, t.component)).or_insert(0.0) += turn * t.coefficient;
+             }
