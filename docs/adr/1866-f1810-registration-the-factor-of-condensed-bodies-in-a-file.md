@@ -81,3 +81,7 @@ The first hosted run (53181291329, Windows) had T1 at 1.981 with its limit of 2,
 T1, M1, M3, B1 and B2 stay with their limits, and run again. In B1 a larger grid is added, since the smallest ones then have no number in the file. T2 is judged on Windows and on Linux.
 
 **Decision rule for T2.** If it is missed on a system, the code stays as far as it is faster than before, the guide gives the measured price beside the saving and says to use the key only where the run does not fit in memory otherwise, and the item stays partial.
+
+### Addendum 1 to amendment 1 (2027-01-01, before any of its runs): how T2 is measured
+
+The lead asked for it. Both factors are held at once, and one solve of each is made in turn, 30 times, so that other work on a hosted machine hits both alike. T2 is the median of the one over the median of the other, with 4 threads; the limit stays 1.5. T3 tells the same with 1 and with 4 threads, which shows whether the threads wait for each other, and how much memory the small trapezoids hold. The log and the report of a run say that too (`bytes_in_memory`), and the estimate counts it. M1 keeps its limit.

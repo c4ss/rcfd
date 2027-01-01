@@ -2434,6 +2434,11 @@ impl CondensedLdlt {
         self.file.as_ref().map(|f| (f.file.bytes(), f.file.seconds()))
     }
 
+    /// The bytes of the trapezoids in memory: beside a file the small ones (ADR 1866 D8).
+    pub fn bytes_in_memory(&self) -> usize {
+        8 * self.f.values.all.len()
+    }
+
     /// How often a part of the file was read so far.
     pub fn file_reads(&self) -> Option<u64> {
         self.file.as_ref().map(|f| f.file.reads())

@@ -44,6 +44,12 @@ fn store(path: &Path, free: fn(&Path) -> Option<u64>) -> FactorStore {
     FactorStore::File(FactorFolder { path, free })
 }
 
+/// The middle one.
+fn median(mut v: Vec<f64>) -> f64 {
+    v.sort_by(f64::total_cmp);
+    v[v.len() / 2]
+}
+
 #[test]
 fn t2_t3_the_time_of_the_solves() {
     let dir = folder("time");
@@ -52,44 +58,53 @@ fn t2_t3_the_time_of_the_solves() {
         let a = grids(side, 1);
         let kept: Vec<usize> = (0..side * side).collect();
         let b: Vec<f64> = (0..a.n).map(|i| (i % 97) as f64 - 48.0).collect();
-        let (told, small) = {
+        // both at once, and one solve of each in turn, so that other work on the machine hits both alike
+        let all = [FactorStore::Memory, store(&dir, |_| None)].map(|to| {
             let of = CondensedAnalysis::new(&a, &kept).unwrap();
-            (of.file_bytes(), of.small_bytes())
-        };
-        let mut best = [f64::INFINITY; 2];
-        for _ in 0..2 {
-            for (best, in_file) in best.iter_mut().zip([false, true]) {
-                let to = if in_file {
-                    store(&dir, |_| None)
-                } else {
-                    FactorStore::Memory
-                };
-                let f = CondensedLdlt::factor_in(CondensedAnalysis::new(&a, &kept).unwrap(), &to).unwrap();
-                let begun = Instant::now();
-                for _ in 0..SOLVES {
-                    let (c, inner) = f.try_condense(&b).unwrap();
-                    std::hint::black_box(f.try_expand(inner, &c).unwrap());
-                }
-                *best = best.min(begun.elapsed().as_secs_f64() / SOLVES as f64);
-                if let (Some((_, seconds)), Some(reads)) = (f.in_file(), f.file_reads()) {
-                    println!(
-                        "T3 {} unknowns: {told} bytes in the file, {small} beside it; a solve reads {} times for {:.2} ms, \
-                         added up over {} threads",
-                        a.n,
-                        reads / SOLVES as u64,
-                        1e3 * seconds / SOLVES as f64,
-                        rayon::current_num_threads()
-                    );
-                }
-            }
-        }
-        ratio = best[1] / best[0];
+            CondensedLdlt::factor_in(of, &to).unwrap()
+        });
+        let file = &all[1];
+        let told = CondensedAnalysis::new(&a, &kept).unwrap();
+        assert_eq!(file.bytes_in_memory(), told.small_bytes(), "{side}");
         println!(
-            "T2 {} unknowns: a solve takes {:.2} ms in memory and {:.2} ms with the file, {ratio:.2}",
+            "T3 {} unknowns: {} bytes in the file, {} of small ones in memory; peak with the file over that without {:.3}",
             a.n,
-            1e3 * best[0],
-            1e3 * best[1]
+            told.file_bytes(),
+            told.small_bytes(),
+            told.peak_bytes(true) as f64 / told.peak_bytes(false) as f64
         );
+        for threads in [1, 4] {
+            // the files for the threads were opened for the pool of the test; this one has no more of them
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+            let (seconds, reads) = (file.in_file().unwrap().1, file.file_reads().unwrap());
+            let mut took = [Vec::new(), Vec::new()];
+            pool.install(|| {
+                for _ in 0..SOLVES {
+                    for (f, took) in all.iter().zip(&mut took) {
+                        let begun = Instant::now();
+                        let (c, inner) = f.try_condense(&b).unwrap();
+                        std::hint::black_box(f.try_expand(inner, &c).unwrap());
+                        took.push(begun.elapsed().as_secs_f64());
+                    }
+                }
+            });
+            let seconds = (file.in_file().unwrap().1 - seconds) / SOLVES as f64;
+            let reads = (file.file_reads().unwrap() - reads) / SOLVES as u64;
+            let [memory, with_file] = took.map(median);
+            ratio = with_file / memory;
+            println!(
+                "T2 {} unknowns, {threads} threads: a solve takes {:.2} ms in memory and {:.2} ms with the file, {ratio:.2}",
+                a.n,
+                1e3 * memory,
+                1e3 * with_file
+            );
+            println!(
+                "T3 {} unknowns, {threads} threads: {reads} reads a solve, {:.2} ms added up over the threads, {:.2} of the time",
+                a.n,
+                1e3 * seconds,
+                seconds / (with_file * threads as f64)
+            );
+        }
     }
     assert!(ratio <= TIME, "T2: {ratio} (limit {TIME})");
 }

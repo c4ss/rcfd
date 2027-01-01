@@ -2193,7 +2193,8 @@ same in every digit.
   ends, also after an error or when the run is stopped. Its name begins with `.rcfd-factor-`; on Linux it has no name while it is used.
 - If the disk has less room than the file needs, or a write or a read fails, the run ends with an error that says the folder, the size
   needed and the free space.
-- The report has the size and the seconds of reading, added up over the threads, under `contact_condensation.factor_file`.
+- Small parts of the factor stay in memory. The report has the size of both and the seconds of reading, added up over the threads, under
+  `contact_condensation.factor_file`.
 - Without `condense` the key is refused, and where `"auto"` does not condense it does nothing.
 
 ## Stopping and continuing a contact solve

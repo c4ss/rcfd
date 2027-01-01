@@ -78,11 +78,12 @@ impl KeptBodies {
 }
 
 impl KeptBodies {
-    /// The bytes of the factor of the bodies kept now in its file, and the seconds of reading it so far; `None` when it is in
-    /// memory (ADR 1866 D5).
-    pub fn in_file(&self) -> Option<(u64, f64)> {
+    /// The bytes of the factor of the bodies kept now in its file, the seconds of reading it so far, and the bytes of its small
+    /// parts in memory; `None` when all is in memory (ADR 1866 D5, D8).
+    pub fn in_file(&self) -> Option<(u64, f64, usize)> {
         let last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        last.as_ref()?.bodies.factor.in_file()
+        let factor = &last.as_ref()?.bodies.factor;
+        factor.in_file().map(|(bytes, s)| (bytes, s, factor.bytes_in_memory()))
     }
 }
 
@@ -523,7 +524,11 @@ pub(super) fn condensed(
             });
             watch::note(&format!("bodies condensed in {seconds:.1} s"));
             if let Some((bytes, _)) = factor.in_file() {
-                watch::note(&format!("their factor is in a file of {:.3} GB", bytes as f64 * 1e-9));
+                watch::note(&format!(
+                    "their factor is in a file of {:.3} GB, and {:.3} GB of it in memory",
+                    bytes as f64 * 1e-9,
+                    factor.bytes_in_memory() as f64 * 1e-9
+                ));
             }
             let bodies = Bodies {
                 stiffness: k.clone(),

@@ -1271,8 +1271,8 @@ pub(super) fn contact_fields(
                 "again": c.again,
             });
             let file = bodies.options.kept_bodies.in_file().filter(|_| c.refused.is_none());
-            if let Some((bytes, seconds)) = file {
-                v["factor_file"] = json!({"bytes": bytes, "read_seconds": seconds});
+            if let Some((bytes, seconds, small)) = file {
+                v["factor_file"] = json!({"bytes": bytes, "read_seconds": seconds, "bytes_in_memory": small});
             }
             v
         }),
