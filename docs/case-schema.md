@@ -4681,7 +4681,8 @@ the key helps, and where the length of a separation counts it can make the resul
 What it does not do: it cures no loss by separation at edges that a mesh without layers does not resolve. And where `omega` is still
 uniform beside a wall, as just behind an inlet, the product is not smooth: in a uniform stream along a wall that moves with it, `omega` was
 off by 14 percent with `turbulence.convection = "upwind"` and by 0.9 percent with `"linear_upwind"` (0.6 and 0.5 percent without the key).
-If a large part of the flow lies just behind an inlet, set `turbulence.convection = "linear_upwind"` as well.
+If a large part of the flow lies just behind an inlet, `turbulence.convection = "linear_upwind"` has less of this error. But it can run
+away on tetrahedra: in a kinked duct with an inlet it did so within ten iterations, with this key and without it, while `"upwind"` ran through.
 
 The key acts with every scheme. It is for `simple` and `simplec` with constant density and the
 model `k_omega_sst`. It is refused elsewhere, also with `solver.periodic_scheme = "internal"`, because it was not tried there.
