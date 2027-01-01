@@ -89,3 +89,17 @@ Planted faults, each in one patch: the copies are not tied; the factor to the fu
 For the lead: roadmap entries
 
 - F-1787: proposal `docs/roadmap/proposals/1843-F-1787.json`, with the first code.
+
+## Amendment 1, 2027-01-01: does contact depend on the angle, and stress on the axis
+
+Written before any code and before any run, on the lead's reading of the registration. In a thin layer the contact area and the penalty stiffness both shrink with the angle, so their effect on the answer has to be measured.
+
+- **D3.** The library function that turns the section takes the angle; the case file always uses 0.1 degree. So the checks can compare angles.
+- **D8.** The report says "full 360 degrees" beside forces, reactions and heat. The docs say for each kind of load whether its number is the total of the full turn (`surface_force`) or a value per area or volume (`pressure`, `traction`, `gravity`).
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| O contact at 0.1 against 1 degree: the press fit of C, the push-out of G, and the seat of F with a part of its surface open. Pressure at each node and its largest value, normal and friction force of the full turn, number of closed nodes, and the gap at the open nodes | values 1e-3 of the largest; the gap 1e-3 of the largest gap; the same nodes closed | the angle's square: 2e-5 at 1 degree | 1e-4 | 10 | independence of the angle |
+| P stress on the axis: the turning disc of H and a bar under side pressure over a part of its length (so the field changes along the axis): radial against round stress at the nodes of the axis | 1 % of the largest stress, quadratic kinds | both are equal on the axis | 0.3 % | 3 | code verification |
+
+Preloaded sections (bolts) are a second step with rows of their own, after the first request is open. Plasticity follows only if somebody asks.
