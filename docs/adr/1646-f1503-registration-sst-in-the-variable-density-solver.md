@@ -464,3 +464,20 @@ Hosted run 53071823485, trial switches in no branch of this record. In each pass
 The inner tolerance is 1e-11; one step with 0.8 stopped at 3.2e-11. In the third row the friction answers far more to what the tolerance leaves over.
 
 **Known limit of this item.** With `linear_upwind` and no limiter, single steps of a run in time can use up their passes with the eddy viscosity of a wall cell still changing by some percent. Seen in step 4 and in step 13 of these boxes; the steps after them go on. What it does to the end of a run was not measured. `linear_upwind_limiter = "barth_jespersen"` or upwind convection avoided it in the box with 6e-3 m. Today a case file run does not say that it happened; only the monitor `inner_iterations` shows it. The message is item F-1756 (ADR 1812), which is not on main yet, and this item should not go in before it.
+
+## Amendment 13 (2027-01-01): of two walls equally near a cell the faster one counts
+
+Written before the code goes into this pull request and before any run of its row. Found in F-1585 (ADR 1774, on its own branch), with a trial by hand.
+
+**What is wrong.** A cell in a corner touches two walls, and the nearer one gives it the law of the wall. In the corner of square cells both are equally near, and the last digit of the distance decides. By hand, 32 x 32 square cells, a box that moves through gas at rest against the same box at rest in moving gas: friction of a wall face apart by 0.204 of the largest, heat by 0.060.
+
+**Change.** Walls whose distances agree to 1e-6 count as equally near, and of those the cell takes the one along which it moves faster; at equal speeds the first, which then gives the same numbers. This is the rule of ADR 1810 (F-1754, on its own branch) for the other models. There it is a key that is off by default. Here it holds from the start and without a key, by decision of the lead: this model is not on main yet, so no result there changes. It acts only in cells with two equally near walls.
+
+**Row A1** compares with the model at constant density, and its channel has no such cell. K1 and every later comparison in a shape with square corners would need the same rule on both sides.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| N2 | closed box at rest, 32 by 32 square cells, first cell centre 2e-3 m from the wall, walls 60 K warmer, gas starting at 20 m/s, `low_mach`, 50 steps: friction and heat of every wall face with the box wider by 1e-12 of itself, narrower by as much, and with the walls named in the other order, over the largest value | 1e-6 | that of row G1 of ADR 1774 | 1e-10 | 10,000 | code verification |
+| F5 | Planted: the tolerance for equally near walls set to 0 | N2 fails | this record | fails by 1e-2 or more | - | negative control |
+
+Not blind: the trial by hand agreed to 2e-11 with another rule for the tie.
