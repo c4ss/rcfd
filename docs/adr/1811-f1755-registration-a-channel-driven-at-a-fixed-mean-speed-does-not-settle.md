@@ -4,6 +4,10 @@
 - Item: F-1755
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
 
+Size (agent): small now, the record alone; the repair is not sized
+
+Brief: [docs/adr/briefs/f1755-drive-at-a-given-mean-speed.md](briefs/f1755-drive-at-a-given-mean-speed.md)
+
 ## The fault
 
 In a turbulent channel driven at a given mean speed the speed looks right while the friction can be 1.5 to 4.4 times too high, because the run never settles. `solver.bulk_velocity` sets such a speed: after every iteration the solver changes the driving force until the speed is right. In a turbulent channel with `simplec` the force and the speed swing for as long as the run lasts. The same case with a given force settles.
@@ -44,16 +48,20 @@ Each with a given speed and with a given force; a run counts as settled when the
 
 ## Limits for a later repair
 
-| Row | Check | Limit |
-|---|---|---|
-| R1 | every case of M1 and M2 at the default relaxation settles | as above |
-| R2 | its friction against the run with a given force that has the same mean speed | 1e-3 |
-| R3 | iterations to settle against the run with a given force | at most twice as many |
-| R4 | runs without `bulk_velocity` | the same bits |
-| R5 | the existing tests with `bulk_velocity` | unedited, green |
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| R1 | every case of M1 and M2 at the default relaxation settles | as above | the runs with a given force meet it | not stated | code verification |
+| R2 | its friction against the run with a given force that has the same mean speed | 1e-3 | the limit of settling above | not stated | code verification |
+| R3 | iterations to settle against the run with a given force | at most twice as many | chosen | not stated | code verification (effort) |
+| R4 | runs without `bulk_velocity` | the same bits | nothing in them changes | not stated | unchanged default output |
+| R5 | the existing tests with `bulk_velocity` | unedited, green | rule 2 | not stated | unchanged default output |
 
 A repair that changes runs which settle today changes their path and their last digits. Whether it may be the default is the maintainer's decision.
 
 ## Until then
 
 Drive a turbulent channel with `physics.body_force`. The friction is known beforehand, and the mean speed is the result.
+
+## Note on the form, 2027-01-01
+
+The lines "Size (agent)" and "Brief" and the columns "Source of the limit", "Margin" and "Kind" were added after the registration, for the form of `docs/process/agent-rules.md`, before any of the rows ran. No check or limit was changed.
