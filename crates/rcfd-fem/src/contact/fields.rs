@@ -88,12 +88,15 @@ pub fn closed_entries(
     closed_entries_and_parts(model, pairs, options).map(|(all, _)| all)
 }
 
+/// Entries of a matrix by row and column, and the number of parts that they are added up from.
+pub type EntriesAndParts = (Vec<(usize, usize, f64)>, usize);
+
 /// [`closed_entries`], and of how many parts an iteration adds them up: those of every contactor point for itself.
 pub fn closed_entries_and_parts(
     model: &SolidModel,
     pairs: &[ContactPair],
     options: &ContactOptions,
-) -> Result<(Vec<(usize, usize, f64)>, usize)> {
+) -> Result<EntriesAndParts> {
     let mut parts = 0;
     let nodes = model.mesh().nodes();
     let size = |c: usize| {
