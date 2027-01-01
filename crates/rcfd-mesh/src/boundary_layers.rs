@@ -1907,7 +1907,7 @@ pub fn layers_on_whole_groups(
     let regions = report(&c, &wanted.keys().copied().collect());
     let patches: Vec<usize> = (0..)
         .zip(&tags)
-        .filter(|(_, t)| wanted.contains_key(t))
+        .filter(|(_, t)| wanted.contains_key(*t))
         .map(|(p, _)| p)
         .collect();
     let report = GroupReport {
