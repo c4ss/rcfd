@@ -258,3 +258,7 @@ Size (actual): done; 4 further registrations; 0 heavy runs on the shared machine
 
 - The patch of part one now carries the form that addendum 2 ran, `(0..100).take(0)` in the place of `0..0`. It plants the same fault, and its test and its line `# expect-fail` stay. V4 caught it in run 52940676115.
 - The golden of the tool list is that of main with the argument `shape` of `inspect_mesh`, 111 bytes more. No other entry differs.
+
+## Addendum 4, 2027-01-01: the planted fault of part one stays as on main
+
+- The first point of addendum 3 no longer holds: the patch keeps `0..0`, as on main. Clippy refuses that line, but `cargo test`, which is what runs a planted fault, compiles it.
