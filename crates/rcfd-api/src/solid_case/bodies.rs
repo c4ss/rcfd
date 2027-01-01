@@ -9,6 +9,7 @@
 //! solves the contact and keeps its result here for the report and the `.vtu`. A case without the tables takes every path it
 //! took before.
 
+use super::fixed_sets::{self, Drag, FixedSet};
 use super::place_gaps::{self, GivenGap};
 use super::preloads::{preload_schema, PreloadSetup};
 use super::stages::{self, FrictionFields, Stages};
@@ -71,6 +72,8 @@ pub struct BodiesSetup {
     pub(super) fits: Vec<JointFit>,
     /// The result of the contact solve; `None` before it and without a contact.
     pub(super) solved: Option<ContactFields>,
+    /// The constraints with the nodes of their sets (ADR 1879 D1).
+    pub(super) held: Vec<FixedSet>,
 }
 
 /// A tie with an interference (F-1737, ADR 1793).
@@ -100,6 +103,8 @@ pub(super) struct ContactFields {
     pub(super) covered: Option<Vec<f64>>,
     pub(super) contacts: Value,
     pub(super) steps: Value,
+    /// The constraints of a few nodes that drag a body (ADR 1879 D2).
+    pub(super) drags: Vec<Drag>,
     friction: Option<FrictionFields>,
     /// How the bodies came to touch, one entry per solve with a body that did not (ADR 1742).
     open_start: Vec<Value>,
@@ -607,6 +612,7 @@ impl SolidCase {
             found: None,
             fits: Vec::new(),
             solved: None,
+            held: Vec::new(),
         };
         self.place_gaps(&v["contacts"], model, &mut setup)?;
         setup.stages = self.stages(&v["contact_solver"], &setup.contacts);
@@ -1219,12 +1225,15 @@ pub(super) fn contact_fields(
         }
         said
     });
+    let mut steps: Vec<Value> = steps.collect();
+    let drags = fixed_sets::add_to_steps(&mut steps, model, bodies, pairs, solved);
     Ok(ContactFields {
         pressure,
         gap,
         status,
         covered: covers,
-        steps: steps.collect(),
+        steps: Value::Array(steps),
+        drags,
         contacts: Value::Object(contacts),
         friction,
         open_start: Vec::new(),
@@ -1401,5 +1410,6 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     place_gaps::warnings(r, b);
     if let Some(s) = &b.solved {
         uncertain_places(r, b, s);
+        fixed_sets::warn(r, &[(None, &s.drags)]);
     }
 }

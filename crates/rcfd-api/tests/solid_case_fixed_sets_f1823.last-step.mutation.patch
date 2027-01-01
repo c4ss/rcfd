@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_fixed_sets_f1823 r1_the_floor_bears_the_load_of_each_step
+diff --git a/crates/rcfd-api/src/solid_case/fixed_sets.rs b/crates/rcfd-api/src/solid_case/fixed_sets.rs
+index 4f967f19b..cc1a23055 100644
+--- a/crates/rcfd-api/src/solid_case/fixed_sets.rs
++++ b/crates/rcfd-api/src/solid_case/fixed_sets.rs
+@@ -65,7 +65,7 @@ pub(super) fn add_to_steps(
+ ) -> Vec<Drag> {
+     let dofs = model.dof_map();
+     for (said, step) in steps.iter_mut().zip(&solved.steps) {
+-        said["reactions"] = told(&bodies.held, &dofs, &step.reactions);
++        said["reactions"] = told(&bodies.held, &dofs, &solved.steps.last().unwrap_or(step).reactions);
+     }
+     let few: Vec<&FixedSet> = bodies
+         .held

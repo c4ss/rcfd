@@ -48,6 +48,16 @@ From the complaint of a user. A round ring is pressed into a round seat with fri
 
 Planted faults: the reactions of the last load step in every step (R1 fails); equal weights at all nodes (E fails); the helper spring left in (C fails).
 
+## Amendment 1 (2027-01-01, before any run of a check)
+
+- D1: in a cycle each entry of `states` also has `reactions_pass`, the pass that its forces belong to, and the warning names it. It is the last pass, also where the cycle did not repeat and its last pass is reported.
+- D2: without friction there is nothing to compare with. Then the forces are in the report and no warning comes.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R5 R2 without friction: the node against the push; no warning | 1e-6 of the pressure load; said | statics | 1e-9 | 1000 | code verification, message |
+| R6 R2 as a cycle of two states: node and floor against the loads of each; the pass in each state and in the warning | 1e-6; said | statics | 1e-9 | 1000 | code verification, message |
+
 ## Order
 
 Part 1 first, as a request of its own if it is ready earlier. Then part 2. Cut-outs may follow later.

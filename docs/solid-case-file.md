@@ -1094,7 +1094,7 @@ rest = ["weight"]
 - `[solver]` is that of a static case. With `direct` one factor serves all states, so a further state costs little more. With
   `cg` each state costs about one static run and needs far less memory; take it for a large mesh.
 
-The report has `analysis` = `fatigue`, `states` (`name`, `loads`, the largest `displacement`, `solver`, `iterations` and `relative_residual` of each), `largest_damage` as
+The report has `analysis` = `fatigue`, `states` (`name`, `loads`, the largest `displacement`, `solver`, `iterations`, `relative_residual` and `reactions` of each), `largest_damage` as
 above with the two `states` of its pair, with `design_life` also `smallest_safety_factor` (`node`, `position`, `safety_factor`,
 `states`), and the `assumptions`. The `.vtu` has `displacement_<state>` for each state; with `fields = true` also `life`,
 `damage_rate`, `safety_factor`, and `state_1` and `state_2`, the pair of the life at the node, counted from 1 in the order of
@@ -1225,8 +1225,9 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   part a little further in every pass, and there is no cycle then.
 - **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
   refused, since the states are the stages.
-- **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
-  the `number` and the last `change`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
+- **The report** has `contacts`, `contact_steps`, `preloads` and `reactions` (the force on each constraint) in the entry of each state,
+  `ties`, and with `"cycle"` `passes` with the `number` and the last `change`, and `reactions_pass` in each state: the pass of its
+  forces. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
 - **Time.** Each state is a contact solve, and `"cycle"` goes through all of them two times or more.
 
 Not covered: `[nonlinear]` beside the states, tightening in an order, the stress on the way between two states, a coefficient of
@@ -1644,8 +1645,11 @@ interference = 2.0e-5          # m
   `normal_force`, the largest pressure with its node, the smallest and the largest gap, the number of `closed_nodes` and the penalty;
   the `area` of the first surface, `mean_pressure` (`normal_force` over that whole area, open parts too), `closed_area_share`, and
   `largest_pressure_inside`, the largest one of the points that are not on the outline of the surface;
-  `contact_steps` has the solves of each load step. `reactions` of a constraint that shares nodes with a tie hold the force of the
-  tie there too.
+  `contact_steps` has the solves of each load step, with `reactions`: the force on each `[constraints.<name>]` at its end (N).
+  `reactions` of a constraint that shares nodes with a tie hold the force of the tie there too.
+- **A node that only keeps a body from turning** should bear next to nothing. It drags the body when that body, or the one around it,
+  grows or moves. A warning names a constraint of at most 8 nodes that bears more than 1 % of what the friction of the contacts on
+  its body can. Without friction there is no such number and no warning, so look at `reactions`.
 - **The `.vtu`** has the point arrays `contact_pressure` (Pa), `contact_gap` (m) and `contact_status`: 0 not on the first surface of a
   contact, 1 open, 2 closed, 3 nothing opposite within the search distance.
 - **Nodal pressures scatter on round surfaces; forces do not.** The facets of a round surface are flat, also with `quadratic = true`,

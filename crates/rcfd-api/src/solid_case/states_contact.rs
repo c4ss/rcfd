@@ -520,6 +520,15 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
             entry["open_start"] = json!(f.opened);
         }
     }
+    let names: Vec<String> = r["states"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|s| str_at(s, "name").to_string())
+        .collect();
+    let of = |(name, f): &(&String, &Found)| (Some(name.as_str()), f.contact.as_ref().map_or(&[][..], |c| &c.drags));
+    let drags: Vec<_> = names.iter().zip(&found.states).map(|x| of(&x)).collect();
+    fixed_sets::warn(r, &drags);
 }
 
 /// The point arrays of the contacts in each state (D12).

@@ -178,6 +178,8 @@ mod layout;
 pub use layout::{layout_schema, LayoutRun, LayoutSetup};
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
+// F-1823 (ADR 1879)
+mod fixed_sets;
 // F-1694 (ADR 1779)
 mod fits;
 pub use fits::JointFit;
@@ -2328,7 +2330,10 @@ impl SolidCase {
         let held = cut_out.as_ref().map_or(&[][..], |c| &c.prescribed);
         let own = model.constraints().len();
         let mut flat_faces = self.flat_faces_setup(&mut model)?;
-        let bodies = self.bodies_setup(&mut model, held)?;
+        let mut bodies = self.bodies_setup(&mut model, held)?;
+        if let Some(b) = &mut bodies {
+            b.held = fixed_sets::of_model(&model, &constraint_sets);
+        }
         flat_faces::add_oblique(&mut flat_faces, &mut model, own)
             .map_err(|e| vec![bodies::at_table(t, flat_faces::TABLE, e.to_string())])?;
         if let Some(b) = bodies.as_ref().filter(|_| !flat_faces.is_empty()) {
@@ -7961,6 +7966,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
             let numbers = |entry: usize| !hot.is_some_and(|(h, _)| !h.uses_numbers(entry));
             places.add_to_report(&mut r, model, &setup.material_names, deciding, numbers);
             states_contact::add_to_report(&mut r, setup);
+            fixed_sets::add_to_states(&mut r, setup, states);
             if let (Some(result), Part2Analysis::FatigueStates { damage: Some(d), .. }) = (damage, analysis) {
                 let material = |place: usize| places.material(model, &setup.material_names, place);
                 if let Some(v) = result.entry(d, mesh, states, hot.is_some(), material) {
