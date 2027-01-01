@@ -4182,6 +4182,12 @@ gaps and fine wall layers two or more correctors can still be unstable, which th
 
 ## Symmetry planes at any angle: `solver.oblique_symmetry` (F-1333, ADR 1406)
 
+**What a symmetry plane leaves out.** It forbids every flow that is not symmetric, even where the duct is. In a tight square bend
+(radius 1.0 duct heights, on a mesh of 20 cells over the height) the full model leaned to one side behind the bend and lost 3 to
+4 percent more pressure than the half model, which came to rest as if nothing were missing
+([ADR 1803](adr/1803-f1747-record-half-and-full-bend.md)). That figure belongs to this bend; other parts may differ by less. Where
+such a difference matters, run the full model once.
+
 No fluid passes a `symmetry` plane or a slip wall (`shear`, `partial_slip`, `marangoni`), whatever its angle. Earlier versions kept
 to that only on faces that lie along an axis, to about 1e-6 radian: through any other face fluid left or entered, and a run could
 lose flow and still converge with exit code 0, or run away (ADR 1403). `open` repeats such a result.
