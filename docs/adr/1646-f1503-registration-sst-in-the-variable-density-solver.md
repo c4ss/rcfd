@@ -404,3 +404,36 @@ Row A2 and every later comparison with the constant-density model need the same 
 Not blind: in the previews 0 steps of 50 failed with the bound and several, from step 4 on, without it.
 
 **Not cured by this.** With a first cell of 6e-3 m (y+ to about 110 at the start) step 4 of the same box ends at 4.1e-2 with the bound on. There k and omega change by less than 1e-3 and the eddy viscosity by 4.1e-2. The cause is not known yet.
+
+## Amendment 11 (2027-01-01): results of amendment 10, and why the other step does not settle
+
+Hosted run 53061364952 on `5e403e569`. Every row of the three test files that ran meets its limit: `varden_sst_f1503` 7 of 7, `varden_sst_solver_f1503` 6 of 6, `vd_sst_case_f1503` 6 of 6. The heat rows C1 to C5 and row A2 were not part of it.
+
+| Row | Result | Limit |
+|---|---|---|
+| A1, bound on in both solvers | largest difference 9.8e-10 | 1e-8 |
+| A1, bound off in both, as registered | 1.0e-9 | 1e-8 |
+| K1, `wall_omega_production = "bounded"` at constant density | 7.8e-11 | 1e-8 |
+| E1 | 0 steps end without settling | 0 |
+| E1 off, negative control | 9 steps, the worst at 4.9e-1 | at least 1 |
+
+**The step that ends at 4.1e-2** (amendment 10, last paragraph). The same run carried a study of it, with trial switches that are in no branch of this record. Box at rest, compressible, first cell 6e-3 m:
+
+| Changed | Step 4 |
+|---|---|
+| nothing | 4.1e-2 after 400 passes |
+| the side from which the face takes its pressure held to the flux | 4.1e-2, so it is not the cause; this was the guess before the run |
+| laminar | settles |
+| `barth_jespersen`, or upwind convection | settles |
+| `low_mach` | no step above 4e-10, though some miss the tolerance of 1e-11 |
+
+In passes 398 to 400 pressure, temperature and speed change by 5e-5 or less and the eddy viscosity by 4.1e-2. The largest change sits in one wall cell, which goes between two states:
+
+| Eddy viscosity of the pass before | Strain rate it leads to | `a1 omega` | New eddy viscosity |
+|---|---|---|---|
+| 3.857e-2 | 17.65 | 16.04 | 3.652e-2 |
+| 3.652e-2 | 16.71 | 15.87 | 3.857e-2 |
+
+Both states lie on the branch `mu_t = rho a1 k / (S F2)`. More viscosity gives more strain there, and more strain gives less viscosity, with a gain near one. In a steady run the eddy viscosity moves only half the way in each pass (`relax_mu_t`); in time it moves the whole way. So the cause is in the coupling of this model and not in the flow solver. Going part of the way in time as well would not change the state in which a step settles. Whether it cures the step, at which factor, and what it costs in passes is being measured; a cure gets its own registration first.
+
+**A step that becomes infinite** ends the run with exit code 6 and the message "variable-density solver diverged at time ... (non-finite inner iteration)". Seen in three cases made for it; before, this was only read in the code.
