@@ -88,3 +88,44 @@ The run at hand has a period of 6.01 iterations over its last 2000.
 | M6 | the period of the mean speed in every run of M1 to M4 that swings | 6 within 0.3 whatever `alpha_u` and mesh: the derivation holds. Otherwise it does not |
 
 By this derivation a lower `alpha_u` makes `r w` smaller, so M3 should **not** cure it, against the first guess.
+
+## Amendment 2 (2027-01-01, rows M1, M2 and M5 measured on bricks and split bricks; before any code): two causes, and the cure
+
+Run by hand on Windows with a program of 42571d2fc, all its new keys off. 8 cells across, 8000 iterations at most, tolerance 1e-8. Friction over its value for friction velocity 1 (turbulent). `prev` is `solver.h_operator = "previous_iterate"` with a given force.
+
+| Mesh | Given force | Given speed | `prev`, given force |
+|---|---|---|---|
+| bricks, turbulent | settles in 3591 | residual 0.61, friction 1.31, mean speed swings by 1.9 of 19.6, **period 6.01** | **runs away**: speed beyond 1e4 |
+| split bricks, turbulent | residual 2.3e-8 | residual 0.50, friction 1.46, **period 6.01** | **runs away**: residual 0.49, mean speed 362 |
+| bricks, laminar | 223 iterations | 408, period 6.00 while it dies out | 787 |
+| split bricks, laminar | 515 | 1233, period 5.92 | 3470 |
+
+- **M6 holds so far**: the period is 6. The drive sums up the error twice.
+- **M5: there are two causes.** `H` from the last iteration runs away in this channel without any drive. The drive holds the mean speed and so hides the runaway: what is left is a false flow with the right mean. So a better correction alone would not cure it.
+- Bricks swing as well, and harder. Only laminar flow settles, at about twice the iterations.
+
+The free mesh of M1 failed on a mistake in the case and is run with the cure. M3 and M4 follow.
+
+**The cure, `solver.bulk_velocity_control` = `plain` (default, today's bits) | `damped`.**
+
+1. `H` comes from the solved momentum equation, as without a drive, or as `solver.h_operator` says.
+2. The size of the correction. With a solved equation a uniform force moves all cells together. Only what the under-relaxation (and a pseudo time step) adds to the diagonal resists, besides the walls: `m = sum_c [(1 - alpha_u) a_P + V/dt] / sum_c V`, in each cell at least a thousandth of `a_P`.
+3. The kind of the correction. With `q = m / (m + w)` the mean speed does `e' = q (e + F / m)`. The correction now takes back the step that the speed has just made:
+
+        F' = F + m [(target - U') - (U' - U)].
+
+   The eigenvalues are 0 and `1 - q`. With weak walls both are nearly 0, with strong walls the larger one stays below 1 and real: no swing for any `w`.
+
+The fixed point is the same as today's: the force stands still only where the mean speed is the one asked for. No new state is kept, so a continued run needs nothing more.
+
+**Checks.** R1 to R5 stand, with the key at `damped` for R1 to R3 and absent for R4 and R5. Made exact here: R1 also takes `simple` with `alpha_u` 0.7 and `alpha_p` 0.3, and `simplec` with `alpha_u` 0.7. R2 asks for the mean speed that the run with the given force ends with. R3 counts iterations until the velocity residual is below 1e-5 and the friction stays within 1e-3 of its last value.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| R6 | `plain` written out against the key absent | same bits, same case hash | the default does not change | exact | unchanged default output |
+| R7 | the key without `bulk_velocity` | the same bits as without the key | it acts on the drive alone | exact | code verification |
+| R8 | the laminar channel of 20 bricks across, `damped`: force against `12 nu U / H^2` | 5e-3, as the existing test of `plain` | `periodic.rs` | not stated | code verification |
+
+**Planted faults,** as patches: P1, without the term `U' - U` (R1 must fail); P2, `H` from the last iteration kept (R1 must fail).
+
+**Done** if R1 to R8 are met and both faults are caught; **partial** if R3 alone misses; otherwise the key is not offered.
