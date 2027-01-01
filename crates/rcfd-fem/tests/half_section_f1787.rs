@@ -7,7 +7,7 @@ use rcfd_fem::contact::friction::{solve_stages, Stage};
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactResult, QuadraticContactor, Target};
 use rcfd_fem::half_section::{hold_in_section, FlatKind, FlatMesh, LAYER_DEGREES};
 use rcfd_fem::nonlinear::NewtonOptions;
-use rcfd_fem::recover::{nodal_average, von_mises, IntegrationPointField};
+use rcfd_fem::recover::{nodal_average, principal, von_mises, IntegrationPointField};
 use rcfd_fem::solve::{solve_static_report, DirectFactor, StaticOptions, StaticSolver};
 use rcfd_fem::tie::{tie, TieMethod, TieOptions};
 use rcfd_fem::{Constraint, ElementKind, FaceRef, Load, Material, SolidMesh, SolidModel, SolidResult};
@@ -749,6 +749,109 @@ fn p_radial_and_round_stress_are_equal_on_the_axis() {
         m.add_load(Load::pressure("pressed", 100e6)).unwrap();
         let r = solved(&m, &[]);
         check(&format!("{kind:?} bar pressed over a part"), &m, &r);
+    }
+}
+
+/// The edges of the set `from` whose two ends `keep` takes, as the set `name`.
+fn part_of_edge(m: &mut FlatMesh, from: &str, name: &str, keep: impl Fn(Vec3) -> bool) {
+    let edges = m.edge_sets[from].iter().copied();
+    let edges: Vec<[usize; 2]> = edges.filter(|e| e.iter().all(|&n| keep(m.nodes[n]))).collect();
+    assert!(!edges.is_empty(), "{name} is empty");
+    m.edge_sets.insert(name.into(), edges);
+    let nodes = m.node_sets[from]
+        .iter()
+        .copied()
+        .filter(|&n| keep(m.nodes[n]))
+        .collect();
+    m.node_sets.insert(name.into(), nodes);
+}
+
+/// A ring with a chamfer and the block with its pocket, lengths in mm; `cells` along the radius of the fillet.
+fn ring_and_pocket(cells: usize) -> FlatMesh {
+    let size = 2.0 / cells as f64;
+    let count = |length: f64| (length / size).round() as usize;
+    let ring = |s: f64, t: f64| {
+        let z = 10.0 * t;
+        [(12.0 + s * (5.0 + z.min(3.0))) * MM, (z - 10.0) * MM]
+    };
+    let mut ring = block([count(6.0), count(10.0)], true, |_, _| false, ring);
+    let low = |y: f64| y < -10.0 * MM + 1e-9;
+    part_of_edge(&mut ring, "right", "side", |p| p[0] > 20.0 * MM - 1e-9);
+    // along the pocket: its floor, the fillet and its side; then out into the block, with growing cells
+    let (floor, arc, side) = (count(18.0), 2 * cells, count(8.0));
+    let along = floor + arc + side;
+    let (growth, mut layers, mut depth) = (1.25f64, 0, 0.0);
+    while depth < 20.0 {
+        depth += size * growth.powi(layers);
+        layers += 1;
+    }
+    let pocket = move |s: f64, t: f64| {
+        let k = s * along as f64;
+        let (inner, outer) = if k <= floor as f64 {
+            let x = 18.0 * k / floor as f64;
+            ([x, -10.0], [x, -30.0])
+        } else if k <= (floor + arc) as f64 {
+            let w = (k - floor as f64) / arc as f64;
+            let (sin, cos) = (w * FRAC_PI_2).sin_cos();
+            let outer = if w <= 0.5 {
+                [18.0 + 44.0 * w, -30.0]
+            } else {
+                [40.0, -30.0 + 44.0 * (w - 0.5)]
+            };
+            ([18.0 + 2.0 * sin, -8.0 - 2.0 * cos], outer)
+        } else {
+            let y = -8.0 + 8.0 * (k - (floor + arc) as f64) / side as f64;
+            ([20.0, y], [40.0, y])
+        };
+        let n = layers as f64;
+        let t = (growth.powf(n * t) - 1.0) / (growth.powf(n) - 1.0);
+        [0, 1].map(|c| ((1.0 - t) * inner[c] + t * outer[c]) * MM)
+    };
+    let mut body = block([along, layers as usize], true, |_, _| false, pocket);
+    part_of_edge(&mut body, "bottom", "floor", |p| low(p[1]) && p[0] < 18.0 * MM + 1e-9);
+    part_of_edge(&mut body, "bottom", "side", |p| p[0] > 20.0 * MM - 1e-9);
+    let fillet = |p: Vec3| p[0] > 18.0 * MM - 1e-9 && p[1] < -8.0 * MM + 1e-9;
+    part_of_edge(&mut body, "bottom", "fillet", fillet);
+    part_of_edge(&mut body, "top", "foot", |p| p[1] < -30.0 * MM + 1e-9);
+    FlatMesh::assembled(&[("ring", ring), ("body", body)])
+}
+
+/// Q: the stress in the fillet of a pocket with a ring pressed in, at three sizes of the cells. Told, without a limit.
+#[test]
+fn q_a_ring_in_a_pocket_with_a_fillet() {
+    let force = 10e3;
+    for cells in [2, 4, 8] {
+        let flat = ring_and_pocket(cells);
+        let mut m = model(&flat, LAYER_DEGREES, NU);
+        held(&mut m, "body.foot", 1, 0.0);
+        hold_in_section(&mut m);
+        let top = PI * (20.0f64.powi(2) - 12.0f64.powi(2)) * MM * MM;
+        m.add_load(Load::traction("ring.top", [0.0, -force / top, 0.0]))
+            .unwrap();
+        let (penalty, options) = contact_options(&m, "ring.side", false);
+        let pairs = [
+            ContactPair::new("ring.side", Target::Surface("body.side".into()), penalty).offset(-0.02 * MM),
+            ContactPair::new("ring.bottom", Target::Surface("body.floor".into()), penalty).offset(-1e-8),
+        ];
+        let r = contact::solve(&m, &[], &[], &pairs, &options).unwrap();
+        let s = stress(&m, &r.result);
+        let fillet = m.mesh().node_set("body.fillet").unwrap();
+        let largest = |of: &dyn Fn(&[f64; 6]) -> f64| fillet.iter().map(|&n| of(&s[n])).fold(0.0, f64::max);
+        let (mises, first) = (
+            largest(&|s| von_mises(s)),
+            largest(&|s| principal(s).values.into_iter().fold(0.0, f64::max)),
+        );
+        let whole = m.mesh().half_section().unwrap().factor();
+        let of = |pair: usize| whole * r.nodes.iter().filter(|n| n.pair == pair).map(|n| n.force).sum::<f64>();
+        println!(
+            "Q cells of 1/{cells} of the radius, {} nodes: von Mises {:.2} MPa, first principal {:.2} MPa, side {:.1} N, floor {:.1} N",
+            flat.nodes.len(),
+            mises / 1e6,
+            first / 1e6,
+            of(0),
+            of(1)
+        );
+        assert!(s.iter().flatten().all(|v| v.is_finite()) && mises > 0.0 && of(0) > 0.0 && of(1) > 0.0);
     }
 }
 

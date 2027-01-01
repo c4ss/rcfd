@@ -107,3 +107,11 @@ Preloaded sections (bolts) are a second step with rows of their own, after the f
 ## Amendment 2, 2027-01-01: one more value in B
 
 Written before any run. In the patch A and the bar E the radial stress equals the one round the axis, so a stress that is not turned into the section looks right there, and in B the turn changes the normal stresses by 1e-6 only. B therefore also asks for the two shear stresses round the axis: at most 1e-6 of the largest stress (exact: 0; estimate 1e-9; without the turn 1e-3). The planted fault of the turn is caught by B.
+
+## Amendment 3, 2027-01-01: a ring in a pocket with a fillet
+
+Asked for by the lead, written before any run. It is a reported row without a limit, so that a user can see when the stress at the corner stops changing.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| Q a block of 40 mm radius with a pocket of 20 mm radius and 10 mm depth whose corner has a fillet of 2 mm; a ring with a bore of 12 mm and a chamfer of 3 mm, 0.02 mm too large, pressed down with 10 kN; quadrilaterals of 8 nodes of 1/2, 1/4 and 1/8 of the fillet's radius: largest von Mises and largest first principal stress on the fillet, normal force at the side and at the floor | none; each a number above 0 | measured | the last two within 2 % | none | measurement |
