@@ -9,6 +9,7 @@ use crate::{text_len, Answer, RpcError, Workspace};
 use rcfd_api::case::Case;
 use rcfd_project::atomic;
 use rcfd_project::records::{hash_bytes, RunState};
+use rcfd_project::Project;
 use rcfd_tsstore::Reader;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -110,6 +111,19 @@ fn says(state: &str, finish: &Value) -> String {
     }
 }
 
+/// The case of run `id` of `project`, whose folder is `dir`, as it ran: its snapshot with the run's overrides.
+pub(crate) fn case_as_run(project: &Project, id: &str, dir: &Path) -> Option<Case> {
+    let rec = project.read_run(id).ok()?;
+    let text = std::fs::read_to_string(dir.join("case.snapshot")).ok()?;
+    let root = project.root();
+    let from = root.join(Path::new(&rec.case.replace('\\', "/")).parent()?);
+    let mut case = crate::plan::parse_case(&text, &from, Some(root)).ok()?;
+    for s in rec.settings["set"].as_array().into_iter().flatten() {
+        rcfd_api::chain::apply_set(&mut case, s.as_str()?).ok()?;
+    }
+    Some(case)
+}
+
 impl Workspace {
     /// D1: what became of run `id`, and its solver's finish event (null before it).
     fn became(&self, id: &str, dir: &Path) -> (&'static str, Value) {
@@ -174,15 +188,7 @@ impl Workspace {
 
     /// The case of run `id` as it ran: its snapshot with the run's overrides.
     pub(crate) fn settings_of(&self, id: &str, dir: &Path) -> Option<Case> {
-        let rec = self.project().read_run(id).ok()?;
-        let text = std::fs::read_to_string(dir.join("case.snapshot")).ok()?;
-        let root = self.project().root();
-        let from = root.join(Path::new(&rec.case.replace('\\', "/")).parent()?);
-        let mut case = crate::plan::parse_case(&text, &from, Some(root)).ok()?;
-        for s in rec.settings["set"].as_array().into_iter().flatten() {
-            rcfd_api::chain::apply_set(&mut case, s.as_str()?).ok()?;
-        }
-        Some(case)
+        case_as_run(self.project(), id, dir)
     }
 
     /// D3: `residual` and `drift` of run `id`.
@@ -290,12 +296,27 @@ impl Workspace {
             ("turbulence_range", "turbulence_runaway"),
             ("residual_growth", "residual_growth"),
             ("rotor_outlet", "rotor_outlet"),
+            ("held_back", "held_back"),
+            ("loose_tolerance", "loose_tolerance"),
+            ("pressure_floor", "pressure_floor"),
+            ("steady_floor", "steady_floor"),
         ] {
             if let Some(m) = finish[of]["message"].as_str() {
                 add(kind, m);
             }
         }
-        for (kind, m) in warnings(&dir, &["turbulence_range", "residual_growth", "pressure_mode"]) {
+        for (kind, m) in warnings(
+            &dir,
+            &[
+                "turbulence_range",
+                "residual_growth",
+                "pressure_mode",
+                "held_back",
+                "loose_tolerance",
+                "pressure_floor",
+                "steady_floor",
+            ],
+        ) {
             add(&kind, &m);
         }
         if !notices.is_empty() {

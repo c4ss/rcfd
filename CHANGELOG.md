@@ -75,6 +75,16 @@ the Python functions, output formats or default numerical results; a patch versi
 - A contact solve with metal that yields (`[yielding]`) and without friction ends at its first try. Before, a try of up to 30 iterations
   was lost in many load steps, mostly when a part gets hot. And the log of a contact solve without friction says early that a second try lies
   ahead, and when it begins (F-1758, ADR 1814).
+* **`rcfd split` makes two bodies out of one**, along a cylinder, a plane, a closed surface from a file, or several of them at
+  once, such as a bore and its floor ([docs/split-a-body.md](docs/split-a-body.md)). Both sides get the same nodes, so a contact
+  or a tie can go between them: a pressed-in ring no longer has to be meshed apart. The mesh need not follow the surface, if it is
+  of tetrahedra. Cells are moved, cut and repaired, and slivers that are left are named with their place. (F-1770, ADR 1826)
+* `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
+  the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
+  flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
+  in the duct, such as a stem. The project tool `sample_field` and
+  `rcfd project sample` give the same with `line: {points, mean: "flow"}`. See "Where along a duct the total pressure is lost" in
+  [docs/run-control.md](docs/run-control.md).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
@@ -122,6 +132,12 @@ the Python functions, output formats or default numerical results; a patch versi
   largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.
   With `[fatigue]` also for the smallest safety factor. See "How far the stress can be trusted" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
+* `build_mesh` with the family `surface` makes a coarse surface finer where it crosses itself, in place of an error about Steiner points
+  after a minute. The reply says so in `surface.refined`; if there is still no mesh, the message names the place. An input that
+  crosses itself is refused with the place. Surfaces that gave a mesh before give the same one.
+* **The coupled solver on meshes one cell deep.** With `solver.algorithm = "coupled"`, `solver.coupled_schur = "row_sum"` lets a flow
+  settle that diverges today in cells taller than about 1.34 times their length at a large viscosity. The converged flow is the
+  same, the number of iterations changes. The default, `"diagonal"`, keeps every bit.
 * A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
   `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
   and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in
@@ -184,19 +200,28 @@ the Python functions, output formats or default numerical results; a patch versi
   memory than is free warns before it solves. With `cg` the preconditioner is counted, and a heat conduction before the solve too.
   A conduction and a solve with `cg` now write lines while they run. See "Memory and time" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
+* A design study can vary the numbers of a Gmsh script, and can keep limits on the shape: a constraint may be the extent, the area,
+  the volume or the thickness of a candidate's surface. A shape that breaks such a limit is recorded with the measured value and
+  costs no run. The script is a `.geo` file of the mesh family `surface`. A Gmsh script can start any program, so none runs until
+  you allow its folder in `RCFD_GMSH_SCRIPTS`. See [docs/meshing.md](docs/meshing.md) and [docs/design-loop.md](docs/design-loop.md).
 
 ## 0.1.0 - not yet released
 
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 1473 roadmap items, 880 are done, 334 partly done and 259 not started; a partly done item works for some
+comes with no warranty. Of the 1505 roadmap items, 879 are done, 335 partly done and 291 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
 ### Fixed
 
 * A solid part that is exactly as hot as the last entry of a table over temperature is no longer refused as outside the table, which
   rounding could cause (F-1742, ADR 1798).
+* **Results change for a start from a run on another mesh of tetrahedra.** Where the neighbours of a tetrahedron lie nearly in one
+  plane with it, as at an edge of a body, the slope of the field was wrong without bound and the value put on the new mesh was
+  clipped to the highest or lowest one near by. It now takes the slope from more cells. This concerns a restart on another mesh
+  (`gradient` and `conservative`), `--interpolate-case` and the coarse start. A steady run converges to the same result from
+  either start. In the Rust library `rcfd_post::surfaces::cell_gradients` and what is built on it had errors of any size there.
 * A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
   temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
   `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,

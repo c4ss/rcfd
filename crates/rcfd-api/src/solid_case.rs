@@ -138,6 +138,7 @@ pub mod cost;
 mod excluded_sets;
 mod fatigue_fields;
 mod fatigue_states;
+mod file_groups;
 pub mod memory;
 pub use fatigue_states::{FatigueState, SolvedState};
 mod mass_props;
@@ -784,6 +785,8 @@ pub struct SolidSetup {
     growth_cases: Vec<(String, SolidModel)>,
     /// The part to be cut out of the block (ADR 1745); `None` without `[layout]`.
     pub layout: Option<LayoutSetup>,
+    /// Surface groups of the mesh file that are no sets, because the case has sets of their names (ADR 1826 D18).
+    pub groups_left_out: Vec<String>,
     /// The ply results the layups ask for (ADR 1293); empty without `ply_stresses`.
     ply_request: shell_sections::ply_results::PlyRequest,
     /// The names of the materials and bodies (ADR 1771).
@@ -1736,16 +1739,23 @@ impl SolidCase {
         SolidAnalysis::Static(StaticOptions::with_solver(solver))
     }
 
-    /// The mesh of the case; what it leaves out of its file goes to `said` (F-1651, ADR 1732).
-    fn mesh(&self, d: &Value, said: &mut Vec<Diagnostic>) -> Result<SolidMesh, Diagnostic> {
-        match self.body_mesh(d, said) {
+    /// The mesh of the case; what it leaves out of its file goes to `said` (F-1651, ADR 1732), the surface groups left out for a
+    /// name of the case to `left` (ADR 1826 D18).
+    fn mesh(&self, d: &Value, said: &mut Vec<Diagnostic>, left: &mut Vec<String>) -> Result<SolidMesh, Diagnostic> {
+        match self.body_mesh(d, said, left) {
             Some(mesh) => mesh,
-            None => self.one_mesh(d, said),
+            None => self.one_mesh(d, "", said, left),
         }
     }
 
-    /// The mesh of `d["mesh"]`.
-    fn one_mesh(&self, d: &Value, said: &mut Vec<Diagnostic>) -> Result<SolidMesh, Diagnostic> {
+    /// The mesh of `d["mesh"]`, whose sets get `prefix` before their names later.
+    fn one_mesh(
+        &self,
+        d: &Value,
+        prefix: &str,
+        said: &mut Vec<Diagnostic>,
+        left: &mut Vec<String>,
+    ) -> Result<SolidMesh, Diagnostic> {
         let t = &self.text;
         let m = &d["mesh"];
         if str_at(m, "source") == "file" {
@@ -1821,23 +1831,41 @@ impl SolidCase {
                     .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?
                     .0
             } else {
+                let mut groups = Vec::new();
                 let fv = if is_inp {
                     rcfd_io::calculix::read_file(&path)
                 } else if is_exodus {
                     rcfd_io::exodus::read_file(&path)
                 } else {
-                    rcfd_io::gmsh_solid::read_file_linear(&path).map(|(mesh, left)| {
-                        said.extend(left.and_then(|l| self.nodes_left_out(m, &l)));
+                    rcfd_io::gmsh_solid::read_file_linear_with_groups(&path).map(|(mesh, out, several)| {
+                        said.extend(out.and_then(|l| self.nodes_left_out(m, &l)));
+                        groups = several;
                         mesh
                     })
                 }
                 .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
                 let mut mesh = rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
+                // F-1770 (ADR 1826 amendment 2): names of faces that are in another surface too
+                let own = |n: &str| self.has_own_set(&format!("{prefix}{n}"));
+                let out = rcfd_io::gmsh_solid::add_groups(&mut mesh, &groups, &own);
+                let out = out.map_err(|e| diag(t, "mesh.file", e.to_string()))?;
+                left.extend(out.iter().map(|n| format!("{prefix}{n}")));
                 if self.given("preloads") {
                     // F-1614 (ADR 1697): the named surfaces between elements, which no other table reads
                     rcfd_fem::convert::add_interior_surfaces(&fv, &mut mesh)
                         .map_err(|e| diag(t, "mesh.file", e.to_string()))?;
                 }
+                mesh
+            };
+            // ADR 1826 D18: again, beside the names of the case, if it makes a set that the mesh has now
+            let own = |n: &str| self.has_own_set(&format!("{prefix}{n}"));
+            let mesh = if is_msh && self.prisms() && mesh.node_set_names().any(own) {
+                let options = rcfd_io::gmsh_solid::SolidImportOptions::default();
+                let (mesh, report) = rcfd_io::gmsh_solid::read_file_with_prisms_beside(&path, &options, &own)
+                    .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
+                left.extend(report.left_out.iter().map(|n| format!("{prefix}{n}")));
+                mesh
+            } else {
                 mesh
             };
             if is_msh && self.prisms() {
@@ -1891,7 +1919,7 @@ impl SolidCase {
     /// `validate_case`; [`SolidCase::build`] does not call it.
     pub fn set_names(&self) -> Result<[Vec<String>; 3], Vec<Diagnostic>> {
         let d = self.data();
-        let mesh = self.mesh(&d, &mut Vec::new()).map_err(|e| vec![e])?;
+        let mesh = self.mesh(&d, &mut Vec::new(), &mut Vec::new()).map_err(|e| vec![e])?;
         point();
         let mesh = self.mapped(mesh).map_err(|e| vec![e])?;
         let mut nodes: Vec<String> = mesh.node_set_names().map(String::from).collect();
@@ -1908,14 +1936,14 @@ impl SolidCase {
     /// The mesh of [`SolidCase::build`] with the case's node sets added, before any material, constraint or load (F-1117,
     /// ADR 1276 D8).
     pub fn mesh_with_sets(&self) -> Result<SolidMesh, Vec<Diagnostic>> {
-        self.mesh_saying(&mut Vec::new())
+        self.mesh_saying(&mut Vec::new(), &mut Vec::new())
     }
 
-    /// [`SolidCase::mesh_with_sets`]; what the mesh leaves out of its file goes to `said` (F-1651, ADR 1732).
-    fn mesh_saying(&self, said: &mut Vec<Diagnostic>) -> Result<SolidMesh, Vec<Diagnostic>> {
+    /// [`SolidCase::mesh_with_sets`]; what the mesh leaves out of its file goes to `said` (F-1651, ADR 1732) and `left`.
+    fn mesh_saying(&self, said: &mut Vec<Diagnostic>, left: &mut Vec<String>) -> Result<SolidMesh, Vec<Diagnostic>> {
         let t = &self.text;
         let d = self.data();
-        let mesh = self.mesh(&d, said).map_err(|e| vec![e])?;
+        let mesh = self.mesh(&d, said, left).map_err(|e| vec![e])?;
         point();
         let mut mesh = self.mapped(mesh).map_err(|e| vec![e])?;
         point();
@@ -1971,10 +1999,11 @@ impl SolidCase {
     /// in ascending name order. A missing set, an empty selection, a duplicate name or a refusal of `rcfd-fem` is a
     /// diagnostic with the key and the line.
     pub fn build(&self) -> Result<SolidSetup, Vec<Diagnostic>> {
-        let mut said = Vec::new();
-        let mesh = self.mesh_saying(&mut said)?;
+        let (mut said, mut left) = (Vec::new(), Vec::new());
+        let mesh = self.mesh_saying(&mut said, &mut left)?;
         let first = self.growth.is_some().then(|| mesh.clone());
         let mut setup = self.build_excluding(&mesh).unwrap_or_else(|| self.build_on(mesh))?;
+        setup.groups_left_out = left;
         if let Some(first) = first {
             setup.growth = self.growth_setup(first, &setup)?;
         }
@@ -2345,6 +2374,7 @@ impl SolidCase {
         let o = &d["output"];
         let mut setup = SolidSetup {
             model,
+            groups_left_out: Vec::new(),
             analysis: flat_faces::analysis(bodies::analysis(self.analysis(), bodies.as_ref()), &flat_faces),
             constraint_sets,
             title: str_at(&d, "title").to_string(),
@@ -2691,6 +2721,7 @@ fn super_report_json(setup: &SolidSetup, model: &SuperelementModel, outcome: &Su
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    file_groups::add_to_report(&mut r, setup);
     by_material::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);
     let parts: Vec<Value> = setup
@@ -2872,6 +2903,7 @@ fn report_json(setup: &SolidSetup, outcome: &SolidOutcome) -> Result<Value, Stri
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    file_groups::add_to_report(&mut r, setup);
     by_material::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
@@ -3362,6 +3394,7 @@ fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<Ca
         let mut report = reduction_report_json(&setup, &reduction, &part);
         if let Some(r) = report.as_object_mut() {
             surface_force::add_to_report(r, &setup);
+            file_groups::add_to_report(r, &setup);
         }
         let mut written = Vec::new();
         let mut outputs = Map::new();
@@ -3898,6 +3931,7 @@ fn intermediate_report(setup: &SolidSetup, analysis: &IntermediateAnalysis, outc
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    file_groups::add_to_report(&mut r, setup);
     by_material::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
@@ -4576,6 +4610,7 @@ fn nonlinear_report(setup: &SolidSetup, nl: &NonlinearSetup, run: &NonlinearResu
     r.insert("increments".into(), Value::Array(increments));
     nl_retry::add_to_report(&mut r, o, &run.steps);
     mesh_order::add_to_report(&mut r, setup);
+    file_groups::add_to_report(&mut r, setup);
     Ok(Value::Object(r))
 }
 
@@ -5884,6 +5919,7 @@ fn dynamic_report(setup: &SolidSetup, analysis: &DynamicAnalysis, outcome: &Dyna
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    file_groups::add_to_report(&mut r, setup);
     by_material::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);
@@ -6471,6 +6507,7 @@ fn advanced_report(setup: &SolidSetup, analysis: &AdvancedAnalysis, outcome: &Ad
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    file_groups::add_to_report(&mut r, setup);
     by_material::add_to_report(&mut r, setup);
     load_only::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);
@@ -7877,6 +7914,7 @@ fn part2_report(setup: &SolidSetup, analysis: &Part2Analysis, outcome: &Part2Out
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    file_groups::add_to_report(&mut r, setup);
     by_material::add_to_report(&mut r, setup);
     shell_sections::add_to_report(&mut r, setup);
     mesh_order::add_to_report(&mut r, setup);

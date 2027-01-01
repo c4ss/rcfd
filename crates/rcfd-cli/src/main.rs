@@ -6,6 +6,7 @@
 //! its convergence targets, 6 run diverged, 7 interrupted (stop file), 8 wall-clock limit
 //! reached (see docs/run-control.md).
 
+mod cmd_along;
 mod cmd_derive;
 mod cmd_duct_modes;
 mod cmd_fwh;
@@ -14,6 +15,7 @@ mod cmd_map;
 mod cmd_project;
 mod cmd_shape;
 mod cmd_solid;
+mod cmd_split;
 mod cmd_study;
 mod cmd_w19c;
 mod cmd_wiring;
@@ -97,6 +99,9 @@ COMMANDS:
                                --facts prints the case facts and run-time plan, --refine 2 the Refine x2 edits (JSON);
                                --inputs [--case-dir <dir>] lists every file the case reads with its fnv64 hash and
                                size (exit 3 when one is missing), what a run on a site uploads
+                               --motion [--poses <n>] moves a stretched mesh through its whole prescribed motion without
+                               the flow, with each smoothing method, and prints what the worst cell has left (exit 4
+                               when a cell would be pressed flat)
     study <case> [--out dir] [--parallel n] [--resume] [--max-new-points n] [--no-fields] [--list] [--json] [--set path=value]
                                parametric study from the `study` section: one run per design point, table.csv/table.json
     map <case> --axis path=v1,v2,... [--axis path=start:stop:count]... [--out dir] [--cold] [--stop-on-failure] [--no-retry] [--serpentine] [--max-steps n] [--warm-start flow|extended] [--json] [--set path=value]
@@ -139,6 +144,12 @@ COMMANDS:
                                (XDMF + binary heavy data); an .stl input can only be re-encoded to .stl
     post <results-dir> [--format html|csv|json] [--out <file>]
                                re-create reports from <results-dir>/monitors.json written by `run`
+    post <results-dir> --along <json or file> [--cuts n] [--against <results-dir>] [--case <case>]
+        [--against-case <case>] [--format text|json|csv | --json] [--out <file>]
+                               where along a duct the total pressure is lost: cuts across the smooth line through
+                               the points [[x, y, z], ...], from <results-dir>/solution.vtu; the flow through each
+                               cut, and the difference to another run. A run of a project knows its case; for
+                               another folder give --case
     post derive <store dir> --kind iso|streamlines|slice|cut_surface --out <file.glb> [--field f] [--level v]
         [--colour-by f] [--rake x0,y0,z0,x1,y1,z1,n | --seeds <json>] [--direction forward|backward|both]
         [--max-steps n] [--max-length l] [--min-speed s] [--step-fraction f] [--axis x|y|z --at v [--keep below|above]]
@@ -203,6 +214,12 @@ COMMANDS:
                                and greatest wall thickness, their ratio within a distance, draft and undercut
                                against a direction, the distance of two regions, area and volume; all lengths in
                                the given unit (docs/shape-report.md); exit 3 for a surface that is not closed
+    split <mesh> --name <new body> --out <file.msh> [--body <body>] [--cylinder [<face>=]x,y,z:dx,dy,dz:radius]...
+        [--plane [<face>=]x,y,z:nx,ny,nz]... [--surface [<face>=]<closed surface file>]... [--json]
+                               split a body of a mesh into two with the same nodes on both sides, for a contact or a
+                               tie: the new body is what lies inside all the surfaces, for a plane on the side of its
+                               normal; the new faces are <body>.<face>; tetrahedra are cut and repaired, other cells
+                               must follow the surfaces; lengths as in the mesh (docs/split-a-body.md)
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every
@@ -367,6 +384,7 @@ fn dispatch(args: &[String]) -> u8 {
         "duct-modes" => cmd_duct_modes::cmd_duct_modes(rest),
         "solid" => cmd_solid::cmd_solid(rest),
         "shape" => cmd_shape::cmd_shape(rest),
+        "split" => cmd_split::cmd_split(rest),
         "site" => cmd_site(rest),
         other => usage_error(&format!("unknown command '{other}'")),
     }
@@ -896,6 +914,11 @@ fn cmd_run(args: &[String]) -> u8 {
     if let Some(r) = sim.turbulence_runaway().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", r.message());
     }
+    // F-1623, ADR 1704 and F-1644, ADR 1725, F-1646, ADR 1727: and of a run that is not right in time
+    let not_right = (outcome.state != "diverged").then(|| sim.time_notices());
+    for l in not_right.into_iter().flatten() {
+        eprintln!("warning: {}", l.message);
+    }
     // F-1350, ADR 1426: and of a run that has not settled, with one outlet pressure behind its rotor
     if let Some(f) = sim.rotor_outlet().filter(|_| outcome.state != "diverged") {
         eprintln!("warning: {}", f.message());
@@ -1094,6 +1117,9 @@ fn cmd_convert(args: &[String]) -> u8 {
 fn cmd_post(args: &[String]) -> u8 {
     if args.first().map(String::as_str) == Some("derive") {
         return cmd_derive::cmd_derive(&args[1..]);
+    }
+    if flag(args, "--along") {
+        return cmd_along::cmd_along(args);
     }
     let pos = positionals(args, &["--format", "--out"]);
     let [dir] = pos[..] else {

@@ -35,6 +35,7 @@ pub mod fluent;
 pub mod gltf;
 pub mod gmsh;
 pub mod gmsh_solid;
+pub mod gmsh_write;
 pub mod guard;
 pub mod hdf5;
 pub mod named_surface;
@@ -46,10 +47,12 @@ pub mod plot3d;
 pub mod recipe;
 pub mod region_roles;
 pub mod registry;
+pub mod solid_split;
 pub mod stl;
 pub mod tecplot;
 pub mod vtk;
 pub mod vtu_read;
+pub mod vtu_volume;
 pub mod xdmf;
 
 /// Read a `.msh` file of either family: Fluent (starts with a parenthesis) or Gmsh (`$MeshFormat`).

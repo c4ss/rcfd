@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-io --target-dir target/mutation --test split_f1770 a_b_c_d_a_pocket_cut_out_of_a_mesh_that_does_not_follow_it
+diff --git a/crates/rcfd-mesh/src/body_split.rs b/crates/rcfd-mesh/src/body_split.rs
+--- a/crates/rcfd-mesh/src/body_split.rs
++++ b/crates/rcfd-mesh/src/body_split.rs
+@@ -795,7 +795,7 @@
+             if held.len() == 3 {
+                 continue;
+             }
+-            let on: Vec<&CutSurface> = self.on[v].iter().map(|&i| &self.surfaces[i]).collect();
++            let on: Vec<&CutSurface> = Vec::new();
+             let (p, size) = (self.m.points[v], self.size(v));
+             let around = self.neighbours(v);
+             let to = sub(

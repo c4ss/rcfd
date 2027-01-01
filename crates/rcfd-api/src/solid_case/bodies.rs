@@ -328,15 +328,26 @@ impl SolidCase {
     }
 
     /// The meshes of `[bodies]` side by side, with the element set `all`; `None` without the table.
-    pub(super) fn body_mesh(&self, d: &Value, said: &mut Vec<Diagnostic>) -> Option<Result<SolidMesh, Diagnostic>> {
+    pub(super) fn body_mesh(
+        &self,
+        d: &Value,
+        said: &mut Vec<Diagnostic>,
+        left: &mut Vec<String>,
+    ) -> Option<Result<SolidMesh, Diagnostic>> {
         let names = self.body_names();
         if names.is_empty() {
             return None;
         }
-        Some(self.assembled(d, &names, said))
+        Some(self.assembled(d, &names, said, left))
     }
 
-    fn assembled(&self, d: &Value, names: &[String], said: &mut Vec<Diagnostic>) -> Result<SolidMesh, Diagnostic> {
+    fn assembled(
+        &self,
+        d: &Value,
+        names: &[String],
+        said: &mut Vec<Diagnostic>,
+        left: &mut Vec<String>,
+    ) -> Result<SolidMesh, Diagnostic> {
         let bodies = self.bodies.as_ref().map_or(&Value::Null, |b| &b["bodies"]);
         let mut meshes = Vec::with_capacity(names.len());
         for name in names {
@@ -364,7 +375,9 @@ impl SolidCase {
                 )
             };
             let mut own = Vec::new();
-            let mesh = self.one_mesh(&one, &mut own).map_err(of_body)?;
+            let mesh = self
+                .one_mesh(&one, &format!("{name}."), &mut own, left)
+                .map_err(of_body)?;
             said.extend(own.into_iter().map(of_body));
             meshes.push(mesh);
         }

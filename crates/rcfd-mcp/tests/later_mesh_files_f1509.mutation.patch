@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test later_mesh_files_f1509 w5_a_later_mesh_outside_the_project_is_refused_at_its_key
+diff --git a/crates/rcfd-api/src/validate_case.rs b/crates/rcfd-api/src/validate_case.rs
+--- a/crates/rcfd-api/src/validate_case.rs
++++ b/crates/rcfd-api/src/validate_case.rs
+@@ -774,7 +774,6 @@ fn flow(input: &Input) -> Report {
+         files.push(("mesh.file".to_string(), get("mesh.file")));
+     }
+     // F-1509 (ADR 1673 amendment 4): the simulation reads the meshes that the run changes to
+-    files.extend(crate::dynmesh::later_mesh_files(&case));
+     let mut refused = false;
+     for (path, file) in files {
+         if let Err(message) = (input.confine)(&path, &file) {

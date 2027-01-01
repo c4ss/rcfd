@@ -60,8 +60,54 @@ pub(super) fn read(root: &Path, kind: &str, bytes: &[u8], size: f64, angle: f64)
     };
     let gmsh = program(root)?;
     let limit = time_limit()?;
+    let input = if iges { "in.igs" } else { "in.step" };
+    let made = start(
+        (&gmsh, limit),
+        (input, bytes),
+        &arguments(input, iges, size, angle),
+        ("out.stl", "triangles"),
+    )?;
+    let read_as = if iges { "mm" } else { "m" };
+    let mut surface =
+        stl::read_surface(&made.bytes, read_as).map_err(|e| made.failed(&format!("wrote no usable surface ({e})")))?;
+    for p in &mut surface.patches {
+        if let Some(n) = p.strip_prefix("Gmsh Surface ") {
+            *p = format!("face_{n}");
+        }
+    }
+    Ok(Converted {
+        surface,
+        unit,
+        version: made.version,
+    })
+}
+
+/// What a start of Gmsh gave.
+pub(super) struct Made {
+    /// The file that was asked for.
+    pub bytes: Vec<u8>,
+    /// What Gmsh says of its version.
+    pub version: String,
+    said: String,
+}
+
+impl Made {
+    /// Why the result is of no use, with the end of what Gmsh said.
+    pub fn failed(&self, why: &str) -> String {
+        format!("Gmsh {} {why}; it said: {}", self.version, tail(&self.said))
+    }
+}
+
+/// Start `gmsh` with `args` in a private folder that holds the file `input`, and give the file `output` that it writes
+/// there; `what` says for a reader what that file holds.
+pub(super) fn start(
+    (gmsh, limit): (&Path, Duration),
+    (name, input): (&str, &[u8]),
+    args: &[String],
+    (output, what): (&str, &str),
+) -> Result<Made, String> {
     let dir = Private::new().map_err(|e| format!("a folder for the conversion: {e}"))?;
-    let said = run(&gmsh, &["-version".into()], &dir.0, limit)?;
+    let said = run(gmsh, &["-version".into()], (&dir.0, output), limit)?;
     let version = version(&said).ok_or_else(|| {
         format!(
             "{} does not answer -version as Gmsh does; it said: {}",
@@ -69,23 +115,23 @@ pub(super) fn read(root: &Path, kind: &str, bytes: &[u8], size: f64, angle: f64)
             tail(&said)
         )
     })?;
-    let input = if iges { "in.igs" } else { "in.step" };
-    std::fs::write(dir.0.join(input), bytes).map_err(|e| format!("a copy for the conversion: {e}"))?;
-    let said = run(&gmsh, &arguments(input, iges, size, angle), &dir.0, limit)?;
-    let failed = |why: &str| format!("Gmsh {version} {why}; it said: {}", tail(&said));
-    if plain(&said).lines().any(|l| l.trim_start().starts_with("Error")) {
-        return Err(failed("reported an error"));
+    std::fs::write(dir.0.join(name), input).map_err(|e| format!("a copy for the conversion: {e}"))?;
+    let mut made = Made {
+        bytes: Vec::new(),
+        version,
+        said: run(gmsh, args, (&dir.0, output), limit)?,
+    };
+    // the first error is the reason; what follows it can be long
+    if let Some(l) = plain(&made.said)
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("Error"))
+    {
+        let first: String = l.chars().take(400).collect();
+        return Err(made.failed(&format!("reported an error ({first})")));
     }
-    let made = std::fs::read(dir.0.join("out.stl")).map_err(|_| failed("wrote no triangles"))?;
-    let read_as = if iges { "mm" } else { "m" };
-    let mut surface =
-        stl::read_surface(&made, read_as).map_err(|e| failed(&format!("wrote no usable surface ({e})")))?;
-    for p in &mut surface.patches {
-        if let Some(n) = p.strip_prefix("Gmsh Surface ") {
-            *p = format!("face_{n}");
-        }
-    }
-    Ok(Converted { surface, unit, version })
+    made.bytes = std::fs::read(dir.0.join(output)).map_err(|_| made.failed(&format!("wrote no {what}")))?;
+    Ok(made)
 }
 
 /// The arguments of the conversion (ADR 1639 D5). Open CASCADE gives an IGES file in mm whatever its unit.
@@ -312,9 +358,18 @@ fn iges_fields(g: &[u8]) -> Vec<String> {
 
 /// The Gmsh to start: [`PROGRAM_VAR`], or the first in `PATH`; never one of the project folder (ADR 1639 D4).
 fn program(root: &Path) -> Result<PathBuf, String> {
+    program_for(
+        root,
+        "a STEP or IGES file is read",
+        ". Without Gmsh, export the shape as STL from the CAD program",
+    )
+}
+
+/// [`program`] for another use: `what` is done by Gmsh, `without` says what else helps.
+pub(super) fn program_for(root: &Path, what: &str, without: &str) -> Result<PathBuf, String> {
     let how = format!(
-        "a STEP or IGES file is read by Gmsh, a program of its own: install it from https://gmsh.info and set \
-         {PROGRAM_VAR} to the absolute path of the program. Without Gmsh, export the shape as STL from the CAD program"
+        "{what} by Gmsh, a program of its own: install it from https://gmsh.info and set \
+         {PROGRAM_VAR} to the absolute path of the program{without}"
     );
     if let Some(p) = std::env::var_os(PROGRAM_VAR).filter(|p| !p.is_empty()) {
         let p = PathBuf::from(p);
@@ -353,7 +408,7 @@ fn refused(program: &Path, root: &Path) -> Option<String> {
         .then(|| format!("{shown} lies in the project folder, and no program of a project folder is started"))
 }
 
-fn time_limit() -> Result<Duration, String> {
+pub(super) fn time_limit() -> Result<Duration, String> {
     let Some(v) = std::env::var_os(TIMEOUT_VAR).filter(|v| !v.is_empty()) else {
         return Ok(Duration::from_secs(TIMEOUT_S));
     };
@@ -423,7 +478,7 @@ impl Drop for Running {
 }
 
 /// Run `program` in `dir` and give what it said; an error when it fails, takes longer than `limit` or writes too much.
-fn run(program: &Path, args: &[String], dir: &Path, limit: Duration) -> Result<String, String> {
+fn run(program: &Path, args: &[String], (dir, output): (&Path, &str), limit: Duration) -> Result<String, String> {
     let shown = program.display();
     let log = dir.join("log");
     let open = || -> std::io::Result<(Stdio, Stdio)> {
@@ -457,10 +512,10 @@ fn run(program: &Path, args: &[String], dir: &Path, limit: Duration) -> Result<S
                 limit.as_secs()
             ));
         }
-        too_much(dir)?;
+        too_much(dir, output)?;
         std::thread::sleep(Duration::from_millis(20));
     };
-    too_much(dir)?;
+    too_much(dir, output)?;
     let said = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
     match status.success() {
         true => Ok(said),
@@ -468,9 +523,9 @@ fn run(program: &Path, args: &[String], dir: &Path, limit: Duration) -> Result<S
     }
 }
 
-fn too_much(dir: &Path) -> Result<(), String> {
+fn too_much(dir: &Path, output: &str) -> Result<(), String> {
     let size = |n: &str| std::fs::metadata(dir.join(n)).map_or(0, |m| m.len());
-    match size("out.stl") + size("log") > MAX_OUTPUT {
+    match size(output) + size("log") > MAX_OUTPUT {
         true => Err(format!(
             "Gmsh wrote more than {MAX_OUTPUT} bytes; ask for a larger size"
         )),

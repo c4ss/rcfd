@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1826",
+  "item": "F-1770",
+  "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
+  "status": "partial",
+  "note": "rcfd split makes two bodies out of one along cylinders, planes and closed surfaces, with the same nodes on both sides and the new faces named.",
+  "gap": "The pull request has not yet run the whole list of tests (check Q).",
+  "follow_ups": []
+}

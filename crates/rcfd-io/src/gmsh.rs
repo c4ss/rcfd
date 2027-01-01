@@ -713,6 +713,55 @@ fn assemble_with(
     Ok((mesh, report, point_tag))
 }
 
+/// Names of surfaces with their faces, each as the points of its corners.
+pub type SurfaceGroups = Vec<(String, Vec<Vec<usize>>)>;
+
+/// [`read_file`], and the surface groups that share faces with another group of the file (format 4.1). A face of the mesh
+/// is in one patch, that of its first group, so the other names of the face are not in the mesh (ADR 1826 amendment 2).
+pub fn read_file_with_groups(path: impl AsRef<Path>) -> Result<(Mesh, SurfaceGroups)> {
+    let raw = parse(&std::fs::read(path)?)?;
+    let several = groups_that_share(&raw);
+    let (mesh, _, point_tag) = assemble_tagged(raw)?;
+    Ok((mesh, by_points(several, &point_tag)))
+}
+
+/// The groups of the surface elements that are in more than one, their faces as node tags.
+pub(crate) fn groups_that_share(raw: &Raw) -> SurfaceGroups {
+    let of = |e: &Elem| match classify(e.etype) {
+        Class::Surface(n) => Some(n),
+        _ => None,
+    };
+    let several = |e: &&Elem| of(e).is_some() && e.phys.iter().filter(|p| **p != 0).count() > 1;
+    let names: BTreeSet<String> = raw
+        .elems
+        .iter()
+        .filter(several)
+        .flat_map(|e| group_names(raw, e, 2))
+        .collect();
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let mut out: BTreeMap<String, Vec<Vec<usize>>> = BTreeMap::new();
+    for e in &raw.elems {
+        let Some(corners) = of(e) else { continue };
+        for n in group_names(raw, e, 2).into_iter().filter(|n| names.contains(n)) {
+            out.entry(n).or_default().push(e.nodes[..corners].to_vec());
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// `groups` with the points of the mesh in place of the node tags.
+pub(crate) fn by_points(mut groups: SurfaceGroups, point_tag: &[usize]) -> SurfaceGroups {
+    if !groups.is_empty() {
+        let point: HashMap<usize, usize> = point_tag.iter().enumerate().map(|(i, t)| (*t, i)).collect();
+        for n in groups.iter_mut().flat_map(|g| &mut g.1).flatten() {
+            *n = point[n];
+        }
+    }
+    groups
+}
+
 /// Tolerance of the transform tests and of the node-map check, relative (ADR 0936 D4: the tolerance table's row "Same
 /// discrete problem by two routes").
 const EPS: f64 = 1e-8;

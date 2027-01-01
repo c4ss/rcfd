@@ -1,0 +1,14 @@
+# expect-fail: cd apps/studio-web && npm run build && npm run package:dir && npx playwright test tests/e2e/hidden-place-f1734.spec.ts --project=electron
+diff --git a/apps/studio-web/src/renderer/scene/ScenePage.tsx b/apps/studio-web/src/renderer/scene/ScenePage.tsx
+index 3f76de223..bdd863328 100644
+--- a/apps/studio-web/src/renderer/scene/ScenePage.tsx
++++ b/apps/studio-web/src/renderer/scene/ScenePage.tsx
+@@ -212,7 +212,7 @@ function ScenePage({ name, state }: { readonly name: string; readonly state: Pro
+   const camera = useMemo(() => new Grip(() => send({ what: 'take', control: 'camera' }), bump), [send]);
+   const back = () => void camera.give(() => send({ what: 'give', control: 'camera' }));
+   // a reading is judged by a whole picture: an object that is still to come may hide its place (ADR 1790 D1)
+-  const whole = loaded && done.current === wants.current;
++  const whole = Object.keys(seen).length > 0;
+   const reads = useReads({ win, shown: shown.win, stage, picture, ready: whole, folder, send, giveCamera: back });
+   const shapes = useShapes(picture, reads.marks);
+   const drawShapes = shapes.draw;

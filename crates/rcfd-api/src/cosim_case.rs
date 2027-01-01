@@ -263,6 +263,7 @@ impl Smoothing {
             presc[q] = *v;
         }
         let sm = smooth_displacement(&self.geom0, &self.classes, &presc, self.method, &self.control)
+            .and_then(|s| s.settled(self.method))
             .map_err(|e| e.to_string())?;
         Ok(self
             .mesh0

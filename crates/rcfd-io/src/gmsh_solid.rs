@@ -28,6 +28,7 @@ use rcfd_core::{Error, Result};
 use rcfd_fem::builders::upgrade_to_tet10;
 use rcfd_fem::convert::{add_interior_surfaces, from_mesh_with, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
+use rcfd_fem::mesh::FaceRef;
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
 use rcfd_mesh::Mesh;
@@ -61,6 +62,8 @@ pub struct SolidImportReport {
     pub shell_elements: usize,
     /// Shell nodes whose tag no element before them used, taken as the node already at their position.
     pub shared_by_position: usize,
+    /// The surface groups of [`add_groups`] left out, because the caller has the name.
+    pub left_out: Vec<String>,
 }
 
 /// Reads a `.msh` file into a solid mesh (ADR 0991).
@@ -71,7 +74,7 @@ pub fn read_file(path: impl AsRef<Path>, options: &SolidImportOptions) -> Result
 
 /// Reads a `.msh` file held in memory into a solid mesh (ADR 0991).
 pub fn read_bytes(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
-    read(data, options, &ConvertOptions::default(), false)
+    read(data, options, &ConvertOptions::default(), false, &|_| false)
 }
 
 /// [`read_file`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
@@ -85,7 +88,7 @@ pub fn read_file_with_prisms(
 
 /// [`read_bytes`] with prisms read as Wedge6 or Wedge15 (ADR 1000 D6): opt-in.
 pub fn read_bytes_with_prisms(data: &[u8], options: &SolidImportOptions) -> Result<(SolidMesh, SolidImportReport)> {
-    read(data, options, &ConvertOptions::with_prisms(), false)
+    read(data, options, &ConvertOptions::with_prisms(), false, &|_| false)
 }
 
 /// [`read_file_with_prisms`] with the named surfaces between cells as surface sets too (F-1651, ADR 1732 B3), except a name
@@ -94,7 +97,13 @@ pub fn read_file_with_interior_surfaces(
     path: impl AsRef<Path>,
     options: &SolidImportOptions,
 ) -> Result<(SolidMesh, SolidImportReport)> {
-    read(&std::fs::read(path)?, options, &ConvertOptions::with_prisms(), true)
+    read(
+        &std::fs::read(path)?,
+        options,
+        &ConvertOptions::with_prisms(),
+        true,
+        &|_| false,
+    )
 }
 
 /// What [`read_file_linear`] leaves out of the volume cells of a file (F-1651, ADR 1732 D1).
@@ -114,9 +123,15 @@ pub struct LeftOut {
 /// The mesh of [`gmsh::read_file`], which has the corners of the volume cells alone, and what it leaves out of them; `None`
 /// where every volume cell is linear (F-1651, ADR 1732 D1).
 pub fn read_file_linear(path: impl AsRef<Path>) -> Result<(Mesh, Option<LeftOut>)> {
+    read_file_linear_with_groups(path).map(|(mesh, left, _)| (mesh, left))
+}
+
+/// [`read_file_linear`] with the groups that [`gmsh::read_file_with_groups`] gives (ADR 1826 D15).
+pub fn read_file_linear_with_groups(path: impl AsRef<Path>) -> Result<(Mesh, Option<LeftOut>, gmsh::SurfaceGroups)> {
     let raw = gmsh::parse(&std::fs::read(path)?)?;
-    let left = left_out(&raw);
-    gmsh::assemble_tagged(raw).map(|(m, ..)| (m, left))
+    let (left, several) = (left_out(&raw), gmsh::groups_that_share(&raw));
+    let (mesh, _, point_tag) = gmsh::assemble_tagged(raw)?;
+    Ok((mesh, left, gmsh::by_points(several, &point_tag)))
 }
 
 fn left_out(raw: &Raw) -> Option<LeftOut> {
@@ -169,11 +184,27 @@ fn left_out(raw: &Raw) -> Option<LeftOut> {
     })
 }
 
+/// [`read_file_with_prisms`] for a caller with names of its own, which win over a group that [`add_groups`] would add.
+pub fn read_file_with_prisms_beside(
+    path: impl AsRef<Path>,
+    options: &SolidImportOptions,
+    own: &dyn Fn(&str) -> bool,
+) -> Result<(SolidMesh, SolidImportReport)> {
+    read(
+        &std::fs::read(path)?,
+        options,
+        &ConvertOptions::with_prisms(),
+        false,
+        own,
+    )
+}
+
 fn read(
     data: &[u8],
     options: &SolidImportOptions,
     convert: &ConvertOptions,
     interior: bool,
+    own: &dyn Fn(&str) -> bool,
 ) -> Result<(SolidMesh, SolidImportReport)> {
     let raw = gmsh::parse(data)?;
     let shells: Vec<&str> = options.shell_groups.iter().map(String::as_str).collect();
@@ -196,8 +227,14 @@ fn read(
         } else {
             strip(&raw, &shell_tags)
         };
+        let several = if shells.is_empty() {
+            gmsh::groups_that_share(&raw)
+        } else {
+            Vec::new()
+        };
         let (flow, _, point_tag) = gmsh::assemble_tagged(copy)?;
         let mut mesh = from_mesh_with(&flow, convert).map_err(fem)?;
+        report.left_out = add_groups(&mut mesh, &gmsh::by_points(several, &point_tag), own)?;
         if interior {
             add_interior_surfaces(&flow, &mut mesh).map_err(fem)?;
         }
@@ -214,6 +251,41 @@ fn read(
         return Ok((solid, report));
     }
     add_shells(&raw, solid, &shells, &tag_node, &mut report).map(|m| (m, report))
+}
+
+/// Adds the surface groups that [`gmsh::read_file_with_groups`] gives and that `mesh` has no set of, each as a surface set
+/// and a node set. A group with a face that is not outside is left out, and so is one whose name is the caller's `own`;
+/// the names of these are given back.
+pub fn add_groups(
+    mesh: &mut SolidMesh,
+    groups: &gmsh::SurfaceGroups,
+    own: &dyn Fn(&str) -> bool,
+) -> Result<Vec<String>> {
+    let new = |n: &str| n != "all" && mesh.surface_set(n).is_none() && mesh.node_set(n).is_none();
+    let groups: Vec<_> = groups.iter().filter(|g| new(&g.0)).collect();
+    let mut left = Vec::new();
+    if groups.is_empty() {
+        return Ok(left);
+    }
+    let outside = mesh.face_incidence();
+    for (name, faces) in groups {
+        let mut found: BTreeSet<FaceRef> = BTreeSet::new();
+        let all = faces.iter().all(|f| {
+            let mut key = f.clone();
+            key.sort_unstable();
+            let only = outside.get(&key).filter(|f| f.len() == 1).map(|f| f[0]);
+            found.extend(only);
+            only.is_some()
+        });
+        if all && own(name) {
+            left.push(name.clone());
+        } else if all {
+            mesh.add_surface_set(name, found.into_iter().collect()).map_err(fem)?;
+            let nodes = mesh.surface_set_nodes(name).map_err(fem)?;
+            mesh.add_node_set(name, nodes).map_err(fem)?;
+        }
+    }
+    Ok(left)
 }
 
 // The name of physical group `p` of dimension `dim`, as the flow reader names it.

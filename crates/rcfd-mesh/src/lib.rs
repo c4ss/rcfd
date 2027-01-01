@@ -9,8 +9,10 @@
 //!   with the normal pointing out of the domain.
 
 pub mod adapt;
+pub mod body_split;
 pub mod boundary_layers;
 pub mod box_tree;
+pub mod crossings;
 pub mod edit;
 pub mod fan;
 pub mod fan_cgrid;
@@ -28,6 +30,7 @@ pub mod morph;
 pub mod motion;
 pub mod non_conformal;
 pub mod octree;
+pub mod overlap;
 pub mod overset;
 pub mod partition;
 pub mod polydual;
@@ -48,5 +51,6 @@ pub mod surface_volume;
 pub mod sweep;
 pub mod tetmesh;
 pub mod transform;
+pub mod wall_shape;
 
 pub use mesh::{BoundarySpec, Mesh, Patch, PatchKind, PeriodicRotation, Zone};
