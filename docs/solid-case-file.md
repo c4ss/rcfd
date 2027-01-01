@@ -1927,6 +1927,15 @@ interference = 1.0e-5
   its seat the seat opens everywhere, and nothing says where the ring is. With `sliding = "finite"` such a run fails, and the
   message names the contact. With `"small"` it ends with no force on the seat, and a warning names it. Most often a load is missing
   or sits on another surface.
+- **Cells in a fillet.** The stress at a node is fitted from the cells around it and read on the surface. In a pocket with a
+  fillet of 2 mm and a ring pressed in, with quadrilaterals of 8 nodes, the largest von Mises stress of the fillet was 99, 138,
+  158 and 162 MPa with cells of 1/2, 1/4, 1/8 and 1/16 of its radius. So cells of 1/8 of the radius are within about 3 % of
+  those of 1/16, and cells of 1/4 read 15 % too low.
+- **Pressure at single nodes of a contact.** Where the cells of the two sides do not match, it was off by up to 6 % with linear
+  and 1.3 % with quadratic cells in a press fit whose pressure is known; the force and the mean pressure were right to 3e-4 and
+  3e-6. Matching quadratic cells give it to 0.3 %. Matching linear cells do so only away from the end of the joint: where both
+  parts end level, the last node can open and its neighbour reads too high. Use quadratic cells when the pressure matters. At a
+  sharp edge of a contact the largest pressure grows with every finer mesh and means nothing.
 - **How it works.** The section is turned by 0.1 degrees into one layer of prisms and bricks whose far side follows the near
   side. That angle costs 2e-7 of the answer, far less than any mesh.
 

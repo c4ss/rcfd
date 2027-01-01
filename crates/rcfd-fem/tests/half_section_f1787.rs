@@ -27,6 +27,16 @@ fn within(what: &str, value: f64, limit: f64) {
     assert!(value <= limit, "{what}: {value:e} is not within {limit:e}");
 }
 
+/// [`within`] for every row, after all of them have been printed.
+fn all_within(rows: &[(String, f64, f64)]) {
+    for (what, e, limit) in rows {
+        println!("{what}: {e:.3e} (limit {limit:e})");
+    }
+    for (what, e, limit) in rows {
+        within(what, *e, *limit);
+    }
+}
+
 fn steel(nu: f64) -> Material {
     Material::isotropic_elastic(E, nu, RHO, 0.0).unwrap()
 }
@@ -164,6 +174,7 @@ fn tube_errors(m: &SolidModel, r: &SolidResult, a: f64, b: f64, p: f64) -> [f64;
 #[test]
 fn b_a_tube_under_pressure() {
     let (a, b, p) = (10.0 * MM, 20.0 * MM, 10e6);
+    let mut rows = Vec::new();
     for kind in KINDS {
         let cells = if kind.quadratic() { 10 } else { 40 };
         let flat = rectangle(kind, [a, b], [0.0, 1.0 * MM], [cells, 2]);
@@ -182,15 +193,16 @@ fn b_a_tube_under_pressure() {
             .iter()
             .zip(tube_errors(&m, &r, a, b, p))
         {
-            within(&format!("B {kind:?} {what}"), e, limit);
+            rows.push((format!("B {kind:?} {what}"), e, limit));
         }
         // the stress is that in the section: no shear round the axis is left from the turn of the layer
         let s = stress(&m, &r);
         let largest = s.iter().flatten().fold(0.0f64, |a, v| a.max(v.abs()));
         let round = s.iter().flat_map(|s| [s[4], s[5]]).map(f64::abs);
         let round = round.fold(0.0, |a, v| if v <= a { a } else { v });
-        within(&format!("B {kind:?} shear round the axis"), round / largest, 1e-6);
+        rows.push((format!("B {kind:?} shear round the axis"), round / largest, 1e-6));
     }
+    all_within(&rows);
 }
 
 /// The options that a case file gives a contact: the penalty and the tolerance from the length of the edges in the section.
@@ -272,6 +284,7 @@ const EXACT: f64 = 30e6;
 /// C: the pressure of a press fit.
 #[test]
 fn c_the_pressure_of_a_press_fit() {
+    let mut rows = Vec::new();
     for kind in KINDS {
         let (m, pair, options) = press_fit(kind, LAYER_DEGREES, NU, OVERLAP, 0.0, 0.0);
         let r = contact::solve(&m, &[], &[], std::slice::from_ref(&pair), &options).unwrap();
@@ -283,10 +296,11 @@ fn c_the_pressure_of_a_press_fit() {
         let at_end = error(near.iter().map(|(_, p)| (*p, EXACT)));
         println!("C {kind:?} at the nodes near the free end: {at_end:.3e} (told)");
         let at_nodes = error(far.iter().map(|(_, p)| (*p, EXACT)));
-        within(&format!("C {kind:?} at each node"), at_nodes, limit);
+        rows.push((format!("C {kind:?} at each node"), at_nodes, limit));
         let mean = normal_force(&m, &r) / (2.0 * PI * 20.0 * MM * HEIGHT);
-        within(&format!("C {kind:?} mean"), (mean / EXACT - 1.0).abs(), limit);
+        rows.push((format!("C {kind:?} mean"), (mean / EXACT - 1.0).abs(), limit));
     }
+    all_within(&rows);
 }
 
 /// C again with cells that match at the joint, told without a limit (ADR 1843, amendment 6).
