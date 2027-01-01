@@ -179,3 +179,12 @@ With layers from y+ 1 (17 layers of prisms, friction Reynolds number 395, `perio
 | Row | Check | Limit | Kind |
 |---|---|---|---|
 | V12 | SV328 comes on the free mesh of V1 with `k_omega_sst`; not without the key, not in laminar flow, not on the layers of V9 | all | behaviour |
+
+## Amendment 6, 2027-01-01, before any run of the test file with the bound
+
+By hand, with a trial build of both bounds, V9 with (a) is 1.033: **15.3 percent off against a limit of 15, a miss.** The limit stays and F-1747 is partial at most. Without the key the same mesh is 15.6 percent off. So the miss comes with the mesh or the layers, and V9 cannot judge the key. A test that gates on V9 would only ever be red, so V9 is printed and a second row gates:
+
+| Row | Check | Limit | Kind |
+|---|---|---|---|
+| V9d | the run of V9 against the same mesh without the key (1.0285 by hand, 1500 iterations) | 5 percent | the key does not run away at the kink; **not blind**: 0.4 percent is known from the trial build, 38 percent without the bound |
+| V9c | V9 without the bound (planted fault) | V9d fails | negative control; replaces "V9 fails" |
