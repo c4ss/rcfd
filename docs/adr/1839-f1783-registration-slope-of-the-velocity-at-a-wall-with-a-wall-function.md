@@ -75,3 +75,7 @@ Logarithmic profile held on the cells, `nu_t = kappa y u_tau`, 8 and 16 cells (y
 ## Amendment 1, 2027-01-01 09:13 UTC: W alone at 16 cells too, after the rows at 8 cells and before any at 16
 
 S3 on mirrored bricks: +13.1 percent today, V alone +13.1, D alone +13.2, **W alone -2.1**, all -1.9. So W is the whole of it, as the held layer said. W alone is then a candidate of its own under the decision rule, and is run on both meshes at 16 cells with `pn + omega` and `lu`, with the limits of S4 and S5. Prediction: free 16 is **missed**, about -3; free 8 is already missed (-6.9 with W alone against -3.4 today).
+
+## Amendment 2, 2027-01-01 09:16 UTC: ordinary settings at 16 cells, after S7 and before any run at 16
+
+S7 gives on the free mesh with 8 cells, all three uses changed: none +14.5 to +3.7 percent, pn +9.8 to +5.0. Without `omega_face_value` the change brings the free mesh **towards** bricks, with it away from them. Ordinary runs do not set that key, so S7 is run at 16 cells as well, W alone and all three, both meshes; reported, no limit. Prediction for free 16: pn about +10 today and +6 after, none worse settled than at 8. This does not soften S5: it stays the row that decides.
