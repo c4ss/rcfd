@@ -88,3 +88,24 @@ On an internal face whose upwind cell has fewer than six faces (tetrahedra, pyra
 **Beyond the rows:** the two bends with layers of run 53064297505 are repeated. They are reported, not judged.
 
 **Not claimed:** accuracy on meshes with layers, or that no other source of a runaway is left.
+
+## Amendment 2, 2027-01-01: part B behind a key, before its code
+
+Nothing of part B has been compiled or run yet. Meshes of prisms and wedges run today with the limited schemes, and a result without a new setting keeps its bits until the maintainer decides otherwise. So "No key" of amendment 1 is withdrawn:
+
+- **B5.** `turbulence.limited_upstream = "gradient"` (default, as today) or `"bounded"` (B1 to B4). Neither the hash of a case nor a written case changes while it is at its default.
+- **B6.** `"bounded"` is refused where nothing would read it: with a `turbulence.convection` that has no limiter, and with a model other than `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and `spalart_allmaras`.
+- **B7.** With `"bounded"` the message of a runaway no longer sends the user to `upwind` because of tetrahedra. SV309 stays as in part A until the rows below are known.
+
+Rows B-1 to B-4 set the key. New rows:
+
+| Row | Check | Limit | Kind |
+|---|---|---|---|
+| B-7 | the uniform stream with `tvd_van_leer` and without the key: runs away, as before | away in at most 20 iterations | the default is unchanged |
+| B-8 | B6: each refusal is an error at the key; with a limited scheme and each of the four models the case is accepted | all | behaviour |
+
+**Reported, not judged**, after the rows:
+
+- the two bends with layers and free tetrahedra, `tvd_van_leer` with the key, against bricks with `tvd_van_leer`;
+- the held log layer of ADR 1816 on its free mesh, `tvd_van_leer` with this key, with and without the key of F-1760;
+- for the question whether `"bounded"` should become the default: the same build with the default turned over, on a branch for that run only. Which existing tests change, by how much on prisms and on the wedges at an axis, and whether a mesh of tetrahedra ever gives a result without the key.
