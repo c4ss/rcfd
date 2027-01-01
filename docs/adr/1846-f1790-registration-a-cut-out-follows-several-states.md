@@ -108,3 +108,21 @@ No limit is changed. First, `[fatigue.states]` refuses two states with the same 
 ## Amendment 2, 2027-01-01: a contact that the cut goes through, in states; before any run
 
 The rule of ADR 1828, amendment 6, holds for each state by itself, with friction too: a condition of linear cells that the cut gives for the greater part is left out in every state where it misses the tolerance. A node can so bear in one state and not in another. It lies on the cut, where no stress is to be read. No limit changes.
+
+## Amendment 3, 2027-01-01: friction in the piece is part of the item; before any run
+
+The users need it: on a round part with a press fit, friction changes the swing of the stress at a detail by a large part. So D8 is decided without the 2 % rule, parts 1 and 2 are one item, and M only says how much each of its four combinations is off. Limits of A to I do not change. The base is now F-1772 with request D of the solid line, for the friction of ADR 1800.
+
+**D9, stages.** A loading in order is `[fatigue.states]` with `state_path = "cycle"`: each state follows the one before with the friction it left, `temperature` is on or off by its name in the state, and the run ends when the cycle repeats. A run with `[contact_solver] stages` writes only its end, so it can not be the source, and no second way to write stages is made.
+
+**D10, friction at the cut.** A condition that the cut gives for the greater part (ADR 1828, D11) bears no friction either: there a slip is given as the gap is, and would pull at the free nodes beside it. In a contact with friction such a condition is left out whenever it bears, also when its gap is within the tolerance. What is lost is a force below the penalty times the tolerance.
+
+**D11, the way on the cut** between two states is a straight line in `steps` equal steps, in the first pass from no displacement.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| J the fit with bricks of ADR 1828 amendment 6 (4 and 6 rows, and turned; `small`), friction 0.1, a cycle of four states: fitted, hot, loaded, unloaded; cut displacements from a whole model with 6 facets and 2 rows per 10 mm, against the whole model with the cells of the piece. In each state, deep in the piece: pressure by row; largest von Mises by row | 10 %; 10 % | P2 without friction has 5 %, and the slip adds to it | 4 % | 2.5 | solution verification |
+| J2 the same rows, the swing of the von Mises stress loaded less unloaded, over the largest swing | 10 % | as J | 4 % | 2.5 | solution verification |
+| J3 the conditions left out are named in every state, and no point left out has friction | there | D10 | as said | exact | code verification |
+
+The heat of J is one temperature for all, 80 K above the reference, with different expansion of the two bodies. Third planted fault: conditions within the tolerance keep their friction. What it changes is not known yet, so it is made only if a run shows a difference above the limit of a check; otherwise the record says that the rule is not proven by a fault.
