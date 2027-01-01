@@ -125,3 +125,35 @@ Hosted run 53080362740 on `f7a949dba` (Windows): clippy of `rcfd-fv` and `rcfd-a
 The planted fault of part A had not run when this was written; it runs in the pull request too.
 
 Part B was not in that request.
+
+## Results of part B, first hosted run, 2027-01-01
+
+Run 53082042286 (Windows) on the commit of amendment 2's code; clippy of `rcfd-fv`, `rcfd-turb` and `rcfd-api` is clean.
+
+| Row | Result | Limit | Verdict |
+|---|---|---|---|
+| B-1 | six runs of 300 iterations, no runaway; lowest omega 3.68 (stream) and 3.71 (plates) | above 1e-6 | passed |
+| B-2 | largest error 5.56e-2 with `tvd_van_leer`, 4.06e-2 with `upwind` | smaller | **missed** |
+| B-3 | no positive entry beside the diagonal, columns 4.3e-16 | 1e-12 | passed |
+| B-4 | 1.4e-16 | 1e-12 | passed |
+| B-5 | bricks, graded and not | bit for bit | passed |
+| B-7 | without the key away at iteration 6 | 20 | passed |
+| B-8 | four models accepted; `rsm`, `upwind` and `linear_upwind` refused | all | passed |
+
+B-6: `baseline_hashes`, `case_hashes_w48u`, the pages and defaults of the schema, `f286_default_bits`, `rules_w19c` and `turbulence_range_f1340` are green and unedited. The tests of the four models have not run yet.
+
+**Planted faults:** both are caught. Without B1, B-2 and B-1 fail (omega at 1e-10 between the plates with `tvd_superbee`). With the cure on bricks, B-5 fails.
+
+**The miss of B-2**, looked at by hand in the same cells. Error against the exact decay:
+
+| `turbulence.convection` | largest | rms | mean over slices of 0.25 along the flow, worst |
+|---|---|---|---|
+| `upwind` | 0.0406 | 0.0092 | 0.0125 |
+| `tvd_van_leer`, bounded | 0.0556 | 0.0080 | 0.0016 |
+| `tvd_minmod`, bounded | 0.0538 | 0.0078 | 0.0028 |
+| `tvd_superbee`, bounded | 0.0584 | 0.0098 | 0.0006 |
+| `linear_upwind` | 0.0167 | 0.0017 | 0.0010 |
+
+The smearing along the flow is eight times smaller than with `upwind`, but the scatter from cell to cell is not. The largest value sits in the same cell for all of them, and the row asked for the largest value. So the key takes the runaway away and removes the mean error; **in a single cell it is no more exact than `upwind`**, and far less than `linear_upwind` where that runs. The limit stays and the row is a miss.
+
+The test of B-2 stays as an ignored one that names this miss.
