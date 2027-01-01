@@ -38,6 +38,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* **`rcfd split` makes two bodies out of one**, along a cylinder, a plane, a closed surface from a file, or several of them at
+  once, such as a bore and its floor ([docs/split-a-body.md](docs/split-a-body.md)). Both sides get the same nodes, so a contact
+  or a tie can go between them: a pressed-in ring no longer has to be meshed apart. The mesh need not follow the surface, if it is
+  of tetrahedra. Cells are moved, cut and repaired, and slivers that are left are named with their place. (F-1770, ADR 1826)
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part

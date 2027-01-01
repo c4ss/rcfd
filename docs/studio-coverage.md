@@ -242,6 +242,7 @@ option is listed under its command.
 - `rcfd site check`
 - `rcfd site list`
 - `rcfd solid`
+- `rcfd split`
 - `rcfd study`
 - `rcfd validate`
 - `rcfd version`
@@ -317,6 +318,7 @@ The commands with options:
 - `rcfd site check`
 - `rcfd site list`
 - `rcfd solid`
+- `rcfd split`
 - `rcfd study`
 - `rcfd version`
 - `rcfd workflow run`

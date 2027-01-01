@@ -1170,6 +1170,8 @@ interference = 2.0e-5          # m
 
 - **Bodies.** The meshes stand side by side in the order of their names, and each keeps its nodes. The element set `all` holds
   every body. One file with several bodies is given as `[mesh]`; ties and contacts work with it too, with the names of its sets.
+  A face of a `.msh` file of format 4.1 may be in several physical surfaces; each of them is a set.
+  A part that was meshed in one piece is cut in two by [`rcfd split`](split-a-body.md).
 - **Ties.** `mortar` carries a uniform stress across flat meshes that do not match; `node_to_surface` does not. Name the finer
   surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one: their facets are flat, so two meshes of
   one cylinder of radius `r` lie up to `h^2/(8 r)` apart, `h` the larger facet around the axis (radius 5 mm, facets of 2 mm: 0.1 mm).

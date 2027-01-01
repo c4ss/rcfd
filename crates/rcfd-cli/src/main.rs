@@ -15,6 +15,7 @@ mod cmd_map;
 mod cmd_project;
 mod cmd_shape;
 mod cmd_solid;
+mod cmd_split;
 mod cmd_study;
 mod cmd_w19c;
 mod cmd_wiring;
@@ -206,6 +207,12 @@ COMMANDS:
                                and greatest wall thickness, their ratio within a distance, draft and undercut
                                against a direction, the distance of two regions, area and volume; all lengths in
                                the given unit (docs/shape-report.md); exit 3 for a surface that is not closed
+    split <mesh> --name <new body> --out <file.msh> [--body <body>] [--cylinder [<face>=]x,y,z:dx,dy,dz:radius]...
+        [--plane [<face>=]x,y,z:nx,ny,nz]... [--surface [<face>=]<closed surface file>]... [--json]
+                               split a body of a mesh into two with the same nodes on both sides, for a contact or a
+                               tie: the new body is what lies inside all the surfaces, for a plane on the side of its
+                               normal; the new faces are <body>.<face>; tetrahedra are cut and repaired, other cells
+                               must follow the surfaces; lengths as in the mesh (docs/split-a-body.md)
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every
@@ -370,6 +377,7 @@ fn dispatch(args: &[String]) -> u8 {
         "duct-modes" => cmd_duct_modes::cmd_duct_modes(rest),
         "solid" => cmd_solid::cmd_solid(rest),
         "shape" => cmd_shape::cmd_shape(rest),
+        "split" => cmd_split::cmd_split(rest),
         "site" => cmd_site(rest),
         other => usage_error(&format!("unknown command '{other}'")),
     }

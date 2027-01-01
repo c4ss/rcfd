@@ -9,6 +9,7 @@
 //!   with the normal pointing out of the domain.
 
 pub mod adapt;
+pub mod body_split;
 pub mod boundary_layers;
 pub mod box_tree;
 pub mod crossings;

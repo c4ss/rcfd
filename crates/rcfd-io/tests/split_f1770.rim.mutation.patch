@@ -1,0 +1,15 @@
+# expect-fail: cargo test --release -p rcfd-io --target-dir target/mutation --test split_f1770 a_b_c_d_a_pocket_cut_out_of_a_mesh_that_does_not_follow_it
+diff --git a/crates/rcfd-io/src/solid_split.rs b/crates/rcfd-io/src/solid_split.rs
+--- a/crates/rcfd-io/src/solid_split.rs
++++ b/crates/rcfd-io/src/solid_split.rs
+@@ -679,7 +679,9 @@
+         outer.extend(work.nodes[c].iter().copied());
+     }
+     let mut twin: HashMap<usize, usize> = HashMap::new();
+-    for n in inner.intersection(&outer) {
++    let several = |n: usize| (0..surfaces.len()).filter(|&s| surfaces[s].value(work.points[n]).abs() <= near[n]).count() > 1;
++    let rim: Vec<usize> = inner.iter().copied().filter(|&n| several(n)).collect();
++    for n in inner.intersection(&outer).filter(|n| !rim.contains(n)) {
+         twin.insert(*n, work.points.len());
+         work.points.push(work.points[*n]);
+     }

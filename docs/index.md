@@ -52,6 +52,7 @@ Most task steps live in the reference pages below for now.
   library-only.
 * [Mesh quality](mesh-quality.md): check a mesh, read its quality report and edit the mesh.
 * [Shape report](shape-report.md): wall thickness, draft, undercut, distance, area and volume of a closed surface.
+* [Split a body of a mesh in two](split-a-body.md): two bodies with the same nodes on both sides, for a contact or a tie.
 * [Dynamic meshes](dynamic-mesh.md): moving meshes and rigid-body dynamics (partial).
 * [Structural solver](structural-solver.md): the finite-element solver for solid parts, its scope, and the fan-blade
   demonstration with its limits (library, solid case file, `rcfd solid` and the MCP tools; not validated against a
