@@ -96,3 +96,18 @@ The lead has read the registration and released part A. One thing is printed dif
 The lines "against A0" and "A4 against A1" in the log compare means over the last 500 iterations. For A1 to A4 these hold the start or the time before the change, so they are not used.
 
 Part B waits for the lead.
+
+## Amendment 2, 2027-01-01, before any code of part B: two more rows
+
+The lead has released part B: `blend` as registered, off by default, once F-1794 is in `main` and after the work on F-1745 and F-1764. Two rows are added.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B8 | full bend of radius 1, tetrahedra inside and layers of prisms at the walls, 20 cells over the height, first layer 1e-3 of the height thick so that y+ of the wall cells is about 5: with `blend` the run ends by itself with both residuals at most 1e-6 | within 3000 iterations | as B4 | 600 iterations | 5 | solution verification |
+| B9 | bend W with 20 and with 28 equal cells over the height: loss of `step` (A0), of omega held at every y+ (A2, trial build) and of `blend` | reported | no limit | `blend` between the two | none | solution verification |
+
+**B8, how it is read.** `step` runs on the same mesh beside it. The row counts only if at least 10 percent of the wall cells lie below y+ 5 and at least 10 percent above, in the last iteration. If not, the first layer is made thicker or thinner once by the ratio that puts the median at y+ 5, and this is said. If `step` rests too, the row shows only that `blend` does no harm there. Tetrahedra can have other causes of unrest (F-1612). So a miss of B8 does not say by itself that the blend is at fault; the record then names where the flow still moves.
+
+**B9, how it is read.** For each mesh the distance of `blend` to A0 and to A2. "Goes to" one of them means that its distance to that one shrinks from 20 to 28 cells and is the smaller one at 28. Anything else is reported as no answer. A run that does not rest counts with the mean of its last 500 iterations and its swing is given; if the swing is as large as the distance, that is no answer either. The y+ of the wall cells changes with the mesh, so the shares below 5, between 5 and 30 and above are given for both. This does not say which loss is true.
+
+**"At rest" from here on:** the run ends by itself because both residuals met 1e-6, or the median of both over the last 500 iterations is at most 1e-6. Part A could not be read by the second alone.
