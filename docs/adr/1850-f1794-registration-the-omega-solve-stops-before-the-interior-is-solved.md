@@ -70,3 +70,16 @@ If R4 is missed, it is said by how much and which of the two runs is nearer to o
 ## Not covered
 
 Runs in time, where the wall values move in every step and the free rows may stay behind each time. Wall functions on tetrahedra. SA. Whether any validation case moves with `exact`.
+
+## Amendment 1, 2027-01-01, before any result of this item: a run in time
+
+On the lead's word one case in time with wall functions: a channel of 8 by 1 heights, 40 by 20 equal cells, `nu` 1e-5, inflow `1 + 0.5 sin(2 pi t / 2)`, `pimple`, `bdf2`, 40 steps a period, 6 periods, every wall cell held. Each step is run with 1, 2 and 5 outer passes, and with `outer_tolerance` 1e-3 and 1e-5 (cap 50), both ways. The reference is `exact` with 1e-6.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R9 | largest distance of `penalty` from `exact` in the last period, both with `outer_tolerance` 1e-5: pressure loss, wall force, mean eddy viscosity, mean omega | 0.1 percent of the swing of each | the settled step has the same equations; a tenth of the 1 percent at which a user would see it | 0.01 percent | 10 | solution verification |
+| R10 | distance from the reference with 1, 2 and 5 passes, and passes a step with 1e-3 and 1e-5, both ways | reported | no limit | `exact` nearer with 1 and 2 passes | none | solution verification |
+
+Seen before this was written: the script was tried with the program of today, so `penalty` alone. With 1 pass the mean eddy viscosity was 40 percent of its swing away from its settled course, with 2 passes 13 percent, with 5 passes 0.001 percent. How much of that is the splitting of the step and how much the early stop, only the comparison can say.
+
+**Nu-tilde of `sa`.** The law of the wall holds it by the same scaled rows (table above). It stays as it is here and is not measured.
