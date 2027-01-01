@@ -22,8 +22,7 @@ use rcfd_core::Result;
 use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::ddt::{History, TimeScheme};
 use rcfd_fv::pimple::closure::SlidingMove;
-use rcfd_fv::FvGeometry;
-use rcfd_fv::{FvMatrix, PeriodicPair, ScalarField};
+use rcfd_fv::{FvGeometry, FvMatrix, PeriodicPair, ScalarField};
 use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, SolveControl};
 use rcfd_mesh::PatchKind;
 
