@@ -112,3 +112,18 @@ No limit changes. Reading the models while writing the tests showed one more pla
 The tests therefore judge each model on its own and print the error of both gradients of the exact values beside it, which judges nothing. A miss stays a miss; the gradient would be an item of its own.
 
 The models refuse a mesh without a wall. The cube of M1 therefore comes with one separate cell, a million sides away, which carries the wall and is left out of every error.
+
+## Amendment 2 (2027-01-01): row F2 is missed, and the step again with F-1760
+
+**F2 is missed.** Hosted run 53066768433, the step as registered: reattachment at 6.427 step heights today and at 6.696 with the key, measured 6.26. The distance grows by 0.269, the limit is 0.2. The limit stays. By the decision rule the key is then not without harm: it stays off by default, and the item is partial at most.
+
+**What is asked now.** F-1760 ([ADR 1816](https://github.com/c4ss/rcfd/tree/f1760-convection-of-omega/docs/adr)) changes how the convection rebuilds `omega` on a face. ADR 1808, amendments 7 and 8, found `omega` near the wall too high by false convection. Today's 6.427 may contain that error, and it may cancel a part of the error that this key removes. **That is a guess.** The two rows below were written after the two values of F2 were known, and before any run of the step with F-1760. They do not judge F2 again.
+
+Same mesh, same case, same number of iterations; `T` = 6.427 today, `S` = 6.696 this key alone, `O` = F-1760 alone, `B` = both, `d(x)` = distance from 6.26. All four are run with one program, so that `T` and `S` are repeated; if they differ from the values above by more than 0.01 the program is not the same and nothing is judged.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| F3 | `d(B) - d(O)`: what this key adds on top of F-1760 | at most 0.2 | that of F2 | 0.27, as in F2 | none: a miss is expected if the two act apart | validation (no harm) |
+| F4 | the guess that the two errors cancel today: `O` is at least 0.1 from `T`, and `d(B)` is at least 0.1 below `d(S)` | **decides**: both = the guess holds here; else it does not | half the limit of F2 | no estimate | decides, no margin | validation (diagnosis) |
+
+If F4 holds, the two keys belong together and the documentation says so. If it does not, 6.696 stays as harm of this key on this case, with no excuse. One flow on one mesh with one model is no proof either way: the mesh has not been refined.
