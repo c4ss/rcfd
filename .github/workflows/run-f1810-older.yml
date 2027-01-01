@@ -1,0 +1,27 @@
+name: "Run only: F-1810, older tests on the final code"
+on:
+  push:
+    branches: [gate/f1810d]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [memory, rcfd-api 5 0, rcfd-api 5 1, rcfd-api 5 2, rcfd-api 5 3, rcfd-api 5 4, rcfd-fem 2 0, rcfd-fem 2 1, rest]
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - shell: bash
+        run: bash older.sh ${{ matrix.part }}
