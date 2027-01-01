@@ -4,7 +4,8 @@
 
 use rcfd_runner::sys;
 use std::io::{BufRead, BufReader, Lines};
-use std::process::{Child, ChildStdout, Stdio};
+use std::path::{Component, Path, Prefix};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::{mpsc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -46,12 +47,65 @@ pub fn free_memory() -> Option<u64> {
     if !cfg!(windows) {
         return None;
     }
+    kilobytes(&told("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")?)
+}
+
+/// The most memory that this process has held until now, bytes (F-1771, ADR 1827 D10): `VmHWM` on Linux, one question to
+/// PowerShell on Windows, which takes about half a second. `None` elsewhere and when there is no answer.
+pub fn peak() -> Option<u64> {
+    if cfg!(target_os = "linux") {
+        return highest(&std::fs::read_to_string("/proc/self/status").ok()?);
+    }
+    if !cfg!(windows) {
+        return None;
+    }
+    let ask = format!(
+        "[Diagnostics.Process]::GetProcessById({}).PeakWorkingSet64",
+        std::process::id()
+    );
+    told(&ask)?.trim().parse().ok()
+}
+
+/// `VmHWM` of a `/proc/<pid>/status`, bytes.
+fn highest(status: &str) -> Option<u64> {
+    let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:"))?;
+    kilobytes(line.trim().strip_suffix("kB")?)
+}
+
+/// The free bytes of the disk of `folder` (F-1810, ADR 1866 D4): one question to PowerShell on Windows, `df` elsewhere.
+/// `None` when there is no answer, as for a share of another computer.
+pub fn free_disk(folder: &Path) -> Option<u64> {
+    let folder = std::path::absolute(folder).ok()?;
+    if !cfg!(windows) {
+        let (mut cmd, _) = sys::console("df", 0);
+        cmd.arg("-Pk").arg(&folder);
+        return available(&answer(cmd)?);
+    }
+    let Some(Component::Prefix(p)) = folder.components().next() else {
+        return None;
+    };
+    let (Prefix::Disk(letter) | Prefix::VerbatimDisk(letter)) = p.kind() else {
+        return None;
+    };
+    let ask = format!("([IO.DriveInfo]'{}').AvailableFreeSpace", char::from(letter));
+    told(&ask)?.trim().parse().ok()
+}
+
+/// The available bytes in the second line of `df -Pk`.
+fn available(df: &str) -> Option<u64> {
+    kilobytes(df.lines().nth(1)?.split_whitespace().nth(3)?)
+}
+
+/// What a hidden PowerShell answers to `ask` within 5 s.
+fn told(ask: &str) -> Option<String> {
     let (mut cmd, _) = sys::console("powershell", 0);
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
-        .arg("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", ask]);
+    answer(cmd)
+}
+
+/// What `cmd` writes, within 5 s.
+fn answer(mut cmd: Command) -> Option<String> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     let mut child = cmd.spawn().ok()?;
     let t0 = Instant::now();
     loop {
@@ -66,7 +120,7 @@ pub fn free_memory() -> Option<u64> {
         }
     }
     let out = child.wait_with_output().ok()?;
-    kilobytes(&String::from_utf8_lossy(&out.stdout))
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// `MemAvailable` of a `/proc/meminfo`, bytes.

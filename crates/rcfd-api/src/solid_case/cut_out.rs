@@ -10,8 +10,10 @@ use rcfd_core::vec3::{norm, sub, unit};
 use rcfd_fem::constraint::{parts, Prescribed};
 use rcfd_fem::recover::tensor_norm;
 use rcfd_fem::sample::{Place, Sampler};
+use rcfd_io::vtk::field_number;
 use rcfd_io::vtu_read::read_fe_vtu;
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
 
 /// The table of this module.
 pub(super) const TABLE: &str = "cut_out";
@@ -188,6 +190,23 @@ fn read_finished(path: &Path, fields: &[&str]) -> Result<Finished, String> {
         temperature,
         contact,
     })
+}
+
+/// The warning when `file` has the last pass of a cycle that did not repeat (ADR 1846, amendment 7).
+fn not_repeated_warning(dir: &Path, file: &str) -> Option<String> {
+    // the mark stands before the mesh
+    let mut head = Vec::new();
+    let open = std::fs::File::open(dir.join(file)).ok()?;
+    open.take(1 << 20).read_to_end(&mut head).ok()?;
+    let change = field_number(&String::from_utf8_lossy(&head), last_pass::NOT_REPEATED)?;
+    let told = match change < 0.0 {
+        true => "after one pass, so no change is known".to_string(),
+        false => format!("its stress still changed by {change:.3e} of the largest difference between two states"),
+    };
+    Some(format!(
+        "{file}: the finished run is the last pass of a cycle that did NOT REPEAT ({told}). This piece takes its displacements \
+         over from the cut, so its values are not to be used, also when its own cycle repeats"
+    ))
 }
 
 /// The nodes that lie outside the finished mesh: how many, and the farthest.
@@ -372,7 +391,13 @@ impl SolidCase {
                 (states[0].prescribed.clone(), states[0].finished.clone())
             }
         };
-        let warnings = self.left_out(v, (mesh, &surfaces), contact, &mut said)?;
+        let mut warnings = self.left_out(v, (mesh, &surfaces), contact, &mut said)?;
+        let names: BTreeSet<&String> = wanted.iter().map(|w| &w.file.1).collect();
+        warnings.extend(
+            names
+                .into_iter()
+                .filter_map(|f| not_repeated_warning(&self.base_dir, f)),
+        );
         let setup = CutOutSetup {
             prescribed,
             surfaces,

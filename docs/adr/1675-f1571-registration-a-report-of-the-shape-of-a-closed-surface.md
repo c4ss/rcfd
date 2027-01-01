@@ -262,3 +262,9 @@ Size (actual): done; 4 further registrations; 0 heavy runs on the shared machine
 ## Addendum 4, 2027-01-01: the planted fault of part one stays as on main
 
 - The first point of addendum 3 no longer holds: the patch keeps `0..0`, as on main. Clippy refuses that line, but `cargo test`, which is what runs a planted fault, compiles it.
+
+## Addendum 5, 2027-01-01: the cell size of F-1765, after the merge of main
+
+F-1765 ([ADR 1821](1821-f1765-registration-narrow-places-of-a-surface-before-it-is-meshed.md)) gave `rcfd shape` the option `--size`. It is a part of the shared request of D13 now, so `inspect_mesh` with `shape` takes `size` and answers with the same `narrow` as the command. The option, its table, its JSON and its tests are as on main. One order differs: a `--size` that is no length is refused with exit 2 before the file is read, as the other lengths are; on main a surface that is open or unreadable was named first.
+
+V26, in `crates/rcfd-mcp/tests/shape_argument_f1571.rs`: the tool names the one ledge of the step of ADR 1821 N9, 0.05 wide within 1e-9, in `sides`; the rest of the answer equals that without `size`.

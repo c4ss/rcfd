@@ -557,6 +557,7 @@ and how many facets a round face needs.
 | `between` | pairs of regions, `[["a", "b"]]`: give their least distance |
 | `round`, `sections` | regions whose axis, diameter and roundness are wanted; the bands of height, 1 to 50, default 5 |
 | `spacing`, `weld` | how close the surface points lie; join points nearer than this first |
+| `size` | name the places that are [narrow for cells of this size](shape-report.md#narrow-places-before-you-mesh), as `narrow` |
 | `result` | with a solid `case`: a `.vtu` of its run, whose `displacement` moves the nodes first |
 
 Give `case`, or `path`: a `.stl`, `.obj`, `.gltf` or `.glb` file anywhere in the project, or a mesh under `meshes/`. The answer

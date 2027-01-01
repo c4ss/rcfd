@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_condensed_factor_file_f1810 m1_m2_m3_t1_the_memory_and_the_time_of_a_factor_in_a_file
+diff --git a/crates/rcfd-linalg/src/sparse_chol.rs b/crates/rcfd-linalg/src/sparse_chol.rs
+index 77670b4ad..f181f26ee 100644
+--- a/crates/rcfd-linalg/src/sparse_chol.rs
++++ b/crates/rcfd-linalg/src/sparse_chol.rs
+@@ -2168,6 +2168,7 @@ impl CondensedLdlt {
+                     failed = file.push(t, folder).err();
+                 }
+                 // the places, without the numbers
++                values.all.extend_from_slice(t);
+                 let end = values.start[values.start.len() - 1] + t.len();
+                 values.start.push(end);
+             }

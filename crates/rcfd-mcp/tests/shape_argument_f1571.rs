@@ -110,6 +110,7 @@ fn v21_a_wrong_request_names_its_key() {
         (json!({"unit": "mm", "pull": [0, 1]}), "shape.pull"),
         (json!({"unit": "mm", "within": -1}), "shape.within"),
         (json!({"unit": "mm", "sections": 0}), "shape.sections"),
+        (json!({"unit": "mm", "size": 0}), "shape.size"),
         (json!({"unit": "mm", "round": ["lid"]}), "there are: floor, walls"),
         (
             json!({"unit": "mm", "between": [["floor", "lid"]]}),
@@ -123,4 +124,40 @@ fn v21_a_wrong_request_names_its_key() {
         let failed = r.get("error").is_some() || r["result"]["isError"] == true;
         assert!(failed && r.to_string().contains(words), "{shape}: {r}");
     }
+}
+
+/// A step of 2 x 1 x 1 whose upper half is set back by 0.05 has one ledge (F-1765, ADR 1821): with `size` the tool names it, as
+/// `rcfd shape --size` does, and the rest of the answer stays.
+#[test]
+fn v26_narrow_places_for_a_cell_size() {
+    let dir = project("f1571-narrow");
+    let p = [[0.0, 0.0], [2.0, 0.0], [2.0, 0.5], [1.95, 0.5], [1.95, 1.0], [0.0, 1.0]];
+    let n = p.len();
+    let mut step = String::new();
+    for z in [0, 1] {
+        for [x, y] in p {
+            step += &format!("v {x} {y} {z}\n");
+        }
+    }
+    step += "o ends\n";
+    for i in 2..n {
+        step += &format!("f 1 {} {i}\nf {} {} {}\n", i + 1, n + 1, n + i, n + i + 1);
+    }
+    step += "o sides\n";
+    for i in 1..=n {
+        let j = i % n + 1;
+        step += &format!("f {i} {j} {}\nf {i} {} {}\n", n + j, n + j, n + i);
+    }
+    std::fs::write(dir.join("step.obj"), step).unwrap();
+    let s = server(&dir, Policy::default());
+    let ask = |shape: Value| ok(&call(&s, "inspect_mesh", json!({"path": "step.obj", "shape": shape})));
+    let plain = ask(json!({"unit": "mm"}));
+    let mut with = ask(json!({"unit": "mm", "size": 0.25}));
+    let narrow = with.as_object_mut().unwrap().remove("narrow").unwrap();
+    println!("V26 {narrow}");
+    assert_eq!(plain, with);
+    assert_eq!((&narrow["total"], &narrow["size"]), (&json!(1), &json!(0.25)));
+    let place = &narrow["places"][0];
+    assert_eq!((&place["kind"], &place["groups"]), (&json!("ledge"), &json!(["sides"])));
+    assert!((place["width"].as_f64().unwrap() - 0.05).abs() < 1e-9);
 }

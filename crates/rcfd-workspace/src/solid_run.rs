@@ -16,14 +16,14 @@
 
 use rcfd_api::cancel::{self, Token};
 use rcfd_api::case::Diagnostic;
-use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
+use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT, NOT_CONVERGED};
 use rcfd_api::runctl::make_event;
 use rcfd_api::solid_case::cost::{counting, ended, Cost, TELL_BYTES};
 use rcfd_api::solid_case::memory;
 use rcfd_api::solid_case::{
-    cell_labels, is_plain, modal_vtu_string, run, run_solid_case_read, static_vtu_string, takes_checkpoint, watching,
-    with_checkpoint, with_labels, write_last_state, write_mass_properties, write_whole, Checkpoint, SolidCase,
-    SolidOutcome, SolidRun, SolidSetup, SolveLine, AT_FLOOR,
+    cell_labels, is_plain, modal_vtu_string, not_repeated, run, run_solid_case_read, static_vtu_string, stop::on_file,
+    takes_checkpoint, watching, with_checkpoint, with_labels, write_last_state, write_mass_properties, write_whole,
+    Checkpoint, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine, AT_FLOOR,
 };
 use rcfd_post::solid_output::solid_fields;
 use rcfd_tsstore::{Location, Precision, WriteOptions, Writer};
@@ -32,7 +32,7 @@ use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Exit code of a refused case or command line (ADR 0840 D2).
 pub const EXIT_INVALID: i32 = 2;
@@ -178,6 +178,7 @@ impl Stream {
         let state = match code {
             0 => "finished",
             c if c == i32::from(INTERRUPTED) => "interrupted",
+            c if c == i32::from(NOT_CONVERGED) => "not_converged",
             _ => "failed",
         };
         self.put(
@@ -275,8 +276,14 @@ pub fn main_args(args: &[String]) -> i32 {
         eprintln!("error: {m}");
         return lock(&s).finish(EXIT_FAIL, &m);
     }
-    let token = Token::new();
-    watch(a.stop_file.clone(), token.clone());
+    let token = Token::new().stops_twice();
+    if let Some(stop) = a.stop_file.clone() {
+        // ADR 1868 D7: who waits for the end of this run learns that it takes a pass
+        let stream = s.clone();
+        on_file(stop, token.clone(), move || {
+            lock(&stream).put("stopping", json!({"after": "the pass in hand"}));
+        });
+    }
     let stream = s.clone();
     // ADR 1720 D4: every iteration of a contact solve, in the log and in the stream
     let say = move |l: &SolveLine| {
@@ -288,7 +295,8 @@ pub fn main_args(args: &[String]) -> i32 {
     let done = cancel::run(&token, || {
         let d = watching(say, || solve(&a));
         if cancel::asked() {
-            *ended.borrow_mut() = Some(d.as_ref().map(|d| d.reason.clone()).map_err(Clone::clone));
+            let said = d.as_ref().map(|d| (d.reason.clone(), d.repeated));
+            *ended.borrow_mut() = Some(said.map_err(Clone::clone));
         }
         d
     });
@@ -307,14 +315,17 @@ pub fn main_args(args: &[String]) -> i32 {
                 "iteration",
                 json!({"index": 1, "time": 0.0, "monitors": Value::Object(d.monitors)}),
             );
-            s.finish(0, &d.reason)
+            let code = if d.unrepeated { NOT_CONVERGED.into() } else { 0 };
+            s.finish(code, &d.reason)
         }
         Some(Ok(_)) => s.finish(
             INTERRUPTED.into(),
             "stop requested while the files were written; they are whole",
         ),
         None => match (ended.take(), a.keep.file.as_ref().filter(|f| f.exists())) {
-            (Some(Ok(reason)), _) => s.finish(INTERRUPTED.into(), &reason),
+            // ADR 1868 D5: the pass in hand was the one that repeats
+            (Some(Ok((reason, true))), _) => s.finish(0, &reason),
+            (Some(Ok((reason, false))), _) => s.finish(INTERRUPTED.into(), &reason),
             (Some(Err((code, m))), _) => s.finish(code, &m),
             (None, Some(f)) => {
                 let state = format!("the state to continue from is in {}", f.display());
@@ -328,24 +339,14 @@ pub fn main_args(args: &[String]) -> i32 {
     }
 }
 
-/// How often the stop file is looked for.
-const LOOK: Duration = Duration::from_millis(50);
-
-/// Cancels `token` when `stop` appears, on a thread that ends with the process (ADR 1605 D4).
-fn watch(stop: Option<PathBuf>, token: Token) {
-    let Some(stop) = stop else { return };
-    std::thread::spawn(move || {
-        while !stop.exists() {
-            std::thread::sleep(LOOK);
-        }
-        token.cancel();
-    });
-}
-
 /// What a solved case gives the status stream.
 struct Done {
     monitors: Map<String, Value>,
     reason: String,
+    /// A cycle of states that repeats.
+    repeated: bool,
+    /// One that does not (ADR 1868).
+    unrepeated: bool,
 }
 
 /// Reads, builds, solves and writes the case of `a`; an error is the exit code and its reason.
@@ -385,6 +386,20 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
             rounds["rounds"], rounds["rounds_asked"]
         );
     }
+    let (passes, unrepeated) = (&report["passes"], not_repeated(report));
+    if let Some(how) = unrepeated {
+        if how == "stopped" {
+            reason = format!("stop requested; the files of pass {} are written", passes["number"]);
+        }
+        let mut list = report["warnings"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str);
+        if let Some(why) = list.find(|w| w.starts_with("NOT REPEATED")) {
+            reason += &format!("; warning: {why}");
+        }
+    }
     for w in &left_out {
         reason += &format!("; warning: {w}");
     }
@@ -392,6 +407,8 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
     Ok(Done {
         monitors: monitors(report),
         reason,
+        repeated: passes["verdict"] == "repeated",
+        unrepeated: unrepeated.is_some(),
     })
 }
 
@@ -504,6 +521,8 @@ fn solve_as_is(a: &Args, case: &SolidCase, mut setup: SolidSetup, out: &Path) ->
     Ok(Done {
         monitors: monitors(&r.report),
         reason,
+        repeated: false,
+        unrepeated: false,
     })
 }
 

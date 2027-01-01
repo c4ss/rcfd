@@ -8,7 +8,8 @@ use rcfd_api::case::Diagnostic;
 use rcfd_api::service::{code, RpcError, Service};
 use rcfd_api::solid_case::cost::{checked, Cost};
 use rcfd_api::solid_case::{
-    run_solid_case_late, CaseRun, IntermediateAnalysis, Part2Analysis, SolidAnalysis, SolidCase, SolidSetup,
+    not_repeated, run_solid_case_late, CaseRun, IntermediateAnalysis, Part2Analysis, SolidAnalysis, SolidCase,
+    SolidSetup,
 };
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
@@ -299,7 +300,9 @@ pub(crate) fn run(svc: &Service, args: &Value) -> Result<Value, RpcError> {
     let run = run.map_err(|d| diagnostics_error(code::INTERNAL, "the solid run failed", d))?;
     let (report, written) = report_of(&run);
     let written: Vec<String> = written.iter().map(|p| p.to_string_lossy().into_owned()).collect();
-    Ok(json!({"ok": true, "analysis": analysis, "report": report, "written": written}))
+    // ADR 1868 D3: the report says what did not repeat
+    let ok = not_repeated(report).is_none();
+    Ok(json!({"ok": ok, "analysis": analysis, "report": report, "written": written}))
 }
 
 #[cfg(test)]

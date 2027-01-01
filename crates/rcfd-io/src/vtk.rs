@@ -596,6 +596,31 @@ fn attribute(text: &str) -> String {
     out
 }
 
+/// The text of a `.vtu` of one piece with the field number `name` in its `FieldData` block (F-1812, ADR 1868 D4); every
+/// other byte is that of `text`. [`field_number`] reads it.
+pub fn with_field_number(text: &str, name: &str, value: f64) -> Result<String> {
+    let piece = text
+        .find("<Piece ")
+        .ok_or_else(|| fe_invalid("vtu", "not a file with one piece".into()))?;
+    let line = format!(
+        "<DataArray type=\"Float64\" Name=\"{}\" NumberOfTuples=\"1\" format=\"ascii\">{value:?}</DataArray>\n",
+        attribute(name)
+    );
+    let (at, line) = match text[..piece].find("</FieldData>") {
+        Some(end) => (end, line),
+        None => (piece, format!("<FieldData>\n{line}</FieldData>\n")),
+    };
+    Ok([&text[..at], &line, &text[at..]].concat())
+}
+
+/// The field number `name` of a `.vtu`, as [`with_field_number`] writes it; `None` without one.
+pub fn field_number(text: &str, name: &str) -> Option<f64> {
+    let head = &text[..text.find("<Piece")?];
+    let block = head.split("<FieldData>").nth(1)?.split("</FieldData>").next()?;
+    let rest = block.split(&format!(" Name=\"{}\"", attribute(name))).nth(1)?;
+    rest.split('>').nth(1)?.split('<').next()?.trim().parse().ok()
+}
+
 /// The `.vtu` text of [`fe_vtu_string`] with one `Int32` cell array for each of `labels` after its own, and before the piece
 /// a `FieldData` block with the integer `<array>:<name>` for each name of a number (ADR 1771 D4). Every other byte is that
 /// of `text`. Refuses a text of another form, an array of another length than the cells and a name that is taken.

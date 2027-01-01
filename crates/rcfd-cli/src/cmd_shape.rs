@@ -6,18 +6,20 @@ use super::{FAIL, INVALID, OK, USAGE_ERR};
 use rcfd_api::solid_case::SolidCase;
 use rcfd_io::common::SurfaceImport;
 use rcfd_io::named_surface;
+use rcfd_mesh::narrow::Narrow;
 use rcfd_mesh::shape_report::{ShapeEntry, ShapeReport};
 use rcfd_runner::mesh::solid_case;
 use rcfd_workspace::shape::{NoShape, ShapeRequest};
 use std::fmt::Write as _;
 use std::path::Path;
 
-const VALUE_OPTS: [&str; 10] = [
+const VALUE_OPTS: [&str; 11] = [
     "--unit",
     "--within",
     "--pull",
     "--between",
     "--spacing",
+    "--size",
     "--weld",
     "--round",
     "--sections",
@@ -273,6 +275,24 @@ fn table(r: &ShapeReport, unit: &str) -> String {
     text
 }
 
+/// The places that are narrow for cells of `--size` (ADR 1821).
+fn narrow_table(n: &Narrow, unit: &str) -> String {
+    let mut text = format!(
+        "{} narrow places for cells of {} {unit} (at most {} {unit} wide)\n",
+        n.total,
+        number(n.size),
+        number(n.limit)
+    );
+    for p in &n.places {
+        let mark = if p.warns() { "warning: " } else { "" };
+        let _ = writeln!(text, "  {mark}{}", p.say(unit));
+    }
+    if n.total > n.places.len() {
+        let _ = writeln!(text, "  and {} more", n.total - n.places.len());
+    }
+    text
+}
+
 fn run(args: &[String]) -> Result<(), Stop> {
     let a = Args::parse(args)?;
     let many = |name: &'static str| a.values.iter().filter(move |(n, _)| *n == name).map(|(_, v)| *v);
@@ -281,6 +301,7 @@ fn run(args: &[String]) -> Result<(), Stop> {
         within: a.length("--within")?,
         spacing: a.length("--spacing")?,
         weld: a.length("--weld")?,
+        size: a.length("--size")?,
         pull: a.get("--pull").map(direction).transpose()?,
         round: many("--round").map(String::from).collect(),
         ..Default::default()
@@ -302,7 +323,7 @@ fn run(args: &[String]) -> Result<(), Stop> {
         q.between.push(pair(v, &s.patches)?);
     }
     let unit = q.unit.as_deref().unwrap_or("").trim().to_string();
-    let (r, doc) = q.report(s, a.file).map_err(stop)?;
+    let (r, narrow, doc) = q.report(s, a.file).map_err(stop)?;
     let text = format!("{doc:#}\n");
     if let Some(out) = a.get("--out") {
         std::fs::write(out, &text).map_err(|e| (FAIL, format!("cannot write {out}: {e}")))?;
@@ -311,6 +332,9 @@ fn run(args: &[String]) -> Result<(), Stop> {
         print!("{text}");
     } else {
         print!("{}", table(&r, &unit));
+        if let Some(n) = &narrow {
+            print!("{}", narrow_table(n, &unit));
+        }
     }
     Ok(())
 }

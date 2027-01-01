@@ -77,7 +77,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size), `interference` (length, default 0) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `drawn_distance` (`"count"`; [`"ignore"`](#several-bodies-ties-and-contact) takes the surfaces as lying on each other in the mesh), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
-| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `sliding` (`"finite"`; [`"small"`](#one-answer-for-bodies-that-slide-little)), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `sliding` (`"finite"`; [`"small"`](#one-answer-for-bodies-that-slide-little)), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)), `condensed_factor` (`"memory"`; `"file"` keeps the factor of the condensed bodies on the disk, [below](#less-memory-for-condensed-bodies)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
 | `[yielding]` | `materials.<name>` (`yield_strength`, `hardening`, `hardening_rule`), `cycles` (default 1), `cycle_stages` (default all): metal that yields ([below](#metal-that-yields)) |
 | `[growth]` | `surface` (a surface set, required), `by` = `von_mises` (default) / `fatigue`, `target` (stress) or `target_safety`, `keep_volume`, `rounds` (30), `even_within` (0.02), `stay` (surface sets), `smallest_radius`, `smallest_wall`, `largest_move`, `smoothing` (lengths), `continue_from`, `[growth.cases.<name>]` with `loads`: the surface moves until its stress is even ([below](#a-surface-that-grows-where-its-stress-is-high)) |
@@ -199,13 +199,29 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
 - `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
   when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
   `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- Every run of `rcfd solid` says on its error stream `expected:` with memory and time before the solve, at every size, and `took:` with the
+  most memory it held and its time at the end. With `--json` both are in `cost`. On Windows the memory is asked for only after a run
+  of 10 s or more (F-1771).
 - A case with `[contacts]` or `[preloads]` gets it at every size, a small one without a time (F-1680,
   [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
 - With `[contacts]`, `memory_range_bytes` says how much runs of this kind, measured on Windows, took for such an estimate: 0.6 to 1.0 times it with
   `condense = "on"` (0.5 to 1.0 with cells that have nodes on their edges), 1.0 to 1.5 times it without. The largest of these runs had 78000 unknowns; a larger one can lie outside, with
   `condense` rather below. On Linux the estimate has 0.4 of a factor more, which the system library there keeps in use; that is
-  measured in two small runs only. Of 15 later runs on Linux with ten-node cells and `condense`, seven took less than the range says, down to 0.38 times the
-  estimate: a limit that is refused there can be enough, and the refusal names one that is taken. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+  measured in two small runs only. Of 15 later runs on Linux with ten-node cells and `condense`, seven took less than the range says, down to 0.38 times
+  the estimate of that time, which still counted the factor of the whole stiffness: a limit that is refused can be enough, and the refusal names one that
+  is taken. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+- With `condense` the estimate counts the elimination that the run makes, of the bodies without their contacts, and the dense matrices
+  of the contact unknowns, not the factor of the whole stiffness; for `"auto"` it makes the same choice as the run. If the contact nodes
+  do not hold a body, which only the run finds out, the whole factor is made and the run needs more (F-1771).
+- `condensed_factor` in the estimate says what a run with `condense` needs with the factor in a file and without, and the size of that
+  file (F-1810). With `condensed_factor = "file"` there is no `memory_range_bytes`, since no such run was measured for it.
+- With `[yielding]` (F-1771, [ADR 1827](adr/1827-f1771-registration-a-run-with-metal-that-yields-takes-less-time-and-says-how-long.md))
+  `usual_times` comes from a rule: 6 factorisations for each stage and 1 for each load step, 16 and 4 with cells that have nodes on
+  their edges, and 35 for each load step with friction; the range is half to double. The rule was made from counted runs of one model with at most
+  12300 unknowns. `usual_seconds_range` goes from the product divided by 2.7 to the product times 2.7, which takes the errors of the
+  count and of the speed as independent. That is a guess, and a run can lie outside. `memory_range_bytes` goes from all contacts open to
+  all closed, widened by a guess for what is not counted. The report says the real number in `yielding.factorisations`, the log at the
+  end of each contact solve with such metal.
 - Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
   warning, and the limit still ends it.
 - With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the
@@ -1221,15 +1237,28 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   service. The two can differ much: in a bar pulled over a rough floor the amplitude is a third smaller at one place, and zero
   instead of an eighth of the pull at another.
 - **It repeats** when the stress of no state changes from one pass to the next by more than `repeat_tolerance` (default 1e-3) of the
-  largest difference between two states. Without that after `max_passes` (default 20) the run ends with an error: friction can carry a
-  part a little further in every pass, and there is no cycle then. The message says by how much the states still change: in a press
-  fit of ten-node tetrahedra with a `repeat_tolerance` of 1e-5 it was 1.4e-4 after 40 passes, where bricks repeated after 2. If such
-  a change does not matter to you, set `repeat_tolerance` above it; if it does, look at the slip in `contacts`: the parts may
-  really creep along each other, and then they have no cycle.
+  largest difference between two states. After each pass from the second on a line tells this change, the node and the state where
+  it is largest, the nearest contact, and how many nodes are above the tolerance. A change that falls from pass to pass is a part
+  that still creeps; one that goes up and down at one node is a point of a contact that opens and closes.
+- **Without a repeat after `max_passes`** (default 20) the last pass is written all the same, and the run ends with exit 5. Its
+  values are no state of service. The first warning of the report says `NOT REPEATED`, `passes` has `verdict = "not repeated"`, and
+  the `.vtu` has the field number `states_not_repeated` with the last change (-1 after a single pass). Friction can carry a part a
+  little further in every pass, and there is no cycle then. When the changes fall steadily, the line and `still_missing` give the
+  sum of what is to come if they go on so. That is an estimate: in a small case it was three times too low at pass 6 and right to
+  12 % from pass 21 to 61. A small last change does not mean that little is missing:
+  a cycle that counts as repeated while the estimate is above `repeat_tolerance` has a warning with both numbers. The estimate needs
+  three changes, so a cycle that repeats before pass 4 has none and no such warning. The line and
+  `no_estimate` then say why nothing could be estimated. In a press
+  fit of ten-node tetrahedra with a `repeat_tolerance` of 1e-5 the change was still 1.4e-4 after 40 passes, where bricks repeated
+  after 2. If such a change does not matter to you, set `repeat_tolerance` above it; if it does, look at the slip in `contacts`.
+- **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
+  `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
+  while the bolts are tightened ends at once, since there is no pass yet.
 - **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
   refused, since the states are the stages.
 - **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
-  the `number` and the last `change`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
+  the `number`, the last `change`, the `verdict`, all `changes`, and for the last one `largest` (state, node, position, contact)
+  and `nodes_above`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
 - **Time.** Each state is a contact solve, and `"cycle"` goes through all of them two times or more.
 
 Not covered: `[nonlinear]` beside the states, tightening in an order, the stress on the way between two states, a coefficient of
@@ -1488,8 +1517,10 @@ cut_out = true
   `cycle` in both, for example `["fitted", "hot", "loaded", "unloaded"]` with `"temperature"` in the last three. Between two states the
   cut faces move in a straight line; a state half way between them in both files is closer to the finished run. Take the cycle in both
   runs: with `"separate"` and more than one load step the piece goes another way to its state than the whole part did, and a
-  displacement was 4 % off in a small case. A warning says when the finished run (`case`) has no friction at a contact that has it here.
-  Nodes of a contact on the cut that are left out bear no friction.
+  displacement was 4 % off in a small case. A warning says when a contact has another friction here than in the finished run (`case`),
+  also when one of the two has none. Nodes of a contact on the cut that are left out bear no friction. The `.vtu` of the finished run
+  holds its last pass, and the piece takes each state from there and goes through its own passes until it repeats. When the finished
+  run did not repeat, the piece warns, and its values are not to be used.
 
   **Where the cut goes through a round contact**, as in a ring in a round seat, the piece is not quite the whole part, with or without
   friction: even with equal cells its displacements were up to about 3e-3 of the largest one off in the two rows of cells next to the
@@ -2232,6 +2263,31 @@ Every other outer face, and the border of two materials, keeps its nodes to the 
 cell counts as spoiled when its Jacobian falls below a tenth of what it was; then the move is spread over more cells, and if that does
 not help the case is refused with the cell, its place and the largest share of the move that still works. Node sets chosen by a box
 are those of the mesh before the move. It takes volume elements only, and not `[bodies]`, `[ties]` or `[contacts]`.
+
+## Less memory for condensed bodies
+
+With `condense` a run keeps one factor of all bodies from the start to the end, and for a large model that is most of its memory. With
+
+```toml
+[contact_solver]
+condense = "on"
+condensed_factor = "file"
+```
+
+it lies in a file instead (F-1810, [ADR 1866](adr/1866-f1810-registration-the-factor-of-condensed-bodies-in-a-file.md)). The results are the
+same in every digit.
+
+- What stays in memory: the matrix of the contact unknowns, which grows with the square of their number, its factor in the
+  iterations, the stiffness, and the largest working matrix of the factorisation. With large contact surfaces these are the larger part,
+  and the key helps less. `rcfd solid CASE --check` says both numbers before a run.
+- The time: every iteration reads the whole file twice. While the system has memory to spare it keeps the file there and this costs
+  little; otherwise the disk decides.
+- The file lies in the folder of the results (`--out`), or in the folder for temporary files where there is none. It goes when the run
+  ends, also after an error or when the run is stopped. Its name begins with `.rcfd-factor-`; on Linux it has no name while it is used.
+- If the disk has less room than the file needs, or a write or a read fails, the run ends with an error that says the folder, the size
+  needed and the free space.
+- The report has the size and the seconds of reading, added up over the threads, under `contact_condensation.factor_file`.
+- Without `condense` the key is refused, and where `"auto"` does not condense it does nothing.
 
 ## Stopping and continuing a contact solve
 

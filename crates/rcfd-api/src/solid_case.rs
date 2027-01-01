@@ -187,8 +187,11 @@ mod by_material;
 pub use by_material::{cell_labels, with_labels};
 mod progress;
 pub use progress::{watching, write_last_state, SolveLine};
+mod last_pass;
+pub use last_pass::{not_repeated, NOT_REPEATED};
 mod place_gaps;
 mod preloads;
+pub mod stop;
 pub use preloads::PreloadSetup;
 mod stress_error;
 pub use stress_error::{stress_error_schema, StressErrorSetup};
@@ -3352,8 +3355,11 @@ fn run_any(path: &Path, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
     run_built(&case, setup, out)
 }
 
-fn run_built(case: &SolidCase, setup: SolidSetup, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
+fn run_built(case: &SolidCase, mut setup: SolidSetup, out: &mut Output) -> Result<CaseRun, Vec<Diagnostic>> {
     out.or_in(&case.base_dir);
+    if let (Some(b), Some(dir)) = (&mut setup.bodies, out.dir.as_ref().filter(|d| d.is_dir())) {
+        b.factor_file_in(dir);
+    }
     let t = case.text.as_str();
     if setup.growth.is_some() {
         return growth::run(case, setup, out).map(|r| CaseRun::Growth(Box::new(r)));
@@ -8136,6 +8142,10 @@ fn write_part2(mut run: Part2Run, out: &mut Output) -> Result<Part2Run, Vec<Diag
         if let Some(text) = part2_vtu_string(&run) {
             let text = text
                 .and_then(|text| with_labels(&run.setup, text))
+                .and_then(|text| match states_contact::not_repeated(&run.setup) {
+                    Some(change) => rcfd_io::vtk::with_field_number(&text, NOT_REPEATED, change),
+                    None => Ok(text),
+                })
                 .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
             let p = out.path(&run.setup.vtu);
             out.write(&p, &text, &t, "output.vtu")?;
