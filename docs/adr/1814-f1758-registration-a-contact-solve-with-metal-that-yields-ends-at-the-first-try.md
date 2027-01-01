@@ -94,3 +94,22 @@ Asked by the lead. D5 lets a solve end from its third iteration on, so a row mus
 Planted faults: the bound of rounding is left out; two residuals do in place of three. E must fail with each.
 
 By hand, the whole solve: with D5 and whole steps in the first try, the case of 0.2 mm still went to its 30th iteration in the first hot step, with a residual near 1. So D5 did not end a solve that goes round.
+
+## Results, 2027-01-01
+
+Status: **DONE.** Two hosted runs on Linux and Windows: 53072469524 (220abddd6 with amendment 1) and 53075403223 (the same with one import of a unit test added). The first did not compile the unit tests for want of that import; the library was the same.
+
+| Check | Linux | Windows | Limit |
+| --- | --- | --- | --- |
+| S1, solves begun again; longest solve | 0; 10 | 0; 10 | 0; 15 |
+| S2, forces, 0.1 mm; 0.2 mm | 3.6e-9; 2.6e-8 | 7.4e-9; 4.4e-8 | 1e-6 |
+| S3, iterations; forces | 84; 2.1e-9 | 84; 4.2e-9 | 95; 1e-6 |
+| T, E | pass | pass | yes |
+| R, the tests of F-1738, F-1742, F-1681 | pass | pass | pass |
+| B, other tests of contact, those with recorded bits | see below | pass | pass |
+
+Each of the four planted faults is caught: whole steps in the first try give 30 iterations in S1; the three others fail in T and E.
+
+On Linux four files with recorded bits fail: `sa_contact_f601_default_bits`, `sa_contact_f615_default_bits`, `sa_contact_project_f604_default_bits` and `sa_tie_default_bits`. Their bits were recorded on Windows, and the maintainer's list leaves them out on other systems. As a control the same files ran on Linux without F-1758: every digest is the same.
+
+Size (actual): four commits of the agent; two hosted runs; not measured.
