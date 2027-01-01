@@ -181,3 +181,11 @@ The wedge of C2 had read 1.10 of the correlation, this pipe 0.92. Runs by hand t
 A wedge at y+ 1 with a wall of given temperature reads 0.89 at 17.5 diameters.
 
 So the place and the kind of wall make about half of the difference. The other half appears only where `linear_upwind` meets tetrahedra in the core, and more layers halve it. Why was not studied. That `upwind` comes close is no reason to use it: it is first order, and its own error can hide another one.
+
+## Amendment 9, 2027-01-01: fine layers with tetrahedra read up to a quarter low
+
+Checks by hand, not judged and no row. The lead ran the quarter pipe of amendment 8 with twelve layers from y+ 1 (first cell 0.0008 of the diameter, growth 1.35) and tetrahedra in the core, at Reynolds numbers of 50,000 and 22,000, Prandtl number 0.73. Both runs settled. The heat of the wall is 0.76 of the correlation, the cooling of the gas gives 0.78, the friction is 0.92 of the formula.
+
+The same layers on a quarter pipe of bricks, at 50,000 and a Prandtl number of 0.71, between 16 and 19 diameters: heat 0.87, friction 0.89. So about half of what is missing is there on bricks too, at this place in the pipe; the rest comes with the tetrahedra.
+
+The heat of the wall and the cooling of the gas agree, so the equation is solved as written and the report is the flux of the equation. What is wrong lies in the turbulence or the convection on such meshes, and F-1808 looks for it. The sentence "about 10 % either way" in the docs, from amendment 8, does not hold there and is replaced. C5, tetrahedra with layers from y+ 1 within 15 %, was registered before this and keeps its limit; it may well miss, and the item is then partial.
