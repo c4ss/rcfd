@@ -1,4 +1,4 @@
-//! F-1762, ADR 1818: `solver.symmetry_face_value`, the rows F2, F6, F8 and F9 with the limits of the registration. The mesh is the
+//! F-1762, ADR 1818: `solver.symmetry_face_value`, the rows F2, F6, F8, F9 and F13 with the limits of the registration. The mesh is the
 //! kinked duct of F-1747: 60 degrees, 22 layers of prisms on both walls, tetrahedra inside, between two symmetry planes. Every
 //! case text is a `format!` template, so `rules_w19c` E2 does not evaluate it.
 
@@ -12,7 +12,11 @@ const KEY: &str = "solver.symmetry_face_value";
 const CENTRE: &str = "symmetry_face_value = \"face_centre\"\n";
 
 fn kinked(solver: &str) -> String {
-    let file = format!("{}/tests/data/f1747_kinked_duct.msh", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
+    duct("kinked_duct", solver)
+}
+
+fn duct(mesh: &str, solver: &str) -> String {
+    let file = format!("{}/tests/data/f1747_{mesh}.msh", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
     format!(
         "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n[physics]\nnu = 1e-5\nrho = 1.0\n[initial]\nvelocity = [0.5, 0.0, 0.0]\n\
          [turbulence]\nmodel = \"k_omega_sst\"\n\
@@ -81,22 +85,33 @@ fn f2_a_face_differs_from_its_cell_by_no_more_than_a_neighbour() {
     assert!(bounded > 0 && moved > 0, "F2 tests nothing");
 }
 
-/// The loss of the kinked duct after 1,500 iterations.
-fn loss(solver: &str) -> f64 {
-    let mut sim = Simulation::new(&parse(&kinked(solver))).unwrap();
-    sim.run(1500);
+/// The loss of a duct and its largest speed after `its` iterations.
+fn loss(mesh: &str, solver: &str, its: usize) -> [f64; 2] {
+    let mut sim = Simulation::new(&parse(&duct(mesh, solver))).unwrap();
+    sim.run(its);
     assert!(sim.failure().is_none(), "{solver:?}: {:?}", sim.failure());
     let all = sim.report_values();
     let p = all.iter().find(|r| r.0 == "p").unwrap();
-    2.0 * p.1.as_ref().unwrap().value
+    let speeds = sim.velocity().values.iter().map(|u| vec3::norm(*u));
+    [2.0 * p.1.as_ref().unwrap().value, speeds.fold(0.0, f64::max)]
 }
 
 #[test]
 fn f6_layers_that_turn_a_corner() {
-    let (with, without) = (loss(CENTRE), loss(""));
+    let ([with, _], [without, _]) = (loss("kinked_duct", CENTRE, 1500), loss("kinked_duct", "", 1500));
     let off = with / without - 1.0;
     println!("F6: loss {with:.4} with the key, {without:.4} without: {off:+.2e} (0.05)");
     assert!(off.abs() <= 0.05, "F6: {off:.2e}");
+}
+
+/// F13 (amendment 3): wall triangles 8 times as long as high, a mesh on which the first bound of F-1747 runs away.
+#[test]
+fn f13_long_triangles_at_layers_that_turn_a_corner() {
+    let (with, without) = (loss("long_triangles", CENTRE, 600), loss("long_triangles", "", 600));
+    println!("F13: loss and largest speed {with:.4?} with the key, {without:.4?} without (0.05)");
+    for (a, b) in with.iter().zip(without) {
+        assert!((a / b - 1.0).abs() <= 0.05, "F13: {a} against {b}");
+    }
 }
 
 /// Flow between two plates and two symmetry planes on bricks.
