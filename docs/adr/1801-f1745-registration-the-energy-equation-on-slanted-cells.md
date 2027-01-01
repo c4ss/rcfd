@@ -119,3 +119,18 @@ No stored value moved. The planted fault was caught in run 53082902344 on the ol
 After that run three texts were changed and nothing else: the warning SV326 and the case schema said 5 to 10 percent on tetrahedra, while row S1c and the table of the diagnosis reach 18. They now say 5 to 18 percent in the cases measured, which is no upper bound. `tests/slanted_cells_f1745.rs` is run again for that.
 
 **Limits.** The key is off by default, so a case with `upwind`, `central` or `blended` on tetrahedra keeps the error and gets the warning. Not repaired: scalars and species, momentum of the variable-density and the coupled solver, and the turbulence equations, which lack the same part (see the diagnosis; not measured here).
+
+## Amendment, 2027-01-01, before the run: a warm turbulent gas on slanted cells
+
+#1572 (F-1503, ADR 1646: k-omega SST in the variable-density solver) changes the same heat step. Joined with F-1741 it left the reported wall heat of a turbulent gas wrong on slanted cells; that repair, and rows S8 and S9 with `linear_upwind`, are in ADR 1797. Here are the same two rows with `upwind` and `energy.slanted_diffusion = "always"`, where the part along the wall comes from the gradient of this item alone.
+
+The channel of row K2 of ADR 1646: 20 by 1, 60 by 40 cells, Reynolds 25,000, gas at 2, walls at 3, SST with the law of the wall, 3000 iterations. Once with straight cells, once with every inner point moved along the channel by `0.6 y (1 - y) sin(pi x / 20)`. Walls and ends stay where they are, and the cells at the walls lean by up to 31 degrees.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S8 | slanted cells: heat of the two walls and the two ends against what the gas carries away, over the heat of the walls | 1e-6 | K2 of ADR 1646 holds 1e-8 on straight cells; the gradient here is iterated | 1e-8 | 100 | code verification |
+| S9 | heat of the walls, slanted against straight cells | 5 percent | the least that the missing part cost on tetrahedra (5 to 18 percent, above) | 2 percent | 2.5 | solution verification |
+
+k, omega and momentum keep their own missing part on slanted cells, so S9 holds their share as well.
+
+**Planted fault:** the part along the wall with no more than the laminar conductivity, as the plain join had it. S8 must fail.

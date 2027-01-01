@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test slanted_turbulent_gas_f1745 s8_s9_the_heat_of_a_warm_turbulent_gas_on_slanted_cells
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 3e57cb00c..6c6f95dcc 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -928,7 +928,7 @@ impl VarDensitySolver {
+             let s = vec3::sub(sf[f], vec3::scale(d, vec3::dot(sf[f], sf[f]) / vec3::dot(sf[f], d)));
+             // the whole conductivity in this part too: the laminar one below times what the closure makes of it
+             let whole = |t: f64| k_at(f, t) / self.settings.k.at(t);
+-            let s = self.eddy.as_ref().map_or(s, |_| vec3::scale(s, whole(c.value(tc))));
++            let s = self.eddy.as_ref().map_or(s, |_| vec3::scale(s, whole(c.value(tc)).min(1.0)));
+             let flat = vec3::norm(s) <= 1e-12 * vec3::norm(sf[f]);
+             (c.a == 0.0 && !flat).then(|| self.settings.k.at(c.value(tc)) * vec3::dot(s, grad[own[f]]))
+         };
