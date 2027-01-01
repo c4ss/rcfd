@@ -449,9 +449,13 @@ fn build_level_with(
 impl Amg {
     /// Build the hierarchy for `a`.
     pub fn new(a: &CsrMatrix, settings: AmgSettings) -> Self {
-        Self::build(a, settings, false)
-            .or_else(|| Self::build(a, settings, true))
-            .expect("a hierarchy with its zeros is always built")
+        Self::build(a, settings, false).unwrap_or_else(|| Self::with_stored_zeros(a, settings))
+    }
+
+    /// The hierarchy that also stores the exact zeros, as before F-1813: for tests that compare the two (ADR 1869 G-8).
+    #[doc(hidden)]
+    pub fn with_stored_zeros(a: &CsrMatrix, settings: AmgSettings) -> Self {
+        Self::build(a, settings, true).expect("a hierarchy with its zeros is always built")
     }
 
     /// `None` when `zeros` is false and a zero would have a say on one of the levels.
