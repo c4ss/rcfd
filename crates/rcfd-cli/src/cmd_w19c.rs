@@ -284,7 +284,7 @@ fn check_inputs(path: &str, args: &[String]) -> u8 {
 
 /// `rcfd check <case> [--json] [--set ...]`.
 pub fn cmd_check(args: &[String]) -> u8 {
-    let value_opts = [EXTRA_VALUE_OPTS, &["--refine", "--case-dir"]].concat();
+    let value_opts = [EXTRA_VALUE_OPTS, &["--refine", "--case-dir", "--poses"]].concat();
     let pos = positionals(args, &value_opts);
     let [path] = pos[..] else {
         return usage_error("check takes exactly one case file");
@@ -296,6 +296,10 @@ pub fn cmd_check(args: &[String]) -> u8 {
     // ADR 0737: the case facts and Refine x2, printed as JSON; nothing is written
     if flag(args, "--facts") || opt(args, "--refine").is_some() {
         return check_facts_or_refine(path, args);
+    }
+    // F-1690, ADR 1775: the mesh through its whole motion, without the flow
+    if flag(args, "--motion") {
+        return check_motion(path, args);
     }
     let json_out = flag(args, "--json");
     let report = |code: u8, diags: Value, rules_v: Value, mesh: Value| {
@@ -351,6 +355,91 @@ pub fn cmd_check(args: &[String]) -> u8 {
         );
     }
     report(code, ev["diagnostics"].clone(), rules_v, ev["mesh"].clone())
+}
+
+/// `rcfd check <case> --motion [--poses <n>] [--json]` (F-1690, ADR 1775): the mesh of the case moved through its prescribed
+/// motion, without the flow: the smallest share of its first size that a cell has left at each time, with the smoothing of the case
+/// and with the others. Exit 0, 3 (the case does not build, or has no such motion) or the code of a bad mesh when a cell would be
+/// pressed flat.
+fn check_motion(path: &str, args: &[String]) -> u8 {
+    let poses = match opt(args, "--poses").map_or(Ok(20), str::parse::<usize>) {
+        Ok(n) if n > 0 => n,
+        _ => return usage_error("--poses takes a number of times, at least 1"),
+    };
+    let told = |ds: &[rcfd_api::case::Diagnostic]| {
+        for x in ds {
+            eprintln!("{path}: {x}");
+        }
+        INVALID
+    };
+    let mut case = match Case::load(path) {
+        Ok(c) => c,
+        Err(d) => return told(&d),
+    };
+    if let Err(code) = apply_overrides(&mut case, args, path) {
+        return code;
+    }
+    let found = match rcfd_api::dynmesh::check_motion(&case, poses) {
+        Ok(f) => f,
+        Err(d) => return told(&d),
+    };
+    let code = if found.is_ok() { 0 } else { BAD_MESH };
+    if flag(args, "--json") {
+        println!("{}", serde_json::to_string_pretty(&found.to_json()).unwrap_or_default());
+        return code;
+    }
+    let title = |t: &rcfd_api::dynmesh::Tried| match t.exponent {
+        Some(k) => format!("{} {k}", t.method),
+        None => t.method.to_string(),
+    };
+    println!("{path}: the mesh through its motion, without the flow. The smallest share of its first size that a cell has left:");
+    let heads = found.tried.iter().enumerate();
+    let heads: Vec<String> = heads
+        .map(|(i, t)| format!("{}{}", title(t), if i == 0 { " (case)" } else { "" }))
+        .collect();
+    println!("{:>12}  {}", "time [s]", heads.join("  "));
+    for (i, time) in found.times.iter().enumerate() {
+        let row: Vec<String> = found
+            .tried
+            .iter()
+            .zip(&heads)
+            .map(|(t, h)| format!("{:>1$.3}", t.left[i].ratio, h.len()))
+            .collect();
+        let mesh = found.meshes[i]
+            .as_ref()
+            .map_or(String::new(), |m| format!("  mesh '{m}'"));
+        println!("{time:>12.5e}  {}{mesh}", row.join("  "));
+    }
+    let (time, w) = found.tried[0].worst(&found.times);
+    let [x, y, z] = w.position;
+    println!(
+        "worst cell with the smoothing of the case: {:.3} at {time:.5e} s, cell {} at ({x:.4e}, {y:.4e}, {z:.4e}){}",
+        w.ratio,
+        w.cell,
+        if found.is_ok() {
+            ""
+        } else {
+            ": the run would end or break down there"
+        }
+    );
+    for t in found.tried.iter().filter(|t| t.unsettled != 0.0) {
+        println!(
+            "{}: a displacement was not solved to its aim, so its numbers are not good",
+            title(t)
+        );
+    }
+    let best = found.best();
+    if best != &found.tried[0] {
+        let exponent = best
+            .exponent
+            .map_or(String::new(), |k| format!(", dynamic_mesh.smoothing.exponent = {k:?}"));
+        println!(
+            "most is left with dynamic_mesh.smoothing.method = \"{}\"{exponent}: {:.3}",
+            best.method,
+            best.worst(&found.times).1.ratio
+        );
+    }
+    code
 }
 
 /// `rcfd check <case> --facts` and `--refine 2` (ADR 0737 P1, P3; G16): the JSON of the service's `case.facts` and

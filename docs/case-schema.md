@@ -528,7 +528,8 @@ interface.
 
 Surfaces (plane, sphere, cylinder, cone and general quadric cuts, iso-clip, offset, rotational / translated instances),
 rakes, point clouds and case difference fields are library objects (`rcfd_post::surfaces`, `rcfd_post::compare`) without
-case-tree keys.
+case-tree keys. `rcfd post` cuts a finished run along a line, see
+[where along a duct the total pressure is lost](run-control.md#where-along-a-duct-the-total-pressure-is-lost).
 
 ### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
 
@@ -2054,6 +2055,11 @@ the flow is missing, the run gives one `warning` with `kind = "mass_balance_unso
 [run-control.md](run-control.md)). The warning changes nothing in the run. The growth starts
 from rounding, so such a run can look settled first and diverge later, and a run that ends in between is not warned by this: with one
 side of the box moving and `nu = 100` the flow had settled at iteration 31, was 4e-3 of the wall speed away at 200, and was warned at 232.
+
+**`solver.coupled_schur`** (`diagonal`, the default, or `row_sum`; F-1607, [ADR 1692](adr/1692-f1607-registration-the-row-sum-in-the-preconditioner-of-the-coupled-solver.md))
+is another way out of the same divergence. In cells taller than about 1.34 times their length the pressure correction computed with the
+diagonal of the momentum matrix is too large, and the error grows. `row_sum` computes it with the row sums, as SIMPLEC does. The
+converged flow is the same; the number of iterations changes. It is an error with any other algorithm and with `solver.alpha_u = 1`.
 
 Wave 19A (ADR 0029) added open boundaries, body forces, the energy equation and solid zones.
 

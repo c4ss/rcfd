@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test volume_tries_f1676 x1_crossings_are_found_and_nothing_else
+diff --git a/crates/rcfd-mesh/src/crossings.rs b/crates/rcfd-mesh/src/crossings.rs
+index 512ee6617..35ab8403e 100644
+--- a/crates/rcfd-mesh/src/crossings.rs
++++ b/crates/rcfd-mesh/src/crossings.rs
+@@ -61,7 +61,7 @@ pub fn crossings(s: &TriSurface) -> Vec<(usize, usize)> {
+     for i in 0..s.n_tris() {
+         let (lo, hi) = bounds(i);
+         tree.each_in(lo, hi, |j| {
+-            if j <= i {
++            if j <= i || s.tris[i].iter().any(|v| s.tris[j].contains(v)) {
+                 return;
+             }
+             let through = |a: usize, b: usize| {

@@ -30,7 +30,7 @@ use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_fv::bc::{Bc, FixedGradient, FixedValue, Freestream, Profile, Symmetry, ZeroGradient};
 use rcfd_fv::convection::{ConvScheme, TvdLimiter};
-use rcfd_fv::coupled::{CoupledSettings, CoupledSolver};
+use rcfd_fv::coupled::{CoupledSettings, CoupledSolver, SchurDiagonal};
 use rcfd_fv::ddt::{CflController, TimeScheme};
 use rcfd_fv::energy::{boussinesq_force, EnergySolver};
 use rcfd_fv::gradient::green_gauss;
@@ -2239,6 +2239,13 @@ impl Simulation {
                 "\"speed\" acts on the incompressible constant-density solver with solver.algorithm = \"coupled\"; this case does not run it",
             ));
         }
+        let row_sum = get_s(case, "solver.coupled_schur") == "row_sum"; // ADR 1692
+        if row_sum && (!coupled_alg || compressible || vdens || vof_on) {
+            return Err(diag(
+                "solver.coupled_schur",
+                "\"row_sum\" acts on the incompressible constant-density solver with solver.algorithm = \"coupled\"; this case does not run it",
+            ));
+        }
         cancel::point();
         let n_cells = geom.n_cells();
         let p_ref_cell = get_i(case, "solver.p_ref_cell").max(0) as usize;
@@ -2318,6 +2325,9 @@ impl Simulation {
             Engine::Vof(Box::new(VofState::new(case, &geom, u, p)?))
         } else if coupled_alg {
             let mut s = CoupledSettings::new(nu);
+            if row_sum {
+                s.schur = SchurDiagonal::RowSum;
+            }
             s.convection = conv;
             s.alpha_u = get_f(case, "solver.alpha_u");
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
@@ -4161,14 +4171,18 @@ impl Simulation {
     /// F-1130, ADR 1097 D2 (opt-in, library only): make the coupled engine (`solver.algorithm = "coupled"`) converge to the
     /// fixed point of the segregated default, SIMPLEC with `simplec` and SIMPLE without, at the case's `solver.alpha_u`:
     /// the coupled solver then runs without relaxation of its own and with the relative tolerance 0.1 of its linear solve.
-    /// `false` (and nothing changed) for another engine, after the first step, or with a body force, energy or solid zones.
+    /// `false` (and nothing changed) for another engine, after the first step, or with a body force, energy, solid zones or
+    /// `solver.coupled_schur = "row_sum"`.
     pub fn set_coupled_segregated_fixed_point(&mut self, simplec: bool) -> bool {
         if self.energy.is_some() || self.base_body.is_some() {
             return false;
         }
         match &mut self.engine {
             Engine::Coupled(s)
-                if s.iterations() == 0 && s.body_force.is_none() && !(0..s.geom.n_cells()).any(|c| s.is_solid(c)) =>
+                if s.iterations() == 0
+                    && s.settings.schur == SchurDiagonal::Diagonal
+                    && s.body_force.is_none()
+                    && !(0..s.geom.n_cells()).any(|c| s.is_solid(c)) =>
             {
                 s.segregated = Some(rcfd_fv::coupled::SegregatedFixedPoint {
                     alpha_u: s.settings.alpha_u,
@@ -5944,6 +5958,7 @@ impl Simulation {
         self.watch_values(&mut summary);
         self.say_time_fallback(summary.index);
         self.watch_pressure_mode(&summary);
+        self.watch_squeeze(&summary);
         if summary.done {
             if let Some(w) = self.means.as_ref().and_then(|m| m.empty_warning()) {
                 self.landing_warnings.push(w);
@@ -5951,6 +5966,21 @@ impl Simulation {
         }
         self.last = Some(summary);
         summary
+    }
+
+    /// F-1686, ADR 1770: warns once of a squeezed cell of a moving mesh, and adds it to the message of a run that broke down or
+    /// whose mesh failed.
+    fn watch_squeeze(&mut self, step: &StepSummary) {
+        let broke = self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
+        let Some(dm) = &mut self.dynmesh else { return };
+        self.landing_warnings.extend(dm.look(&self.geom.mesh, step.time));
+        let Some(why) = self.failure.as_mut() else { return };
+        if broke || why.starts_with(crate::dynmesh::FAILURE) {
+            if let Some(note) = dm.squeeze_note() {
+                *why = format!("{why}; {note}");
+                self.stop_reason = Some(why.clone());
+            }
+        }
     }
 
     /// F-1315, ADR 1387: looks at the residuals of a steady iteration and hands out one warning when they have grown; with
