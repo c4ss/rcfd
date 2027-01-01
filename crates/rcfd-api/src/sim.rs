@@ -2618,10 +2618,7 @@ impl Simulation {
             solver.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
             let turbulent = wall_heat::TurbulentHeat::from_case(case, &solver);
             solver.advective = turbulent.is_some(); // ADR 1852 D9
-            if turbulent.is_some() && get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
-                solver.limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
-                // ADR 1852 D5
-            }
+            solver.limiter = crate::carried_limiter_opt::Carried::Temperature.limiter(case);
             if transient_alg {
                 // linear for the frozen flux, solved tightly every step
                 solver.solver.tol_rel = 1e-10;

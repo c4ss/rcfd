@@ -13,6 +13,7 @@
 //! The diffusivity is either given (`diffusivity`, m^2/s) or `nu / Sc` (`schmidt`), which follows a
 //! temperature-dependent or non-Newtonian face viscosity when the flow solver uses one.
 
+use crate::carried_limiter_opt::Carried;
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
 use crate::level::{balance_key, refusal, settled, unbalanced, Hold};
@@ -557,6 +558,11 @@ fn make(
     // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
     t.gradient = crate::sim::gradient_options(case);
     t.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
+    let kind = match section {
+        "species" => Carried::Species,
+        _ => Carried::Scalars,
+    };
+    t.limiter = kind.limiter(case);
     t.relax = gf(case, &p("relax"));
     let hold = Hold::scalar(case, section, name, &mut t.relax);
     let src = gf(case, &p("source"));

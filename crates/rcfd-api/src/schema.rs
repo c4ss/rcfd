@@ -1065,6 +1065,27 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("none", &["none", "barth_jespersen"]).doc("Slope limiter of the linear_upwind face extrapolation of the momentum equation of simple/simplec (ADR 0081) and of piso/pimple, the moving-mesh step included (ADR 0183 P-A; not with time_advance = fractional_step), and of momentum, energy and face density with a gas of variable density (ADR 1730): none (default) extrapolates with the unlimited least-squares cell gradient; barth_jespersen multiplies the gradient of each velocity component (of variable density: also of enthalpy or temperature and density) by its Barth-Jespersen factor (the face values stay within the cell's own and neighbour values) in the convection term only. Measured stable on the FAN-01 sector mesh (laminar and SST, steady) where the unlimited scheme diverges, and second order on the Kovasznay flow (ADR 0081). Any other algorithm or scheme is an error"),
         )
         .field(
+            "linear_upwind_limiter_temperature",
+            Schema::enumeration("auto", &["auto", "as_flow", "none", "barth_jespersen"])
+                .doc("Limiter of linear_upwind for the temperature, constant density (F-1824, ADR 1880): auto (default) = as the flow in a turbulent run, none in a laminar one; as_flow = the value of linear_upwind_limiter; none = no limiter, values can go outside the range of the boundary values; barth_jespersen = this limiter whatever the flow has. It acts on the convection only, and a limited quantity can still leave its range. Needs convection = linear_upwind")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "linear_upwind_limiter_scalars",
+            Schema::enumeration("auto", &["auto", "as_flow", "none", "barth_jespersen"])
+                .doc("Limiter of linear_upwind for the scalars that the flow carries, constant density (F-1824, ADR 1880): auto (default) = none; as_flow = the value of linear_upwind_limiter; none = no limiter, values can go outside the range of the boundary values; barth_jespersen = this limiter whatever the flow has. It acts on the convection only, and a limited quantity can still leave its range. Needs convection = linear_upwind")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "linear_upwind_limiter_species",
+            Schema::enumeration("auto", &["auto", "as_flow", "none", "barth_jespersen"])
+                .doc("Limiter of linear_upwind for the species, constant density (F-1824, ADR 1880): auto (default) = none; as_flow = the value of linear_upwind_limiter; none = no limiter, values can go outside the range of the boundary values; barth_jespersen = this limiter whatever the flow has. It acts on the convection only, and a limited quantity can still leave its range. Needs convection = linear_upwind")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "linear_upwind_gradient",
             Schema::enumeration("face_neighbours", &["face_neighbours", "point_neighbours"])
                 .doc("Cells that the gradient of linear_upwind is fitted to, incompressible solvers with constant density (F-1570, ADR 1670): face_neighbours (default) = the cells across the faces of a cell, only four on a tetrahedron, with which a steady run on tetrahedra can run away or stand at residuals near 1e-3; point_neighbours = every cell that shares a point with it, for the momentum and for each quantity whose own convection scheme is linear_upwind. It changes the convection only, not the diffusion, the pressure gradient or the sources of the turbulence model. It is not available with compressible, variable density, VOF, overset meshes, solids and periodic_scheme = internal. It takes one cause away and does not promise that a run reaches its tolerance. It costs memory for the list of neighbours and some time per iteration")

@@ -3427,6 +3427,9 @@ turn and drift apart, also with `simplec_boundary_compensation = true`. The limi
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
 
+**SV334** (warning, `solver`, at the first key it names; [ADR 1880](adr/1880-f1824-registration-a-limiter-for-what-the-flow-carries.md)) needs the case only: constant density, `solver.linear_upwind_limiter = "barth_jespersen"`, and a
+temperature, scalar or species that the flow carries without this limiter. It names each of them and [its key](#a-limiter-for-what-the-flow-carries-f-1824-adr-1880). The fix sets the first key to `as_flow`. It is silent when the key says `none`, and for a scalar that the flow does not carry.
+
 **SV327** (info, `output`, at `solver.wall_loads`; [ADR 1807](adr/1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md)) needs the mesh: a `force`, `force_coefficient` or `moment` report on a wall whose
 cells do not stand upright on it, as tetrahedra do, without both keys of `solver.wall_loads`. The friction shown is then not the one that the flow feels. See "Friction on tetrahedra". Reports with `component = "pressure"` are left alone.
 
@@ -4781,7 +4784,8 @@ moves every `linear_upwind` result.
 `barth_jespersen` multiplies the least-squares gradient of each velocity component by its Barth-Jespersen factor before
 the face extrapolation `u_U + grad(u)_U . (x_f - x_U)`, so the face value stays within the range of the upwind cell's own
 and neighbour values (boundary values included). The explicit non-orthogonal correction of the momentum Laplacian keeps
-the unlimited gradient. Turbulence, scalar and energy equations are not limited at constant density.
+the unlimited gradient. At constant density the temperature of a turbulent run takes the limiter too. The temperature of a laminar run,
+scalars and species do not, unless [their own keys](#a-limiter-for-what-the-flow-carries-f-1824-adr-1880) say so; the turbulence quantities never do.
 
 With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
 takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and
@@ -4801,6 +4805,33 @@ Measured (ADR 0081):
 * Second order is kept on the Kovasznay flow (L2 order 2.17 on the finest pair, error within 1 % of the unlimited scheme).
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
+
+## A limiter for what the flow carries (F-1824, ADR 1880)
+
+`solver.linear_upwind_limiter` turns the limiter of the flow. What the flow carries has three keys of its own, for a flow of constant density
+with `solver.convection = "linear_upwind"`: `solver.linear_upwind_limiter_temperature`, `solver.linear_upwind_limiter_scalars` and
+`solver.linear_upwind_limiter_species`.
+
+| Value | Meaning |
+|---|---|
+| `auto` (default) | the temperature of a turbulent run as the flow; the temperature of a laminar run, scalars and species none |
+| `as_flow` | the value of `solver.linear_upwind_limiter` |
+| `none` | no limiter |
+| `barth_jespersen` | this limiter, whatever the flow has |
+
+To see what the limiter costs the heat, run the case twice, once with `none` for the temperature. The flow is the same to the last bit, since
+without buoyancy the temperature does not act on it.
+
+* **`none` can overshoot**: the values can go outside the range of the boundary values. A run does not warn of that. Compare the smallest and
+  largest value in the result with the boundary values.
+* **The limiter is no promise either.** It bounds what convection takes to a face, not the slanted part of the diffusion. On 4374 tetrahedra of
+  82 degrees with boundary values 0 and 1 the largest temperature was 1.076 with it and 1.036 without.
+* Without it a temperature and a scalar with equal numbers and boundaries agree. With `auto` in a turbulent run with the limiter on they do
+  not: there they differed by up to 0.12 of the range. The warning SV334 names such a case.
+
+A value other than `auto` is an error without the quantity, without `linear_upwind`, and with variable density, VOF or the compressible
+solver. A limiter is also an error with `solver.periodic_scheme = "internal"` and with solids. See
+[ADR 1880](adr/1880-f1824-registration-a-limiter-for-what-the-flow-carries.md).
 
 ## Value at symmetry planes (`solver.symmetry_face_value`, F-1762, ADR 1818)
 

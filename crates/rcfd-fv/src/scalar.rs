@@ -318,6 +318,8 @@ pub struct ScalarTransport {
     pub gradient: Option<GradientOptions>,
     /// Periodic faces as internal ones, see [`SweepExtras::coupled`] (`false` from [`ScalarTransport::new`]).
     pub coupled: bool,
+    /// Limiter of the linear-upwind gradient, see [`SweepExtras::limiter`] (`None` from [`ScalarTransport::new`]).
+    pub limiter: Option<Limiter>,
 }
 
 impl ScalarTransport {
@@ -342,6 +344,7 @@ impl ScalarTransport {
             history,
             gradient: None,
             coupled: false,
+            limiter: None,
         }
     }
 
@@ -373,6 +376,7 @@ impl ScalarTransport {
                 fixed: self.fixed.as_deref(),
                 gradient: self.gradient,
                 coupled: self.coupled,
+                limiter: self.limiter,
                 ..Default::default()
             },
         )
@@ -400,6 +404,7 @@ impl ScalarTransport {
                 fixed: self.fixed.as_deref(),
                 gradient: self.gradient,
                 coupled: self.coupled,
+                limiter: self.limiter,
                 ..Default::default()
             },
         );

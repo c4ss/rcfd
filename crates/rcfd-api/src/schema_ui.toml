@@ -1070,6 +1070,18 @@ advanced = "Makes a result independent of the order of the nodes in the mesh fil
 see = "case-schema.md#limited-linear-upwind-extrapolation-solverlinear_upwind_limiter"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
+[keys."solver.linear_upwind_limiter_temperature"]
+see = "case-schema.md#a-limiter-for-what-the-flow-carries-f-1824-adr-1880"
+advanced = "Only with a limiter for the flow, to choose that of the temperature apart from it; the default keeps earlier results."
+
+[keys."solver.linear_upwind_limiter_scalars"]
+see = "case-schema.md#a-limiter-for-what-the-flow-carries-f-1824-adr-1880"
+advanced = "Only with a limiter for the flow, to choose that of the scalars apart from it; the default keeps earlier results."
+
+[keys."solver.linear_upwind_limiter_species"]
+see = "case-schema.md#a-limiter-for-what-the-flow-carries-f-1824-adr-1880"
+advanced = "Only with a limiter for the flow, to choose that of the species apart from it; the default keeps earlier results."
+
 [keys."solver.linear_upwind_gradient"]
 see = "case-schema.md#neighbours-of-the-linear-upwind-gradient-solverlinear_upwind_gradient-f-1570-adr-1670"
 advanced = "Only for a mesh of tetrahedra, where it takes away one cause of a run that does not settle; the default keeps earlier results."
