@@ -100,7 +100,7 @@ fn k3_a_case_that_does_not_read_the_key_is_refused_at_it() {
     let piso = "algorithm = \"piso\"";
     let equations = |name: &str| format!("[solver.gradient_equations]\n{name} = true\n");
     for (what, says, text) in [
-        ("simplec", "solver.algorithm", with("algorithm = \"simplec\"", "")),
+        ("coupled", "solver.algorithm", with("algorithm = \"coupled\"", "")),
         (
             "variable density",
             "fluid.density",
