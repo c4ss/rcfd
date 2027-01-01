@@ -4641,7 +4641,10 @@ tetrahedra, the speed went too far by this part of the step:
 | fast half | 0.16 | 0.09 | 0.12 |
 | fast quarter | 0.23 | 0.13 | 0.19 |
 
-Take it where smooth profiles matter most, as in ducts and channels, and `barth_jespersen` where a sharp layer must not overshoot.
+In a turbulent channel with layers of prisms at the walls `barth_jespersen_points` settled (velocity residual 1e-8) where
+`barth_jespersen` stalled near 1e-4. Behind the inlets of the table both stalled, between 1e-4 and 6e-4. In short: it can settle where
+the other stalls, but it bounds less sharply. Take it where smooth profiles matter most, as in ducts and channels, and
+`barth_jespersen` where a sharp layer must not overshoot.
 
 With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
 takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and
