@@ -2615,11 +2615,12 @@ impl Simulation {
             solver.gradient = gradient_options(case);
             solver.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
             let turbulent = wall_heat::TurbulentHeat::from_case(case, &solver);
-            solver.advective = turbulent.is_some() || crate::mass_error_opt::removed(case); // ADR 1852 D9, ADR 1859
+            solver.advective = turbulent.is_some(); // ADR 1852 D9
             if turbulent.is_some() && get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
                 solver.limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
                 // ADR 1852 D5
             }
+            solver.advective |= crate::mass_error_opt::removed(case); // ADR 1859
             if transient_alg {
                 // linear for the frozen flux, solved tightly every step
                 solver.solver.tol_rel = 1e-10;
