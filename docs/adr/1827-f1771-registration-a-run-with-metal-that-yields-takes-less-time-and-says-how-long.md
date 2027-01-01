@@ -39,3 +39,59 @@ It counts 10 to 40 factorisations per load step, a rule that came from elastic c
 ## Step B, to be measured before it is registered
 
 The last sparse factor stays and serves as the preconditioner of conjugate gradients for the changed matrix; a new factor is made when that takes too many steps. No cells have to be chosen, and the residual is that of the true matrix. It is dropped if it takes more than about 30 steps in a solve. It would come behind a setting, since an answer within the tolerance of the solver does not have the same bits.
+
+## Amendment 1 (2027-01-01): the last factor as a preconditioner, measured on small models; one larger run is left
+
+The same case, 2 threads, conjugate gradients to 1e-11 of the right-hand side, a new factor after 60 steps without success. The shares are yielded volume. The normal forces of the cases that were compared agree to 3e-13.
+
+| Case | Factors before | With the old factor | Steps in a solve: middle, 90 %, most | Time in the solves, before and with, s |
+| --- | --- | --- | --- | --- |
+| 7 900 unknowns, 0.3 % yield | 22 | 5 | 35, 50, 50 | 9.5, 19.8 |
+| 7 900 unknowns, 5 % | 38 | 6 | 19, 50, 50 | 14.8, 21.1 |
+| 7 900 unknowns, 22 % | 49 | 9 | 25, 42, 50 | 17.5, 25.5 |
+| 51 700 unknowns, 6 % | 54 | 11 | 20, 45, 57 | 355, 360 |
+| 3 700 unknowns, friction 0.1 | 797 | 90 | 39, 51, 60 | 81.4, 84.5 (whole run) |
+| the same, nothing yields | 782 | 53 | 38, 55, 60 | 83.5, 68.5 (whole run) |
+
+The steps come from the contact points that open and close more than from the metal: without `[yielding]` it takes 43 in the middle. With friction the matrix of a case file is symmetric, since the bound is held during a solve, so conjugate gradients apply there too.
+
+**No gain up to 51 700 unknowns.** A factor grows faster with the mesh than a step, so the lead asks for one larger run before the verdict: about 206 000 unknowns, one stage of heat and load in 4 steps, 5 to 6 % yielding, 4 threads; before, with the old factor, and with an inner tolerance of 0.03 of the outer residual (a hundredth of that once the residual is below 1e-6).
+
+- **Prediction:** the tight one gains 1.8 (1.2 to 2.5), the loose one 3 (1.5 to 4).
+- **Rule, set before the run:** a gain below 1.5 in the time of the solves for both drops it for good. Above, it is registered as a setting that is off by default.
+
+**One ordering for the whole run** would save at most the 6 to 8 % that the orderings take, at the price of more fill. Dropped.
+
+## Amendment 2 (2027-01-01, before its code): step A, the estimate for `[yielding]`
+
+**What was counted,** in the ring in a seat, factorisations in the whole run:
+
+| Cells | Friction | Stages on the way | Load steps | Counted | Rule below |
+| --- | --- | --- | --- | --- | --- |
+| 4 nodes | no | 3 | 3 | 24 | 21 |
+| 4 nodes | no | 3 | 15 | 14 (nothing yields), 22, 36 to 38, 49, 31 and 54 on the finest mesh | 33 |
+| 4 nodes | no | 3 | 60 | 68 | 78 |
+| 4 nodes, 3 cycles, heat | no | 7 | 35 | 98 | 77 |
+| 10 nodes | no | 3 | 3, 6, 15 | 59, 72, 104 | 60, 72, 108 |
+| 4 nodes | 0.1 | 3 | 3, 15 | 186, 797 | 105, 525 |
+
+- **D1, the count.** Without friction: 6 for each stage and 1 for each load step with 4- and 8-node cells, 16 and 4 with nodes on the edges. With friction: 35 for each load step; the lead saw about 20 iterations a step in a run of their own, here it was 53 and 62. The reply says half to double of it as `usual_times`. The run with 14 lies below that: a case in which nothing yields and little moves needs fewer.
+- **D2, the time.** Until now the range of the count was multiplied with that of the speed, which gives sixteen times. Both are off at the same time and in the same direction only rarely. The range is now the product divided and multiplied by 2.7 (two independent factors of 2: `2^sqrt(2)`), together 7 times. That the two are independent is an assumption.
+- **D3, the memory.** Five copies of the matrix are held beside the factor, not two: the stiffness, the one with the metal, the one with the contact, the reduced one, and the copy by which an unchanged matrix is known. The state at the integration points is added. Both come from reading the code.
+- **D4, the range of the memory.** The factor is counted twice: with every contact point closed, as today, and with all open. In one general case with an open gap the factor had 42 to 46 MB and the estimate said 62; closed it was 88. The range goes from 0.8 of the sum with open contacts to 1.25 of that with closed ones. 0.8 and 1.25 are guesses, set after four runs were seen.
+- **D5, the count is told.** `yielding.factorisations` in the report, and a line at the end of the solve in the detailed log for every contact solve.
+- **D6.** Nothing changes for cases without `[yielding]`. Their memory can also come out too high when contacts stay open, which D4 would show; that is a question to the lead.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| E1 | a ring pressed into a ring that yields, 4-node cells, a case not counted above: counted factorisations in `usual_times` | inside | D1 | inside | 2 each way | validation of the estimate |
+| E2 | the same with 10-node cells, and the 4-node one with friction 0.1 | inside | D1 | inside; friction open | 2 each way | validation of the estimate |
+| E3 | `usual_seconds_range`, upper over lower end | 7.0 to 7.6 | D2 | 7.3 | 4 percent | code verification |
+| E4 | peak memory of the larger run of amendment 1, without the old factor, in the range told | inside | D4 | inside | 1.25 | validation of the estimate |
+| E5 | the lower end of the memory with the same mesh is the same whether the contact is pressed or has a gap | equal | D4, all open | equal | exact | code verification |
+| E6 | `yielding.factorisations` equals the number in the log line, and is at most the number of iterations | the same | D5 | met | exact | code verification |
+| E7 | every older test of the estimate, of contact and of yielding, unedited | 0 failed | D6 | 0 | exact | unchanged default output |
+
+**Planted faults.** (1) The rule for cells with nodes on their edges is taken for all: E1 must fail. (2) The two ranges are multiplied again: E3 must fail.
+
+**Decision rule.** Step A is done if E1 to E7 hold. If E1, E2 or E4 is missed, the number stays as it is, the miss is written down, and step A is partial.
