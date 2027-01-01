@@ -442,10 +442,10 @@ pub fn element_nodal_values(
         .collect())
 }
 
-/// A place in the section, radius and axis, and a stress or a strain there.
-type Sample = ([f64; 2], [f64; 6]);
+/// A place in the section, radius and axis, a stress or a strain there, and its weight in a fit.
+type Sample = ([f64; 2], [f64; 6], f64);
 
-/// The values at the nodes of a half section from those at the points of `elements` (ADR 1843, D7 and amendment 4): at each
+/// The values at the nodes of a half section from those at the points of `elements` (ADR 1843, D7, amendments 4 and 6): at each
 /// node the value there of the polynomial that fits the points of the elements around it best, of degree 1 for linear and
 /// 2 for quadratic elements. Where too few elements meet, as at the edge of a body, the next ones are taken too. `None` at
 /// a node of none of the elements, and at every copy.
@@ -460,21 +460,33 @@ fn section_fit(
     let own = |e: usize| mesh.element_nodes(e).iter().copied().filter(move |&n| n < in_section);
     let place = |x: &Vec3| [x[0].hypot(x[half.across()]), x[half.axis()]];
     let quadratic = |e: usize| !matches!(mesh.element_kind(e), ElementKind::Hex8 | ElementKind::Wedge6);
-    // the samples: all points of a quadratic element, and the mean of those of a linear one, where its stress is best
+    // the samples: the stress of an element is best as its mean for a linear one and as the plane through its points for a
+    // quadratic one, taken where the part of the next degree is zero or small
     let mut samples: BTreeMap<usize, Vec<Sample>> = BTreeMap::new();
     let mut around: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for &e in elements {
         let points = field.points_of(e);
-        let all = points.clone().map(|p| (place(&field.positions[p]), values[p]));
         let list = if quadratic(e) {
-            all.collect()
+            let all: Vec<Sample> = points
+                .map(|p| (place(&field.positions[p]), values[p], field.weights[p]))
+                .collect();
+            let all: Vec<&Sample> = all.iter().collect();
+            let corners: Vec<[f64; 2]> = match mesh.element_kind(e) {
+                ElementKind::Wedge15 => own(e).take(3).map(|n| place(&mesh.nodes()[n])).collect(),
+                _ => own(e).take(4).map(|n| place(&mesh.nodes()[n])).collect(),
+            };
+            inner_places(&corners)
+                .into_iter()
+                .map(|at| (at, fitted(&all, at, 3), 1.0))
+                .collect()
         } else {
             let share = 1.0 / points.len() as f64;
-            let mean = all.fold(([0.0; 2], [0.0; 6]), |(mut x, mut v), (y, w)| {
-                x.iter_mut().zip(y).for_each(|(a, b)| *a += share * b);
-                v.iter_mut().zip(w).for_each(|(a, b)| *a += share * b);
-                (x, v)
-            });
+            let mut mean = ([0.0; 2], [0.0; 6], 1.0);
+            for p in points {
+                let (y, w) = (place(&field.positions[p]), values[p]);
+                mean.0.iter_mut().zip(y).for_each(|(a, b)| *a += share * b);
+                mean.1.iter_mut().zip(w).for_each(|(a, b)| *a += share * b);
+            }
             vec![mean]
         };
         samples.insert(e, list);
@@ -485,7 +497,12 @@ fn section_fit(
     let mut out = vec![None; mesh.nodes().len()];
     for (&node, first) in &around {
         step(node);
-        let (terms, enough) = if quadratic(first[0]) { (6, 3) } else { (3, 4) };
+        let (terms, enough) = match mesh.element_kind(first[0]) {
+            ElementKind::Hex8 => (3, 4),
+            ElementKind::Wedge6 => (3, 6),
+            ElementKind::Wedge15 => (6, 5),
+            _ => (6, 3),
+        };
         let mut patch: BTreeSet<usize> = first.iter().copied().collect();
         while patch.len() < enough {
             let nodes = patch.iter().flat_map(|&e| own(e));
@@ -498,29 +515,43 @@ fn section_fit(
         let list: Vec<&Sample> = patch.iter().flat_map(|e| &samples[e]).collect();
         let x = mesh.nodes()[node];
         let at = [x[0], x[half.axis()]];
-        let size = list
-            .iter()
-            .map(|s| (s.0[0] - at[0]).hypot(s.0[1] - at[1]))
-            .fold(0.0, f64::max);
-        out[node] = Some(fitted(&list, at, size, terms));
+        out[node] = Some(fitted(&list, at, terms));
     }
     out
+}
+
+/// Places inside a cell of the section with these corners: of a triangle the three at a sixth from two of its sides, of a
+/// quadrilateral the four of the 2 x 2 Gauss rule.
+fn inner_places(corners: &[[f64; 2]]) -> Vec<[f64; 2]> {
+    let near = match corners.len() {
+        3 => [2.0 / 3.0, 1.0 / 6.0, 1.0 / 6.0, 0.0],
+        _ => {
+            let (a, b) = (0.5 + 0.5 / 3f64.sqrt(), 0.5 - 0.5 / 3f64.sqrt());
+            [a * a, a * b, b * b, a * b]
+        }
+    };
+    let n = corners.len();
+    let at = |k: usize, i: usize| (0..n).map(|c| near[(c + n - k) % n] * corners[c][i]).sum();
+    (0..n).map(|k| [at(k, 0), at(k, 1)]).collect()
 }
 
 /// The value at `at` of the polynomial of the first `terms` of 1, x, y, x^2, xy, y^2 that fits `samples` in the least
 /// squares. A term that the samples do not tell from those before it is left out.
 #[allow(clippy::needless_range_loop)]
-fn fitted(samples: &[&Sample], at: [f64; 2], size: f64, terms: usize) -> [f64; 6] {
+fn fitted(samples: &[&Sample], at: [f64; 2], terms: usize) -> [f64; 6] {
+    let far = samples.iter().map(|s| (s.0[0] - at[0]).hypot(s.0[1] - at[1]));
+    let size = far.fold(0.0, f64::max);
+    let all: f64 = samples.iter().map(|s| s.2).sum();
     let (mut a, mut b) = ([[0.0; 6]; 6], [[0.0; 6]; 6]);
-    for (p, v) in samples {
+    for (p, v, weight) in samples {
         let (x, y) = ((p[0] - at[0]) / size, (p[1] - at[1]) / size);
         let row = [1.0, x, y, x * x, x * y, y * y];
         for i in 0..terms {
-            (0..terms).for_each(|j| a[i][j] += row[i] * row[j]);
-            (0..6).for_each(|c| b[i][c] += row[i] * v[c]);
+            (0..terms).for_each(|j| a[i][j] += weight * row[i] * row[j]);
+            (0..6).for_each(|c| b[i][c] += weight * row[i] * v[c]);
         }
     }
-    let told = |pivot: f64| pivot > 1e-9 * samples.len() as f64;
+    let told = |pivot: f64| pivot > 1e-9 * all;
     for k in 0..terms {
         if !told(a[k][k]) {
             continue;
