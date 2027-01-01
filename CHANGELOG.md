@@ -14,10 +14,6 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Changed
 
-* **Results change for cases with `solver.linear_upwind_gradient = "point_neighbours"` and a periodic pair.** The cells at a periodic
-  side missed the cells that they touch across an edge or a point of that side, so a profile that is curved across the flow gave
-  a false slope along it (half a percent of the mean speed in a coarse turbulent channel). They now count at the place of their
-  images, shifted or turned. Cases without the key or without a periodic pair keep every bit.
 * **Results change for flows beside a symmetry plane.** `solver.component_diagonal` is now `"corrected"` when a case does not
   write it; it was `"averaged"`. This concerns the segregated solvers (`simple`, `simplec`, `piso`, `pimple`, also with variable
   density, sliding, moving, adapted or overset meshes) in cases with a boundary of `velocity = "symmetry"`, `"partial_slip"`,

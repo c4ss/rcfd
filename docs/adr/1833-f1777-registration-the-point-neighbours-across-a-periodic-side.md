@@ -102,3 +102,9 @@ P1 to P4 and P7 are tests and run on GitHub only.
 |---|---|---|
 | between the cylinders | 1.33 % | 0.02 % |
 | through them | 1.13 % | 0.03 % |
+
+## What is left of the effect of the seam
+
+With the repair, moving the seam still changes the row of cylinders by up to 0.03 % and the ring by 0.08 to 0.3 %, less on finer cells. The convected value on a periodic face is interpolated between the two cells, while an inner face takes `linear_upwind`. `face_neighbours` has that too. `periodic_scheme = "internal"` is the setting for it, and is refused together with `point_neighbours`. That the whole rest comes from there is likely, but was not measured.
+
+**Existing tests that move: none.** Three test files of main use `point_neighbours`; none of them runs it on a mesh with a periodic pair.
