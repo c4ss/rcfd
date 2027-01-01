@@ -54,7 +54,7 @@ New test: `crates/rcfd-mesh/tests/needle_recovery_f1795.rs`. "Series" is the box
 | N4 | the longest case of N1 and N2 on the runner | 30 s | T1 of ADR 1760 | 3 s | 10 | code verification |
 | N5 | each given triangle: area of its parts against its own, distance of their points from its plane over its longest side | 1e-10; 1e-12 | rounding | 1e-15 | 1e3 | code verification |
 | N6 | width 0.03, height 0.35, draw 1, without the option | the error of today, word for word | D4 | equal | exact | unchanged default output |
-| N7 | two boxes that cross, with the option | an error within 30 s whose place lies in the box round both | D5 | as stated | exact | input refused |
+| N7 | two boxes that cross, with the option | an error within 30 s whose place lies in the box round both | D5 | as stated | exact | code verification |
 | N8 | every existing test, unedited, `baseline_hashes` among them | 0 failed | D4 | 0 | exact | unchanged default output |
 
 **Planted faults,** a patch each: (1) no swap after a cut: N1 must fail. (2) the error without its place: N7 must fail.
@@ -89,6 +89,8 @@ Both planted faults are caught. Without the swaps a case of N1 ends with no mesh
 **The miss.** Every one of the 43 meshes has a face of 89 to 90 degrees: 31 of the 40 at width 0.03, 11 of 20 at 0.05, none of 80 at 0.08 and 0.15, one of 20 at 0.11. The faces belong to flat cells at or just above a plane side or the roof, where the needles end. The repair of ADR 1405 does not remove them. The surface is recovered there, so what is missed is the filling beside needles thinner than about a twentieth of their length.
 
 ## Amendment 1 (2027-01-01, after that run)
+
+The kind of row N7 reads "code verification" now; "input refused" is not one of the kinds of the process report.
 
 The limit of N3 stays and its last part is **missed**. The test now has it in two pieces. `n1` asserts it for the widths 0.08 and 0.15. `n3_known_miss_steep_faces_at_thin_needles` holds all 160 cases and is ignored. N1 and N2 print the number.
 
