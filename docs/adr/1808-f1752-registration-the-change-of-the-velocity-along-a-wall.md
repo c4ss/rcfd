@@ -314,3 +314,15 @@ The free mesh has no such direction. Periodic in both directions, 8 cells: three
 The lines "Size (agent)" and "Brief", the column "Margin" and the wording of the column "Kind" were brought into the form of `docs/process/agent-rules.md` after the registration. No check, limit, source or expectation was changed. The margins were not stated when the rows were registered.
 
 Addendum on a source: Mukha, Bensow and Liefvendahl (arXiv:2009.00295) was read in its abstract. Both statements given above are made there; the body of the paper was not read for them.
+
+## Amendment 11, 2027-01-01: V5 on moved points
+
+The numbers of amendment 9 came from split bricks whose inner points were not moved. The mesh of the test moves them by 0.1 of a cell. Agent `aaa157c8fa58fb259` (F-1762) found that 2.8e-5 is left there, and my run gives the same. Both keys and the exact speed on the sides, largest speed across:
+
+| viscosity | 0.02 | 0.1 | 10 |
+|---|---|---|---|
+| moved points | 1.1e-4 | 2.8e-5 | 2.9e-7 |
+
+It falls with the viscosity, so it belongs to the convection. My explanation: each face carries the product of two speeds, both taken at its centre. Both are linear in y and exact there, but their product is a square, and the centre of a face gives its mean only to second order. On points that are not moved these errors cancel. So the profile is no exact solution of the scheme on moved points, and the expectation of 1e-8 in the registration was wrong for the mesh it named. That this error shrinks with the cells was not checked.
+
+V5 now uses the points as they stand. The limit of 1e-6 stays. This is the second change of this set-up after a result.

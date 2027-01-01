@@ -367,7 +367,9 @@ fn v4_flow_between_cylinders_is_not_harmed() {
 #[test]
 fn v5_a_plate_that_slides() {
     let folder = Folder::new("v5");
-    let file = folder.mesh("8.msh", &channel(8));
+    // the points stay where they are: on moved ones the speed carried through a face, a product of two linear ones, is second order
+    let grid = |x: Vec3| x.map(|v| (8.0 * v).round() / 8.0);
+    let file = folder.mesh("8.msh", &split_bricks([4, 8, 4], [0.5, 1.0, 0.5], &grid, None));
     let side = |name: &str| {
         format!("[boundaries.{name}]\nvelocity = \"fixed\"\nvelocity_expression_x = \"1 [m/s] * (y / 1 [m])\"\n")
     };
