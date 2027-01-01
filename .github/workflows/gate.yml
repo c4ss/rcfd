@@ -8,7 +8,7 @@ env:
 jobs:
   values:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
@@ -16,16 +16,25 @@ jobs:
           toolchain: "1.99.0"
           components: rustfmt, clippy
       - name: clippy
-        run: cargo clippy -p rcfd-api -p rcfd-io --all-targets --locked -- -D warnings
+        run: cargo clippy -p rcfd-fem -p rcfd-api --all-targets --locked -- -D warnings
       - name: tests with their output
         if: always()
-        run: cargo test --release --locked -p rcfd-api --test solid_case_cut_out_bodies_f1772 -- --nocapture --test-threads 2
+        run: |
+          cargo test --release --locked -p rcfd-fem --test contact_given_f1772 -- --nocapture
+          cargo test --release --locked -p rcfd-api --test solid_case_cut_out_bodies_f1772 -- --nocapture --test-threads 2
+      - name: older tests of contact, unedited
+        if: always()
+        run: |
+          rc=0
+          cargo test --release --locked --no-fail-fast -p rcfd-fem --test contact_search_f1732 --test sa_contact --test sa_contact_covered_f1699 --test sa_contact_default_bits --test sa_contact_f601_default_bits --test sa_contact_f615_default_bits --test sa_contact_f623_default_bits --test sa_contact_faces_f601 --test sa_contact_fit_f599 --test sa_contact_friction_f1615 --test sa_contact_friction_iterations_f1673 --test sa_contact_hub_f604 --test sa_contact_lifted_f608 --test sa_contact_line_search_f684 --test sa_contact_moment_radius_f850 --test sa_contact_mortar_f623 --test sa_contact_mortar_hertz_f623 --test sa_contact_mortar_recovery_f638 --test sa_contact_mortar_recovery_hertz_f638 --test sa_contact_order --test sa_contact_project_f604_default_bits --test sa_contact_rounding_f1576 --test sa_contact_search_f601 --test sa_contact_supernodal_f615 --test sa_contact_targets_f601 --test sa_contact_tl_fallback_f639 --test sa_contact_unamended_f427 --test yielding_f1738 || rc=1
+          cargo test --release --locked --no-fail-fast -p rcfd-api  || rc=1
+          exit $rc
       - name: planted faults
         if: always()
         shell: bash
         run: |
           rc=0
-          for p in crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.volume.mutation.patch; do
+          for p in crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.volume.mutation.patch crates/rcfd-api/tests/solid_case_cut_out_bodies_f1772.contact.mutation.patch; do
             git apply "$p"
             cmd=$(head -1 "$p" | sed 's/^# expect-fail: //')
             if $cmd > out.txt 2>&1; then echo "NOT CAUGHT $p"; rc=1
