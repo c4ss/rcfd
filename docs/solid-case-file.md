@@ -1243,6 +1243,13 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
 - **It can take many passes:** a bar on a rough floor needed 51 for 2e-4, and a press fit of ten-node tetrahedra was not done after 200.
   Raise `max_passes`; a cycle that did not repeat goes on from its file. It stays an estimate, and where a small swing counts,
   `repeat_tolerance` must be smaller as well.
+- **The swing can settle long before the mean stress.** One case, not a rule: in that press fit, held against its pass 500, the place with
+  the largest swing had 0.02 % of the swing still to come after pass 3, and its mean stress 0.7 % of the swing, which took 170 passes to
+  come below 0.1 %. At the worst place of the model it was 0.5 % and 1.7 %. The change that the cycle prints is that of the whole stress,
+  with the mean, so it does not show this. To judge, compare the results after a few passes with those of some more.
+- **`repeat_at` helps where the place that counts does not creep.** In the bar the place with the largest swing was settled after pass 2,
+  the whole model to 2e-4 after about 55. In the press fit all places crept alike: 300 passes at the place with the largest swing, 400 for
+  the whole model.
 - **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
   `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
   while the bolts are tightened ends at once, since there is no pass yet.

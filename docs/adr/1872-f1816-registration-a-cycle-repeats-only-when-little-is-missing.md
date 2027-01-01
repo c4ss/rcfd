@@ -153,3 +153,16 @@ What is still to come is the sum of the later changes, with the last ratio for t
 **Planted faults four and five:** one pass in place of three, and the ratio not looked at. R must fail with each. Fault 1 is now caught by C and not by B, which ends in pass 10 with and without it.
 
 **This is a rule from two cases.** Both were known when it was chosen, so C and R show that it does what it was chosen for and do not prove it for a third case. R2 stays as an ignored test. **F-1816 stays partial.**
+
+## Note to amendment 5: the swing and the mean stress, measured by hand
+
+The same two cases were recorded pass by pass, the bar to pass 300 and the ring to pass 500. The swing is the difference of two states and the mean is half their sum, both as tensors. The table has the von Mises stress of what was still to come until the last pass, over the largest swing of the model.
+
+| | after pass 3: mean | swing | after pass 50: mean | swing | at most 2e-4 from pass: mean | swing |
+| --- | --- | --- | --- | --- | --- | --- |
+| bar, worst node | 1.1e-3 | 1.2e-4 | 2.1e-4 | 2.6e-5 | 55 | 2 |
+| bar, node of the largest swing | below 1e-9 | below 1e-9 | below 1e-9 | below 1e-9 | 2 | 2 |
+| ring, worst node | 1.7e-2 | 4.5e-3 | 6.7e-3 | 1.9e-3 | 400 | 300 |
+| ring, node of the largest swing | 7.3e-3 | 1.9e-4 | 3.9e-3 | 5.9e-5 | 300 | 3 |
+
+After pass 20 only every fifth, later every tenth and fiftieth pass was recorded, so the large pass numbers are rounded up. It is an observation on two cases and no check. Nothing in the code uses it.
