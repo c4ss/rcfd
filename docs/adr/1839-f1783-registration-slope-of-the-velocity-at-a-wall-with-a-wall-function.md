@@ -79,3 +79,58 @@ S3 on mirrored bricks: +13.1 percent today, V alone +13.1, D alone +13.2, **W al
 ## Amendment 2, 2027-01-01 09:16 UTC: ordinary settings at 16 cells, after S7 and before any run at 16
 
 S7 gives on the free mesh with 8 cells, all three uses changed: none +14.5 to +3.7 percent, pn +9.8 to +5.0. Without `omega_face_value` the change brings the free mesh **towards** bricks, with it away from them. Ordinary runs do not set that key, so S7 is run at 16 cells as well, W alone and all three, both meshes; reported, no limit. Prediction for free 16: pn about +10 today and +6 after, none worse settled than at 8. This does not soften S5: it stays the row that decides.
+
+## Addendum 2, 2027-01-01 10:38 UTC: all rows; no key, the item ends as a diagnosis
+
+Mean speed against plain bricks in percent, each run with the trial program, switched off or on. Cross flow in percent of the mean speed in brackets.
+
+| Mesh, cells | Keys | today | V | D | W | all three |
+|---|---|---|---|---|---|---|
+| mirrored 8 | pn + omega | +13.1 (1.3) | +13.1 (0.9) | +13.2 (1.3) | **-2.1** (1.5) | -1.9 (1.1) |
+| mirrored 8 | pn + omega, lu | +14.3 | | | | -0.7 |
+| mirrored 16 | pn + omega | +11.9 \* | | | **-0.8** | -0.7 |
+| mirrored 16 | pn + omega, lu | +14.0 \* | | | **+0.9** | +1.1 |
+| free 8 | pn + omega | -3.4 (0.6) | -4.9 (0.4) | -3.7 (0.6) | -6.9 (0.6) | -8.6 (0.4) |
+| free 8 | pn + omega, lu | -2.8 | | | | -8.4 |
+| **free 16** | pn + omega | **-1.0** | | | **-4.7** | **-6.3** |
+| **free 16** | pn + omega, lu | **-0.2** | | | **-4.0** | **-5.8** |
+| mirrored 8 | pn | +20.4 | | | +5.8 | +6.9 |
+| mirrored 16 | pn | +28.0 \* | | | +14.8 \* | +15.2 \* |
+| free 8 | pn | +9.8 | | | +6.9 | +5.0 |
+| free 16 | pn | +25.7 \* | | | +22.2 \* | +20.4 \* |
+| one layer of prisms 8, 16 | pn | +10.5, +16.5 | | | | +11.2, +17.3 |
+
+\* not settled at the end (last quarter 1e-3 to 6e-3). The mirrored 16 rows of today settle at +12.0 and +14.1 after 10000 iterations.
+
+**With all defaults (none) no run on tetrahedra is sound**, changed or not: cross flow 7 to 18 percent and mean speeds between -52 and +32 percent. Nothing is read from them, and S7 says nothing for that set.
+
+| Row | Result | |
+|---|---|---|
+| S1 | law 0.14 to 0.15 for the fit over the faces; 0.51 to 0.58 over the points | missed for `point_neighbours` |
+| S2 | free 2.5 to 0.08, mirrored 0.19 to 0.04 | holds |
+| S3 | **W alone counts on mirrored bricks.** The registered guess (D) was wrong, the one after the held layer right | |
+| S4 | at most 1.9 percent off, all three and W alone | holds |
+| **S5** | **free 16: 1.0 to 6.3 and 0.2 to 5.8 percent; W alone 4.7 and 4.0** | **missed** |
+| S6 | 3.4 to 8.6, 2.8 to 8.4 | missed |
+| S8 | 0.7 and 0.8 points further off | missed |
+| S9 | the same number to the last digit | holds |
+| S10 | differences 1e-13 (D, W) and 1e-7 (V), not the same bits. The bricks had y+ 125, not 60 | missed |
+
+**What this says**
+
+- **The 12 to 15 percent of F-1760 on mirrored bricks are explained: it is W**, the slope along the wall on the wall face. The true one is zero in a channel. The fit gives one because the wall's own velocity pulls it, and times the viscosity of the wall function it is a false 29 percent of the friction. All bricks there lean so that it has one sign.
+- **This is the error of F-1752 (ADR 1808), not a new one.** Its key `change_along_wall = "wall"` takes the same term away in another manner. No second key is needed for it.
+- **On the free mesh the same repair takes the result away from bricks**, by 3.5 to 3.8 points for W alone and 5 to 6 for all three, at 8 and at 16 cells. So the good numbers of F-1760 on free meshes are in part two errors that cancel: this one makes the flow too fast, and another one, not known, makes it too slow by about 6 percent. It falls slowly with the mesh (8.6, then 6.3). The production gradient was ruled out for a like gap in F-1773 (ADR 1829, T15). The wrong slope itself is an error without doubt; the held layer needs no flow to show it.
+- D is large on the held free mesh and hardly moves the flow. V lowers the cross flow by a third and the speed on the free mesh by 1.5 points.
+
+**Decision by the registered rule:** S5 fails for all three together and for W alone. V and D alone do not hold S4 on mirrored bricks. So no key is proposed. Vorticity and Q of the post-processing use the same fit (read from the code, not measured); they are noted here and not changed.
+
+**What a next item would ask:** what makes the free mesh 6 percent too slow once the wall slope is right. Until that is found, neither this repair nor F-1752 should be recommended for free meshes.
+
+Where this record names the branch of F-1773: that branch is not on GitHub. Its record is ADR 1829.
+
+## For the lead: roadmap entries
+
+> **F-1783 (new item), done as a diagnosis, no code.** In cells at a wall with a wall function the momentum equation fits the slope of the velocity to the wall's own velocity, 3.4 to 4.2 times too steep. On mirrored split bricks that explains the +12 to +14 percent of F-1760: with the right slope -0.7 to -2. On free meshes the repair makes the mean speed worse (16 cells: 1.0 to 6.3 percent off), so no key (ADR 1839).
+>
+> **Open, for a new item:** the second error on free meshes, about 6 percent too slow, which today's wrong slope hides.
