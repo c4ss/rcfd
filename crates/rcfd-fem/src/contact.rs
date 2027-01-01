@@ -3534,6 +3534,7 @@ fn drive_with(
     let model = stages[0].model;
     options.check()?;
     let made_before = condense::work().sparse_factors;
+    let yields = metal.is_some();
     let mut set = ContactSet::new(model, pairs, options)?;
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -4097,7 +4098,7 @@ fn drive_with(
     let forces = set.resultants(result.displacement_values(), &nodes)?;
     // F-1771 (ADR 1827 D5): so that the estimate of a check can be compared
     let made = condense::work().sparse_factors - made_before;
-    if made > 0 {
+    if yields && made > 0 {
         watch::note(&format!(
             "{made} factorisations in {iterations} iterations of {} load steps",
             steps.len()

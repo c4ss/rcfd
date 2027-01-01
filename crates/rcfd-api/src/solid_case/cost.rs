@@ -6,7 +6,7 @@ use super::*;
 use rcfd_fem::assemble::pattern;
 use rcfd_fem::conduction::Conduction;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
-use rcfd_fem::contact::condense::{most_kept, Condense};
+use rcfd_fem::contact::condense::{dearer, dense_bytes, kept_equations, Condense};
 use rcfd_fem::contact::fields::closed_entries;
 use rcfd_fem::contact::{ContactOptions, ContactPair};
 use rcfd_fem::mesh::ElementKind;
@@ -17,7 +17,7 @@ use rcfd_fem::solve::{node_blocks, CgPreconditioner, IcOrdering};
 use rcfd_fem::thermal::temperature_field;
 use rcfd_linalg::precond::ic_fill_count;
 use rcfd_linalg::skyline::rcm_envelope;
-use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, FrontWork, SupernodalAnalysis};
+use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, CondensedAnalysis, FrontWork, SupernodalAnalysis};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -425,8 +425,11 @@ const LESS_FILL: &str =
 const ABOVE: &str = "above the first natural frequency a complex factor is made in its place, with twice the memory";
 /// ADR 1742: 5 to 8 solves with springs and one without, in its tests.
 const OPEN: &str = "a body that starts open is brought to touch by a row of contact solves, which is not counted";
-/// ADR 1724: the time is that of the factors without it.
-const CONDENSED: &str = "with condense the bodies are factorised once and not in every iteration, which is not counted";
+const WHOLE: &str = "the stiffness of one contact iteration";
+/// ADR 1827 D7, D8.
+const CONDENSED: &str =
+    "with condense the bodies are factorised once and not in every iteration, and the iterations are not counted; a body that \
+     its contact nodes do not hold is only found in the run, which then takes the whole factor and more memory";
 const BOTH: &str =
     "the row of contact solves of a body that starts open, and that condense factorises the bodies less often, \
                     are not counted";
@@ -449,24 +452,69 @@ fn states_of(setup: &SolidSetup) -> Option<(usize, &BodiesSetup)> {
 
 /// The least and the most memory over the estimate in the measured runs of the kind of `setup` (ADR 1764 D5, D9); `None` with
 /// bodies that start open, of which none was measured.
-fn measured_range(setup: &SolidSetup, b: &BodiesSetup) -> Option<[f64; 2]> {
+fn measured_range(setup: &SolidSetup, b: &BodiesSetup, condensed: bool) -> Option<[f64; 2]> {
     let on_edges = |k: ElementKind| k.is_solid() && k.nodes_per_element() > k.corners();
-    (!b.open_start).then(|| match b.options.condense {
-        Condense::On if setup.model.mesh().blocks().iter().any(|b| on_edges(b.kind())) => MEASURED_CONDENSED_EDGES,
-        Condense::On => MEASURED_CONDENSED,
-        _ => MEASURED,
+    (!b.open_start).then(|| match condensed {
+        true if setup.model.mesh().blocks().iter().any(|b| on_edges(b.kind())) => MEASURED_CONDENSED_EDGES,
+        true => MEASURED_CONDENSED,
+        false => MEASURED,
     })
 }
 
-/// The most bytes of the dense matrices of condensed bodies (ADR 1724): the bodies seen from their contact nodes, that with
-/// the contact entries, and its factor. 0 without `condense`.
-fn condensed_bytes(setup: &SolidSetup, b: &BodiesSetup) -> u64 {
-    if b.options.condense == Condense::Off {
-        return 0;
+/// The elimination with which a run condenses the bodies (F-1771, ADR 1827 D7).
+struct Condensed {
+    factor: Factorisation,
+    /// The most bytes beside the factor: the fronts with one dense matrix, or the dense matrices of the iterations.
+    beside: u64,
+}
+
+/// What a run of `model` counts that condenses its bodies as `b` asks; `None` where it factors them whole (D8).
+fn condensed(model: &SolidModel, b: &BodiesSetup, why: &RefCell<String>) -> Option<Condensed> {
+    let o = &b.options;
+    if o.condense == Condense::Off || o.coupled_friction {
+        return None;
+    }
+    let equations = kept_equations(model, &b.pairs(), o).ok().filter(|e| !e.is_empty())?;
+    let m = Matrix::of(model, None, None, why)?;
+    let mut kept: Vec<usize> = if uses_transformation(model) {
+        let t = transformation(model, &[]).ok()?;
+        let t = t.t();
+        let of = |&eq: &usize| t.col[t.row_ptr[eq]..t.row_ptr[eq + 1]].iter().copied();
+        equations.iter().flat_map(of).collect()
+    } else {
+        let mut place = vec![Some(0); model.dof_map().n_equations()];
+        for (eq, _) in prescribed_equations(model, &[]).ok()? {
+            place[eq] = None;
+        }
+        (place.iter_mut().flatten().enumerate()).for_each(|(k, p)| *p = k);
+        equations.iter().filter_map(|&eq| place[eq]).collect()
+    };
+    kept.sort_unstable();
+    kept.dedup();
+    let analysis = CondensedAnalysis::new(&m.a, &kept).ok()?;
+    if kept.is_empty() || (o.condense == Condense::Auto && dearer(&m.a, &analysis, kept.len()).ok()?.is_some()) {
+        return None;
     }
     // and the two unknowns of each section (ADR 1754)
-    let m = (most_kept(&setup.model, &b.pairs(), &b.options).unwrap_or(0) + 2 * b.preloads.len()) as u64;
-    3 * 8 * m * (m + 1) / 2
+    let dense = kept.len() + 2 * b.preloads.len();
+    let (fronts, one) = (analysis.peak_front_bytes(), 4 * dense * (dense + 1));
+    Some(Condensed {
+        factor: Factorisation {
+            what: "the bodies away from their contacts",
+            kind: Kind::Supernodal,
+            unknowns: m.a.n - kept.len(),
+            entries: analysis.factor_entries(),
+            operations: analysis.multiply_adds(),
+            times: None,
+            held: 1,
+            bytes: analysis.storage_bytes() as u64,
+            matrices: 0,
+            fronts: Some(analysis.front_work()),
+            usual: None,
+            note: Some(CONDENSED),
+        },
+        beside: (fronts + one).max(dense_bytes(dense)) as u64,
+    })
 }
 
 /// How often the run of `setup` condenses its bodies, least and most (ADR 1764 D4): once, and again for each solve whose
@@ -584,13 +632,8 @@ impl Cost {
                 // the states have one factor, unless their temperatures change the stiffness
                 c.cut_sections(&mut m, first + if setup.temperature.is_some() { n } else { 1 });
             } else {
-                c.contact(
-                    &mut m,
-                    passes.map(|p| (first + p * n) * b.options.steps),
-                    b,
-                    measured_range(setup, b),
-                );
-                dense = condensed_bytes(setup, b);
+                let steps = passes.map(|p| (first + p * n) * b.options.steps);
+                dense = c.contact(&mut m, steps, b, Some(setup), why);
             }
         } else if let Some(a) = &setup.time_random {
             c.part2(a, &mut m);
@@ -620,13 +663,12 @@ impl Cost {
                 c.help = Some(SUPERNODAL);
             }
         } else if let (Some(b), Some(y)) = (&setup.bodies, &setup.yielding) {
-            c.contact(&mut m, [y.load_steps(b); 2], b, None);
+            c.contact(&mut m, [y.load_steps(b); 2], b, None, why);
             c.yields(y.load_steps(b), b, &setup.model, &m, why)?;
         } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
             // a preload is tightened first and then loaded
             let stages = if b.preloads.is_empty() { 1 } else { 2 };
-            c.contact(&mut m, [stages * b.options.steps; 2], b, measured_range(setup, b));
-            dense = condensed_bytes(setup, b);
+            dense = c.contact(&mut m, [stages * b.options.steps; 2], b, Some(setup), why);
         } else if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
             // tightened, then under load, each on its own cut model
             c.cut_sections(&mut m, 2);
@@ -712,27 +754,39 @@ impl Cost {
         self.push(m.factor(what, Kind::Supernodal, Some(times), 1, [2, 0]));
     }
 
-    /// The Newton iterations of a contact, each with a factor of the whole stiffness; `steps`: the load steps of the run,
-    /// least and most; `range`: that of [`measured_range`].
-    fn contact(&mut self, m: &mut Matrix, steps: [usize; 2], b: &BodiesSetup, range: Option<[f64; 2]>) {
+    /// The Newton iterations of a contact, each with a factor of the whole stiffness, or once with one of the bodies alone;
+    /// `steps`: the load steps of the run, least and most; `setup`: the case, unless its metal yields. The bytes beside the
+    /// factor and the matrices.
+    fn contact(
+        &mut self,
+        m: &mut Matrix,
+        steps: [usize; 2],
+        b: &BodiesSetup,
+        setup: Option<&SolidSetup>,
+        why: &RefCell<String>,
+    ) -> u64 {
         // a contact that stays open has fewer entries than the pattern
         self.approximate = true;
-        self.measured = range;
-        let mut f = m.factor(
-            "the stiffness of one contact iteration",
-            Kind::Supernodal,
-            None,
-            1,
-            [2, 0],
-        );
-        f.note = match (b.open_start, b.options.condense != Condense::Off) {
-            (true, true) => Some(BOTH),
-            (true, false) => Some(OPEN),
-            (false, true) => Some(CONDENSED),
-            (false, false) => None,
-        };
+        let apart = setup.and_then(|s| condensed(&s.model, b, why));
+        self.measured = setup.and_then(|s| measured_range(s, b, apart.is_some()));
+        if let Some(mut c) = apart {
+            c.factor.matrices = 2 * 16 * m.a.col.len() as u64;
+            if !b.open_start {
+                self.push(c.factor);
+                return c.beside;
+            }
+            // the approach with its springs takes the whole factor
+            let mut f = m.factor(WHOLE, Kind::Supernodal, None, 1, [2, 0]);
+            let more = (c.factor.bytes + c.beside).saturating_sub(f.bytes);
+            f.note = Some(BOTH);
+            self.push(f);
+            return more;
+        }
+        let mut f = m.factor(WHOLE, Kind::Supernodal, None, 1, [2, 0]);
+        f.note = b.open_start.then_some(OPEN);
         f.usual = f.note.is_none().then(|| [0, 1].map(|k| CONTACT_SOLVES[k] * steps[k]));
         self.push(f);
+        0
     }
 
     /// What a run with metal that yields needs beside [`Cost::contact`] (ADR 1827 D1, D3, D4): the count, and for now the
@@ -1126,6 +1180,60 @@ pub fn checked(cost: &Result<Cost, String>) -> Option<Value> {
         Ok(c) => c.check(),
         Err(why) => Some(json!({"memory_bytes": null, "why_not": why})),
     }
+}
+
+/// What a run expects of itself before its solve, at every size: an `estimate` without the free memory (F-1771, ADR 1827
+/// D10).
+pub fn expected(cost: &Result<Cost, String>) -> Value {
+    let c = match cost {
+        Ok(c) => c,
+        Err(why) => return json!({"memory_bytes": null, "why_not": why}),
+    };
+    let mut v = c.reply_without_free().unwrap_or_else(|| {
+        let mut v = c.to_json(None);
+        add_time(&mut v, &Time::Unknown(None, SMALL.into()));
+        v
+    });
+    if let Some(v) = v.as_object_mut() {
+        v.remove("free_memory_bytes");
+        v.remove("warning");
+    }
+    v
+}
+
+/// What a run took, beside `expected`, for its reply: `seconds` in all, and the most memory it held, which on Windows is only
+/// asked for from 10 s on (D10).
+pub fn took(expected: Value, seconds: f64) -> Value {
+    let short = cfg!(windows) && seconds < 10.0;
+    let most = if short { None } else { memory::peak() };
+    let mut v = json!({"expected": expected, "took": {"seconds": seconds, "memory_bytes": most}});
+    if most.is_none() {
+        v["took"]["why"] = json!(if short {
+            "on Windows the memory is asked for only after a run of 10 s or more"
+        } else {
+            "this system does not tell it"
+        });
+    }
+    v
+}
+
+/// [`took`] as one line.
+pub fn say_took(cost: &Value) -> String {
+    let (e, t) = (&cost["expected"], &cost["took"]);
+    let memory = match t["memory_bytes"].as_u64() {
+        Some(n) => format!("{} of memory at most", gb(n)),
+        None => format!("memory not known ({})", t["why"].as_str().unwrap_or_default()),
+    };
+    let range = &e["memory_range_bytes"];
+    let told = match (e["memory_bytes"].as_u64(), range[0].as_u64(), range[1].as_u64()) {
+        (Some(n), Some(a), Some(b)) => format!("about {} ({} to {})", gb(n), gb(a), gb(b)),
+        (Some(n), ..) => format!("about {}", gb(n)),
+        _ => "not known".into(),
+    };
+    format!(
+        "{memory} and {:.1} s in all; expected before: {told}",
+        t["seconds"].as_f64().unwrap_or_default()
+    )
 }
 
 /// The `estimate` of a reply as one line.

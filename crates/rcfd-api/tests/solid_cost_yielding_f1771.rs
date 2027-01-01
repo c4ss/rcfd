@@ -80,7 +80,7 @@ fn setup(mesh: &str, interference: f64, friction: f64) -> SolidSetup {
          [loads.top]\nkind = \"pressure\"\nset = \"i_high\"\npressure = 3.0e7\n\
          [contact_solver]\nsliding = \"small\"\nsteps = 6\nstages = [[], [\"temperature\", \"top\"], []]\n\
          [temperature]\nreference = 293.15\nuniform = 473.15\n[temperature.materials.o]\ntemperatures = [293.15, 473.15]\n\
-         yield_strength = [2.0e8, 1.3e8]\n[yielding.materials.o]\nhardening = 1.0e9\n",
+         yield_strength = [2.0e8, 1.3e8]\n[yielding.materials.o]\nhardening = 1.0e9\nhardening_rule = \"kinematic\"\n",
         part("i", 2.0e11, 1.2e-5),
         part("o", 7.0e10, 2.3e-5),
     );
@@ -90,7 +90,7 @@ fn setup(mesh: &str, interference: f64, friction: f64) -> SolidSetup {
 
 /// The factorisations of the run of the case, which has to yield, and the range told before it. E6.
 fn counted(mesh: &str, friction: f64) -> (usize, [usize; 2]) {
-    let s = setup(mesh, 6.0e-5, friction);
+    let s = setup(mesh, 1.2e-4, friction);
     let unknowns = s.model.dof_map().n_equations();
     let usual = Cost::of(&s).unwrap().factorisations[0].usual.unwrap();
     let lines = Rc::new(RefCell::new(Vec::new()));
@@ -106,6 +106,8 @@ fn counted(mesh: &str, friction: f64) -> (usize, [usize; 2]) {
     }
     println!("{mesh}, friction {friction}: {unknowns} unknowns, {made} factorisations in {iterations} iterations, told {usual:?}");
     println!("  {}", r.report["yielding"]["stages"]);
+    let share = r.report["yielding"]["materials"]["o"]["yielded_share"].as_f64().unwrap();
+    assert!(share > 0.01, "{mesh}: {share} of it yields, this is not the case of the row");
     assert!(made > 0 && made == in_log, "E6: report {made}, log {in_log}");
     assert!(made <= iterations, "E6: {made} in {iterations} iterations");
     (made, usual)
@@ -142,7 +144,7 @@ fn e2_so_are_those_with_friction() {
 #[test]
 fn e3_e5_the_ranges_of_time_and_memory() {
     let of = |interference: f64| Cost::of(&setup("four", interference, 0.0)).unwrap();
-    let (pressed, open) = (of(6.0e-5), of(-6.0e-5));
+    let (pressed, open) = (of(1.2e-4), of(-1.2e-4));
     let [from, to] = pressed.usual_seconds(1.0).unwrap();
     println!("E3: {from:.2} s to {to:.2} s, {:.3} times", to / from);
     assert!((7.0..=7.6).contains(&(to / from)), "E3: {}", to / from);
