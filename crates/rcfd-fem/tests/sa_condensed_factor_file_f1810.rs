@@ -1,7 +1,6 @@
 //! F-1810 (ADR 1866): two blocks of tetrahedra on each other, condensed to the nodes of both faces, with the factor in a file
 //! and in memory. M1: the most memory; M2, M3: the sizes against the symbolic phase; T1: the time. Every size is printed.
 
-use rcfd_core::vec3::Vec3;
 use rcfd_fem::assemble::stiffness;
 use rcfd_fem::builders::tet_box;
 use rcfd_fem::{Material, SolidModel};
@@ -21,10 +20,12 @@ const PASSES: usize = 20;
 fn block(divisions: [usize; 3], up: bool) -> (CsrMatrix, Vec<usize>) {
     let size = 0.1;
     let low = if up { 0.0 } else { -size };
-    let mesh = tet_box(Vec3::new(0.0, 0.0, low), Vec3::new(size, size, size), divisions).unwrap();
-    let z: Vec<f64> = mesh.nodes().iter().map(|p| p.z).collect();
+    let mesh = tet_box([0.0, 0.0, low], [size; 3], divisions).unwrap();
+    let z: Vec<f64> = mesh.nodes().iter().map(|p| p[2]).collect();
     let mut model = SolidModel::new(mesh);
-    model.add_material("all", Material::isotropic_elastic(2.0e11, 0.3, 0.0, 0.0).unwrap()).unwrap();
+    model
+        .add_material("all", Material::isotropic_elastic(2.0e11, 0.3, 0.0, 0.0).unwrap())
+        .unwrap();
     let k = stiffness(&model).unwrap();
     let far = if up { size } else { -size };
     let mut place = vec![None; k.n];
