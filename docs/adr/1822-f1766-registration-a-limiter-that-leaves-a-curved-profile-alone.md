@@ -249,3 +249,8 @@ Free mesh, half-height Reynolds number 1000, 20000 iterations or settled before,
 | K9, K9b | 4e-5 and 1e-4 of the residual | 0.1 | hold |
 
 **State: todo**, because K4c is missed. The lead decided on 2027-01-01, knowing this, that the value lands switched off and that no default is proposed.
+
+## Addendum 7, 2027-01-01: Windows and the planted fault
+
+- **Windows**, run 53109783337: the 5 tests of this item, `baseline_hashes`, the tests of the gradient of F-1570 and the page of the case schema hold. Commit 19f988d0c, before the last merges of main.
+- **Planted fault**, run 53109780442 on a run-only branch, since deleted: with the range taken across faces K6 fails ("the value does nothing of its own"), and K1 fails too, 2.4 percent against the limit of 1. K3, K5 and K7 do not notice.
