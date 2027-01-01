@@ -65,3 +65,26 @@ Drive a turbulent channel with `physics.body_force`. The friction is known befor
 ## Note on the form, 2027-01-01
 
 The lines "Size (agent)" and "Brief" and the columns "Source of the limit", "Margin" and "Kind" were added after the registration, for the form of `docs/process/agent-rules.md`, before any of the rows ran. No check or limit was changed.
+
+## Amendment 1 (2027-01-01, before rows M1 to M4 are run): another cause than the guess above
+
+Read in `crates/rcfd-fv/src/simple.rs`, and seen in one run that was there already (split bricks, 8 cells, no other key).
+
+**The guess does not fit the code.** It takes the answer of the solved momentum equation. While the drive is on, that answer is thrown away: the neighbour part `H` is formed from the velocity of the last iteration, whatever `solver.h_operator` says (`h_from_solution && self.driver.is_none()`). A cell then does answer with `rAU` times the force, and the size of the correction, one over the mean `rAU`, is right.
+
+**What is wrong is the kind of the correction.** Let `e` be the mean speed less the one asked for, `f` the force less the friction of the moment, `r` the mean `rAU`, and `w` how much the friction grows with the mean speed. An iteration does
+
+    e' = (1 - r w) e + r F,    F' = F - e' / r.
+
+The speed already sums up the force. The correction sums up the error once more. The eigenvalues solve `x^2 - q x + q = 0` with `q = 1 - r w`: their size is `sqrt(q)`, and for weak friction they lie at 60 degrees. The mean speed swings with a **period of 6 iterations**, and friction alone damps it. In a laminar channel `r w` is large enough. Behind wall functions it is nearly 0, and anything that feeds the swing keeps it alive.
+
+The run at hand has a period of 6.01 iterations over its last 2000.
+
+**A second suspect.** `H` from the last iteration is itself known to be barely stable with second-order convection (`docs/bfs-convergence-findings.md`), which is why it is no longer the default. The drive brings it back without a word.
+
+| Row | Run | What it says |
+|---|---|---|
+| M5 | given force with `solver.h_operator = "previous_iterate"`, the meshes of M1 | settles: the second suspect is none here. Does not settle: two causes |
+| M6 | the period of the mean speed in every run of M1 to M4 that swings | 6 within 0.3 whatever `alpha_u` and mesh: the derivation holds. Otherwise it does not |
+
+By this derivation a lower `alpha_u` makes `r w` smaller, so M3 should **not** cure it, against the first guess.
