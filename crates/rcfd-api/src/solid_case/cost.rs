@@ -7,7 +7,7 @@ use rcfd_fem::assemble::pattern;
 use rcfd_fem::conduction::Conduction;
 use rcfd_fem::constraint::{prescribed_equations, reduce as eliminate, Prescribed};
 use rcfd_fem::contact::condense::{dearer, dense_bytes, kept_equations, Condense};
-use rcfd_fem::contact::fields::closed_entries;
+use rcfd_fem::contact::fields::closed_entries_and_parts;
 use rcfd_fem::contact::{ContactOptions, ContactPair};
 use rcfd_fem::mesh::ElementKind;
 use rcfd_fem::mpc::wide::{row_blocks, wide_unknowns, Border};
@@ -52,6 +52,10 @@ const YIELDING_RANGE: f64 = 2.7;
 const YIELDING_MATRICES: u64 = 5;
 /// The memory of such a run over the sum with open contacts, least, and over that with closed ones, most (D4).
 const YIELDING_MEMORY: [f64; 2] = [0.8, 1.25];
+/// The bytes that an iteration with condensed bodies holds for the contacts (ADR 1827 D12): for each part of an entry its place in
+/// a list of 24 bytes with the room to grow, its second derivative, and its place in the rows by which the parts are added up;
+/// for each entry its place in the lower triangle, now and for the last factor.
+const CONTACT_ENTRY: [u64; 2] = [56, 24];
 /// The usual passes through a cycle of states until it repeats (ADR 1737 D15).
 const CYCLE_PASSES: [usize; 2] = [2, 4];
 
@@ -213,6 +217,8 @@ struct Matrix {
     /// The matrix without the border of its wide unknowns, and the entries of the border: what `cg` makes its preconditioner
     /// from with linear equations (ADR 1756 D9); `None` where that is `a`.
     rest: Option<(CsrMatrix, usize)>,
+    /// The parts that the contacts of `bodies` add when they are closed, and the entries that come of them.
+    closed: [u64; 2],
 }
 
 impl Matrix {
@@ -225,12 +231,14 @@ impl Matrix {
         why: &RefCell<String>,
     ) -> Option<Matrix> {
         let closed_entries = |m: &SolidModel, p: &[ContactPair], o: &ContactOptions| {
-            closed_entries(m, p, o).map_err(|e| *why.borrow_mut() = format!("the contacts: {e}"))
+            closed_entries_and_parts(m, p, o).map_err(|e| *why.borrow_mut() = format!("the contacts: {e}"))
         };
         let dofs = model.dof_map();
         let mut k = pattern(model.mesh(), &dofs);
+        let mut closed = [0; 2];
         if let Some(b) = bodies.filter(|b| !b.contacts.is_empty()) {
-            let entries = closed_entries(model, &b.pairs(), &b.options).ok()?;
+            let (entries, parts) = closed_entries(model, &b.pairs(), &b.options).ok()?;
+            closed = [parts, entries.len()].map(|n| n as u64);
             add_triplets(&mut k, &entries);
         }
         let mut extra = Vec::new();
@@ -268,6 +276,7 @@ impl Matrix {
             pair: false,
             envelope: None,
             rest,
+            closed,
         })
     }
 
@@ -771,13 +780,14 @@ impl Cost {
         self.measured = setup.and_then(|s| measured_range(s, b, apart.is_some()));
         if let Some(mut c) = apart {
             c.factor.matrices = 2 * 16 * m.a.col.len() as u64;
+            let beside = c.beside + m.closed[0] * CONTACT_ENTRY[0] + m.closed[1] * CONTACT_ENTRY[1];
             if !b.open_start {
                 self.push(c.factor);
-                return c.beside;
+                return beside;
             }
             // the approach with its springs takes the whole factor
             let mut f = m.factor(WHOLE, Kind::Supernodal, None, 1, [2, 0]);
-            let more = (c.factor.bytes + c.beside).saturating_sub(f.bytes);
+            let more = (c.factor.bytes + beside).saturating_sub(f.bytes);
             f.note = Some(BOTH);
             self.push(f);
             return more;
