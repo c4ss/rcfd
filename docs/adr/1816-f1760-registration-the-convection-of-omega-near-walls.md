@@ -1,0 +1,75 @@
+# ADR 1816: F-1760 registration: the convection of omega near walls
+
+- Status: registered 2027-01-01, before any code of F-1760
+- Item: F-1760
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
+- Branch `f1760-convection-of-omega`, on `f1746-diffusion-of-turbulence` (ADR 1802), on `f1752-change-along-the-wall` (ADR 1808)
+
+## The error
+
+Near a wall `omega` falls like 1/y. On tetrahedra a flow along the wall crosses slanted faces. The value of `omega` at such a face, taken from the cell upstream or rebuilt with its gradient, is far off, and what flows in and out of a cell no longer cancels. In a channel, where the convection is zero, it reaches 11 to 24 times the destruction in single cells. `omega` comes out 1.4 to 1.75 times too high, the eddy viscosity too low, and the channel up to 10 percent too fast. ADR 1808, amendments 5 to 8, has the search and the numbers.
+
+## Two ways, compared without the solver
+
+Only the face value of the convection changes, not the equation.
+
+- **(a)** rebuilt from `1/omega`, a straight line in the log layer. Needs a guard, as `1/omega` has no upper bound far from walls.
+- **(b)** rebuilt from `omega d`, with the distance `d` to the wall: constant in the log layer. The face value is that of `omega d` over the distance of the face centre. Far from walls the distances of neighbouring cells are nearly equal and it turns into the usual rebuild. An idea of the lead.
+
+The `omega` equation alone, `u`, `k` and `nu_t` of the log layer held, 8 cells; `omega` over the exact value in cells that touch the wall with an edge, and in those above up to 300 wall units:
+
+| | free mesh | split bricks |
+|---|---|---|
+| today, `linear_upwind` | 1.65, 1.70 | 1.33, 1.41 |
+| (a), `linear_upwind` | 1.06, 1.06 | 1.06, 1.11 |
+| (b), `linear_upwind` | **1.03, 1.04** | **1.03, 1.10** |
+| today, `upwind` | 1.86, 2.04 | 1.45, 1.46 |
+| (a), `upwind` | the same as today | the same as today |
+| (b), `upwind` | **1.02, 1.01** | **1.02, 1.08** |
+
+`upwind` here has the slanted part of the diffusion. The false convection over the destruction, rms over the cells without a wall face, with the whole profile of a channel of fine bricks held, and with a profile whose first cells lie at y+ 6:
+
+| Distance over the channel height | 0 to 0.075 | to 0.15 | to 0.3 | to 0.5 |
+|---|---|---|---|---|
+| fine bricks, free mesh: today | 14.2 | 11.3 | 21.6 | 10.2 |
+| (a) | 7.7 | 5.1 | 2.7 | 5.2 |
+| (b) | **5.0** | **3.5** | **1.8** | 8.5 |
+| y+ 6, free mesh: today | 12.5 | 12.7 | 20.1 | 8.3 |
+| (a) | **2.8** | **3.1** | **1.1** | 6.6 |
+| (b) | 5.4 | 4.1 | 1.8 | **1.9** |
+
+**Chosen: (b).** It is the better one where a wall function is used, it needs no guard, and it cures `upwind`, the default scheme, which (a) cannot. It is weaker than (a) in two places, and both are better than today: in the layer next to the wall on slanted cells, where `omega` goes like 1/y², and where two walls are equally near, because the distance has a kink there.
+
+## Design
+
+- **D1.** Key `turbulence.omega_face_value` = `"omega"` (default, as today) or `"omega_times_distance"`. It enters the hash and the written case only when set. Without it no operation is added.
+- **D2.** The convection of `omega` is assembled for `z = omega d` with the flux divided by the distance of the face centre, in the scheme of `turbulence.convection`. Then each column of the matrix is multiplied by the distance of its cell, so that `omega` stays the unknown. What leaves one cell enters the next, as before; with `upwind` no value can fall below zero.
+- **D3.** The distance at the face centre comes from the same search over the wall triangles as the one at the cell centres.
+- **D4.** In the gradient of `z` a wall face takes the value of its cell, since `omega d` has no wall value in the log layer. Other boundary faces take their `omega` times their distance. On a boundary with a given `omega` the face value stays the given one. Periodic faces take the partner cell with its own distance.
+- **D5.** Served: `k_omega_sst`, steady, constant density, `simple` and `simplec`. Refused at the key elsewhere, as untried: other models, `piso`, `pimple`, `coupled`, gas of variable density, `compressible`, VOF, sliding, moving and adapted meshes, and the periodic faces as internal ones. `k` is left alone: it is nearly constant in the log layer.
+- **D6.** Independent of `turbulence.slanted_diffusion` (F-1746): that part is formed with `omega` itself and its own gradient and must go in exactly once.
+
+## Checks
+
+"All keys" means `solver.face_velocity = "face_centre"`, `solver.change_along_wall = "wall"`, `linear_upwind_gradient = "point_neighbours"`, seam `pair`, and this key. Channel rows are driven by a given force and count only when friction and force agree within 1 percent and the value has stopped moving. The reference is bricks at the same mean y+, between two brick meshes by a straight line in the logarithm of y+.
+
+| Row | Check | Limit | Source of the limit | Expected | Kind |
+|---|---|---|---|---|---|
+| W1 | the held log layer, solved with the code: `omega` over the exact value, 8 cells, free mesh and split bricks, `upwind`, `linear_upwind` and `tvd_van_leer` | 1.15 in both classes | the script, rounded up | 1.01 to 1.10 | code verification |
+| W1c | the same without the key, free mesh | at least 1.3 | shows that W1 can fail | 1.65 | control |
+| W2 | turbulent channel, all keys, free mesh and split bricks, 8 and 16 cells, half-height Reynolds numbers 1000 and 5000, `linear_upwind` and `upwind` with `slanted_diffusion = "always"`: mean speed against bricks | 5 %; at 16 no more than 1 % further off than at 8 | half of the error without keys at 8 cells | too slow by 0 to 5 %: the shear (F-1761) gives too much `k` and is no longer hidden | solution verification |
+| W3 | layers from y+ 1 and tetrahedra, half-height Reynolds number 1000: distance of the mean speed from bricks with the same layers, with the key against without | not larger by more than 0.5 % | "must not get worse" | 0.1 % | no harm |
+| W4 | channel of bricks: mean speed with the key against without | 1e-6 | along the wall nothing changes from cell to cell, so the convection is zero both ways | 1e-9 | no harm |
+| W5 | backward-facing step of ADR 1802: reattachment length against the measured 6.26, with the key against without | not further off by more than 0.2 step heights | the limit of ADR 1802 | 0.1 | validation, no harm |
+| W6 | a stream with a given `omega` at the inlet that decays between slip walls, one wall far below: error against the exact decay, with the key over without | 1.5 | "does not harm" | 1.0 | solution verification |
+| W7 | kinked duct of ADR 1801 and 1803 with wall functions, tetrahedra: pressure loss against fine bricks, with the key against without | not further off by more than 1 % | "does not harm" | nearer | no harm |
+| W8 | free mesh, 8 cells, each of the three schemes, with and without `slanted_diffusion`: no run ends early, `omega` above zero everywhere | none | | | robustness |
+| W9 | default against the written default: hash, text, fields; `baseline_hashes` unedited | same bits | D1 | same | no regression |
+| W10 | every refusal of D5 at the key | an error there | D5 | | behaviour |
+| W11 | `linear_upwind` with and without `slanted_diffusion`, key set | same bits | D6: the part must not count twice | same | code verification |
+
+**Planted fault:** the distance of the upstream cell in place of that of the face. W1 must fail.
+
+**Decision rule.** Done when every row holds. A miss of W1, W4, W8, W9 or W11 leaves the item todo; any other miss makes it partial. W2 is judged again together with F-1761, in the ADR of that item. Whether the key may ever be the default is the maintainer's decision.
+
+**Not claimed:** heat transfer, transient flow, gas, moving meshes, `k_omega_wilcox`, a validation beyond W5.
