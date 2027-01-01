@@ -159,3 +159,5 @@ A relaxation from 0.7 down to 0.02 set by hand does not save that case either. L
 |---|---|---|---|---|---|
 | B9 | start 0, inlet 1, a source of 1e7 per second in a small spot: steady over 400 iterations with the default relaxation and with 0.05; in time over 300 steps, where the source sets in after 100 steps. The values become more than 1000 times the set range | no warning, not stopped, the same bits | the order of the lead | exact | code verification (control) |
 | B10 | start and all set values 300: steady with a source of 50 in the spot; in time with one that sets in after 100 steps | as B9 | the order of the lead | exact | code verification (control) |
+
+**Results by hand with the repaired rule (2027-01-01):** B9 and B10 hold in all five runs: no warning, not stopped, the bits of `"off"`. In B9 the values go from -6.8e4 to 8.5e5 with a set range of 1; in B10 from 299.7 to 304.1. The mesh pressed 4 to 1 with `"stop"` ends at iteration 31 (32 before). The message now also gives the steepest angle of the cell.
