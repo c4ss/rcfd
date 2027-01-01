@@ -1428,6 +1428,9 @@ cut_out = true
   mesh that is too coarse there. Their pressure is given as 0. `sliding = "small"` gives the smoother pressure. A round face with
   few facets in the finished run raises pressure and stress in the whole piece: with 3 on a quarter circle by 8 % and 13 % in a
   press fit, with 6 by 2 %.
+  A mean pressure on the cut of more than twice that of the second row inside gives a warning, and `pressure_at_cut` (`mean`,
+  `inside`, Pa) in the entry of the contact: the piece then differs from the finished run, as in its interference, unless the
+  pressure really rises there.
 - **Bodies that touch, on a finer mesh.** At a round face or a corner two meshes of one shape differ a little, so that small cells of
   one body lie inside the other body of the finished run. The case is then refused, and you say which body belongs to which (F-1772,
   [ADR 1828](adr/1828-f1772-registration-the-bodies-of-a-cut-out-named-by-the-user.md)):

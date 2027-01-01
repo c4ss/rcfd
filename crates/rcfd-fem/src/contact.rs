@@ -71,6 +71,8 @@ pub mod points;
 pub mod watch;
 pub mod yielding;
 
+pub use given::{beside_held, Bears};
+
 use friction::{ContactState, FrictionNode, Slide, Stage, Track, Updates};
 
 /// The work package that fills this module; `None` once it has landed.
@@ -555,6 +557,8 @@ pub struct ContactResult {
     /// misses the tolerance (F-1772, ADR 1828 amendments 4 and 6): ascending, by their place in `nodes`, each with
     /// that gap, m (below 0 an overlap).
     pub given: Vec<(usize, f64)>,
+    /// With [`ContactOptions::leave_out_given`]: the nodes of `nodes` with all three displacements prescribed, ascending.
+    pub held: Vec<usize>,
 }
 
 /// The part of the mean edge of the opposite faces up to which [`ContactOptions::small_sliding`] serves (F-1681, ADR 1765
@@ -4123,6 +4127,10 @@ fn drive_with(
         .with_stats(SolverStats::new(SOLVER_NAME, nf, iterations, last_residual));
     let forces = set.resultants(result.displacement_values(), &nodes)?;
     let given = set.given_among(result.displacement_values(), &nodes)?;
+    let held = match options.leave_out_given {
+        true => set.held_among(&fixed, &nodes),
+        false => Vec::new(),
+    };
     Ok(ContactResult {
         forces,
         result,
@@ -4132,5 +4140,6 @@ fn drive_with(
         end,
         condensation,
         given,
+        held,
     })
 }

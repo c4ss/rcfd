@@ -3,6 +3,7 @@
 //! tolerance, the contact closes it with the small free part at a very large force, or never. Such a condition is left out.
 
 use super::*;
+use std::collections::BTreeSet;
 
 /// The free part of a gap is the sum of the sizes of its gradient at free unknowns over that at all unknowns. Up to this one
 /// the gap counts as given. A mesh in single precision misses a plane by about 1e-7.
@@ -72,4 +73,45 @@ impl ContactSet {
             .filter_map(|(i, (_, w))| Some((i, w.gap?)))
             .collect())
     }
+
+    /// The nodes of `nodes` whose three unknowns are all among `fixed`, ascending.
+    pub(super) fn held_among(&self, fixed: &[(usize, f64)], nodes: &[ContactNode]) -> Vec<usize> {
+        let fixed: BTreeSet<usize> = fixed.iter().map(|e| e.0).collect();
+        let is = |v: usize, c: usize| self.dofs.equation(v, c).is_some_and(|eq| fixed.contains(&eq));
+        let all = nodes.iter().map(|n| n.node).filter(|&v| (0..3).all(|c| is(v, c)));
+        all.collect::<BTreeSet<usize>>().into_iter().collect()
+    }
+}
+
+/// What a node of a contact surface bears.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bears {
+    /// Its area, m^2.
+    pub area: f64,
+    /// Its pressure, Pa.
+    pub pressure: f64,
+    /// Whether a force of its own acts there.
+    pub closed: bool,
+}
+
+/// The mean pressure at the nodes of `held` that bear, and at the second row of nodes beside them (ADR 1828, D14): the first
+/// row is the other nodes of the `faces` with a held node, the second the other nodes of the faces that touch the first. The
+/// first row where there is no second; `None` where no held node bears or nothing is beside them.
+pub fn beside_held(faces: &[Vec<usize>], held: &[usize], nodes: &BTreeMap<usize, Bears>) -> Option<[f64; 2]> {
+    let held: BTreeSet<usize> = held.iter().copied().collect();
+    let next = |to: &BTreeSet<usize>, without: &BTreeSet<usize>| -> BTreeSet<usize> {
+        let touch = faces.iter().filter(|f| f.iter().any(|v| to.contains(v)));
+        touch.flatten().copied().filter(|v| !without.contains(v)).collect()
+    };
+    let mean = |of: &BTreeSet<usize>, closed: bool| {
+        let all = of.iter().filter_map(|v| nodes.get(v)).filter(|b| b.closed || !closed);
+        let (force, area) = all.fold((0.0, 0.0), |(f, a), b| (f + b.pressure * b.area, a + b.area));
+        (area > 0.0).then(|| force / area)
+    };
+    let first = next(&held, &held);
+    let second = next(&first, &held.union(&first).copied().collect());
+    Some([
+        mean(&held, true)?,
+        mean(&second, false).or_else(|| mean(&first, false))?,
+    ])
 }

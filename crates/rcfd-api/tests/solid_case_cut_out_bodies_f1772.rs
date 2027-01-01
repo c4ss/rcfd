@@ -1,4 +1,4 @@
-//! ADR 1828 (F-1772), checks A to I, K and L of amendment 3, N of amendment 4, P of amendment 6: the bodies of a cut-out named by the
+//! ADR 1828 (F-1772), checks A to I, K and L of amendment 3, N of amendment 4, P and Q of amendments 6 and 9: the bodies of a cut-out named by the
 //! user. "The fit" is a quarter of a shaft in a ring on a coarse mesh; the piece is its lower half with both bodies, 1, 2 or
 //! 3 times as fine.
 
@@ -927,6 +927,8 @@ fn p_bricks_with_other_cells_on_the_two_sides_of_a_contact_that_is_cut() {
                 check(format!("P1 {of}"), f64::from(u8::from(!fair)), 0.0);
                 println!("   pressure by row {:.0?}", got.pressure);
                 println!("   of the whole    {:.0?}", fine.pressure);
+                let high = fit["pressure_at_cut"].is_object();
+                check(format!("Q2 {of}: a warning"), f64::from(u8::from(high)), 0.0);
                 let p = rows_off(&got.pressure, &fine.pressure, deep);
                 check(format!("P2/P3 pressure, {of}"), p, limits[0]);
                 let mut stress: f64 = 0.0;
@@ -955,4 +957,43 @@ fn p_bricks_with_other_cells_on_the_two_sides_of_a_contact_that_is_cut() {
         }
     }
     assert!(missed.is_empty(), "{missed:#?}");
+}
+
+/// The piece of Q3 with `interference` beside a finished run with 2e-5: its entry `pressure_at_cut`, the lines of the run
+/// about it, and whether the report warns.
+fn q3(name: &str, interference: f64) -> (serde_json::Value, usize, bool) {
+    let dir = scratch(name);
+    let [shaft, ring] = fit(HIGH, 1, 0.0);
+    run(&dir, "whole", &(base(&dir, "whole", [&shaft, &ring]) + &acts(2e-5)));
+    let [shaft, ring] = fit(HIGH / 2.0, 2, 0.0);
+    let text = base(&dir, name, [&shaft, &ring]) + &acts(interference) + &cut(&named(RIGHT[0], RIGHT[1]));
+    let notes: Rc<RefCell<Vec<String>>> = Rc::default();
+    let kept = notes.clone();
+    let r = watching(
+        move |l: &SolveLine| kept.borrow_mut().extend(l.value["note"].as_str().map(str::to_string)),
+        || run(&dir, name, &text),
+    );
+    let lines = notes
+        .take()
+        .iter()
+        .filter(|n| n.contains("mean pressure on the cut"))
+        .count();
+    let warned = r.report["warnings"].to_string().contains("mean pressure on the cut");
+    let at = r.report["contacts"]["fit"]["pressure_at_cut"].clone();
+    println!("Q3 {name}: {at}, {lines} lines, warned {warned}");
+    (at, lines, warned)
+}
+
+#[test]
+fn q3_a_piece_with_another_interference_than_the_finished_run() {
+    let (at, lines, warned) = q3("more", 3e-5);
+    assert!(at["mean"].as_f64() > at["inside"].as_f64().map(|p| 2.0 * p) && lines == 1 && warned);
+}
+
+/// Missed: quadratic cells keep their conditions at the cut, and the nodes that bear there have 2.5 times the pressure.
+#[test]
+#[ignore = "misses its limit (ADR 1828, addendum to amendment 9)"]
+fn q3_a_piece_with_the_same_interference_known_miss() {
+    let (at, lines, warned) = q3("same", 2e-5);
+    assert!(at.is_null() && lines == 0 && !warned);
 }

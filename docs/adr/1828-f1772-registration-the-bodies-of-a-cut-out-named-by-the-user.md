@@ -220,3 +220,25 @@ The branch now has request D of the solid line in it (F-1744, F-1758, F-1763). W
 With `sliding = "small"` a condition of linear cells is a mean too, over the part of the faces that lies opposite (ADR 1784). D11 told the two kinds apart by "at a node" and "a mean over faces", so as written it left these conditions out never. A local run of the program showed it: pieces of P failed, or had 1265 MPa on the cut. The trial runs behind D11 had one limit for all conditions, so they did not show it.
 
 D11 is meant by cells: **linear cells have the limit 0.45, quadratic cells 1e-6.** The mean of linear cells is taken with weights that leave the node of the condition alone on its own side, so the reason given there holds for both kinds of sliding. That of quadratic cells takes in other nodes of its own body. The numbers found and all limits of P stay.
+
+## Amendment 9, 2027-01-01: a pressure on the cut that is far too high is said; before its code and before any hosted run of P
+
+The rule of D11 leaves out what it recognises. Another cause gives the same wrong pressure without a word: a piece that differs from the finished run, for example in the interference, or quadratic cells, whose conditions stay. In a local run a piece with an interference of 30 um beside a finished run with 20 um ended well with 597 MPa on the cut and 19 further in.
+
+**D14.** With `[cut_out]`, for each contact: the mean pressure of the nodes of the first surface that the cut holds and that bear, against the mean of the second row inside. Held is a node with all three displacements prescribed. The first row is the other nodes of the faces with a held node, the second the other nodes of the faces that touch the first; where there is no second row, the first is taken. Means are by area. Above **2** the run says it in one line, the report warns, and the entry of the contact has `pressure_at_cut` (`mean` and `inside`, Pa). Otherwise nothing is added. The second row and not the first, since the first is disturbed as well. A contact whose pressure really rises towards the cut can give the warning too; the text says what to look at.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| Q1 both means on a strip of faces with given pressures and areas; no second row; no held node that bears | 1e-12 relative; first row; none | by hand | 1e-16 | 1e4 | code verification |
+| Q2 no warning in the 8 pieces of P with cut displacements from 6 facets | none | the cut row bears next to nothing | none | exact | code verification |
+| Q3 the fit with quadratic cells, 2 times finer, 30 um in the piece and 20 um in the finished run: warning, one line, `pressure_at_cut`; 20 um in both: none | there; not there | D14 | 30 times; 1.3 times | 15; 1.5 | code verification |
+
+Not covered: linear cells in the case of Q3 lose the conditions at the cut by D11, and the run says how large the overlap there is.
+
+### Addendum to amendments 8 and 9, 2027-01-01: local runs
+
+The press fit of P with "small" sliding and 6 facets, 4 and 6 layers and the surfaces both ways round: all four runs end, with 4 MPa on the cut, 12 to 13 in the next row and 13 further in (whole model 13). Deep in the piece the pressure is off by at most 0.3 % and the von Mises stress by 2 %; 1 or 2 nodes are left out. With 3 facets in the finished run: 7 to 12 on the cut, 19 to 30 in the next row, 14 further in; off by at most 9 % and 13 %. None of them gives the warning of D14.
+
+**The second half of Q3 misses.** With quadratic cells and the same interference in both runs the nodes on the cut that bear have 33 MPa and the second row 13: 2.5 times, so the warning comes. The estimate of 1.3 took all nodes of the cut and not only those that bear. The pressure there is wrong, so the measure and the limit stay and the check is an ignored known miss. With 30 um it is 1193 MPa against 17.
+
+Also seen: where the second row bears nothing, any pressure on the cut gives the warning. Of 8 pieces with two contacts one did, with 3 MPa on the cut.
