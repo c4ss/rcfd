@@ -4839,6 +4839,9 @@ keep the value of the cell.
   steep faces the residuals can still stop above the tolerance, or the run can still diverge. With
   `solver.linear_upwind_limiter = "barth_jespersen"` the residuals can still stop near 1e-4; `"none"` lets them fall further, but
   the speed can overshoot at corners, so check its largest value.
+  At a periodic pair the cells that it touches across the pair count at the place of their images, and a velocity from across a
+  rotational pair is turned with it ([ADR 1833](adr/1833-f1777-registration-the-point-neighbours-across-a-periodic-side.md)).
+  `solver.periodic_gradient` does not act on this fit.
 
 It acts on the convection of the momentum and of each quantity whose own scheme is `linear_upwind`; `turbulence.convection` is
 `upwind` by default and then stays as it is. The diffusion, the pressure gradient, the sources of the turbulence model and the

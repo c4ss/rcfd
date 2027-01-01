@@ -496,6 +496,7 @@
     {"id":"cli:rcfd shape --json","kind":"cli_option","source":"help","parent":"cli:rcfd shape"},
     {"id":"cli:rcfd shape --out","kind":"cli_option","source":"help","parent":"cli:rcfd shape"},
     {"id":"cli:rcfd shape --pull","kind":"cli_option","source":"help","parent":"cli:rcfd shape"},
+    {"id":"cli:rcfd shape --size","kind":"cli_option","source":"help","parent":"cli:rcfd shape"},
     {"id":"cli:rcfd shape --spacing","kind":"cli_option","source":"help","parent":"cli:rcfd shape"},
     {"id":"cli:rcfd shape --unit","kind":"cli_option","source":"help","parent":"cli:rcfd shape"},
     {"id":"cli:rcfd shape --weld","kind":"cli_option","source":"help","parent":"cli:rcfd shape"},
