@@ -195,3 +195,22 @@ F-1747 (`solver.face_velocity`) is parked: on a large mesh with layers it runs a
 - **M, B and M3 rows** use the models alone, without the flow solver, so they do not depend on it.
 - **R1 and R2** have to pass again on this branch. They compare bits on one program.
 - The free mesh of R1 is the same file under a name of its own.
+
+## Amendment 8 (2027-01-01): on the mirrored mesh every run with F-1747 runs away
+
+Hosted run 53074784948, the job with the mirrored mesh: the plate and the step run away within 32 to 335 iterations in **all** settings, today's included. So F3 to F6 have no result there, and nothing is said about this key or F-1760.
+
+The plate was then run by hand on the mirrored mesh, today's setting, one key left out at a time, 600 iterations at most:
+
+| Left out | End |
+| --- | --- |
+| nothing | runs away at 332 |
+| `face_velocity = "face_centre"` (F-1747) | settles at 346, residual 1e-8 |
+| `linear_upwind_gradient = "point_neighbours"` | runs away at 44 |
+| `change_along_wall = "wall"` (F-1752) | runs away at 350 |
+| all three | runs away at 35 |
+| all three, and `convection = "upwind"` for the velocity | settles at 282 |
+
+So on this small general mesh F-1747 makes a run fail that settles without it, as on the large mesh for which it was parked. And the default fit of `linear_upwind` fails here with or without F-1747; the wider fit is needed.
+
+**The rows have to be run without F-1747**, which `main` does not have either. Before that run: F3 to F7 keep their limits, and every setting of them leaves out `face_velocity` and `change_along_wall`.
