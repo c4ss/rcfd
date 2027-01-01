@@ -1187,6 +1187,36 @@ pub struct FrontWork {
 }
 
 impl FrontWork {
+    /// That of `fronts`: the order and the count of eliminated columns of each.
+    fn of(mut fronts: Vec<(usize, usize)>) -> FrontWork {
+        fronts.sort_unstable();
+        let operations: f64 = fronts.iter().map(|&(m, ns)| panel_work(m, ns)).sum();
+        let order = |sixths: f64| {
+            let mut left = sixths / 6.0 * operations;
+            let at = fronts.iter().find(|&&(m, ns)| {
+                left -= panel_work(m, ns);
+                left <= 0.0
+            });
+            at.or(fronts.last()).map_or(1, |f| f.0)
+        };
+        let mut w = FrontWork {
+            orders: [order(1.0), order(3.0), order(5.0)],
+            entries: 0.0,
+            updates: 0.0,
+            products: 0.0,
+        };
+        for (m, ns) in fronts {
+            w.entries += off(m, m) as f64;
+            for p0 in (0..ns).step_by(NB) {
+                let nb = (ns - p0).min(NB);
+                let update = (off(m, m) - off(p0 + nb, m)) as f64;
+                w.updates += update;
+                w.products += update * nb as f64;
+            }
+        }
+        w
+    }
+
     /// The time of the numeric phase on this machine now, s, about, from a trial of about `trial` seconds: the set-up of the
     /// middle one of `orders`, and panels of two columns and full panels in each.
     pub fn seconds(&self, trial: f64) -> f64 {
@@ -1268,6 +1298,36 @@ struct Symbolic {
 }
 
 impl Symbolic {
+    /// The order and the count of eliminated columns of every front before the column `stop`.
+    fn fronts(&self, stop: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let sizes = self
+            .sn_ptr
+            .windows(2)
+            .take_while(move |w| w[0] < stop)
+            .map(|w| w[1] - w[0]);
+        self.rows.iter().map(Vec::len).zip(sizes)
+    }
+
+    /// The most entries of fronts and pending updates at once, when the elimination ends before the column `stop`.
+    fn peak_front(&self, stop: usize) -> usize {
+        let update = |m: usize, ns: usize| off(m, m) - off(ns, m);
+        let sizes: Vec<(usize, usize)> = self.fronts(stop).collect();
+        let (mut live, mut peak) = (0, 0);
+        for (s, &(m, ns)) in sizes.iter().enumerate() {
+            live += off(m, m);
+            peak = peak.max(live);
+            for &c in &self.children[s] {
+                live -= update(sizes[c].0, sizes[c].1);
+            }
+            live -= off(ns, m);
+            // an update of the unknowns from `stop` on does not wait
+            if self.rows[s].get(ns).is_some_and(|&r| r >= stop) {
+                live -= update(m, ns);
+            }
+        }
+        peak
+    }
+
     /// Half the squares of the fronts' orders at each eliminated column.
     fn multiply_adds(&self) -> f64 {
         let of = |(s, r): (usize, &Vec<usize>)| -> f64 {
@@ -1635,8 +1695,7 @@ impl SupernodalAnalysis {
 
     /// The order and the count of eliminated columns of every front.
     fn fronts(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
-        let sizes = self.sym.sn_ptr.windows(2).map(|w| w[1] - w[0]);
-        self.sym.rows.iter().map(Vec::len).zip(sizes)
+        self.sym.fronts(self.n)
     }
 
     /// Entries of the strict lower factor, before it is made ([`SupernodalLdlt::factor_entries`]).
@@ -1657,18 +1716,7 @@ impl SupernodalAnalysis {
 
     /// The most bytes of fronts and pending updates at once ([`SupernodalLdlt::peak_front_bytes`]), `bytes` a value.
     pub fn peak_front_bytes(&self, bytes: usize) -> usize {
-        let update = |m: usize, ns: usize| off(m, m) - off(ns, m);
-        let sizes: Vec<(usize, usize)> = self.fronts().collect();
-        let (mut live, mut peak) = (0, 0);
-        for (s, &(m, ns)) in sizes.iter().enumerate() {
-            live += off(m, m);
-            peak = peak.max(live);
-            for &c in &self.sym.children[s] {
-                live -= update(sizes[c].0, sizes[c].1);
-            }
-            live -= off(ns, m);
-        }
-        bytes * peak
+        bytes * self.sym.peak_front(self.n)
     }
 
     /// Multiply-adds of the factorisation, `c^2/2` for a column of `c` entries below the diagonal.
@@ -1678,33 +1726,7 @@ impl SupernodalAnalysis {
 
     /// What the numeric phase has to do, for a guess of its time.
     pub fn front_work(&self) -> FrontWork {
-        let mut fronts: Vec<(usize, usize)> = self.fronts().collect();
-        fronts.sort_unstable();
-        let operations = self.operations();
-        let order = |sixths: f64| {
-            let mut left = sixths / 6.0 * operations;
-            let at = fronts.iter().find(|&&(m, ns)| {
-                left -= panel_work(m, ns);
-                left <= 0.0
-            });
-            at.or(fronts.last()).map_or(1, |f| f.0)
-        };
-        let mut w = FrontWork {
-            orders: [order(1.0), order(3.0), order(5.0)],
-            entries: 0.0,
-            updates: 0.0,
-            products: 0.0,
-        };
-        for (m, ns) in fronts {
-            w.entries += off(m, m) as f64;
-            for p0 in (0..ns).step_by(NB) {
-                let nb = (ns - p0).min(NB);
-                let update = (off(m, m) - off(p0 + nb, m)) as f64;
-                w.updates += update;
-                w.products += update * nb as f64;
-            }
-        }
-        w
+        FrontWork::of(self.fronts().collect())
     }
 
     /// Whether `a` has the analysed pattern: the same dimensions, row pointers and column indices.
@@ -1939,6 +1961,27 @@ impl CondensedAnalysis {
     pub fn multiply_adds(&self) -> f64 {
         self.sym.multiply_adds()
     }
+
+    /// Entries of the strict lower factor of the eliminated unknowns, the rows of the kept ones included.
+    pub fn factor_entries(&self) -> usize {
+        self.sym.fronts(self.stop).map(|(m, ns)| off(ns, m) - ns).sum()
+    }
+
+    /// Bytes of the factor, as [`CondensedLdlt::storage_bytes`] without the Schur complement.
+    pub fn storage_bytes(&self) -> usize {
+        let arrays: usize = self.sym.fronts(self.stop).map(|(m, ns)| off(ns, m) + m).sum();
+        8 * (arrays + 2 * self.order.len())
+    }
+
+    /// The most bytes of fronts and pending updates at once ([`CondensedLdlt::peak_front_bytes`]).
+    pub fn peak_front_bytes(&self) -> usize {
+        8 * self.sym.peak_front(self.stop)
+    }
+
+    /// What the elimination has to do, for a guess of its time.
+    pub fn front_work(&self) -> FrontWork {
+        FrontWork::of(self.sym.fronts(self.stop).collect())
+    }
 }
 
 /// The supernodal `L D L^T` of a symmetric matrix stopped before the kept unknowns `c`: the factor of `K_ii` and the Schur
@@ -2147,6 +2190,11 @@ impl CondensedLdlt {
         let mut x = vec![0.0; z.len()];
         self.order.iter().zip(&z).for_each(|(&o, v)| x[o] = *v);
         x
+    }
+
+    /// The most bytes of fronts and pending updates at once while it was made.
+    pub fn peak_front_bytes(&self) -> usize {
+        self.f.peak_front_bytes
     }
 
     /// Bytes of the factor and of the Schur complement.

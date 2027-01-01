@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test condensed_sizes_f1771 m4_the_sizes_before_are_those_of_the_elimination
+diff --git a/crates/rcfd-linalg/src/sparse_chol.rs b/crates/rcfd-linalg/src/sparse_chol.rs
+index 56d797604..12dadc856 100644
+--- a/crates/rcfd-linalg/src/sparse_chol.rs
++++ b/crates/rcfd-linalg/src/sparse_chol.rs
+@@ -1975,7 +1975,7 @@ impl CondensedAnalysis {
+ 
+     /// The most bytes of fronts and pending updates at once ([`CondensedLdlt::peak_front_bytes`]).
+     pub fn peak_front_bytes(&self) -> usize {
+-        8 * self.sym.peak_front(self.stop)
++        8 * self.sym.fronts(self.stop).map(|(m, _)| m).max().unwrap_or(0)
+     }
+ 
+     /// What the elimination has to do, for a guess of its time.

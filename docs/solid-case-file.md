@@ -199,13 +199,27 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
 - `rcfd solid <case> --check` and the tools `solid_check` and `start_run` answer with `estimate` when the run needs at least 1 GB, or
   when its time can reach a minute: `memory_bytes`, `free_memory_bytes` (null when the system does not say it), the list
   `factorisations` (what, how large, how often) and `seconds` with its range, half to double. A smaller case gets the same reply as before.
+- Every run of `rcfd solid` says on its error stream `expected:` with memory and time before the solve, at every size, and `took:` with the
+  most memory it held and its time at the end. With `--json` both are in `cost`. On Windows the memory is asked for only after a run
+  of 10 s or more (F-1771).
 - A case with `[contacts]` or `[preloads]` gets it at every size, a small one without a time (F-1680,
   [ADR 1764](adr/1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md)).
 - With `[contacts]`, `memory_range_bytes` says how much runs of this kind, measured on Windows, took for such an estimate: 0.6 to 1.0 times it with
   `condense = "on"` (0.5 to 1.0 with cells that have nodes on their edges), 1.0 to 1.5 times it without. The largest of these runs had 78000 unknowns; a larger one can lie outside, with
   `condense` rather below. On Linux the estimate has 0.4 of a factor more, which the system library there keeps in use; that is
-  measured in two small runs only. Of 15 later runs on Linux with ten-node cells and `condense`, seven took less than the range says, down to 0.38 times the
-  estimate: a limit that is refused there can be enough, and the refusal names one that is taken. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+  measured in two small runs only. Of 15 later runs on Linux with ten-node cells and `condense`, seven took less than the range says, down to 0.38 times
+  the estimate of that time, which still counted the factor of the whole stiffness: a limit that is refused can be enough, and the refusal names one that
+  is taken. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+- With `condense` the estimate counts the elimination that the run makes, of the bodies without their contacts, and the dense matrices
+  of the contact unknowns, not the factor of the whole stiffness; for `"auto"` it makes the same choice as the run. If the contact nodes
+  do not hold a body, which only the run finds out, the whole factor is made and the run needs more (F-1771).
+- With `[yielding]` (F-1771, [ADR 1827](adr/1827-f1771-registration-a-run-with-metal-that-yields-takes-less-time-and-says-how-long.md))
+  `usual_times` comes from a rule: 6 factorisations for each stage and 1 for each load step, 16 and 4 with cells that have nodes on
+  their edges, and 35 for each load step with friction; the range is half to double. The rule was made from counted runs of one model with at most
+  12300 unknowns. `usual_seconds_range` goes from the product divided by 2.7 to the product times 2.7, which takes the errors of the
+  count and of the speed as independent. That is a guess, and a run can lie outside. `memory_range_bytes` goes from all contacts open to
+  all closed, widened by a guess for what is not counted. The report says the real number in `yielding.factorisations`, the log at the
+  end of each contact solve with such metal.
 - Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
   warning, and the limit still ends it.
 - With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the

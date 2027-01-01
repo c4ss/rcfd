@@ -264,6 +264,11 @@ pub fn take_work() -> Work {
     WORK.take()
 }
 
+/// The same without beginning anew.
+pub fn work() -> Work {
+    WORK.get()
+}
+
 pub(super) fn count(add: impl FnOnce(&mut Work)) {
     let mut w = WORK.get();
     add(&mut w);
@@ -307,6 +312,33 @@ pub(super) struct Condensed {
 pub fn most_kept(model: &SolidModel, pairs: &[ContactPair], options: &ContactOptions) -> Result<usize> {
     let m = touched(&ContactSet::new(model, pairs, options)?).len();
     Ok(if m > MOST { 0 } else { m })
+}
+
+/// Every equation that a contact of `model` can touch, as [`most_kept`] counts them. Empty when they are more than a
+/// condensation takes.
+pub fn kept_equations(model: &SolidModel, pairs: &[ContactPair], options: &ContactOptions) -> Result<Vec<usize>> {
+    let own = touched(&ContactSet::new(model, pairs, options)?);
+    Ok(if own.len() > MOST { Vec::new() } else { own })
+}
+
+/// Why [`Condense::Auto`] does not condense: the multiply-adds of `analysis`, which keeps `m` unknowns of `matrix`, with those
+/// of its dense factors, and those of the iterations without it. `None` where it condenses (D4).
+pub fn dearer(
+    matrix: &CsrMatrix,
+    analysis: &CondensedAnalysis,
+    m: usize,
+) -> std::result::Result<Option<[f64; 2]>, SkylineError> {
+    let once = analysis.multiply_adds() + DENSE_FACTORS * (m as f64).powi(3) / 3.0;
+    let whole = ITERATIONS * SupernodalAnalysis::nested_dissection(matrix)?.multiply_adds();
+    Ok((once >= whole).then_some([once, whole]))
+}
+
+/// The most bytes that the iterations of a condensed solve with `m` contact unknowns hold in dense matrices: the bodies seen
+/// from the contacts, the factor of that with the contact entries, and for an update of it the columns of a quarter of its
+/// rows with their square.
+pub fn dense_bytes(m: usize) -> usize {
+    let rows = m / 4;
+    8 * (m * (m + 1) + rows * m + rows * rows)
 }
 
 /// Every equation that a contact can touch: those of the nodes of both surfaces.
@@ -449,12 +481,7 @@ pub(super) fn condensed(
             };
             let analysis = CondensedAnalysis::new(&matrix, &kept).map_err(place)?;
             if options.condense == Condense::Auto {
-                let once = analysis.multiply_adds() + DENSE_FACTORS * (m as f64).powi(3) / 3.0;
-                let today = SupernodalAnalysis::nested_dissection(&matrix)
-                    .map_err(place)?
-                    .multiply_adds();
-                if once >= ITERATIONS * today {
-                    let whole = ITERATIONS * today;
+                if let Some([once, whole]) = dearer(&matrix, &analysis, m).map_err(place)? {
                     return refuse(
                         told,
                         format!("it would take about {once:.1e} multiply-adds, and {whole:.1e} without ({m} of {n} unknowns are at the contacts)"),

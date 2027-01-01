@@ -46,9 +46,35 @@ pub fn free_memory() -> Option<u64> {
     if !cfg!(windows) {
         return None;
     }
+    kilobytes(&told("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")?)
+}
+
+/// The most memory that this process has held until now, bytes (F-1771, ADR 1827 D10): `VmHWM` on Linux, one question to
+/// PowerShell on Windows, which takes about half a second. `None` elsewhere and when there is no answer.
+pub fn peak() -> Option<u64> {
+    if cfg!(target_os = "linux") {
+        return highest(&std::fs::read_to_string("/proc/self/status").ok()?);
+    }
+    if !cfg!(windows) {
+        return None;
+    }
+    let ask = format!(
+        "[Diagnostics.Process]::GetProcessById({}).PeakWorkingSet64",
+        std::process::id()
+    );
+    told(&ask)?.trim().parse().ok()
+}
+
+/// `VmHWM` of a `/proc/<pid>/status`, bytes.
+fn highest(status: &str) -> Option<u64> {
+    let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:"))?;
+    kilobytes(line.trim().strip_suffix("kB")?)
+}
+
+/// What a hidden PowerShell answers to `ask` within 5 s.
+fn told(ask: &str) -> Option<String> {
     let (mut cmd, _) = sys::console("powershell", 0);
-    cmd.args(["-NoProfile", "-NonInteractive", "-Command"])
-        .arg("(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory")
+    cmd.args(["-NoProfile", "-NonInteractive", "-Command", ask])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -66,7 +92,7 @@ pub fn free_memory() -> Option<u64> {
         }
     }
     let out = child.wait_with_output().ok()?;
-    kilobytes(&String::from_utf8_lossy(&out.stdout))
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// `MemAvailable` of a `/proc/meminfo`, bytes.
