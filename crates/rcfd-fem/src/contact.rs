@@ -2862,6 +2862,36 @@ impl ContactSet {
         Ok(())
     }
 
+    /// For the error of a failed solve in a half section (ADR 1843, amendment 7): the pairs that press along the axis and
+    /// had no closed point left at the end, since without friction nothing else may hold a body there.
+    fn open_seats(&self) -> String {
+        let history = self.history.borrow();
+        let (Some(across), Some(flags)) = (self.across, history.sets.last()) else {
+            return String::new();
+        };
+        let mut out = String::new();
+        let mut first = 0;
+        for (k, p) in self.pairs.iter().enumerate() {
+            let closed = flags[first..].iter().take(p.areas.len()).any(|&f| f);
+            first += p.areas.len();
+            let TargetData::Faces(faces) = &p.target else {
+                continue;
+            };
+            let along = faces.iter().any(|f| {
+                let x = |i: usize| self.reference[f.nodes[i]];
+                let n = cross(sub(x(2), x(0)), sub(x(3), x(1)));
+                n[3 - across].abs() > 0.5 * norm(n)
+            });
+            if !closed && along {
+                out += &format!(
+                    "; pair {k}: it opened everywhere, so without friction nothing may hold the body along the axis. Try \
+                     `sliding = \"small\"`, or give the body a load or `friction` that keeps it there"
+                );
+            }
+        }
+        out
+    }
+
     /// For a message, by pair (F-1681, ADR 1765): how many points open and close in turn, with `switched`, and the point with
     /// the largest pressure.
     fn pressed(&self, all: &[Vec<Eval>], switched: Option<&[bool]>) -> String {
@@ -3929,7 +3959,7 @@ fn drive_with(
                     continue;
                 }
                 Err(e) => {
-                    let sliding = set.sliding_pairs();
+                    let sliding = set.sliding_pairs() + &set.open_seats();
                     let sliding = if let Some(m) = &metal {
                         format!("{sliding}{}", m.told(at + 1, (step - 1) as f64 / ns as f64))
                     } else if sliding.is_empty() {
