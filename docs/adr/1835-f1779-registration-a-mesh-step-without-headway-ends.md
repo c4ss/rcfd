@@ -103,3 +103,15 @@ The lead has seen the numbers and asked for the repair of the proposal. The rows
 If a mesh of E1 or E3 changes, the work stops there and the lead is told which and how.
 
 **Decision rule.** **Done** if E1 to E5 hold and both faults are caught. The step of `build-mesh` that is silent for 30 s is F-1786, not this item.
+
+## Addendum 2 (2027-01-01): results of the repair, run 53119741478 (`ubuntu-24.04`)
+
+| Row | Result |
+|---|---|
+| E1 | **met:** every mesh of the test is equal with and without the ending, and none of the 342 cases of the sweep changed. In half pipes with a size the first try now ends early where it ran out of points before, and the second gives the same mesh. |
+| E2 | **met:** 40, 48 and 64 edges round give 26,776, 39,411 and 72,734 cells in 8.3, 13.8 and 34.3 s, second try included. With 40 edges the first try took 593 s before (addendum 1, another run). The place is inside the box round the pipe in each. |
+| E3 | **met:** 47,400, 71,627 and 120,538 cells, equal with and without. With 64 edges the first try ends after 33.5 s and the second gives the mesh. |
+| E4 | **open:** it needs `layers`, which is not on main yet. |
+| E5 | **met but for one test that fails without this too:** the existing tests of the mesher and of what uses it pass, none edited. In `rcfd-mesh` `nc1_camber_seam_h_refuses_the_reference` of `f726_cgrid_staggered` failed. It makes no tetrahedra, and the list of known failures on Linux has it since F-1311 (`docs/investigations/f1311-linux-gate/skip-list.tsv`). |
+
+Both planted faults were caught, M1 by E2 and M2 by E1. Clippy is clean.
