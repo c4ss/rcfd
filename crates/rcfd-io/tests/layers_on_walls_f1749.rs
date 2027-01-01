@@ -412,7 +412,12 @@ fn first_height(s: &Shape, m: &Mesh, r: &GroupReport, name: &str, w: WallLayers,
 #[test]
 fn l_pipe() {
     let s = pipe();
+    // T1: the first try of this filling runs out of points, and the log has the time it took
+    rcfd_core::log::capture_start();
     let (m, r) = s.layers(&[("wall", SIX)]);
+    let log = rcfd_core::log::capture_take();
+    println!("T1: {log:?}");
+    assert!(log.iter().any(|l| l.contains("its first try took")), "{log:?}");
     first_height(&s, &m, &r, "wall", SIX, |_| false);
     let flat = [("mirror", Some(1)), ("inlet", Some(2)), ("outlet", Some(2))];
     verify(&s, &m, &r, &flat, &[("wall", SIX, 1.0)]);

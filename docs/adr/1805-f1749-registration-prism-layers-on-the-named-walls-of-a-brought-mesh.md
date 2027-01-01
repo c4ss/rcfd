@@ -183,3 +183,11 @@ What was measured, heights as asked, one filling on `ubuntu-24.04`, the time wit
 | bend | 8,269 | 31,290 | 3.2 s on another machine | not run | 1.5 s |
 
 Without 2 the turned pipe has no full stack, so L5 would fail there.
+
+## Amendment 6 (2027-01-01, before its code and before any run with it)
+
+A filling whose first try ends without a mesh and whose second one, with spaced points, gives it (ADR 1444), says so in one line of the log: the seconds that the first try took and why it ended. So a slow filling can be explained later. It is a line of the log at the level `Info` and not a value of the answer, since a time would make two answers to equal input differ. It holds for every filling, not only with layers; no mesh changes. Where both tries fail the error is that of the first, as before.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| T1 | the straight pipe of L1, whose first try runs out of points (amendment 5) | the line is there | the lead's request | there | | code verification |

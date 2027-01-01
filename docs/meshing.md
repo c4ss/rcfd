@@ -693,6 +693,8 @@ the number of triangles; the checked meshes have a few thousand cells.
   `l` on both sides of a kink that turns by `t`, with cells of height `h`: 200 and more with thin layers. Layers of like height on both sides do not
   change it. Shorter wall edges at the kink, a rounded kink or a larger first height do. Settings that carry a value along the gradient to the centre of a
   face need care there.
+- **A slow filling** often had two tries: the first ran out of points and the second, with spaced points, gave the mesh. The log of the program (its error
+  output) then has one line, `the filling began again with spaced points`, with the seconds of the first try and why it ended. The mesh is not worse for it.
 - Refused with the cause: a mesh with quadrilaterals on its surface, with several cell zones or with periodic pairs, and a group that does not exist.
 
 ### STEP and IGES files (F-1534, ADR 1639)

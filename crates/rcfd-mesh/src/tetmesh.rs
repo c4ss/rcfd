@@ -12,9 +12,10 @@ use crate::near_size::NearSize;
 use crate::predicates::{insphere, orient3d};
 use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
-use rcfd_core::{Error, Result};
+use rcfd_core::{rcfd_info, Error, Result};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
+use std::time::Instant;
 
 mod face_angle;
 
@@ -1220,6 +1221,7 @@ fn fill(surface: &TriSurface, opt: &Within) -> Made<TetMesh> {
 /// [`build_once`]; if that gives no mesh and the repair is on, the refinement with spaced points instead (ADR 1444 D1). A
 /// surface that was not recovered is not tried again, since the recovery would be the same (ADR 1760 D6).
 fn build(surface: &TriSurface, opt: &Within, spaced: bool) -> Made<Ctx> {
+    let clock = Instant::now();
     let made = build_once(surface, opt, spaced);
     if spaced || !opt.limit_face_angle || !opt.refine {
         return made;
@@ -1227,9 +1229,16 @@ fn build(surface: &TriSurface, opt: &Within, spaced: bool) -> Made<Ctx> {
     match made.and_then(|c| Ok(finish(&c).map(|_| c)?)) {
         Ok(c) => Ok(c),
         Err(e) if e.at.is_some() => Err(e),
-        Err(e) => build_once(surface, opt, true)
-            .and_then(|c| Ok(finish(&c).map(|_| c)?))
-            .map_err(|_| e),
+        Err(e) => {
+            let lost = clock.elapsed().as_secs_f64();
+            let again = build_once(surface, opt, true).and_then(|c| Ok(finish(&c).map(|_| c)?));
+            let Ok(c) = again else { return Err(e) };
+            rcfd_info!(
+                "the filling began again with spaced points, which gave the mesh; its first try took {lost:.1} s and ended with: {}",
+                e.error
+            );
+            Ok(c)
+        }
     }
 }
 
