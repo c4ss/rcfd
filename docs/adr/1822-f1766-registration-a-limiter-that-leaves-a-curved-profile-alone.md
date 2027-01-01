@@ -155,3 +155,15 @@ By hand, 2000 iterations. The overshoot over the jump of 1; the first line repea
 - **K5** with the repair, converged to 1e-9: 19.79279692 with the new value, without a limiter and with `upwind`, the same in every printed digit. So the explanation in amendment 5 is right. On the code of this branch K5 stays missed.
 - **K1 at 16 cells**, 20000 iterations, settled: 19.189 with the new value, 19.190 without a limiter, 0.01 percent apart. **Holds** (limit 1 percent).
 - **Hosted run 53102604696** (ubuntu): the tests of this item, `baseline_hashes`, the gradient of F-1570 and the page of the case schema are green.
+
+## Amendment 7, 2027-01-01: K4 has no case; a finer search, before its run
+
+**K4:** at factor 5 all three runs end early, after 62 (no limiter), 64 and 64 iterations. Factors 10, 20 and 40 are refused by the check of the mesh (86 to 89 degrees between a face and the line of its cells, 85 allowed). So no factor separates "none" from `barth_jespersen`, and **K4 has no case**.
+
+That leaves open whether the new value protects where the old one does. One further search, same box, settings and 3000 iterations:
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K4b | factors 1, 1.5, 2, 2.5, 3, 3.5, 4 and 4.5 at the Reynolds numbers 1000, 10000 and 100000 with the gap: every combination in which the run without a limiter ends early and `barth_jespersen` goes through | the new value goes through as well | as K4 | goes through in most | not stated | code verification (robustness) |
+
+All 24 combinations are reported. If none separates the two, K4b has no case either, and the item says that protection was not shown. No third search follows.
