@@ -21,7 +21,7 @@ jobs:
         if: always()
         run: |
           cargo test --release --locked -p rcfd-fem --test contact_given_f1772 -- --nocapture
-          cargo test --release --locked -p rcfd-api --test solid_case_cut_out_bodies_f1772 -- --nocapture --test-threads 2
+          cargo test --release --locked -p rcfd-api --test solid_case_cut_out_bodies_f1772 -- --include-ignored --nocapture --test-threads 2
       - name: older tests of contact, unedited
         if: always()
         run: |
