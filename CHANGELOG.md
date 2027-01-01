@@ -38,10 +38,6 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
-* `edit_case` adds what a case does not have yet: a report, a boundary, a load or a table such as `solver.wall_loads`, given as one
-  value (`"reports.up": {"type": "force", ...}`). It becomes a table of its own beside those of its kind, and every other line of the
-  file stays as it is. It also changes solid cases, which pass the check of `validate_case` before they are written. When something
-  cannot be written, the answer names only those settings, each with its reason.
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
