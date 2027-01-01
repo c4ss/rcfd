@@ -1,5 +1,5 @@
 //! F-1797 (ADR 1853): a carried quantity that grows from sweep to sweep. Checks A1 to D2 with the limits registered in ADR 1853
-//! before this file existed, and with its amendment 1 (A4b, A5b, B5 for A4, A5, B1 and B2); B4 and B6 are unit tests of `growth_guard.rs`. The cases are made here, so `rules_w19c` E2 does not
+//! before this file existed, and with its amendments (A4b, A5b, B5 for A4, A5, B1 and B2; B7); B4 and B6 are unit tests of `growth_guard.rs`. The cases are made here, so `rules_w19c` E2 does not
 //! evaluate them.
 
 use rcfd_api::case::Case;
@@ -400,6 +400,48 @@ fn b3_a_run_that_does_not_grow_keeps_every_bit() {
         });
         assert!(a == b, "{what}");
         assert!(a.0.iter().any(|v| *v != 1.0_f64.to_bits()), "{what}");
+    }
+}
+
+/// Healthy runs whose range still widens over hundreds of sweeps: a plume and a source under a low relaxation, and in time a source
+/// that gets stronger with the square of time.
+#[test]
+fn b7_a_run_that_still_develops_is_left_alone() {
+    let dir = Folder::new("b7");
+    let in_time = "algorithm = \"pimple\"\ntime_scheme = \"euler\"\ndt = 0.01\nend_time = 3.0\n";
+    let stronger = "diffusivity = 1e-5\nsource_expression = \"1e6 * (t / 1 [s]) * (t / 1 [s]) / 1 [s]\"\n";
+    let cases = [
+        ("plume", steady(400, ""), "diffusivity = 1e-3\nrelax = 0.05\n", 1.0),
+        (
+            "source",
+            steady(400, ""),
+            "diffusivity = 1e-3\nrelax = 0.05\nsource = 50.0\n",
+            1.0,
+        ),
+        ("stronger source", in_time.to_string(), stronger, 1e-3),
+    ];
+    let set = |side: &str| format!("[scalars.warm.boundaries.{side}]\ntype = \"fixed\"\nvalue = 0.0\n");
+    for (what, solver, scalar, speed) in cases {
+        let [a, b] = ["", OFF].map(|guard| {
+            let text = flow(&dir.0, &CALM, speed, &format!("{solver}{guard}"), scalar, "")
+                .replace("initial = 1.0", "initial = 0.0")
+                .replace(&set("bottom"), "")
+                .replace(&set("top"), "");
+            let mut ranges = Vec::new();
+            let r = drive(&text, &RunOptions::default(), &mut |e| {
+                if e["event"] == "iteration" {
+                    let of = |i: usize| e["range_warm"][i].as_f64().unwrap();
+                    ranges.push(of(1) - of(0));
+                }
+            });
+            assert!(r.lowered().is_empty(), "{what}");
+            assert_ne!(r.out.state, "diverged", "{what}: {}", r.out.reason);
+            let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            (bits(&r.values("warm")), ranges)
+        });
+        let (half, last) = (a.1[a.1.len() / 2], a.1[a.1.len() - 1]);
+        println!("B7 {what}: range {:.3e}, {half:.3e}, {last:.3e}", a.1[0]);
+        assert!(a == b, "{what}");
     }
 }
 

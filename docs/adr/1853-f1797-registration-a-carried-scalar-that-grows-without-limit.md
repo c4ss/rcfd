@@ -105,3 +105,17 @@ The first program of this item was run on the cases of the tests, not through th
 | B6 | made-up series: growth of 1 % per sweep ends the run; the same size without rise, and falling by 0.1 %, gives no verdict | within 200 sweeps | 1.01 passes `1e4 M0` after about 45 sweeps | not stated | code verification (behaviour) |
 
 A4b was run once before this was written, with the first program: ended at iteration 422. The decision rule asks for A4b, A5b, B5 and B6 in place of A4, A5, B1 and B2. The fault "the relaxation is not lowered" must fail B5.
+
+## Amendment 2 (2027-01-01): what the rule must leave alone, before the run of D8
+
+Asked for by the lead: a healthy run whose range still widens while it develops must be neither stopped nor relaxed.
+
+Thinking it through showed a case D1 and D8 would have stopped wrongly: in time, a source that gets stronger. With a source that rises with the square of time, each step changes more than the one before, and after about 150 steps all three conditions of D8 are met. New part of `M` and `M0` in time: the largest source of the step, times the step. A source cannot change a value by more than that.
+
+In steady runs a set source is the same in every sweep, so the first 10 sweeps hold its largest change.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| B7 | 75 degrees, start 0: a plume from the inlet and a source of 50, both steady with `relax = 0.05` over 400 iterations; in time a source `1e6 t^2` over 300 steps. Default key against `"off"` | no warning, not stopped, the same bits of values and ranges | the order of the lead | exact | code verification (control) |
+
+**Planted faults, added.** D8 is left out (B6 must fail). The source is left out of the measure (B7 must fail).

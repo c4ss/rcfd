@@ -4143,10 +4143,12 @@ an even diffusivity it takes about 84.5 degrees. With `solver.convection = "upwi
 the diffusion on slanted faces is then wrong.
 
 **What rcfd does.** It compares the largest change of a value in an iteration with a measure: the largest change of the first 10
-iterations, or the range of start and set values if that is more, and for a species at least 1.
+iterations, or the range of start and set values if that is more, and for a species at least 1. In time it is also at least what the
+source adds in a step.
 
 * `relax`: above 3 times the measure in 5 iterations in a row without getting smaller, the `relax` of this quantity is halved, not below
-  0.05, and a warning says so. A settled result does not depend on it. The exception is a quantity whose level nothing fixes
+  0.05, and a warning says so. A settled result does not depend on it, but the way there gets long: the example at 1 : 100 needs about
+  5000 iterations for a residual of 1e-10. The exception is a quantity whose level nothing fixes
   ([above](#a-steady-scalar-or-temperature-that-nothing-fixes-f-1330-adr-1401)) with a `relax` below 1. If the quantity still grows,
   above 100 times the measure in 10 iterations in a row, the run ends with state `diverged` and exit code 6. Slow growth ends it too:
   values 10 000 times the measure whose changes have still been rising over 50 iterations.

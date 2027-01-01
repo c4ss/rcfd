@@ -109,16 +109,17 @@ impl GrowthGuard {
         self.given.map_or(0.0, |[lo, hi]| hi - lo)
     }
 
-    /// The rule: the values before and after a sweep and, in time, the step.
-    fn check(&mut self, before: &[f64], after: &[f64], dt: Option<f64>, can_lower: bool) -> Verdict {
+    /// The rule: the values before and after a sweep and, in time, the step and the largest source, which may add its value in
+    /// every second.
+    fn check(&mut self, before: &[f64], after: &[f64], time: Option<[f64; 2]>, can_lower: bool) -> Verdict {
         let (most, [lo, hi]) = largest_change(before, after);
-        let step = dt.unwrap_or(1.0);
+        let [step, source] = time.unwrap_or([1.0, 0.0]);
         self.sweeps += 1;
         if self.sweeps <= FIRST {
             self.first = self.first.max(most.change / step);
             return Verdict::Fine;
         }
-        let own = (self.first * step).max(self.given_range()).max(self.unit);
+        let own = (self.first.max(source) * step).max(self.given_range()).max(self.unit);
         let measure = own.max(1e-3 * (hi - lo));
         let lower = self.slow.add(most.change, SLOW * measure, SLOW_SWEEPS, 1.0);
         let fast = self.fast.add(most.change, FACTOR * measure, STOP_SWEEPS, 1.0);
@@ -155,7 +156,10 @@ impl GrowthGuard {
         }
         self.widen(now.fixed.into_iter().flatten().flatten().copied());
         let may_lower = self.mode == Mode::Relax && now.relax.as_ref().is_some_and(|r| **r > LOWEST);
-        let relax = match self.check(before, &field.values, dt, may_lower) {
+        let source = now
+            .source
+            .map_or(0.0, |s| s.iter().fold(0.0, |a: f64, x| a.max(x.abs())));
+        let relax = match self.check(before, &field.values, dt.map(|dt| [dt, source]), may_lower) {
             Verdict::Fine => return None,
             Verdict::Lower => {
                 let r = now.relax.as_deref_mut()?;
@@ -176,14 +180,13 @@ impl GrowthGuard {
                     }
                 },
             );
-        let largest = |s: &[f64]| s.iter().fold(0.0, |a: f64, x| a.max(x.abs()));
         Some(Notice {
             relax,
             factor: now.relax.as_deref().copied(),
             cell,
             value,
             given: self.given,
-            source: now.source.map_or(0.0, largest),
+            source,
         })
     }
 }
