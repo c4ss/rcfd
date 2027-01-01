@@ -1,0 +1,102 @@
+# ADR 1846: F-1790 registration: a cut-out follows several states of the finished run
+
+Status: **REGISTERED 2027-01-01, written before the code and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1790-cut-out-states.md` ([the brief](briefs/f1790-cut-out-states.md)). Rules: [agent-rules.md](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 10. Base: e389157cd, the branch of F-1772 (ADR 1828), since `[cut_out]` is not on the main branch.
+
+Size (agent): done; 0; 0; 0; 400000
+
+## What is there
+
+- `[cut_out]` (ADR 1741, ADR 1828) reads one `.vtu` and prescribes its `displacement` on the cut faces. It is refused with every `[fatigue]` table, and with friction in the piece.
+- `[fatigue.states]` (ADR 1709, ADR 1737) solves several states, with contact each from the start or, with friction, `"separate"` or in a `"cycle"`, and judges the fatigue of all pairs. Its `.vtu` has `displacement_<state>` for each state.
+- The contact solve takes its own prescribed values at the end of each stage and goes in a straight line from those at its start. Nothing in the solver has to change for that.
+
+## Decisions
+
+**D1, the setting.**
+
+```toml
+[fatigue.states]
+pressed = []
+loaded = ["pressure"]
+
+[cut_out]
+surfaces = ["cut"]
+
+[cut_out.states.pressed]
+result = "whole.vtu"               # default: cut_out.result
+field = "displacement_pressed"     # default: "displacement"
+
+[cut_out.states.loaded]
+result = "whole.vtu"
+field = "displacement_loaded"
+```
+
+One run of the whole model with states serves them all, and so do several runs. A table for each state, so that a field of the temperature can be added later. Without the table every case keeps its bits and its refusals, except that the refusal of `[fatigue.states]` names the table as the way out.
+
+**D2, all or none.** With `[cut_out]` and `[fatigue.states]` every state needs its entry; a missing or an unknown one is refused with the names. The table without `[fatigue.states]` is refused. `cut_out.result` is then required only where an entry has no `result`. `[damage]` and `[preloads]` stay refused.
+
+**D3, each file is looked up once.** The bodies, distances and limits of ADR 1741 and ADR 1828 hold for each file. Files may have different meshes.
+
+**D4, temperature.** One field for all states, as `[fatigue.states]` has it without `[damage]`. It is that of the first state in the order of names. A file whose temperature at the nodes of the piece differs from it by more than 1e-6 of the largest is refused: the heat strain of that state would be wrong, and nobody would see it. A later item can give each state its own.
+
+**D5, the solve.** Each state has its loads and its prescribed values. Without contact the factor is kept for all states as today. With contact and no friction each state is solved on its own, from the bodies without load.
+
+**D6, the report.** `cut_out.states.<name>` has for each state the file, the field and the entry `surfaces` of today (force, `stress_difference`, largest difference). A state above the 10 % of ADR 1741 gives the warning of today with its name.
+
+**D7, the case of the finished run** (`cut_out.case`) may have `[fatigue.states]`.
+
+**D8, friction, only after the measurement M below.** With `[cut_out.states]` the way is given, so friction in the piece can be allowed with `state_path` as today. A single field stays refused: one end state does not say how the contact slid. If `case` is given and a contact of it has no friction where the piece has, the report warns. If M shows that friction in the piece changes the largest stress on the fillet, or the difference between two states there, by less than 2 %, it is not built, and the record says why.
+
+## Checks of part 1, without friction
+
+New file `solid_case_cut_out_states_f1790.rs` in `rcfd-api`, with the general meshes of ADR 1828: the fit of shaft and ring, and the corner of its amendment 3. Two states: pressed, and pressed with a pressure in the bore.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A a piece without contact: each state against the static run of `[cut_out]` with that file, displacement over the largest | 1e-9 | tolerance table, same discrete problem by two routes | 1e-14 | 1e5 | code verification |
+| B the same with contact and press fit, no friction | 1e-9 | as A | 1e-13 | 1e4 | code verification |
+| C one file with two fields against two files with one each: displacement and safety factor | equal bits | D1 | equal | exact | code verification |
+| D the piece with equal cells against the whole model in each state: displacement over the largest; safety factor at the nodes more than two cells from the cut | 1e-6 | tolerance table, same discrete problem; the contact solve ends at 1e-8 or so | 1e-9 | 1e3 | code verification |
+| E every refusal of D1, D2 and D4, and of friction with a single field | as said | D1, D2, D4, D8 | as said | exact | code verification |
+| F existing tests of `[cut_out]` and of `[fatigue.states]`, unedited | 0 failed | D1 | 0 | exact | unchanged default output |
+
+Planted fault, committed as a patch: every state takes the field of the first. A must fail.
+
+## The measurement M, before part 2
+
+The corner with press fit, coefficient of friction 0.15. States in a cycle: pressed, loaded (pressure in the bore), pressed again under another name. Whole model coarse, piece fine, cut 4 fillet radii away. Written down for each state, and for the difference loaded less pressed: the largest von Mises stress of the outer part on the fillet, the largest contact slip, the grip (normal force).
+
+| Whole model | Piece | What it shows |
+| --- | --- | --- |
+| without friction | without | part 1 |
+| with | with | part 2 |
+| with | without | whether friction is needed in the piece |
+| without | with | how wrong cut faces from another mechanics are |
+
+The reference is the whole model with the cells of the piece and with friction. No limit: this is a measurement. One more row has a state half way between pressed and loaded.
+
+## Checks of part 2, if it is built
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| G piece with equal cells and friction against the whole model with friction, one load step for each state: displacement in each state over the largest | 1e-5 | tolerance table, same discrete problem by two routes; `repeat_tolerance` 1e-6 in both | 1e-7 | 1e2 | code verification |
+| H the same with 8 load steps: the whole model goes its own way between the states, the piece in a straight line. Error at the fillet with a state half way against the error without | not larger | point 5 of the brief | half | 2 | solution verification |
+| I the warning of D8 with and without friction in `case` | there; not there | D8 | as said | exact | code verification |
+
+Planted fault for part 2: the cut faces of the last state are kept for all. G must fail.
+
+## Decision rule
+
+**done** when A to F hold in a hosted run, M is written down, D8 is decided by it and the checks of what is built hold, all planted faults caught. **partial** when part 1 alone stands. A miss of A, B, C or F: not merged.
+
+## Not covered
+
+- A temperature for each state.
+- `[yielding]` over several states of the finished run.
+- How the contact of the whole model moves between two states, except by more states.
+
+## For the lead: roadmap entries
+
+> F-1790 is not in the roadmap yet. Title: "`[cut_out]` follows several states of the finished run". Status after this registration: in progress. Depends on F-1772.
