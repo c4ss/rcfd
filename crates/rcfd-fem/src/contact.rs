@@ -2293,6 +2293,38 @@ impl ContactSet {
         Ok(())
     }
 
+    /// For the error of a failed solve in a half section (ADR 1843, amendment 7): the pairs that press along the axis and
+    /// had no closed point left at the end, since without friction nothing else may hold a body there.
+    fn open_seats(&self) -> String {
+        let history = self.history.borrow();
+        let (Some(across), Some(flags)) = (self.across, history.sets.last()) else {
+            return String::new();
+        };
+        let axis = if across == 2 { "y" } else { "z" };
+        let mut out = String::new();
+        let mut first = 0;
+        for (k, p) in self.pairs.iter().enumerate() {
+            let closed = flags[first..].iter().take(p.areas.len()).any(|&f| f);
+            first += p.areas.len();
+            let TargetData::Faces(faces) = &p.target else {
+                continue;
+            };
+            let along = faces.iter().any(|f| {
+                let x = |i: usize| self.reference[f.nodes[i]];
+                let n = cross(sub(x(2), x(0)), sub(x(3), x(1)));
+                n[3 - across].abs() > 0.5 * norm(n)
+            });
+            if !closed && along {
+                out += &format!(
+                    "; pair {k}: it opened everywhere, so without friction nothing may hold the body along the axis {axis}. If its \
+                     load presses it into this contact, take more load steps (`steps = 10`) or hold the body along {axis}; if \
+                     not, look for a load that is missing or sits on another surface"
+                );
+            }
+        }
+        out
+    }
+
     /// Sets the multipliers to the forces of the state `all` (the Uzawa update, D2).
     fn update(&self, all: &[Vec<Eval>]) {
         let mut m = self.multipliers.borrow_mut();
@@ -2997,7 +3029,7 @@ fn drive(
                     continue;
                 }
                 Err(e) => {
-                    let sliding = set.sliding_pairs();
+                    let sliding = set.sliding_pairs() + &set.open_seats();
                     let sliding = if sliding.is_empty() {
                         sliding
                     } else {

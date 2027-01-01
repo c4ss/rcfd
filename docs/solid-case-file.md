@@ -1315,9 +1315,16 @@ interference = 1.0e-5
   fillet of 2 mm and a ring pressed in, with quadrilaterals of 8 nodes, the largest von Mises stress of the fillet was 99, 138,
   158 and 162 MPa with cells of 1/2, 1/4, 1/8 and 1/16 of its radius. So cells of 1/8 of the radius are within about 3 % of
   those of 1/16, and cells of 1/4 read 15 % too low.
+- **A body that only its seat holds,** such as a cone in its seat under an axial force: take `steps = 5` or more in
+  `[contact_solver]`. Under the whole load in one step the first correction can open the contact everywhere, and then nothing
+  holds the body along the axis. The error names the contact and says so. In the cone of ADR 1843 one and two steps failed with
+  linear cells; 5, 10 and 20 gave the same pressure to 0.03 %. If more steps do not help, look for a load that is missing or sits
+  on another surface.
 - **Pressure at single nodes of a contact.** Where the cells of the two sides do not match, it was off by up to 6 % with linear
   and 1.3 % with quadratic cells in a press fit whose pressure is known; the force and the mean pressure were right to 3e-4 and
-  3e-6. Matching quadratic cells give it to 0.3 %. Matching linear cells do so only away from the end of the joint: where both
+  3e-6. With linear cells it is the nodes that lie opposite a node of the other side that read 6 % too low, and the others 1 to
+  1.5 % too high; with quadratic cells neighbouring nodes are too high and too low in turn. Both go on all along the joint, not
+  only at its ends. So take the mean over some nodes, not one node. Matching quadratic cells give it to 0.3 %. Matching linear cells do so only away from the end of the joint: where both
   parts end level, the last node can open and its neighbour reads too high. Use quadratic cells when the pressure matters. At a
   sharp edge of a contact the largest pressure grows with every finer mesh and means nothing.
 - **How it works.** The section is turned by 0.1 degrees into one layer of prisms and bricks whose far side follows the near

@@ -174,3 +174,36 @@ Written before the run that it is for, and after trials of the program built fro
 - **Q** gets cells of 1/16 of the fillet's radius too. The value is that at the nodes on the surface of the fillet, fitted as in D7.
 - **C with matching cells**, a new row without a limit: the tubes of C with 18 rows of quadratic (54 of linear) cells on both sides. C itself keeps its cells and limits. In the trials its pressure at single nodes was off by up to 6.2e-2 for linear and 1.3e-2 for quadratic cells, so a miss is expected there.
 - **Side finding:** the pressure of a contact at single nodes where the cells of both sides do not match, and at the last node of a contactor of linear cells that ends level with the target: the contact method, in 3D as here, puts the force of linear cells at their nodes and takes three points per edge of quadratic ones. In a trial with matching linear cells the last node was open and the next one 37 % too high. Possible item: a gap averaged over each node's share for linear cells too, with the points split where the cells of the target meet.
+
+## Amendment 7, 2027-01-01: a seat that opens in one step, and what the first hosted run said
+
+Written after hosted run 53147808662 (Windows, c5d50d90a) and trials by hand that followed it, and before the next run. No limit changes.
+
+**Faults of the test cases, repaired.** A took the radius of a node on the axis from the turned mesh, where it is 1e-9 of the largest (D2), and prescribed 2e-15 against the exact 0; it takes the flat mesh now. G asked of every point of the joint that it slides, also of open ones, which bear nothing; it asks the points that press. O asked for a gap at every open node, also at one that has slid past the end of the target; it now compares which nodes have nothing opposite. D read the heat under a wrong name of the report. K expected other words for `formulation = "incompatible"`, which no material of a case file takes.
+
+**Known misses.** Their limits stay, each in an ignored test, with a printed row in the test that runs.
+
+| Row | Found | Limit |
+| --- | --- | --- |
+| B radial stress, triangles of 6 nodes | 2.446e-3 | 2e-3 |
+| C each node: quadrilaterals of 4, triangles of 3 | 6.11e-2, 5.95e-2 | 1e-2 |
+| C each node: quadrilaterals of 8, triangles of 6 | 1.11e-2, 1.31e-2 | 3e-3 |
+| C from two files: largest pressure, quadrilaterals of 8 | 1.03e-2 | 3e-3 |
+
+All other rows of B were met, and the mean pressure of C in all four kinds, the worst 1.2e-4. The misses of C are no matter of the end of the joint: by hand, linear cells read 5 to 7 % low at each node that lies opposite a node of the other side and 1 to 1.6 % high at the others, and quadratic cells go up and down from node to node.
+
+**F.** The run failed with a negative pivot of 9e-7. Nothing but the seat holds the cone along the axis. In trials of the same case with linear cells, all 26 points of the seat opened at the first correction, and the matrix was singular. The displacements are some micrometres, the depth that bears the load only nanometres. My reading is that the slip along the turning faces, of second order, is larger than that depth; this was not measured on its own. A hundred times the depth at the start (1e-6 m) did not help. Load steps did:
+
+| Cells | 1 step | 2 steps | 5 steps | 10 steps | 20 steps |
+| --- | --- | --- | --- | --- | --- |
+| quadrilaterals of 4: largest pressure, MPa | fails | fails | 318.15 | 318.15 | 318.11 |
+| triangles of 3 | fails | fails | 354.95 | 354.96 | 354.86 |
+| quadrilaterals of 8 | 398.38 | 398.33 | 398.25 | 398.26 | 398.26 |
+| triangles of 6 | 409.42 | 409.40 | 409.26 | 409.25 | 409.24 |
+
+- **F** takes 10 load steps, in the half section and in 3D. The registered case did not say how many.
+- **D13, the message.** When a contact solve of a half section fails and a contact that presses along the axis had no closed point left, the error names it, says that nothing may hold the body along the axis, and advises more load steps or a hold along the axis, then to look for a load that is missing or sits on another surface.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| Z the cone of F in one load step fails, and the error names the seat and the load steps | said | D13 | met | exact | message |
