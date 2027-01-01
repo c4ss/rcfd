@@ -8,8 +8,9 @@ mod cases;
 use cases::{case, cells};
 use rcfd_api::solid_case::cost::{say, Cost};
 use rcfd_api::solid_case::memory::free_disk;
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase};
-use serde_json::Value;
+use rcfd_api::solid_case::{bodies_schema, run_solid_case_any, CaseRun, SolidCase};
+use rcfd_core::settings::SettingsTree;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 const FILE: &str = "condense = \"on\"\ncondensed_factor = \"file\"\n";
@@ -105,7 +106,10 @@ fn f1_f3_an_error_leaves_no_file_and_the_key_needs_condense() {
         std::fs::write(&file, joint(solver, false)).unwrap();
         let e = run_solid_case_any(&file, Some(&dir)).err().unwrap();
         println!("{e:?}");
-        assert_eq!(names(&dir), ["case.toml"]);
+        // a contact solve without a solution leaves its last state (ADR 1720 D4), with the factor in the memory too
+        let mut left = names(&dir);
+        left.retain(|n| n != "case.not-a-solution.vtu");
+        assert_eq!(left, ["case.toml"]);
         e
     };
     let e = refused(&format!("{FILE}max_iterations = 1\n"));
@@ -121,14 +125,20 @@ fn f1_f3_an_error_leaves_no_file_and_the_key_needs_condense() {
 
 #[test]
 fn s1_the_default_leaves_no_trace() {
-    let of = |solver: &str| SolidCase::parse_toml_in(&joint(solver, false), Path::new(".")).unwrap();
-    let (without, given) = (of(MEMORY), of(&format!("{MEMORY}condensed_factor = \"memory\"\n")));
-    assert!(!without.tree.to_json_string().contains("condensed_factor"));
-    assert_eq!(without.tree.to_json_string(), given.tree.to_json_string());
-    assert_eq!(without.tree.content_hash(), given.tree.content_hash());
-    let file = of(FILE);
-    assert!(file.tree.to_json_string().contains("condensed_factor"));
-    assert_ne!(without.tree.content_hash(), file.tree.content_hash());
+    // the tables of the contacts have a tree of their own, which `SolidCase::tree` does not hold
+    let of = |solver: Value| SettingsTree::from_json(bodies_schema(), &json!({"contact_solver": solver})).unwrap();
+    let without = of(json!({"condense": "on"}));
+    let given = of(json!({"condense": "on", "condensed_factor": "memory"}));
+    let file = of(json!({"condense": "on", "condensed_factor": "file"}));
+    assert!(!without.to_json_string().contains("condensed_factor"));
+    assert_eq!(without.to_json_string(), given.to_json_string());
+    assert_eq!(without.content_hash(), given.content_hash());
+    assert!(
+        file.to_json_string().contains("\"condensed_factor\": \"file\""),
+        "{}",
+        file.to_json_string()
+    );
+    assert_ne!(without.content_hash(), file.content_hash());
 }
 
 #[test]
