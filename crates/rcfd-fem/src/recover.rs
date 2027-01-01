@@ -442,6 +442,9 @@ pub fn element_nodal_values(
         .collect())
 }
 
+/// A place in the section, radius and axis, and a stress or a strain there.
+type Sample = ([f64; 2], [f64; 6]);
+
 /// The values at the nodes of a half section from those at the points of `elements` (ADR 1843, D7 and amendment 4): at each
 /// node the value there of the polynomial that fits the points of the elements around it best, of degree 1 for linear and
 /// 2 for quadratic elements. Where too few elements meet, as at the edge of a body, the next ones are taken too. `None` at
@@ -458,7 +461,7 @@ fn section_fit(
     let place = |x: &Vec3| [x[0].hypot(x[half.across()]), x[half.axis()]];
     let quadratic = |e: usize| !matches!(mesh.element_kind(e), ElementKind::Hex8 | ElementKind::Wedge6);
     // the samples: all points of a quadratic element, and the mean of those of a linear one, where its stress is best
-    let mut samples: BTreeMap<usize, Vec<([f64; 2], [f64; 6])>> = BTreeMap::new();
+    let mut samples: BTreeMap<usize, Vec<Sample>> = BTreeMap::new();
     let mut around: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for &e in elements {
         let points = field.points_of(e);
@@ -492,7 +495,7 @@ fn section_fit(
             }
             patch = more;
         }
-        let list: Vec<&([f64; 2], [f64; 6])> = patch.iter().flat_map(|e| &samples[e]).collect();
+        let list: Vec<&Sample> = patch.iter().flat_map(|e| &samples[e]).collect();
         let x = mesh.nodes()[node];
         let at = [x[0], x[half.axis()]];
         let size = list
@@ -507,7 +510,7 @@ fn section_fit(
 /// The value at `at` of the polynomial of the first `terms` of 1, x, y, x^2, xy, y^2 that fits `samples` in the least
 /// squares. A term that the samples do not tell from those before it is left out.
 #[allow(clippy::needless_range_loop)]
-fn fitted(samples: &[&([f64; 2], [f64; 6])], at: [f64; 2], size: f64, terms: usize) -> [f64; 6] {
+fn fitted(samples: &[&Sample], at: [f64; 2], size: f64, terms: usize) -> [f64; 6] {
     let (mut a, mut b) = ([[0.0; 6]; 6], [[0.0; 6]; 6]);
     for (p, v) in samples {
         let (x, y) = ((p[0] - at[0]) / size, (p[1] - at[1]) / size);

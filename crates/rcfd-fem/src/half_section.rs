@@ -314,8 +314,8 @@ impl FlatMesh {
                     continue;
                 }
                 let own = mesh.element_nodes(of[0]);
-                let holds = |face: &&[usize]| [a, b, a + n, b + n].iter().all(|v| face.iter().any(|&l| own[l] == *v));
-                let face = mesh.element_kind(of[0]).faces().iter().position(|f| holds(&f));
+                let holds = |face: &[usize]| [a, b, a + n, b + n].iter().all(|v| face.iter().any(|&l| own[l] == *v));
+                let face = mesh.element_kind(of[0]).faces().iter().position(|f| holds(f));
                 faces.extend(face.map(|face| FaceRef { element: of[0], face }));
             }
             faces.sort_unstable();
@@ -493,7 +493,7 @@ impl HalfSection {
     pub(crate) fn round(&self, corners: &[usize]) -> Option<usize> {
         let same = |a: usize, b: usize| self.source[a].0 == self.source[b].0;
         match corners {
-            [a, b, c, _] if same(*a, *b) => Some(0).filter(|_| !same(*b, *c)),
+            [a, b, c, _] if same(*a, *b) => (!same(*b, *c)).then_some(0),
             [_, b, c, _] if same(*b, *c) => Some(1),
             _ => None,
         }
