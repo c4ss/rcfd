@@ -21,6 +21,7 @@ use super::meshes::{self, CandidateMeshes};
 use super::nsga2::Crossover;
 use super::opmap::{self, Axis, MapOptions, MapPoint, OnFailure, PointEvaluator, PointResult};
 use super::optim::{Coefficients, InitialSimplex, Stop};
+use super::shape;
 use super::store::{CondResult, Store};
 use super::study::{
     Cmp, Condition, ConstraintDef, Doe, Evaluator, Method, ObjectiveDef, ParamDef, Proposal, Robust, Sense, Study,
@@ -600,6 +601,7 @@ pub fn parse_study(v: &Value, base_path: PathBuf, base_fingerprint: String) -> R
         workers,
     };
     def.validate().map_err(bad)?;
+    shape::check_names(&def).map_err(bad)?;
     let max_steps = opt_usize(v, "max_steps")?;
     let chain = opt_bool(v, "chain", true)?;
     Ok((
@@ -650,6 +652,17 @@ fn signature(def: &StudyDef, meta: &StudyMeta, base: &Case) -> String {
         "base": meta.base_fingerprint, "parameters": j["parameters"], "conditions": j["conditions"],
         "chain": meta.chain, "max_steps": meta.max_steps,
     });
+    // ADR 1758, amendment 1: they decide which candidates have a run
+    if shape::limits(def).next().is_some() {
+        let ours = |c: &&Value| c["metric"].as_str().is_some_and(shape::is_shape);
+        key["shape_limits"] = j["constraints"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(ours)
+            .cloned()
+            .collect();
+    }
     if meshes::varies(def) {
         key["base_recipe"] = meshes::base_recipe(base);
     }
@@ -1002,6 +1015,7 @@ fn create_study(svc: &Service, p: &Value) -> Rpc {
         at.base_dir = dir.clone();
     }
     meshes::check(&at, &def).map_err(bad)?;
+    shape::check(&at, &def).map_err(bad)?;
     let mut others = def.clone();
     for q in &mut others.params {
         q.targets.retain(|t| !meshes::is_build(&t.path));

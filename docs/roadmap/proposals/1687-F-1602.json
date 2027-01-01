@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1687",
+  "item": "F-1602",
+  "base": "94df1923ee2cb2c0fa3440a9c6e3788ebcd27870",
+  "status": "partial",
+  "note": "ADR 1687, 2026-12-27, partial: on one row of cells the pressure correction of the coupled solver uses only the diagonal of the momentum matrix and overshoots by a factor set by the cell shape. The closed form named the end of 26 of 26 new boxes in advance and the growth of 8 of 8 within 2.6 % (limit 10 %). Missed: T0, one of 26 references moves by 1.008e-10 m/s (limit 1e-10). Over 1200 steps it stays level, so the miss does not speak against the form. Solver unchanged; a repair is proposed.",
+  "gap": "T0 of ADR 1687 stays missed: 25 of 26 references stand. The cause is derived and its predictions held, but only for one row of cells at large viscosity; what sets the level of the rounding noise is not derived. The solver still blows up in tall one-row cells at the default linear tolerance, with the warning of F-1482, until a repair is registered and passes.",
+  "follow_ups": [
+    {
+      "title": "The preconditioner of the coupled solver takes the row sum of the momentum matrix",
+      "deps": [
+        "F-1602"
+      ],
+      "acceptance": "Item F-1607, ADR 1692. It carries out the draft in addendum 2 of ADR 1687. With solver.coupled_schur = row_sum, 16 new one-row boxes, their ends written down in advance, settle within 1e-8 m/s of their references; without it they end as the closed form says. The 233 cases of F-1485 and the judged boxes of ADR 1620 settle within 1e-8 or are told. The settled flow is that of the segregated solver within 1e-8, on one row, in a cavity at Reynolds number 400 and in a channel with a given turbulent eddy viscosity. GMRES steps with several rows of cells are reported. The default keeps every bit; changing it is the maintainer's decision."
+    }
+  ]
+}

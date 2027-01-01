@@ -3,7 +3,18 @@
 import { words } from '../../shared/word-budget.js';
 import './small.css';
 
-export default function SmallPage({ project }: { readonly project: string }) {
+export default function SmallPage({ project, reading }: { readonly project: string; readonly reading: boolean }) {
+  // F-1689 (ADR 1773 D6)
+  if (reading)
+    return (
+      <main className="sm">
+        <h1>
+          <span {...words('data')}>{project}</span>
+        </h1>
+        <p>rcfd is reading this project. The first time can take some minutes when it has many runs.</p>
+        <p>Its windows come by themselves, and this one goes. Closing it ends the program.</p>
+      </main>
+    );
   return (
     <main className="sm">
       <h1>{project ? <span {...words('data')}>{project}</span> : 'rcfd Studio'}</h1>

@@ -64,3 +64,9 @@ The planted fault is caught by M3 (Linux). The tests of `rcfd check` and of the 
 ## Questions for the maintainer
 
 1. **The description of `check_case_mesh`** should end with: "For a case with a prescribed stretched mesh, motion says how far its cells are squeezed on the way with each smoothing method." It changes one entry of the golden `crates/rcfd-mcp/tests/golden/tools_list_project_f270.json` and adds about 130 bytes to the tool list, whose limit is that of [ADR 1599](1599-f1463-registration-the-tool-list-stays-small.md). Recommended: yes.
+
+## For the lead: roadmap entries
+
+Proposed status of F-1690: done. The same entries are in `docs/roadmap/proposals/1775-F-1690.json`.
+
+> ADR 1775, 2026-12-31, done: rcfd check --motion moves the mesh through its whole prescribed motion without the flow and says what the worst cell has left at each time, with the method of the case and with the others; over MCP check_case_mesh gives the same in the field motion, up to 300,000 cells. The worst cell is that of a run (0.382392 both ways) and that of the closed form within 4.7e-15, also through a change of mesh. Solved motions, bodies and [mesh.sliding] are refused. Runs 53000115079 and 53000147245.

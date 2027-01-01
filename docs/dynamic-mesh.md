@@ -275,6 +275,12 @@ and `worst_cell`, its number. The size of a cell is that of its smallest pyramid
 ends with a message that names step, time, cell, place and the nearest moving wall, and keeps the mesh of the step before. An even squeeze
 of a gap may thus go to a hundredth. The measure says that the cells are sound, not that the mesh is fine enough for the flow.
 
+On every mesh that smoothing stretches, in either form, the run warns once when its worst cell is below 0.2 of its first size, in the log
+and in the status, with cell, place and nearest moving wall ([ADR 1770](adr/1770-f1686-registration-a-run-that-ends-on-a-squeezed-mesh-says-so.md)).
+A run that breaks down on such a mesh says so in its last message. The default `dynamic_mesh.smoothing.method = "laplacian"` squeezes the
+cells next to a moving wall most. `inverse_volume` with `exponent = 1.0`, or `inverse_distance` with the same, spreads the squeeze; which one
+is better depends on the mesh, and neither takes the end of the travel away.
+
 Not covered: a solved motion or a body beside such walls, layering, remeshing, `[mesh.sliding]`, a gap that closes.
 
 ## Which smoothing method (F-1688, ADR 1772)

@@ -103,3 +103,13 @@ Both planted faults are caught (Linux). Clippy, rustfmt, links and `process_repo
 
 1. **`solves = "once"` with `inverse_distance`.** The fault that made ADR 1685 refuse it is gone (P4). To lift the refusal at the key, the row "inverse distance" of the existing test `crates/rcfd-api/tests/one_solve_key_f1600.rs` (line 189) must go. Recommended: yes.
 2. **`inverse_volume` with exponent 1 as the default** in place of `laplacian`. Good for users: the default fails on all five meshes above. It moves every result on a stretched mesh that does not name a method: the case hash stays, the points and so the flow change, and the stored values of the tests with `deformation = "smoothing"` with them. Recommended: for new cases that the tools write first (the templates name the method), the default later or not at all.
+
+## For the lead: roadmap entries
+
+Proposed status of F-1688: partial. The same entries are in `docs/roadmap/proposals/1772-F-1688.json`.
+
+> ADR 1772, 2026-12-31, partial: with inverse_distance and inverse_volume the displacement of a stretched mesh is solved until no cell would still move. A poppet that goes 6 mm down keeps at least 0.47 of the size of its worst cell on Linux and 0.61 on Windows (limit 0.4), where the default laplacian leaves 0.01 and turns a cell over. A solve that misses its aim says so once, and a compressible run ends with a message at a cell pressed flat. laplacian and exponent 0 keep every bit. Runs 53000115079, 53000147245, 53006653947 and 53007545350.
+
+Gap:
+
+> The limit of the control of P1, which shows that the default fails on the poppet, was changed after a run: 0.010 on Linux where below 0 was registered, now at most 0.1. The default is still laplacian; inverse_volume as default would move stored results and is a question to the maintainer. No method is safe on every mesh. solves = "once" with inverse_distance is still refused at the key. The coupled solid and [mesh.sliding] stay silent when laplacian misses its aim.

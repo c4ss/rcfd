@@ -569,6 +569,102 @@ pub fn fe_vtu_string(
     Ok(o)
 }
 
+/// A whole number for each cell and what the numbers mean, for [`with_cell_labels`] (F-1687, ADR 1771).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellLabels {
+    /// The name of the cell array.
+    pub name: String,
+    /// The number of each cell.
+    pub values: Vec<i32>,
+    /// The names of the numbers; a number without one stays without.
+    pub names: Vec<(String, i32)>,
+}
+
+/// `text` in an attribute between double quotes.
+fn attribute(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// The `.vtu` text of [`fe_vtu_string`] with one `Int32` cell array for each of `labels` after its own, and before the piece
+/// a `FieldData` block with the integer `<array>:<name>` for each name of a number (ADR 1771 D4). Every other byte is that
+/// of `text`. Refuses a text of another form, an array of another length than the cells and a name that is taken.
+pub fn with_cell_labels(text: &str, labels: &[CellLabels]) -> Result<String> {
+    if labels.is_empty() {
+        return Ok(text.to_string());
+    }
+    let form = || fe_invalid("vtu", "not a file of finite-element cells of this writer".into());
+    let piece = text.find("<Piece ").ok_or_else(form)?;
+    let points = text.find("<Points>\n").filter(|&p| p > piece).ok_or_else(form)?;
+    let count = text[piece..points].split("NumberOfCells=\"").nth(1);
+    let count = count.and_then(|t| t.split('"').next()?.parse::<usize>().ok());
+    let n = count.ok_or_else(form)?;
+    let own = text[piece..points].find("</CellData>\n").map(|i| piece + i);
+    let cells = text[piece..points]
+        .find("<CellData>")
+        .map_or("", |i| &text[piece + i..points]);
+    let (mut arrays, mut fields) = (String::new(), String::new());
+    for (k, l) in labels.iter().enumerate() {
+        let name = attribute(&l.name);
+        let taken = cells.contains(&format!("Name=\"{name}\"")) || labels[..k].iter().any(|o| o.name == l.name);
+        if l.name.is_empty() || taken {
+            return Err(fe_invalid(
+                "cell array",
+                format!("the name '{}' is empty or taken", l.name),
+            ));
+        }
+        if l.values.len() != n {
+            let m = format!("'{}' has {} values for {n} cells", l.name, l.values.len());
+            return Err(fe_invalid("cell array", m));
+        }
+        data_array(&mut arrays, "Int32", &name, 1, |s| {
+            for v in &l.values {
+                let _ = write!(s, "{v} ");
+            }
+            s.push('\n');
+        });
+        for (of, number) in &l.names {
+            let _ = writeln!(
+                fields,
+                "<DataArray type=\"Int32\" Name=\"{}\" NumberOfTuples=\"1\" format=\"ascii\">{number}</DataArray>",
+                attribute(&format!("{}:{of}", l.name))
+            );
+        }
+    }
+    let mut out = String::with_capacity(text.len() + arrays.len() + fields.len() + 64);
+    out.push_str(&text[..piece]);
+    if !fields.is_empty() {
+        out.push_str("<FieldData>\n");
+        out.push_str(&fields);
+        out.push_str("</FieldData>\n");
+    }
+    match own {
+        Some(end) => {
+            out.push_str(&text[piece..end]);
+            out.push_str(&arrays);
+            out.push_str(&text[end..]);
+        }
+        None => {
+            out.push_str(&text[piece..points]);
+            out.push_str("<CellData>\n");
+            out.push_str(&arrays);
+            out.push_str("</CellData>\n");
+            out.push_str(&text[points..]);
+        }
+    }
+    Ok(out)
+}
+
 /// Write a finite-element `.vtu` file (see [`fe_vtu_string`]).
 pub fn write_fe_vtu(
     path: impl AsRef<Path>,

@@ -639,11 +639,19 @@ pub fn drive(
         }
         if opts.status_monitors {
             // opt-in (ADR 0130 D5): the report values this step appended to the monitor store
-            let m: serde_json::Map<String, Value> = lock_sim(sim)
+            let sim = lock_sim(sim);
+            let mut m: serde_json::Map<String, Value> = sim
                 .step_report_values()
                 .into_iter()
                 .map(|(k, v)| (k, json!(v)))
                 .collect();
+            // ADR 1791 D3: a mean weighted with a flow that cancels
+            m.extend(
+                sim.step_reports_without_value()
+                    .iter()
+                    .map(|k| (k.clone(), Value::Null)),
+            );
+            drop(sim);
             body["monitors"] = Value::Object(m);
         }
         if step.index <= 5 || step.index % every == 0 || step.done {
@@ -662,13 +670,9 @@ pub fn drive(
             break finish("diverged", exit::DIVERGED, why);
         }
         if !step.res_u.is_finite() || !step.res_p.is_finite() {
-            let why = {
-                let g = lock_sim(sim);
-                g.diverged()
-                    .then(|| g.failure().map(String::from))
-                    .flatten()
-                    .unwrap_or_else(|| "residuals are not finite".into())
-            };
+            // F-1686, ADR 1770 D1: whatever ended the step, such as an error of the moving mesh, is said
+            let why = lock_sim(sim).failure().map(String::from);
+            let why = why.unwrap_or_else(|| "residuals are not finite".into());
             break finish("diverged", exit::DIVERGED, why);
         }
         let failed = {

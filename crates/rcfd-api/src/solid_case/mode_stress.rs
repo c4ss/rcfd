@@ -364,8 +364,11 @@ pub(super) fn of_run(setup: &SolidSetup, modes: &Modes) -> Result<Option<ModeStr
     .map_err(err)?;
 
     let nodal = result.nodal(model).map_err(err)?;
-    let vtu = vtu_string(model, &result, &nodal).map_err(|e| at("mode_stress.vtu", e.to_string()))?;
-    let report = report(model, asked, &mode, whirl, &result, &nodal);
+    let vtu = vtu_string(model, &result, &nodal)
+        .and_then(|text| with_labels(setup, text))
+        .map_err(|e| at("mode_stress.vtu", e.to_string()))?;
+    let mut report = report(model, asked, &mode, whirl, &result, &nodal);
+    by_material::mode_stress(&mut report, setup, &result).map_err(err)?;
     Ok(Some(ModeStressOutput { result, report, vtu }))
 }
 

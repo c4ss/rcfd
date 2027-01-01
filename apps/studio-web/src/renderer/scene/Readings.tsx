@@ -11,6 +11,7 @@ import { Provenance, readingMean } from '../provenance/index.js';
 import { Button, IconButton, Toggle } from '../ui/index.js';
 import { prefersReducedMotion } from '../ui/motion.js';
 import { SlotException, SlotGlance, SlotValue } from '../ui/slots.js';
+import { useAsked, type Asked } from './asked.js';
 import { GLIDE_MS } from './camera.js';
 import { loadPart } from './load.js';
 import type { ScenePicture } from './picture.js';
@@ -35,7 +36,8 @@ export interface Reads {
   readonly settle: (engine: string, held: boolean) => void;
   readonly look: (r: Reading) => void;
   readonly resume: () => void;
-  readonly toggle: (on: boolean) => void;
+  /** The switch "Follow readings", which shows what the person asked at once (F-1750). */
+  readonly follow: Asked;
   readonly pin: (r: Reading, i: number) => void;
   /** The engine's camera again, where the view has gone to a reading; whether it had. */
   readonly leave: () => boolean;
@@ -57,6 +59,15 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  const shownOf = (run: string) => Object.values(shown?.draw ?? {}).find((d) => d.run === run)?.snapshot;
+  /** The reading that something is faint for; only at the time it was read at (ADR 1790 D3). */
+  const freed = useRef<Reading | null>(null);
+  const isNow = (r: Reading) => (shownOf(r.run) ?? r.snapshot) === r.snapshot;
+  const free = (r: Reading, names: readonly string[]) => {
+    freed.current = r;
+    picture.fade(isNow(r) ? names : []);
+  };
+
   /** Whether the view has to move for `r`; what lies before it is made faint. */
   const goTo = (r: Reading, may: boolean): boolean => {
     const { places, normal } = aimOf(r);
@@ -64,12 +75,13 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
     const c = picture.camera;
     const seen = labelled(r).map((i) => r.samples[i]!.point!);
     const now = picture.before(c.eye, seen);
-    if (!may || (!picture.gliding && now.length === 0 && wellSeen(c, places, normal))) {
-      picture.fade(now);
+    // a hidden place in the middle needs no move: the same direction would not free it (ADR 1790 D2)
+    if (!may || (!picture.gliding && wellSeen(c, places, normal))) {
+      free(r, now);
       return false;
     }
     const view = viewTo(c, places, normal);
-    picture.fade(picture.before(view.eye, seen));
+    free(r, picture.before(view.eye, seen));
     goal.current = { of: engine.current, view };
     picture.go(view, prefersReducedMotion() ? 0 : GLIDE_MS);
     return true;
@@ -79,6 +91,10 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
     engine.current = view;
     setHeld(held);
     if (!ready) return;
+    if (freed.current && !isNow(freed.current)) {
+      freed.current = null;
+      picture.fade([]);
+    }
     const now = Date.now();
     const step = rule.next(all, { on, held, now });
     clearTimeout(timer.current);
@@ -106,14 +122,15 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
     return () => void (live = false);
   }, [picture, patch]);
 
+  const follow = useAsked(on, (on) => send({ what: 'follow', on }));
   const said = (r: Promise<WindowOutcome>) => void r.then((r) => setRefused(r.ok ? null : r.message));
   return {
     all,
     marks,
     on,
     paused: rule.paused(all, { on, held }),
-    refused,
-    shownOf: (run) => Object.values(shown?.draw ?? {}).find((d) => d.run === run)?.snapshot,
+    refused: refused ?? follow.refused,
+    shownOf,
     aim: (view) => (goal.current?.of === view ? goal.current.view : null),
     settle,
     look: (r) => {
@@ -126,7 +143,7 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
       if (held) giveCamera();
       again();
     },
-    toggle: (on) => said(send({ what: 'follow', on })),
+    follow,
     pin: (r, i) => said(send({ what: 'probe', probe: pinName(r, i), at: r.samples[i]!.point!, field: r.field, run: shown?.scene?.run === r.run ? null : r.run })),
     leave: () => {
       const had = goal.current !== null;
@@ -263,7 +280,7 @@ export function ReadList({ reads, project, stage }: { readonly reads: Reads; rea
       <div className="sc-reads-head">
         <IconButton icon="back" label="Earlier reading" isDisabled={i <= 0} onPress={() => to(all[i - 1])} />
         <IconButton icon="forward" label="Later reading" isDisabled={i >= all.length - 1} onPress={() => to(all[i + 1])} />
-        <Toggle isSelected={on} onChange={reads.toggle}>
+        <Toggle isSelected={reads.follow.on} onChange={() => reads.follow.press()}>
           Follow readings
         </Toggle>
         {paused && (
