@@ -216,3 +216,132 @@ Both stay. A plane gets one of them, as ADR 1573 proposed: SV308 leaves out a pl
 **VOF.** Since [ADR 1538](1538-f1414-registration-symmetry-patches-in-a-vof-case.md) a VOF case takes `symmetry` planes and closes them at any angle by a switch of its own. The key does not act there, and SV308 is silent. So the controls of `vof_symmetry_f1414`, which set that switch back, still see an open plane if the default changes.
 
 **The averaged diagonal** is written out in row T3's test, since `corrected` has become the default (ADR 1386).
+
+## Addendum 3: `closed` is the default
+
+`solver.oblique_symmetry` has the default `"closed"`; `"open"` repeats the results of earlier versions. The rows K1, Z3, P1 and S1, which state the old default, are turned round, and K3 and S2 write `open` where they compare with it.
+
+## Addendum 4 (2026-12-27): the rows not measured, with `closed` as the default
+
+Hosted run 52115445029, commit 3ddb5107e (addendum 3 with a test file of its own that stays outside the branch), `windows-latest` and `ubuntu-24.04`. These rows were not registered. It is the first run of this item's tests on the merged code, with the defaults of F-1428.
+
+**No row was refused, none diverged, and in none is `closed` worse than `open`.** Fluxes are over largest speed times area. Both systems agree in all digits shown, except where Linux is named.
+
+| Row | `open` | `closed` | `closed` is |
+|---|---|---|---|
+| A fractional step, channel at 45 degrees, 1000 steps | largest flux 2.8e-2, net 9.2e-3; velocity 4.4 % off the aligned run | 1.2e-16; 5.4e-14 off (Linux 5.7e-14) | better |
+| B overset, cylinder in a channel, 0 degrees, 100 steps | 4.4e-18 | 4.4e-18 | equal |
+| B the same at 30 degrees | 4.4e-2, net 1.6e-3 | 1.1e-16 | better |
+| C mixing plane, outer cylinder as symmetry | 3.4e-3, net 2.6e-3; converged after 138 iterations | 7.9e-17; converged after 145 | better, 7 iterations more |
+| D restart, `simplec`, file written with the plane open | 2.0e-2 in the file | 1.2e-16 after one step; ends 1.8e-13 from a fresh closed run | runs, cures the leak |
+| D restart, `piso` | 2.2e-2 in the file | 1.8e-16 after one step (Linux 1.2e-16); ends 2.3e-16 from a fresh closed run (Linux 2.2e-16) | runs, cures the leak |
+| E box at 0 degrees, plane at the bottom, top or side | speed at most 4.0e-12; 198, 198, 199 iterations | the same numbers | equal |
+| E at 30 and 45 degrees, plane at the bottom | speed 0.85, reported as converged after 99 and 101 | at most 6.0e-12 after 199 and 200 | better |
+| E at 30 and 45 degrees, plane at the top | speed 1.95, reported as converged after 91 and 94 | at most 2.6e-12 after 199 and 200 | better |
+| E at 30 and 45 degrees, plane at the side, along the force | at most 4.2e-12 after 203 and 202 | at most 6.6e-13 after 200 and 201 | equal: both at rest |
+
+What the rows do not show:
+
+- B and C show that the plane is tight, not that the flow around it is right: there is no turned-against-aligned comparison. B reads one of its two planes (`ymax`) and ends after 1 s.
+- D has no run continued with `open` beside it. It shows that such a file is taken, and that nothing of the leak is left at the end.
+- E is steady `simplec` only. A box of fluid under a constant force must be at rest, so there the speed is the error.
+- The immersed start has still not been run with the key.
+
+`oblique_symmetry_f1333`, turned round: 20 passed, `t1_pimple_known_miss` ignored as before (up to 2.1e-5 against 1e-7). `rotor_walls_f1250`: 2 passed, all ten digests as recorded, without an edit. The other existing tests have not run with the changed default on the merged code.
+
+## Addendum 5 (2026-12-27): the maintainer's answer, and the tests that can move
+
+Asked on 2026-12-27: "May I seal tilted mirror surfaces by default (solver.oblique_symmetry set to "closed"), once a test run passes with it on Windows and Linux and as long as no existing test or stored value has to change[...]?" The second half of the question is about another item. The maintainer, 14:42 UTC: "yes to both, seal the mirror surfaces and change that test".
+
+So the change is approved under two conditions, both open:
+
+1. a test run with the changed default is green on Windows and on Linux;
+2. no existing test and no stored value has to change. If one has to, the change stops, and the list goes back to the maintainer.
+
+**Existing tests with a symmetry or slip patch that is not along an axis**, by reading the tree of main with F-1428, F-1340, this item and the changed default. Only tests that go through a case file can move; the library tests of `rcfd-fv` set the library field, which stays open.
+
+| Test | Patch | Run with `closed` before? |
+|---|---|---|
+| `resting_walls_f1049` | `inner`, a cylinder | no |
+| `build_bladed_rotor_head_f1082` (`rcfd-mcp`) | `outer`, a cylinder | no |
+| `porous_inlet_f1444`, A4 | two sides at 30 degrees | no |
+| `symmetry_orientation_f1249`, the lagged runs | `zmin`, `zmax` at 30 degrees | no |
+| `wrong_setups_f1460`, `oblique_symmetry` | `ymin` at 40 degrees | no |
+| `symmetry_sink_f1223`, K7 | two sides at 45 degrees; set up, no step | no |
+| `sliding_turned_axis_f1209` | `zmin`, `zmax` at 30 degrees | 2026-12-23, passed |
+| `region_motion_f1070`, hinged plate | `ymax`, tilted by the motion | 2026-12-23, passed |
+| `rotor_walls_f1250` | `zmin`, `zmax` at 30 degrees; not stepped | 2026-12-23 and addendum 4, passed |
+| `motion_diagnostics_f1077` | `inner`, a cylinder; checks only | 2026-12-23, passed |
+
+The nozzles of the variable-density solver are not in the list: it closes `symmetry` planes by itself. VOF cases are not either: the key does not act there. No shipped case has such a patch.
+
+## Addendum 6 (2026-12-27): the counter of numerical defaults stays at 2
+
+By reading; no code. The changed default comes to main after the counter `NUMERIC_DEFAULTS` went from 1 to 2 ([ADR 1565](1565-f1428-registration-a-residual-norm-that-knows-what-rounding-can-resolve.md)). A raise to 3 would move stored values, which the approval of addendum 5 excludes.
+
+**A mark on the reuse key, only for cases with an oblique plane that do not write the key, was looked at and is not built.** Whether a plane is oblique is known from the mesh, and results are reused in two places that have none:
+
+- `study::fingerprint` (a study that is continued, `rcfd study --resume`) reads the settings alone.
+- `RunIndex::adopt` (a study takes over finished runs) compares `run.json`. The runner writes that file from the case text and does not build the mesh.
+
+It would take a mesh build in the first, a new entry in `run.json` in the runner, and a filter in the workspace. The rows of `design_journal_f274` would not have moved: they are the lid-driven cavity, which has no such plane.
+
+**What stays open.** Only results of a build between the two merges, with the counter at 2 and planes open by default, can be reused although they leak. Runs and studies of a build before the first merge have the counter 1 or none and are refused. So a program that makes studies should not use a build from between the two merges. Whoever has: write `oblique_symmetry = "closed"` into the case file, which changes its hash, and create the study again.
+
+## Addendum 7 (2026-12-28): the selected gate with `closed` as the default
+
+Commit ffe88220a: main 81d4a5fcc, pull request 1469 and the changed default. 833 names selected.
+
+| System | Run | Passed | Failed | Ignored by their own mark |
+|---|---|---|---|---|
+| Windows | 52139802651 | 4273 | 0 | 943 |
+| Linux | 52168981170 | 4227 | 43 | 942 |
+
+**The 43 fail on Linux without this change too, with the same found values.** Each output was compared with a Linux run of a commit of main that does not have the key; process numbers, paths and times were left out of the comparison.
+
+| Tests | On the Linux skip list of [ADR 1418](1418-f1343-registration-a-full-gate-on-linux-weekly-and-before-a-release.md) | Same failure in |
+|---|---|---|
+| `consistent_corrector_keys_f366` b0, `offset_seam_counts_f1319` q | no | 52140255488 at 81d4a5fcc |
+| `shipped_store_adr0748`, two tests | yes | 51995670987 at ec01c02fa |
+| the other 39 | yes | 51252952823 at 410e47451 |
+
+The weekly Linux gate skips the 41 listed tests, so for them the comparison is with an older commit than the base of this run. All 43 pass on Windows with the change.
+
+The ten tests of addendum 5, `baseline_hashes` and `design_journal_f274` pass on both systems. No existing test and no stored value was changed. The Linux run is still red, so condition 1 of addendum 5 is not met to the letter; whether this result is enough is the maintainer's to say.
+
+## Addendum 8 (2026-12-28): `closed` is the default, on top of batch 41
+
+**Approval.** The maintainer approved the default on 2026-12-28 with the 43 Linux failures of addendum 7 named in the question.
+
+**The merge.** Batch 41 (8573f5bac) merged without a conflict. It brings the key itself and new users of the pressure conditions, which were read:
+
+| Place | Finding |
+|---|---|
+| every built simulation, also the coarse mesh of a mesh sequence | goes through `Simulation::from_geometry`, which sets the flag from the case |
+| boundary values over time (F-1588) | change values on the same velocity field, so the flag stays |
+| variable density on a moving mesh (F-1504) | **stood on the old default**, see below |
+| the warnings SV308 and SV316 | read the flag; no text names a default |
+| the new tests with a symmetry or slip boundary | their planes lie along the axes, except the round side of the cylinder of `vd_moving_mesh_f1504`: a `symmetry` patch, which this solver closed at any angle before |
+
+**The one correction.** `MovingStep` lists the faces that nothing goes through. It took `symmetry` planes, and slip walls only if the normal part of the face velocity was exactly zero, which holds along the axes. A tilted slip wall, closed now, was left off the list and let through what the mesh swept there, up to 1e-6 of the largest mesh speed. The list now takes every condition of `impermeable`. With planes along the axes and with `symmetry` nothing changes.
+
+**New check V1** in `oblique_symmetry_f1333`: gas between two `partial_slip` walls, pushed together by a moving end, aligned and turned by 30 degrees. Limits, set before any run: no flux at all through the slip walls, mass within 1e-11 over ten steps, pressure of the turned box within 1e-6 of the aligned one.
+
+**Hosted run.** 52284040275 (`gate.yml`, `windows-latest`, commit 93f37d589): 28 test binaries, among them the ten of addendum 5, `baseline_hashes` and the tests of batch 41 with a symmetry or slip boundary. Its result is in the pull request.
+
+## Addendum 9 (2027-01-01): brought onto today's main as one commit
+
+Base: main 144527190. The content of addenda 3 to 8 comes over unchanged; only the import line of `varden/moving.rs`, the changelog and the roadmap proposal had conflicts.
+
+**Correction to addendum 8: run 52284040275 tested nothing.** Its list named `rcfd-api/build_bladed_rotor_head_f1082`, which belongs to `rcfd-mcp`, and the run stopped there before the first test. So the merge with batch 41, the correction in `varden/moving.rs` and check V1 have never been run. The pull request is their first run.
+
+**What came to main since batch 41, read for this change:**
+
+| Place | Finding |
+|---|---|
+| a run that changes to another mesh (F-1509) | closes oblique planes while it carries the state over, with either value; the velocity field on the new mesh keeps the flag |
+| the reference pressure, the reports of openings (F-1499), the time step notes (F-1646, F-1647) | read the pressure conditions with the flag of the field |
+| VOF, overset, sliding and mixing planes | no new use |
+| the 23 new or changed test files that name such a boundary | solid cases, planes along the axes, the cylinder of `motion_diagnostics_f1077` (already in the list of addendum 5), or the round side of a drum in the variable-density solver, which closed `symmetry` at any angle before. `vd_limiter_f1649` also builds that drum with constant density, makes no step and reads another warning |
+
+By reading, no existing test moves, and none is edited.

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1802",
+  "item": "F-1746",
+  "base": "9824f0361923d6d520584a61e546bd1d6f2f4064",
+  "status": "todo",
+  "note": "ADR 1802, 2027-01-01: parked, the code is not on main (branch f1746-slanted-diffusion). The correction of the diffusion of k, omega and nuTilda on slanted cells works in the steady solver behind a key. On the backward-facing step it moves the reattachment the wrong way together with F-1760 on a free mesh (distance from the measurement 0.557 to 0.911), and the finest mesh did not come to rest within the six hours of a hosted job, so the deciding rows are open.",
+  "follow_ups": []
+}
