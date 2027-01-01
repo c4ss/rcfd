@@ -205,7 +205,12 @@ fn decay(scheme: ConvScheme, on: bool) -> f64 {
         kind: PatchKind::Wall,
         faces: far,
     });
-    let g = Arc::new(FvGeometry::new(Arc::new(Mesh::from_cell_faces(points, &cells, &sides).unwrap())).unwrap());
+    let mut g = FvGeometry::new(Arc::new(Mesh::from_cell_faces(points, &cells, &sides).unwrap())).unwrap();
+    // with the gradient of four neighbours this scheme runs away here with and without the key (ADR 1816, amendment 7)
+    if scheme == ConvScheme::LinearUpwind {
+        g = g.with_point_fit();
+    }
+    let g = Arc::new(g);
     let real = g.n_cells() - 1;
     let (beta, k0, w0) = (0.0828, 1e-4, 10.0);
     let exact = |x: Vec3| w0 / (1.0 + beta * w0 * x[0]);
@@ -242,6 +247,7 @@ fn decay(scheme: ConvScheme, on: bool) -> f64 {
         at(2999),
         moved.len()
     );
+    assert!(at(2999) <= 1e-6, "W6 {scheme:?}, key {on}: not settled");
     let (mut sum, mut volume) = (0.0, 0.0);
     for ((w, x), v) in m.omega.values[..real]
         .iter()

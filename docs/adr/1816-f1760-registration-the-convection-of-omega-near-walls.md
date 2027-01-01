@@ -168,3 +168,17 @@ The error is that against the exact decay from the inlet, over the value at the 
 **A hint, SV330**, severity `info`, from the case alone: the key is set and `turbulence.convection` is `upwind`. It names W13 and `linear_upwind`. It is added only if `linear_upwind` with the key holds in W2, W3, W7 and W12.
 
 **Not cured by this key:** losses by separation at edges that a mesh without layers does not resolve.
+
+## Amendment 7, 2027-01-01: second hosted run
+
+Hosted run 53078821809 (ubuntu, the branch of amendment 5). **W1, W1c, W4, W8, W9, W10 hold**, and so do `baseline_hashes`, the page of the case schema and the unit tests of `rcfd-turb`. W1 holds with `upwind` too, although the diffusion lacks its slanted part there.
+
+**W6**, error against the exact decay over the value at the inlet:
+
+| scheme | with the key | without | ratio | verdict |
+|---|---|---|---|---|
+| `upwind` | 6.726e-3 | 6.606e-3 | 1.02 | holds |
+| `tvd_van_leer` | 5.944e-3 | 5.828e-3 | 1.02 | holds |
+| `linear_upwind` | runs away | runs away | - | no answer |
+
+So the key is not what keeps `linear_upwind` from settling. My test gave this scheme the gradient of four neighbours, which is known to fail on tetrahedra (ADR 1670), while W1 and all the channels use the one of the point neighbours. W6 now uses that one for `linear_upwind`, and it fails if a run does not settle. The limit of 1.5 stays.
