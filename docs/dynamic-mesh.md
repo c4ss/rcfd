@@ -398,6 +398,26 @@ With a gas (`fluid.density = "ideal_gas"`) k-omega SST goes over too (F-1585, AD
 Not covered: other turbulence and turbulence in the incompressible solver, a real gas, the explicit compressible solver, `bdf2`, a body or solved motion, `[mesh.sliding]`, periodic patches, the
 adaptive time step, velocity expressions and user functions.
 
+### Turbulence in a gas on a moving mesh
+
+`turbulence.model = "k_omega_sst"` with `fluid.density = "ideal_gas"` runs on a mesh that stretches and through a list of meshes
+(F-1585, ADR 1774). It is not finished. Know this before you use a result:
+
+* **Most time steps with a moving valve do not settle.** In the round poppet valve of the checks (22344 cells, steps of 1e-4 s, at
+  most 100 passes) nearly every step used up all its passes with `barth_jespersen`, and about half with `convection = "upwind"`. The
+  valve held still did the same. The reason is not known (F-1793).
+* **The run says so.** `unsettled_steps` counts such steps and names the worst one ([run control](run-control.md)). If it is there, the
+  mass balance and the values of those steps may be wrong.
+* **The mass of single cells is not closed to the limit set for it.** The worst error was 6e-9 where 1e-10 was asked for.
+* **What agrees all the same:** the mass flow of the slowly opening valve and of the same valve held still at 4, 6 and 8 mm, within
+  0.5 percent. Meshes finer by 1.5 changed the discharge coefficient by at most 0.43 percent. Both sides of such a comparison share the
+  errors of unsettled steps, so this does not show that the flow is right.
+* **No comparison with a measured valve** has been made, and the friction heat at moving walls is not right (see
+  `energy.viscous_heating` in the [case schema](case-schema.md)).
+
+For your own valve: check `unsettled_steps`, then run a short part again with more `fluid.inner_iterations` and with half the step, and
+see whether the number you need stays.
+
 ### A gap that shuts or opens
 
 Walls never touch in the mesh. When the gap between two walls is narrow, the run changes to a mesh that leaves the space between them

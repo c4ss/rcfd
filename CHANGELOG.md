@@ -35,13 +35,20 @@ the Python functions, output formats or default numerical results; a patch versi
   * To get the old result, remove the key or write `method = "direct"`; every number stays the same.
   * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
     `[solver]`.
+* **Results change for flows beside a tilted or curved symmetry plane.** No fluid passes such a plane any more. Before, a boundary of
+  `velocity = "symmetry"`, `"shear"`, `"partial_slip"` or `"marangoni"` was tight only where it lay along a coordinate axis; through
+  any other part of it fluid could leave or enter, and the run could still finish as converged. A channel turned by 45 degrees lost
+  1.9 percent of its flow. `solver.oblique_symmetry` is now `"closed"` when a case does not write it; it was `"open"`. This concerns
+  `simple`, `simplec`, `piso`, `pimple` and the variable-density solver. Cases whose symmetry planes all lie along the axes keep every bit.
+  * To repeat an old result, write `oblique_symmetry = "open"` under `[solver]`. The run then warns (SV308) and names the open planes.
+  * The settings hash of a case that does not write the key stays the same although its result can change. Run cases with a tilted
+    plane anew, and do not continue a study that was begun before this change.
+  * `algorithm = "coupled"` refuses a tilted plane, as before; the message now names `solver.oblique_symmetry`.
 
 ### Added
 
-* **Turbulence in a gas whose density varies.** `turbulence.model = "k_omega_sst"` now works with `fluid.density = "ideal_gas"`,
-  steady and in time, with a turbulent heat flux (`fluid.prandtl_turbulent`, 0.9) and wall laws for friction and heat. It is
-  checked against the solver of constant density, closed forms and balances, not yet against measured heat transfer. Moving meshes
-  are still refused. A few steps of a run in time can use up their passes without settling (F-1503, ADR 1646).
+* `solver.symmetry_face_value = "face_centre"` for `simple` and `simplec`: on tetrahedra a symmetry plane takes the speed, the turbulence
+  quantities, the temperature and scalars at the centre of its face, not in front of the cell centre. The default is unchanged (F-1762, ADR 1818).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
@@ -81,11 +88,6 @@ the Python functions, output formats or default numerical results; a patch versi
   costs no run. The script is a `.geo` file of the mesh family `surface`. A Gmsh script can start any program, so none runs until
   you allow its folder in `RCFD_GMSH_SCRIPTS`. See [docs/meshing.md](docs/meshing.md) and [docs/design-loop.md](docs/design-loop.md).
 
-### Fixed
-
-* A steady run with `inlet = "mass_flow"` and a density that varies diverged in its first iterations. It now settles on the same
-  flow as a run with the matching velocity (F-1503, ADR 1646).
-
 ## 0.1.0 - not yet released
 
 The first release. Everything in it is new.
@@ -101,6 +103,9 @@ cases and its roadmap note states the gap.
   clipped to the highest or lowest one near by. It now takes the slope from more cells. This concerns a restart on another mesh
   (`gradient` and `conservative`), `--interpolate-case` and the coarse start. A steady run converges to the same result from
   either start. In the Rust library `rcfd_post::surfaces::cell_gradients` and what is built on it had errors of any size there.
+* The check of a case no longer sends users with a mesh of tetrahedra to `turbulence.convection = "tvd_van_leer"`. On such meshes
+  this and the other limited schemes ran away within a few iterations. For a mesh from a file the fix of rule SV309 is now
+  `"upwind"`, and the message of a run that ran away on tetrahedra names it. The schemes themselves are unchanged (F-1764).
 * A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
   temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
   `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,
