@@ -1,17 +1,23 @@
-//! ADR 1828 (F-1772), checks A to I, and K and L of amendment 3: the bodies of a cut-out named by the user. "The fit" is a quarter of a shaft in a ring
-//! on a coarse mesh; the piece is its lower half with both bodies, 1, 2 or 3 times as fine.
+//! ADR 1828 (F-1772), checks A to I, K and L of amendment 3, N of amendment 4, P of amendment 6: the bodies of a cut-out named by the
+//! user. "The fit" is a quarter of a shaft in a ring on a coarse mesh; the piece is its lower half with both bodies, 1, 2 or
+//! 3 times as fine.
 
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidOutcome, SolidRun, SolidSetup};
-use rcfd_fem::builders::tet_box;
+use rcfd_api::solid_case::{
+    run_solid_case_any, watching, CaseRun, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine,
+};
+use rcfd_fem::builders::{hex_box, tet_box};
 use rcfd_fem::tie::assemble_parts;
 use rcfd_fem::{Load, SolidMesh};
 use rcfd_io::vtk::{fe_vtu_string, with_cell_labels, CellLabels, FeArray, FeCellBlock};
 use rcfd_io::vtu_read::{read_cell_labels, read_fe_vtu};
 use rcfd_post::solid_output::solid_fields;
 use serde_json::Value;
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 type Point = [f64; 3];
 
@@ -29,7 +35,11 @@ fn scratch(name: &str) -> PathBuf {
 
 /// Linear tetrahedra on a grid of `cells`, the node `(i, j, k)` of the grid at `place(i, j, k)`; the sets are those of a box.
 fn mapped(cells: [usize; 3], place: impl Fn(usize, usize, usize) -> Point) -> SolidMesh {
-    let flat = tet_box([0.0; 3], cells.map(|n| n as f64), cells).unwrap();
+    bent(tet_box([0.0; 3], cells.map(|n| n as f64), cells).unwrap(), place)
+}
+
+/// `flat`, a box with cells of size 1, with the node `(i, j, k)` of its grid at `place(i, j, k)`.
+fn bent(flat: SolidMesh, place: impl Fn(usize, usize, usize) -> Point) -> SolidMesh {
     let at = |p: &Point| {
         let [i, j, k] = p.map(|x| x.round() as usize);
         place(i, j, k)
@@ -51,13 +61,18 @@ fn mapped(cells: [usize; 3], place: impl Fn(usize, usize, usize) -> Point) -> So
 /// 10 mm along the axis.
 fn quarter(a: f64, b: f64, high: f64, k: usize) -> SolidMesh {
     let cells = [6 * k, 3 * k, k * (high / 0.01).round() as usize];
-    mapped(cells, |i, j, l| {
+    mapped(cells, round(a, b, high, cells))
+}
+
+/// The places of the nodes of a quarter of a cylinder on a grid of `cells`.
+fn round(a: f64, b: f64, high: f64, cells: [usize; 3]) -> impl Fn(usize, usize, usize) -> Point {
+    move |i, j, l| {
         let phi = PI / 2.0 * j as f64 / cells[1] as f64;
         let s = if j == 0 { 0.0 } else { phi.sin() };
         let c = if j == cells[1] { 0.0 } else { phi.cos() };
         let r = a + (b - a) * i as f64 / cells[0] as f64;
         [r * c, r * s, high * l as f64 / cells[2] as f64]
-    })
+    }
 }
 
 /// Shaft and ring; the drawing of the shaft is `over` larger than the bore of the ring.
@@ -68,7 +83,7 @@ fn fit(high: f64, k: usize, over: f64) -> [SolidMesh; 2] {
     ]
 }
 
-/// Writes linear tetrahedra as Gmsh 2.2 text; the sets are `<part>_<set>`, the volumes `<part>`.
+/// Writes linear tetrahedra or bricks as Gmsh 2.2 text; the sets are `<part>_<set>`, the volumes `<part>`.
 fn write_msh(path: &Path, parts: &[(&str, &SolidMesh)]) {
     let mesh = assemble_parts(parts).unwrap();
     let (mut names, mut elements, mut tag) = (String::new(), Vec::new(), 0);
@@ -78,7 +93,8 @@ fn write_msh(path: &Path, parts: &[(&str, &SolidMesh)]) {
             tag += 1;
             writeln!(names, "2 {tag} \"{part}_{face}\"").unwrap();
             for &f in mesh.surface_set(&format!("{part}.{face}")).unwrap() {
-                elements.push(format!("2 2 {tag} {tag} {}", ids(&mesh.face_nodes(f))));
+                let nodes = mesh.face_nodes(f);
+                elements.push(format!("{} 2 {tag} {tag} {}", nodes.len() - 1, ids(&nodes)));
             }
         }
     }
@@ -86,7 +102,9 @@ fn write_msh(path: &Path, parts: &[(&str, &SolidMesh)]) {
         tag += 1;
         writeln!(names, "3 {tag} \"{part}\"").unwrap();
         for &e in mesh.element_set(&format!("{part}.all")).unwrap() {
-            elements.push(format!("4 2 {tag} {tag} {}", ids(mesh.element_nodes(e))));
+            let nodes = mesh.element_nodes(e);
+            let kind = if nodes.len() == 8 { 5 } else { 4 };
+            elements.push(format!("{kind} 2 {tag} {tag} {}", ids(nodes)));
         }
     }
     let mut s = format!("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$PhysicalNames\n{tag}\n{names}$EndPhysicalNames\n");
@@ -172,12 +190,12 @@ fn field(path: &Path) -> Field {
     let [(_, cells)] = &f.blocks[..] else {
         panic!("one kind of cell")
     };
-    for (cell, number) in cells.chunks_exact(10).zip(&of.values) {
+    for (cell, number) in cells.chunks_exact(cells.len() / of.values.len()).zip(&of.values) {
         cell.iter().for_each(|&n| body[n] = usize::from(*number == ring));
     }
     Field {
         u: f.point_data.remove("displacement").unwrap().1,
-        t: f.point_data.remove("temperature").unwrap().1,
+        t: f.point_data.remove("temperature").map_or(Vec::new(), |t| t.1),
         points: f.points,
         body,
     }
@@ -740,4 +758,201 @@ fn l_how_far_from_a_fillet_to_cut() {
     println!("{said}");
     assert!(moved.abs() <= 0.05, "L: {said}");
     assert!(off[2].abs() <= 0.10, "L2: {said}");
+}
+
+/// Runs `text` with linear cells; also the notes of the run.
+fn run_linear(dir: &Path, name: &str, text: &str) -> (Box<SolidRun>, Vec<String>) {
+    let notes: Rc<RefCell<Vec<String>>> = Rc::default();
+    let kept = notes.clone();
+    let text = text.replace("quadratic = true", "quadratic = false");
+    let r = watching(
+        move |l: &SolveLine| kept.borrow_mut().extend(l.value["note"].as_str().map(str::to_string)),
+        || run(dir, name, &text),
+    );
+    let notes = notes.take();
+    (r, notes)
+}
+
+#[test]
+fn n_a_cut_through_both_bodies_of_a_contact() {
+    let dir = scratch("n");
+    let names = named(RIGHT[0], RIGHT[1]);
+    let whole = {
+        let [shaft, ring] = fit(HIGH, 1, 0.0);
+        base(&dir, "whole", [&shaft, &ring]) + &acts(2e-5)
+    };
+    run_linear(&dir, "whole", &whole);
+    let piece = |name: &str, k: usize, solver: &str| {
+        let [shaft, ring] = fit(HIGH / 2.0, k, 0.0);
+        let text = base(&dir, name, [&shaft, &ring]) + &acts(2e-5) + solver + &cut(&names);
+        let (r, notes) = run_linear(&dir, name, &text);
+        let told = &r.report["contacts"]["fit"]["nodes_with_given_gap"];
+        let given = told["number"].as_u64();
+        let largest = told["largest"].as_f64();
+        println!("N {name}: largest {largest:?}");
+        assert!(
+            given.is_none() || largest.is_some_and(|g| g > 0.0 && g < 2e-5) && told["area"].as_f64() > Some(0.0),
+            "{name}: {largest:?}"
+        );
+        let said: Vec<String> = notes.into_iter().filter(|n| n.contains("are left out")).collect();
+        println!("N {name}: {given:?} {said:?}");
+        (field(&dir.join(format!("{name}.vtu"))), given, said)
+    };
+    let (equal, given, said) = piece("equal", 1, "");
+    assert!(given.is_none() && said.is_empty(), "N4: {given:?} {said:?}");
+    let largest = (0..equal.points.len())
+        .map(|n| apart(equal.at(n), [0.0; 3]))
+        .fold(0.0, f64::max);
+    for (name, k, solver) in [
+        ("finer2", 2, ""),
+        ("finer3", 3, ""),
+        ("finer4", 4, ""),
+        ("steps", 2, "[contact_solver]\nsteps = 3\n\n"),
+        ("small", 2, "[contact_solver]\nsliding = \"small\"\n\n"),
+    ] {
+        let (fine, given, said) = piece(name, k, solver);
+        // the nodes of the shaft on the cut at the contact
+        let most = 3 * k as u64 + 1;
+        assert!(given.is_some_and(|n| n > 0 && n <= most), "{name}: {given:?} of {most}");
+        assert_eq!(said.len(), 1, "{name}: {said:?}");
+        let inside = corners().into_iter().filter(|(_, x)| x[2] < HIGH / 2.0 - 1e-9);
+        let off = inside.map(|(b, x)| apart(fine.at(fine.find(b, x)), equal.at(equal.find(b, x))) / largest);
+        let off = off.fold(0.0, f64::max);
+        println!("N3 {name}: inside {off:.2e}");
+        assert!(off <= 0.05, "{name}: {off}");
+    }
+}
+
+/// What stands in each row of nodes at the contact of a run, by the height of the row in um.
+struct Rows {
+    /// The mean pressure on the first surface, Pa.
+    pressure: BTreeMap<i64, f64>,
+    /// The largest von Mises stress of each body, Pa.
+    stress: [BTreeMap<i64, f64>; 2],
+}
+
+fn rows(path: &Path, first: usize) -> Rows {
+    let body = field(path).body;
+    let f = read_fe_vtu(path, &["contact_pressure", "von_mises"]).unwrap();
+    let (p, s) = (&f.point_data["contact_pressure"].1, &f.point_data["von_mises"].1);
+    let (mut sums, mut stress) = (BTreeMap::new(), [BTreeMap::new(), BTreeMap::new()]);
+    for (n, x) in f.points.iter().enumerate() {
+        if (x[0].hypot(x[1]) - RADII[1]).abs() > 1e-9 {
+            continue;
+        }
+        let row = (x[2] * 1e6).round() as i64;
+        let most: &mut f64 = stress[body[n]].entry(row).or_insert(0.0);
+        *most = most.max(s[n]);
+        if body[n] == first {
+            let (sum, count) = sums.entry(row).or_insert((0.0, 0.0));
+            (*sum, *count) = (*sum + p[n], *count + 1.0);
+        }
+    }
+    let pressure = sums.into_iter().map(|(row, (sum, n))| (row, sum / n)).collect();
+    Rows { pressure, stress }
+}
+
+/// The largest part by which a row of `a` up to the height `to`, um, is off the same row of `b`.
+fn rows_off(a: &BTreeMap<i64, f64>, b: &BTreeMap<i64, f64>, to: i64) -> f64 {
+    a.range(..=to).map(|(z, x)| (x / b[z] - 1.0).abs()).fold(0.0, f64::max)
+}
+
+/// The mean of the rows up to the height `to`, um.
+fn mean_to(a: &BTreeMap<i64, f64>, to: i64) -> f64 {
+    let v: Vec<f64> = a.range(..=to).map(|e| *e.1).collect();
+    v.iter().sum::<f64>() / v.len() as f64
+}
+
+#[test]
+fn p_bricks_with_other_cells_on_the_two_sides_of_a_contact_that_is_cut() {
+    let dir = scratch("p");
+    let bricks = |high: f64, cells: [[usize; 3]; 2]| {
+        [0, 1].map(|b| {
+            let flat = hex_box([0.0; 3], cells[b].map(|n| n as f64), cells[b]).unwrap();
+            bent(flat, round(RADII[b], RADII[b + 1], high, cells[b]))
+        })
+    };
+    let turned = "surfaces = [\"ring_xmin\", \"shaft_xmax\"]";
+    let acting = |first: usize, sliding: &str| {
+        let text = acts(2e-5) + &format!("[contact_solver]\nsliding = \"{sliding}\"\n\n");
+        if first == 1 {
+            text.replace("surfaces = [\"shaft_xmax\", \"ring_xmin\"]", turned)
+        } else {
+            text
+        }
+    };
+    let solve = |name: &str, parts: &[SolidMesh; 2], more: &str| {
+        let text = base(&dir, name, [&parts[0], &parts[1]]) + more;
+        run_linear(&dir, name, &text)
+    };
+    // the finished runs: 3 and 6 facets on the quarter
+    for (name, around) in [("coarse", 3), ("whole", 6)] {
+        solve(name, &bricks(HIGH, [[6, around, 4]; 2]), &acting(0, "finite"));
+    }
+    let names = named(RIGHT[0], RIGHT[1]);
+    // 3 cells of the coarser body from the cut, um
+    let deep = 2500;
+    let mut missed = Vec::new();
+    let mut check = |what: String, value: f64, limit: f64| {
+        println!("{what}: {value:.4}, limit {limit}");
+        if value.is_nan() || value > limit {
+            missed.push(format!("{what}: {value:.4} above {limit}"));
+        }
+    };
+    for (pair, along) in [("4 and 6 rows", [4, 6]), ("6 and 4 rows", [6, 4])] {
+        let cells = |k: usize| along.map(|n| [6, 6, k * n]);
+        let mut means: BTreeMap<&str, Vec<f64>> = BTreeMap::new();
+        for first in [0, 1] {
+            let fine = format!("fine{}{first}", along[0]);
+            solve(&fine, &bricks(HIGH, cells(2)), &acting(first, "small"));
+            let fine = rows(&dir.join(fine + ".vtu"), first);
+            let piece = |name: &str, whole: &str, sliding: &str| {
+                let more = acting(first, sliding) + &cut(&names).replace("whole.vtu", whole);
+                let (r, notes) = solve(name, &bricks(HIGH / 2.0, cells(1)), &more);
+                let said = notes.iter().filter(|n| n.contains("are left out")).count();
+                (rows(&dir.join(format!("{name}.vtu")), first), r, said)
+            };
+            for (sliding, limits) in [("small", [0.05, 0.05, 0.05]), ("finite", [0.40, 0.12, 0.25])] {
+                let of = format!("{pair}, first {}, {sliding}", NAMES[first]);
+                let (got, r, said) = piece(&format!("p{}{first}{sliding}", along[0]), "whole.vtu", sliding);
+                let fit = &r.report["contacts"]["fit"];
+                let told = &fit["nodes_with_given_gap"];
+                println!("P1 {of}: {told}, {said} lines");
+                let (number, area) = (
+                    told["number"].as_u64().unwrap_or(0),
+                    told["area"].as_f64().unwrap_or(0.0),
+                );
+                let row = fit["area"].as_f64().unwrap() / along[first] as f64;
+                let fair = (1..=7).contains(&number) && area > 0.0 && area <= 0.5 * row * (1.0 + 1e-9) && said == 1;
+                check(format!("P1 {of}"), f64::from(u8::from(!fair)), 0.0);
+                println!("   pressure by row {:.3e?}", got.pressure);
+                println!("   of the whole    {:.3e?}", fine.pressure);
+                let p = rows_off(&got.pressure, &fine.pressure, deep);
+                check(format!("P2/P3 pressure, {of}"), p, limits[0]);
+                let mut stress: f64 = 0.0;
+                for b in [0, 1] {
+                    println!("   von Mises {}: {:.3e?}", NAMES[b], got.stress[b]);
+                    stress = stress.max(rows_off(&got.stress[b], &fine.stress[b], deep));
+                }
+                check(format!("P2/P3 von Mises, {of}"), stress, limits[1]);
+                let last = got.pressure[&0];
+                let far = got.pressure.iter().filter(|(_, x)| (*x / last - 1.0).abs() > 0.1);
+                let lowest = far.map(|(z, _)| *z).min();
+                println!("   lowest row off the deepest by 10 %, um: {lowest:?} of 10000");
+                means.entry(sliding).or_default().push(mean_to(&got.pressure, deep));
+                if let [a, b] = means[sliding][..] {
+                    check(format!("P4 {pair}, {sliding}"), (a / b - 1.0).abs(), limits[2]);
+                }
+                if sliding == "small" {
+                    let near = got.pressure.iter().rev().take(2);
+                    let near = near.map(|(z, x)| x / fine.pressure[z]).fold(0.0, f64::max);
+                    check(format!("P5 {of}"), near, 1.5);
+                    let (from3, ..) = piece(&format!("c{}{first}", along[0]), "coarse.vtu", sliding);
+                    let from3 = rows_off(&from3.pressure, &fine.pressure, deep);
+                    check(format!("P6 {of}: with 6 facets over with 3"), p / from3, 1.0);
+                }
+            }
+        }
+    }
+    assert!(missed.is_empty(), "{missed:#?}");
 }

@@ -132,3 +132,79 @@ The need of the users is a piece whose corner has a small fillet and cells of ab
 The piece of L has the very cells of the fine whole model, so that L2 shows the error of the cut alone. The values at 2 radii are written down without a limit. A miss of L or L2 is a statement on where to cut and not on the code: the row then stands as a known miss with its value, and the documentation says it.
 
 Second planted fault: each cell has the volume 1. K2 must fail.
+
+## Amendment 4, 2027-01-01: a contact that the cut goes through; written before its code
+
+A user's run ended with "the gap tolerance … not met after 20 augmentations" where the cut goes through both bodies of a contact. The program as it is today (4bdae621a) does the same with the fit of this record when its cells are linear tetrahedra and finer than those of the whole model, on each of the four meshes tried. With quadratic cells all of them run. So do pieces with the cells of the whole model.
+
+**Why.** With linear cells the gap is taken at each node of the first surface. A node on the cut lies opposite the edge of the other body, which is on the cut too. Both sides have the displacements of the whole model there, so the gap is given. On other cells than those of the whole model it is not zero, and no force can change it. The force in the contact grows with each augmentation and then the run is refused. With quadratic cells the gap of a node is a mean over its faces, which takes in nodes that are free, and it can close.
+
+**D9, what is left out.** In the contact solve, a condition whose gap depends on prescribed unknowns alone is left out from the moment when it misses the tolerance. Not the faces: a face beside the cut also carries the free nodes of its next row, and without it a strip one cell wide would bear no pressure. The condition alone has no such effect. Its force goes to prescribed unknowns only, so the displacements are the same with it and without it, and only the reactions and the pressure told of that node differ.
+
+- "Depends on prescribed unknowns alone": the part of the gradient of the gap at free unknowns is at most 1e-6 of its largest value. Meshes from files in single precision miss a plane by about 1e-7.
+- It holds for every prescribed displacement, not only for a cut.
+- A condition that meets the tolerance stays. So no run that ends well today changes by a bit: such a gap is the same in every augmentation, and one that misses the tolerance was always refused.
+- With several load steps the cut moves in steps, and the full interference is there from the first. A condition left out in one step stays out in the later ones of that solve.
+
+**D10, what is said.** The entry of the contact has `nodes_with_given_gap`, the number of conditions left out, where there are any, and the run says one line with that number. At these nodes the pressure is 0 and the gap is not told.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| N1 the fit with linear tetrahedra, cut through both bodies, three finer meshes, also with three load steps and with small sliding: the run ends, with the number in the report and one line; no more than the nodes of the first surface on the cut | there | D9, D10 | as said | exact | code verification |
+| N2 in `rcfd-fem`: the displacement against a solve whose held nodes are open by an initial gap of 1 m, over the largest | 1e-12 | the same free equations | 1e-16 | 1e4 | code verification |
+| N3 displacement inside the piece of N1 at the corners shared with the whole model, against the piece with equal cells | 5 % | E has 2 % with quadratic cells; linear ones are stiffer | 2 % | 2.5 | solution verification |
+| N4 the piece with equal cells has no such field; existing tests of contact, unedited | none; 0 failed | D9 | 0 | exact | unchanged default output |
+
+Third planted fault: the condition is never left out. N1 must fail.
+
+## Addendum, 2027-01-01: results of amendment 3
+
+Hosted run 53126208127 on ubuntu-24.04, of e389157cd: clippy clean, 7 passed, 0 failed.
+
+| Check | Limit | Found |
+| --- | --- | --- |
+| K, cells of 1/10 | 1e-9 | displacement 3.9e-16, temperature 2.8e-16; swapped names refused |
+| K, 60 cells on the fillet and 30 thin layers | 1e-9 | 6.2e-16, 2.8e-16; swapped names refused |
+| K2 | accepted, below 0.05 | 2841 of 3968 cells outside, 0.0032 of their volume |
+| L, 3 against 4 radii | 5 % | 3.5 % |
+| L2, at 4 radii | 10 % | 8.9 % too low |
+
+Without a limit: at 3 radii the largest stress on the fillet is 12.1 % too low, at 2 radii 16.9 %. L2 is near its limit. Here the whole model has one flat face across the fillet, and the cut keeps part of that error; a finer whole model helps as well as a cut farther away. Both planted faults are caught: the first by C, the second by K.
+
+## Amendment 5, 2027-01-01: the size of a gap left out; before any run of amendment 4
+
+`nodes_with_given_gap` of D10 has `number` and `largest`, the largest gap or overlap among the conditions left out, in m, and the line of the run says both. A cut in a bad place would otherwise pass unseen. N1 also asks that `largest` is above 0 and below the interference, and N2 that the gaps told are the overlap given to the blocks, to 3e-12 m.
+
+## Amendment 6, 2027-01-01: conditions that the cut gives for the greater part; written before its code is committed and before any hosted run
+
+Amendment 4 is not enough for bricks. This was found with local runs of the program on the fit of this record with linear bricks, and the threshold below was chosen from runs with a trial build of the same cases. So the checks confirm the rule on cases that were seen before; the limits were set with their values known to about two digits.
+
+**What was wrong.** With linear bricks the gap is taken at each node of the first surface. That node lies on the cut and is held. The place opposite is a mean over the corners of a face, and where the other body has other cells along the way down from the cut, some of these corners are free. The free part is small, and the contact closes the gap with it at a very large force. Some runs fail. Others end well, and that is worse: the mean pressure on the cut was 1317 MPa where the whole model has 13, and no message. With the default sliding the normal depends a little on free nodes, a part of 2e-4 to 5e-4, and the rule of amendment 4 never acts.
+
+**D11, in place of the measure of D9.** The free part of a gap is the sum of the sizes of its gradient at free unknowns over the sum at all unknowns. Where the held node stands alone on its side it has half of the whole, so the free part is half the free share of the place opposite, and a held body against a wholly free one has 0.5.
+
+- A condition taken at a node (linear cells) is left out when its free part is at most **0.45** and it misses the tolerance: the node is held, and so is at least a tenth of the place opposite.
+- A condition that is a mean over faces (quadratic cells) keeps the limit of 1e-6. It takes in free nodes of its own body, closes at a fair force, and those runs are right as they are. The smallest free part found there is 0.4.
+- Found in trial runs with bricks: 0.0002 (and 0 where the nodes opposite are held as well) to 0.34 for the conditions that go wrong, 0.64 and more for the others. A limit of 0.25 left one pair of meshes uncured.
+
+**D12, only with `[cut_out]`.** It is an option of the solve, `leave_out_given`, off by default and set by `[cut_out]` alone. This takes back the second point of D9. Every other contact run keeps its bits and its refusal. With `[cut_out]` a run with linear cells that ended well can now give other values, namely where such conditions exist.
+
+**D13, what is said.** `nodes_with_given_gap` also has `area`, the contact area of the conditions left out, in m2, and the line of the run says it beside the area of the whole contact.
+
+The pieces: quarter of the fit, 6 by 6 linear bricks in radius and angle, cut at 10 mm, with 4 rows of cells along the axis in the shaft and 6 in the ring, and the other way round. Each with the surfaces both ways round and with both kinds of sliding, 8 runs. The cut displacements come from a whole model with 6 facets on the quarter and 2 rows per 10 mm. They are compared with a whole model with the cells of the piece. "Deep" is at least 3 cells of the coarser body from the cut. The pressure is the mean of a row of nodes.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| P1 all 8 run, one line each; conditions left out between 1 and the 7 nodes of the cut; their area above 0 and at most half a row of cells | there | D11, D13 | 5 to 7 | exact | code verification |
+| P2 `small`: pressure deep in the piece against the whole model; von Mises at the contact likewise | 5 %; 5 % | trial runs | 2 %; 3 % | 2 | solution verification |
+| P3 default sliding, the same against the whole model with `small` | 40 %; 12 % | the whole model without a cut varies from 10 to 16 MPa from row to row with this sliding | 25 %; 7 % | 1.6 | solution verification |
+| P4 surfaces swapped: mean pressure deep in the piece | `small` 5 %, default 25 % | one contact, two ways to write it | 2 %; 10 % | 2.5 | solution verification |
+| P5 `small`: the row on the cut and the one after it, largest pressure of a row over that of the whole model | 1.5 | no force that closes a given gap | 1.1 | 1.4 | solution verification |
+| P6 the offset deep in the piece with cut displacements of 3 facets on the quarter, against that with 6 | larger with 3 | the offset is that of the whole model | 8 % and 2 % | 4 | solution verification |
+| P7 in `rcfd-fem`: the blocks of N2 without the option | refused, "gap tolerance" | D12 | as said | exact | unchanged default |
+
+Written down without a limit: how far from the cut each row differs by more than 10 % from the deepest one.
+
+N1 to N4 stay, N2 with the option on. Fourth planted fault: the limit of 1e-6 for every condition. P must fail.
+
+Not covered: bricks that differ around a round face. Two polygons with other corners differ there by far more than an interference, with or without a cut. A run that goes on from a kept state in the middle looks for these conditions again and can differ in the last digits.

@@ -1410,12 +1410,22 @@ cut_out = true
   not in this one, and which of their sets this mesh has; other values of a material or another `reference` are a warning.
 - **Where to cut.** Far enough from the detail that the coarse run is right there, two or three times its size. The report compares
   the stress of both runs in the cells at each cut face, `stress_difference`; above 10 % there is a warning. It is a sign and no
-  proof: the detail can also change the stiffness of the whole part, and that is not seen here. Move the cut out and compare.
+  proof: the detail can also change the stiffness of the whole part, and that is not seen here. Move the cut out and compare. At a fillet across which the finished mesh has one
+  flat face, in a press fit, the largest stress was 17 % too low with the cut 2 radii away, 12 % at 3 and 9 % at 4.
 - **Nodes beside the finished mesh.** The flat faces of a coarse mesh do not follow a round surface. A node of a cut face may lie
   outside by up to `distance`; farther away it is refused with its place. Nodes away from the cut may lie anywhere, such as in a
   fillet that the finished mesh does not have: they take the temperature of the closest place.
 - **Bodies.** Each body of the cut-out is looked up in one body of the finished run. Two bodies that a tie joins, or the two sides of
   a preloaded section, share no node: cut them out as two bodies. A contact inside the cut-out is given again, with its table.
+- **A cut through both bodies of a contact** is allowed. Keep the detail at least 3 cells of the coarser body away from it: nearer,
+  the pressure and the stress at the contact are not to be read. With linear cells (`quadratic = false`, or bricks with 8 nodes) a
+  node of the contact on the cut is held, and so is the other side wholly or in part, so the finished run gives its gap. On other
+  cells than those of that run it is not zero, and no fair force can close it. Such nodes are left out of the contact. The run says
+  how many, their area and the largest gap or overlap among them, and so does `nodes_with_given_gap` (`number`, `area` in m2,
+  `largest` in m) in the entry of the contact. One that is large against the interference shows a cut in a bad place or a finished
+  mesh that is too coarse there. Their pressure is given as 0. `sliding = "small"` gives the smoother pressure. A round face with
+  few facets in the finished run raises pressure and stress in the whole piece: with 3 on a quarter circle by 8 % and 13 % in a
+  press fit, with 6 by 2 %.
 - **Bodies that touch, on a finer mesh.** At a round face or a corner two meshes of one shape differ a little, so that small cells of
   one body lie inside the other body of the finished run. The case is then refused, and you say which body belongs to which (F-1772,
   [ADR 1828](adr/1828-f1772-registration-the-bodies-of-a-cut-out-named-by-the-user.md)):

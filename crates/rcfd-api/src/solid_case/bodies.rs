@@ -797,7 +797,8 @@ impl BodiesSetup {
         opened: &mut Vec<Value>,
     ) -> rcfd_fem::Result<contact::ContactResult> {
         if !self.open_start {
-            return contact::solve(model, held, forces, pairs, &self.options);
+            let options = self.options.clone().leave_out_given(!held.is_empty());
+            return contact::solve(model, held, forces, pairs, &options);
         }
         let (solved, way) = approach::solve(model, forces, pairs, &self.options, until)?;
         if !way.bodies.is_empty() {
@@ -1181,6 +1182,18 @@ pub(super) fn contact_fields(
             "penalty": pair.penalty,
         });
         contacts.insert(name.clone(), said);
+        let of_pair = solved.given.iter().filter(|(i, _)| solved.nodes[*i].pair == k);
+        let given: Vec<(f64, f64)> = of_pair.map(|(i, gap)| (gap.abs(), solved.nodes[*i].area)).collect();
+        if !given.is_empty() {
+            let (number, largest) = (given.len(), given.iter().fold(0.0f64, |m, g| m.max(g.0)));
+            let without: f64 = given.iter().map(|g| g.1).sum();
+            contacts[name.as_str()]["nodes_with_given_gap"] =
+                json!({"number": number, "largest": largest, "area": without});
+            progress::note(&format!(
+                "contact {name}: {number} nodes are left out, {without:.2e} m2 of {area:.2e} m2, where the cut goes through both bodies \
+                 and gives a gap or an overlap that no fair force can close, up to {largest:.2e} m"
+            ));
+        }
         if let (Some(way), Some(entry)) = (slid.get(k), contacts.get_mut(name)) {
             if small {
                 entry["slid"] = json!({"length": way.length, "mean_edge_opposite": way.edge});

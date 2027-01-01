@@ -64,6 +64,7 @@ pub mod condense;
 mod covered;
 pub mod fields;
 pub mod friction;
+mod given;
 pub mod place;
 pub mod points;
 pub mod watch;
@@ -282,6 +283,9 @@ pub struct ContactOptions {
     pub condense: condense::Condense,
     /// The condensed bodies of the last solve with these options or a clone of them.
     pub kept_bodies: condense::KeptBodies,
+    /// Whether a condition at prescribed displacements that no fair force can close is left out ([`given`], F-1772, ADR 1828
+    /// amendment 6). For a cut through both bodies of a contact; `false`, the default, leaves none out.
+    pub leave_out_given: bool,
     /// The states of the solves with these options or a clone of them, to go on from (F-1661, ADR 1743); off by default.
     pub keep: keep::Keep,
 }
@@ -307,6 +311,7 @@ impl ContactOptions {
             coupled_friction: false,
             condense: condense::Condense::Off,
             kept_bodies: condense::KeptBodies::default(),
+            leave_out_given: false,
             keep: keep::Keep::default(),
         }
     }
@@ -323,6 +328,11 @@ impl ContactOptions {
     /// The same options with the places opposite taken from the undeformed model, or not (F-1681, ADR 1765 amendment 2).
     pub fn small_sliding(mut self, on: bool) -> ContactOptions {
         self.small_sliding = on;
+        self
+    }
+    /// The same options with the conditions left out that prescribed displacements mostly give, or not (F-1772, ADR 1828).
+    pub fn leave_out_given(mut self, on: bool) -> ContactOptions {
+        self.leave_out_given = on;
         self
     }
     /// The same options with a handle for the states of the solves (F-1661, ADR 1743 D9).
@@ -540,6 +550,10 @@ pub struct ContactResult {
     pub forces: Vec<Vec3>,
     /// What became of [`ContactOptions::condense`]; `None` when it is off.
     pub condensation: Option<condense::Condensation>,
+    /// The entries of `nodes` whose condition was left out, since prescribed displacements give their gap and it
+    /// misses the tolerance (F-1772, ADR 1828 amendments 4 and 6): ascending, by their place in `nodes`, each with
+    /// that gap, m (below 0 an overlap).
+    pub given: Vec<(usize, f64)>,
 }
 
 /// The part of the mean edge of the opposite faces up to which [`ContactOptions::small_sliding`] serves (F-1681, ADR 1765
@@ -757,6 +771,8 @@ pub struct ContactSet {
     /// ADR 1794 D6: how far the points overlap in the undeformed state, pair by pair, and the share of it left out.
     overlaps: Vec<Vec<f64>>,
     left_out: f64,
+    /// The conditions left out since their gap is given ([`given`]); empty until there is one.
+    given: RefCell<Vec<Vec<bool>>>,
 }
 
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
@@ -1781,6 +1797,7 @@ impl ContactSet {
         Ok(ContactSet {
             overlaps: Vec::new(),
             left_out: 0.0,
+            given: RefCell::new(Vec::new()),
             pairs: out,
             friction,
             dofs,
@@ -2360,6 +2377,7 @@ impl ContactSet {
             });
         }
         let lam = self.multipliers.borrow();
+        let given = self.given.borrow();
         let held = self.held.borrow();
         let hold = |k: usize, i: usize| held.get(k).and_then(|h: &Vec<Option<usize>>| h[i]);
         let mut choice = Vec::with_capacity(self.pairs.len());
@@ -2394,6 +2412,7 @@ impl ContactSet {
                         self.kin(p, u, at, grid.as_ref(), hold(k, i), curved)
                     }
                 };
+                let kin = kin.filter(|_| !given.get(k).is_some_and(|g| g[i]));
                 let (gap, force, active) = match &kin {
                     None => (f64::INFINITY, 0.0, false),
                     Some(kn) => {
@@ -3905,7 +3924,10 @@ fn drive_with(
             last_residual = *out.residuals.last().expect("one residual at least");
             let unbalanced = last_residual * out.reference;
             u = out.u;
-            let all = set.evaluate_all(&u)?;
+            let mut all = set.evaluate_all(&u)?;
+            if options.leave_out_given && set.leave_out_given(&all, fixed, options.penetration_tolerance) {
+                all = set.evaluate_all(&u)?;
+            }
             let mut penetration = 0.0f64;
             let mut over = Vec::new();
             for (p, ev) in set.pairs.iter().zip(&all) {
@@ -4051,6 +4073,7 @@ fn drive_with(
         .with_reactions(reactions)?
         .with_stats(SolverStats::new(SOLVER_NAME, nf, iterations, last_residual));
     let forces = set.resultants(result.displacement_values(), &nodes)?;
+    let given = set.given_among(result.displacement_values(), &nodes)?;
     Ok(ContactResult {
         forces,
         result,
@@ -4059,5 +4082,6 @@ fn drive_with(
         states,
         end,
         condensation,
+        given,
     })
 }
