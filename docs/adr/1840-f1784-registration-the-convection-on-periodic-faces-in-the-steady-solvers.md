@@ -60,3 +60,11 @@ Side between the bodies against a row of three pitches, whose side lies a whole 
 Planted faults: the limiter takes the interpolated value (S1 with the limiter must fail); the gradient of the partner is not turned (S2 must fail).
 
 **What a user is told.** A hint in the check of a case is not reliable: every channel has walls that touch its periodic sides, and there it does no harm. So the docs get a paragraph: put the side where no boundary layer or wake crosses it, or use the key.
+
+## Amendment 1, 2027-01-01, before the code was compiled or run
+
+- **S1 is another flow.** A box periodic in two directions has no steady flow of its own. Instead: a row of square blocks across a laminar stream (inlet, outlet, one periodic pair), Reynolds number 20 with the block's side, bricks that a wave bends so that no face is orthogonal, the periodic sides at two places, one of them through the block. Every cell is compared with the same cell of the other mesh. `simple` and `simplec`, `linear_upwind` with and without the limiter, two non-orthogonal correctors. Limits as registered.
+- **S2 is the same on a ring:** the stream along the axis through a 90 degree sector between two cylinders with a block in it, the sides at two places; the velocities are turned before they are compared. Limits as registered.
+- **Combinations refused** beside those of ADR 1544: `solver.pressure_interpolation = "body_force_weighted"`, and `solver.periodic_gradient = "partner_cell"`, which the key contains.
+- **`simplec`** gets its flux compensation on the periodic faces with the key, as `solver.simplec_boundary_compensation` gives it; without it the converged flux there would carry another coefficient than inside.
+- **One existing test must change:** `periodic_scheme_key_f1411.rs` K3 expects that `simplec` refuses the key. The patch goes to the maintainer.
