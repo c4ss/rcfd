@@ -102,3 +102,7 @@ Run 53082011937, program and tests at 2abec87e9, Linux. It confirms what amendme
 All three planted faults are caught: the region takes every cell (V2 then says `settled`), the two places are swapped (V1), no node is left out (T2). The tests of F-1737, F-1738 and F-1659 pass unedited.
 
 Not done: the users' large case has not been solved again with this report.
+
+## Amendment 3 (2027-01-01): a wrong cause in amendment 1
+
+Amendment 1 says that the default gap tolerance follows the smallest face and that the flat triangle tightens it. **That is wrong.** The default is a millionth of the root of the mean face area of the surface, and the triangle changes it by 1.5 percent. The contact of T3 did fail to settle with the default tolerance, at the node with almost no area, but for another reason; F-1767 (ADR 1823) looks for it. T3 and its result stand: both shapes ran with one tolerance.
