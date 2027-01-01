@@ -139,6 +139,9 @@ pub struct KOmegaWilcox {
     pub solver: SolveControl,
     /// Gradient options of the diffusion term (ADR 0204); `None` the plain Laplacian.
     pub gradient: Option<GradientOptions>,
+    /// The diffusion has its part on slanted cells with every convection scheme, not only with those that need a gradient (F-1746,
+    /// ADR 1802); `false` from `new`.
+    pub slanted_diffusion: bool,
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
     y_plus: Vec<f64>,
@@ -187,6 +190,7 @@ impl KOmegaWilcox {
                 max_iter: 500,
             },
             gradient: None,
+            slanted_diffusion: false,
             y_plus: vec![0.0; wall_faces.len()],
             wall_dist,
             wall_faces,
@@ -309,6 +313,10 @@ impl KOmegaWilcox {
             &bvals,
             self.gradient,
         ));
+        if self.slanted_diffusion && grad.is_none() {
+            let part = crate::slanted::part(g, gamma_f, &bc, &cells, &bvals, self.gradient);
+            crate::slanted::add_bounded(&mut m, &part, &cells);
+        }
         m
     }
 
@@ -527,6 +535,7 @@ impl TurbulenceModel for WilcoxModel {
     /// `low_re` = `on` | `off` (ADR 1126 D2).
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         match (name, value) {
+            ("slanted_diffusion", v) => self.m.slanted_diffusion = crate::slanted::mode(v)?,
             ("low_re", "on") => self.m.low_re = true,
             ("low_re", "off") => self.m.low_re = false,
             ("low_re", v) => return Err(format!("low_re = '{v}': use on or off")),

@@ -514,6 +514,9 @@ pub struct SpalartAllmaras {
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
     pub gradient: Option<GradientOptions>,
+    /// The diffusion has its part on slanted cells with every convection scheme, not only with those that need a gradient (F-1746,
+    /// ADR 1802); `false` from `new`.
+    pub slanted_diffusion: bool,
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
     cell_wall_face: Vec<usize>,
@@ -584,6 +587,7 @@ impl SpalartAllmaras {
             c_des: 0.65,
             des_delta: DesDelta::MaxExtent,
             gradient: None,
+            slanted_diffusion: false,
             y_plus: vec![0.0; wall_faces.len()],
             wall_faces,
             cell_wall_face,
@@ -943,6 +947,14 @@ impl SpalartAllmaras {
             &nb,
             self.gradient,
         ));
+        if self.slanted_diffusion && grad.is_none() {
+            let part = crate::slanted::part(&g, &gam, &bc, &cells, &nb, self.gradient);
+            if self.negative_nutilde {
+                m.b.iter_mut().zip(&part).for_each(|(b, p)| *b += p);
+            } else {
+                crate::slanted::add_bounded(&mut m, &part, &cells);
+            }
+        }
         // the diagonal of the steady equation without the addition of SaDestruction::Newton (ADR 1541, amendment 1)
         let mut plain = m.a.diag.clone();
         for c in 0..n {

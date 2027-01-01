@@ -38,6 +38,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `turbulence.slanted_diffusion = "always"` keeps the part of the diffusion of `k`, `omega`, `epsilon` and `nuTilda` that comes from
+  slanted cells, such as tetrahedra, with every convection scheme. Today it is left out with `turbulence.convection = "upwind"`, the
+  default. Off by default; for `simple` and `simplec` with constant density. See "Diffusion of the turbulence quantities on slanted
+  cells" in [docs/case-schema.md](docs/case-schema.md).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part

@@ -1994,6 +1994,13 @@ pub fn case_schema() -> Schema {
             Schema::enumeration("upwind", CONVECTION_SCHEMES).doc("Convection scheme of k and epsilon"),
         )
         .field(
+            "slanted_diffusion",
+            Schema::enumeration("by_scheme", &["by_scheme", "always"])
+                .doc("The part of the diffusion of k, omega, epsilon and nuTilda that comes from slanted cells, such as tetrahedra (F-1746, ADR 1802): by_scheme (default, every earlier result) = only with a convection scheme that needs a gradient, such as linear_upwind or the tvd schemes, so not with upwind, the default; always = with every scheme, kept above zero. For simple and simplec with constant density and k_epsilon, k_omega_sst, k_omega_wilcox or spalart_allmaras; refused elsewhere")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "stop_on_runaway",
             Schema::boolean(true)
                 .doc("End the run at the first iteration or step at which k, omega, epsilon, nuTilda or a Reynolds stress is outside the range of ADR 1415 (1000 times what its start, its boundary values and the speed of the flow explain) or a turbulence quantity is not finite, with state diverged and exit code 6 (default, ADR 1534). false = the run goes on and says so; its numbers are then not a solution")

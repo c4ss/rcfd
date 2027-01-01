@@ -257,9 +257,10 @@ fn check_gradient_equations(
                     .to_string(),
             ),
             "turbulence"
-                if !conv_scheme(&get_s(case, "turbulence.convection"))
-                    .unwrap_or(ConvScheme::Upwind)
-                    .needs_gradient() =>
+                if !crate::slanted_turbulence_opt::always(case)
+                    && !conv_scheme(&get_s(case, "turbulence.convection"))
+                        .unwrap_or(ConvScheme::Upwind)
+                        .needs_gradient() =>
             {
                 Some(format!(
                     "the turbulence transport has no explicit non-orthogonal flux with turbulence.convection = \"{}\" (no cell gradient); use a gradient-based scheme such as linear_upwind",
