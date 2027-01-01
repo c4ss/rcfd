@@ -49,3 +49,42 @@ By hand, with the program of the older branch (3766a9d82, which has all keys). B
 If both hold, H is shown for these meshes, and a repair belongs to the item of `face_velocity`. If L5 shows the error and L7 does not cure it, the cause is in the diffusion or the pressure gradient. If L5 does not show it, the cause is in the convection of momentum. L9 is a report and decides nothing here.
 
 No repair is part of this item.
+
+## Addendum 1, 2027-01-01: results
+
+Error of the mean speed against the exact value, percent. In brackets the rms of the cross flow, percent of the mean speed. All runs settled at 1e-8 unless it says otherwise.
+
+| Row | mirrored, 8 | mirrored, 16 | free, 8 | free, 16 |
+|---|---|---|---|---|
+| base | -6.71 (2.3) | -8.60 (1.2) | -5.68 (1.4) | -6.27 (0.8) |
+| default gradient, known before | -6.7 | -8.6 | -5.6 | -6.2 |
+| L2, `barth_jespersen` | -6.77 (2.2) | -8.63 (1.1) | -5.78 (1.4) | -6.34 (0.8) |
+| L3, `central` without the part for slanted faces | -9.37 (2.3) | -10.39 (1.2) | -12.38 (1.9) | -12.99 (1.0) |
+| L4, `central` with it | -7.05 (2.4) | -9.08 (1.3) | diverges | diverges |
+| L5, Stokes | -6.44 (2.3) | -8.51 (1.2) | -5.30 (1.4) | -6.10 (0.8) |
+| **L6, `face_centre`** | **+0.24 (0.7)** | **-0.60 (0.3)** | **-1.21 (0.6)** | **-0.87 (0.2)** |
+| **L7, Stokes and `face_centre`** | **+0.40 (0.7)** | **-0.57 (0.3)** | **-1.00 (0.7)** | **-0.84 (0.2)** |
+
+- **L1**, base, mirrored, 32 cells: **-9.25 (0.6)**. It levels off and does not go away.
+- **L8**, plain bricks: +3.05 and +0.68 (0.1).
+- **H holds:** at 16 cells L6 and L7 are at 0.57 to 0.87 percent, limit 2.
+- **H2 holds:** Stokes over base at 16 cells is 0.99 (mirrored) and 0.97 (free), limit 0.8 to 1.2.
+
+**The cause is the one of ADR 1803, and it is shown for both meshes:** the velocity in the mass flux is taken beside the centre of the face. It is not the convection of momentum, since Stokes flow has the same error. It is not the diffusion or the pressure gradient, since moving that velocity alone removes the error, in Stokes flow too. Limiter and gradient change nothing to speak of. The missing part of the diffusion on slanted faces is a second and separate error: about 2 percent on mirrored bricks and 7 on the free mesh, and only `upwind`, `central` and `blended` have it.
+
+**Expectations missed.** L3 on mirrored bricks, 12 percent and more expected, 9.4 and 10.4 found. L4 on the free mesh diverges; why was not looked at.
+
+**Forces.** The reported wall force over the driving force is 1.00 on bricks. On mirrored bricks it is 1.11, 1.10 and 1.10 at 8, 16 and 32 cells, with `face_centre` 1.05 and 1.03; on the free mesh 1.00 and 1.02, with `face_centre` 0.98 and 0.99. These runs used the default way of reading the wall force. The turbulent rows below use `wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }` and balance within 0.1 percent when settled. I take the gap for the error of reading that F-1751 describes; no laminar row was run with that setting, so this is not shown here.
+
+**L9**, turbulent, half-height Reynolds number 1000, mirrored, key of F-1760, against bricks at the same y+. In brackets the cross flow:
+
+| Cells | `turbulence.convection` | without `face_centre` | with it |
+|---|---|---|---|
+| 8 | `upwind` | +13 % (1.3) | +1.3 % (**9.6**) |
+| 8 | `linear_upwind` | +14 % (1.4) | **stops at iteration 46** |
+| 16 | `upwind` | not run yet | -1.5 % (6.6) |
+| 16 | `linear_upwind` | not run yet | +2.3 % (6.5) |
+
+The mean speed comes near to that of bricks. But the cross flow grows to 5 to 10 percent, where the laminar rows with the key have less of it than without. So the key adds a fault of its own in turbulent flow, and part of the good agreement may be chance. The run that stops takes one second and is a small case for the runaway that F-1747 is parked for.
+
+**What follows.** No repair here. A repair belongs to `solver.face_velocity`, and has to begin with the cross flow and the runaway of L9.
