@@ -402,6 +402,11 @@ impl Workspace {
         let (mesh, source) = self.build_limited_mesh(&rel, &case)?;
         let q = check_mesh(&mesh);
         let mut v = json!({"case": rel, "mesh": source});
+        let nearly = import_report::nearly_plane(&mesh);
+        if !nearly.is_empty() {
+            v["nearly_plane"] = json!(nearly);
+            cut_to(&mut v, "nearly_plane", TEXT_BUDGET / 4);
+        }
         if let Some(m) = motion(&case, mesh.n_cells()) {
             v["motion"] = m;
         }
