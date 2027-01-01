@@ -1,0 +1,39 @@
+name: "Run only: F-1810, rows, the time of reading"
+on:
+  push:
+    branches: [gate/f1810c]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  rows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+          components: clippy, rustfmt
+      - shell: bash
+        run: |
+          cargo clippy --keep-going --locked -p rcfd-linalg -p rcfd-fem -p rcfd-api -p rcfd-cli -p rcfd-workspace --tests -- -D warnings > c.log 2>&1 && echo "RESULT clippy ok" || { grep -aE '^(error|warning)' -A12 c.log | head -120; echo "RESULT clippy FAILED"; exit 1; }
+          set +e; bad=0
+          t() { cargo test --release --locked -p $1 --test $2 -- --nocapture --test-threads=1 > $2.log 2>&1; r=$?; grep -aE "^[A-Z][0-9]|panicked|FAILED|test result|^error" -A1 $2.log | cut -c1-400 | head -80; [ $r = 0 ] && echo "RESULT $2 ok" || { bad=1; echo "RESULT $2 FAILED"; }; }
+          t rcfd-linalg factor_file_time_f1810; t rcfd-linalg factor_file_f1810; t rcfd-fem sa_condensed_factor_file_f1810; t rcfd-api solid_case_factor_file_f1810; t rcfd-cli solid_factor_file_f1810; t rcfd-workspace edit_factor_file_f1810
+          t rcfd-api solid_cost_contact_f1632; t rcfd-cli solid_cost_condensed_f1771; t rcfd-linalg condensed_sizes_f1771
+          for p in crates/*/tests/*_f1810.*.mutation.patch crates/rcfd-api/tests/solid_cost_contact_f1632.mutation.patch crates/rcfd-cli/tests/solid_cost_condensed_f1771.whole.mutation.patch crates/rcfd-linalg/tests/condensed_sizes_f1771.fronts.mutation.patch; do
+            name=$(head -1 $p | awk '{print $NF}'); f=$(basename $p | cut -d. -f1); c=$(echo $p | cut -d/ -f2)
+            git apply $p || { bad=1; echo "RESULT $p does not apply"; continue; }
+            cargo test --release --locked -p $c --test $f $name -- --nocapture > fault.log 2>&1; r=$?; grep -aE "panicked|test result|error(\[|:)" -A1 fault.log | cut -c1-400
+            if [ $r != 0 ] && grep -qa "test result: FAILED. 0 passed; 1 failed" fault.log; then echo "RESULT $p caught by $name"; else bad=1; echo "RESULT $p NOT caught"; fi
+            git apply -R $p
+          done
+          exit $bad
