@@ -6,7 +6,7 @@ ADR: 1825
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2027-01-01
-Size (lead): not given
+Size (lead): not given; not given; not given; not given; 32295
 
 The lead gave this work as a message; the agent filed it here in its own words.
 
