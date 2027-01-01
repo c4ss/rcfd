@@ -4633,6 +4633,16 @@ a point in both. On tetrahedra, which have only four neighbours across faces, `b
 error does not fall with the mesh: in a turbulent channel the mean speed was 3.5 percent too low with 16 cells across and 3.8 percent with
 24, against 1.1 percent without a limiter. For a gas of variable density the two values are the same.
 
+The price of `barth_jespersen_points` is a weaker bound. Behind an inlet with a step of the speed from 1 to 2, on a coarse mesh of
+tetrahedra, the speed went too far by this part of the step:
+
+| Inlet | `none` | `barth_jespersen` | `barth_jespersen_points` |
+|---|---|---|---|
+| fast half | 0.16 | 0.09 | 0.12 |
+| fast quarter | 0.23 | 0.13 | 0.19 |
+
+Take it where smooth profiles matter most, as in ducts and channels, and `barth_jespersen` where a sharp layer must not overshoot.
+
 With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
 takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and
 tetrahedra is not cut. There it costs nothing against the unlimited scheme (1.00 of its error in the speed, 1.10 in the temperature),

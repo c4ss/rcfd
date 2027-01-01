@@ -138,3 +138,14 @@ The error at periodic sides of amendment 5 is F-1777 (ADR 1833). The case of K3 
 | K3e | the same without a limiter | at least 0.20 | as K3c | 0.2 to 0.3, since two steps meet in the corner | not stated | code verification (control) |
 
 K3d and K3e do not replace K3c, whose miss stays.
+
+## Addendum 1, 2027-01-01: K3d is missed, its control holds
+
+By hand, 2000 iterations. The overshoot over the jump of 1; the first line repeats the case of the hosted test and gives the same numbers:
+
+| Inlet | none | `barth_jespersen` | `barth_jespersen_points` |
+|---|---|---|---|
+| half, K3 and K3c | 0.164 | 0.085 | 0.120 |
+| quarter, K3d and K3e | 0.230 | 0.133 | **0.188** |
+
+**K3e holds** (at least 0.20). **K3d is missed** (limit 0.15). The new value takes away 18 to 27 percent of the overshoot, `barth_jespersen` 42 to 48. So the new value is the weaker bound, as the registration expected, and by more than it expected. Without a limiter both cases settle in under 170 iterations; with either limiter the velocity residual stays at 1e-4 to 6e-4. So K9, where the new value settles, does not hold for every flow.
