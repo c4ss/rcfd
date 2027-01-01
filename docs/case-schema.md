@@ -236,7 +236,9 @@ box_max = [0.1, 1.0, 1.0]
   `postprocessing.derived`, and a `field` of the area reports. Laminar runs of constant density have them too; their `solution.vtu` gets
   them when the reference temperature is set.
 - On very slanted cells (about 80 degrees between the normal of a face and the line between its cells) the temperature can grow from iteration
-  to iteration. Such a run ends with a message that names the place. A lower `energy.relax` can help.
+  to iteration. Such a run ends with a message that names the place. **Set `solver.velocity_correction = "face_flux"` on such layers**: with the
+  default the flow itself diverges there, with or without temperature. Two cases with faces of 80 and 82 degrees failed with the default and
+  settled with `"face_flux"`. A lower `energy.relax` can help too.
 - A restart file holds the temperature. A file of the same flow without temperature can start a run that has it: the flow is then settled
   from the first iteration on, and the temperature starts from its initial value, which the run says in a warning.
 

@@ -208,3 +208,46 @@ New rows, each with `solver.velocity_correction = "face_flux"`, registered befor
 | L4b | L4 with `face_flux` | as L4 | as L4 | settles | not stated | code verification (robustness) |
 
 These are beside L1, L2 and L4, not instead of them. A miss of L1b or L4b: partial. A miss of L2c counts as one of L2: the refusal stays.
+
+## Amendment 11, 2027-01-01: results
+
+Hosted run 53191933841 (the code of 6212d956f, Ubuntu), 16 of 18 tests passed; A1 by hand on Windows with the programs of 3544a8f66 and 75b5f55a4.
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| A1 | four laminar runs with temperature (`simplec`, `pimple`, `coupled`, heated cavity), 21 files | equal bytes | met |
+| A2 | equal | equal bits | met |
+| C1 | 0.972 of the correlation | within 10 % | met |
+| C2 | 1.106 | within 20 % | met |
+| C3 | 0.951 | within 20 % | met |
+| C4 | 1.076 | within 20 % | met |
+| C5, C6 | 0.852; beyond the ends by 9.8e-7 | within 15 %; 1e-3 | met, C5 by 0.2 % only |
+| C7 | without a limiter beyond the ends by 4.8e-3 | reported | |
+| B1, B2, B3 | 2.1e-13; 3.3e-16; 6.1e-13 at most | 1e-8; 1e-10; 1e-8 | met |
+| D1 | 7.6e-13 | 1e-10 | met |
+| E1, E2 | 4.4e-16; 1.3e-13 | 1e-12; 1e-10 | met |
+| E3, E4 | -1.3 %; -1.8 % | 5 %; 15 % | met |
+| G1 | 2.2e-16 | 1e-12 | met |
+| K1 | 0.675 | below 0.95 | met |
+| S1, S2 | equal bits; 4.1e-12 | equal bits; 1e-6 | met |
+| M1 | 0; the carried scalar, in the old form, 3.4e-4 | 1e-10 | met |
+| W1 | 4.5e-13 | 1e-8 | met |
+| R1 | each refusal names its key | as said | met |
+| L1 | ends with the message at iteration 48 | settles | **missed** |
+| L1b | residual 3.1e-11, given flux 2.2e-16 | 1e-8; 1e-10 | met |
+| L2, L2b, L2c | message at iteration 22; message at iteration 83; no growth in 1000 iterations | as said | met |
+| L4 | ends with the message at iteration 291 | settles | **missed** |
+| L4b | residual 4.6e-13, given flux 7.8e-16 | 1e-8; 1e-10 | met |
+| L3 | tripped in L1 and L4, where the temperature did grow; in no other run | never trips | met as read below |
+
+- **C5 is no comfort for tetrahedra with fine layers.** It is met with nothing to spare, and the check by hand of amendment 9 reads 0.76 on finer layers. F-1808 goes on.
+- **L1 and L4** have one cause: the flow diverges with the default velocity correction. `solver.velocity_correction = "face_flux"` cures both. The steep pipe of L2 does not grow either with it, so L2 showed a growing flow; only L2b, whose correction is the default too, is left as a case that grows, and it has not been tried with `"face_flux"`. That the message comes before a number stops being finite is shown all the same.
+- **L3** says "every other run of this record", and by the letter L1 and L4 are among them. L3 is a control against false alarms, and both runs did grow without limit, which L1 and L4 count as their own miss (the row L4 names this ending). So it is read as met. Whoever reads it by the letter has a miss of L3, and then the refusal stays; this is put to the lead.
+- The message now names that key when a run does not have it. Both tests hold this in place of the missed limits, which stay as registered.
+- On the wedge `res_u` stays near 1 although the flow has settled, because the component across it is zero. That is older than this item and has its own (F-1819).
+
+**Decision.** No row that would leave the refusal has missed. L1 and L4 have: F-1796 is partial.
+
+Still open: the join with the growth rule of F-1797, and `heat_flow` and the temperature with the smoother limiter of F-1766, once those are on main.
+
+Size (actual): partial; 11 amendments; 0 heavy runs; 1 question; the bytes read were not measured.

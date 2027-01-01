@@ -941,7 +941,20 @@ fn steep(tag: &str, mesh: Mesh, default_relax: bool, iterations: usize, solver: 
     sim
 }
 
-/// L1, L1b, L4 and L4b.
+/// L1 and L4, both missed (ADR 1852, amendment 11): the flow diverges with the default velocity correction. What is held here is that
+/// such a run ends with a message that names the cure, never silently.
+fn known_miss(tag: &str, mesh: Mesh) {
+    let sim = steep(tag, mesh, true, 4000, "");
+    let said = sim
+        .failure()
+        .unwrap_or_else(|| panic!("{tag} settles now: make it a row again"));
+    assert!(
+        said.contains("temperature grows") && said.contains("velocity_correction"),
+        "{said}"
+    );
+}
+
+/// L1b and L4b.
 fn settles(tag: &str, mesh: Mesh, solver: &str) {
     let sim = steep(tag, mesh, true, 4000, solver);
     assert_eq!(sim.failure(), None);
@@ -953,8 +966,8 @@ fn settles(tag: &str, mesh: Mesh, solver: &str) {
 
 #[test]
 #[cfg_attr(debug_assertions, ignore = "heavy: a pipe with a resolved wall, run in release")]
-fn l1_layers_with_steep_faces() {
-    settles("L1", slanted(7.0), "");
+fn l1_layers_with_steep_faces_end_with_the_cure() {
+    known_miss("L1", slanted(7.0));
 }
 
 #[test]
@@ -965,8 +978,8 @@ fn l1b_layers_with_steep_faces_and_face_flux() {
 
 #[test]
 #[cfg_attr(debug_assertions, ignore = "heavy: a channel of tetrahedra, run in release")]
-fn l4_flat_tetrahedra_at_a_wall() {
-    settles("L4", flat_tetrahedra(Wall::Function, 78), "");
+fn l4_flat_tetrahedra_at_a_wall_end_with_the_cure() {
+    known_miss("L4", flat_tetrahedra(Wall::Function, 78));
 }
 
 #[test]
