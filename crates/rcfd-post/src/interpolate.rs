@@ -1,7 +1,7 @@
 //! Transfer of cell-centred fields from one mesh to another (F-115).
 //!
 //! Each target cell takes the nearest source cell centre (bucket search) and extrapolates with
-//! the least-squares gradient of that source cell, `phi = phi_c + grad(phi)_c . (x - x_c)`; the
+//! the least-squares gradient of that source cell ([`crate::slopes`] where its neighbours cannot carry one), `phi = phi_c + grad(phi)_c . (x - x_c)`; the
 //! result is clipped to the range of the source cell and its face neighbours (no new extrema).
 //! Two modes are offered:
 //!
@@ -14,6 +14,7 @@
 //! The target cell is found by nearest centre, which is the containing cell for meshes of
 //! similar resolution and exact for identical meshes; it is not a point-in-cell search.
 
+use crate::slopes::{poorly_surrounded, Fit};
 use rcfd_core::vec3::{dot, norm, sub, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_mesh::Mesh;
@@ -141,6 +142,8 @@ pub struct Interpolator<'a> {
     /// Least-squares normal-matrix inverse per source cell.
     ls_inv: Vec<[[f64; 3]; 3]>,
     nbrs: Vec<Vec<usize>>,
+    /// The source cells whose neighbours cannot carry a slope.
+    poor: Vec<Fit>,
 }
 
 fn inv3(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
@@ -203,6 +206,7 @@ impl<'a> Interpolator<'a> {
             })
             .collect();
         Ok(Interpolator {
+            poor: poorly_surrounded(src),
             src,
             tgt,
             nearest,
@@ -239,6 +243,9 @@ impl<'a> Interpolator<'a> {
             }
             let m = &self.ls_inv[c];
             *g = [dot(m[0], rhs), dot(m[1], rhs), dot(m[2], rhs)];
+        }
+        for fit in &self.poor {
+            grad[fit.cell] = fit.slope(values);
         }
         let mut out: Vec<f64> = (0..tc.len())
             .map(|i| {

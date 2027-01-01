@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mesh --test nearly_plane_f1749 p2_a_group_that_is_meant_as_it_is_stays_silent
+diff --git a/crates/rcfd-mesh/src/nearly_plane.rs b/crates/rcfd-mesh/src/nearly_plane.rs
+--- a/crates/rcfd-mesh/src/nearly_plane.rs
++++ b/crates/rcfd-mesh/src/nearly_plane.rs
+@@ -121,7 +121,7 @@
+     }
+ 
+     let of = own.len();
+-    if on == of || on < FEWEST || 2 * on < of {
++    if on == of || on < FEWEST {
+         return None;
+     }
+     let mut worst = (0.0, [0.0; 3]);

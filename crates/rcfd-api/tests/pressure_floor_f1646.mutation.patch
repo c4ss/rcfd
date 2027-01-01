@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test pressure_floor_f1646 p1_p2_a_loose_floor_is_said_and_the_one_named_will_do
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -46,7 +46,7 @@ impl PressureEnd {
+         PressureEnd {
+             initial,
+             left,
+-            at_floor: left <= ctl.tol_abs && left > ctl.tol_rel * initial,
++            at_floor: false && left <= ctl.tol_abs,
+         }
+     }
+ }

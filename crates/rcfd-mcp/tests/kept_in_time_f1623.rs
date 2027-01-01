@@ -1,0 +1,106 @@
+//! F-1623, ADR 1704 amendment 3, check H7: the replies about a project run in time that `fluid.convective_diagonal = "kept"` holds
+//! back say so. It needs `rcfd` and `rcfd-runner` next to `rcfd-mcp`. The case is a short form of that of `rcfd-api`'s
+//! `kept_in_time_f1623`.
+
+mod common;
+
+use common::*;
+use serde_json::json;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+const CASE: &str = r#"[mesh]
+generator = "box_2d"
+nx = 4
+ny = 10
+lx = 0.004
+ly = 0.01
+[fluid]
+density = "ideal_gas"
+gas_constant = 287.0
+viscosity = 1.8e-5
+conductivity = 0.026
+convective_diagonal = "kept"
+[energy]
+enabled = true
+viscous_heating = true
+[initial]
+velocity_expression_x = "100 [m/s] * y / 0.01 [m]"
+temperature = 300.0
+pressure = 101325.0
+[boundaries.xmin]
+velocity = "fixed"
+velocity_expression_x = "100 [m/s] * y / 0.01 [m]"
+[boundaries.xmax]
+velocity = "fixed"
+velocity_expression_x = "100 [m/s] * y / 0.01 [m]"
+[boundaries.ymin]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 300.0
+[boundaries.ymax]
+velocity = "fixed"
+velocity_value = [100.0, 0.0, 0.0]
+temperature = "fixed"
+temperature_value = 300.0
+[solver]
+algorithm = "pimple"
+dt = 0.5
+end_time = 2.0
+"#;
+
+/// Ends the project's runner (it outlives the server otherwise).
+struct Runner(PathBuf);
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        let exe = Path::new(env!("CARGO_BIN_EXE_rcfd-mcp"))
+            .with_file_name(format!("rcfd-runner{}", std::env::consts::EXE_SUFFIX));
+        let _ = rcfd_runner::client::Client::new(&self.0, exe).shutdown(Duration::from_secs(10));
+    }
+}
+
+#[test]
+fn h7_the_replies_about_a_project_run_say_it() {
+    binaries();
+    let dir = project("f1623");
+    let _runner = Runner(dir.clone());
+    std::fs::write(dir.join("cases/couette.toml"), CASE).unwrap();
+    let d = dir.to_string_lossy().to_string();
+    let mut m = Mcp::start(&["--project", &d, "--root", &d]);
+    let id = ok(&m.call("start_run", json!({"case": "cases/couette.toml"})))["run"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let t0 = Instant::now();
+    loop {
+        let w = ok(&m.call("wait_run", json!({"run": id, "timeout_s": 30})));
+        if w["terminal"] == true {
+            assert_eq!(w["state"], "finished", "{w}");
+            break;
+        }
+        assert!(t0.elapsed() < Duration::from_secs(300), "run {id} did not end: {w}");
+    }
+    let status = ok(&m.call("run_status", json!({ "run": id })));
+    let metrics = ok(&m.call("read_metrics", json!({ "runs": [id] })));
+    println!("H7 {}", status["held_back"]);
+    let tells = "are not to be used until this is gone";
+    assert!(
+        status["held_back"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains(tells),
+        "{status}"
+    );
+    assert!(
+        metrics["metrics"][&id]["reason"]
+            .as_str()
+            .unwrap_or_default()
+            .contains(tells),
+        "{metrics}"
+    );
+    let state = &metrics["value_states"][&id];
+    let notices = state["notices"].as_array().cloned().unwrap_or_default();
+    let of_it = |n: &serde_json::Value| n["kind"] == "held_back" && n["says"].to_string().contains(tells);
+    assert!(notices.iter().any(of_it), "no notice of the values: {metrics}");
+}

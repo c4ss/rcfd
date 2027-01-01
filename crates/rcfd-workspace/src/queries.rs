@@ -61,11 +61,23 @@ fn with_reports(root: &Path, mut s: RunSummary) -> (RunSummary, bool) {
 }
 
 /// Adds `turbulence_runaway` to a reply `v` about the run in `dir`, as the solver's finish event has it and only when the
-/// turbulence quantities of the run ran away (ADR 1534).
+/// turbulence quantities of the run ran away (ADR 1534), and likewise `held_back`,
+/// `loose_tolerance` and `pressure_floor` of a run that is not right in time (ADR 1704 D7, ADR 1725 D4, ADR 1727 D4),
+/// `unsettled_steps` of one whose steps used up their passes (ADR 1812 D2), and
+/// `steady_floor` of a steady one that did not converge (ADR 1728 D5).
 pub(crate) fn add_runaway(v: &mut Value, dir: &Path) {
     let metrics = atomic::read_json::<Value>(&dir.join("metrics.json")).unwrap_or(Value::Null);
-    if let Some(r) = metrics["solver_finish"].get("turbulence_runaway") {
-        v["turbulence_runaway"] = r.clone();
+    for key in [
+        "turbulence_runaway",
+        "held_back",
+        "loose_tolerance",
+        "pressure_floor",
+        "unsettled_steps",
+        "steady_floor",
+    ] {
+        if let Some(r) = metrics["solver_finish"].get(key) {
+            v[key] = r.clone();
+        }
     }
 }
 
@@ -597,11 +609,15 @@ impl Workspace {
             return Err(err(PARAMS, "read_feed: give since or from_seq, not both"));
         }
         let mut g = self.feed.lock().unwrap_or_else(|e| e.into_inner());
-        if g.is_none() {
+        let fresh = g.is_none();
+        if fresh {
             *g = Some(crate::feed::Feed::open(self.project.root()).map_err(perr)?);
         }
         let f = g.as_mut().expect("made above");
-        f.poll().map_err(perr)?;
+        // ADR 1773 D2: nothing can be new to a feed that was opened just now, and a scan of a large project takes long
+        if !fresh || from_seq.is_some() || args.get("since").is_some() {
+            f.poll().map_err(perr)?;
+        }
         let cursor = f.cursor();
         let limit = u64_arg(args, "limit").unwrap_or(50).clamp(1, 200) as usize;
         if let Some(from) = from_seq {

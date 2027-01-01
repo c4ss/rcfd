@@ -16,6 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const LENGTH_UNITS: [&str; 5] = ["m", "cm", "mm", "in", "unknown"];
 /// The unit of an import that names none.
 pub const DEFAULT_LENGTH_UNIT: &str = "unknown";
+/// What `import_mesh` and `new_case` say of a mesh whose unit is not stated (F-1685, ADR 1769 D4).
+pub const UNIT_HINT: &str =
+    "the unit of the mesh's coordinates is not stated, and start_run refuses a case with this mesh \
+    until the case says it: write mesh.scale (1 for metres, 0.001 for millimetres)";
 /// The suffix of a sidecar's file name.
 pub const SIDECAR_SUFFIX: &str = ".import.json";
 
@@ -358,6 +362,17 @@ fn fallback(name: &str) -> Option<(i64, i64)> {
     Some((d.parse().ok()?, t.parse().ok()?))
 }
 
+/// A warning for each group of `mesh` that is nearly plane (ADR 1805 D10).
+pub fn nearly_plane(mesh: &Mesh) -> Vec<Value> {
+    rcfd_mesh::nearly_plane::nearly_plane_groups(mesh)
+        .iter()
+        .map(|g| {
+            json!({"code": "nearly_plane_group", "name": g.name, "points": g.off, "of": g.of, "distance": g.distance,
+                "place": g.place, "normal": g.normal, "message": g.to_string()})
+        })
+        .collect()
+}
+
 /// The import warnings of ADR 0990 D4: from the census of a Gmsh file (`Some`, or the error of a census that failed),
 /// and from the region names of `mesh`. `gmsh` says the file is a Gmsh file.
 pub fn warnings(census: Option<&Result<Census, String>>, mesh: &Mesh, gmsh: bool) -> Vec<Value> {
@@ -412,6 +427,7 @@ pub fn warnings(census: Option<&Result<Census, String>>, mesh: &Mesh, gmsh: bool
             );
         }
     }
+    out.extend(nearly_plane(mesh));
     if gmsh {
         let regions = mesh
             .patches()

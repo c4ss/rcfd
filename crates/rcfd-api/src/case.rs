@@ -539,6 +539,7 @@ impl Case {
         out.extend(crate::turb::check(self));
         out.extend(crate::wall_opts::check(self));
         out.extend(crate::outer_opts::check(self));
+        out.extend(crate::flow_tol_opt::check(self));
         out.extend(crate::central_opt::check(self));
         out.extend(crate::periodic_ddt_opt::check(self));
         out.extend(crate::periodic_scheme_opt::check(self));
@@ -546,6 +547,7 @@ impl Case {
         out.extend(crate::numbering_opt::check(self));
         out.extend(crate::component_opt::check(self));
         out.extend(crate::symmetry_opt::check(self));
+        out.extend(crate::symmetry_face_opt::check(self));
         out.extend(crate::porous_inlet::check(self));
         out.extend(crate::comp::check(self));
         out.extend(crate::vd::check(self));
