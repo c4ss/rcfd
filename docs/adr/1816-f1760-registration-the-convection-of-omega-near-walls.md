@@ -317,3 +317,5 @@ Hosted run 53081879522 of F-1746, free meshes of tetrahedra, `point_neighbours`,
 **How the registered mesh is run,** fixed before the run: both settings start from their own result on the 0.08 mesh (`--interpolate-case`) and go on from a checkpoint in up to three jobs of 5 hours each. A run counts when the velocity residual is below 1e-5, as in ADR 1802, or when the point has moved by less than 0.05 over the last 2000 iterations. The second way is new and is said with the result, if it is the one that counts. If neither is met after three jobs, W5 stays open and no further run follows. The start cannot decide the result of a run that has settled.
 
 **Decision of the lead, 2027-01-01:** the run on the registered mesh is put off, since up to 30 job hours would hold up finished requests. W5 stays open, without a verdict. The plan above stays registered.
+
+**Correction to addendum 4:** the jobs were stopped by the limit of 350 minutes in that workflow, not by GitHub's own limit of 6 hours. The run on the registered mesh was still changing: the friction on the floor came within 0.1 percent of its last value only at iteration 4943 of 5000, on the 0.08 mesh at 870.
