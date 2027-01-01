@@ -101,6 +101,12 @@ pub(super) fn note(text: &str) {
     }
 }
 
+/// Whether a solve rests at its rounding: each of its last residuals, as (relative, as a force), is at most `most` and no more
+/// than rounding can leave, `bound`. A solve that is stuck above that has not ended, however still it stands (ADR 1814 D5).
+pub(super) fn at_rounding(mut last: impl Iterator<Item = (f64, f64)>, most: f64, bound: f64) -> bool {
+    last.all(|(relative, force)| relative <= most && force <= bound)
+}
+
 /// Whether a solve goes round (F-1758, ADR 1814): contact points open and close while the residual does not fall.
 #[derive(Default)]
 pub(super) struct Turns(usize);
@@ -164,6 +170,22 @@ mod tests {
         let mut t = Turns::default();
         let at = |k: &usize| t.rounds(&residuals[..=*k], changed(*k));
         (0..residuals.len()).filter(at).collect()
+    }
+
+    #[test]
+    fn e_a_solve_that_is_stuck_is_not_at_its_rounding() {
+        // the residual relative to 1e5 N, the limit 1e-10 and then the loose one of 1e-8, rounding leaves 1e-7 N
+        let ends = |r: [f64; 3], most: f64| at_rounding(r.into_iter().map(|r| (r, r * 1e5)), most, 1e-7);
+        for most in [1e-10, 1e-8] {
+            assert!(ends([5e-13, 4e-13, 5e-13], most), "at rounding");
+            assert!(!ends([0.98; 3], most), "goes round");
+            assert!(!ends([5e-9; 3], most), "stuck below the loose limit, above rounding");
+            assert!(!ends([5e-11; 3], most), "stuck below the limit, above rounding");
+            assert!(!ends([5e-11, 5e-13, 5e-13], most), "only two there");
+            assert!(!ends([f64::NAN; 3], most), "no number");
+        }
+        // and where rounding would allow more than the limit, the limit holds
+        assert!(!at_rounding([(5e-7, 5e-2); 3].into_iter(), 1e-8, 1.0));
     }
 
     #[test]
