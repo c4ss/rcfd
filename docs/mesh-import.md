@@ -225,7 +225,12 @@ origin), the reader's notes and the import warnings. The warnings are also in th
 - `dropped_elements`: elements of a Gmsh file the reader does not read (lines and points), counted by type;
 - `name_in_two_dimensions`: a region name used in two dimensions (cell zone, patch or face zone, node set, or a Gmsh
   physical name of any dimension);
-- `fallback_name`: each region of a Gmsh file named `entity_<dim>_<tag>` because its entity has no physical name.
+- `fallback_name`: each region of a Gmsh file named `entity_<dim>_<tag>` because its entity has no physical name;
+- `nearly_plane_group`: a boundary group of which most points lie on one plane and single points a little off it (F-1749,
+  [ADR 1805](adr/1805-f1749-registration-prism-layers-on-the-named-walls-of-a-brought-mesh.md)), with `points` (how many
+  are off), `of`, the largest `distance`, its `place` and the `normal`. A mirror plane has to be plane. A group that is
+  curved, stepped or chamfered is not named, nor is a point that is off by more than a fifth of the edges at it.
+  `check_case_mesh` gives the same object in the list `nearly_plane`, which is there only when there is such a group.
 
 The unit is recorded only: `mesh.scale` keeps its meaning, nothing writes it from the unit, and no case, check or run
 reads the sidecar, so a mesh without one behaves as before. A sidecar is written only with the mesh, never replaced, and

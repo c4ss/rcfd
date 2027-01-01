@@ -52,6 +52,8 @@ pub struct Runaway {
     pub scheme: Option<String>,
     /// Omega of a transient k_omega_sst run with `wall_omega = "automatic"` (F-1486, ADR 1614).
     pub wall_omega: bool,
+    /// The mesh has tetrahedra and the scheme of the turbulence equations is not `upwind` (F-1764, ADR 1820).
+    pub tetrahedra: bool,
 }
 
 impl Runaway {
@@ -76,6 +78,14 @@ impl Runaway {
                  of the time step, or wall_omega = \"low_re\", kept omega in its range"
                 .to_string(),
             None => String::new(),
+        };
+        let advice = if self.tetrahedra {
+            format!(
+                "; on a mesh with tetrahedra take turbulence.convection = \"upwind\": every other scheme tried there ran away \
+                 (ADR 1820){advice}"
+            )
+        } else {
+            advice
         };
         format!(
             "{}{RAN_AWAY}{:.3e} at step {}, in cell {} at ({:.4e}, {:.4e}, {:.4e}){above}; the numbers of this run from \
@@ -227,6 +237,7 @@ impl RangeWatch {
                 step,
                 scheme: None,
                 wall_omega: false,
+                tetrahedra: (0..geom.n_cells()).any(|c| geom.mesh.cell_faces(c).len() == 4),
             });
             return true;
         }
@@ -238,6 +249,7 @@ impl RangeWatch {
     pub fn advise(&mut self, case: &Case) {
         if let Some(r) = &mut self.found {
             r.scheme = unlimited_scheme(case);
+            r.tetrahedra &= get_s(case, "turbulence.convection") != "upwind";
             r.wall_omega = r.quantity == "omega"
                 && get_s(case, "turbulence.model") == "k_omega_sst"
                 && get_s(case, "turbulence.wall_omega") == "automatic"

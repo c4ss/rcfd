@@ -172,6 +172,8 @@ between about 3 and 20, and `validate_case` of the assistant warns with a y+ est
 
 Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
 limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
+**On a mesh with tetrahedra keep `upwind`:** there `tvd_van_leer` and the other limited schemes ran away within 3 to 7 iterations
+([ADR 1820](adr/1820-f1764-registration-limited-schemes-for-turbulence-run-away-on-tetrahedra.md)).
 Such a run ends at once with exit code 6, for every model with transport equations
 ([what counts, and how to switch it off](run-control.md#a-run-whose-turbulence-quantities-ran-away-adr-1415)).
 
@@ -1448,6 +1450,9 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   [says so](run-control.md) and names the tolerance (ADR 1725). Fixed time
   steps only (`solver.max_courant` > 0 is an error); the relaxation factors `solver.alpha_u`, `solver.alpha_p`,
   `energy.relax` apply to the inner iterations (ADR 0009 registers `alpha_p = 1`, `energy.relax = 1` for its tests).
+  In time the result depends on `solver.alpha_u` (0.9 by default), also when every step settles and with shorter steps too: the
+  factor then acts on the flow and not only on the iterations. How much that is in an ordinary flow has not been measured.
+  `solver.alpha_u = 1` avoids it; a step may then need more inner iterations or not settle. Compare runs in time only with the same value.
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.
   `piso` with `fluid.density` is an error ("use pimple"). The monitors `res_T`, `inner_iterations`, `dt` are recorded
   per step; `convergence.*` conditions work as for the other transient runs.
@@ -1461,9 +1466,12 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   against `solver.tolerance_u` too. The production of omega in the wall cells is always the `bounded` one of
   `turbulence.wall_omega_production`, whatever that key says. A cell with two walls equally near takes the one along which the
   gas moves faster. In time, with `linear_upwind` and no limiter, single steps can use up `fluid.inner_iterations` with the eddy
-  viscosity of a wall cell still changing by some percent or more; the monitor `inner_iterations` shows it. `barth_jespersen` or upwind
+  viscosity of a wall cell still changing by some percent or more; `unsettled_steps` counts them ([run control](run-control.md)). `barth_jespersen` or upwind
   convection avoided it in the box studied. `fluid.convective_diagonal = "kept"` is no cure: a step still did not settle, and in a
   coarse compressible box it changed the friction of a wall face by 11 percent of the largest (ADR 1646, amendment 14).
+  On a coarse mesh the friction and heat of a single wall face can hang on the pressure-damping term of the face flux: two forms of it
+  differed by 4 to 20 percent of the largest friction in a compressible box of 32 by 32 cells and by 0.3 to 0.5 percent with 128 by
+  128. Refine the mesh before you use the values of single wall faces.
   `solver.linear_upwind_limiter` does not act on k and omega. Errors: other models, `real_gas`,
   `sst_variant = "bsl"`, `wall_omega = "low_re"`, `roughness_height`,
   `time_fallback = "euler"`, `solver.time_scheme = "bdf2_bounded"`, laminar regions, moving meshes. Settings of a running
@@ -1525,7 +1533,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   that residual is the force of the false wall. A half channel at Reynolds number 10 was off its exact profile by 19, 23 and
   30 percent on 20, 40 and 80 cells across, and by 0.15 percent or less with `corrected`. A finer mesh made it worse, and no
   other `alpha_u`, convection scheme, `residual_norm` or `velocity_correction` helped. Remove `averaged`.
-* `solver.oblique_symmetry` = `open` (default) | `closed`: set `closed` when a symmetry or slip plane is not along an axis, see
+* `solver.oblique_symmetry` = `closed` (default) | `open`: symmetry and slip planes that are not along an axis, see
   [below](#symmetry-planes-at-any-angle-solveroblique_symmetry-f-1333-adr-1406).
 * `solver.p_ref_cell`, `solver.p_ref_value`: reference pressure cell for closed domains.
 * `solver.momentum_rel_tol`, `momentum_max_iter`, `pressure_rel_tol`, `pressure_max_iter` (0 keeps
@@ -3290,7 +3298,7 @@ by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
 **SV309** (warning, `solver`, at `turbulence.convection`; ADR 1415) needs the case only: a turbulence model with transport equations and `central`, `blended`, `linear_upwind` or `quick`. These schemes have no limiter, so beside a steep fall a face value can lie
-below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`. What it costs, in the wall drag of that
+below zero. Omega then fell to its floor and ran away: to 1e80 in a sliding annulus, whatever the time step and the wall treatment, and at iteration 3 of a steady channel of 160 x 64 cells. The fix sets `tvd_van_leer`, or `upwind` when the mesh comes from a file: it may have tetrahedra, and there the limited schemes ran away too (ADR 1820). What `tvd_van_leer` costs, in the wall drag of that
 channel against `linear_upwind`: 1.0 % on 40 x 16 and 3.5 % on 80 x 32 cells (`upwind` 1.5 % and 4.3 %, `quick` 0.9 % and 2.2 %), where the finer mesh itself changed the drag by 48 %. A run that does run away says so ([ADR 1415](run-control.md)).
 `upwind` is no guarantee either: with `bdf2` omega of `k_omega_sst` ran away in a sliding ring with it, from the cells at the wall ([dynamic-mesh.md](dynamic-mesh.md), F-1486).
 
@@ -3305,6 +3313,9 @@ however much the gas changes. The fix sets a power of ten that passes. Most flow
 (3.33 at the default) in a `simplec` case with `pseudo_mode = "off"`. Every face of a vent takes its pressure from the velocity of its own cell, lagged with the weight 0.5; above the limit neighbouring rows of cells can overshoot in
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
 `pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
+
+**SV331** (info, `solver`, at `solver.symmetry_face_value`; [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md)) needs a built simulation: with
+`face_centre`, the number of faces on symmetry planes where the change from the cell to the face is bounded. See [the key](#value-at-symmetry-planes-solversymmetry_face_value-f-1762-adr-1818).
 
 **SV323** (warning, `solver`, at `solver.linear_upwind_limiter`; [ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)) needs the mesh: a gas of variable density with `convection = "linear_upwind"` and
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
@@ -4162,13 +4173,13 @@ gaps and fine wall layers two or more correctors can still be unstable, which th
 
 ## Symmetry planes at any angle: `solver.oblique_symmetry` (F-1333, ADR 1406)
 
-No fluid passes a `symmetry` plane or a slip wall (`shear`, `partial_slip`, `marangoni`). By default the pressure equation keeps
-to that only on faces that lie along an axis, to about 1e-6 radian. Any other face is open, and fluid leaves or enters there. A run
-can lose flow and still converge with exit code 0, or it runs away (ADR 1403).
+No fluid passes a `symmetry` plane or a slip wall (`shear`, `partial_slip`, `marangoni`), whatever its angle. Earlier versions kept
+to that only on faces that lie along an axis, to about 1e-6 radian: through any other face fluid left or entered, and a run could
+lose flow and still converge with exit code 0, or run away (ADR 1403). `open` repeats such a result.
 
 ```toml
 [solver]
-oblique_symmetry = "closed"     # default "open"
+oblique_symmetry = "open"     # default "closed"
 ```
 
 In `piso` and `pimple` prefer [`symmetry_coupling = "implicit"`](#symmetry-planes-at-any-angle-solversymmetry_coupling-f-1249-adr-1573) where it is
@@ -4176,8 +4187,7 @@ available: it closes the plane and cures the lag of its force too, which `obliqu
 
 `closed` closes these planes at any angle, face by face, so a curved patch is closed as well. It acts in `simple`, `simplec`,
 `piso`, `pimple` and the variable-density solver, with turbulence, energy and scalars. Results of planes along the axes do
-not change by one bit. The default stays `open` so that earlier results can be repeated; the warning SV308 names every plane
-that is open. Keep `solver.component_diagonal` at its default `"corrected"` with it: `averaged` brakes the flow along the plane by an
+not change by one bit. With `open` the warning SV308 names every plane that is open. Keep `solver.component_diagonal` at its default `"corrected"` with it: `averaged` brakes the flow along the plane by an
 amount that depends on the angle.
 
 * A mesh from a file can have open planes that look aligned: coordinates rounded to six digits tilt a face by more than the limit.
@@ -4186,7 +4196,7 @@ amount that depends on the angle.
   outer iteration depends on `alpha_u`. With `alpha_u = 1` it does not.
 * A thin wedge (2 degrees, tested) between two such planes runs away in `piso` with either value once `nu dt / h^2` across the
   wedge is 10 or more; at 0.1 it runs.
-* The variable-density solver closes `symmetry` at any angle with either value, slip walls with `closed` only.
+* The variable-density solver closes `symmetry` at any angle with either value, slip walls with `closed` only. That holds on a moving mesh too.
 
 ## Implicit periodic partner (`solver.periodic_partner`, F-1253, ADR 1318)
 
@@ -4660,6 +4670,27 @@ Measured (ADR 0081):
 * Second order is kept on the Kovasznay flow (L2 order 2.17 on the finest pair, error within 1 % of the unlimited scheme).
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
+
+## Value at symmetry planes (`solver.symmetry_face_value`, F-1762, ADR 1818)
+
+A symmetry plane has no value of its own: the solver takes it from the cell.
+
+- `cell` (default): the value of the cell. It holds straight in front of the cell centre. On tetrahedra the centre of the face lies
+  aside of that point, so where the speed changes along the plane the face is wrong, and small flows across it follow.
+- `face_centre`: the value at the centre of the face, with the gradient of the cell along the plane. It acts on the velocity, k, omega,
+  epsilon, nu tilde, temperature and transported scalars. The pressure keeps the value of the cell.
+
+Nothing changes on bricks. Where thin or uneven cells would carry the value too far, the face differs from its cell by no more than a
+neighbour of the cell does; the note SV331 says at how many faces this is so.
+
+What was shown with this key alone: in a laminar channel of free tetrahedra half and whole model agree to 0.02 percent instead of 0.2.
+In the turbulent channel of [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md) there
+was no clear gain, and it was not tried on a large mesh with thin layers.
+
+The key is for the steady solver of constant density (`simple`, `simplec`), with or without turbulence, temperature and scalars. It is an
+error with `coupled`, `piso`, `pimple`, `compressible`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, solids, the
+Reynolds stress model and plugin models, because it was not tried there. Slip walls (`shear`, `partial_slip`, `marangoni`) and outlets
+keep the value of the cell.
 
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 
