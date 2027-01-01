@@ -2,10 +2,7 @@
 diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
 --- a/crates/rcfd-fem/src/contact.rs
 +++ b/crates/rcfd-fem/src/contact.rs
-@@ -2104,7 +2104,7 @@
-             return self.kin_at(pair, u, at, grid, held);
-         };
-         let mut kin = self.kin_at(pair, unmoved, at, grid, None)?;
+@@ -2107,4 +2107,4 @@
 -        if let Some(n) = &pair.normals {
 +        if let (Some(n), false) = (&pair.normals, true) {
              kin = normals::turned(kin, n);
