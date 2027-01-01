@@ -332,19 +332,22 @@ fn e_equal_materials_are_one() {
     for ((name, a), (_, b)) in one.arrays.iter().zip(&two.arrays) {
         close(name, b, a, 1e-10);
     }
-    for r in [&one, &two] {
-        no_new_entry(&r.report);
-    }
+    no_new_entry(&one.report, &[]);
+    no_new_entry(&two.report, &NAMES);
 }
 
-fn no_new_entry(report: &Value) {
+/// No `material_interface`, and `material` only in a case of several materials, where F-1687 names the one at the place.
+fn no_new_entry(report: &Value, names: &[&str]) {
     assert!(report.get("material_interface").is_none(), "{report:#}");
     for key in [
         "largest_damage",
         "smallest_safety_factor",
         "smallest_yield_safety_factor",
     ] {
-        assert!(report[key].get("material").is_none(), "{report:#}");
+        match report[key].get("material") {
+            None => assert!(names.is_empty(), "{key}: {report:#}"),
+            Some(m) => assert!(names.iter().any(|n| m == n), "{key}: {report:#}"),
+        }
     }
 }
 
@@ -371,7 +374,7 @@ fn h_a_part_without_a_shared_node_has_no_new_entry() {
     let hand = [by_hand(s[0], STRENGTHS[0]), by_hand(s[1], STRENGTHS[1])];
     // the nodes at x = 1 are of the left half alone
     apart.is("H", &NAMES, hand, |a, _| a);
-    no_new_entry(&apart.report);
+    no_new_entry(&apart.report, &NAMES);
     let one = material("a", "both", E[0], "") + &mean_and_alternating("");
-    no_new_entry(&ok("h_one", body(0.0), &one).report);
+    no_new_entry(&ok("h_one", body(0.0), &one).report, &[]);
 }
