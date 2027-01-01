@@ -1,4 +1,4 @@
-# F-1585 (ADR 1774, amendment 4) and row F3 of F-1503 (ADR 1646, amendment 8): every row by name, the planted faults, and the three
+# F-1585 (ADR 1774, amendment 6) and row F3 of F-1503 (ADR 1646, amendment 8): every row by name, the planted faults, and the three
 # existing test files with the edits that wait for the maintainer. On this gate branch only.
 name: F-1585 step 2
 on:
@@ -17,9 +17,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { crate: rcfd-turb, test: varden_sst_moving_f1585, row: "q1_ q2_ g1_ w1_ z1_" }
+          - { crate: rcfd-turb, test: varden_sst_moving_f1585, row: "q1_ q2_ g1_ n3_ w1_ z1_" }
           - { crate: rcfd-turb, test: varden_sst_moving_f1585, row: "t1_" }
           - { crate: rcfd-turb, test: varden_sst_wall_face_f1503, row: "f3_" }
+          - { crate: rcfd-turb, test: varden_sst_solver_f1503, row: "n2_" }
           - { crate: rcfd-api, test: vd_sst_valve_f1585, row: "v0_ r1_ o1_" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,7 +92,7 @@ jobs:
         run: |
           rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
           bad=0
-          for p in crates/rcfd-turb/tests/varden_sst_moving_f1585.*.mutation.patch crates/rcfd-turb/tests/varden_sst_wall_face_f1503.mutation.patch; do
+          for p in crates/rcfd-turb/tests/varden_sst_moving_f1585.*.mutation.patch crates/rcfd-turb/tests/varden_sst_wall_face_f1503.mutation.patch crates/rcfd-turb/tests/varden_sst_corner_f1503.mutation.patch; do
             line=$(sed -n '1s/^# expect-fail: //p' "$p")
             git apply "$p" || exit 1
             ${line% *} --no-run || exit 1
