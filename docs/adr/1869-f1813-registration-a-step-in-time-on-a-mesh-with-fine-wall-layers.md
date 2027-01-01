@@ -302,3 +302,21 @@ Two programs are built from the branch of the repair: as it is, and with the `am
 | G-7 | seconds a step of settings a to d, and the hours for B and C of ADR 1845 that follow | reported; 6 hours is what ADR 1845 allows | ADR 1845, amendment 3 | 7 to 15 s a step, 25 to 55 hours | none | solution verification |
 
 The stored state was written by another build. Should it not be readable, the steady run is made again first.
+
+## Results of E-6, steady runs, 2027-01-01
+
+[Run 53203657378](https://github.com/c4ss/rcfd/actions/runs/53203657378) (Linux, 4 threads, branch `gate/f1813-f`). SIMPLEC: 100 iterations with k-omega SST. Coupled solver: 20 iterations, laminar with `nu` 1e-3. Seconds an iteration; the value in brackets is the same run again at the end.
+
+| Solver | Pressure | L | N |
+|---|---|---|---|
+| SIMPLEC | incomplete factorisation, as today | 0.142 (0.138) | 0.199 (0.200) |
+| SIMPLEC | multigrid with the zeros | 0.641 | 0.182 |
+| SIMPLEC | multigrid without the zeros | 0.201 | 0.180 |
+| coupled | with the zeros, as today | 5.19 (5.18) | 2.11 (2.13) |
+| coupled | without the zeros | **1.99** | 2.01 |
+
+**E-6 passed:** written velocity and pressure are equal with and without the zeros in all four pairs, and so are the iterations of the pressure in the two SIMPLEC pairs. The coupled solver's own iterations were not printed, so for it only the written fields were compared.
+
+- **Coupled solver:** 2.6 times faster on L, 5 percent on N. Here every user with layers gains.
+- **SIMPLEC:** nothing changes, as it does not use the multigrid. With layers the incomplete factorisation stays the faster one also against the repaired multigrid (0.14 against 0.20 s). Without layers the multigrid would be 10 percent faster. That is no reason to change the default.
+- **Seen on the way:** the matrix the coupled solver hands to the multigrid is itself 53 percent exact zeros, on both meshes. They stay, because the repair touches only the prolongator. Leaving them out as well is a question of its own.
