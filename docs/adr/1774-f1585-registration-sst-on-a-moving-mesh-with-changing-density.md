@@ -363,3 +363,5 @@ The five planted faults were caught. The edits that wait for the maintainer pass
 Whether V1 can be trusted is measured in ADR 1849 (F-1793, on its own branch), which compares 100 and 300 passes and looks for the reason. Until then V1 says that the opening valve and the valve held still agree, and not that either is right.
 
 **All valve runs used `alpha_u` 0.9.** A step in time of this solver depends on that value; how much here is also measured in ADR 1849.
+
+**The two red jobs of the run.** All 15 jobs have ended. `rows (t1_)` is red because of T1. `judge` is red because of one assertion, the mass limit of V2 (4.8e-9 against 1e-10). The assertions before it in the same test held: the valve at rest still changes by at most 0.12 % (limit 0.5), V1 is at most 0.25 % off (limit 3), and no part of the wall lies above y+ 300 (limit 5 %). The four other tests of `judge` report only, and passed. They gave the numbers of V1 upwind and V3 in the table. The worst mass error of all, 6.0e-9, is from the runs with upwind, which report it and do not fail on it.
