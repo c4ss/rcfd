@@ -46,8 +46,8 @@ def run(name,text,cells,*more,f13='',T=T):
     for t,q in L:
         if q[0]=='zeros': z=zer[int(q[1])]; z[0]+=int(q[2]); z[1]+=int(q[3])
     if zer: say(name,'exact zeros by level:',' | '.join('%d: %.1f %%'%(l,100*z[1]/max(z[0],1)) for l,z in sorted(zer.items())),'| from level 1 on %.1f %%'%(100*sum(z[1] for l,z in zer.items() if l)/max(sum(z[0] for l,z in zer.items() if l),1)))
-    its=[a[2] for a in sol.get('pressure',[])]; SEEN[name]=(its,field(name)); ref=SEEN.get('D0_'+name[-1])
-    if ref and name[0]=='D': say(name,'against D0: iterations of the pressure','equal' if its==ref[0] else 'DIFFER','| velocity and pressure as written','equal' if field(name)==ref[1] and ref[1] else 'DIFFER')
+    its=[a[2] for a in sol.get('pressure',[])]; SEEN[name]=(its,field(name)); ref=SEEN.get({'D':'D0_','S':'S1_','E':'E0_'}.get(name[0],'-')+name[-1])
+    if ref: say(name,'against the first with this multigrid: iterations of the pressure','equal' if its==ref[0] else 'DIFFER','| velocity and pressure as written','equal' if field(name)==ref[1] and ref[1] else 'DIFFER')
     try: say(name,'pressure at the inlet by step',['%.9g'%v for v in json.load(open(name+'/monitors.json'))['series']['p']['y']])
     except Exception as x: say(name,'no pressure:',x)
     for k,v in sol.items(): print(name,k,'first 12: it/start/end/s',' | '.join('%d %.1e %.1e %.2f'%(a[2],a[4],a[5],a[1]) for a in v[:12]),flush=True)
@@ -59,7 +59,12 @@ def timed(text,dt,keys='',laminar=False):
     return '\n'.join(a)
 LOOSE='momentum_rel_tol = 1e-3\npressure_rel_tol = 1e-3'
 OFF='pressure_lag_check = "off"'
+def coupled(text):
+    a=text.replace('nu = 1e-5','nu = 1e-3').split('\n'); i=a.index('[solver]'); j=next(q for q in range(i+1,len(a)) if a[q].startswith('['))
+    a[i+1:j]=['algorithm = "coupled"','alpha_u = 0.9','max_iterations = 4000']
+    a=[q for q in a if not q.startswith('turbulence_')]; i=a.index('[turbulence]'); j=next(q for q in range(i+1,len(a)) if a[q].startswith('[')); del a[i:j]
+    return '\n'.join(a)
 for m,n,h in(('L',4,hs),('N',21,[])):
-    made=full.make(n,R,'hex','duct.msh',h); cells=made[0][5]; st=STEADY.format(key='',turb=''); back=['--restart-from','A0_%s.rcfd'%m,'--max-steps',int(os.environ.get('STEPS','5'))]
-    run('A0_'+m,st,cells,'--max-iterations',ITS,'--checkpoint','A0_%s.rcfd'%m); t=timed(st,.1,OFF)
-    for name,f in(('D0',''),('D1','z'),('D2','zv'),('D3','v'),('Dagain','')): run(name+'_'+m,t,cells,*back,f13=f)
+    made=full.make(n,R,'hex','duct.msh',h); cells=made[0][5]; st=STEADY.format(key='',turb='')
+    for name,f in(('S0',''),('S1','a'),('S2','az'),('Sagain','')): run(name+'_'+m,st,cells,'--max-iterations',100,f13=f)
+    for name,f in(('E0',''),('E1','z'),('Eagain','')): run(name+'_'+m,coupled(st),cells,'--max-iterations',20,f13=f)

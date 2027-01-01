@@ -853,6 +853,13 @@ impl CoupledSolver {
 
     /// Run one outer iteration.
     pub fn iterate(&mut self) -> IterationInfo {
+        let t = std::time::Instant::now();
+        let r = self.iterate_in();
+        eprintln!("T13 end flow {:.5}", t.elapsed().as_secs_f64());
+        r
+    }
+
+    fn iterate_in(&mut self) -> IterationInfo {
         let g = self.geom.clone();
         let mesh = &g.mesh;
         let n = g.n_cells();

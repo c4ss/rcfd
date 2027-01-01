@@ -1533,7 +1533,7 @@ impl SimpleSolver {
             p_ref: s.p_ref,
             non_orth_correctors: s.non_orth_correctors,
             solver: s.pressure_solver,
-            amg: self.amg_pressure,
+            amg: self.amg_pressure || std::env::var("F13").is_ok_and(|v| v.contains('a')),
             linear: s.linear,
         };
         let want_parts = self.record_parts || matches!(norm, ResidualNorm::Scaled | ResidualNorm::Balance);

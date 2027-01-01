@@ -1,6 +1,6 @@
-# Run-only branch, never for main: F-1813 (ADR 1869), part D.
+# Run-only branch, never for main: F-1813 (ADR 1869), amendment 5, steady runs.
 name: Full gate
-run-name: F-1813 part D, stored zeros in the coarse levels
+run-name: F-1813, steady runs without stored zeros
 on:
   workflow_dispatch:
 permissions:
