@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1818",
+  "item": "F-1762",
+  "base": "7744426ae1235ff2a78655dbe83daf1739e470c9",
+  "status": "todo",
+  "note": "ADR 1818, 2027-01-01, registered: solver.symmetry_face_value takes the value of a symmetry plane at the centre of its face. No run yet.",
+  "follow_ups": []
+}

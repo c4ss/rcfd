@@ -38,6 +38,8 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `solver.symmetry_face_value = "face_centre"` for `simple` and `simplec`: on tetrahedra a symmetry plane takes the speed, the turbulence
+  quantities, the temperature and scalars at the centre of its face, not in front of the cell centre. The default is unchanged (F-1762, ADR 1818).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
