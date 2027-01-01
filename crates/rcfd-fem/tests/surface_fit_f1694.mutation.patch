@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test surface_fit_f1694 f5_shifted_outlines
+diff --git a/crates/rcfd-fem/src/tie/fit.rs b/crates/rcfd-fem/src/tie/fit.rs
+--- a/crates/rcfd-fem/src/tie/fit.rs
++++ b/crates/rcfd-fem/src/tie/fit.rs
+@@ -58,7 +58,7 @@
+     /// The way along the normal, and the length of the rest.
+     fn split(&self) -> (f64, f64) {
+         let gap = dot(self.way, self.normal);
+-        (gap, norm([0, 1, 2].map(|i| self.way[i] - gap * self.normal[i])))
++        (gap, norm(self.way))
+     }
+ }
+ 

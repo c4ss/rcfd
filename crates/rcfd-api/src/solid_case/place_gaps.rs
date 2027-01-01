@@ -20,6 +20,10 @@ const COORDINATES: [(&str, bool); 6] = [
     ("theta", false),
     ("s", true),
 ];
+/// Why a gap does not go with `drawn_distance = "ignore"`.
+pub(super) const NOT_IGNORED: &str =
+    "a gap says that the surfaces do not lie on each other, `drawn_distance = \"ignore\"` that \
+                                      they do; give one of them";
 const KEYS: [&str; 2] = ["gap", "interference"];
 
 /// Above this share of the mean face size of the first surface a gap belongs into the mesh (D4).
@@ -36,6 +40,11 @@ pub(super) struct GivenGap {
 }
 
 impl GivenGap {
+    /// The largest interference; `None` for a gap.
+    pub(super) fn interference(&self) -> Option<f64> {
+        (self.key == "interference").then_some(self.largest)
+    }
+
     /// Adds `given_gap` or `given_interference` to the entry of the contact.
     pub(super) fn add_to(&self, entry: &mut Value) {
         entry[format!("given_{}", self.key)] = json!({"smallest": self.smallest, "largest": self.largest});
@@ -230,6 +239,9 @@ impl SolidCase {
                 setup.given_gaps.push(None);
                 continue;
             };
+            if key == "gap" && setup.contacts[k].1.ignore_drawn {
+                return Err(refused(&path, NOT_IGNORED.to_string()));
+            }
             let (mut smallest, mut largest) = (f64::INFINITY, f64::NEG_INFINITY);
             for x in set.places(k) {
                 let v = value(x);

@@ -9,7 +9,7 @@ use crate::{usage_error, FAIL, INVALID, OK};
 use rcfd_api::cancel;
 use rcfd_api::case::Diagnostic;
 use rcfd_api::runctl::exit::{INTERRUPTED, MEMORY_LIMIT};
-use rcfd_api::solid_case::cost::{checked, ended, say, Cost};
+use rcfd_api::solid_case::cost::{checked, counting, ended, say, Cost};
 use rcfd_api::solid_case::memory::{size, watch};
 use rcfd_api::solid_case::{
     run_solid_case_any, run_solid_case_late, takes_checkpoint, watching, with_checkpoint, CaseRun, Checkpoint,
@@ -203,6 +203,33 @@ fn material_lines(report: &Value) -> Vec<String> {
     out
 }
 
+/// A line for each contact of the report with its force over its whole area, the closed share of that area and the largest
+/// pressure of the points that are not on the outline (F-1736, ADR 1792).
+fn contact_lines(report: &Value) -> Vec<String> {
+    let of = |(name, c): (&String, &Value)| {
+        let [mean, area, closed] = ["mean_pressure", "area", "closed_area_share"].map(|k| c[k].as_f64());
+        let mut line = format!(
+            "contact {name}: {:.4e} Pa as force over the whole area of {:.4e} m2, closed on {:.1} % of it",
+            mean?,
+            area?,
+            100.0 * closed?
+        );
+        if let Some(p) = c["largest_pressure_inside"].as_f64() {
+            line += &format!(", largest pressure off the outline {p:.4e} Pa");
+        }
+        if let Some(d) = c["drawn_distance_left_out"]["largest"].as_f64() {
+            line += &format!(", distance of the meshes left out: up to {:.3e} m", d.abs());
+        }
+        Some(line)
+    };
+    report["contacts"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(of)
+        .collect()
+}
+
 fn diagnostics_json(diags: &[Diagnostic]) -> Value {
     json!(diags)
 }
@@ -326,13 +353,16 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         return usage_error("solid: --checkpoint-every goes with --checkpoint");
     }
     // ADR 1750 D3: from here on, since the count of a large case takes memory too
+    counting(true);
     if let Some(Err(m)) = limit.map(|n| hold_limit(path, as_json, n)) {
         eprintln!("error: --max-memory: {m}");
         return FAIL;
     }
     // D1 step 1: an invalid case is exit 3
-    let built = SolidCase::load(path).and_then(|case| case.build());
-    let setup = match built {
+    let built = SolidCase::load(path)
+        .map(SolidCase::fits_later)
+        .and_then(|case| case.build().map(|s| (case, s)));
+    let (case, mut setup) = match built {
         Ok(s) => s,
         Err(diags) => {
             if as_json {
@@ -357,8 +387,6 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     }
     let mesh = setup.model.mesh();
     let (nodes, elements) = (mesh.nodes().len(), mesh.n_elements());
-    // F-1651 (ADR 1732 D4)
-    let left_out = setup.mesh_warning_texts();
     // ADR 1799 D2, D4
     let (hints, notes) = (setup.flat_face_hints(), setup.flat_face_notes());
     for n in &notes {
@@ -366,10 +394,15 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
     }
     // D1 step 2: --check solves nothing and writes nothing
     let cost = Cost::counted(&setup);
-    drop(setup);
     if let Some(m) = limit.and_then(|n| cost.as_ref().ok()?.refusal(n)) {
         return over_limit(path, as_json, m);
     }
+    counting(false);
+    case.joint_fits(&mut setup);
+    // F-1651 (ADR 1732 D4)
+    let left_out = setup.mesh_warning_texts();
+    let joints = setup.joints().to_vec();
+    drop(setup);
     // ADR 1764 D6
     let close = limit.and_then(|n| cost.as_ref().ok()?.close(n));
     if let Some(m) = &close {
@@ -383,6 +416,10 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             if let Some(e) = estimate {
                 v["estimate"] = e;
             }
+            // ADR 1779
+            for j in &joints {
+                v[j.table][&j.name] = j.json();
+            }
             let warnings: Vec<_> = left_out.iter().chain(&close).collect();
             if !warnings.is_empty() {
                 v["warnings"] = json!(warnings);
@@ -393,6 +430,9 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
             println!("{v}");
         } else {
             println!("{path}: ok ({analysis}, {nodes} nodes, {elements} elements)");
+            for j in &joints {
+                println!("{}", j.line());
+            }
             for w in &left_out {
                 eprintln!("warning: {w}");
             }
@@ -487,7 +527,7 @@ pub(crate) fn cmd_solid(args: &[String]) -> u8 {
         for l in &lines {
             println!("{l}");
         }
-        for l in material_lines(report) {
+        for l in material_lines(report).into_iter().chain(contact_lines(report)) {
             println!("{l}");
         }
         for w in &written {

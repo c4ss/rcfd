@@ -178,6 +178,9 @@ mod layout;
 pub use layout::{layout_schema, LayoutRun, LayoutSetup};
 mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
+// F-1694 (ADR 1779)
+mod fits;
+pub use fits::JointFit;
 mod by_material;
 pub use by_material::{cell_labels, with_labels};
 mod progress;
@@ -702,6 +705,8 @@ pub struct SolidCase {
     layout: Option<Value>,
     /// F-1573 (ADR 1757): `[mesh.reshape]` with its defaults and units read; `None` without it.
     reshape: Option<Value>,
+    /// [`SolidCase::fits_later`].
+    fits_later: bool,
 }
 
 /// The analysis of a built case.
@@ -1233,6 +1238,7 @@ impl SolidCase {
             growth,
             layout,
             reshape,
+            fits_later: false,
         };
         let mut errs = case.semantic_errors();
         errs.extend(case.surface_force_errors());
@@ -1950,6 +1956,9 @@ impl SolidCase {
             setup.growth = self.growth_setup(first, &setup)?;
         }
         setup.mesh_warnings = said;
+        if !self.fits_later {
+            self.joint_fits(&mut setup);
+        }
         Ok(setup)
     }
 

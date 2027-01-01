@@ -19,6 +19,7 @@ use rcfd_linalg::precond::ic_fill_count;
 use rcfd_linalg::skyline::rcm_envelope;
 use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, FrontWork, SupernodalAnalysis};
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The memory of a run beside its matrices, bytes: the base of the runner's rule.
 const BASE: u64 = 64 << 20;
@@ -1058,8 +1059,33 @@ pub fn say(e: &Value) -> String {
     )
 }
 
+static COUNTING: AtomicBool = AtomicBool::new(false);
+
+/// Says for [`ended`] whether this program is still before the refusal by the estimate: it reads the case and counts.
+pub fn counting(yes: bool) {
+    COUNTING.store(yes, Ordering::SeqCst);
+}
+
 /// What a run says that ends itself, with `held` bytes, before it passes its limit (ADR 1750 D3).
+///
+/// While the program still counts ([`counting`]) nothing of the run has begun, and it says that the run does not start (ADR
+/// 1779, amendment 1).
 pub fn ended(held: u64, limit: u64) -> String {
+    if COUNTING.load(Ordering::SeqCst) {
+        let size = |n: u64| {
+            if n < 100_000_000 {
+                format!("{} MB", n / 1_000_000)
+            } else {
+                gb(n)
+            }
+        };
+        return format!(
+            "to read the case and count its memory took {} already, which could have passed the limit of {} at the next moment: the run \
+             does not start; a coarser mesh needs less",
+            size(held),
+            size(limit)
+        );
+    }
     format!(
         "the run held {} of memory and could have passed its limit of {} at the next moment: it has ended itself, and nothing of the solve is \
          kept but what --checkpoint saved, or the state of the last round of a run in rounds; the check of the case says what it needs and what needs less",

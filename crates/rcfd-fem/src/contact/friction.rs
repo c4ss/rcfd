@@ -37,6 +37,9 @@ const BOUND_TOLERANCE: f64 = 1e-10;
 /// The largest relative residual that a solve may end with when rounding keeps it from falling further (ADR 1698, ADR 1734).
 pub(super) const ROUNDED: f64 = 1e-8;
 
+/// A Newton step cut below this share of its length leaves the solve where it is (F-1678, ADR 1762).
+pub(super) const STANDS: f64 = 1e-6;
+
 /// A stage of a loading ([`solve_stages`]): in `steps` equal steps the loads and the prescribed values go linearly from
 /// those of the stage before to those of `model`, `prescribed` and `forces`.
 #[derive(Debug, Clone)]
@@ -409,7 +412,7 @@ impl ContactSet {
         if own.iter().all(Option::is_none) {
             return [false; 3];
         }
-        let Some(kin) = self.kin(p, u, At::Node(v), grid, None) else {
+        let Some(kin) = self.kin(p, u, At::Node(v), grid, None, false) else {
             return [false; 3];
         };
         let opposite: Vec<usize> = weights(&kin)
@@ -435,13 +438,13 @@ impl ContactSet {
                 Some(points) => points
                     .iter()
                     .enumerate()
-                    .map(|(i, g)| self.kin(p, u, At::Point(g), grid.as_ref(), hold(k, i)))
+                    .map(|(i, g)| self.kin(p, u, At::Point(g), grid.as_ref(), hold(k, i), false))
                     .collect(),
                 None => p
                     .nodes
                     .iter()
                     .enumerate()
-                    .map(|(i, &v)| self.kin(p, u, At::Node(v), grid.as_ref(), hold(k, i)))
+                    .map(|(i, &v)| self.kin(p, u, At::Node(v), grid.as_ref(), hold(k, i), false))
                     .collect(),
             };
             for i in 0..p.nodes.len() {
@@ -569,6 +572,7 @@ impl ContactSet {
         let Some(track) = &self.friction else { return };
         let track = track.borrow();
         for (k, (p, states)) in self.pairs.iter().zip(all).enumerate() {
+            let mut sum = covered::Sum::begin(p, tangent.as_ref().map_or(0, |t| t.len()));
             for (i, state) in states.iter().enumerate() {
                 let (Some(slide), Some(anchor)) = (&state.slide, &track.anchors[k][i]) else {
                     continue;
@@ -580,6 +584,7 @@ impl ContactSet {
                     }
                 }
                 let Some(out) = tangent.as_deref_mut() else { continue };
+                sum.step(out);
                 let mut push = |r: usize, c: usize, v: f64| {
                     if v != 0.0 {
                         out.push((r, c, v));
@@ -627,6 +632,9 @@ impl ContactSet {
                         }
                     }
                 }
+            }
+            if let Some(out) = tangent.as_deref_mut() {
+                sum.end(out);
             }
         }
     }
@@ -980,6 +988,16 @@ pub(super) fn step_share(at_start: f64, mut slope: impl FnMut(f64) -> Result<f64
         }
     }
     Ok(if low.0 > 0.0 { low.0 } else { high.0 })
+}
+
+/// The first of the shares `from`, 4 `from`, 16 `from`, ... of a step after which the energy rises, at most 1. For a step so
+/// long that the body would pass through the other one: the lowest point is the first on the way (F-1681, ADR 1765).
+pub(super) fn first_rise(from: f64, mut slope: impl FnMut(f64) -> Result<f64>) -> Result<f64> {
+    let mut s = from;
+    while s < 1.0 && slope(s)? > 0.0 {
+        s *= 4.0;
+    }
+    Ok(s.min(1.0))
 }
 
 /// The largest share 1, 1/2, 1/4, ... of a Newton step after which the residual is below `at_start`; the smallest tried if

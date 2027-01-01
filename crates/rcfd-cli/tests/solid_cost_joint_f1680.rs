@@ -193,7 +193,11 @@ fn c_small_cases() {
             "{name}"
         );
         let o = said(&solid(&file, &["--check"]).stdout);
-        assert!(o.lines().count() == 2 && o.contains("GB of memory"), "{name}: {o}");
+        // one line more for the contact: how its surfaces lie to each other (F-1694, ADR 1779)
+        let (joint, rest): (Vec<&str>, Vec<&str>) =
+            o.lines().partition(|l| l.starts_with("contacts.c: gap of the meshes"));
+        assert_eq!(joint.len(), usize::from(name != "screw"), "{name}: {o}");
+        assert!(rest.len() == 2 && o.contains("GB of memory"), "{name}: {o}");
         // no run with preloads alone was measured
         assert_eq!(o.contains("measured runs of this kind"), name != "screw", "{name}: {o}");
     }

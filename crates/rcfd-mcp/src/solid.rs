@@ -185,6 +185,8 @@ pub(crate) fn check(svc: &Service, args: &Value) -> Result<Value, RpcError> {
             if !notes.is_empty() {
                 v["notes"] = json!(notes);
             }
+            // ADR 1779
+            s.joints_to(&mut v);
             // ADR 1713 D5
             if let Some(e) = checked(&Cost::counted(&s)) {
                 v["estimate"] = e;

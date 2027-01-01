@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --lib t3_the_same_face_as_a_look_at_all
+diff --git a/crates/rcfd-fem/src/tie.rs b/crates/rcfd-fem/src/tie.rs
+--- a/crates/rcfd-fem/src/tie.rs
++++ b/crates/rcfd-fem/src/tie.rs
+@@ -455,7 +455,7 @@
+     fn tied(&self, faces: &[Face], p: Vec3) -> Result<Option<(bool, f64, usize, [f64; 2])>> {
+         let mut best: Option<(bool, f64, usize, [f64; 2])> = None;
+         for (least, k) in self.nearest_first(p) {
+-            if let Some((inside, ..)) = best.filter(|b| least > b.1) {
++            if let Some((inside, ..)) = best.filter(|b| least > 0.5 * b.1) {
+                 if inside {
+                     break;
+                 }

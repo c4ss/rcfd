@@ -75,8 +75,8 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[layout]` | `volume_share` (required), `smallest_wall` (length, at least 3 cells, required), `rounds` (default 80, 10 to 1000), `continue_from` (the `layout.state` of a stopped run), `heat_weight` (with `[temperature]`); `cases.<name>` (`loads` = names of `[loads]` and `layout.forces`, `weight`, default 1), `forces.<name>` (`set` = a node set, `force`, `at`, `moment`), `full.<name>` and `empty.<name>` (`by` = `box`, `cylinder`, `radius_band` or `surface_file` with their keys, `outside`), `mould` (`direction`, required; `sides` 1 or 2, default 2; `draft` in degrees, default 2, 0 to 30) ([below](#a-part-cut-out-of-a-block-by-its-loads)) |
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size), `interference` (length, default 0) |
-| `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
-| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
+| `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `drawn_distance` (`"count"`; [`"ignore"`](#several-bodies-ties-and-contact) takes the surfaces as lying on each other in the mesh), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `sliding` (`"finite"`; [`"small"`](#one-answer-for-bodies-that-slide-little)), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
 | `[growth]` | `surface` (a surface set, required), `by` = `von_mises` (default) / `fatigue`, `target` (stress) or `target_safety`, `keep_volume`, `rounds` (30), `even_within` (0.02), `stay` (surface sets), `smallest_radius`, `smallest_wall`, `largest_move`, `smoothing` (lengths), `continue_from`, `[growth.cases.<name>]` with `loads`: the surface moves until its stress is even ([below](#a-surface-that-grows-where-its-stress-is-high)) |
 
@@ -243,7 +243,8 @@ The default preconditioner `ic_fill` is most of the memory of `cg`: on a large m
 
 **A limit for the memory** (F-1668, [ADR 1750](adr/1750-f1668-registration-a-memory-limit-for-a-solid-run.md)):
 `rcfd solid <case> --max-memory 12GB` (or `MB`, `GiB`, `MiB`). The run does not start when its estimate is above the limit, and the
-message has both numbers; `--check` says the same. With a
+message has both numbers; `--check` says the same. When reading the case and counting come near the limit already, it does not start
+either. With a
 `memory_range_bytes` it is refused only when the low end is above the limit too, and the message says the range and the smallest limit that lets it start;
 otherwise it starts with a warning. While it runs it looks at the memory it holds, at least 20 times a second, and ends itself before
 it holds more than the limit. Give it 0.6 GB more than the run needs, since a run that grows fast is ended that much earlier. Both give exit code 9. A run that ended itself keeps nothing of its solve
@@ -1609,8 +1610,31 @@ interference = 2.0e-5          # m
   open at the start does not, and a surface that should just touch may be open by rounding: give it a small `interference`. With
   `open_start` its load brings it to touch ([below](#a-body-that-starts-without-touching)). Without
   friction a ring on a shaft still turns and slides, so it needs constraints for both.
+- **How the surfaces lie to each other** (F-1694, [ADR 1779](adr/1779-f1694-registration-the-check-says-how-contact-surfaces-lie-to-each-other.md)).
+  `rcfd solid <case> --check` prints a line for each contact and each tie: the smallest and the largest gap of the meshes with their
+  places (below 0 an overlap; `gap` and `interference` are not in it), the largest and the mean angle from parallel, and how many
+  points of each surface lie beyond the outline of the other, with the largest overhang in metres and in mean edges of the faces
+  there. `--json` and the tool `solid_check` have it as `contacts` and `ties`, each by name.
+  - A point of the **first** surface beyond the outline of the second has nothing opposite and bears nothing.
+    With `sliding = "small"` and cells without nodes on their edges the contact takes the part of the faces that lies opposite
+    ([below](#one-answer-for-bodies-that-slide-little)), and neither of the next two points applies.
+  - **By half a face or more** that is the shape, such as the seat of a bolt head over a clearance hole: the edge of the other
+    surface carries there. The line says it, without a warning. The row of points at that edge still loses a part of its
+    area, so single pressures in it are not reliable; the mean and the points further in are. A line of nodes in the first mesh
+    where the second surface ends cures it.
+  - **By less than half a face** most of the area around the point lies on the other surface and is lost, and the points beside
+    it bear too much. `outlines do not match` in the `warnings` of the check, the run and its report says it; `--json` has the
+    number as `a_little_beside`. Give both surfaces the same outline, or let them differ by half a face or more. The surface
+    that ends inside the other goes first.
+  - A second surface that is larger is no fault: its number is in the line, without a warning.
+  - This is the undeformed mesh. Points that slide beyond the edge under load are told after the run, with another number.
+    The numbers can differ: the line of the check counts every point beyond the outline before anything moves, its warning only those
+    a little beside, and the one after the run only points that would bear at the solved state and lie at most 5 % of a face beyond
+    the edge.
 - **The report** has `ties` (rows, largest distance) and `contacts`: per contact the `force` on its first surface (N, a vector), the
   `normal_force`, the largest pressure with its node, the smallest and the largest gap, the number of `closed_nodes` and the penalty;
+  the `area` of the first surface, `mean_pressure` (`normal_force` over that whole area, open parts too), `closed_area_share`, and
+  `largest_pressure_inside`, the largest one of the points that are not on the outline of the surface;
   `contact_steps` has the solves of each load step. `reactions` of a constraint that shares nodes with a tie hold the force of the
   tie there too.
 - **The `.vtu`** has the point arrays `contact_pressure` (Pa), `contact_gap` (m) and `contact_status`: 0 not on the first surface of a
@@ -1625,13 +1649,57 @@ interference = 2.0e-5          # m
   **`symmetric_points = true` in `[contact_solver]` cures it** for 10-node tetrahedra with curved edges: 0.65 % on that fit in any
   order of the nodes, and at most 4 % on eight other pairs of meshes that do not match, where the default was up to 18 % off. It
   takes about the same time (F-1667, [ADR 1749](adr/1749-f1667-registration-the-contact-pressure-at-single-nodes-where-the-faces-do-not-match.md)).
-  In a contact with friction a solve may not converge with this key though it does without it, as seen on two pressed cylinders: then
-  leave the key out.
+  With friction the solve also holds the faces of points at the border of two faces (F-1678, [ADR 1762](adr/1762-f1678-registration-friction-with-symmetric-points-converges.md));
+  before, it could stand still there. The report then has `points_between_two_faces`, described below.
   With 8 and 10 coarse cells round the quarter the largest pressure was 17 % high, the mean 0.2 % off.
+- **A press fit on a round surface needs the same nodes and faces on both sides, or `drawn_distance = "ignore"`** (F-1736,
+  [ADR 1792](adr/1792-f1736-registration-a-press-fit-gives-the-right-pressure.md)). The contact works with the drawn meshes: where flat
+  faces of different size lie on one round surface, they cut into each other by up to `h^2 / (8 r)` (`h` the length of a face, `r` the radius), and that comes on top of `interference`. Two thick
+  rings of radius 30 mm with 25 µm interference gave 12.7, 4.2 and 1.8 times the pressure of the closed form with 6, 12 and
+  24 cells round the quarter; with the same faces on both sides it was 1.10, 1.03 and 1.006 times. When the distance of the meshes
+  is more than a tenth of the interference, `--check`, the run and the report warn. Heat that takes most of a fit away makes
+  what is left more sensitive to it: 17 times with 12 cells when seven tenths of the fit were gone.
+  - `drawn_distance = "ignore"` in `[contacts.<name>]`, with `sliding = "small"`, takes the two surfaces as lying on each other in the
+    mesh; `interference` alone is then the overlap. The same rings with cells that do not match gave 1.14, 1.04 and 1.008 times the closed form,
+    and 1.06 times at 12 cells with seven tenths of the fit gone.
+  - It is for surfaces that are meant to lie on each other. **A gap or a crown that is drawn in the mesh is ignored too.** Give a
+    crown as an `interference` by the place instead. `gap` does not go with it. `drawn_distance_left_out` in the report has the largest
+    distance left out and its place; look whether it is only that of flat faces, `h^2 / (8 r)`.
+  - With `friction` the key was tested on regular faces: a ring held at 0.9 times friction x pressure x area and slid at 1.1 times. With
+    `open_start` and with curved edges of cells it is not tested.
+  - Judge a fit by `mean_pressure` and by the points inside, not by one point. With cells that do not match single points scatter
+    up to twice the closed form even with 24 cells round the quarter, and more where little of the fit is left.
+- **With irregular cells on a round surface the holding force by friction can be told too high.** The flat faces lean a little along the
+  axis, and the part rides up on them. On the rings above a push of 1.1 times the friction still held with 12 irregular cells round
+  the quarter, and after 50 µm of slip the force was 25 to 39 % too high; 9 % with 24 cells that match. It is so with and without
+  `drawn_distance`. A regular mesh of the fit surface, with rows of nodes along the axis, avoids it. Else judge by `friction` times
+  `normal_force` against the push, with a reserve.
+- **At the outline of a contact the pressure has no largest value.** Where a surface ends while the bodies beyond it still press on each
+  other, or at a sharp edge, the pressure grows without end as the cells get smaller: 7 times the closed form with 12 cells round
+  the quarter, 22 times with 24. Use `mean_pressure` and `largest_pressure_inside`. Draw a chamfer, or let the surface go up to the end of
+  the part, when the pressure at the edge itself matters.
+- **Pressure as force or as stress in the cells.** `mean_pressure` comes from the forces between the bodies, which are in balance with
+  the loads. The stress of the cells beside the surface is that of their middle, not of the surface, and four-node cells hold one value
+  each. With only a few such cells through a wall it reads markedly too low. The two come together as the cells get smaller.
 - **While it runs** (F-1639, [ADR 1720](adr/1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md)) the solve says a
   line for each iteration, in the log of a run and on standard error of `rcfd solid`: load step, augmentation, iteration, relative
   residual, and per contact how many points got another face opposite, closed or opened. A run also has it as the event `solve` in
   its status file. In a solve that goes well the residual falls to 1e-10 or less within some iterations, again after each augmentation.
+- **A contact without friction that does not settle** (F-1681, [ADR 1765](adr/1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md)).
+  The usual cause is a first step that opens or closes too much at once. The solve then begins again from its start with steps that
+  end at the lowest energy. It says so in the log, and the report has `contact_out_of_circles`, one entry per load step of the
+  tightening or `under load`, with the number of `solves_begun_again`.
+  - **Several answers near each other:** a point at the border of two faces of the other surface can rest on either, and each gives a
+    state in balance. Which one a solve finds depends on its way, also on the number of load steps and also without this
+    second try. Where the outlines of the two surfaces nearly match, or one slides a little beyond the other, points at the edge
+    can lose the face opposite and bear nothing: on small joints single pressures then differed by up to the largest one.
+    **`sliding = "small"` cures it** ([below](#one-answer-for-bodies-that-slide-little)). Where the solve held such points to
+    their face, `points_between_two_faces` gives the `number` that would now take another one and the largest change of their `gap`
+    in metres; it does not see every such case. A `warnings` entry names the contact where points slid off the edge, or where
+    the held faces change the pressure by more than 1 %.
+- **If that fails too,** the message names for each contact the place with the largest pressure and the overlap there, and for a
+  circle how many points open and close in turn. The pressure is that of a state that is no solution. More load steps
+  (`steps = 10`) make the first step smaller, also in the tightening of a preload. Look too at the two surfaces at that place.
 - **"Not converged"** names the contacts whose points still change, how many, and some of their places. The last state is written to
   `<name of output.vtu>.not-a-solution.vtu`. It shows where the solve is stuck (`not_a_solution_changing` = 1) and nothing else: its
   displacement is not in equilibrium. A point that goes to and fro between two faces no longer stops a solve. The error also names
@@ -1669,6 +1737,41 @@ axis_point = [0.0, 0.0, 0.005]                     # default: the origin
 - **The report** has `given_gap` or `given_interference` with the smallest and the largest value. More than 5 % of the face size is a
   warning: the contact still searches along the surface of the mesh, so such a shape belongs into the mesh.
 - A point without a finite value is refused with its place.
+
+## One answer for bodies that slide little
+
+```toml
+[contact_solver]
+sliding = "small"
+```
+
+Every contact point then keeps the place opposite and the normal that it has in the undeformed model (F-1681, [ADR 1765](adr/1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md)).
+Without friction there is then one answer, whatever the number of load steps. The default, `"finite"`, looks for the place in the
+deformed state in every iteration; near an outline or a border of two faces the answer can then depend on the way.
+
+- **For what:** bolted joints, seats and fits whose surfaces slide by at most a fifth of a face. The report has `slid` for each
+  contact, with the longest way of a closed point (`length`, m) and the `mean_edge_opposite`, and a warning above that fifth.
+- **Outlines need not match with four-node tetrahedra and hexahedra of eight nodes** (F-1699, [ADR 1784](adr/1784-f1699-registration-a-contact-node-beyond-the-outline-carries-what-lies-opposite.md)).
+  The faces of the first surface are cut with the opposite ones in the undeformed model, and each node carries the part of its faces
+  that lies opposite. A stiff block that hangs over a softer one by any part of a cell then gives the right pressure within 0.2 % at every
+  node, also with cells of another size opposite. A node with less than 0.4 of its area opposite takes the pressure of its neighbours.
+  The `.vtu` has `contact_covered`, the share of the area of each node that lies opposite, 0 for a node with nothing there. The report has
+  `covered_area`, `nodes_partly_covered` and `nodes_with_the_pressure_of_neighbours`, and a note gives both numbers. `area` and `mean_pressure` still count the whole first surface.
+  - `contact_pressure` is then the mean over the covered part of the faces round a node, so single nodes scatter less: on two rings
+    with a fit, 24 irregular cells round the quarter, the highest node off the outline was 1.11 times the closed form in place of 1.36,
+    and 1.34 in place of 2.15 with other cells opposite.
+  - The time stays about the same with the same cells on both sides. With other cells opposite two thin rings, where most cells are
+    near the contact, took up to twice as long.
+  - **Not with ten-node cells.** There a node with a part of its faces beyond the outline still bears nothing, and the row next to it
+    too much. Give both surfaces the same outline, or the one that ends inside the other first. A warning gives the number of such
+    nodes and says that the outline is not treated; the report has `outline_treated = false`. A rigid block with ten-node cells that hung
+    over by 0.25 to 0.75 of a cell gave 0.82 of the right force and a largest pressure 2.8 times too high.
+  - A sharp edge of one body on another that gives as well has no largest pressure. It grows as the cells get smaller, as it should.
+- **Sloped or stepped surfaces:** a surface that slides along its own slope or over a step is not followed, and the pressures then also
+  depend on where the model is held along the joint; with flat surfaces they do not.
+- **Not for** surfaces that travel along each other by more than that fifth.
+- With friction the way of the load matters by nature, so there the option does not promise a single answer.
+- **A quick check of an answer:** the same case with `steps = 10`. If single pressures differ, use this option.
 
 ## A body that starts without touching
 
@@ -1908,6 +2011,8 @@ A static case with `[contacts]` can save the state of its solve and go on from i
 - `--continue-from <file>` goes on at the iteration where the state was taken. A finished tightening is not solved again. The
   answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
   iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.
+- A file saved before `sliding` came (F-1681) goes on as well. With `sliding = "small"` it is refused, since it was made with the
+  default.
 - A file of another mesh, material, constraint, tie or contact, of other loads or another `steps` is refused and says which.
   Other loads are refused without friction too: a solve that starts from the answer to another load can end in another state of
   equilibrium ([ADR 1752](adr/1752-f1670-registration-a-contact-solve-that-starts-from-a-neighbouring-load.md)). Loads of one part
