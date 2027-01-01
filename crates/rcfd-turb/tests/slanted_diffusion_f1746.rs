@@ -317,10 +317,18 @@ fn m3_bricks_have_no_such_part() {
 #[test]
 fn b3_no_cell_reaches_the_floor() {
     let g = cube(6, true);
+    let mut missed = Vec::new();
     for name in MODELS {
         for start in [1e-3, 1e3] {
-            let floored = settle(name, &g, true, start, 1e-9).1;
-            assert_eq!(floored, 0, "B3 {name} from {start:e}");
+            // without the key, not judged: does the model reach the floor by itself
+            let [with, without] = [true, false].map(|always| settle(name, &g, always, start, 1e-9).1);
+            println!(
+                "B3 {name} from {start:e}: cells on the floor over all iterations {with}, without the key {without}"
+            );
+            if with > 0 {
+                missed.push(format!("{name} from {start:e}: {with}"));
+            }
         }
     }
+    assert!(missed.is_empty(), "B3 {missed:?}");
 }
