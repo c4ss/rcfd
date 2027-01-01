@@ -1618,9 +1618,16 @@ interference = 2.0e-5          # m
     up to twice the closed form even with 24 cells round the quarter, and more where little of the fit is left.
 - **With irregular cells on a round surface the holding force by friction can be told too high.** The flat faces lean a little along the
   axis, and the part rides up on them. On the rings above a push of 1.1 times the friction still held with 12 irregular cells round
-  the quarter, and after 50 µm of slip the force was 25 to 39 % too high; 9 % with 24 cells that match. It is so with and without
-  `drawn_distance`. A regular mesh of the fit surface, with rows of nodes along the axis, avoids it. Else judge by `friction` times
-  `normal_force` against the push, with a reserve.
+  the quarter, and after 50 µm of slip the force was 25 to 39 % too high; 9 % with 24 cells that match.
+  - **`sliding = "small"` cures it** for four-node tetrahedra and hexahedra of eight nodes (F-1744,
+    [ADR 1800](adr/1800-f1744-registration-friction-on-a-round-surface-of-irregular-faces.md)): the same force was 2.2 to 2.7 % too high, as
+    with regular cells, and a push of 1.1 times slid. The normals then come from the nodes of the second surface, not from single
+    faces.
+  - Else a regular mesh of the fit surface, with rows of nodes along the axis, avoids it, or judge by `friction` times `normal_force`
+    against the push, with a reserve.
+  - **An edge inside a surface** keeps the normals of its faces where they meet under 30 degrees or more. A flatter edge is taken
+    as round: the direction of the pressure is then up to half the angle off beside it, and the pressure there 0.3 % at 10 degrees and
+    2.3 % at 29. Where such an edge is meant and matters, make each side of it a contact of its own.
 - **At the outline of a contact the pressure has no largest value.** Where a surface ends while the bodies beyond it still press on each
   other, or at a sharp edge, the pressure grows without end as the cells get smaller: 7 times the closed form with 12 cells round
   the quarter, 22 times with 24. Use `mean_pressure` and `largest_pressure_inside`. Draw a chamfer, or let the surface go up to the end of

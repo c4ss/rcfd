@@ -124,7 +124,7 @@ fn bears() -> f64 {
 }
 
 /// The cells round the quarter of both rings; those that do not match leave out the drawn distance.
-const PAIRS: [[usize; 2]; 4] = [[12, 12], [12, 10], [24, 24], [24, 20]];
+const PAIRS: [[usize; 2]; 3] = [[12, 12], [12, 10], [24, 20]];
 
 fn rings([inner, round]: [usize; 2], way: Way) -> Rings {
     Rings {
