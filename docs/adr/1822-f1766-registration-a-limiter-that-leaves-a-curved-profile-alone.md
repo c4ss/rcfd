@@ -1,0 +1,64 @@
+# ADR 1822: F-1766 registration: a limiter for linear_upwind that leaves a smooth curved profile alone
+
+- Status: registered 2027-01-01, before any code of F-1766
+- Item: F-1766
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
+- Branch `f1766-limiter-around-the-points`, on `f1760-omega-times-distance` ([ADR 1816](1816-f1760-registration-the-convection-of-omega-near-walls.md)), because the channel rows need that key
+
+Size (agent): small, one pull request
+
+Brief: [docs/adr/briefs/f1766-limiter-around-the-points.md](briefs/f1766-limiter-around-the-points.md)
+
+## The error
+
+Turbulent channel driven by a given force, free mesh of tetrahedra without layers, wall functions, half-height Reynolds number 1000, periodic both ways, `simplec`, `linear_upwind`, `linear_upwind_gradient = "point_neighbours"`, `turbulence.omega_face_value = "omega_times_distance"`. Mean speed against bricks at the same mean y+:
+
+| Cells across | no limiter | `barth_jespersen` |
+|---|---|---|
+| 8 | -3.4 % | not run |
+| 16 | -1.1 % | -3.5 % |
+| 24 | not settled | -3.8 %, still rising by 0.06 % in 1000 iterations |
+
+Without a limiter the error falls with the cells. With it the error stays. Some meshes need the limiter, because the run diverges without it.
+
+These figures were made before this record. They are its cause and no test of it.
+
+## The cause, as known from another solver
+
+`barth_jespersen` keeps a face value within the range of the cell and its neighbours **across faces**. A tetrahedron has four of them, and they need not lie on both sides of the cell along the gradient. So even a linear field is cut. [ADR 1730](1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md), amendment 2, found this on triangles: 8 to 12 percent of the cells cut in a profile without an extremum, a share that does not fall with the mesh, and first order. The cure there was the range over all cells that share a **point** with the cell, `Limiter::BarthJespersenPoints`. The solver for a gas of variable density uses it; the one for constant density does not.
+
+Not checked for this case: that the cut cells are the whole of the 2.4 percent.
+
+## Design
+
+- **D1.** A new value `solver.linear_upwind_limiter = "barth_jespersen_points"`: the factor of Barth and Jespersen with the range around the points. For constant density with `simple`, `simplec`, `piso` and `pimple`, where `barth_jespersen` is allowed today. It has no constant and depends on no unit.
+- **D2.** `none` stays the default, and `barth_jespersen` stays as it is, bit for bit.
+- **D3.** For a gas of variable density `barth_jespersen` already means the range around the points. The new value is accepted there and does the same.
+- **D4.** Refused wherever `barth_jespersen` is refused.
+- **D5.** The docs say that `barth_jespersen` means two things: the range across faces at constant density, the range around the points for a gas of variable density.
+
+**Not taken: `venkatakrishnan`.** Its constant `eps^2 = (k V^(1/3))^3` is a volume and is compared with the square of a speed, so the same flow in millimetres would get another limiter. The variant without that (ADR 0115) did not converge the passage it was made for.
+
+## Checks
+
+Channel rows count as in ADR 1816. The residual may stop falling with a limiter; such a run is judged by the mean over its last 1000 iterations and its swing, and counts if the swing is below 0.5 percent.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K1 | the channel above, 8 and 16 cells: mean speed with the new value against none, same mesh | 1 % | less than half of what `barth_jespersen` costs at 16 cells | 0.3 % | not stated | solution verification |
+| K2 | the channel, 16 and 24 cells, against bricks | not further off at 24 than at 16 by more than 0.5 % | the error must not stay as with `barth_jespersen` | -1.2 and -0.8 % | not stated | solution verification |
+| K3 | two parallel streams of speed 1 and 2 side by side, free mesh of tetrahedra, hardly any viscosity: largest speed above 2 and smallest below 1, over the jump of 1 | 0.15 | ADR 1730 measured 0.14 for a step of the temperature on triangles | 0.05 to 0.14 | not stated | code verification |
+| K3c | the same without a limiter | at least 0.20 | shows that K3 can fail; ADR 1730 measured 0.45 | 0.3 | not stated | code verification (control) |
+| K4 | a case that diverges without a limiter: two plates with an inlet, mesh of K3 squeezed across the gap by 5, 10, 20 and 40. At the first factor at which the run without a limiter ends early while `barth_jespersen` goes through, and at every smaller one | goes through 3000 iterations | what the limiter is for | goes through | not stated | code verification (robustness) |
+| K5 | the new value on bricks along the channel, against none | 1e-6 | the profile has no cell that is cut except beside its maximum, where nothing changes along the flow | 1e-9 | not stated | solution verification (no harm) |
+| K6 | refusals: another scheme, another algorithm, `fractional_step`, sliding and overset meshes | an error at the key, as for `barth_jespersen` | D4 | | not stated | code verification (behaviour) |
+| K7 | variable density: the new value against `barth_jespersen` | same bits | D3 | same | not stated | code verification |
+| K8 | `baseline_hashes`, the tests of the limiter that exist | unedited, green | D2 | green | not stated | unchanged default output |
+
+If no factor of K4 separates the two, K4 has no case and says so.
+
+**Planted fault:** the new value takes the range across faces. K1 must fail at 16 cells, or a test of the factor itself on a linear field.
+
+**Decision rule.** Done when every row holds. A miss of K4, K6, K7 or K8 leaves the item todo; any other miss makes it partial.
+
+**Not covered:** `barth_jespersen` and the default stay as they are, also where they are worse. A wider range is a weaker bound, so a mesh may exist that needs `barth_jespersen`.
