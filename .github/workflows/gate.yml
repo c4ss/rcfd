@@ -1,13 +1,13 @@
 # Run-only branch, never for main: F-1789 (ADR 1845), part A, the unevenness of the program and the price of a step in time.
 name: Full gate
-run-name: F-1789 coarsest mesh that swings, and the price
+run-name: F-1789 price of a step in time, 20 cells
 on:
   workflow_dispatch:
 permissions:
   actions: read
   contents: read
 jobs:
-  search:
+  price:
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     steps:
@@ -20,23 +20,16 @@ jobs:
       - run: |
           pip install numpy scipy
           gh run download 53064297505 -R ${{ github.repository }} -n prog -D prog
-          for n in 10 14; do mkdir -p w$n && cp run-only/*.py prog/rcfd w$n/ && chmod +x w$n/rcfd; done
+          mkdir w20 && cp run-only/*.py prog/rcfd w20/ && chmod +x w20/rcfd
+          gh run download 53096843117 -R ${{ github.repository }} -n swing-hex -D got && mv "$(find got -name last.rcfd)" w20/steady.rcfd
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: cd w10 && python run.py search 10 ./rcfd --uneven
-      - run: |
-          n=10
-          if ! grep -q '"taken": true' w10/search.json; then n=14; (cd w14 && python run.py search 14 ./rcfd); fi
-          if grep -q '"taken": true' w$n/search.json; then cd w$n && python run.py price $n ./rcfd; fi
+      - run: cd w20 && python -c "import full; print(full.make(20,1.0,'hex','duct.msh',full.heights(2e-4,1.25,.12)))" && python run.py price 20 ./rcfd
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: search
+          name: price
           path: |
-            w1*/*.log
-            w1*/search.json
-            w1*/steady.rcfd
-            w1*/s_*/monitors.json
-            w1*/h_*/monitors.json
-            w1*/p_*/monitors.json
+            w20/*.log
+            w20/p_*/monitors.json
           retention-days: 14
