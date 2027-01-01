@@ -11,6 +11,7 @@ import { Provenance, readingMean } from '../provenance/index.js';
 import { Button, IconButton, Toggle } from '../ui/index.js';
 import { prefersReducedMotion } from '../ui/motion.js';
 import { SlotException, SlotGlance, SlotValue } from '../ui/slots.js';
+import { useAsked, type Asked } from './asked.js';
 import { GLIDE_MS } from './camera.js';
 import { loadPart } from './load.js';
 import type { ScenePicture } from './picture.js';
@@ -35,7 +36,8 @@ export interface Reads {
   readonly settle: (engine: string, held: boolean) => void;
   readonly look: (r: Reading) => void;
   readonly resume: () => void;
-  readonly toggle: (on: boolean) => void;
+  /** The switch "Follow readings", which shows what the person asked at once (F-1750). */
+  readonly follow: Asked;
   readonly pin: (r: Reading, i: number) => void;
   /** The engine's camera again, where the view has gone to a reading; whether it had. */
   readonly leave: () => boolean;
@@ -120,13 +122,14 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
     return () => void (live = false);
   }, [picture, patch]);
 
+  const follow = useAsked(on, (on) => send({ what: 'follow', on }));
   const said = (r: Promise<WindowOutcome>) => void r.then((r) => setRefused(r.ok ? null : r.message));
   return {
     all,
     marks,
     on,
     paused: rule.paused(all, { on, held }),
-    refused,
+    refused: refused ?? follow.refused,
     shownOf,
     aim: (view) => (goal.current?.of === view ? goal.current.view : null),
     settle,
@@ -140,7 +143,7 @@ export function useReads(o: { readonly win: SceneWindow | undefined; readonly sh
       if (held) giveCamera();
       again();
     },
-    toggle: (on) => said(send({ what: 'follow', on })),
+    follow,
     pin: (r, i) => said(send({ what: 'probe', probe: pinName(r, i), at: r.samples[i]!.point!, field: r.field, run: shown?.scene?.run === r.run ? null : r.run })),
     leave: () => {
       const had = goal.current !== null;
@@ -277,7 +280,7 @@ export function ReadList({ reads, project, stage }: { readonly reads: Reads; rea
       <div className="sc-reads-head">
         <IconButton icon="back" label="Earlier reading" isDisabled={i <= 0} onPress={() => to(all[i - 1])} />
         <IconButton icon="forward" label="Later reading" isDisabled={i >= all.length - 1} onPress={() => to(all[i + 1])} />
-        <Toggle isSelected={on} onChange={reads.toggle}>
+        <Toggle isSelected={reads.follow.on} onChange={() => reads.follow.press()}>
           Follow readings
         </Toggle>
         {paused && (

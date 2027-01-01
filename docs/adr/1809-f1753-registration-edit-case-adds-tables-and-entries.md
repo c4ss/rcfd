@@ -66,3 +66,11 @@ Planted faults: a new table also rewrites a line elsewhere in the file (it loses
 For the lead: roadmap entries
 
 - F-1753: the proposal is `docs/roadmap/proposals/1809-F-1753.json`, F-1613 that of ADR 1696; they hold only after the checks have run in the pull request.
+
+## Amendment 1, 2027-01-01: check D of ADR 1696 asked for something else than it says
+
+Written after the runs 53063170489 (Windows) and 53065978404 (planted faults) on cc67369c4. Of 154 tests one failed, `d_an_edit_that_makes_an_error_is_refused_with_key_and_line` of F-1613, which had never run before; it stopped the second run before any fault was planted.
+
+- **Cause:** the third part of that test turned the bar, whose mesh is made from `element`, `lengths` and `divisions`, into one that reads a file outside the project. Those three keys do not go with a file, and the check says so first, each with its key and line. The edit was refused and no file changed, but not because of the place of the file. F-1613's own base has the same code, so neither this item nor the merge of main is the cause.
+- **Changed:** only this part of the test. It now starts from a case that reads its mesh from a file, and asks for the refusal at `mesh.file`, its line and the reason. The limit of D in ADR 1696 stays.
+- **Found with it, not covered:** `edit_case` cannot turn a made mesh into one from a file, since that takes settings out.
