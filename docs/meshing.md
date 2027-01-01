@@ -704,6 +704,10 @@ the number of triangles; the checked meshes have a few thousand cells.
   face need care there.
 - **A slow filling** often had two tries: the first ran out of points and the second, with spaced points, gave the mesh. The log of the program (its error
   output) then has one line, `the filling began again with spaced points`, with the seconds of the first try and why it ended. The mesh is not worse for it.
+- **A steep face beside the layers** makes the program halve the edges of the surface there and begin again, with at most three surfaces in all. Each further
+  try has a line in the log. If a face is still too steep, the build is refused with the place and with what helps there.
+- **Needle triangles** on a brought wall are filled (F-1795, ADR 1851). Where they are thinner than about a twentieth of their length, flat cells can stay
+  beside them; the build is then refused with the place. Mesh that wall again with triangles of more even sides.
 - Refused with the cause: a mesh with quadrilaterals on its surface, with several cell zones or with periodic pairs, and a group that does not exist.
 
 ### STEP and IGES files (F-1534, ADR 1639)
