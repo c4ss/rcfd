@@ -238,7 +238,7 @@ Row W5 of ADR 1816, `d(O) - d(T)` at most 0.2, is read from the same runs on the
 
 ## Amendment 10 (2027-01-01): the last runs of the step; the key is parked
 
-Hosted run 53081879522, 5000 iterations at most. GitHub ends a job after six hours, which stopped all three jobs with free meshes. `d` is the distance from the measured 6.26.
+Hosted run 53081879522, 5000 iterations at most. The time limit of the run, 350 minutes for a job and just below the six hours that GitHub allows, stopped all three jobs with free meshes. `d` is the distance from the measured 6.26.
 
 | Mesh | Setting | Residual of the velocity | Reattachment | `d` | Counts |
 | --- | --- | --- | --- | --- | --- |
