@@ -180,7 +180,7 @@ pub(super) fn prepare(
     let Some(Part2Analysis::FatigueStates { states, solver, .. }) = analysis else {
         return Ok(());
     };
-    if let SolidAnalysis::Static(o) = super::bodies::analysis(SolidAnalysis::Static(solver.clone()), bodies) {
+    if let SolidAnalysis::Static(o) = super::bodies::analysis(SolidAnalysis::Static(solver.clone()), bodies, false) {
         *solver = o;
     }
     for state in states {

@@ -1182,7 +1182,7 @@ pub(super) fn contact_fields(
         let (largest, at) = max_by_index(of_pair().map(|(s, p)| if own(s.node) { *p } else { f64::NAN }));
         let node = at.and_then(|i| of_pair().nth(i)).map(|(s, _)| s.node);
         let known = |x: f64| x.is_finite().then_some(x);
-        let normal_force: f64 = whole * of_pair().map(|(s, _)| s.force).sum();
+        let normal_force: f64 = whole * of_pair().map(|(s, _)| s.force).sum::<f64>();
         let covered = set.covered(k);
         for ((s, _), (_, share)) in of_pair().zip(covered.iter().flatten()) {
             covers.get_or_insert_with(|| vec![0.0; n])[s.node] = *share;
