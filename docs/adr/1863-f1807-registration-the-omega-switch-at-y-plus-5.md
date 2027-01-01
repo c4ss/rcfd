@@ -72,3 +72,27 @@ Channel: developed flow between walls, 40 equal cells across unless said, one wa
 ## Amendment 1, 2027-01-01, before the runs of part A
 
 The lead has read the registration and released part A. One thing is printed differently: not the cell with the largest velocity residual but the cell whose velocity changes most from one iteration to the next, which the turbulence model can see. The limits and the reading of part A stay.
+
+## Results of part A, 2027-01-01
+
+[Run 53181974699](https://github.com/c4ss/rcfd/actions/runs/53181974699) (Linux, trial build on branch `gate/f1807-a`). "Loss" is the loss coefficient in the last iteration.
+
+| Run | Changed | Ended | Residuals of velocity and pressure at the end | Iterations in a row below 1e-6 at the end | Loss |
+|---|---|---|---|---|---|
+| A0 | nothing | at the cap of 3000 | 4.3e-5, 4.1e-5 | 0 | 0.3226, swings from 0.32260 to 0.32270 |
+| A1 | held set frozen from 500 | by itself after 633 | 3.1e-8, 1.1e-8 | 45 | 0.322101 |
+| A2 | omega held at every y+ | by itself after 221 | 3.5e-8, 1.2e-8 | 45 | 0.321471 |
+| A3 | eddy viscosity frozen from 500 | by itself after 562 | 9.9e-7, 4.1e-7 | 1 | 0.322590 |
+| A4 | as A1, from 1000 | by itself after 1113 | 2.8e-8, 9.8e-9 | 42 | 0.322869 |
+
+**The measure as registered could not be read.** It asks for a median over the last 500 iterations. A1 to A4 converged and stopped before 500 settled iterations existed, so that median holds iterations from before the change and is 6e-5 to 1.5e-4. The script printed "at rest" because the run ended itself (exit 0). That rule stood in the script and not in this record. In A1, A2 and A4 the residual falls by about ten every 20 iterations and is still falling at the end, while A0 stays at 4e-5 to 6e-5 to the end. They are read as at rest on that ground. A3 only just got below 1e-6 and is not needed for the table.
+
+**Reading:** A1 and A2 at rest, so by the table **the switch at y+ 5 is the cause**, here with one mesh and one flow. In A0 cells change sides in each of the last 500 iterations, 5 of about 4200 in the median.
+
+**Freezing is no cure.** A1 and A4 differ only in the moment of the freeze, and their loss differs by 0.24 percent. That is more than the whole swing of A0 (0.03 percent).
+
+**Without a switch the loss moves:** A2 is 0.36 percent below the mean of A0. Which is closer to the truth is not known.
+
+The lines "against A0" and "A4 against A1" in the log compare means over the last 500 iterations. For A1 to A4 these hold the start or the time before the change, so they are not used.
+
+Part B waits for the lead.
