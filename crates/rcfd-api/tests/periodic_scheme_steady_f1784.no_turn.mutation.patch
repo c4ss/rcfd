@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test periodic_scheme_steady_f1784 s2_a_sector_simple
+diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -1312,7 +1312,7 @@ impl CoupledNonOrth {
+         let mut gc = [0.0; 3];
+         for (i, gi) in grads.iter().enumerate() {
+             if let Some(gi) = gi {
+-                vec3::axpy(&mut gc, m[k][i], rotate(m, gi[e.c]));
++                vec3::axpy(&mut gc, m[k][i], gi[e.c]);
+             }
+         }
+         gc

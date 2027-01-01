@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test periodic_scheme_steady_f1784 s1_a_row_of_blocks_simple
+diff --git a/crates/rcfd-fv/src/pressure.rs b/crates/rcfd-fv/src/pressure.rs
+--- a/crates/rcfd-fv/src/pressure.rs
++++ b/crates/rcfd-fv/src/pressure.rs
+@@ -1408,7 +1408,7 @@ impl CoupledNonOrth {
+         let cells: Vec<f64> = values.iter().map(|v| v[k]).collect();
+         let mut bounds = bvals.to_vec();
+         for e in &self.faces {
+-            bounds[e.f - geom.n_internal] = Self::rot(e, values[e.c])[k];
++            bounds[e.f - geom.n_internal] = bvals[e.f - geom.n_internal];
+         }
+         crate::gradient::limiter(geom, &cells, &bounds, grad, kind)
+     }

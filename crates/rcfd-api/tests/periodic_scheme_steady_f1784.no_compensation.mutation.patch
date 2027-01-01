@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test periodic_scheme_steady_f1784 s1_a_row_of_blocks_simplec
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1555,7 +1555,7 @@ impl SimpleSolver {
+                     cn.fix_flux(&mut phi_hby_a, &crate::pressure::coupled_gamma(&g, &pbc, &less), gr);
+                 }
+             }
+-            if self.simplec_boundary_compensation || seam.is_some() {
++            if self.simplec_boundary_compensation {
+                 let old = lagged.as_ref().map_or(&pbc, |l| &l.0);
+                 let corr = self.simplec_boundary_flux_correction(&r_au, &r_atu, own_dr, old);
+                 for f in n_int..mesh.n_faces() {

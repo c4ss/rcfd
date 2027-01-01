@@ -23,17 +23,12 @@ fn refused(why: &str) -> Vec<Diagnostic> {
     }]
 }
 
-/// Whether the key is on; ADR 1544 D3: a mesh without a periodic pair does not read it.
-fn on_mesh(case: &Case, geom: &FvGeometry) -> Result<bool, Vec<Diagnostic>> {
-    if internal(case) && geom.periodic_partner.iter().all(Option::is_none) {
-        return Err(refused("needs a periodic pair, and the mesh has none"));
-    }
-    Ok(internal(case))
-}
-
-/// ADR 1544 D1: the two settings.
+/// ADR 1544 D1: the two settings; D3: a mesh without a periodic pair does not read them.
 pub(crate) fn apply(case: &Case, geom: &FvGeometry, s: &mut PimpleSettings) -> Result<(), Vec<Diagnostic>> {
-    if on_mesh(case, geom)? {
+    if internal(case) {
+        if geom.periodic_partner.iter().all(Option::is_none) {
+            return Err(refused("needs a periodic pair, and the mesh has none"));
+        }
         s.coupled_non_orth = true;
         s.coupled_convection = true;
     }
@@ -42,7 +37,10 @@ pub(crate) fn apply(case: &Case, geom: &FvGeometry, s: &mut PimpleSettings) -> R
 
 /// ADR 1840: the same in the steady solver.
 pub(crate) fn apply_steady(case: &Case, geom: &FvGeometry, s: &mut SimpleSolver) -> Result<(), Vec<Diagnostic>> {
-    s.coupled_scheme = on_mesh(case, geom)?;
+    if internal(case) && geom.periodic_partner.iter().all(Option::is_none) {
+        return Err(refused("needs a periodic pair, and the mesh has none"));
+    }
+    s.coupled_scheme = internal(case);
     Ok(())
 }
 
