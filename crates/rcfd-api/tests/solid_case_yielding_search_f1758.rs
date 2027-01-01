@@ -280,21 +280,22 @@ fn forces(r: &Ran) -> Vec<[f64; 2]> {
 
 const STRENGTH: [f64; 2] = [2.0e8, 9.5e7];
 
-/// The normal forces at the end of each stage, the ring held, when the first try takes whole steps as before (Windows).
+/// The normal forces at the end of each stage, the ring held, when the first try takes whole steps as before, with the normals
+/// of F-1744 (Windows; ADR 1814 amendment 3).
 const LITTLE: [[f64; 2]; 3] = [
-    [48036.342165, 385.127832],
-    [10964.410895, 8229.530210],
-    [48036.344500, 385.127750],
+    [48008.156416, 391.546023],
+    [10947.769563, 8232.806737],
+    [48008.158716, 391.546021],
 ];
 const MUCH: [[f64; 2]; 3] = [
-    [82176.379191, 381.118148],
-    [40273.821133, 8224.560646],
-    [79420.903032, 381.809264],
+    [82139.483789, 390.837396],
+    [40254.431847, 8231.760504],
+    [79390.021965, 390.900164],
 ];
 const ELASTIC: [[f64; 2]; 3] = [
-    [48037.877900, 385.134948],
-    [10965.545600, 8229.537363],
-    [48037.880349, 385.134871],
+    [48009.577487, 391.546164],
+    [10948.819799, 8232.807048],
+    [48009.579929, 391.546162],
 ];
 
 fn same_forces(c: &mut Checks, name: &str, r: &Ran, before: &[[f64; 2]; 3]) {

@@ -42,7 +42,7 @@ New test file `crates/rcfd-api/tests/solid_case_loose_body_f1763.rs` (L1 to L3: 
 | --- | --- | --- | --- | --- | --- | --- |
 | L1 | the inner ring pushed along the axis by 10 N, which nothing holds: the run ends, and the message has the body and the three remedies | yes | D1 to D4 | yes | none | code verification |
 | L2 | the same with friction 0.2; with one node held: the run ends well, and the ring slid by at most | 1e-4 m | the remedies | 1e-5 | 10 | code verification |
-| L3 | both ends of the ring moved by 10 mm without friction: the run ends well with the warning of before; way told, against 10 mm | 1e-4 m | D3 | 3e-5 | 3 | code verification |
+| L3 | both ends of the ring moved by 10 mm (20 mm by amendment 1) without friction: the run ends well with the warning of before; way told, against it | 1e-4 m | D3 | 3e-5 | 3 | code verification |
 | L4 | the quarter ring in a seat of ADR 1814 between its two symmetry planes, with nothing that holds it along the axis; before, it went 136 mm with a warning: the run ends and names the ring | yes | D1 to D4 | yes | none | code verification |
 | L5 | the ring of L4 begins 12 mm above the floor, about 4 edges, and 1 MPa presses it there in the first of its load steps: the run ends well, with that way; the force on the floor against pressure times area | 2 % | D2: the contacts at the end of the step count | 0.2 % | 10 | code verification |
 | U | a block on a plate, displacements given: the free way when it is moved along a held direction; along a held and a free one; with friction; held on a line and moved along the held direction; turned about that line | 0; 20 mm; 0; 0; 7.5 mm, each within 1e-9 m | D2, D3 | rounding | 1e6 | code verification |
@@ -55,3 +55,7 @@ L4 takes the place of the third case of S1 in ADR 1814, which ran the loose ring
 Planted faults, each a patch: the run never ends (L1, L4 must fail); the whole way of the body counts, not the free part (U must fail); normals that lean hold (L1 must fail); the free motions are looked for among all motions at once, not first among those that only contacts resist (L4, U2 must fail).
 
 Not covered: the second part of D2, which matters only beside 1e5 contact points; several loose bodies that move together; loose bodies with `"finite"`.
+
+## Amendment 1, 2027-01-01, after the first run, before the next one: L3 moves the ring 20 mm
+
+Run 53093883737, Linux and Windows: L1, L2, L4, L5, U and U2 pass, and the four planted faults are caught. L3 missed by its own condition: the ring had to go more than 3 edges, and 10 mm are 2.5 edges of 4.0 mm there. So it did not ask what it should. The run itself went on as it must. The ring now goes 20 mm, 5 edges; the limit of 1e-4 m stays.

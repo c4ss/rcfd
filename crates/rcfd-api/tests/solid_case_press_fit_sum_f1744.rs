@@ -49,13 +49,10 @@ impl Case {
                 "[materials.{ring}]\nelement_set = \"{ring}\"\nyoungs_modulus = {:?}\npoisson_ratio = {:?}\n",
                 m.youngs_modulus, m.poisson_ratio
             );
-            if self.yields && ring == "outer" {
-                s += "yield_strength = 2e8\n";
-            }
             s += "\n";
         }
         if self.yields {
-            s += "[yielding.materials.outer]\nhardening = \"1 GPa\"\nhardening_rule = \"kinematic\"\n\n";
+            s += "[yielding.materials.outer]\nyield_strength = \"200 MPa\"\nhardening = \"1 GPa\"\nhardening_rule = \"kinematic\"\n\n";
         }
         for (i, (set, k)) in ring_fit::held().into_iter().enumerate() {
             if !set.ends_with(".high") {

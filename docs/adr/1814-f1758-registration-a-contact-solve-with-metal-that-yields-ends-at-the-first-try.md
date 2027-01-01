@@ -152,3 +152,9 @@ Status: **DONE.** Hosted run 53077042632 (8293aa8f2) on Linux and Windows; every
 The forces differ by more than the 1e-11 estimated and by far less than the limit. Each of the four planted faults is caught: with whole steps in the first try S1 has a solve of 30 iterations in all three cases.
 
 Size (actual): six commits of the agent; three hosted runs; not measured.
+
+## Amendment 3, 2027-01-01, after the run joined with F-1744, before the next one: other recorded forces
+
+Run 53093883737 had F-1758 together with F-1744. S2 and S3 missed their limit of 1e-6 there, with 5.9e-4, 4.5e-4 and 5.9e-4. The forces to compare with had been recorded with the normals of the single faces, and F-1744 takes other normals. The iterations met their limits.
+
+The same three cases were run by hand with the normals of F-1744 and whole steps in the first try, as before this item. Their forces take the place of the old ones in the test where both items are joined. The limits stay. The forces of the missed run are within 1e-9 of them, over the force when pressed in.
