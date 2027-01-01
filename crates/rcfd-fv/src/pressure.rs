@@ -134,10 +134,13 @@ pub fn coupled_pressure_builds() -> (usize, usize) {
 
 /// `f` with the hierarchy of `a` and `settings`, kept from this thread's last pressure solve where that was built from the
 /// same bits (ADR 1098).
+#[track_caller]
 fn with_amg<R>(a: &CsrMatrix, settings: AmgSettings, f: impl FnOnce(&Amg) -> R) -> R {
+    rcfd_linalg::WHO13.set(Some(std::panic::Location::caller()));
     AMG_CACHE.with(|c| {
         let mut c = c.borrow_mut();
         let amg = c.get(a, settings);
+        rcfd_linalg::WHO13.set(None);
         AMG_READY.with(|r| {
             if let Some(r) = r.borrow_mut().as_mut() {
                 r.levels = amg.level_sizes();

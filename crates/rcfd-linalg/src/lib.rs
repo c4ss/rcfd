@@ -25,7 +25,7 @@ pub mod sparse_chol;
 pub mod vecops;
 mod wave;
 
-pub use amg::{Amg, AmgCache, AmgSettings};
+pub use amg::{Amg, AmgCache, AmgSettings, WHO13};
 pub use backend::{
     check_index_range, check_system, cpu_preconditioner, BackendError, CpuBackend, GpuPrecond, LinearBackend,
     LinearDevice, LinearOptions, DEFAULT_CHEBYSHEV_DEGREE,

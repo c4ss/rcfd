@@ -132,6 +132,59 @@ pub struct Amg {
     /// The coarsest level is solved with `coarse_lu`, not by sweeps.
     direct: bool,
     settings: AmgSettings,
+    twin: Option<Twin>,
+}
+
+// Trial of F-1813: the same hierarchy with the stored zeros, and how many cycles were compared.
+struct Twin {
+    amg: Box<Amg>,
+    cycles: std::sync::atomic::AtomicU64,
+    differ: std::sync::atomic::AtomicU64,
+}
+
+thread_local! {
+    /// Who asks, where a closure hides it.
+    pub static WHO13: std::cell::Cell<Option<&'static std::panic::Location<'static>>> = const { std::cell::Cell::new(None) };
+}
+
+fn tell13(line: String) {
+    use std::io::Write;
+    if let Ok(p) = std::env::var("F13_OUT") {
+        let exe = std::env::current_exe().unwrap();
+        let line = format!("{} {line}\n", exe.file_stem().unwrap().to_string_lossy());
+        let mut f = std::fs::OpenOptions::new().append(true).create(true).open(p).unwrap();
+        f.write_all(line.as_bytes()).unwrap();
+    }
+}
+
+fn same13(a: f64, b: f64) -> bool {
+    a.to_bits() == b.to_bits() || (a.is_nan() && b.is_nan())
+}
+
+impl Drop for Twin {
+    fn drop(&mut self) {
+        let n = self.amg.levels[0].a.n;
+        tell13(format!(
+            "CYCLES {n} {} {}",
+            self.cycles.get_mut(),
+            self.differ.get_mut()
+        ));
+    }
+}
+
+/// Entries that are not zero, row by row, equal in every bit.
+fn same_but_zeros(x: &CsrMatrix, y: &CsrMatrix) -> bool {
+    x.n == y.n
+        && x.ncols == y.ncols
+        && (0..x.n).all(|i| {
+            let row = |m: &CsrMatrix| -> Vec<(usize, u64)> {
+                let r = m.row_ptr[i]..m.row_ptr[i + 1];
+                r.filter(|&k| m.val[k] != 0.0)
+                    .map(|k| (m.col[k], m.val[k].to_bits()))
+                    .collect()
+            };
+            row(x) == row(y)
+        })
 }
 
 struct DenseLu {
@@ -318,7 +371,18 @@ fn spectral_radius_dinv_a(a: &CsrMatrix, val: &[f64], diag: &[f64]) -> f64 {
     rho * 1.1
 }
 
+#[cfg(test)]
 fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatrix, CsrMatrix, CsrMatrix)> {
+    build_level13(a, s, level, false)
+}
+
+fn build_level13(
+    a: &CsrMatrix,
+    s: &AmgSettings,
+    level: usize,
+    zeros: bool,
+) -> Option<(CsrMatrix, CsrMatrix, CsrMatrix)> {
+    let least = if std::env::var("F13_FAULT").is_ok() { 1e-3 } else { 0.0 };
     // the strength threshold is halved on each coarser level: Galerkin operators of smoothed
     // prolongators have many small couplings that would otherwise all count as weak
     let theta = s.theta * 0.5f64.powi(level as i32);
@@ -401,7 +465,7 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
         row.sort_unstable_by_key(|e| e.0);
         for &(c, v) in row.iter() {
             place[c] = 0;
-            if c < nc && agg[i] < nc {
+            if c < nc && agg[i] < nc && (zeros || v.abs() > least || v.is_nan()) {
                 out.push(c, v);
             }
         }
@@ -418,7 +482,46 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
 
 impl Amg {
     /// Build the hierarchy for `a`.
+    #[track_caller]
     pub fn new(a: &CsrMatrix, settings: AmgSettings) -> Self {
+        let mut amg = Self::new13(a, settings, false);
+        if std::env::var("F13_OUT").is_ok() {
+            let t = Self::new13(a, settings, true);
+            let same = t.levels.len() == amg.levels.len()
+                && t.levels.iter().zip(&amg.levels).all(|(x, y)| {
+                    let both = |x: &Option<CsrMatrix>, y: &Option<CsrMatrix>| match (x, y) {
+                        (Some(x), Some(y)) => same_but_zeros(x, y),
+                        (None, None) => true,
+                        _ => false,
+                    };
+                    same_but_zeros(&x.a, &y.a) && both(&x.p, &y.p) && both(&x.r, &y.r)
+                });
+            let count = |q: &Amg| -> String {
+                let l = q
+                    .levels
+                    .iter()
+                    .map(|l| (l.a.n, l.a.nnz(), l.a.val.iter().filter(|v| **v == 0.0).count()));
+                l.map(|(n, e, z)| format!("{n}:{e}:{z}")).collect::<Vec<_>>().join(",")
+            };
+            let word = if same { "same" } else { "DIFFER" };
+            let who = WHO13.take().unwrap_or(std::panic::Location::caller());
+            tell13(format!(
+                "BUILD {word} {}:{} {} {}",
+                who.file().replace('\\', "/"),
+                who.line(),
+                count(&t),
+                count(&amg)
+            ));
+            amg.twin = Some(Twin {
+                amg: Box::new(t),
+                cycles: 0.into(),
+                differ: 0.into(),
+            });
+        }
+        amg
+    }
+
+    fn new13(a: &CsrMatrix, settings: AmgSettings, zeros: bool) -> Self {
         let mut levels: Vec<Level> = Vec::new();
         let mut cur = a.clone();
         loop {
@@ -428,7 +531,7 @@ impl Amg {
                 levels.push(Level::new(cur, None, diag_pos, false));
                 break;
             }
-            match build_level(&cur, &settings, levels.len()) {
+            match build_level13(&cur, &settings, levels.len(), zeros) {
                 Some((p, r, ac)) => {
                     let finest = levels.is_empty();
                     levels.push(Level::new(cur, Some((p, r)), diag_pos, finest));
@@ -454,6 +557,7 @@ impl Amg {
             coarse_lu,
             direct,
             settings,
+            twin: None,
         }
     }
 
@@ -511,7 +615,25 @@ impl Amg {
 
     /// One V-cycle on `A x = b` starting from the current `x`.
     pub fn vcycle(&self, b: &[f64], x: &mut [f64]) {
+        let Some(t) = &self.twin else {
+            return self.cycle(0, b, x);
+        };
+        use std::sync::atomic::Ordering::Relaxed;
+        let mut y = x.to_vec();
         self.cycle(0, b, x);
+        t.amg.cycle(0, b, &mut y);
+        t.cycles.fetch_add(1, Relaxed);
+        if let Some(i) = (0..y.len()).find(|&i| !same13(x[i], y[i])) {
+            if t.differ.fetch_add(1, Relaxed) == 0 {
+                tell13(format!(
+                    "SWEEP DIFFER {} row {i}: {:e} {:e}, b {:e}",
+                    y.len(),
+                    x[i],
+                    y[i],
+                    b[i]
+                ));
+            }
+        }
     }
 
     /// Number of unknowns of every level, finest first (diagnostic, F-466 ADR 0363 D3).
@@ -673,6 +795,7 @@ pub struct AmgCache {
 impl AmgCache {
     /// The hierarchy of `a` with `settings`: the kept one when its first-level matrix and its settings equal these bit for
     /// bit, else a new build, which is then kept.
+    #[track_caller]
     pub fn get(&mut self, a: &CsrMatrix, settings: AmgSettings) -> &Amg {
         let keep = self
             .amg

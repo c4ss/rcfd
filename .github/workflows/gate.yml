@@ -214,6 +214,7 @@ jobs:
       # A selected run (ADR 1134): mode list or all, the names and the text; all empty in a full run.
       GATE_MODE: ${{ needs.decide.outputs.mode }}
       GATE_ONLY: ${{ needs.decide.outputs.only }}
+      F13_OUT: ${{ github.workspace }}/gate-out/f13.txt
       GATE_SELECTION: ${{ needs.decide.outputs.selection }}
     defaults:
       run:
@@ -312,6 +313,13 @@ jobs:
           export PYTHONUNBUFFERED=1
           set -o pipefail
           { python scripts/gate_test.py --limits scripts/gate_limits.tsv --tsv gate-out/times.tsv --heartbeat 300 "${bins[@]}" "${args[@]}" > gate-out/test.log; } 2>&1 | tee gate-out/progress.log
+      - name: F-1813, planted fault, then the comparison of every hierarchy
+        if: always()
+        env:
+          F13_FAULT: "1"
+        run: |
+          F13_OUT="$GITHUB_WORKSPACE/gate-out/fault.txt" cargo test --release --locked -p rcfd-linalg --test amg_cache_adr1098 || true
+          python run-only/read13.py gate-out/f13.txt gate-out/fault.txt
       - name: tests with the test-hooks feature (scripts/gate_test.py, ADR 0681)
         id: hooks
         # The feature-gated controls of the edit lock (ADR 0676, crates/rcfd-project/tests/edit_lock_f755.rs), built in this
