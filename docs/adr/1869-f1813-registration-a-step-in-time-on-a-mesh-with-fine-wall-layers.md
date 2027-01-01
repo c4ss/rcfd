@@ -128,3 +128,60 @@ A second trial build, not for main. It prints for every level its size, its entr
 | L-2 | existing tests, unedited | pass | rule 3 | pass | none | unchanged default output |
 
 **Planted fault.** The notice comes without waiting: L-1 must fail.
+
+## Results of part B, 2027-01-01
+
+[Run 53190783307](https://github.com/c4ss/rcfd/actions/runs/53190783307) (Linux, 4 threads, branch `gate/f1813-b`), 5 steps, without the estimate of stability.
+
+| Run | Changed | L: seconds a step | against B0 | N: seconds a step | against B0 | iterations of the pressure, L / N |
+|---|---|---|---|---|---|---|
+| B0 | nothing (again at the end: 2.32 and 0.456) | 2.34 | 1 | 0.453 | 1 | 14 / 9 |
+| B1 | incomplete factorisation | **0.594** | **0.25** | 0.599 | **1.32** | 177 / 118 |
+| B2 | each level visited once | 1.81 | 0.77 | 0.489 | 1.08 | 17 / 10 |
+| B3 | one thread | 3.50 | 1.50 | | | 14 |
+| B4 | strong from 0.25 on | 4.43 | 1.89 | | | 9 |
+
+**A fault of the trial build in B2 and B4.** The changed setting was put in behind the store that keeps a hierarchy for the second corrector. So every hierarchy was built twice. Without the second building a step of B2 would take about 1.34 s on L (0.57 of B0) and 0.43 s on N, one of B4 about 3.6 s (1.5). These four are worked out from the printed times of building, not measured. They change no verdict.
+
+**The levels of B0** (own time is without the levels below):
+
+| Level | L: cells | entries a row | visits | own seconds | N: cells | entries a row | visits | own seconds |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 48,598 | 7 | 1 | 0.35 | 51,597 | 7 | 1 | 0.32 |
+| 1 | 14,190 | 45 | 2 | 0.97 | 6,140 | 29 | 2 | 0.27 |
+| 2 | 3,681 | 283 | 4 | 2.90 | about 360 | 64 | 4 | 0.05 |
+| 3 | 835 | **824** | 8 | 3.12 | 18 | 14 | 4 | 0.00 |
+| 4 | 87 | 87 | 8 | 0.03 | | | | |
+| operator complexity | | **8.2** | | | | 1.6 | | |
+| work of a cycle, visits counted | | **34** | | | | 2.3 | | |
+
+**Reading, by amendment 3: the dense levels are the cause.** The weighted work on L is 15 times that on N (3 were asked for), and with every level visited once an iteration still costs 3.2 times as much for each cell (200 against 63 ns; 3 were asked for). That is close to the limit. Level 3 is a nearly full matrix: each of its 835 rows has 824 entries. The levels 2 and 3 take 81 percent of the time of the cycle.
+
+**Threads:** four of them make a step only 1.5 times faster on L. The levels 2 and 3 are not swept in parallel, and level 3 gains 1.1.
+
+**Checks.** B-1 reported. B-2 held: every pressure solve converged. B-3 held: the pressure at the inlet agrees with B0 to at least eight digits in all runs.
+
+**Candidates by the rule (at most 0.5 on L and at most 1.2 on N): none of the three passes both.** B1 passes on L and misses on N, so by the rule its form would be a choice by mesh. B2 misses on L, also without the fault of the trial build. B4 makes it worse.
+
+**Where the dense levels may come from.** Read in `build_level` (`amg.rs`) after the run: the prolongator gets a place for the group of every neighbour, also of weakly connected ones, whose value is then exactly zero. These zeros are stored, and the product for the next level gives places to their partners as well. On thin layers most connections are weak. So many entries of the coarse levels may be zeros that cost time and do nothing. Not measured yet.
+
+## Amendment 4, 2027-01-01, before its run: part D, are the dense levels full of zeros?
+
+Decided by the lead before this: part C takes the two-stage form, in which today's estimate follows wherever the cheap one is not clear.
+
+A third trial build, not for main, otherwise as part B. The change of the visits is now put in before the store.
+
+| Run | Meshes | Changed |
+|---|---|---|
+| D0 | L, N | nothing; the zeros among the entries of every level are counted |
+| D1 | L, N | the prolongator stores no entry that is exactly zero |
+| D2 | L, N | as D1, each level visited once |
+| D3 | L, N | each level visited once, B2 without its fault |
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| D-1 | share of exact zeros among the entries of the levels from 1 on, L and N | reported | no limit | half on L | none | solution verification |
+| D-2 | D1 against D0: iterations of every pressure solve, and the written velocity and pressure after 5 steps | equal | a term of zero changes no sum | equal | none | code verification |
+| D-3 | seconds a step against D0 | 0.5 on L and 1.2 on N | the rule of amendment 2 | 0.5 and 0.95 | 1 | solution verification |
+
+**Reading, fixed now.** If D-2 holds, D1 is a repair that changes no result, and it is proposed whatever its gain, as long as N does not get slower. If D1 or D2 meets D-3, it is the candidate in place of B1. If neither does, B1 as a choice by mesh stays. If D-2 is missed, D1 is treated like every other change of results: behind a key.
