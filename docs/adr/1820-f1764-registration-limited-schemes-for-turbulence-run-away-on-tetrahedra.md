@@ -110,3 +110,18 @@ Rows B-1 to B-4 set the key. New rows:
 - the two bends with layers and free tetrahedra, `tvd_van_leer` with the key, against bricks with `tvd_van_leer`;
 - the held log layer of ADR 1816 on its free mesh, `tvd_van_leer` with this key, with and without the key of F-1760;
 - for the question whether `"bounded"` should become the default: the same build with the default turned over, on a branch for that run only. Which existing tests change, by how much on prisms and on the wedges at an axis, and whether a mesh of tetrahedra ever gives a result without the key.
+
+## Results of part A, 2027-01-01
+
+Hosted run 53080362740 on `f7a949dba` (Windows): clippy of `rcfd-fv` and `rcfd-api` with their tests is clean.
+
+| Row | Result | Verdict |
+|---|---|---|
+| A-1 | four schemes, mesh from a file: fix `"upwind"`, the text names tetrahedra, the fix silences the rule | passed |
+| A-2 | without a file: fix `"tvd_van_leer"` as before | passed |
+| A-3 | omega ran away at iteration 6, in cell 690; the message names tetrahedra and `upwind`; on bricks and with `upwind` it does not | passed |
+| A-4 | `turbulence_range_f1340` 8 passed (1 ignored, as before), `runaway_advice_f1486` 4 passed, unedited | passed; `baseline_hashes` and the mutation patches run in the pull request |
+
+The planted fault of part A had not run when this was written; it runs in the pull request too.
+
+Part B was not in that request.
