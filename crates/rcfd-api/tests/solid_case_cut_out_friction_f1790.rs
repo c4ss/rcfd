@@ -227,7 +227,8 @@ fn m_h_friction_at_a_fillet() {
     ];
     let piece = |from: &str, friction: f64, own: &[usize]| {
         let name = format!("piece_{from}_{friction}_{}", own.len());
-        let own = &states_of(own, friction)[..];
+        // a state that the finished run does not have can not be taken from it
+        let own = &states_of(own, if from == "without" { 0.0 } else { friction })[..];
         let [shaft, ring] = corner(FINE, ROUND, 4.0 * FILLET, THICK);
         let text = linear(base(&dir, &name, &[("shaft", &shaft), ("ring", &ring)]))
             + &held(&NAMES, &slice)
