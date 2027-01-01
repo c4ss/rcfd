@@ -76,3 +76,9 @@ The planted fault is caught: H1 reads 0.51.
 ## Amendment 3, 2027-01-01: on its own, on main
 
 The repair goes to `main` before F-1555, F-1695 and F-1697, on the lead's word, since it corrects a printed value of today. The branch is `f1741-gas-wall-heat`, from `9900b228d`, with the commits of this item alone. The code of D1 to D3 is the same. What differs: the vector of the slanted part is formed in `heat_flow_out` itself, because the function that the older branch borrowed belongs to F-1555, and the balance of ADR 1780, which the older branch kept apart, does not exist on `main` yet. Rows, limits, tests and the planted fault are unchanged and run again on this branch. ADR 1693, 1780 and 1782 are named in this record and are not on `main` yet.
+
+## Results on main, 2027-01-01
+
+Run 53088875303 (Windows) on `083f7d92a`: 44 test files, 252 passed, 0 failed, 32 ignored as before. H1, H1c and H2 pass on this branch too. **H3 passed:** every reader of the table above and the hash tables of the solver are green and unedited, so no stored value moved. Clippy of `rcfd-fv` and `rcfd-api` with their tests is clean on the branch of F-1745, which contains this one. The planted fault was caught on the older branch (run 53082902344); on this one it runs in the pull request.
+
+What moves for users: the printed `heat_flow` of a gas at walls of slanted cells, with `linear_upwind` or a TVD scheme. 7.7 and 25 percent are two measured cases, not a bound.
