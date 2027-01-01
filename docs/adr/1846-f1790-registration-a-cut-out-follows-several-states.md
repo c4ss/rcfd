@@ -200,3 +200,40 @@ Amendment 7 stands in the branch that joins this item with F-1812. Until now onl
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | O the fit with friction 0.15 in the finished run and 0.15, 0.1 and 0 in the piece: none, one and one warning with both numbers; without `case` none | met | D13 | met | exact | code verification |
+
+## Results, 2027-01-01: the hosted runs
+
+Run 53186203611 on Linux. Clippy is clean, the older tests near this pass unedited, and the three planted faults are caught.
+
+| Check | Limit | Hosted | Result |
+| --- | --- | --- | --- |
+| G, G2, D2 the slice of bricks, its cut through flat contact | 1e-5, 1e-5, 1e-6 | 1.2e-12, 3.8e-13, 2.7e-7 | met |
+| J pressure, von Mises and swing, three cells and more from the cut | 10 % | 0.35 %, 0.30 %, 0.01 % | met |
+| D the fit without friction, ten-node tetrahedra | 1e-6 | 2.8e-4 at `high`, where the test ends | missed, as known by hand |
+| G the fit with friction 0.15, ten-node tetrahedra | 1e-5 | 3.4e-3 | missed, as known by hand |
+| E the files of the states stay in the sandbox | met | failed | the case of the test had no `[fatigue.states]`, so it was refused before the files were read |
+
+The test of D stops at the first state above the limit, `high`. By hand `low` is off by 3.0e-3, which is the number to keep in mind.
+
+**E.** The test is repaired and not the program.
+
+**M in the hosted run,** against the fine whole model with friction. Here the stress is taken at the nodes on the fillet (pressed 144.9, loaded 152.7, swing 16.5 MPa); by hand it was taken in the middle of the cells (121.1, 130.2, 16.2). So the two tables differ, and neither is wrong:
+
+| Finished run | Piece | pressed | loaded | swing |
+| --- | --- | --- | --- | --- |
+| fine whole model without friction, no piece | | -15.4 % | +6.4 % | +146 % |
+| coarse, without | without | -33.6 % | -14.0 % | +115 % |
+| coarse, with | without | -30.5 % | -17.4 % | +57 % |
+| coarse, without | with | -27.3 % | -21.7 % | +49 % |
+| coarse, with | with | -23.4 % | -22.3 % | -15.6 % |
+| fine, with | with | 0.0 % | 0.0 % | 0.0 % |
+
+Both tables say the same: no piece of the coarse run is accurate, and a model without friction has more than twice the swing.
+
+**Run 53192505684 on Linux,** on a branch that joins this item with F-1812 and others: E holds with the repaired case, O holds, and so do the older cut-out tests (F-1659) and those of F-1772. N of amendment 7 holds there too; it comes into this item when F-1812 is joined. Clippy failed in that branch for an unused import that the joining had left, which is not in this item.
+
+M was not run a second time. On Windows the cases were run by hand, and the tests were not run.
+
+**Decision: partial.** D with the fit, G with the fit and G2 as registered are missed, by the values above. Everything else holds on Linux.
+
+Size, actual: partial; 0; 0; 0; about 1300.
