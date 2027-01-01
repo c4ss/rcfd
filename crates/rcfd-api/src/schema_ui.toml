@@ -976,6 +976,10 @@ advanced = "Drives periodic channel and pipe flows only."
 see = "case-schema.md#bdf2-with-central-convection-solvercentral_implicit-f-1380-adr-1471"
 advanced = "Only for central or blended convection in a time-dependent run; needed with bdf2 at low viscosity."
 
+[keys."solver.change_along_wall"]
+see = "case-schema.md#change-of-the-velocity-along-a-wall-solverchange_along_wall-f-1752-adr-1808"
+advanced = "Only for a mesh of tetrahedra or other skewed cells at the walls; the default keeps earlier results."
+
 [keys."solver.component_diagonal"]
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
 
@@ -1026,6 +1030,10 @@ advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits 
 [keys."solver.flow_abs_tol"]
 see = "case-schema.md#the-floor-of-the-linear-solves-as-a-part-of-the-flow-solverflow_abs_tol-f-1647-adr-1728"
 advanced = "Inner linear-solver limits; needed for small or slow flows, such as channels below 1 mm."
+
+[keys."solver.face_velocity"]
+see = "case-schema.md#point-of-the-face-velocity-solverface_velocity-f-1747-adr-1803"
+advanced = "Only for a mesh of tetrahedra or other skewed cells; the default keeps earlier results."
 
 [keys."solver.fractional_boundary"]
 advanced = "A variant of the transient loop; the default PISO/PIMPLE loop suits most runs."

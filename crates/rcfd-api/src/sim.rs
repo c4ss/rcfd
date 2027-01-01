@@ -2404,6 +2404,12 @@ impl Simulation {
             solver.simplec_boundary_compensation = get_b(case, "solver.simplec_boundary_compensation");
             // ADR 0193 (opt-in): the pressure-interpolation variant
             solver.pressure_interpolation = pressure_interpolation(case);
+            // F-1747, ADR 1803 (opt-in)
+            if crate::face_velocity_opt::on(case) {
+                solver.take_velocity_at_face_centres();
+            }
+            // F-1752, ADR 1808 (opt-in)
+            solver.change_along_walls = crate::wall_change_opt::walls(case, &geom);
             let bf = get_v(case, "physics.body_force", [0.0; 3]);
             if vec3::norm(bf) > 0.0 {
                 let b = BodyForce::uniform(&geom, bf);
@@ -3616,6 +3622,18 @@ impl Simulation {
         }
         self.wall_cell_offset = on;
         Ok(())
+    }
+
+    /// The change of the velocity along the wall on every face of `patch` that a load with [`Self::wall_cell_offset`] takes, where it is
+    /// not the one of the cell's gradient but the wall's own (`solver.change_along_wall`; F-1752, ADR 1808 D4).
+    pub(crate) fn own_change_along_wall(&self, patch: &str) -> Option<Vec<Vec3>> {
+        let Engine::Steady(s) = &self.engine else {
+            return None;
+        };
+        let faces = self.geom.mesh.patch(patch)?.faces();
+        let own = self.wall_cell_offset && s.change_along_walls.iter().any(|p| p == patch);
+        let ub = own.then(|| s.u.boundary_values(&self.geom))?;
+        Some(rcfd_fv::wall_offset::change_of_wall(&self.geom, &ub, faces))
     }
 
     /// The choice of [`Simulation::set_wall_cell_offset`].
@@ -6729,9 +6747,10 @@ impl Simulation {
             _ => false,
         };
         // F-440, ADR 0342 D2: `pressure_face_values` itself without `[dynamic_mesh.force_reports]`
+        let own_change = self.own_change_along_wall(&r.patch);
         let wall = |origin: Vec3| {
             // F-1447, ADR 1583: the normal derivative corrected for the offset of the wall cells
-            if self.wall_cell_offset {
+            if self.wall_cell_offset && own_change.is_none() {
                 return ig::wall_force_and_moment_offset(
                     g,
                     &r.patch,
@@ -6779,6 +6798,18 @@ impl Simulation {
                 self.rho,
                 origin,
             )
+        };
+        // F-1752, ADR 1808 D4: corrected with the change along the wall that the momentum equation takes
+        let wall = |origin: Vec3| {
+            let (mut force, mut moment) = wall(origin)?;
+            if let Some(along) = &own_change {
+                let of_faces = effective.then(|| self.momentum_face_viscosity()).flatten();
+                let nu = |f: usize| of_faces.as_ref().map_or(self.nu, |v| v[f]);
+                let (df, dm) = crate::wall_change_opt::load(g, &r.patch, along, nu, self.rho, origin);
+                force.viscous = vec3::add(force.viscous, df);
+                moment = vec3::add(moment, dm);
+            }
+            Ok::<_, Error>((force, moment))
         };
         let pick = |f: ig::PatchForce| match r.component.as_str() {
             "pressure" => f.pressure,

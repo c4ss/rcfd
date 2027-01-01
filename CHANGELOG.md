@@ -38,6 +38,21 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `solver.change_along_wall = "wall"` takes the change of the velocity along a wall from the wall itself, not from the gradient of the
+  wall cell. On tetrahedra that stand on a wall with a wall function, that gradient takes 12 to 14 percent off the friction of a
+  straight channel, on finer meshes too. Off by default; for `simple` and `simplec` with constant density. Layers of prisms do not
+  need it. See "Change of the velocity along a wall" in [docs/case-schema.md](docs/case-schema.md).
+* `solver.face_velocity = "face_centre"` takes the velocity of the mass flux at the centre of each face, not beside it. On meshes of
+  tetrahedra the steady solver of constant density (`simple`, `simplec`) otherwise shows too much pressure loss, also on finer
+  meshes: about 6 percent in laminar flow between two plates, which becomes 0.3 to 2 percent. Off by default; other solvers refuse
+  the key. How much it changes turbulent flow is not settled. See "Point of the face velocity" in
+  [docs/case-schema.md](docs/case-schema.md).
+* `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
+  the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
+  flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
+  in the duct, such as a stem. The project tool `sample_field` and
+  `rcfd project sample` give the same with `line: {points, mean: "flow"}`. See "Where along a duct the total pressure is lost" in
+  [docs/run-control.md](docs/run-control.md).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in

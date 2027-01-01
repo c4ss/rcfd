@@ -528,7 +528,8 @@ interface.
 
 Surfaces (plane, sphere, cylinder, cone and general quadric cuts, iso-clip, offset, rotational / translated instances),
 rakes, point clouds and case difference fields are library objects (`rcfd_post::surfaces`, `rcfd_post::compare`) without
-case-tree keys.
+case-tree keys. `rcfd post` cuts a finished run along a line, see
+[where along a duct the total pressure is lost](run-control.md#where-along-a-duct-the-total-pressure-is-lost).
 
 ### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
 
@@ -4662,6 +4663,48 @@ The key is for the steady solver of constant density (`simple`, `simplec`), with
 error with `coupled`, `piso`, `pimple`, `compressible`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, solids, the
 Reynolds stress model and plugin models, because it was not tried there. Slip walls (`shear`, `partial_slip`, `marangoni`) and outlets
 keep the value of the cell.
+
+## Point of the face velocity (`solver.face_velocity`, F-1747, ADR 1803)
+
+The mass flux through a face needs the velocity on the face. The solver interpolates it between the two cells.
+
+- `centre_line` (default): the value where the line between the two cell centres meets the face. On tetrahedra that point lies beside
+  the centre of the face. The solver then sees sources and sinks that are not there, and removes them with small flows across the
+  cells, whose friction adds to the loss.
+- `face_centre`: the value at the centre of the face, reached with the gradient of the velocity. It costs three gradients in each iteration.
+
+Laminar flow between two plates, `simplec`, `linear_upwind`, 8 and 16 cells across, pressure loss against the closed form
+([ADR 1803](adr/1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md)):
+
+| mesh | `centre_line` | `face_centre` |
+|---|---|---|
+| free mesh of tetrahedra | +6.3 and +6.6 percent | -0.5 and -0.3 percent |
+| bricks split into tetrahedra | +6.2 and +5.8 percent | +1.9 and +1.4 percent |
+
+With `centre_line` a finer mesh does not take the error away. On bricks that are not skewed both values give the same result.
+
+The key is for the steady solver of constant density (`simple`, `simplec`), with or without a turbulence model. It is an error
+with `coupled`, `piso`, `pimple`, `compressible`, variable density, VOF, `solver.frozen_flow`, `mesh.overset`, `mesh.adapt`, `mesh.sliding`,
+solids, a source of type `mrf` and components of type `fan` or `porous_jump`, because it was not tried there. Faces of periodic pairs keep
+`centre_line`. `"upwind"`, `"central"` and `"blended"` leave out a part of the friction on such meshes; this key does not add it.
+
+## Change of the velocity along a wall (`solver.change_along_wall`, F-1752, ADR 1808)
+
+The friction at a wall needs the slope of the velocity straight above the wall face. Where the centre of the wall cell does not lie
+straight above it, as on tetrahedra, the solver takes off what the velocity changes along the wall between the two places.
+
+- `cell` (default): that change comes from the gradient of the wall cell. In a straight channel it should be zero, but on tetrahedra the
+  gradient is far off in a curved profile. With a wall function the error is 12 to 14 percent of the friction, and a finer mesh does not
+  take it away. Laminar it is about 1 percent with 8 cells across and falls with the mesh.
+- `wall`: the change comes from the velocity of the wall itself. It is zero on a wall at rest and exact on a wall that turns.
+
+Both give the same where the cells stand upright on the wall, as in layers of prisms. Inlets keep `cell`. The key is for the steady solver of
+constant density and is refused where `solver.face_velocity` is, and beside `gradient_boundary` for the momentum equation. Use it together
+with `face_velocity = "face_centre"`: the two errors partly cancel, so curing one alone can move the pressure loss away from the
+right value.
+
+To read the friction that the momentum equation applies, set `wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }`: the
+report then takes the change along the wall from the same place as the equation.
 
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 
