@@ -117,3 +117,16 @@ In time the repair of `kept` is the switch of D5: the flux from the diagonal of 
 | D9 | D8 with the step in time 2, 4 and 8 times shorter, to the same end time; and the answers of one `alpha_u` against each other | reported | | the distance of D8 falls with the step or stays; rising would mean that the term does not fade | - | solution verification |
 
 **What each outcome means.** D7 meets: the miss of D1 is the fault of ADR 1705, and `flux` is to be advised for runs in time where each cell counts. D7 misses: another one, which comes first. D8 misses: the face flux of a step in time has to be made without `alpha_u`, as its own item for both turbulent and laminar runs, off by default or not by decision of the lead. D8 meets: the prediction is wrong, and `net` needs nothing.
+
+## Amendment 4 (2027-01-01, before any run of D7 to D10): numbers a user knows, and more meshes for D8
+
+Asked by the lead, in the same run.
+
+| Row | Measured | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| D8b | D8 with 0.9 against 1.0 at 16, 64 and 128 cells, step in time halved with the cells, with the model and laminar | reported | | falls with the mesh, as D6 | - | solution verification |
+| D10 | A sudden widening, steady, `compressible`, SIMPLE: duct 1 m long and 0.1 m high, gas at 300 K enters through the lower half of one end at 50 m/s, walls at 360 K, 0 Pa over 1e5 at the outlet. 100 by 20 and 200 by 40 cells; laminar with a viscosity of 0.02 Pa s, and with the model at that of air. `predicted` against `flux`: loss of total pressure, wall heat, gas that flows back in the middle of the widening, worst open mass of a cell over the flow, number of iterations | reported | | loss and heat apart by less than 1e-3 | - | solution verification |
+
+The flow through D10 is given by its inlet, so it is no result. At a given pressure loss a difference in the loss means about half as much in the flow.
+
+A run of D10 counts as settled when no cell's speed changes by more than 1e-9 m/s in an iteration, at most 6000 iterations; one that does not is reported with what it reached.
