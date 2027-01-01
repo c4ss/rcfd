@@ -1,15 +1,22 @@
-# Run-only branch, never for main: F-1747 (ADR 1803), the bend as a full model with four walls, in bricks and in tetrahedra, and how far the flow is from its mirror image.
+# Run-only branch, never for main: F-1781 (ADR 1837), loss of a round 90 degree pipe bend, first four runs on the coarser mesh.
 name: Full gate
-run-name: F-1747 full bend in bricks from opposite starts
+run-name: F-1781 round pipe bends, first four runs
 on:
   workflow_dispatch:
 permissions:
   actions: read
   contents: read
 jobs:
-  bend:
+  pipe:
     runs-on: ubuntu-24.04
     timeout-minutes: 345
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        radius: ["1.0", "2.0"]
+        scheme: [upwind, tvd_van_leer]
+    name: pipe ${{ matrix.radius }} ${{ matrix.scheme }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -18,19 +25,30 @@ jobs:
         with:
           python-version: "3.13"
       - run: |
-          pip install numpy scipy
+          pip install numpy
           gh run download 53064297505 -R ${{ github.repository }} -n prog -D prog
-          mkdir -p work/out && cp prog/rcfd run-only/bend.py run-only/swing.py run-only/lean.py work/ && chmod +x work/rcfd
-          gh run download 53096843117 -R ${{ github.repository }} -n swing-hex -D got && mkdir work/saved && cp got/out/monitors.json got/piece/solution.vtu work/saved/
+          mkdir work && cp prog/rcfd run-only/pipe.py work/ && chmod +x work/rcfd
+          cd work && python pipe.py make ${{ matrix.radius }} ${{ matrix.scheme }} 1
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: cd work && python lean.py 20 4000 ./rcfd
+      - run: |
+          cd work
+          set +e
+          ./rcfd run case.toml --out out --threads 4 --checkpoint-every 200 --max-elapsed 18000 > run.log 2>&1
+          r=$?
+          echo "exit $r (0 converged, 5 at the cap, 8 time limit)"
+          tail -n 4 run.log
+          python pipe.py show "R/D ${{ matrix.radius }} ${{ matrix.scheme }} coarse"
+          case $r in 0|5|8) exit 0;; *) exit $r;; esac
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: lean-hex
+          name: pipe-${{ matrix.radius }}-${{ matrix.scheme }}
           path: |
-            work/*.log
-            work/w*/monitors.json
-            work/w*/restart.rcfd
-          retention-days: 7
+            work/case.toml
+            work/pipe.json
+            work/run.log
+            work/out/monitors.json
+            work/out/solution.vtu
+            work/out/restart.rcfd
+          retention-days: 14
