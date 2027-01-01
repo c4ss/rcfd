@@ -72,3 +72,21 @@ Planted faults: the limiter takes the interpolated value (S1 with the limiter mu
 ## Amendment 2, 2027-01-01: the row on 32 cells
 
 The reference of three pitches on 32 cells (101 103 cells) did not finish in the 25 minutes that one job may take on this machine, so it gives no number. Instead, before it runs: one pitch on 32 cells, side between the bodies, `"central"` against `"internal"` with one diffusivity per pair in both. That is the effect of the key itself where people place the side, and needs no third mesh. **This is not the registered comparison** against three pitches; that one stays without a number.
+
+## Amendment 3, 2027-01-01: two faults found by hand, before the repaired code ran
+
+S1 and S2 were run by hand with the program before any hosted run of the tests. They failed. "Internal", the sides at two places, largest difference of the velocity over the largest speed, limit 1e-9:
+
+| Case | `simple` | `simplec` |
+|---|---|---|
+| S1, row of blocks | 2.5e-7 | 9.7e-3 |
+| S2, 90 degree sector | 1e-13 | 5.0e-3 |
+
+With and without the limiter the sizes are the same. They did not change with the number of iterations or with `alpha_p`, so these are other solutions and not unfinished runs.
+
+- **`simplec`: the sum of the neighbours' coefficients left out the partner cell.** `simplec` forms `rAtU` from that sum. The converged flow still depends on `rAtU` at the outlet and in the non-orthogonal part of the flux. With `simplec_non_orthogonal_compensation` on, 1.3e-3 was left; with `simplec_boundary_compensation` as well, 3.6e-4. Now the partner counts, as `coupled_offdiag_in_h1` ([ADR 0113](0113-wave44c-mrf-cyclic-seams.md), F1) does it for rotating zones.
+- **`simple`: so did the relaxation.** It raises a diagonal that is smaller than the sum of its row. That happens in outlet cells of sheared bricks, where the flux keeps a small mass error. The row of a cell at the side lacked its partner, so the diagonal stayed lower there.
+
+Both repairs act only with the key. **The limits stay.** S1, S2 and the "internal" runs of S3 and S4 are run again with the repaired program.
+
+**One more check, written down before it runs:** `simplec` with the key at `alpha_u` 0.7 and 0.5. The flow of `simplec` depends a little on `alpha_u` on every mesh, also far from a side. So the two flows need not be equal. The check is that S1 and S2 hold at both values.

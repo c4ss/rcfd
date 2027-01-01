@@ -608,7 +608,7 @@ pub struct SimpleSolver {
     /// Treat the coupled (periodic) faces as the internal faces of the mesh continued across the seam (F-1784, ADR 1840; what
     /// `coupled_non_orth` with `coupled_convection` is for the transient solver, ADR 1544): the scheme's own face value, the limiter
     /// with the partner cell's value, the gradients with the partner cell as the point, the non-orthogonal part of momentum and
-    /// pressure, and the SIMPLEC flux compensation. Default `false`.
+    /// pressure, the SIMPLEC flux compensation, and the partner coefficient in `h1` (`coupled_offdiag_in_h1`). Default `false`.
     pub coupled_scheme: bool,
     /// Slope limiter of the `linear_upwind` face extrapolation of the momentum equation (ADR 0081 part L): the cell gradient of each
     /// velocity component is multiplied by its limiter factor in the convection term only (the Laplacian's non-orthogonal correction
@@ -1266,6 +1266,22 @@ impl SimpleSolver {
                     m.b[c] += a * cells[c];
                 }
             }
+            // the size of the partner coefficient of a periodic face, as an internal face has it in the matrix
+            let link = |f: usize| (-phi_conv[f]).max(0.0) - gamma_nu[f] * vec3::norm(sf[f]) * bc[f - n_int].c;
+            if seam.is_some() {
+                // `relax` raises a diagonal below the sum of its row (an outlet cell with a mass error); the partner belongs to the row
+                let mut row = m.a.off_diag_abs_sum();
+                for (i, &cpl) in g.coupled_face.iter().enumerate() {
+                    if cpl && !g.empty[n_int + i] {
+                        row[mesh.owner()[n_int + i]] += link(n_int + i);
+                    }
+                }
+                for (c, row) in row.iter().enumerate() {
+                    let more = (row - m.a.diag[c]).max(0.0);
+                    m.a.diag[c] += more;
+                    m.b[c] += more * cells[c];
+                }
+            }
             m.relax(s.alpha_u, &cells);
             if self.component_diag_correction {
                 comp_diag[k] = copied(&m.a.diag);
@@ -1276,16 +1292,15 @@ impl SimpleSolver {
             each_entry(&mut a_p, |c, a| *a += m.a.diag[c]);
             each_entry(&mut h1, |c, h| *h += off[c]);
             let mut own_h1 = own_rau.is_some().then(|| copied(&off));
-            if self.coupled_offdiag_in_h1 {
+            if self.coupled_offdiag_in_h1 || seam.is_some() {
                 // ADR 0113 F1: a cyclic face keeps its partner coefficient in the lagged source; count it in h1 as an
                 // internal face counts its neighbour (upwind convection part and the Laplacian partner coefficient)
                 for (i, &cpl) in g.coupled_face.iter().enumerate() {
                     let f = n_int + i;
                     if cpl && !g.empty[f] {
-                        let link = (-phi_conv[f]).max(0.0) - gamma_nu[f] * vec3::norm(sf[f]) * bc[i].c;
-                        h1[mesh.owner()[f]] += link;
+                        h1[mesh.owner()[f]] += link(f);
                         if let Some(h) = &mut own_h1 {
-                            h[mesh.owner()[f]] += link;
+                            h[mesh.owner()[f]] += link(f);
                         }
                     }
                 }
