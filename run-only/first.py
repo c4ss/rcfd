@@ -1,10 +1,11 @@
 # F-1813 (ADR 1869) part A: what a step in time spends its time on, with and without wall layers. usage: first.py <exe>
 import sys,os,math,subprocess,time,threading,collections
-import full
+import full,json
 exe=os.path.abspath(sys.argv[1]); T=os.environ.get('T','4'); CAP=float(os.environ.get('CAP','1200')); ITS=int(os.environ.get('ITS','300')); R=1.; hs=full.heights(2e-4,1.25,.12)
 def say(*a): print('RESULT',*a,flush=True)
 def kind(w): f=w.split(':')[0]; return {'sst.rs:682':'k','sst.rs:723':'omega'}.get(w) or ('pressure' if f=='pressure.rs' else 'momentum' if f in('pimple.rs','simple.rs') else w)
-def run(name,text,cells,*more):
+def run(name,text,cells,*more,f13='',T=T):
+    os.environ['F13']=f13
     open(name+'.toml','w').write(text); t0=time.time(); L=[]; other=[]
     p=subprocess.Popen([exe,'run',name+'.toml','--out',name,'--threads',T,'--quiet',*map(str,more)],stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,bufsize=1)
     killer=threading.Timer(CAP,p.kill); killer.start()
@@ -28,6 +29,15 @@ def run(name,text,cells,*more):
         s,u=sum(a[1] for a in v),sum(a[8] for a in v); named+=s+u; it=sorted(a[2] for a in v); cap=[a for a in v if a[2]>=a[3] and not a[6]]; bad=[a for a in v if not a[6]]; red=sorted(a[5]/a[4] if a[4] else 0 for a in v); per=s/max(sum(it),1)/cells
         say(name,k,v[0][0],'solves',len(v),'| seconds %.1f = %.0f %%, set-up %.1f'%(s,100*(s+u)/span,u),'| iterations least %d median %d most %d of %d allowed'%(it[0],it[len(it)//2],it[-1],v[0][3]),'| at the cap',len(cap),'not converged',len(bad),'| wanted %.0e, reached median %.1e worst %.1e'%(v[0][7],red[len(red)//2],red[-1]),'| ns per cell and iteration %.0f'%(per*1e9),'| from',sorted({a[10] for a in v}))
     say(name,'named %.0f %%, not in a solve %.1f s'%(100*named/span,span-named),'| levels of the multigrid',lev)
+    lev=collections.defaultdict(lambda:[0,0,0,0,0.,'']); nb=0
+    for t,q in L:
+        if q[0]=='level':
+            l=int(q[1]); nb+=l==0; e=lev[l]; e[0]+=1; e[1]+=int(q[2]); e[2]+=int(q[3]); e[3]+=int(q[5]); e[4]+=float(q[6]); e[5]=q[4]
+    fine=lev[0][3] if lev else 0
+    for l in sorted(lev):
+        e=lev[l]; below=lev[l+1][4] if l+1 in lev else 0.; say(name,'level',l,'cells %.0f entries %.0f in tiles %s'%(e[1]/e[0],e[2]/e[0],e[5]),'| visits %d = %.1f a cycle'%(e[3],e[3]/max(fine,1)),'| own seconds %.2f'%(e[4]-below))
+    try: say(name,'pressure at the inlet by step',['%.9g'%v for v in json.load(open(name+'/monitors.json'))['series']['p']['y']])
+    except Exception as x: say(name,'no pressure:',x)
     for k,v in sol.items(): print(name,k,'first 12: it/start/end/s',' | '.join('%d %.1e %.1e %.2f'%(a[2],a[4],a[5],a[1]) for a in v[:12]),flush=True)
 STEADY=full.CASE
 def timed(text,dt,keys='',laminar=False):
@@ -36,11 +46,9 @@ def timed(text,dt,keys='',laminar=False):
     if laminar: a=[q for q in a if not q.startswith('turbulence_')]; i=a.index('[turbulence]'); j=next(q for q in range(i+1,len(a)) if a[q].startswith('[')); del a[i:j]
     return '\n'.join(a)
 LOOSE='momentum_rel_tol = 1e-3\npressure_rel_tol = 1e-3'
+OFF='pressure_lag_check = "off"'
 for m,n,h in(('L',4,hs),('N',21,[])):
-    made=full.make(n,R,'hex','duct.msh',h); print(m,made); cells=made[0][5]; st=STEADY.format(key='',turb=''); back=['--restart-from','A0_%s.rcfd'%m,'--max-steps',int(os.environ.get('STEPS','3'))]
-    run('A0_'+m,st,cells,'--max-iterations',ITS,'--checkpoint','A0_%s.rcfd'%m)
-    run('A1_'+m,timed(st,.1),cells,*back); run('A2_'+m,timed(st,.1,LOOSE),cells,*back)
-    if m=='L': run('A3_L',timed(st,.01),cells,*back); 
-    if m=='L':   # a laminar run cannot start from a turbulent state: it gets a steady start of its own
-        lam=timed(st,.1,laminar=True); a=st.split('\n'); i=a.index('[turbulence]'); j=next(q for q in range(i+1,len(a)) if a[q].startswith('[')); del a[i:j]; a=[q for q in a if not q.startswith('turbulence_')]
-        run('A4_start',"\n".join(a),cells,'--max-iterations',ITS,'--checkpoint','A4_start.rcfd'); run('A4_L',lam,cells,'--restart-from','A4_start.rcfd',*back[2:])
+    made=full.make(n,R,'hex','duct.msh',h); cells=made[0][5]; st=STEADY.format(key='',turb=''); back=['--restart-from','A0_%s.rcfd'%m,'--max-steps',int(os.environ.get('STEPS','5'))]
+    run('A0_'+m,st,cells,'--max-iterations',ITS,'--checkpoint','A0_%s.rcfd'%m); t=timed(st,.1,OFF)
+    for name,f,thr in(('B0','',T),('B1','ic0',T),('B2','v',T))+((('B3','',1),('B4','theta',T)) if m=='L' else ()): run(name+'_'+m,t,cells,*back,f13=f,T=str(thr))
+    run('B0again_'+m,t,cells,*back)

@@ -1,6 +1,6 @@
-# Run-only branch, never for main: F-1813 (ADR 1869), part A.
+# Run-only branch, never for main: F-1813 (ADR 1869), part B.
 name: Full gate
-run-name: F-1813 part A, what a step in time spends its time on
+run-name: F-1813 part B, where a multigrid iteration spends its time
 on:
   workflow_dispatch:
 permissions:

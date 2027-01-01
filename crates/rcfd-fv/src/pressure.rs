@@ -814,7 +814,7 @@ fn solve_pressure_inner(
             match dev {
                 Some(s) => s,
                 // the operations of `FvMatrix::solve_amg_with`, the hierarchy from the cache (ADR 1098)
-                None if ctl.amg => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
+                None if ctl.amg && std::env::var("F13").as_deref() != Ok("ic0") => with_amg(&pm.a.to_csr(), ctl.linear.amg_settings(), |amg| {
                     cg(&pm.a, &pm.b, p, amg, &ctl.solver)
                 }),
                 None => pm.solve(p, &ctl.solver),

@@ -125,6 +125,20 @@ impl Level {
     }
 }
 
+thread_local! {
+    /// Trial of F-1813: unknowns, entries, in tiles, visits and seconds of every level since the last build.
+    static T13L: std::cell::RefCell<Vec<(usize, usize, bool, usize, f64)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Prints what the levels of the hierarchy before this one cost.
+fn t13_tell() {
+    T13L.with(|t| {
+        for (l, e) in t.borrow().iter().enumerate() {
+            eprintln!("T13 level {l} {} {} {} {} {:.6}", e.0, e.1, e.2, e.3, e.4);
+        }
+    });
+}
+
 /// Multigrid hierarchy.
 pub struct Amg {
     levels: Vec<Level>,
@@ -418,7 +432,14 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
 
 impl Amg {
     /// Build the hierarchy for `a`.
-    pub fn new(a: &CsrMatrix, settings: AmgSettings) -> Self {
+    pub fn new(a: &CsrMatrix, mut settings: AmgSettings) -> Self {
+        // trial of F-1813
+        match std::env::var("F13").as_deref() {
+            Ok("v") => settings.cycle_index = 1,
+            Ok("theta") => settings.theta = 0.25,
+            _ => {}
+        }
+        t13_tell();
         let mut levels: Vec<Level> = Vec::new();
         let mut cur = a.clone();
         loop {
@@ -440,6 +461,7 @@ impl Amg {
                 }
             }
         }
+        T13L.with(|t| *t.borrow_mut() = levels.iter().map(|l| (l.a.n, l.a.nnz(), l.tiles.is_some(), 0, 0.0)).collect());
         let last = &levels.last().expect("at least one level").a;
         // sweeps are enough for a level of rows that would all be left out (ADR 1492 D4)
         let sweeps = last.n > settings.max_coarse && settings.dominant_rows_out;
@@ -468,6 +490,18 @@ impl Amg {
     }
 
     fn cycle(&self, l: usize, b: &[f64], x: &mut [f64]) {
+        let t = std::time::Instant::now();
+        self.cycle_in(l, b, x);
+        // the time of a level holds that of the levels below it; the reader takes them off
+        T13L.with(|q| {
+            if let Some(e) = q.borrow_mut().get_mut(l) {
+                e.3 += 1;
+                e.4 += t.elapsed().as_secs_f64();
+            }
+        });
+    }
+
+    fn cycle_in(&self, l: usize, b: &[f64], x: &mut [f64]) {
         point();
         let lev = &self.levels[l];
         let n = lev.a.n;
