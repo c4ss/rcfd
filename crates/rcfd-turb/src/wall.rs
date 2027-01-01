@@ -514,35 +514,101 @@ pub fn wall_distance(mesh: &Mesh, wall_patches: &[&str]) -> Result<Vec<f64>> {
     distance_to(mesh, &wall_triangles(mesh, wall_patches)?)
 }
 
-/// [`wall_distance`] on a mesh with periodic patches, to the wall faces and their images one period forward and back (F-1046,
-/// ADR 1273 D3); without periodic patches the same as [`wall_distance`].
+/// A way across one or more periodic sides: `x -> turn x + shift`.
+#[derive(Debug, Clone, Copy)]
+struct Crossing {
+    turn: [[f64; 3]; 3],
+    shift: Vec3,
+    /// The sum of the angles it turns by.
+    angle: f64,
+}
+
+impl Crossing {
+    fn of(&self, v: Vec3) -> Vec3 {
+        vec3::add(self.turn.map(|r| vec3::dot(r, v)), self.shift)
+    }
+
+    fn then(&self, side: &Crossing) -> Crossing {
+        let col = |j: usize| [self.turn[0][j], self.turn[1][j], self.turn[2][j]];
+        Crossing {
+            turn: side.turn.map(|r| [0, 1, 2].map(|j| vec3::dot(r, col(j)))),
+            shift: side.of(self.shift),
+            angle: self.angle + side.angle,
+        }
+    }
+}
+
+/// [`wall_distance`] on a mesh with periodic patches, to the wall faces and to their images across the periodic sides (F-1046, ADR
+/// 1273 D3; across several sides F-1782, ADR 1838); without periodic patches the same as [`wall_distance`].
+///
+/// The images come in rings: across one side, across two, and so on. The line from a point to its nearest wall across `n` sides runs
+/// through a copy of the mesh where that wall is `n - 1` sides away, so the search ends with the first ring that is nearer to no cell.
 pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<Vec<f64>> {
     let mesh = &geom.mesh;
     let base = wall_triangles(mesh, wall_patches)?;
-    let mut tris = base.clone();
+    let mut sides: Vec<Crossing> = Vec::new();
     for (pi, p) in mesh.patches().iter().enumerate() {
         // the period from the partner patch to this one: x -> R x + t
         let (Some(map), Some(f)) = (&geom.periodic_partner[pi], p.faces().next()) else {
             continue;
         };
-        let turn = |v: Vec3| match &geom.periodic_rot[pi] {
-            Some(r) => [0, 1, 2].map(|i| vec3::dot(r[i], v)),
-            None => v,
+        let here = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let mut side = Crossing {
+            turn: geom.periodic_rot[pi].unwrap_or(here),
+            shift: [0.0; 3],
+            angle: p.rotation.as_ref().map_or(0.0, |r| r.angle),
         };
         let cf = mesh.face_centres();
-        let t = vec3::sub(cf[f], turn(cf[map[0]]));
-        let image: Vec<[Vec3; 3]> = base.iter().map(|q| q.map(|v| vec3::add(turn(v), t))).collect();
-        // the wrap patches repeat the period of the seams
-        let known = tris.chunks(base.len()).any(|c| {
-            c[0].iter()
-                .zip(&image[0])
-                .all(|(a, b)| vec3::norm(vec3::sub(*a, *b)) <= 1e-9 * vec3::norm(*a))
-        });
-        if !known {
-            tris.extend(image);
-        }
+        side.shift = vec3::sub(cf[f], side.of(cf[map[0]]));
+        sides.push(side);
     }
-    distance_to(mesh, &tris)
+    let mut d = distance_to(mesh, &base)?;
+    if sides.is_empty() {
+        return Ok(d);
+    }
+    // three points that tell one image from another
+    let (lo, hi) = mesh
+        .points()
+        .iter()
+        .fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
+            ([0, 1, 2].map(|k| lo[k].min(p[k])), [0, 1, 2].map(|k| hi[k].max(p[k])))
+        });
+    let near = 1e-9 * vec3::norm(vec3::sub(hi, lo));
+    let marks = [lo, [hi[0], lo[1], lo[2]], [lo[0], hi[1], lo[2]]];
+    let same = |a: &Crossing, b: &Crossing| marks.iter().all(|&m| vec3::norm(vec3::sub(a.of(m), b.of(m))) <= near);
+    let mut ring = vec![Crossing {
+        turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        shift: [0.0; 3],
+        angle: 0.0,
+    }];
+    let mut seen = ring.clone();
+    loop {
+        let mut next = Vec::new();
+        for (at, side) in ring.iter().flat_map(|a| sides.iter().map(move |s| (a, s))) {
+            let image = at.then(side);
+            // a straight line never goes round by more than half a turn; the wrap patches repeat the period of the seams
+            if image.angle.abs() <= std::f64::consts::PI + 1e-9 && !seen.iter().any(|s| same(s, &image)) {
+                seen.push(image);
+                next.push(image);
+            }
+        }
+        if next.is_empty() {
+            return Ok(d);
+        }
+        let tris: Vec<[Vec3; 3]> = next
+            .iter()
+            .flat_map(|i| base.iter().map(|q| q.map(|v| i.of(v))))
+            .collect();
+        let mut nearer = false;
+        for (d, image) in d.iter_mut().zip(distance_to(mesh, &tris)?) {
+            nearer |= image < *d * (1.0 - 1e-9);
+            *d = d.min(image);
+        }
+        if !nearer {
+            return Ok(d);
+        }
+        ring = next;
+    }
 }
 
 /// The triangles of all wall faces (fan around the face centre).

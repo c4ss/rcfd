@@ -85,3 +85,18 @@ The distance is far off only where a side runs close along a wall: then the cell
 | C | not turned | close below the body, at 0.12 under its middle; the body reaches to 0.10 |
 
 Expected: below 1 % for A and B, several percent for C. If A and B stay below 1 %, the fault is small for rows as people build them, and C says how bad a poor place of the side can be.
+
+**Result of the three flows, 2027-01-01.** Distance of today against the walls across the side; all three stood still to 1e-3 or better.
+
+| Row | Drag | Lift | Pressure at the inlet |
+|---|---|---|---|
+| A, 60 degrees | 0.353434 / 0.353450 (0.00 %) | 0.108081 / 0.108083 (0.00 %) | 5.89180 / 5.89198 (0.00 %) |
+| B, 45 degrees | 0.082502 / 0.082517 (-0.02 %) | 0.039114 / 0.039113 (0.00 %) | 1.37525 / 1.37550 (-0.02 %) |
+| C, side close below the body | 0.002304 / 0.002300 (+0.15 %) | 0.001737 / 0.001690 (+2.8 %) | 0.038990 / 0.038926 (+0.16 %) |
+
+As expected: **the fault is small in rows as people build them, and a few percent of lift where a side runs close along a wall.** One mesh of 8 cells a pitch and one model; not shown for finer meshes, for Spalart-Allmaras, whose destruction goes with the inverse square of the distance, or for models without wall functions.
+
+## Amendment 2, 2027-01-01, before any code
+
+- **How far the images go.** They come in rings: across one side, across two, and so on. The search ends with the first ring that is nearer to no cell. The line from a point to its nearest wall across `n` sides runs through a copy of the mesh where that wall is `n - 1` sides away, so an empty ring means that the next is empty too. This holds for points; for cell centres it could fail only in a pocket smaller than a cell. It also assumes that the line does not leave through an inlet or outlet.
+- **How W4 is counted.** On a branch of its own every model takes the repaired distance, and each construction of a model whose distance changes writes a line with the largest ratio. The selected run of all test files that combine a periodic side with a model of the table then gives both lists: where the distance changes, and which stored values fail. Ignored tests are not run and are named as not counted.
