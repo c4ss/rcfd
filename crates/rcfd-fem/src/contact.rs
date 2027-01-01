@@ -2862,13 +2862,14 @@ impl ContactSet {
         Ok(())
     }
 
-    /// For the error of a failed solve in a half section (ADR 1843, amendment 8): the pairs that press along the axis and
+    /// For the error of a failed solve in a half section (ADR 1843, amendments 7 and 8): the pairs that press along the axis and
     /// had no closed point left at the end, since without friction nothing else may hold a body there.
     fn open_seats(&self) -> String {
         let history = self.history.borrow();
         let (Some(across), Some(flags)) = (self.across, history.sets.last()) else {
             return String::new();
         };
+        let axis = if across == 2 { "y" } else { "z" };
         let mut out = String::new();
         let mut first = 0;
         for (k, p) in self.pairs.iter().enumerate() {
@@ -2884,9 +2885,10 @@ impl ContactSet {
             });
             if !closed && along {
                 out += &format!(
-                    "; pair {k}: it opened everywhere, so without friction nothing may hold the body along the axis. Look for a \
-                     load that is missing or sits on another surface. If it is right, give the body `friction` or a small \
-                     load against the seat, or try `sliding = \"small\"`"
+                    "; pair {k}: it opened everywhere, so without friction nothing may hold the body along the axis {axis}. If its \
+                     load presses it into this contact, take more load steps (`steps = 10`), \
+                     try `sliding = \"small\"`, or give the body `friction` or a hold along {axis}; if \
+                     not, look for a load that is missing or sits on another surface"
                 );
             }
         }
