@@ -156,3 +156,17 @@ A user's run ended with "the gap tolerance … not met after 20 augmentations" w
 | N4 the piece with equal cells has no such field; existing tests of contact, unedited | none; 0 failed | D9 | 0 | exact | unchanged default output |
 
 Third planted fault: the condition is never left out. N1 must fail.
+
+## Addendum, 2027-01-01: results of amendment 3
+
+Hosted run 53126208127 on ubuntu-24.04, of e389157cd: clippy clean, 7 passed, 0 failed.
+
+| Check | Limit | Found |
+| --- | --- | --- |
+| K, cells of 1/10 | 1e-9 | displacement 3.9e-16, temperature 2.8e-16; swapped names refused |
+| K, 60 cells on the fillet and 30 thin layers | 1e-9 | 6.2e-16, 2.8e-16; swapped names refused |
+| K2 | accepted, below 0.05 | 2841 of 3968 cells outside, 0.0032 of their volume |
+| L, 3 against 4 radii | 5 % | 3.5 % |
+| L2, at 4 radii | 10 % | 8.9 % too low |
+
+Without a limit: at 3 radii the largest stress on the fillet is 12.1 % too low, at 2 radii 16.9 %. L2 is near its limit. Here the whole model has one flat face across the fillet, and the cut keeps part of that error; a finer whole model helps as well as a cut farther away. Both planted faults are caught: the first by C, the second by K.

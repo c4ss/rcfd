@@ -1410,7 +1410,8 @@ cut_out = true
   not in this one, and which of their sets this mesh has; other values of a material or another `reference` are a warning.
 - **Where to cut.** Far enough from the detail that the coarse run is right there, two or three times its size. The report compares
   the stress of both runs in the cells at each cut face, `stress_difference`; above 10 % there is a warning. It is a sign and no
-  proof: the detail can also change the stiffness of the whole part, and that is not seen here. Move the cut out and compare.
+  proof: the detail can also change the stiffness of the whole part, and that is not seen here. Move the cut out and compare. At a fillet across which the finished mesh has one
+  flat face, in a press fit, the largest stress was 17 % too low with the cut 2 radii away, 12 % at 3 and 9 % at 4.
 - **Nodes beside the finished mesh.** The flat faces of a coarse mesh do not follow a round surface. A node of a cut face may lie
   outside by up to `distance`; farther away it is refused with its place. Nodes away from the cut may lie anywhere, such as in a
   fillet that the finished mesh does not have: they take the temperature of the closest place.
