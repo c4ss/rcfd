@@ -1,6 +1,6 @@
 # ADR 1812: F-1756 registration: time steps that did not settle are said
 
-Status: **REGISTERED 2027-01-01, written before any code of F-1756 and before any run of its checks.** Results go in addenda at the end.
+Status: **REGISTERED 2027-01-01, written before any code of F-1756 and before any run of its checks.** Amendment 1 changes who is warned. Results go in addenda at the end.
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1756-unsettled-steps](briefs/f1756-unsettled-steps.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the main branch.
 
@@ -58,6 +58,47 @@ Planted fault `unsettled_steps_f1756.mutation.patch`: nothing is counted. U1 mus
 ## Decision rule
 
 **done** when U1 to U6 hold on one hosted run on Windows and one on Linux, C1 holds in the pull request, and the planted fault is caught. Otherwise partial, with the row named.
+
+## Amendment 1 (2027-01-01, before the code it changes and before any run that decides): who is warned
+
+The lead set a rule before the numbers were known. A warning that comes in nearly every run is read by nobody. So: if sound runs with the default keys hardly ever have such a step, D2 stays as it is. If many do, every run keeps the count and the worst step in its record, and the warning is shown only when the case sets the tolerance itself, or when the last change of a step is more than 1000 times the tolerance.
+
+Hosted run 53084009099 (Windows, a run-only commit that prints the counts) ran the existing tests of gas cases in time, at rest and moving, twice: with the keys they have, and with the passes and the tolerance forced to the defaults (30 and 1e-8). Left out are the runs that are meant to break down, the plain runs of the flat drums of ADR 1730, and the tests of this item.
+
+| Sound runs with the default keys | Runs | With a step that did not settle | Of these, a last change above 1000 times the tolerance |
+| --- | --- | --- | --- |
+| 47 tests without the flat drums | 86 | 4 (26 of 7429 steps) | 1 |
+| gas in a drum with flat tetrahedra, with the limiter of ADR 1730 | 12 | 12 | 6 to 8 (the print does not say in every case which of two runs it was) |
+| together | 98 | 16 | 7 to 9 |
+
+The four runs of the first row:
+
+| Test | Steps that did not settle | Worst last change over the tolerance |
+| --- | --- | --- |
+| Couette flow with viscous heating | 2 of 40 | 4.9 |
+| the same case in the test of `"net"` (ADR 1704) | 2 of 40 | 4.9 |
+| a run that ends at its end time (ADR 1705) | 4 of 20 | 24 |
+| long steps behind a sudden widening (ADR 1704) | 18 of 21 | 4.1e5 |
+
+With the keys of the tests themselves it is 11 of the 93 runs of the first row, 3 of them above 1000 times.
+
+One sound run in six, and every one on a mesh with flat cells, is not "hardly ever". So the second half of the rule holds:
+
+- **D5, the count is kept for all.** A run with such a step has `unsettled_steps` in its `finish` event, its status, `run_status` and `read_metrics`, with every field of D3 except `message`.
+- **D6, the warning** (the event, the line in the log, the sentence in `reason`, `message`, the notice of the values, the report page and the last line of `rcfd run`) comes at the first step that did not settle when the case sets the tolerance, otherwise at the first one whose last change is more than 1000 times the tolerance, or is no number.
+- **"Sets the tolerance"** means that it differs from the default, 1e-8. A case that rcfd has written lists every key, so a key that is there says nothing. `solver.outer_tolerance` has no default that ends a step, so with constant density the case has always set it.
+- A run that diverged or failed keeps the count as well, and has no further sentence, as with the other notices.
+
+This replaces the paragraph "A tolerance that is not set" above. The checks change with it, all before their first deciding run:
+
+- U1, U5 and U6 set a tolerance of 1e-9 instead of 1e-8 or none, because 1e-8 is the default. The moving gas of U2 stays at 1e-8: there the 1000 times decide.
+- U4 also has a list with the default tolerance: said at the first step above 1000 times, not before, and once.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| U7 the case of U1 with the default tolerance (its worst step was at 77 times): no warning and nothing in `reason`; `unsettled_steps` in `finish` and in the status with the right count and without `message` | met | D5, D6 | 20 of 20 counted, none said | exact | code verification |
+
+The decision rule reads U1 to U7.
 
 ## Left for later
 
