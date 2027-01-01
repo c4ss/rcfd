@@ -1,0 +1,94 @@
+# ADR 1844: F-1788 registration: wall layers at sharp edges and corners
+
+Status: **REGISTERED 2027-01-01, before any code of F-1788 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1788-wall-layers-at-sharp-edges-and-corners.md` ([the brief](briefs/f1788-wall-layers-at-sharp-edges-and-corners.md)). Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): todo; 0; 0; 0; 152545
+
+Layers on named walls ([ADR 1805](1805-f1749-registration-prism-layers-on-the-named-walls-of-a-brought-mesh.md)) stop at a point whose edge or corner is "too sharp for one direction". The triangles round it then have one cell as high as the whole stack ([ADR 1627](1627-f1523-registration-prism-layers-around-any-closed-surface.md), amendment 1), so the y+ there is many times the one asked for. The report names one place for each reason, and the mesh is made all the same. Who compares shapes that differ by a few percent does not want that.
+
+## What was known when this was written
+
+A mesh that is not in this repository was looked at, with the program as it is. Single points of a wall had no layers there, and the wall faces with a y+ far above the rest all lay round them. The smallest possible angle to the worst triangle was worked out for each such point: for one it is within today's limit of 70 degrees, so the direction exists and was not found; for the other it is just above.
+
+## Why a direction is not found
+
+The direction `d` of a point solves `n . d = 1` for the normals `n` of its triangles by least squares. That is exact at an edge and at a corner of three planes. With more planes, or a fine and a coarse side, it is a compromise weighted by angles, and its worst angle can be many degrees above the best one.
+
+At an edge of two planes with the opening angle `t` on the side of the flow the best angle to both is `|90 - t/2|`:
+
+| Opening | 20 | 30 | 40 | 60 | 90 | 180 | 270 | 300 | 320 | 330 | 340 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Angle to the walls, degrees | 80 | 75 | 70 | 60 | 45 | 0 | 45 | 60 | 70 | 75 | 80 |
+| Length of the column over the height | 5.8 | 3.9 | 2.9 | 2 | 1.4 | 1 | 1.4 | 2 | 2.9 | 3.9 | 5.8 |
+
+So today edges from 40 to 320 degrees have full layers.
+
+## Ways weighed
+
+| Way | For | Against | Choice |
+|---|---|---|---|
+| A. The best direction where the least squares one fails, and a limit of 80 degrees in place of 70 | the count holds up to the edge; small; no new kind of cell; edges from 20 to 340 degrees | long leaning columns at very sharp edges | **first** |
+| B. One direction for each side of an edge that sticks out, and cells that fill the fan (Garimella and Shephard, "Boundary layer mesh generation for viscous flow simulations", 2000) | columns square to the wall; finer cells round the edge | new points on the envelope, ends of the fan on planes and at corners; only for edges that stick out, nothing for a groove | only if A misses a row; the numbers of A are needed for that decision |
+| C. Fewer layers step by step towards the point | no single tall cell | the first cells get taller towards the point or the wall face is above 85 degrees (ADR 1627, amendment 1); y+ rises all the same | no |
+| D. Heights that shrink step by step, with the full count | the count and a thin first cell stay | needs a direction | kept as it is (rule of ADR 1627), and with A it reaches the edge |
+
+## Part 1: nothing silent
+
+**D1.** A group in `layers` may have a fourth key: `"incomplete": "stop"` or `"allow"`. Without the key it is `"stop"`. Nothing of `layers` is on main yet, so no use of today changes.
+
+**D2.** *Incomplete* is a point of the group without any layer, for whatever reason: too sharp, no height left in a gap, beside a group that is not plane. A height that gives way, with the count kept, is not incomplete; the report has it as before.
+
+**D3.** With `"stop"` no mesh is written. The refusal has one entry for each place. A place is a set of points without layers, joined by edges, with one reason. It says the groups, the reason, the number of points, the coordinates of the point nearest to its middle, and the size: the diagonal of the box round the triangles that touch it. The refusal comes before the filling where the places are known by then.
+
+**D4.** With `"allow"` the mesh is made. `surface.layers.without` lists the same places as values, and `surface.layers.notes` has a line that warns. A point shared by two groups is refused if one of them has `"stop"`.
+
+**D5.** `rcfd check-mesh` and `rcfd convert` read a `.rcfdmesh` file, so what `build-mesh` made can be checked.
+
+## Part 2: the direction
+
+**D6.** Where today's direction passes its 70 degrees it is taken, so those meshes keep their bits. Where it does not, the direction with the smallest angle to the worst triangle is taken: the middle of the smallest cap round the normals, which two or three of them fix. All pairs and triples are tried. In a plane beside the wall only directions in that plane count, where two planes meet only the line between them. It must be within 80 degrees. Above, the point has no layers as before.
+
+80 comes from the 85 degrees that a mesh may have at most, less 5 for the lean of the neighbours, and from the length of the column: 5.8 heights at 80, 11.5 at 85.
+
+**D7.** At an edge both sides have the height asked. At a corner whose triangles have different angles to the direction they cannot all have it. Then **no first cell is higher than asked**: the height holds for the triangle that is most nearly square to the direction, and the others get less. Such a point is not full; the report names it with a new reason, "one direction for faces that turn far", with the least height.
+
+**D8.** The report has for each wall `area_count`, the area over whose triangles the count asked holds.
+
+`tetrahedralize_with_layers` stays as it is: an existing test holds its bits, and another that it stops at 30 degrees.
+
+## Shapes
+
+Files that the tests write, through `build_mesh` with a size of 0.1 and layers of 0.004, 1.2, 6 on the group `floor`.
+
+- **ridge and groove:** a duct of 2 x 1 x 1. In its floor, across the whole width, a fold with sides of 0.35: a ridge for openings of 210, 240, 270, 300 and 330 degrees, a groove for 30, 60, 90, 120 and 150. Side walls plane and without layers.
+- **short ridge, short groove:** the same at 330, 270, 90 and 30 degrees, only from 0.3 to 0.7 of the width, with upright ends. This gives corners of three faces that stick out, that go in, and that do both.
+- **cone on a cylinder:** in a round box of radius 1 and height 1 a cylinder of radius 0.12 stands on the floor, and on it a cone that widens to radius 0.3 with a flat top. The rim has 30 and 60 degrees of body, 330 and 300 of flow.
+- **too sharp:** the groove with 12 degrees.
+
+## Checks
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S1 | each shape but the last: share of the floor with the full count, as reported and counted: cells of the layers over wall faces | 100 percent; 6 exactly | the lead's request, a full layer at sharp edges | 100; 6 | exact | code verification |
+| S2 | each: height of the first cell square to its wall face, twice the distance of its centre | at most 1.05 of the height asked | D7; 5 percent for the centre of a cell with corners of different height | 1.00 | 5 percent | code verification |
+| S3 | each: `check_mesh` without errors, no volume below 0, the steepest face | 85 degrees | `Thresholds::non_orthogonality_error`, as L3 of ADR 1805 | 75 to 84 | 1 | solution verification |
+| S4 | each: the least height of all layers over the one asked, its reason and place | none, reported | | 0.05 at 30 degrees, 1 at 330 | | code verification (measured only) |
+| S5 | laminar flow, Reynolds number 100 on the height of the duct, in ridge 330, groove 30, short ridge 330: the run converges; continuity at the end; largest y+ at the floor | converges to 1e-5; the two others reported | the lead's request, continuity at rest | yes | | solution verification |
+| S6 | the groove of 12 degrees with and without `"stop"`; with `"allow"` | refused: one place, with group, reason, points, and coordinates within 0.1 of the middle of the edge; no file written. `"allow"`: a mesh, the same place in `without`, a note | D3, D4 | as stated | exact | code verification |
+| S7 | a wrong value of `incomplete`; the recipe keeps the key | refused at its path; kept | D1 | as stated | exact | code verification |
+| S8 | `check-mesh` and `convert` on a `.rcfdmesh` file | the same numbers of cells, faces and patches as the mesh in the file | D5 | equal | exact | code verification |
+| S9 | rows L1 to L14 and C1 of ADR 1805 except L8, which its amendment 9 changes | hold | nothing else may change | hold | exact | unchanged default output |
+
+**Planted faults,** committed. M1: the limit of the second direction is 70 degrees (S1 must fail). M2: the height at a corner holds for the triangle farthest from the direction (S2 must fail on a short ridge or groove). M3: `"stop"` lets places through (S6 must fail).
+
+## Decision rule
+
+**Done** if S1 to S3 and S5 to S9 hold and the three faults are caught. If S1 to S3 fail only at edges that stick out, way B is built for those and registered by amendment. Any other miss makes the item **partial**, and the default `"stop"` names the places that are left. No limit moves.
+
+## Not covered
+
+- Openings below 20 and above 340 degrees, and corners without a direction within 80 degrees: they stop, and are refused by default.
+- A plate that begins within a plane.
+- The steep gradient at a kink (F-1747); `surface.layers.kink` tells it as before.

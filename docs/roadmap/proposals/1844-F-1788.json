@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1844",
+  "item": "F-1788",
+  "base": "4e8d1b769b0a75554d1e1f163e1baaf2b03af5b9",
+  "status": "todo",
+  "note": "ADR 1844, 2027-01-01, registered: wall layers keep their count at edges from 20 to 340 degrees and at corners, by the best direction within 80 degrees where the usual one fails; a place that still has no layers is refused by name unless the group says incomplete: allow. No run yet.",
+  "follow_ups": []
+}

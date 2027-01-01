@@ -207,3 +207,10 @@ The fault of the test in L11 can happen to a user too: several plane faces in on
 | Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
 | T2 | the box of L11 with the roof and both sides in one group `sides`, and with three groups | one line that names `sides`; no line | the lead's request | as stated | exact | code verification |
+
+## Amendment 9 (2027-01-01, before its code and before any run with it)
+
+F-1788 ([ADR 1844](1844-f1788-registration-wall-layers-at-sharp-edges-and-corners.md)) is built on this branch, since nothing of part 1 is on main. Two rows are touched:
+
+1. *L8.* The edge of 30 degrees gets layers now. The row stays, with a sharper wedge: 12 degrees at the edge in place of 30, for which the best direction is 84 degrees from both sides and the limit is 80. The points without layers must be those of that edge and no others. The wedge of 30 degrees becomes a row too: no point without layers, and L1 to L4 as for the others.
+2. *T2.* The box with the roof and both sides in one group is refused now; the test asks for it with `"incomplete": "allow"`, and also that it is refused without, with the name `sides`.
