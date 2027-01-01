@@ -168,6 +168,26 @@ fn a_b_each_state_as_the_static_run_with_its_file() {
     }
 }
 
+/// N: the mark of a cycle that did not repeat is told by the piece, and its values stay those of the file.
+#[test]
+fn n_a_finished_run_that_did_not_repeat() {
+    let dir = scratch("N");
+    let model = Model::ring();
+    model.whole(&dir);
+    let plain = model.piece(&dir, "plain", true);
+    let said = |r: &Part2Run| r.report["warnings"].to_string();
+    assert!(!said(&plain).contains("NOT REPEAT"));
+    let text = std::fs::read_to_string(dir.join("whole.vtu")).unwrap();
+    for (change, words) in [(2.5e-3, "2.500e-3"), (-1.0, "after one pass")] {
+        let marked = rcfd_io::vtk::with_field_number(&text, "states_not_repeated", change).unwrap();
+        std::fs::write(dir.join("whole.vtu"), marked).unwrap();
+        let r = model.piece(&dir, "marked", true);
+        assert_eq!(said(&r).matches("NOT REPEAT").count(), 1, "{}", said(&r));
+        assert!(said(&r).contains(words), "{}", said(&r));
+        assert!(moved(&r) == moved(&plain));
+    }
+}
+
 #[test]
 fn c_one_file_or_two() {
     let dir = scratch("C");

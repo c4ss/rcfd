@@ -1502,7 +1502,8 @@ cut_out = true
   cut faces move in a straight line; a state half way between them in both files is closer to the finished run. Take the cycle in both
   runs: with `"separate"` and more than one load step the piece goes another way to its state than the whole part did, and a
   displacement was 4 % off in a small case. A warning says when the finished run (`case`) has no friction at a contact that has it here.
-  Nodes of a contact on the cut that are left out bear no friction.
+  Nodes of a contact on the cut that are left out bear no friction. The `.vtu` of the finished run holds its last pass, and the piece
+  takes each state from there and goes through its own passes until it repeats. When the finished run did not repeat, the piece warns.
 
   **Where the cut goes through a round contact**, as in a ring in a round seat, the piece is not quite the whole part, with or without
   friction: even with equal cells its displacements were up to about 3e-3 of the largest one off in the two rows of cells next to the

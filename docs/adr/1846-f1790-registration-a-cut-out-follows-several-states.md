@@ -190,3 +190,13 @@ The fine whole model without friction has more than twice the swing, so a life f
 **Where the error of the round fits is** (amendment 6, equal cells, ten-node tetrahedra, pressed): 2.3e-3 to 3.4e-3 of the largest displacement in the two rows of cells next to the cut, and 3e-4 to 7e-4 from three cells on. The docs say so.
 
 **Decision: partial.** D with the fit, G and G2 as registered were missed (G2 by its later limit). The lead accepted amendment 6 on these terms on 2027-01-01. The hosted run of the tests is still to come.
+
+## Amendment 7, 2027-01-01: a finished run whose cycle did not repeat; before its run
+
+ADR 1868 D4 leaves it to this item. It needs both branches, so it stands in the branch that joins them.
+
+**D12.** When the `.vtu` of a finished run has the field number `states_not_repeated`, the piece warns once for each file, with the last change, or that there was one pass only. The values are taken as they are. The mark is looked for in the first 1 MiB of the file, before the mesh.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| N the ring in two states from a file without the mark, with 2.5e-3 and with -1: no warning; one with the number; one that names the single pass; the displacements of the three pieces | met; the same bits | D12 | met | exact | code verification |
