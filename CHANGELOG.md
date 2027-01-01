@@ -20,7 +20,6 @@ the Python functions, output formats or default numerical results; a patch versi
 * **The estimate of a case with `[yielding]`** counts friction and cells with nodes on their edges, and its time range is 7 times wide
   instead of 16. Its memory now includes the state of the metal and all copies of the matrix, and has a range from open to closed
   contacts. `yielding.factorisations` in the report and a line in the log say how many factorisations the run made.
-
 * **Results change for flows beside a symmetry plane.** `solver.component_diagonal` is now `"corrected"` when a case does not
   write it; it was `"averaged"`. This concerns the segregated solvers (`simple`, `simplec`, `piso`, `pimple`, also with variable
   density, sliding, moving, adapted or overset meshes) in cases with a boundary of `velocity = "symmetry"`, `"partial_slip"`,
