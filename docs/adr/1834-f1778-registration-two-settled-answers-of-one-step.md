@@ -68,7 +68,7 @@ Hosted run 53110019486, trial file and one switch on a run-only branch. An earli
 | D1 `low_mach` | steps that settled: at most 2.9e-9 | 1e-8 | met |
 | D2 | they part in step 1, in the first pass, in flux, pressure and speed | reported | |
 | D3 | one step from one start, tolerance 1e-8, 1e-11, 1e-13: the distance is the same in the two digits printed | meet, or change below 1 % | **they do not meet** |
-| D4 | friction and heat at most 7300 times the disturbance of 1e-13 and 50 times that of 1e-9. The pressure passes the limit for 1e-13 (14,000 to 650,000 times, over what it varies by), and not for 1e-9 (84 at most) | 1e4 | no split in friction and heat; **missed** in the pressure at 1e-13, where the passes leave as much over |
+| D4 | friction and heat at most 7300 times the disturbance of 1e-13 and 50 times that of 1e-9. The pressure passes the limit for 1e-13 (14,000 to 650,000 times, over what it varies by), and not for 1e-9 (49 at most) | 1e4 | no split in friction and heat; **missed** in the pressure at 1e-13, where the passes leave as much over |
 | D5 | `kept` with the face flux of `net`, against `net`: friction 7.2e-12 (limited), 2.8e-8 (upwind), 5.1e-10 (`low_mach`), heat less | 1e-6 | **met** |
 | D6 | below | reported | |
 
@@ -87,7 +87,7 @@ Distance of `net` and `kept` at one and the same time, over the largest value of
 
 **The distance falls with the mesh in `compressible`,** by no clear order. In `low_mach` it is small and does not fall: the friction rises to 1.6e-3 with 128 cells. I have no explanation for that. The total heat of this box doubles with every halving of the cells (231, 395, 767, 1578 in `limited`), so nothing in it is converged, and which form is nearer to the truth stays unknown.
 
-**The percentages are of a small friction.** In a closed box nothing drives the gas. A y+ of 22.6 at the largest means a friction velocity of 0.06 m/s, so the gas runs along the walls at about 1 m/s, where it started at 20.
+**The percentages are of a small friction.** In a closed box nothing drives the gas. The largest y+ of the same box in run 53092637806, 22.6, means a friction velocity of 0.06 m/s, so the gas runs along the walls at about 1 m/s, where it started at 20.
 
 **With upwind a switch makes it larger.** From step 3 on omega of a wall cell differs by 0.98 of the largest. That fits a cell beside y+ 5 whose omega one form holds and the other does not; it was not looked at in the cell.
 
