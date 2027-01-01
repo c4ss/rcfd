@@ -1816,6 +1816,11 @@ pub fn layers_on_whole_groups(
     check_crossings(surface)?;
     let over: Vec<Option<WallLayers>> = surface.tags.iter().map(|t| wanted.get(t).copied()).collect();
     let mut c = Columns::new(surface, &over, true);
+    // a wall brought from elsewhere may have needles, and its triangles must stay as they are (ADR 1851)
+    let opt = &TetOptions {
+        by_triangle: true,
+        ..opt.clone()
+    };
     let (mesh, layer_cells, tm) = fill(&mut c, opt, names, whole)?;
     let mut planes = Vec::new();
     // the patches of the mesh are the tags in order

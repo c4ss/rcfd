@@ -143,3 +143,7 @@ The tries used the general shapes of this record and sizes from 0.07 to 0.15. Th
 | R5 | D11: the meshes of the tests of F-1749 that compare bytes, and `baseline_hashes` | equal | no mesh changes | equal | exact | unchanged default output |
 
 **Tried by hand with this code,** before the hosted run: the seven shapes of R4 at its four sizes and at 0.1. The short ridge of 315 degrees has a mesh at every size now. Of R4 eight or nine cases will miss: the ridge of 330 degrees at 0.07 and 0.085 (85.3 and 85.4 degrees), the groove of 12 with `"allow"` and the slot at three or four sizes each (87 to 90 degrees, or a named place without layers). Each refusal took at most 40 s with two threads. Shorter edges do not help the ridge, whose columns lean by 75 degrees at the crest. In the groove and the slot the cells between the two stacks stay flat after three tries. So **R4 is a known miss** and is printed, not asserted; R6 is asserted.
+
+## Amendment 4 (2027-01-01, before any result of run 53154264870)
+
+F-1795 comes to main in one pull request with this record and [ADR 1805](1805-f1749-registration-prism-layers-on-the-named-walls-of-a-brought-mesh.md), on the lead's word, so that they do not wait for each other. So the line of D10 is in now. [ADR 1851](1851-f1795-registration-the-surface-recovery-ends-at-needle-triangles.md) has the option itself.
