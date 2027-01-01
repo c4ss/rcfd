@@ -1072,6 +1072,13 @@ impl TurbState {
                 .map_err(|e| vec![diag(crate::limited_upstream_opt::KEY, e)])?;
         }
 
+        // F-1760, ADR 1816
+        if crate::omega_face_opt::times_distance(case) {
+            model
+                .set_option("omega_face_value", "omega_times_distance")
+                .map_err(|e| vec![diag(crate::omega_face_opt::KEY, e)])?;
+        }
+
         // F-1490, ADR 1619
         if get_s(case, TIME_FALLBACK_KEY) == "euler" {
             model

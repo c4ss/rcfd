@@ -4660,6 +4660,36 @@ is such a cell. Behind a tetrahedron, a pyramid or a prism there is none.
 It acts on `k`, `omega`, `epsilon` and `nuTilda` of `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and `spalart_allmaras`, not on the
 velocity. It is refused where it would change nothing: with another model, or with a `turbulence.convection` that has no limiter.
 It removes this one cause of a runaway; others can remain.
+## Convection of omega near walls (`turbulence.omega_face_value`, F-1760, ADR 1816)
+
+Near a wall `omega` falls like one over the distance. On tetrahedra a flow along the wall crosses slanted faces, and the value of
+`omega` that it carries through them is far off. In a channel with 8 cells across and wall functions this makes `omega` 1.4 to 2 times
+too high near the wall and the eddy viscosity too low.
+
+- `omega` (default): the value at a face is taken from `omega` of the cells upstream, in the scheme of `turbulence.convection`.
+- `omega_times_distance`: it is taken from `omega` times the distance to the wall, divided by the distance of the face. Near a wall that
+  product is nearly the same in neighbouring cells. Far from walls there is hardly a difference. On bricks along a straight wall
+  nothing changes.
+
+Set it together with `solver.linear_upwind_gradient = "point_neighbours"`. Each of the two alone leaves about 9 percent:
+
+| channel of tetrahedra without layers, wall functions, `simplec`, `linear_upwind` | mean speed against bricks |
+|---|---|
+| 8 cells across, neither | +14.5 percent |
+| 8 cells, `point_neighbours` alone | +9.8 percent |
+| 8 cells, `omega_times_distance` alone | +9.1 percent |
+| 8 cells, both | -3.4 percent |
+| 16 cells, both | -1.1 percent |
+
+The channel is driven by a given force, and its Reynolds number is 1000 with the half height and the friction velocity
+([ADR 1816](adr/1816-f1760-registration-the-convection-of-omega-near-walls.md)).
+
+What it does not do: it cures no loss by separation at edges that a mesh without layers does not resolve. And where `omega` is still
+uniform beside a wall, as just behind an inlet, the product is not smooth: in a uniform stream along a wall that moves with it, `omega` was
+off by 14 percent with `turbulence.convection = "upwind"` and by 0.9 percent with `"linear_upwind"` (0.6 and 0.5 percent without the key).
+
+The key acts with every scheme. It is for `simple` and `simplec` with constant density and the
+model `k_omega_sst`. It is refused elsewhere, also with `solver.periodic_scheme = "internal"`, because it was not tried there.
 
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 

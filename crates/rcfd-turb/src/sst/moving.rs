@@ -308,7 +308,7 @@ impl KOmegaSst {
         let (phi, gamma) = (only(phi), only(gamma));
         // net outflow of every cell through the interface faces
         let mut out: Vec<f64> = self
-            .transport(fld, &phi, &gamma)
+            .transport(fld, &phi, &gamma, None)
             .residual(new)
             .iter()
             .map(|r| -r)

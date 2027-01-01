@@ -37,7 +37,7 @@
 use crate::eddy::{effective_viscosity, pair_periodic_faces, patch_faces, SeamDiffusivity};
 use crate::kepsilon::velocity_gradient;
 use crate::restart::{self, Levels, Reader, RestartState};
-use crate::wall::{wall_distance, Roughness, SpaldingLaw};
+use crate::wall::{wall_distance, wall_distance_at, Roughness, SpaldingLaw};
 use rcfd_core::vec3;
 use rcfd_core::Result;
 use rcfd_fv::convection::{convection, ConvScheme};
@@ -207,6 +207,9 @@ pub struct KOmegaSst {
     /// Keeps the value further upstream that a limited scheme needs between what flows into the cell (F-1764, ADR 1820); `false`
     /// from `new`.
     pub bounded_upstream: bool,
+    /// The distances of the face centres to the wall, when the convection of omega rebuilds its face values from omega times the
+    /// distance (F-1760, ADR 1816); `None` from `new`.
+    face_dist: Option<Vec<f64>>,
     wall_names: Vec<String>,
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
@@ -287,6 +290,7 @@ impl KOmegaSst {
             fallbacks: [0; 2],
             gradient: None,
             bounded_upstream: false,
+            face_dist: None,
             wall_names: walls.iter().map(|w| w.to_string()).collect(),
             wall_dist,
             wall_faces,
@@ -508,7 +512,32 @@ impl KOmegaSst {
         vec3::norm(vec3::sub(v, vec3::scale(n, vec3::dot(v, n))))
     }
 
-    fn transport(&self, fld: &ScalarField, phi: &[f64], gamma_f: &[f64]) -> rcfd_fv::FvMatrix {
+    /// Rebuild the face values of omega in its convection from omega times the distance to the wall (`true`) or from omega itself
+    /// (F-1760, ADR 1816). For a mesh at rest; not together with [`KOmegaSst::set_periodic_scheme`] `internal`.
+    pub fn set_omega_times_distance(&mut self, on: bool) -> Result<()> {
+        let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+        let far = self.wall_dist.iter().any(|d| !d.is_finite());
+        // without a wall the two are the same
+        self.face_dist = if on && !far {
+            Some(wall_distance_at(
+                &self.geom.mesh,
+                &walls,
+                self.geom.mesh.face_centres(),
+            )?)
+        } else {
+            None
+        };
+        Ok(())
+    }
+
+    /// `face_dist`: the distances of the face centres, for the convection of omega from omega times the distance.
+    fn transport(
+        &self,
+        fld: &ScalarField,
+        phi: &[f64],
+        gamma_f: &[f64],
+        face_dist: Option<&[f64]>,
+    ) -> rcfd_fv::FvMatrix {
         let g = &self.geom;
         let cells = fld.values.clone();
         let bc = fld.boundary_coeffs(g);
@@ -535,20 +564,24 @@ impl KOmegaSst {
         } else {
             None
         };
-        let wide = point_neighbour_gradient(g, self.convection, &cells, &bvals, &[]);
         let assemble = if self.bounded_upstream {
             convection_positive
         } else {
             convection
         };
-        let mut m = assemble(
-            g,
-            phi,
-            &cells,
-            &bc,
-            self.convection,
-            wide.as_deref().or(grad.as_deref()),
-        );
+        let mut m = if let Some(at_face) = face_dist {
+            crate::omega_face::convect(g, phi, &cells, &bc, self.convection, &self.wall_dist, at_face, assemble)
+        } else {
+            let wide = point_neighbour_gradient(g, self.convection, &cells, &bvals, &[]);
+            assemble(
+                g,
+                phi,
+                &cells,
+                &bc,
+                self.convection,
+                wide.as_deref().or(grad.as_deref()),
+            )
+        };
         m.add(&laplacian_opt(
             g,
             gamma_f,
@@ -659,7 +692,7 @@ impl KOmegaSst {
         }
 
         // ---- k equation
-        let mut mk = self.transport(&self.k, phi, &gk_f);
+        let mut mk = self.transport(&self.k, phi, &gk_f, None);
         for c in 0..n {
             mk.b[c] += ptil[c] * vol_src[c];
             mk.a.diag[c] += BETA_STAR * wv[c] * vol_src[c];
@@ -683,7 +716,7 @@ impl KOmegaSst {
         self.k.values = knew;
 
         // ---- omega equation
-        let mut mw = self.transport(&self.omega, phi, &gw_f);
+        let mut mw = self.transport(&self.omega, phi, &gw_f, self.face_dist.as_deref());
         for c in 0..n {
             let beta = mix(f1[c], c_beta);
             let gamma = mix(f1[c], c_gamma);

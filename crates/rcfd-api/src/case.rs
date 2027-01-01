@@ -545,6 +545,7 @@ impl Case {
         out.extend(crate::periodic_scheme_opt::check(self));
         out.extend(crate::upwind_gradient_opt::check(self));
         out.extend(crate::limited_upstream_opt::check(self));
+        out.extend(crate::omega_face_opt::check(self));
         out.extend(crate::numbering_opt::check(self));
         out.extend(crate::component_opt::check(self));
         out.extend(crate::symmetry_opt::check(self));
