@@ -25,7 +25,7 @@ impl Simulation {
     /// of what they need.
     pub(super) fn carries_turbulence(&self) -> bool {
         let covered = ["k_epsilon", "k_omega_sst", "k_omega_wilcox"];
-        self.turb.as_ref().map_or(true, |t| covered.contains(&t.model.key()))
+        !self.turb.as_ref().is_some_and(|t| !covered.contains(&t.model.key()))
     }
 
     /// Lets `map` look at the points of the same wall distance and carries the model's fields of the file `c` with it. Nothing of the

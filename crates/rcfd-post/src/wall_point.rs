@@ -19,7 +19,7 @@ const EQUAL: f64 = 1e-9;
 const FLAT: f64 = 0.5;
 
 /// Moves the points of `map` to their own wall distance. `of_source` and `of_target` are the distances of the cell centres.
-/// Returns the largest move.
+/// Returns the largest move. `map` is one of [`Interpolator::near_first`], whose gradient holds across thin layers.
 pub fn by_wall_distance(
     map: &mut Interpolator,
     src: &Mesh,
@@ -33,13 +33,17 @@ pub fn by_wall_distance(
     let (sc, slope) = (src.cell_centres(), map.gradient(of_source));
     for _ in 0..ROUNDS {
         map.move_points(|i, s, p| {
-            let g = slope[s];
-            let missing = of_target[i] - (of_source[s] + dot(g, sub(p, sc[s])));
-            if norm(g) < FLAT || missing.abs() <= EQUAL * of_target[i] {
+            let long = norm(slope[s]);
+            if long < FLAT {
                 return p;
             }
-            let step = missing / dot(g, g);
-            [0, 1, 2].map(|k| p[k] + step * g[k])
+            // a distance from a wall grows by 1 per metre away from it
+            let away = slope[s].map(|x| x / long);
+            let missing = of_target[i] - (of_source[s] + dot(away, sub(p, sc[s])));
+            if missing.abs() <= EQUAL * of_target[i] {
+                return p;
+            }
+            [0, 1, 2].map(|k| p[k] + missing * away[k])
         });
     }
     let moved = map.points().iter().zip(tgt.cell_centres());

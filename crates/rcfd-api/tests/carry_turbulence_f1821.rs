@@ -65,7 +65,7 @@ fn duct(nx: usize, ny: usize, lx: f64) -> String {
     format!(
         "[mesh]\ngenerator = \"channel_2d\"\nnx = {nx}\nny = {ny}\nlx = {lx}\nly = 1.0\nwall_layers = {}\n\
          first_layer_height = {}\nlayer_growth = 1.2\n[physics]\nnu = 5e-5\n[initial]\nvelocity = [1.0, 0.0, 0.0]\n\
-         [turbulence]\n{SST}[boundaries.inlet]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
+         [turbulence]\n{SST}[boundaries.inlet]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\nturbulence_length = 0.07\n\
          [boundaries.outlet]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n[boundaries.walls]\nvelocity = \"fixed\"\n\
          {SOLVER}{}",
         ny / 6,
@@ -170,7 +170,7 @@ fn k5_omega_of_a_flat_wall_is_carried_exactly() {
     };
     let (a, b) = (mesh(2), mesh(4));
     let [da, db] = [&a, &b].map(|m| rcfd_turb::wall_distance(m, &["ymin", "ymax"]).unwrap());
-    let mut map = Interpolator::new(&a, &b).unwrap();
+    let mut map = Interpolator::near_first(&a, &b).unwrap();
     wall_point::by_wall_distance(&mut map, &a, &b, &da, &db).unwrap();
     let omega: Vec<f64> = da.iter().map(|d| 3.0 / (d * d)).collect();
     let got = wall_point::inverse_square(&map, &omega, &da, &db).unwrap();
@@ -188,7 +188,7 @@ fn k6_the_wall_layer_of_a_round_pipe_keeps_its_profile() {
     let [a, b] = [4, 8].map(|n| sim(&pipe("k_omega_sst", n)).geom.mesh.clone());
     let [da, db] = [&a, &b].map(|m| rcfd_turb::wall_distance(m, &["wall"]).unwrap());
     let plain = Interpolator::new(&a, &b).unwrap();
-    let mut map = Interpolator::new(&a, &b).unwrap();
+    let mut map = Interpolator::near_first(&a, &b).unwrap();
     let shift = wall_point::by_wall_distance(&mut map, &a, &b, &da, &db).unwrap();
     // the gap between the chords of 16 cells around and the circle
     let gap = 0.5 * (1.0 - (std::f64::consts::PI / 16.0).cos());

@@ -7351,7 +7351,11 @@ impl Simulation {
                 "the checkpoint was not written for the mesh of the given source case".into(),
             ));
         }
-        let mut ip = Interpolator::new(&src_mesh, &self.geom.mesh)?;
+        let mut ip = if self.turb.is_some() {
+            Interpolator::near_first(&src_mesh, &self.geom.mesh)?
+        } else {
+            Interpolator::new(&src_mesh, &self.geom.mesh)?
+        };
         let carried = self.carry_turbulence(&mut ip, &src_mesh, &c)?;
         let u_src: Vec<Vec3> = c.get_f64s("u")?.chunks_exact(3).map(|v| [v[0], v[1], v[2]]).collect();
         let p_src = c.get_f64s("p")?;

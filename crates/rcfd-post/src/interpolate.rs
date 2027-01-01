@@ -144,6 +144,8 @@ pub struct Interpolator<'a> {
     /// Least-squares normal-matrix inverse per source cell.
     ls_inv: Vec<[[f64; 3]; 3]>,
     nbrs: Vec<Vec<usize>>,
+    /// Near neighbours count more in the gradient ([`Interpolator::near_first`]).
+    near_first: bool,
     /// The source cells whose neighbours cannot carry a slope.
     poor: Vec<Fit>,
 }
@@ -178,9 +180,31 @@ fn inv3(m: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
     r
 }
 
+/// The offset `d` of a neighbour times its weight in the least-squares fit.
+fn weighted(d: Vec3, near_first: bool) -> Vec3 {
+    let l2 = dot(d, d);
+    if near_first && l2 > 0.0 {
+        d.map(|x| x / (l2 * l2))
+    } else {
+        d
+    }
+}
+
 impl<'a> Interpolator<'a> {
     /// Build the mapping from `src` cells to `tgt` cells.
     pub fn new(src: &'a Mesh, tgt: &'a Mesh) -> Result<Self> {
+        Self::build(src, tgt, false)
+    }
+
+    /// As [`Interpolator::new`], with each neighbour weighted by `1 / distance^4` in the gradient (F-1821, ADR 1877 amendment 4).
+    /// Along a curved wall the neighbours of a thin layer's cell lie many layers further in at the same distance from the wall. Without
+    /// the weight they outvote the one neighbour across the layer, and the gradient across the layer is nearly lost. Exact for linear
+    /// fields either way.
+    pub fn near_first(src: &'a Mesh, tgt: &'a Mesh) -> Result<Self> {
+        Self::build(src, tgt, true)
+    }
+
+    fn build(src: &'a Mesh, tgt: &'a Mesh, near_first: bool) -> Result<Self> {
         if src.n_cells() == 0 || tgt.n_cells() == 0 {
             return Err(Error::Mesh("interpolation needs non-empty meshes".into()));
         }
@@ -199,9 +223,10 @@ impl<'a> Interpolator<'a> {
                 let mut m = [[0.0; 3]; 3];
                 for &n in &nbrs[c] {
                     let d = sub(sc[n], sc[c]);
+                    let w = weighted(d, near_first);
                     for i in 0..3 {
                         for j in 0..3 {
-                            m[i][j] += d[i] * d[j];
+                            m[i][j] += w[i] * d[j];
                         }
                     }
                 }
@@ -216,6 +241,7 @@ impl<'a> Interpolator<'a> {
             nearest,
             ls_inv,
             nbrs,
+            near_first,
         })
     }
 
@@ -233,8 +259,9 @@ impl<'a> Interpolator<'a> {
             for &n in &self.nbrs[c] {
                 let d = sub(sc[n], sc[c]);
                 let dv = values[n] - values[c];
+                let w = weighted(d, self.near_first);
                 for k in 0..3 {
-                    rhs[k] += d[k] * dv;
+                    rhs[k] += w[k] * dv;
                 }
             }
             let m = &self.ls_inv[c];
