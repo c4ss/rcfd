@@ -1,0 +1,33 @@
+name: "Run only: F-1799, the older tests with the edits of point 91"
+on:
+  push:
+    branches: [gate/f1799b]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  older:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        part: [rcfd-fem 1 0, rcfd-api 2 0, rcfd-api 2 1, rcfd-cli 1 0, rcfd-mcp 1 0]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 340
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+          components: rustfmt
+      - shell: bash
+        run: |
+          set +e; bad=0; set -- ${{ matrix.part }}; c=$1; n=$2; k=$3
+          git apply point91.patch || exit 1
+          cargo fmt -p $c --check > /dev/null || { bad=1; echo "RESULT fmt FAILED"; }
+          [ $c != rcfd-mcp ] || cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp
+          for f in $(grep -lE "fatigue|damage|random_vibration|solid_cases_si|solid-case-file|feature_registry" crates/$c/tests/*.rs | awk "NR % $n == $k"); do t=$(basename $f .rs); cargo test --release --locked -p $c --test $t > t.log 2>&1 && echo "RESULT $t ok $(grep -ao '[0-9]* passed' t.log)" || { bad=1; echo "RESULT $t FAILED"; grep -aE "panicked|FAILED|^error" -A2 t.log | head -20; }; rm -f target/release/deps/${t}-*; done
+          exit $bad

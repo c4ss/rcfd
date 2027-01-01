@@ -1,0 +1,172 @@
+diff --git a/crates/rcfd-api/tests/solid_case_fatigue_fields_f533.rs b/crates/rcfd-api/tests/solid_case_fatigue_fields_f533.rs
+index 19f75596f..ed2f80d19 100644
+--- a/crates/rcfd-api/tests/solid_case_fatigue_fields_f533.rs
++++ b/crates/rcfd-api/tests/solid_case_fatigue_fields_f533.rs
+@@ -368,32 +368,28 @@ fn e1_e2_infinite_lives_and_no_design_life() {
+     c.finish();
+ }
+ 
+-/// The one diagnostic of a refused mean: at `fatigue`, the table's line, the point `p`; nothing written.
+-fn refused(c: &mut Checks, name: &str, text: &str, mean: &[[f64; 6]], strength: f64) {
+-    let (out, r) = run(name, text);
+-    let d = r.err().unwrap_or_default();
+-    let p = mean
+-        .iter()
+-        .position(|s| rcfd_fem::fatigue::signed_von_mises(s) >= strength);
+-    let line = text.lines().position(|l| l == "[fatigue]").map(|i| i + 1);
+-    let written = std::fs::read_dir(out).unwrap().count();
+-    let ok = d.len() == 1
+-        && d[0].path == "fatigue"
+-        && d[0].line == line
+-        && p.is_some_and(|p| d[0].message.contains(&format!("point {p}: ")))
+-        && d[0].message.contains("at or above the strength")
+-        && written == 0;
++/// A mean at or above the strength (F-1799, ADR 1855): the run ends well with its files, and the report counts such nodes.
++fn beyond(c: &mut Checks, name: &str, text: &str, mean: &[[f64; 6]], strength: f64) {
++    let (_, r) = run(name, text);
++    let (_, report) = r.unwrap_or_else(|d| panic!("{name}: {d:?}"));
++    let own = mean.iter().map(rcfd_fem::fatigue::signed_von_mises);
++    let count = own.filter(|m| *m >= strength).count();
++    let told = report["warnings"].to_string();
++    let ok = count > 0
++        && report["beyond_strength"]["nodes"] == count
++        && report["largest_damage"]["life"] == 0.0
++        && told.contains("the mean stress reaches the strength");
+     c.holds(
+         name,
+         ok,
+-        &format!("{d:?}; first point {p:?}, line {line:?}, {written} files"),
++        &format!("{count} nodes by hand; {}, {told}", report["beyond_strength"]),
+     );
+ }
+ 
+ #[test]
+ fn r1_r2_a_mean_at_or_above_the_strength() {
+     let mut c = Checks(Vec::new());
+-    refused(
++    beyond(
+         &mut c,
+         "R1",
+         &case_text(SM_REFUSED, MEAN_KEYS, ALL, "result.vtu"),
+@@ -401,7 +397,7 @@ fn r1_r2_a_mean_at_or_above_the_strength() {
+         SU,
+     );
+     let soderberg = "mean_stress = \"soderberg\"\nyield_strength = \"250 MPa\"";
+-    refused(
++    beyond(
+         &mut c,
+         "R2",
+         &case_text(SM, soderberg, "", "result.vtu"),
+diff --git a/crates/rcfd-api/tests/solid_case_fatigue_sines_f1645.rs b/crates/rcfd-api/tests/solid_case_fatigue_sines_f1645.rs
+index f403a3671..624511659 100644
+--- a/crates/rcfd-api/tests/solid_case_fatigue_sines_f1645.rs
++++ b/crates/rcfd-api/tests/solid_case_fatigue_sines_f1645.rs
+@@ -219,12 +219,18 @@ fn k_a_sum_at_the_ultimate_strength() {
+         ("up", "zmax", 2, 401.0),
+     ]);
+     let states = "[fatigue.states]\nloaded = [\"along\", \"across\", \"up\"]\nrest = []\n\n";
+-    let d = run(
++    // half the sum of the three, 601.5 MPa, is above 600: judged and told (F-1799, ADR 1855)
++    let (r, _) = ok(
+         "k",
+         &(model.clone() + &fatigue(&format!("{STRENGTHS}{SINES}")) + states),
+-    )
+-    .unwrap_err();
+-    println!("K {d:?}");
+-    assert!(d[0].path == "fatigue" && d[0].message.contains("point 0") && d[0].message.contains("strength"));
++    );
++    let beyond = &r["beyond_strength"];
++    assert_eq!(beyond["nodes"], 27);
++    close("K mean", &beyond["mean"], 601.5e6, 1e-8);
++    close("K strength", &beyond["strength"], 600.0e6, 1e-12);
++    assert_eq!(r["largest_damage"]["life"], 0.0);
++    assert!(r["warnings"]
++        .to_string()
++        .contains("the mean stress reaches the strength"));
+     ok("k_old", &(model + &fatigue(STRENGTHS) + states));
+ }
+diff --git a/crates/rcfd-api/tests/solid_case_fatigue_states_f1628.rs b/crates/rcfd-api/tests/solid_case_fatigue_states_f1628.rs
+index d1d6f9f82..777facad9 100644
+--- a/crates/rcfd-api/tests/solid_case_fatigue_states_f1628.rs
++++ b/crates/rcfd-api/tests/solid_case_fatigue_states_f1628.rs
+@@ -263,9 +263,10 @@ fn f_the_refusals() {
+     // a mean above the strength is found in the run and names the states
+     let high = bar(0.0, &[("a", [700e6, 0.0, 0.0]), ("b", [650e6, 0.0, 0.0])])
+         + &format!("[fatigue]\n{}\n[fatigue.states]\n{two}\n{VTU}", curve(1.0, ""));
+-    let e = run("f-high", &high).unwrap_err();
++    let (report, _) = ok("f-high", &high);
++    let e = report["warnings"].to_string();
+     assert!(
+-        e.contains("states 'one' and 'two', point ") && e.contains("(Goodman)"),
++        e.contains("states 'one' and 'two': mean stress ") && e.contains("(Goodman)"),
+         "{e}"
+     );
+ }
+diff --git a/crates/rcfd-api/tests/solid_case_fatigue_two_materials_f1665.rs b/crates/rcfd-api/tests/solid_case_fatigue_two_materials_f1665.rs
+index deafa1481..f475458d2 100644
+--- a/crates/rcfd-api/tests/solid_case_fatigue_two_materials_f1665.rs
++++ b/crates/rcfd-api/tests/solid_case_fatigue_two_materials_f1665.rs
+@@ -358,13 +358,14 @@ fn g_a_refusal_names_the_node_and_the_material() {
+     assert!(text.contains("[10000000.0]"), "{text}");
+     // b is one layer inside a, so every node of b is shared and b has the further places alone
+     let layer = || body_with(0.0, |x| x > 0.5 && x < 1.0);
+-    let e = run("g", layer(), &text).err().expect("refused");
+-    let first = e.lines().next().unwrap();
+-    println!("G: {first}");
+-    let text = first.split("point ").nth(1).expect("a point");
+-    let node: usize = text.split(',').next().unwrap().parse().unwrap();
+-    assert!([0.5, 1.0].contains(&layer().nodes()[node][0]), "{first}");
+-    assert!(text.contains(", material 'b'"), "{first}");
++    let r = ok("g", layer(), &text).report;
++    // judged and told (F-1799, ADR 1855), at the 9 nodes of each side of the layer
++    let (beyond, said) = (&r["beyond_strength"], r["warnings"].to_string());
++    let node = beyond["node"].as_u64().unwrap() as usize;
++    assert!([0.5, 1.0].contains(&layer().nodes()[node][0]), "{beyond}");
++    assert_eq!((&beyond["nodes"], &beyond["material"]), (&json!(18), &json!("b")));
++    assert!(said.contains(&format!("at node {node} ")), "{said}");
++    assert!(said.contains(", material 'b'"), "{said}");
+ }
+ 
+ #[test]
+diff --git a/crates/rcfd-api/tests/solid_case_states_contact_f1656.rs b/crates/rcfd-api/tests/solid_case_states_contact_f1656.rs
+index 1873cd7d4..152c1908f 100644
+--- a/crates/rcfd-api/tests/solid_case_states_contact_f1656.rs
++++ b/crates/rcfd-api/tests/solid_case_states_contact_f1656.rs
+@@ -575,23 +575,20 @@ fn l_both_measures_from_one_run() {
+             1e-8,
+         );
+         assert_eq!(entry["mean_measure"], measure, "{tag}");
+-        let old = run(&scratch(&format!("{tag}_old")), &block(x, y, "von_mises"));
+-        if a < 6e8 {
+-            let old = old.unwrap_or_else(|d| panic!("{d}"));
+-            let want = old.array("safety_factor");
+-            each(
+-                &format!("{tag} against von_mises"),
+-                d.array("safety_factor_von_mises"),
+-                want,
+-                1e-8,
+-            );
+-            assert!(old.report["smallest_safety_factor_of_both"].is_null());
+-            assert!(old.arrays.iter().all(|a| a.0 != "safety_factor_lower"));
+-        } else {
+-            let said = old.err().unwrap();
+-            println!("{tag}: {said}");
+-            assert!(said.contains("strength") && by[1] < 1.0);
+-        }
++        let old = ok(&format!("{tag}_old"), &block(x, y, "von_mises"));
++        let want = old.array("safety_factor");
++        each(
++            &format!("{tag} against von_mises"),
++            d.array("safety_factor_von_mises"),
++            want,
++            1e-8,
++        );
++        assert!(old.report["smallest_safety_factor_of_both"].is_null());
++        assert!(old.arrays.iter().all(|a| a.0 != "safety_factor_lower"));
++        // the mean alone is above the strength: judged and told (F-1799, ADR 1855)
++        let above = a >= 6e8;
++        assert_eq!(old.report["beyond_strength"].is_null(), !above, "{tag}");
++        assert!(!above || by[1] < 1.0, "{tag}");
+     }
+ }
+ 
