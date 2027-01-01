@@ -483,7 +483,7 @@ fn w4_what_does_not_fit_is_refused_before_the_first_step() {
         ),
         (
             "turbulence",
-            swap("[solver]", "[turbulence]\nmodel = \"k_omega_sst\"\n[solver]"),
+            swap("[solver]", "[turbulence]\nmodel = \"k_epsilon\"\n[solver]"),
             meshes,
         ),
     ];

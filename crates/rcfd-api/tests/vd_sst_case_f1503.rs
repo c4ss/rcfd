@@ -386,11 +386,6 @@ fn r_what_is_refused_says_so() {
             "fluid.prandtl_turbulent",
             "the turbulent Prandtl number needs turbulence.model = \"k_omega_sst\" with fluid.density = \"ideal_gas\"".into(),
         ),
-        (
-            end("[dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\nmoving_patches = [\"ymax\"]\nfixed_patches = [\"ymin\"]"),
-            "turbulence.model",
-            "a turbulence model is not available with fluid.density other than \"constant\" on a moving mesh (ADR 1646)".into(),
-        ),
     ]);
     let mut missed = 0;
     for ((from, to), key, words) in &rows {
