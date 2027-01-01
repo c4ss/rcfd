@@ -1,0 +1,99 @@
+# ADR 1802: F-1746 registration: the diffusion of k, omega, epsilon and nuTilda on slanted cells
+
+- Status: registered 2027-01-01, before the code of the key and before every run named in the rows. What was measured before with a throwaway program stands under "Known before"
+- Item: F-1746, first stage: the steady solver with constant density
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`. The places in the code were found by the agent that had the item before
+- Branch `f1746-diffusion-of-turbulence`, on `f1752-change-along-the-wall` ([ADR 1808](1808-f1752-registration-the-change-of-the-velocity-along-a-wall.md)), which stands on F-1747 ([ADR 1803](1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md))
+
+## The fault
+
+Where the line between two cell centres is not normal to the face, the diffusive flux has a part that follows from the gradient of the cells. The turbulence equations form that gradient only if their *convection* scheme needs one. `turbulence.convection` is `upwind` by default, which needs none. So **by default the part is left out**, without a message, and the error does not vanish on a finer mesh.
+
+| Code | Left out |
+| --- | --- |
+| `sst.rs`, `komega_wilcox.rs` (`k`, `omega`), `kepsilon.rs` (`k`, `epsilon`), `sa.rs` (`nuTilda`) | with `upwind`, `central`, `blended` |
+| `rsm.rs` | with every scheme |
+| `sst/variable_density.rs` | with `upwind`, its default |
+
+The energy equation has the same fault (F-1745, ADR 1801, on a branch of its own); the key here follows that one.
+
+## Known before, and a doubt about what it is worth
+
+ADR 1808, amendment 2, suspects this fault behind a mean speed that is 7 % too high in a turbulent channel on tetrahedra. The evidence was a run with `turbulence.convection = "linear_upwind"`, which adds the part **and** changes the convection. The two were then separated with a throwaway program. Periodic channel driven by a fixed force, k-omega SST with wall function, half-height Reynolds number 1000, `solver.face_velocity = "face_centre"`, `solver.change_along_wall = "wall"`; distance from bricks at the same mean y+ (19.64 to 19.65 and 19.41):
+
+| Mesh | Convection of k, omega | Slanted part | Mean speed |
+| --- | --- | --- | --- |
+| split bricks, 8 cells across | `upwind` | out, as today | 19.182 (-2.4 %) |
+| | `upwind` | in | 19.185 (-2.4 %) |
+| | `linear_upwind` | out | 19.311 (-1.7 %) |
+| | `linear_upwind` | in, as today | 19.325 (-1.6 %) |
+| split bricks, 16 | `upwind` | out, as today | 20.818 (+7.2 %) |
+| free mesh, 8 (measured for ADR 1808) | `linear_upwind` | in, as today | 20.237 (+3.0 %) |
+| free mesh, 16 (measured for ADR 1808) | `linear_upwind` | in, as today | 20.793 (+7.1 %) |
+
+At 8 cells the part is worth 0.01 to 0.08 %, the convection scheme 0.7 %. In another channel, 20 cells, without F-1747, the part moved the speed by 0.1 % and the mean eddy viscosity by 1 %.
+
+**Two readings, both kept until the rows have run.**
+
+1. The part belongs in the equations. They are wrong without it, and the exact solutions below show by how much.
+2. It may not be what moves this channel. "Nothing changes along this channel, so the convection counts for nothing" does not hold on tetrahedra: the flow crosses slanted faces, and the cell upstream lies at another height, so `upwind` mixes `k` and `omega` across the channel. That is a guess. And on the free mesh 7 % are left at 16 cells with `linear_upwind`, which has the part and the better convection, so there something else is at work. One candidate: its wall cells differ in height, and some lie below y+ 30, where the wall law is weak.
+
+## Decision
+
+- **D1.** Key `turbulence.slanted_diffusion` = `"by_scheme"` (default, as today) or `"always"`: the diffusion of the turbulence quantities has its slanted part whatever `turbulence.convection` is. The convection keeps its scheme and does not see the gradient.
+- **D2, bounded.** `k`, `omega`, `epsilon` and `nuTilda` must not fall below zero. The part `S` of a cell is known from the last iteration. Where it brings something in (`S >= 0`) it goes to the right side. Where it takes something out, it goes to the diagonal as `-S / q_old`, so the cell loses in proportion to what it has. With `upwind` the matrix then has positive diagonals, no positive entries beside them and a right side that is not negative, and its solution can not be negative. When the values stand still, `q = q_old`, and the two forms are the same: **the limiting does not change the settled solution**. Price: between iterations the equation is not exactly conservative, and it may settle more slowly. With `central` and `blended` the convection itself can give negative values; there the floor of the models stays, as today. The negative form of Spalart-Allmaras takes `S` to the right side whole, because its quantity may be negative.
+- **D3.** With `linear_upwind` and the limited schemes the part is there already; `"always"` then gives the same bits as `"by_scheme"`.
+- **D4.** Walls and given values: as with `linear_upwind` today, from the gradient of the wall cell. A wall function for `k` gives no such part, as its slope at the wall is zero.
+- **D5.** Served: `simple` and `simplec` with constant density, and `k_epsilon`, `k_omega_sst`, `k_omega_wilcox`, `spalart_allmaras`. Refused at the key elsewhere, as untried: `rsm`, laminar and large-eddy models, runs in time, the coupled solver, gas. Those are later stages.
+- **D6.** Hash and written case as before when the key has its default; with the default no operation is added.
+
+## Exact solutions for the models
+
+Without flow, far from walls and with the molecular viscosity negligible, each model has an exact solution that depends on `s = 1 + n.x` alone. The direction `n = (1, 2, 2)/3` is not along any side. Each was put into its equations with 60 digits; what is left is below 1e-29.
+
+| Model | Solution | Exponents and factor |
+| --- | --- | --- |
+| standard k-epsilon | `k = s^a`, `eps = B s^(1.5a - 1)` | a = -4.974496, B = 1.827747 |
+| SST, outer set | `k = s^a`, `omega = B s^(a/2 - 1)` | a = 0.2831454, B = 1.155936 |
+| Wilcox 2006 | the same form | a = 0.5086636, B = 1.608536 |
+| Spalart-Allmaras | `nuTilda + nu = s^q` | q = 1 / 2.622 |
+
+## Rows
+
+"Split bricks": bricks cut into six tetrahedra, inner points moved by a tenth of a cell. Errors are root mean squares over the cells, relative to the root mean square of the solution.
+
+| Row | Check | Limit | Source of the limit | Estimate | Kind |
+| --- | --- | --- | --- | --- | --- |
+| M1 | the four exact solutions in the unit cube, exact values on all sides, split bricks 6, 12 and 24, `"always"`: order of the error of each quantity from 12 to 24 | at least 1.5 | second order expected, a quarter off for the moved points | 1.9 | code verification |
+| M1c | the same with `"by_scheme"`: order | at most 0.5 | the error does not vanish | 0.1 | control |
+| M2 | the error at 24 cells with `"always"` over that of `"by_scheme"` | 0.2 | as M1 | 0.05 | code verification |
+| M3 | bricks that are not cut: the two values of the key | 1e-10 relative | no slant, no part | 1e-14 | code verification |
+| B1 | D2 alone: parts a thousand times the values, both signs, on tetrahedra: smallest solution of the system | above 0 | D2 | met | code verification |
+| B2 | D2 alone: the residual at `q = q_old` against the whole part on the right side | 1e-12 relative | D2 | 1e-16 | code verification |
+| B3 | M1 from a start a thousand times too small and too large: cells on the floor of the model at any iteration | 0 | D2 | 0 | code verification |
+| H1 | channel above, fixed force, split bricks 16, `upwind`, part in: distance of the mean speed from bricks over that of today | **decides**: at most 0.5 = the part is the third error of ADR 1808 | half, as P1 there | 1.0 | diagnosis |
+| H2 | the same with `tvd_van_leer` and with `linear_upwind`, part out | **decides**: at most 0.5 = the convection scheme is | half | 0.2 | diagnosis |
+| H3 | `upwind`, `linear_upwind` and `tvd_van_leer`, each with the part in and out, on split bricks 8 and 16 and on the free mesh 8 and 16: 24 runs, all reported with the lowest, mean and highest y+ | H1 and H2 on the free mesh too | as above | neither met on the free mesh | diagnosis |
+| F1 | plate, length 2, speed 1, viscosity 1e-6, wall function, split bricks: mean friction over the second half against Schlichting's `(2 log10 Re_x - 0.65)^-2.3`; distance with the key less that of today | 1 percentage point | "does not harm" | 0.1 | validation, no harm |
+| F2 | backward-facing step of Driver and Seegmiller, split bricks: distance of the point of reattachment from the measured 6.26 step heights, with the key less that of today | 0.2 step heights | twice the scatter of the measurement | 0.05 | validation, no harm |
+| C1 | H1, F1 and F2: iterations until the friction stays within 0.1 %, over those of today | 1.5 | an estimate | 1.1 | cost |
+| C2 | H1: time per iteration over that of today | 1.15 | one gradient and one sum per quantity | 1.03 | cost |
+| C3 | H1, F1 and F2: residual of the velocity at the end over that of today | 3 | "settles no worse" | 1 | cost |
+| R1 | default against written default: hash, text, fields; `"always"` with `linear_upwind` against `"by_scheme"`: fields; every refusal of D5 | same bits; same bits; an error at the key | D3, D5, D6 | met | no regression |
+| R2 | `baseline_hashes`, case hashes, schema and inventory tests | unedited, green | D6 | green | no regression |
+
+M1 to M3, B1 to B3 and R1 become tests. H1 to H3 run with the throwaway program, which can take the part out of every scheme; F1, F2 and C1 to C3 with the real key. All on generated cases.
+
+`turbulence.convection` has no limiter for `linear_upwind`; `solver.linear_upwind_limiter` acts on the momentum only. The limited scheme in H2 and H3 is therefore `tvd_van_leer`.
+
+**Planted fault:** the part is left out with `"always"`. M1 and M2 must fail.
+
+**Decision rule.** The key is accepted on the exact solutions: it is done if M1, M2, M3, B1, B2, B3, R1 and R2 hold, and F1, F2 and C1 to C3 show no harm. H1 to H3 do not judge the key but the claim about the channel:
+
+- H1 met, H2 not: the part is the third error, and the channel has its cure here.
+- H2 met, H1 not: the convection scheme is. The key stays, but it is **not** the cure of the channel; ADR 1808 and the documentation then say so, and the documentation names the scheme to use on tetrahedra.
+- Both or neither: written down as open, with the numbers.
+
+**Follow-up, not in this item:** if H2 is met, a warning of `validate` for `upwind` convection of the turbulence quantities on tetrahedra, and the question of the default.
+
+**Not claimed:** solvers in time, coupled and gas solvers, `rsm`, large-eddy models, periodic pairs (they keep the straight part unless `periodic_scheme` treats them as inner faces), very flat cells, a change of the default.
