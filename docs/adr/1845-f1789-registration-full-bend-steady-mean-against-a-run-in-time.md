@@ -101,3 +101,9 @@ The estimates are guesses: no run in time of this bend exists.
 The place at 20 cells is known from tetrahedra. For bricks with 20 cells only one state was stored; if run 53112368938 or a later one gives two, the place in bricks is added here as a finding and the limits stay.
 
 A mesh that swings and misses one of A1 to A4 is not used for part B. That is then reported as "swings, but not like the finer mesh".
+
+## Note, 2027-01-01, before any run: the opposite starts, and the place of the swing in bricks
+
+Run [53112368938](https://github.com/c4ss/rcfd/actions/runs/53112368938), 20 cells, bricks; told in full in ADR 1803 (branch `f1747-half-models`). Starts with a flow across of 0, +0.05 and -0.05 lean by -0.153, +0.152 and +0.151, with losses of 0.43193, 0.43195 and 0.43188. So both sides exist and are equal, but the sign of the start does not choose between them. A fixed push of the program is not seen; that its small unevenness picks the side is certain for the start without a flow across, and its size is not measured. Whether the condition of amendment 2 is met by this is for the lead to say. No run is started.
+
+The place in bricks, from the two runs that lean to the same side: the change is largest 0.5 to 1 width behind the bend (rms 0.013 in the core, 0.018 in its inner half against 0.003 in its outer half), and 1e-5 before the bend. So the bricks with 20 cells themselves lie inside A1, A2 and A3, and with 0.25 inside A4. The limits stay.
