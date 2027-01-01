@@ -89,3 +89,7 @@ At 16 and 24 cells the speed still rises, and the friction is 0.4 and 1.0 percen
 | K9b | the same with the key of F-1760 | 0.1 | as K9 | as K9 | not stated | code verification (robustness) |
 
 Known before: with `barth_jespersen` the residual stays at 2.8e-4 (K9) and 1.0e-4 (K9b), without a limiter it reaches 1e-8. In both the mean speed is steady, so K9 is about the residual and not about a wrong result. Mean speed and its swing are printed with the rows. A miss of K9 or K9b does not stop the item: the docs then say nothing about settling.
+
+## Amendment 3, 2027-01-01, before the first run of K9: an error at periodic faces
+
+Another agent (F-1773) found that the velocity gradient in cells at a periodic face is wrong on tetrahedra; the channel of K9 is periodic both ways. K9 therefore runs once more with `solver.periodic_gradient = "partner_cell"`, which is exact for the momentum of `simple` and `simplec`, for both limiters. K9 is judged on the registered pair; the second pair is a report.
