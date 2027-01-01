@@ -59,3 +59,48 @@ No default changes and no code ships in this item.
 ## Tried before this was written
 
 Small runs with the program on this machine, only to see that each set-up runs: the cavity with 16 and 64 cells and the channel with 16 and 64 across, both modes, `alpha_u` 1.0 and 0.7, 10 to 20 steps. All settled, in 12 to 17 passes in the cavity and 22 to about 100 in the channel. So A6 and A7 are **not blind** for the first steps. No two runs were compared with each other. The valve was not tried here with 1.0; a short step of the hosted run does that before the long ones start.
+
+## Amendment 1 (2027-01-01, before the hosted run): the valve, whose steps do not all settle
+
+Run 53103896380 of F-1585 shows that the valve with `barth_jespersen` and 0.9 uses up its 100 passes in nearly every step once it has opened a little, and with upwind in about half of them. So A8 cannot compare settled steps alone. Limits stay. Changed:
+
+- A8 and A9 run with both convection schemes, and A8 is judged for each. At most 100 passes and a tolerance of 1e-8, as in F-1585.
+- Beside each number stands how many steps settled, for each `alpha_u`. If fewer than nine in ten settle in one of the two runs of a comparison, A8 is given as the two effects together and not as that of `alpha_u` alone.
+- A6 does not count the valve. Whether 1.0 settles in more or fewer steps than 0.9 is reported in A9.
+
+## Amendment 2 (2027-01-01, before the hosted run): why the steps of the valve do not settle
+
+Asked by the lead. Amendment 1 compared valve runs whose steps do not settle. This one looks for the reason and replaces the valve rows A8 and A9 by B1 to B6. Only measurements; a cure is an item of its own.
+
+**Case.** The valve of F-1585, 22344 cells, with the model. The disc goes from 3 to 4 mm in 5 ms and stays until 12 ms; steps of 1e-4 s, at most 100 passes, tolerance 1e-8. `base` is exactly the set-up of V1 with `barth_jespersen`, so with `pressure_upwind = "predicted"` and `alpha_u` 0.9. Each run changes one thing:
+
+| Run | Changed |
+|---|---|
+| `base_300` | 300 passes |
+| `flux` | `pressure_upwind = "flux"` |
+| `limited_rho` | density upwind, speed and energy as in `base` |
+| `smooth` | a smooth limiter (Venkatakrishnan over the range of the field) in place of Barth and Jespersen; it has no case key |
+| `van_albada` | `tvd_van_albada`, a smooth limiter a case file can choose; density upwind |
+| `upwind`, `upwind_300` | `convection = "upwind"` as in V1. The density stays second order **without a limiter** there, which I had not noticed: `fluid.density_scheme` has a default of its own |
+| `upwind_rho` | `upwind`, density upwind too |
+| `alpha_1`, `alpha_0.7`, `alpha_1_300`, `upwind_alpha_1` | `alpha_u` |
+| `half`, `alpha_1_half` | half the step |
+| `all`, `all_300` | upwind for speed, energy and density, `flux`, `alpha_u` 1 |
+
+| Row | Measured | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B1 | every run: how many steps settled, and passes | reported | | `base` under half; `upwind_rho` and `all` nearly all | - | code verification |
+| B2 | every step: the largest change of pressure, temperature, speed, k, omega and eddy viscosity in the last 20 passes, which of them is the largest, and in which cell: gap, moving disc, seat, port, chamber, outlet | reported | | the speed or omega, in the gap | - | code verification |
+| B3 | Cd after the first 2 ms, 100 against 300 passes, `base` and `upwind` | 0.3 percent | a tenth of the limit of V1 | 0.05 percent: V1 itself came out at 0.16 to 0.44 | 6 | solution verification |
+| B4 | Cd, `alpha_u` 0.9 against 1.0: `base`, `upwind`, and `base` with 300 passes | 1 percent | A8 | not known | none | code verification |
+| B5 | Cd of every other run against `base`; `half` against `base`, `alpha_1_half` against `alpha_1` | reported | | | - | solution verification |
+| B6 | the mass error of a step, in every run | reported, with the limit of V2, 1e-10, beside it | V2 of ADR 1774 | below it where all steps settle | - | code verification |
+
+**What each outcome means.**
+
+- B3 holds: V1 of ADR 1774 can be trusted as far as the unsettled steps go, and says so. B3 misses: V1 is marked as not trustworthy until it is run again, although it met its limit.
+- One change alone makes at least nine in ten steps settle: that is the cause, or the way round it, and becomes an item, with its effect on Cd from B5.
+- Only `all` does: the cause is not one thing, and B2 says where to look next.
+- Not even `all`: none of these is the cause. Then it is the model, the law of the wall or the motion, and the next measurement is the same valve laminar and the same valve at rest.
+- The cell of B2 stays at one place in most steps: that place is looked at first, before any change of a scheme.
+- B4 is read as said under A8; the rule of nine in ten of amendment 1 stays.
