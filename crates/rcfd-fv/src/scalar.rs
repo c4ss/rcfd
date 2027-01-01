@@ -14,7 +14,9 @@
 use crate::bc::FaceCoeffs;
 use crate::convection::{convection, ConvScheme};
 use crate::ddt::{add_ddt, History, TimeScheme};
-use crate::diffusion::{laplacian_opt, uniform_gamma, GradientOptions};
+use crate::diffusion::{
+    laplacian_opt, secondary_boundary_gradient, secondary_cell_gradient, uniform_gamma, GradientOptions,
+};
 use crate::field::ScalarField;
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
@@ -235,7 +237,8 @@ impl PatchFlux {
     }
 }
 
-/// Boundary fluxes per patch, evaluated with the boundary coefficients that [`sweep`] assembles.
+/// Boundary fluxes per patch, evaluated with the boundary coefficients that [`sweep`] assembles. The part of the diffusion along a
+/// slanted face is not in it; [`ScalarTransport::boundary_flux`] has it.
 /// Empty (2-D) patches are skipped.
 pub fn boundary_flux(geom: &FvGeometry, phi: &[f64], gamma: &[f64], field: &ScalarField) -> Vec<PatchFlux> {
     let bc: Vec<FaceCoeffs> = field.boundary_coeffs(geom);
@@ -384,9 +387,38 @@ impl ScalarTransport {
         res
     }
 
-    /// Boundary fluxes per patch for the current field.
+    /// Boundary fluxes per patch for the current field, as the equation has them: with the part of the diffusion along a slanted face
+    /// of a given value where the scheme has a gradient (F-1805, ADR 1861). A face with a slant below 1e-12 counts as square.
     pub fn boundary_flux(&self, phi: &[f64]) -> Vec<PatchFlux> {
-        boundary_flux(&self.geom, phi, &self.gamma(), &self.field)
+        let (geom, cells, gamma) = (&*self.geom, &self.field.values, self.gamma());
+        let mut out = boundary_flux(geom, phi, &gamma, &self.field);
+        if !self.convection.needs_gradient() {
+            return out;
+        }
+        let bc = self.field.boundary_coeffs(geom);
+        let bvals = self.field.boundary_values(geom);
+        let grad = if self.coupled {
+            CoupledNonOrth::build(geom, |pi| self.field.bc(pi).is_coupled()).scalar_gradient(geom, cells, &bvals)
+        } else {
+            least_squares(geom, cells, &bvals)
+        };
+        let opts = self.gradient.unwrap_or_default();
+        let grad = secondary_cell_gradient(geom, cells, &bvals, &grad, &opts).unwrap_or(grad);
+        let sf = geom.mesh.face_area_vectors();
+        let slanted = |f: usize| {
+            let d = geom.delta[f];
+            let k = vec3::sub(sf[f], vec3::scale(d, vec3::dot(sf[f], sf[f]) / vec3::dot(sf[f], d)));
+            if geom.empty[f] || bc[f - geom.n_internal].a != 0.0 || vec3::norm(k) <= 1e-12 * vec3::norm(sf[f]) {
+                return None;
+            }
+            let g = secondary_boundary_gradient(geom, f, &grad, cells, &bvals, opts.boundary)?;
+            Some(gamma[f] * vec3::dot(k, g))
+        };
+        for p in &mut out {
+            let faces = geom.mesh.patch(&p.patch).expect("a patch of this mesh").faces();
+            p.diffusive = faces.filter_map(slanted).fold(p.diffusive, |q, s| q - s);
+        }
+        out
     }
 
     /// Net outflow through all boundaries minus the integrated source: zero for a converged,

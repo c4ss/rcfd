@@ -2121,6 +2121,10 @@ Fields appear as `sim.field("<name>")`, in VTU output and in `res_<name>` monito
 
 Reports: `scalar_flux` (`scalar`, optional `patch`) is the net discrete outflow through a patch, or the conservation
 imbalance of all boundaries minus the integrated source when no patch is given. `scalar_average` is the volume average.
+`scalar_flux` is the flux of the equation, with its part along the wall on slanted cells such as tetrahedra (F-1805, ADR 1861). Before
+that part was left out, so values on such cells differ from those of older versions. Cells that stand square on the wall, such as boxes and
+straight prism layers, give what they gave. With `solver.convection` `"upwind"`, `"central"` or `"blended"` the equation itself has no
+such part.
 
 `species.<name>` are mass fractions of a mixture. All but one are transported and the balance species (`remainder = true`,
 else the last one by name) is closed by difference `Y_N = 1 - sum Y_i`, so the fractions sum to one to round-off. The balance
