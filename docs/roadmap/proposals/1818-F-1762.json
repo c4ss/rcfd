@@ -3,7 +3,8 @@
   "adr": "1818",
   "item": "F-1762",
   "base": "144527190bb14cda0d8024c66401868ecb4beca1",
-  "status": "todo",
-  "note": "ADR 1818, 2027-01-01, built, not done: solver.symmetry_face_value = \"face_centre\" (simple, simplec; default cell, unchanged) takes speed, turbulence quantities, temperature and scalars of a symmetry plane at the centre of its face. With this key alone every row is met (run 53078447769): a linear change exact to 3e-15, half against whole laminar channel 1.7e-4 instead of 2.2e-3. With the keys of F-1747 and F-1752, which are not on main, two rows miss (run 53078428159): half against whole turbulent channel 2.0e-2 (limit 5e-3), planes against periodic sides 2.5e-2 (limit 2e-2). By hand the first is -1.86 percent without this key too. Before it is recommended it is to be tried on a large mesh with layers.",
+  "status": "partial",
+  "note": "ADR 1818, 2027-01-01, partial by the lead's decision (the registered rule gives todo): solver.symmetry_face_value = \"face_centre\" (simple, simplec; default cell, unchanged) takes speed, turbulence quantities, temperature and scalars of a symmetry plane at the centre of its face. With this key alone every row is met (run 53078447769): a linear change exact to 3e-15, half against whole laminar channel 1.7e-4 instead of 2.2e-3. With the keys of F-1747 and F-1752, which are not on main, two rows miss (run 53078428159): half against whole turbulent channel 2.0e-2 (limit 5e-3), planes against periodic sides 2.5e-2 (limit 2e-2). By hand the first is -1.86 percent without this key too. Before it is recommended it is to be tried on a large mesh with layers.",
+  "gap": "The two rows that miss with the keys of F-1747 and F-1752, which are parked; a trial on a large mesh with thin layers; the part of row F12 that was not evaluated (pressure, and strain and omega by distance from the plane).",
   "follow_ups": []
 }

@@ -178,3 +178,7 @@ The process check of the pull request asks for things this record lacked. No lim
 | F7 | code verification |
 | F11 | code verification |
 | F13 | code verification |
+
+## Decision of the lead (2027-01-01)
+
+The key lands with the default `cell`, and the item is **partial** instead of the todo that the registered rule gives, because the code is there and every row with this key alone is met; open are the two rows with the keys of F-1747 and F-1752, both parked, a large mesh with thin layers, and the part of F12 that was not evaluated.
