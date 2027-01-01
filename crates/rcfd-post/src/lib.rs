@@ -9,6 +9,7 @@ pub mod convergence;
 pub mod derived;
 pub mod duct_line;
 pub mod duct_modes;
+pub mod face_flow;
 pub mod fan_rom;
 pub mod fwh;
 pub mod glb_check;

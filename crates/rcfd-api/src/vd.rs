@@ -120,6 +120,9 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
     }
 }
 
+/// The default of `fluid.inner_tolerance`.
+pub(crate) const INNER_TOLERANCE: f64 = 1e-8;
+
 /// `fluid.*` keys and their defaults (a different value with `density = constant` is an error).
 const FLUID_DEFAULT_FLOATS: [(&str, f64); 10] = [
     ("fluid.gas_constant", 287.058),
@@ -131,7 +134,7 @@ const FLUID_DEFAULT_FLOATS: [(&str, f64); 10] = [
     ("fluid.conductivity", 0.0),
     ("fluid.reference_pressure", 101325.0),
     ("fluid.relax_density", 1.0),
-    ("fluid.inner_tolerance", 1e-8),
+    ("fluid.inner_tolerance", INNER_TOLERANCE),
 ];
 
 const FLUID_DEFAULT_STRINGS: [(&str, &str); 6] = [

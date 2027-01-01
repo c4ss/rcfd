@@ -1,0 +1,11 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test wall_friction_balance_f1751 b1_laminar_friction_on_tetrahedra_carries_the_force
+# ADR 1807: the change of the velocity along the wall with its sign reversed in the reports
+--- a/crates/rcfd-fv/src/wall_offset.rs
++++ b/crates/rcfd-fv/src/wall_offset.rs
+@@ -43,5 +43,5 @@
+         for ((f, g), s) in faces.clone().zip(&grad).zip(&mut out) {
+             if !geom.empty[f] && bc[f - geom.n_internal].a == 0.0 {
+-                s[k] = vec3::dot(offset_over_distance(geom, f), *g);
++                s[k] = -vec3::dot(offset_over_distance(geom, f), *g);
+             }
+         }

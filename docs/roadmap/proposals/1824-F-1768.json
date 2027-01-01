@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1824",
+  "item": "F-1768",
+  "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
+  "status": "done",
+  "note": "ADR 1824, 2027-01-01: `rcfd post --along` also gives for each cut the flow from the solver's face fluxes, as `face_flow`, where the restart file of the same state lies beside the solution. The cells that the cut passes are closed by their own balance, so the flow is the solver's to rounding and does not depend on how the cut lies. The report says whether the file was used, or why not. Without such a file the answer is the same as before to the byte.",
+  "follow_ups": []
+}
