@@ -149,3 +149,29 @@ The limit was 3 percent, so **P5 is missed at 16 cells**. The distance grows whe
 "Against none" in S3 also holds the change that F-1747 makes, which is wanted; if S3 is missed, the row with `change_along_wall` alone left out decides which key it was.
 
 The rows run on GitHub with the program of this branch (run 53061048864, queued when this was written).
+
+## Amendment 5, 2027-01-01: results of amendment 4 on 8 and 16 cells, and three rows about the cells beside the wall, before they are looked at
+
+**Results (run 53061048864, part "small").**
+
+| Row | Result | Verdict |
+|---|---|---|
+| S1 | 24.914 (+4.1 %) at 8 cells; above 26.26 (+9.8 %) at 16, still rising, friction 0.8 % below the force. Lowest first cell at y+ 194 and 90 | **missed**. The wall law at low y+ is not the cause |
+| S2 | a = 0.05: +2.9 % at 8, +0.9 % at 16 (bricks +14.1 %, +3.8 %). a = 0.02: +7.0 %, +3.0 % (bricks +33.7 %, +10.1 %) | holds. The momentum equation alone converges on the free mesh |
+| S3 | all keys against none: +4.8 %, +5.6 % | **missed** as written. It is the gain from F-1747; `change_along_wall` alone makes 0.2 % and 0.05 % |
+| S3e | 1.0 % and 0.5 % below the exact value | holds |
+| S4 | half-height Reynolds number 1000: lowest, mean, highest y+ 40, 61, 105 at 8 cells and about 20, 32, 51 at 16 | recorded |
+
+What is left is `k`, `omega` and the wall function on slanted cells. Without any key the free mesh is 10.1 % too fast at 8 cells. With F-1747 alone it is 17.1 % too fast: two errors cancel in part today.
+
+**A suspicion from reading `sst.rs`.** The law of the wall gives shear, production and `omega` only to cells with a face on the wall. On tetrahedra other cells touch the wall with an edge or a corner. They lie nearly as close to it and get none of that. Their shear comes from a Green-Gauss gradient with plain interpolation, which is not exact on slanted cells even for a linear field.
+
+Classes: **F** has a face on the wall, **E** touches it with an edge or a corner only, **I** is the rest.
+
+| Row | What is done | Expected | How it is read |
+|---|---|---|---|
+| T1 | the free mesh inside, one layer of prisms on each wall, its cell centre at the mean y+ of the free mesh's first cells. 8 and 16 cells, half-height Reynolds number 1000, with all keys, with none, and with F-1747 alone. Against bricks at that y+ | with all keys the distance falls to half or less | at 16 cells a third or less of +7.1 % left: the error sits in the cells at the wall. Two thirds or more left: it sits in `k` and `omega` in the slanted inside. Between: both |
+| T2 | the settled runs with all keys on the free mesh, 8 and 16 cells: `k`, `omega` and the eddy viscosity against the distance from the wall, by class, over those of bricks at the same distance | E: `omega` at least 10 % too high, eddy viscosity at least 10 % too low. F and I within 10 % | the class that is off most carries the error |
+| T3 | no solver: the log profile held at the cell centres, production `nu_t S^2` summed by class, with the gradient of the code and with least squares, over the exact sum | E: the gradient of the code is off by 20 % or more, least squares by less | says whether the gradient can be the cause in E |
+
+T1 also takes the slant away from the cells that have a wall face, so it cannot tell E from F. T2 does that.
