@@ -60,3 +60,14 @@ Written after the first hosted runs, 53035785042 (Windows) and 53035788126 (Linu
 - **Not covered by that permission:** the test `l_the_schema_gains_the_kind_and_two_texts` of F-1619 holds one more. It stays red until the maintainer has answered.
 
 Failures of these two runs that do not come from this item: on Windows the test D1 of F-1144, which hashes the lines on stderr too, known since F-1632; on Linux the recorded output bytes on the skip list and check A of F-1680, on the base of this branch.
+
+## Addendum 1, 2027-01-01: the runs of the checksums
+
+On 240b004ad: 53048285596 (Windows) and 53048288408 (Linux), with the ten files of the checksums, check I and the tests of A to G.
+
+| | Windows | Linux |
+| --- | --- | --- |
+| A to G and I | all pass | all pass |
+| the ten files with the new checksums | all pass | all pass but three tests |
+
+The three are `d1_case_files_without_the_keys` of F-616, `b0_case_files_without_the_table` of F-973 and `b1_case_files_keep_their_bits` of F-1142. They compare output bytes recorded on Windows and fail on Linux without this item too; the gate leaves them out there by its skip list (ADR 1418), a run of chosen tests does not. H is open until the pull request has run the whole list.
