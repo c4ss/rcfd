@@ -108,3 +108,9 @@ A4 prints its force and largest pressure for the record, without a limit. By han
 - `contact_pressure` is now the mean over the faces round a node, and no longer the force of the node over its area.
 - Single nodes scatter less. On two rings with a fit and irregular cells the largest one off the outline fell by 18 to 38 %. The mean pressure of these rings moved by less than 1 %.
 - Where the first surface hangs over the outline, the nodes at the edge now bear and those beside them bear less. A rigid block over an elastic one had 0.17 to 1.55 times the right pressure there, and now has it within 0.1 %.
+
+## Amendment 2, 2026-12-31, after the Linux run and before the run of what it changes
+
+The Linux run 53048834563 at 5037973ab: every test met its limits, and the three planted faults of this record and the three of ADR 1792 were caught. The fault of ADR 1765, which looks for the places in the deformed state, was **not** caught by U2.
+
+The reason is D1. The pieces of the faces are cut in the undeformed model and keep their weights. Where the opposite place is then looked for decides much less, and the answers of U2 stay the same within its limits even with the fault. With `drawn_distance = "ignore"` it still decides, since the distance left out is taken at the undeformed places. So the patch stays and its command names K1 of ADR 1792 in place of U2. Limit: K1 must fail with it. U2 stays as a test.
