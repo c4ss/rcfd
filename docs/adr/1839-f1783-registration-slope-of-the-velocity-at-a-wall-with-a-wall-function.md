@@ -109,7 +109,7 @@ Mean speed against plain bricks in percent, each run with the trial program, swi
 | S1 | law 0.14 to 0.15 for the fit over the faces; 0.51 to 0.58 over the points | missed for `point_neighbours` |
 | S2 | free 2.5 to 0.08, mirrored 0.19 to 0.04 | holds |
 | S3 | **W alone counts on mirrored bricks.** The registered guess (D) was wrong, the one after the held layer right | |
-| S4 | at most 1.9 percent off, all three and W alone | holds |
+| S4 | at most 1.9 percent off with all three, 2.1 with W alone | holds |
 | **S5** | **free 16: 1.0 to 6.3 and 0.2 to 5.8 percent; W alone 4.7 and 4.0** | **missed** |
 | S6 | 3.4 to 8.6, 2.8 to 8.4 | missed |
 | S8 | 0.7 and 0.8 points further off | missed |
