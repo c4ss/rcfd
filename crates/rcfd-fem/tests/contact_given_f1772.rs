@@ -1,4 +1,4 @@
-//! N2 of ADR 1828, amendment 4 (F-1772): a condition whose gap is given by prescribed displacements on both sides is left out,
+//! N2 and P7 of ADR 1828, amendments 4 and 6 (F-1772): a condition whose gap is given by prescribed displacements on both sides is left out,
 //! and the free unknowns do not notice. Two blocks are pressed together; on the side `xmin` both are held so that they overlap.
 
 use rcfd_fem::builders::{hex_box, tet_box};
@@ -67,7 +67,10 @@ fn solve(hex: bool, friction: f64, steps: usize, open: bool) -> (ContactResult, 
     if open {
         pair = at.iter().fold(pair, |p, &n| p.initial_gap(n, 1.0));
     }
-    let options = ContactOptions::new(steps, 1e-10).max_augmentations(200).max_cycles(200);
+    let options = ContactOptions::new(steps, 1e-10)
+        .max_augmentations(200)
+        .max_cycles(200)
+        .leave_out_given(true);
     (
         contact::solve(&model, &held(&model), &[], &[pair], &options).unwrap(),
         at,
@@ -96,5 +99,19 @@ fn n2_the_free_unknowns_do_not_notice() {
         assert!(overlap <= 1e-12 * 3.0, "{name}: {overlap:e}");
         // the rest bears
         assert!(auto.nodes.iter().filter(|n| n.force > 0.0).count() > at.len());
+    }
+}
+
+#[test]
+fn p7_without_the_option_the_run_is_refused_as_before() {
+    for hex in [true, false] {
+        let (model, _) = blocks(hex);
+        let pair = ContactPair::new("up.zmin", Target::Surface("low.zmax".into()), 2e12);
+        let options = ContactOptions::new(1, 1e-10);
+        let refused = contact::solve(&model, &held(&model), &[], &[pair], &options)
+            .unwrap_err()
+            .to_string();
+        println!("P7 {refused}");
+        assert!(refused.contains("gap tolerance"), "{refused}");
     }
 }

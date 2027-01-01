@@ -1,16 +1,19 @@
-//! Conditions that no force can meet (F-1772, ADR 1828 amendment 4). Where the unknowns on both sides of a contact are
-//! prescribed, as on a cut through both bodies, the gap is given. If it misses the tolerance, its force would grow with each
-//! augmentation and change nothing but the reactions. Such a condition is left out; the free unknowns do not notice.
+//! Conditions that no fair force can meet (F-1772, ADR 1828 amendments 4 and 6). Where the unknowns on both sides of a
+//! contact are prescribed, as on a cut through both bodies, the gap is given for the greater part. If it misses the
+//! tolerance, the contact closes it with the small free part at a very large force, or never. Such a condition is left out.
 
 use super::*;
 
-/// The part of the gradient of a gap at free unknowns, over its largest value, up to which the gap counts as given. A mesh in
-/// single precision misses a plane by about 1e-7.
+/// The free part of a gap is the sum of the sizes of its gradient at free unknowns over that at all unknowns. Up to this one
+/// the gap counts as given. A mesh in single precision misses a plane by about 1e-7.
 const FREE: f64 = 1e-6;
+/// The same for a condition at a node, which has half of the gradient alone: the node is held, and so is at least a tenth of
+/// the place opposite. A mean over faces takes in free nodes of its own body and closes at a fair force.
+const FREE_AT_NODE: f64 = 0.45;
 
 impl ContactSet {
-    /// Leaves out from here on the closed conditions of `all` whose gap misses `tolerance` and depends on the prescribed
-    /// unknowns `fixed` alone; whether there were any.
+    /// Leaves out from here on the closed conditions of `all` whose gap misses `tolerance` and that the prescribed
+    /// unknowns `fixed` give, wholly or for the greater part; whether there were any.
     pub(super) fn leave_out_given(&self, all: &[Vec<Eval>], fixed: &[(usize, f64)], tolerance: f64) -> bool {
         let misses = |e: &Eval| e.active && e.gap.abs() > tolerance;
         if !all.iter().flatten().any(misses) {
@@ -18,23 +21,24 @@ impl ContactSet {
         }
         let mut free = vec![true; self.dofs.n_equations()];
         fixed.iter().for_each(|&(eq, _)| free[eq] = false);
-        let given = |kin: &Kin| {
-            let (mut largest, mut at_free) = (0.0f64, 0.0f64);
+        let given = |kin: &Kin, most: f64| {
+            let (mut every, mut at_free) = (0.0f64, 0.0f64);
             for (&v, g) in kin.nodes.iter().zip(kin.grad.chunks_exact(3)) {
                 for (c, x) in g.iter().enumerate() {
-                    largest = largest.max(x.abs());
+                    every += x.abs();
                     if self.dofs.equation(v, c).is_some_and(|eq| free[eq]) {
-                        at_free = at_free.max(x.abs());
+                        at_free += x.abs();
                     }
                 }
             }
-            at_free <= FREE * largest
+            at_free <= most * every
         };
         let mut marks = self.given.borrow_mut();
         let mut found = false;
-        for (k, entries) in all.iter().enumerate() {
+        for (k, (p, entries)) in self.pairs.iter().zip(all).enumerate() {
+            let most = if p.points.is_none() { FREE_AT_NODE } else { FREE };
             for (i, e) in entries.iter().enumerate().filter(|(_, e)| misses(e)) {
-                if e.kin.as_ref().is_some_and(given) {
+                if e.kin.as_ref().is_some_and(|kin| given(kin, most)) {
                     if marks.is_empty() {
                         *marks = all.iter().map(|v| vec![false; v.len()]).collect();
                     }
