@@ -1387,6 +1387,9 @@ advanced = "A model variant or wall treatment; the default is the standard form.
 [keys."turbulence.wall_omega_production"]
 advanced = "Keeps omega from running away in wall cells below y+ 5; the default is every earlier result."
 
+[keys."turbulence.wall_omega_rows"]
+advanced = "Lets the omega solve reach every cell while the wall values move; the default is every earlier result."
+
 [keys."turbulence.wall_treatment"]
 advanced = "A model variant or wall treatment; the default is the standard form."
 

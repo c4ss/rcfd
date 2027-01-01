@@ -1957,6 +1957,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "wall_omega_rows",
+            Schema::enumeration("penalty", &["penalty", "exact"])
+                .doc("How the omega of the wall cells above y+ 5 is imposed in the omega equation of k_omega_sst with wall_omega automatic (F-1794, ADR 1850): penalty (default, every earlier result) multiplies the diagonal of these rows by 1e8, which lets the linear solver stop before the other cells are solved while the wall values still move; exact gives these rows the imposed value alone. k_epsilon has wall_epsilon_rows")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "time_fallback",
             Schema::enumeration("none", &["none", "euler"])
                 .doc("Time step of k and omega of k_omega_sst with solver.time_scheme bdf2 (F-1490, ADR 1619): none (default, every earlier result) takes bdf2 in every cell, and a value that fell to less than about a quarter in one step can then come out below zero, is cut to a tiny one and can start a runaway; euler takes the implicit Euler step in such a cell, for k and for omega each by its own two old values, and bdf2 in every other cell")

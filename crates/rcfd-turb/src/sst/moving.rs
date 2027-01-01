@@ -271,13 +271,24 @@ impl KOmegaSst {
 
     /// Solve `m x = b` with the partners of the wrap pairs, and of the true seams with `periodic_partner = new_level`, at the new
     /// level; `x` enters with the values of the start of the sweep.
-    pub(super) fn solve_paired(&self, mut m: FvMatrix, x: &mut [f64], phi: &[f64], gamma: &[f64]) {
+    /// `alone`: cells whose row is their value alone (ADR 1850), which takes no link either.
+    pub(super) fn solve_paired(
+        &self,
+        mut m: FvMatrix,
+        x: &mut [f64],
+        phi: &[f64],
+        gamma: &[f64],
+        alone: Option<&[Option<f64>]>,
+    ) {
         let pairs = self
             .moving
             .as_ref()
             .map(|v| &v.implicit)
             .or(self.implicit_pairs.as_ref());
-        let links = pairs.map_or_else(Vec::new, |p| self.pair_links(p, phi, gamma));
+        let mut links = pairs.map_or_else(Vec::new, |p| self.pair_links(p, phi, gamma));
+        if let Some(alone) = alone {
+            links.retain(|l| alone[l.0].is_none());
+        }
         if links.is_empty() {
             m.solve(x, &self.solver);
             return;
