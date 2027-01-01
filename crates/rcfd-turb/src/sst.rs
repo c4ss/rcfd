@@ -704,7 +704,18 @@ impl KOmegaSst {
         let mut wnew = wv.clone();
         impose_rows(&mut mw, self.wall_omega_rows, &wall_w, &mut wnew);
         let alone = (self.wall_omega_rows == WallEpsilonRows::Exact).then_some(&wall_w[..]);
+        let part = |m: &FvMatrix, x: &[f64]| {
+            let r = m.residual(x);
+            let q = |w: bool| (0..n).filter(|&c| wall_w[c].is_some() == w).map(|c| r[c] * r[c]).sum::<f64>().sqrt();
+            (q(true), q(false))
+        };
+        let (keep, r0) = (mw.clone(), part(&mw, &wnew));
         self.solve_paired(mw, &mut wnew, phi, &gw_f, alone);
+        let r1 = part(&keep, &wnew);
+        if std::env::var("R94LOG").is_ok() {
+            let held = wall_w.iter().filter(|w| w.is_some()).count();
+            eprintln!("R94 {held} {:.3e} {:.3e} {:.3e} {:.3e}", r0.0, r0.1, r1.0, r1.1);
+        }
         wnew.iter_mut().for_each(|x| *x = x.max(1e-10));
         self.omega.values = wnew;
 
