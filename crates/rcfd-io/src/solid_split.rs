@@ -152,7 +152,12 @@ fn no_split(nodes: &[Vec3], cells: &[&[usize]], surfaces: &[(String, CutSurface)
         .collect();
     let quoted = |list: Vec<usize>| -> Vec<String> { list.iter().map(|&s| format!("'{}'", surfaces[s].0)).collect() };
     let all = 0..surfaces.len();
-    let alone = quoted(all.clone().filter(|&s| !inside.iter().any(|i| i[s])).collect());
+    let empty: Vec<usize> = all.clone().filter(|&s| !inside.iter().any(|i| i[s])).collect();
+    let blamed = |s: usize| empty.is_empty() || empty.contains(&s);
+    let plane = all
+        .clone()
+        .any(|s| blamed(s) && matches!(surfaces[s].1, CutSurface::Plane { .. }));
+    let alone = quoted(empty.clone());
     let why = if !alone.is_empty() {
         format!("nothing of it lies inside {}", alone.join(", nor inside "))
     } else {
@@ -165,7 +170,6 @@ fn no_split(nodes: &[Vec3], cells: &[&[usize]], surfaces: &[(String, CutSurface)
         };
         format!("nothing of it lies inside all of them at once{without}")
     };
-    let plane = surfaces.iter().any(|s| matches!(s.1, CutSurface::Plane { .. }));
     let turn = if plane {
         ". The normal of a plane points to the new body"
     } else {

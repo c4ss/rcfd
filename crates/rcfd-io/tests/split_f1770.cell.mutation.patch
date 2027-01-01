@@ -2,7 +2,7 @@
 diff --git a/crates/rcfd-io/src/solid_split.rs b/crates/rcfd-io/src/solid_split.rs
 --- a/crates/rcfd-io/src/solid_split.rs
 +++ b/crates/rcfd-io/src/solid_split.rs
-@@ -902,7 +902,7 @@
+@@ -906,7 +906,7 @@
          let edges = kind.edges().iter().map(|&[a, b]| norm(sub(p[a], p[b])));
          let edges = edges.fold([f64::INFINITY, 0.0f64], |[lo, hi], l| [lo.min(l), hi.max(l)]);
          slivers.push(Sliver {

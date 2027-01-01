@@ -546,12 +546,12 @@ fn k_refusals() {
             "plug",
             vec![("side", cylinder([510.0, 470.0], 310.0)), ("floor", above(0.43))],
         ),
-        "nothing of it lies inside 'side'. The normal of a plane points to the new body. The body reaches from x 0.0",
+        "nothing of it lies inside 'side'. The body reaches from x 0.0",
     );
     says(
         &mesh,
         &request("plug", vec![("side", cylinder(CENTRE, RADIUS)), ("floor", below(0.0))]),
-        "nothing of it lies inside 'floor'. ",
+        "nothing of it lies inside 'floor'. The normal of a plane points to the new body. ",
     );
     says(
         &mesh,
