@@ -1,0 +1,68 @@
+//! F-1797 (ADR 1853): what the guards of the carried quantities ([`crate::growth_guard`]) say, and the residual and range of each
+//! for the log and the status.
+
+use super::{Engine, Simulation, StepSummary};
+use crate::growth_guard::extremes;
+use serde_json::{json, Value};
+
+impl Simulation {
+    /// Call after an iteration or step: hands out the warning of a lowered relaxation, and ends the run where a quantity grows
+    /// without limit. A step that ends with a message of its own keeps it.
+    pub(super) fn watch_carried(&mut self, step: &mut StepSummary) {
+        let mut said = self.scalars.as_mut().map_or(Vec::new(), |s| s.take_growth());
+        let heat = self.energy.as_mut().and_then(|e| e.notice.take());
+        said.extend(heat.map(|n| ("energy".to_string(), "temperature".to_string(), n)));
+        if self.failure.is_some() || self.steady_diverged.is_some() {
+            return;
+        }
+        let at = if self.is_steady() {
+            format!("iteration {}", step.index)
+        } else {
+            format!("step {}, time {:.6e}", step.index, step.time)
+        };
+        for (section, what, n) in said {
+            let why = n.message(&what, &section, &at, self.geom.mesh.cell_centres()[n.cell]);
+            if n.relax.is_some() {
+                let mut w = n.to_json(&what, &why);
+                w["iteration"] = json!(step.index);
+                self.landing_warnings.push(w);
+            } else {
+                self.break_down(step, why, Some(what), Some(n.cell));
+                if let Some(b) = &mut self.broken {
+                    b.grown = Some(n.value);
+                }
+                return;
+            }
+        }
+    }
+
+    /// Hands out the warnings of lowered relaxations, for a caller that does not take all warnings of a step.
+    pub(crate) fn take_lowered_relaxations(&mut self) -> Vec<Value> {
+        let all = std::mem::take(&mut self.landing_warnings);
+        let (said, rest) = all.into_iter().partition(|w| w["kind"] == "relaxation_lowered");
+        self.landing_warnings = rest;
+        said
+    }
+
+    /// Name, residual and smallest and largest value of every carried scalar and species, and of the temperature (`T`) of a run with
+    /// constant density.
+    pub fn carried(&self) -> Vec<(&str, f64, [f64; 2])> {
+        let heat = self
+            .energy
+            .as_ref()
+            .filter(|_| !matches!(self.engine, Engine::VarDensity(_)));
+        let heat = heat.map(|e| ("T", e.res_t, extremes(&e.solver.t.values)));
+        heat.into_iter()
+            .chain(self.scalars.iter().flat_map(|s| s.carried()))
+            .collect()
+    }
+
+    /// Adds `res_<name>` and `range_<name>` of every carried quantity to `v`, which keeps the fields it has.
+    pub(crate) fn add_carried(&self, v: &mut Value) {
+        let Some(v) = v.as_object_mut() else { return };
+        for (name, res, range) in self.carried() {
+            v.entry(format!("res_{name}")).or_insert(json!(res));
+            v.entry(format!("range_{name}")).or_insert(json!(range));
+        }
+    }
+}

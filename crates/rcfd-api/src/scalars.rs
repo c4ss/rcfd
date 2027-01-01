@@ -15,6 +15,7 @@
 
 use crate::case::{Case, Diagnostic};
 use crate::exprs;
+use crate::growth_guard::{extremes, Carried, GrowthGuard, Notice};
 use crate::level::{balance_key, refusal, settled, unbalanced, Hold};
 use crate::zone_sources::{ZoneSources, ZoneTerms};
 use rcfd_core::expr::Compiled;
@@ -394,6 +395,32 @@ struct Entry {
     settled: bool,
     /// The key of sources that must cancel in every step of a transient run (F-1352).
     balance_key: Option<String>,
+    /// Looks whether the values grow from sweep to sweep (F-1797), and what it last said.
+    guard: GrowthGuard,
+    notice: Option<Notice>,
+}
+
+/// Gives the guard of `e` the values `before` the sweep that has just ended, and in time its step.
+fn look(e: &mut Entry, before: Option<Vec<f64>>, dt: Option<f64>) {
+    let Some(before) = before else { return };
+    let ScalarTransport {
+        geom,
+        field,
+        source,
+        sink,
+        fixed,
+        relax,
+        ..
+    } = &mut e.transport;
+    let mut now = Carried {
+        geom,
+        field,
+        source: source.as_deref(),
+        sink: sink.as_deref(),
+        fixed: fixed.as_deref(),
+        relax: dt.is_none().then_some(relax),
+    };
+    e.notice = e.guard.look(&before, &mut now, dt);
 }
 
 /// Configured scalars and species.
@@ -624,6 +651,8 @@ fn make(
         hold,
         settled: false,
         balance_key: balance_key(case, section, name),
+        guard: GrowthGuard::of(case, section == "species"),
+        notice: None,
     }
 }
 
@@ -804,6 +833,7 @@ impl ScalarState {
                 }
             }
             let geom = e.transport.geom.clone();
+            let before = e.guard.before(&e.transport.field);
             if let Some(h) = &mut e.hold {
                 let t = &mut e.transport;
                 let gamma = |f: usize| t.diffusivity_face.as_ref().map_or(t.diffusivity, |d| d[f]);
@@ -815,6 +845,7 @@ impl ScalarState {
                 h.after(&geom, &mut t.field.values);
             }
             e.settled = settled(&geom, &t.field, t.source.as_deref(), t.sink.as_deref());
+            look(e, before, None);
             worst = worst.max(e.res);
         }
         self.update_algebraic(ctx);
@@ -841,6 +872,7 @@ impl ScalarState {
                     e.transport.diffusivity_face = Some(nf.iter().map(|v| v / e.schmidt).collect());
                 }
             }
+            let before = e.guard.before(&e.transport.field);
             if let Some(key) = &e.balance_key {
                 let geom = e.transport.geom.clone();
                 let t = &mut e.transport;
@@ -860,6 +892,7 @@ impl ScalarState {
                     t.fixed = None;
                     h.after(&geom, &mut t.field.values);
                     worst = worst.max(e.res);
+                    look(e, before, Some(dt));
                     continue;
                 }
             }
@@ -868,6 +901,7 @@ impl ScalarState {
                 "diffusive" => e.transport.advance(&zeros, dt, scheme),
                 _ => e.transport.advance(phi, dt, scheme),
             };
+            look(e, before, Some(dt));
             worst = worst.max(e.res);
         }
         self.update_algebraic(ctx);
@@ -955,6 +989,24 @@ impl ScalarState {
         if let Some(e) = self.species.iter_mut().find(|e| e.name.eq_ignore_ascii_case(name)) {
             e.chem = Some((source, sink));
         }
+    }
+
+    /// What the guard of each quantity said after the last sweep, with its table and its name (F-1797).
+    pub(crate) fn take_growth(&mut self) -> Vec<(String, String, Notice)> {
+        let mut out = Vec::new();
+        for (section, entries) in SECTIONS.into_iter().zip([&mut self.passive, &mut self.species]) {
+            for e in entries.iter_mut() {
+                let said = e.notice.take();
+                out.extend(said.map(|n| (format!("{section}.{}", e.name), format!("scalar {}", e.name), n)));
+            }
+        }
+        out
+    }
+
+    /// Residual and smallest and largest value of every quantity that is carried or diffused.
+    pub(crate) fn carried(&self) -> impl Iterator<Item = (&str, f64, [f64; 2])> {
+        let all = self.passive.iter().chain(&self.species).filter(|e| e.alg.is_none());
+        all.map(|e| (e.name.as_str(), e.res, extremes(&e.transport.field.values)))
     }
 
     /// Residual of the last sweep per entry.

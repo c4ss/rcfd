@@ -2085,7 +2085,12 @@ Per entry:
 * `diffusivity` [m^2/s] or `schmidt` (D = nu/Sc, which follows a temperature-dependent or non-Newtonian face viscosity)
 * `initial`
 * `source` (value per second, uniform)
-* `relax` (default 1, the frozen-flux problem is linear)
+* `relax` (default 1): under-relaxation in a steady run. 1 is the fastest and right on most meshes. The problem is linear, but part of
+  the diffusion over slanted faces is taken from the iteration before, and where steep cells meet a jump of the diffusivity the scalar
+  then grows from one iteration to the next. rcfd lowers `relax` by itself when that happens, see
+  [`solver.growth_guard`](#a-carried-quantity-that-grows-solvergrowth_guard). `res_<name>` does **not** show it: it is normalised with
+  the size of the values and stays near 1 while they explode. Look at the smallest and largest value, which the log line and the
+  status give as `range_<name>`
 * `boundaries.<patch>` with `type` = `zero_gradient` (default) | `fixed` | `gradient`, `value` and, for `fixed`, a
   dimensionless `value_expression` of x, y, z (F-104)
 
@@ -4093,6 +4098,33 @@ A free-surface run is watched for speed and mass error only, a compressible run 
 
 A drive that the reference does not know, such as a strong momentum or heat source or a user function, can cause a false alarm. For
 the other solvers the key has no effect; see the two guards beside this one.
+
+## A carried quantity that grows (`solver.growth_guard`)
+
+`solver.growth_guard` (`relax` default, `stop`, `off`) looks at every carried scalar and species and at the temperature of laminar runs
+with constant density (F-1797, ADR 1853), in `simple`, `simplec`, `coupled`, `piso` and `pimple`.
+
+**What can happen.** The diffusion through a face has a part along the line between the two cells and a slanted part, taken from the
+iteration before. On steep cells (that line is far off the normal of the face) the slanted part is large. If the diffusivity also
+jumps there, as the eddy viscosity does where a wall layer meets free tetrahedra, its error can be larger after every iteration than
+before, usually with changing sign. Measured on tetrahedra at 82 degrees: a jump of 1 : 100 gives a growth of 1.22 per iteration. With
+an even diffusivity it takes about 84.5 degrees. With `solver.convection = "upwind"` the slanted part is left out: nothing grows, but
+the diffusion on slanted faces is then wrong.
+
+**What rcfd does.** It compares the largest change of a value in an iteration with a measure: the largest change of the first 10
+iterations, or the range of start and set values if that is more, and for a species at least 1.
+
+* `relax`: above 3 times the measure in 5 iterations in a row without getting smaller, the `relax` of this quantity is halved, not below
+  0.05, and a warning says so. A settled result does not depend on it. The exception is a quantity whose level nothing fixes
+  ([above](#a-steady-scalar-or-temperature-that-nothing-fixes-f-1330-adr-1401)) with a `relax` below 1. If the quantity still grows,
+  above 100 times the measure in 10 iterations in a row, the run ends with state `diverged` and exit code 6.
+* `stop`: only the end of the run. In time there is no relaxation, so `relax` does the same as `stop` there.
+* `off`: nothing is looked at.
+
+A run whose values do not grow keeps every bit. Some cases no relaxation cures, such as a jump of 1 : 1000 in the cells above. Then make
+these cells less steep, or set `solver.gradient_secondary_limiter = "barth_jespersen"`: it keeps the values bounded, but it changes the
+result, also the flux through a wall, where the diffusivity jumps. In time a quantity with a negative `linear_coefficient` is not looked at,
+since it may grow for a good reason.
 
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)
 
