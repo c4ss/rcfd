@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1807",
+  "item": "F-1751",
+  "base": "bde202011424c9fd40bfb43cab8b00ec79f07fea",
+  "status": "done",
+  "note": "ADR 1807, 2027-01-01, done: on tetrahedra the force reports do not show the friction that the momentum equation applies, 1 percent off in a laminar channel and 15 with a wall function. The hint SV327 and the docs name the setting that does: solver.wall_loads = { stress = \"wall_velocity\", cell_offset = \"corrected\" }. With it the friction carries the driving force within 0.1 percent. The default is unchanged. Making it the default would move 40 tests, 9 of them because the flow itself changes with upwind, central and the coupled solver; the list is in the ADR. Runs 53069694939, 53091259407; planted fault 53075607364.",
+  "follow_ups": []
+}

@@ -42,7 +42,7 @@ fn bare(k: &str) -> bool {
     !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-fn key_literal(k: &str) -> String {
+pub(crate) fn key_literal(k: &str) -> String {
     if bare(k) {
         k.to_string()
     } else {
@@ -51,7 +51,7 @@ fn key_literal(k: &str) -> String {
 }
 
 /// A dotted key as written in the file (`a . "b"` -> `a.b`); `None` if it has a form this module does not read.
-fn read_key(s: &str) -> Option<String> {
+pub(crate) fn read_key(s: &str) -> Option<String> {
     let mut parts = Vec::new();
     for p in s.split('.') {
         let p = p.trim();
@@ -73,7 +73,7 @@ fn read_key(s: &str) -> Option<String> {
 }
 
 /// The table a header line opens (`[a.b]` -> `a.b`); `Some(None)` for an array-of-tables header, `None` for no header.
-fn header(line: &str) -> Option<Option<String>> {
+pub(crate) fn header(line: &str) -> Option<Option<String>> {
     let t = line.trim();
     if t.starts_with("[[") {
         return Some(None);
@@ -88,7 +88,7 @@ fn header(line: &str) -> Option<Option<String>> {
 }
 
 /// Byte range of the value of `key = value` on one line, and whether the value is complete on that line.
-fn value_span(line: &str) -> Option<(usize, usize)> {
+pub(crate) fn value_span(line: &str) -> Option<(usize, usize)> {
     let eq = line.find('=')?;
     let b = line.as_bytes();
     let start = eq + 1 + (line[eq + 1..].len() - line[eq + 1..].trim_start().len());
@@ -135,6 +135,58 @@ fn value_span(line: &str) -> Option<(usize, usize)> {
     Some((start, trimmed_end))
 }
 
+/// For each line of a TOML `text`, whether it begins outside a value written over several lines (ADR 1809 D7): a row of
+/// numbers in a list is no header, and a line of a long string no setting.
+pub(crate) fn top_lines(text: &str) -> Vec<bool> {
+    let b = text.as_bytes();
+    let mut out = vec![true];
+    let (mut i, mut depth) = (0, 0i32);
+    let mut open: &[u8] = b""; // the quotes that end the string we are in
+    while i < b.len() {
+        let rest = &b[i..];
+        if !open.is_empty() {
+            if rest.starts_with(open) {
+                i += open.len();
+                // a long string may end in one or two quotes of its own
+                while open.len() == 3 && b.get(i) == Some(&open[0]) {
+                    i += 1;
+                }
+                open = b"";
+                continue;
+            }
+            match b[i] {
+                b'\\' if open[0] == b'"' && b.get(i + 1).is_some_and(|c| *c != b'\n') => i += 1,
+                b'\n' => {
+                    if open.len() == 1 {
+                        open = b""; // no TOML; the line rule goes on
+                    }
+                    out.push(open.is_empty() && depth == 0);
+                }
+                _ => {}
+            }
+            i += 1;
+            continue;
+        }
+        match b[i] {
+            q @ (b'"' | b'\'') => {
+                open = if rest.starts_with(&[q; 3]) {
+                    &rest[..3]
+                } else {
+                    &rest[..1]
+                };
+                i += open.len() - 1;
+            }
+            b'#' => i += rest.iter().position(|c| *c == b'\n').unwrap_or(rest.len()) - 1,
+            b'[' | b'{' => depth += 1,
+            b']' | b'}' => depth -= 1,
+            b'\n' => out.push(depth == 0),
+            _ => {}
+        }
+        i += 1;
+    }
+    out
+}
+
 /// Set dotted `path` to `value` in TOML `text`; `None` when the place cannot be found with confidence.
 pub fn toml_set(text: &str, path: &str, value: &Value) -> Option<String> {
     let lit = toml_literal(value)?;
@@ -146,9 +198,11 @@ pub fn toml_set(text: &str, path: &str, value: &Value) -> Option<String> {
         return None;
     }
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let top = top_lines(text);
     let headers: Vec<(usize, Option<String>)> = lines
         .iter()
         .enumerate()
+        .filter(|(i, _)| top[*i])
         .filter_map(|(i, l)| header(l).map(|h| (i, h)))
         .collect();
     let next_header = |after: usize| headers.iter().map(|h| h.0).find(|&i| i > after).unwrap_or(lines.len());
@@ -168,7 +222,7 @@ pub fn toml_set(text: &str, path: &str, value: &Value) -> Option<String> {
         Some((s, e)) => {
             for (i, l) in lines.iter().enumerate().take(e).skip(s) {
                 let t = l.trim_start();
-                if t.starts_with('#') || t.is_empty() {
+                if !top[i] || t.starts_with('#') || t.is_empty() {
                     continue;
                 }
                 let Some(eq) = l.find('=') else { continue };
