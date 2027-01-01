@@ -273,7 +273,9 @@ fn plug(dir: &Path, ten: bool) {
         &out,
     ]);
     println!("{}{}", text(&o.stdout), text(&o.stderr));
-    assert!(text(&o.stdout).contains("face zmax is on both bodies under one name"));
+    assert!(
+        text(&o.stdout).contains("face zmax is on both bodies, and has a name for each part: plug.zmax and body.zmax")
+    );
     assert_eq!(o.status.code(), Some(0));
 }
 
@@ -330,6 +332,17 @@ fn r_the_new_faces_are_contacts_as_they_are() {
         (borne.abs() - 1.0e7 * area_ten).abs() / (1.0e7 * area_ten),
         1e-3,
     );
+
+    // T: the same pressure on the top of the small body alone
+    let r = run(
+        &dir,
+        "two.msh",
+        &["plug", "body"],
+        &rows.replace("\"zmax\"", "\"plug.zmax\""),
+    );
+    println!("T {} {}", r.report["contacts"]["floor"], r.report["reactions"]);
+    let bottom = r.report["reactions"]["zmin"][2].as_f64().unwrap();
+    at_most("T bottom", (bottom.abs() - 1.0e7 * area).abs() / (1.0e7 * area), 1e-3);
 }
 
 #[test]
@@ -378,6 +391,37 @@ fn s_the_temperature_of_the_small_body_stays_in_its_bounds() {
         .map(|(&n, a)| (a[0] - t[n]).max(t[n] - a[1]).max(0.0))
         .fold(0.0, f64::max);
     at_most("S outside the neighbours, of 750 K", out / 750.0, 0.01);
+}
+
+#[test]
+fn u_a_case_with_a_node_set_of_the_name_of_a_group() {
+    let dir = scratch("u");
+    let cube = tet_box([0.0; 3], [0.01; 3], [2; 3]).unwrap();
+    let mut mesh = SolidMesh::new(cube.nodes().to_vec()).unwrap();
+    for b in cube.blocks() {
+        mesh.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+    }
+    for (name, sides) in [("walls", &["xmin", "ymin"][..]), ("inflow", &["xmin"])] {
+        let faces = sides.iter().flat_map(|s| cube.surface_set(s).unwrap().to_vec());
+        mesh.add_surface_set(name, faces.collect()).unwrap();
+    }
+    write(&dir, &mesh);
+    let case = "[mesh]\nsource = \"file\"\nfile = \"whole.msh\"\n\n[materials.steel]\nyoungs_modulus = 2.0e11\n\
+                poisson_ratio = 0.3\n\n[constraints.walls]\nset = \"walls\"\n\n[loads.p]\nkind = \"pressure\"\n\
+                set = \"inflow\"\npressure = 1.0e5\n";
+    let file = dir.join("case.toml");
+    std::fs::write(&file, case).unwrap();
+    let Ok(CaseRun::Solid(r)) = run_solid_case_any(&file, None) else {
+        panic!("the group 'inflow' is not known")
+    };
+    assert_eq!(r.setup.model.mesh().surface_set("inflow").unwrap().len(), 8);
+    let own = "\n[node_sets.inflow]\nbox_min = [-1.0, -1.0, -1.0]\nbox_max = [1.0, 1.0, 1.0]\n";
+    std::fs::write(&file, case.to_string() + own).unwrap();
+    let Err(told) = run_solid_case_any(&file, None) else {
+        panic!("a node set of the name of a group was taken")
+    };
+    println!("U refused: {told:?}");
+    assert!(format!("{told:?}").contains("inflow"));
 }
 
 #[test]

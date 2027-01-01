@@ -20,7 +20,9 @@ rcfd split part.msh --name ring --out two.msh --cylinder side=0,0,0:0,0,1:20 --p
   `surface`. A face is named after a surface only if all its nodes lie on it and it runs along it. Any other new face is in
   `ring.edge` and `part.edge`; leave those without a contact. All other names stay.
 - **An outside face that the cut divides**, say `top`, keeps its name over both bodies, so a load on `top` still acts on all of
-  it. The command names such faces.
+  it. Its parts are `ring.top` and `part.top`, for a load or a constraint on one body. The command lists them. Solid cases read
+  these names; a flow case and `rcfd check-mesh` know a face by one name only, the whole. A name that is there already, from an
+  earlier split, keeps its meaning, and the answer says which part got none.
 
 In a solid case file the result is the `[mesh]`:
 

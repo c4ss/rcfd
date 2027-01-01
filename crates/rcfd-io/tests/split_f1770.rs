@@ -1,12 +1,13 @@
 //! F-1770 (ADR 1826), a body split into two, written and read again. A: volumes; B: areas, normals, nodes on the
 //! surface; C: the two sides; D: the rim; F: a mesh that follows the surface; G: ten-node cells; H: names; J: slivers;
-//! K: refusals; L: a surface from a file; P: time. Every value is printed.
+//! K: refusals; L: a surface from a file; P: time; T: the parts of a divided face; U: faces in several groups. Every value is printed.
 
 use rcfd_core::vec3::{cross, dot, norm, sub, unit, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
+use rcfd_fem::convert::from_mesh;
 use rcfd_fem::mesh::{FaceRef, SolidMesh};
 use rcfd_io::solid_split::{split, SplitReport, SplitRequest};
-use rcfd_io::{gmsh_solid, gmsh_write};
+use rcfd_io::{gmsh, gmsh_solid, gmsh_write};
 use rcfd_mesh::body_split::{ClosedSurface, CutSurface};
 use rcfd_mesh::surface::TriSurface;
 use std::collections::{BTreeMap, BTreeSet};
@@ -140,6 +141,9 @@ fn two_sides(m: &SolidMesh, new: &str, old: &str) {
     assert!(of(new).is_disjoint(&of(old)), "a node is in both bodies");
     let mut pairs = 0;
     for n in m.surface_set_names().filter(|n| n.starts_with(&format!("{new}."))) {
+        if m.surface_set(&n[new.len() + 1..]).is_some() {
+            continue; // the part of an old face
+        }
         let other = n.replacen(new, old, 1);
         let face = |f: &FaceRef| -> (BTreeSet<[u64; 3]>, Vec3) {
             let p = m
@@ -186,7 +190,17 @@ fn a_b_c_d_a_pocket_cut_out_of_a_mesh_that_does_not_follow_it() {
 
         // D: nothing in "edge", and the rim is one closed line
         let sets: Vec<&str> = m.surface_set_names().filter(|n| n.contains('.')).collect();
-        assert_eq!(sets, ["body.floor", "body.side", "plug.floor", "plug.side"]);
+        assert_eq!(
+            sets,
+            [
+                "body.floor",
+                "body.side",
+                "body.zmax",
+                "plug.floor",
+                "plug.side",
+                "plug.zmax"
+            ]
+        );
         let edges = |set: &str| -> BTreeSet<(usize, usize)> {
             let faces = m.surface_set(set).unwrap().iter().map(|&f| corners(&m, f));
             faces
@@ -396,7 +410,46 @@ fn h_names_and_a_body_that_is_not_split() {
     let plug: BTreeSet<usize> = m.element_set("plug").unwrap().iter().copied().collect();
     let top = m.surface_set("zmax").unwrap();
     let on_plug = top.iter().filter(|f| plug.contains(&f.element)).count();
-    assert_eq!(r.divided, ["zmax"]);
+    // T: the parts of the face that is cut in two, which the file gives back beside the whole
+    let parts = ["plug.zmax", "block.zmax"].map(|n| m.surface_set(n).unwrap());
+    assert_eq!(parts[0].len(), on_plug);
+    assert_eq!(parts[0].len() + parts[1].len(), top.len());
+    assert!(parts[0].iter().all(|f| plug.contains(&f.element)) && parts[1].iter().all(|f| !plug.contains(&f.element)));
+    at_most(
+        "T parts",
+        (area(&m, "plug.zmax") + area(&m, "block.zmax") - 1.0).abs(),
+        1e-12,
+    );
+    assert_eq!(r.divided.len(), 1);
+    assert_eq!(
+        (r.divided[0].name.as_str(), &r.divided[0].parts[0]),
+        ("zmax", &"plug.zmax".to_string())
+    );
+    assert_eq!(
+        m.node_set("plug.zmax").unwrap(),
+        m.surface_set_nodes("plug.zmax").unwrap()
+    );
+    // a second split keeps all of them
+    let mut again = request("ring", vec![("bore", cylinder(CENTRE, 0.2))]);
+    again.body = Some("plug".into());
+    let (twice, r) = done(&m, &again);
+    println!("T {:?}", r.divided);
+    for n in [
+        "zmax",
+        "plug.zmax",
+        "block.zmax",
+        "ring.zmax",
+        "ring.plug.zmax",
+        "plug.plug.zmax",
+        "plug.side",
+    ] {
+        assert!(twice.surface_set(n).is_some(), "{n} is lost");
+    }
+    at_most(
+        "T twice",
+        (area(&twice, "plug.zmax") - area(&m, "plug.zmax")).abs(),
+        1e-12,
+    );
     println!("H zmax: {on_plug} of {} faces on the plug", top.len());
     assert!(on_plug > 0 && on_plug < top.len());
     two_sides(&m, "plug", "block");
@@ -591,4 +644,51 @@ fn p_two_hundred_thousand_cells() {
     let (_, r) = split(&mesh, &[], &pocket()).unwrap();
     println!("P {} cells: worst {:?}", mesh.n_elements(), r.worst_quality);
     at_most("P seconds", start.elapsed().as_secs_f64(), 60.0);
+}
+
+#[test]
+fn u_the_groups_of_a_face_that_is_in_several() {
+    // ymin is in `inlet` and `outer`, xmin in `inlet` and `inflow`
+    let cube = tet_box([0.0; 3], [1.0; 3], [4; 3]).unwrap();
+    let side = |n: &str| cube.surface_set(n).unwrap().to_vec();
+    let mut mesh = SolidMesh::new(cube.nodes().to_vec()).unwrap();
+    for b in cube.blocks() {
+        mesh.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+    }
+    for (name, sides) in [
+        ("inlet", &["xmin", "xmax", "ymin"][..]),
+        ("outer", &["ymin", "ymax"]),
+        ("inflow", &["xmin"]),
+    ] {
+        mesh.add_surface_set(name, sides.iter().flat_map(|s| side(s)).collect())
+            .unwrap();
+    }
+    let file = gmsh_write::to_string(&mesh).unwrap();
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("split_f1770_groups.msh");
+    std::fs::write(&path, &file).unwrap();
+    let sets = |m: &SolidMesh| -> BTreeMap<String, (Vec<FaceRef>, Option<Vec<usize>>)> {
+        let of = |n: &str| (m.surface_set(n).unwrap().to_vec(), m.node_set(n).map(<[usize]>::to_vec));
+        m.surface_set_names().map(|n| (n.to_string(), of(n))).collect()
+    };
+    let today = sets(&from_mesh(&gmsh::read_file(&path).unwrap()).unwrap());
+    let (flow, groups) = gmsh::read_file_with_groups(&path).unwrap();
+    let mut with = from_mesh(&flow).unwrap();
+    gmsh_solid::add_groups(&mut with, &groups).unwrap();
+    let prisms = gmsh_solid::read_bytes_with_prisms(file.as_bytes(), &Default::default())
+        .unwrap()
+        .0;
+    for (route, m) in [("plain", sets(&with)), ("prisms", sets(&prisms))] {
+        for (n, now) in &m {
+            let was = today.get(n).map_or("none".to_string(), |s| s.0.len().to_string());
+            println!("U {route} {n}: {was} faces before, {} after", now.0.len());
+        }
+        // no set of before gains or loses a face or a node; only the name that had none is new
+        for (n, was) in &today {
+            assert_eq!(m.get(n), Some(was), "{n}");
+        }
+        let new: Vec<&String> = m.keys().filter(|n| !today.contains_key(*n)).collect();
+        assert_eq!(new, ["inflow"]);
+        assert_eq!(m["inflow"].0.len(), 32);
+    }
+    assert_eq!((today["inlet"].0.len(), today["outer"].0.len()), (96, 32));
 }
