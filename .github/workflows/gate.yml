@@ -16,8 +16,20 @@ jobs:
           toolchain: "1.99.0"
           components: rustfmt, clippy
       - name: clippy
-        run: cargo clippy -p rcfd-mcp --tests --locked -- -D warnings
+        run: cargo clippy -p rcfd-linalg -p rcfd-core -p rcfd-io -p rcfd-fem -p rcfd-api -p rcfd-cli -p rcfd-mcp -p rcfd-runner -p rcfd-workspace --all-targets --locked -- -D warnings
       - name: programs of the workspace
         run: cargo build --release --locked -p rcfd-workspace --bins
       - name: the tools
+        if: always()
         run: cargo test --release --locked -p rcfd-mcp --test cut_out_sandbox_f1659 --test cut_out_sandbox_f1790 --no-fail-fast -- --nocapture
+      - name: the new warnings of a piece
+        if: always()
+        run: |
+          cargo test --release --locked -p rcfd-api --test solid_case_cut_out_states_f1790 -- --nocapture
+          cargo test --release --locked -p rcfd-api --test solid_case_cut_out_friction_f1790 o_another -- --nocapture
+          cargo test --release --locked -p rcfd-api --test solid_case_cut_out_f1659 --test solid_case_cut_out_bodies_f1772
+      - name: the last pass and the factor in a file together
+        if: always()
+        run: |
+          cargo test --release --locked -p rcfd-api --test solid_case_last_pass_f1812 --test solid_case_factor_file_f1810 --no-fail-fast -- --nocapture
+          cargo test --release --locked -p rcfd-cli --test solid_last_pass_f1812 --test solid_factor_file_f1810 --no-fail-fast -- --nocapture
