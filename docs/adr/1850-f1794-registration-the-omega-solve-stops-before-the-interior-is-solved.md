@@ -83,3 +83,7 @@ On the lead's word one case in time with wall functions: a channel of 8 by 1 hei
 Seen before this was written: the script was tried with the program of today, so `penalty` alone. With 1 pass the mean eddy viscosity was 40 percent of its swing away from its settled course, with 2 passes 13 percent, with 5 passes 0.001 percent. How much of that is the splitting of the step and how much the early stop, only the comparison can say.
 
 **Nu-tilde of `sa`.** The law of the wall holds it by the same scaled rows (table above). It stays as it is here and is not measured.
+
+## Note, 2027-01-01: one more place
+
+#1572 (F-1503), not on `main` when the table above was made, brings k-omega SST into the variable-density solver. `rcfd-turb/src/sst/variable_density.rs` holds omega in wall cells with the same 1e8 times the diagonal. So once it is on `main` the gas solver belongs to the table too, and the key of this item does not reach it.
