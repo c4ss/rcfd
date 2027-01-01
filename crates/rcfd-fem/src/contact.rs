@@ -3533,6 +3533,7 @@ fn drive_with(
 ) -> Result<ContactResult> {
     let model = stages[0].model;
     options.check()?;
+    let made_before = condense::work().sparse_factors;
     let mut set = ContactSet::new(model, pairs, options)?;
     let dofs = model.dof_map();
     let n = dofs.n_equations();
@@ -4094,6 +4095,14 @@ fn drive_with(
         .with_reactions(reactions)?
         .with_stats(SolverStats::new(SOLVER_NAME, nf, iterations, last_residual));
     let forces = set.resultants(result.displacement_values(), &nodes)?;
+    // F-1771 (ADR 1827 D5): so that the estimate of a check can be compared
+    let made = condense::work().sparse_factors - made_before;
+    if made > 0 {
+        watch::note(&format!(
+            "{made} factorisations in {iterations} iterations of {} load steps",
+            steps.len()
+        ));
+    }
     Ok(ContactResult {
         forces,
         result,

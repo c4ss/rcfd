@@ -40,6 +40,18 @@ const FRONT_TRIAL_S: f64 = 0.9;
 
 /// How often a contact solve factors its matrix in a load step, as a rule, least and most (ADR 1713, amendment 3).
 const CONTACT_SOLVES: [usize; 2] = [10, 40];
+/// How often a contact solve with metal that yields factors its matrix without friction: for each stage and for each load step,
+/// counted in runs with 4-node cells and with cells that have nodes on their edges (F-1771, ADR 1827 D1).
+const YIELDING_SOLVES: [[usize; 2]; 2] = [[6, 1], [16, 4]];
+/// The same with friction, for each load step.
+const YIELDING_ROUGH: usize = 35;
+/// The time of such a run goes from the product of count and speed over this to the product times this: two independent
+/// factors of 2, `2^sqrt(2)` (D2).
+const YIELDING_RANGE: f64 = 2.7;
+/// The copies of the matrix beside the factor in such a run (D3).
+const YIELDING_MATRICES: u64 = 5;
+/// The memory of such a run over the sum with open contacts, least, and over that with closed ones, most (D4).
+const YIELDING_MEMORY: [f64; 2] = [0.8, 1.25];
 /// The usual passes through a cycle of states until it repeats (ADR 1737 D15).
 const CYCLE_PASSES: [usize; 2] = [2, 4];
 
@@ -142,6 +154,10 @@ pub struct Cost {
     pub condensations: Option<[usize; 2]>,
     /// The case has states that follow each other.
     states: bool,
+    /// The usual factorisations of a run with metal that yields (ADR 1827 D1).
+    yielding: Option<usize>,
+    /// The memory of such a run, least and most, bytes (ADR 1827 D4).
+    yielding_memory: Option<[u64; 2]>,
     /// The range of [`measured_range`], for a solve with contacts whose memory is that of its bodies.
     measured: Option<[f64; 2]>,
 }
@@ -414,6 +430,9 @@ const CONDENSED: &str = "with condense the bodies are factorised once and not in
 const BOTH: &str =
     "the row of contact solves of a body that starts open, and that condense factorises the bodies less often, \
                     are not counted";
+/// ADR 1827 D1, D2.
+const YIELDING_WORDS: &str =
+    "; the count is a rule from a few counted runs with metal that yields, and the range is a guess: a run can lie outside";
 const STEPS: &str = "the time of the steps is not counted";
 const CG: &str = "[solver] method = \"cg\" makes no factor";
 const STATES: &str = "[fatigue.states] with [solver] method = \"cg\" makes no factor";
@@ -525,6 +544,8 @@ impl Cost {
             joint: (setup.bodies.iter()).any(|b| !(b.contacts.is_empty() && b.preloads.is_empty())),
             condensations: condensations(setup),
             states: setup.time_random.is_some(),
+            yielding: None,
+            yielding_memory: None,
             measured: None,
         };
         if let Some(l) = &setup.layout {
@@ -600,6 +621,7 @@ impl Cost {
             }
         } else if let (Some(b), Some(y)) = (&setup.bodies, &setup.yielding) {
             c.contact(&mut m, [y.load_steps(b); 2], b, None);
+            c.yields(y.load_steps(b), b, &setup.model, &m, why)?;
         } else if let Some(b) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) {
             // a preload is tightened first and then loaded
             let stages = if b.preloads.is_empty() { 1 } else { 2 };
@@ -625,6 +647,17 @@ impl Cost {
         let largest = c.factorisations.iter().map(|f| f.held as u64 * f.bytes + f.matrices);
         let matrices = 16 * 2 * m.a.col.len() as u64;
         c.memory_bytes = BASE + dense + largest.max().unwrap_or(0).max(matrices);
+        if let Some(range) = &mut c.yielding_memory {
+            // until here the sum beside the factor with open contacts, and that factor
+            let [beside, open] = *range;
+            c.memory_bytes += beside;
+            let closed = c.factorisations.iter().map(|f| f.bytes).max().unwrap_or(0);
+            let all_open = c.memory_bytes - closed + open.min(closed);
+            *range = [
+                (YIELDING_MEMORY[0] * all_open as f64) as u64,
+                (YIELDING_MEMORY[1] * c.memory_bytes as f64) as u64,
+            ];
+        }
         if let Some(p) = &c.preconditioned {
             c.memory_bytes = c.memory_bytes.max(BASE + mesh_bytes(&setup.model) + p.bytes);
         }
@@ -700,6 +733,54 @@ impl Cost {
         };
         f.usual = f.note.is_none().then(|| [0, 1].map(|k| CONTACT_SOLVES[k] * steps[k]));
         self.push(f);
+    }
+
+    /// What a run with metal that yields needs beside [`Cost::contact`] (ADR 1827 D1, D3, D4): the count, and for now the
+    /// bytes beside the factor and those of a factor with open contacts.
+    fn yields(
+        &mut self,
+        steps: usize,
+        b: &BodiesSetup,
+        model: &SolidModel,
+        closed: &Matrix,
+        why: &RefCell<String>,
+    ) -> Option<()> {
+        let mesh = model.mesh();
+        let on_edges = mesh
+            .blocks()
+            .iter()
+            .any(|b| b.kind().nodes_per_element() > b.kind().corners());
+        let [of_stage, of_step] = YIELDING_SOLVES[usize::from(on_edges)];
+        let rough = b.pairs().iter().any(|p| p.friction > 0.0);
+        let times = if rough {
+            YIELDING_ROUGH * steps
+        } else {
+            of_stage * (steps / b.options.steps.max(1)) + of_step * steps
+        };
+        if let Some(f) = self.factorisations.last_mut().filter(|f| f.usual.is_some()) {
+            f.usual = Some([times.div_ceil(2), 2 * times]);
+            self.yielding = Some(times);
+        }
+        // the gradients of the nodes at each integration point, and some 50 numbers of its state
+        let state: usize = (mesh.blocks().iter())
+            .map(|b| {
+                let (nodes, points) = match b.kind() {
+                    ElementKind::Tet4 => (4, 1),
+                    ElementKind::Tet10 => (10, 4),
+                    ElementKind::Hex8 => (8, 8),
+                    k => (k.nodes_per_element(), 27),
+                };
+                b.connectivity().len() / b.kind().nodes_per_element() * (24 * nodes + points * (24 * nodes + 400))
+            })
+            .sum();
+        // two copies are counted with the factor
+        let beside = (YIELDING_MATRICES - 2) * 16 * closed.a.col.len() as u64 + state as u64;
+        let mut open = Matrix::of(model, None, None, why)?;
+        let open = open
+            .factor("with open contacts", Kind::Supernodal, None, 1, [2, 0])
+            .bytes;
+        self.yielding_memory = Some([beside, open]);
+        Some(())
     }
 
     fn rotating(&mut self, m: &mut Matrix, o: &RotatingOptions) {
@@ -797,6 +878,9 @@ impl Cost {
                     if let (Some([a, b]), Some([from, to])) = (f.usual, self.usual_seconds(*s)) {
                         why += &format!(", as a rule {a} to {b} times, {from:.0} s to {to:.0} s for the run");
                     }
+                    if self.yielding.is_some() {
+                        why += YIELDING_WORDS;
+                    }
                     if let Some(n) = f.note {
                         why += &format!("; {n}");
                     }
@@ -810,6 +894,10 @@ impl Cost {
     /// The time of the run, s, least and most, from that of its only factorisation, `one`, and how often it is made as a rule.
     pub fn usual_seconds(&self, one: f64) -> Option<[f64; 2]> {
         match &self.factorisations[..] {
+            [_] if self.yielding.is_some() => self.yielding.map(|n| {
+                let run = n as f64 * one;
+                [run / YIELDING_RANGE, run * YIELDING_RANGE]
+            }),
             [f] => f.usual.map(|[a, b]| [a as f64 * one / RANGE, b as f64 * one * RANGE]),
             _ => None,
         }
@@ -817,6 +905,9 @@ impl Cost {
 
     /// The memory that a run with contacts takes by the measured ones, least and most, bytes (ADR 1764 D5).
     pub fn memory_range(&self) -> Option<[u64; 2]> {
+        if self.yielding_memory.is_some() {
+            return self.yielding_memory.filter(|_| !self.conduction_most);
+        }
         let of = |x: f64| (x * self.memory_bytes as f64) as u64;
         self.measured.filter(|_| !self.conduction_most).map(|r| r.map(of))
     }
@@ -866,11 +957,19 @@ impl Cost {
             // the limit rounded up, so that the number in the message is enough
             Some([least, most]) => format!(
                 "{m}; {}; a memory limit of {:.1} GB or more lets it start, and it still ends itself before it passes that limit",
-                measured(least, most),
+                self.took(least, most),
                 (least as f64 / 1e8).ceil() / 10.0
             ),
             None => m,
         })
+    }
+
+    /// The memory range in words.
+    fn took(&self, least: u64, most: u64) -> String {
+        if self.yielding_memory.is_some() {
+            return with_yielding(least, most);
+        }
+        measured(least, most)
     }
 
     /// Whether a run with this estimate can keep to `limit` by the measured ones, though the estimate is above it.
@@ -885,7 +984,7 @@ impl Cost {
             "this run needs about {} of memory, more than its limit of {}, but {}: it may fit, so it is not refused; it ends itself before it passes the limit",
             gb(self.memory_bytes),
             gb(limit),
-            measured(least, most)
+            self.took(least, most)
         ))
     }
 
@@ -928,6 +1027,9 @@ impl Cost {
         }
         if let Some(range) = self.memory_range() {
             v["memory_range_bytes"] = json!(range);
+            if self.yielding_memory.is_some() {
+                v["memory_range_why"] = json!("by the count with all contacts open and with all closed");
+            }
         }
         if let Some([least, most]) = self.condensations {
             v["condensations"] = if least == most {
@@ -1052,6 +1154,7 @@ pub fn say(e: &Value) -> String {
     };
     let range = &e["memory_range_bytes"];
     let range = match (range[0].as_u64(), range[1].as_u64()) {
+        (Some(a), Some(b)) if e["memory_range_why"].is_string() => format!(" ({})", with_yielding(a, b)),
         (Some(a), Some(b)) => format!(" ({})", measured(a, b)),
         _ => String::new(),
     };
@@ -1100,6 +1203,15 @@ pub fn ended(held: u64, limit: u64) -> String {
 fn measured(least: u64, most: u64) -> String {
     format!(
         "measured runs of this kind, {WHERE}, up to {MEASURED_TO} unknowns, took {} to {} for such an estimate",
+        gb(least),
+        gb(most)
+    )
+}
+
+/// The same for metal that yields (ADR 1827 D4).
+fn with_yielding(least: u64, most: u64) -> String {
+    format!(
+        "{} with open contacts to {} with closed ones, by the count and a guess of what it leaves out",
         gb(least),
         gb(most)
     )

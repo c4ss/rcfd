@@ -203,6 +203,13 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
   `condense = "on"` (0.5 to 1.0 with cells that have nodes on their edges), 1.0 to 1.5 times it without. The largest of these runs had 78000 unknowns; a larger one can lie outside, with
   `condense` rather below. On Linux the estimate has 0.4 of a factor more, which the system library there keeps in use; that and
   the range are measured in two small runs only. There is no range with `open_start`, for a layout, or where the heat solution needs the most.
+- With `[yielding]` (F-1771, [ADR 1827](adr/1827-f1771-registration-a-run-with-metal-that-yields-takes-less-time-and-says-how-long.md))
+  `usual_times` comes from a rule: 6 factorisations for each stage and 1 for each load step, 16 and 4 with cells that have nodes on
+  their edges, and 35 for each load step with friction; the range is half to double. The rule was made from counted runs of one model with at most
+  12300 unknowns. `usual_seconds_range` goes from the product divided by 2.7 to the product times 2.7, which takes the errors of the
+  count and of the speed as independent. That is a guess, and a run can lie outside. `memory_range_bytes` goes from all contacts open to
+  all closed, widened by a guess for what is not counted. The report says the real number in `yielding.factorisations`, the log at the
+  end of each contact solve.
 - Where the memory cannot be known, `memory_bytes` is null and `why_not` says the reason. A run with `--max-memory` then starts with a
   warning, and the limit still ends it.
 - With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the

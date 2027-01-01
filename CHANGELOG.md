@@ -14,6 +14,9 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Changed
 
+* **The estimate of a case with `[yielding]`** counts friction and cells with nodes on their edges, and its time range is 7 times wide
+  instead of 16. Its memory now includes the state of the metal and all copies of the matrix, and has a range from open to closed
+  contacts. `yielding.factorisations` in the report and a line in the log say how many factorisations the run made.
 * **The verdict of `[yielding]` says where, and leaves out a cut.** Each cycle in the report now names the place that yields most and the
   volume that still yields. With `[cut_out]`, `yielding.verdict` no longer counts the three layers of cells next to the cut faces, whose
   displacements come from an elastic run; they have their own verdict in `yielding.at_cut`. Without `[cut_out]` the verdict is the

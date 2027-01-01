@@ -264,6 +264,11 @@ pub fn take_work() -> Work {
     WORK.take()
 }
 
+/// The same without beginning anew.
+pub fn work() -> Work {
+    WORK.get()
+}
+
 pub(super) fn count(add: impl FnOnce(&mut Work)) {
     let mut w = WORK.get();
     add(&mut w);
