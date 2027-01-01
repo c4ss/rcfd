@@ -1950,6 +1950,13 @@ pub fn case_schema() -> Schema {
             ),
         )
         .field(
+            "corner_wall",
+            Schema::enumeration("first", &["first", "faster"])
+                .doc("Which wall a cell takes for the law of the wall when two walls are equally near, as in the corner of square cells (F-1754, ADR 1810): first (default, every earlier result) = the nearer one, and between equal distances the last digit or the order of the boundaries decides, so that shifting the mesh can change the result; faster = the wall along which the cell moves faster. For k_epsilon, k_omega_sst, spalart_allmaras, and for smagorinsky and mixing_length with wall_damping = van_driest")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "wall_omega_production",
             Schema::enumeration("limited", &["limited", "bounded"])
                 .doc("Production of omega in the wall cells of k_omega_sst with wall_omega automatic and y+ up to 5 (F-1488, ADR 1616): limited (default, every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell, and omega can run away when k vanishes there; bounded keeps it at or below gamma S^2, S being the gradient of that law, as the published production does by itself; on finer meshes with bdf2 omega can still run away from cells off the wall")

@@ -10,6 +10,7 @@ use rcfd_io::{gltf, obj, stl};
 use rcfd_mesh::boundary_layers::{
     boundary_surface, layers_on_whole_mesh, BarePlace, GroupReport, RegionLayers, WallLayers, BARE,
 };
+use rcfd_mesh::narrow::{narrow_places, Bounds};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface_remesh::SizeField;
 use rcfd_mesh::surface_volume::{
@@ -451,8 +452,20 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         ),
         Some(fewest_cells(s.area(), size)),
     )?;
-    let made = volume_mesh(&s, &read.patch_names(), &opt)
-        .map_err(|e| refused(no_layers("/params", &format!("the mesher: {e}"))))?;
+    // ADR 1821 D6: places far narrower than the cells, told also where the mesher fails, as they may be the cause
+    let narrow = narrow_places(&s, names, Bounds::Fluid, size, opt.remesh.feature_angle_deg);
+    let made = volume_mesh(&s, &read.patch_names(), &opt).map_err(|e| {
+        let place = narrow.worst().map_or(String::new(), |p| {
+            format!(
+                "; the surface has {}, which is narrow for cells of {size} m",
+                p.say("m")
+            )
+        });
+        refused(match e.to_string() {
+            m if m.contains(BARE) => no_layers("/params", &m),
+            m => vec![("/params".into(), format!("the mesher: {m}{place}"))],
+        })
+    })?;
     ws.within_limit(what, Some(made.mesh.n_cells() as u64))?;
     let quality = quality(&made.mesh).map_err(|e| refused(if made.layers.is_some() { beside_layers(e) } else { e }))?;
     let mut recipe = json!({
@@ -487,6 +500,9 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     }
     if let Some(r) = &made.layers {
         surface[LAYERS] = told(r, &read.patch_names());
+    }
+    if narrow.total > 0 {
+        surface["narrow"] = json!(narrow);
     }
     if let Some(h) = made.finest {
         // the first surface gave no mesh (ADR 1760 D9)

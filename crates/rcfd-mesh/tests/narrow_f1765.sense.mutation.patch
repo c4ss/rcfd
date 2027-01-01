@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --test narrow_f1765
+diff --git a/crates/rcfd-mesh/src/narrow.rs b/crates/rcfd-mesh/src/narrow.rs
+index 198356931..14ee12566 100644
+--- a/crates/rcfd-mesh/src/narrow.rs
++++ b/crates/rcfd-mesh/src/narrow.rs
+@@ -185,7 +185,7 @@ impl Faces<'_> {
+                 let (n, m) = (normals[t], normals[u]);
+                 sharp = n != ZERO && m != ZERO && dot(n, m) < cos_sharp;
+                 let far = s.tris[u].iter().find(|&&v| v != a && v != b).copied().unwrap_or(a);
+-                outward = dot(n, sub(s.points[far], s.points[a])) < 0.0;
++                outward = dot(n, sub(s.points[far], s.points[a])) < f64::INFINITY;
+             }
+             edges.push(Edge {
+                 ends: (a, b),

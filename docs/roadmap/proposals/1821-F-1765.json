@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1821",
+  "item": "F-1765",
+  "base": "144527190bb14cda0d8024c66401868ecb4beca1",
+  "status": "done",
+  "note": "ADR 1821, 2027-01-01: ledges, grooves, bevels and short edges of a surface that are at most a quarter of the cell size are named with place, width, length and group before the mesh is made, in rcfd shape --size, the reply of build_mesh and that of inspect_mesh. Runs 53092266751 and 53098085920: N1 to N10 met, all three planted faults caught.",
+  "follow_ups": []
+}
