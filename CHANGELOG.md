@@ -67,6 +67,9 @@ the Python functions, output formats or default numerical results; a patch versi
 * `rcfd solid --check` and `solid_check` now find what a run with `[ties]`, `[contacts]`, `[preloads]` or `[temperature]` was only
   refused for after its start: a heat contact with a gap or a shared node, a node with two given temperatures, a part without any, an
   element with two materials or none, and ties that depend on each other. All of them are said at once.
+* `rcfd solid --check` and `solid_check` say for each contact and each tie how the two surfaces lie to each other in the mesh: the
+  smallest and the largest gap or overlap with the place, how far from parallel they are, and how far one goes beyond the outline
+  of the other. Points of the first surface with nothing opposite are a warning, also in the report of the run.
 * `rcfd solid --check` and `solid_check` say the memory of every case with contacts or preloads, also of a small one, and how often
   `condense` condenses the bodies. Where the memory cannot be known they say why.
 * `[mesh.reshape]` in a case and in the solid case file gives a named surface a new shape by a few numbers, and the mesh inside follows
@@ -82,10 +85,18 @@ the Python functions, output formats or default numerical results; a patch versi
   where its stress is high" in [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[contact_solver] symmetric_points = true` in the solid case file steadies the contact pressure at single nodes where the faces of two
   bodies of 10-node tetrahedra do not match: on a press fit the worst node was 0.65 % off in place of 8 %. The default stays as it is.
+* The report of a solid case has for each contact the `area`, the `mean_pressure` over that whole area, the `closed_area_share` and the
+  largest pressure off the outline, and `rcfd solid` prints them. A press fit whose two meshes do not match on a round surface gets a
+  warning, since its pressure can be wrong by a multiple. `drawn_distance = "ignore"` in `[contacts.<name>]`, with `sliding = "small"`,
+  leaves the distance of the two meshes out, so that such a fit has the interference given and no more.
 * `[contact_solver] sliding = "small"` in the solid case file keeps for every contact point the place opposite of the undeformed model.
   Without friction a joint then has one answer, whatever the number of load steps. The default can lose points at an edge where the
   outlines nearly match; the report now warns of them. A contact solve without friction that goes round in a circle begins again by
-  itself with shorter steps. See [docs/solid-case-file.md](docs/solid-case-file.md).
+  itself with shorter steps. With this key and cells without nodes on their edges the outlines need not match: a node of the first
+  surface carries the part of its faces that lies opposite, and `contact_covered` in the `.vtu` shows that part. For such a
+  contact `contact_pressure` is the mean over the faces round a node, so that single nodes scatter less and the largest pressure is
+  lower than in trial versions before; nodes at an edge that hangs over change most. See
+  [docs/solid-case-file.md](docs/solid-case-file.md).
 * `[stress_error]` in the solid case file says how far the stress can be trusted: the likely error at every node, and a warning when the
   largest stress stands on an inner edge without a radius, on the edge of a joint of two materials, or in cells that are too coarse.
   With `[fatigue]` also for the smallest safety factor. See "How far the stress can be trusted" in

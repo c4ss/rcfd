@@ -347,7 +347,7 @@ impl Prints {
         let held: Vec<usize> = end.fixed.iter().map(|f| f.0).collect();
         let tied = end.ties.as_ref().map(|t| (t.t(), t.independent()));
         // the default says nothing, as before there was a choice, so that a state of a program before F-1681 fits
-        let sliding = o.small_sliding.then_some("small sliding");
+        let sliding = o.small_sliding.then_some("small sliding, covered parts");
         let solver = (
             (
                 o.penetration_tolerance,

@@ -1074,16 +1074,23 @@ fn solid(input: &Input) -> Report {
     }
     if let Some(s) = &built {
         // F-1651 (ADR 1732 D4): nodes of the mesh file that the calculation does not use
+        // F-1694 (ADR 1779): surfaces of a contact or a tie whose outlines do not match
         for w in &s.mesh_warnings {
-            let mut v = diag(
-                "MG008",
-                "warning",
-                "mesh_order",
-                &w.path,
-                None,
-                w.message.clone(),
-                "set the key the message names, or export the mesh with the cells you want to calculate with".into(),
-            );
+            let joint = w.path.starts_with("contacts.") || w.path.starts_with("ties.");
+            let (code, rule, hint) = if joint {
+                (
+                    "MG009",
+                    "surface_fit",
+                    "do one of what the message names; `rcfd solid --check` has all numbers",
+                )
+            } else {
+                (
+                    "MG008",
+                    "mesh_order",
+                    "set the key the message names, or export the mesh with the cells you want to calculate with",
+                )
+            };
+            let mut v = diag(code, "warning", rule, &w.path, None, w.message.clone(), hint.into());
             if let Some(l) = w.line {
                 v["line"] = json!(l);
             }

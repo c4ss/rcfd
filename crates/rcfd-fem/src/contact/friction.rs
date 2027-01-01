@@ -572,6 +572,7 @@ impl ContactSet {
         let Some(track) = &self.friction else { return };
         let track = track.borrow();
         for (k, (p, states)) in self.pairs.iter().zip(all).enumerate() {
+            let mut sum = covered::Sum::begin(p, tangent.as_ref().map_or(0, |t| t.len()));
             for (i, state) in states.iter().enumerate() {
                 let (Some(slide), Some(anchor)) = (&state.slide, &track.anchors[k][i]) else {
                     continue;
@@ -583,6 +584,7 @@ impl ContactSet {
                     }
                 }
                 let Some(out) = tangent.as_deref_mut() else { continue };
+                sum.step(out);
                 let mut push = |r: usize, c: usize, v: f64| {
                     if v != 0.0 {
                         out.push((r, c, v));
@@ -630,6 +632,9 @@ impl ContactSet {
                         }
                     }
                 }
+            }
+            if let Some(out) = tangent.as_deref_mut() {
+                sum.end(out);
             }
         }
     }

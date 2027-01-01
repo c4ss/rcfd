@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_contact_sliding_f1681 u2
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_press_fit_f1736 k1
 diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
 --- a/crates/rcfd-fem/src/contact.rs
 +++ b/crates/rcfd-fem/src/contact.rs

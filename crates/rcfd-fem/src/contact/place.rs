@@ -101,4 +101,26 @@ impl ContactSet {
             None => p.nodes.iter().map(|&n| self.reference[n]).collect(),
         }
     }
+
+    /// The largest distance of the undeformed surfaces that pair `pair` leaves out (F-1736, ADR 1792), below 0 where they cut
+    /// into each other, and its place; `None` for a pair that counts it, or without a point opposite the target.
+    pub fn left_out(&self, pair: usize) -> Option<(f64, Vec3)> {
+        let p = &self.pairs[pair];
+        let unmoved = self.unmoved.as_deref().filter(|_| p.ignore_drawn)?;
+        let grid = self.grid(p, unmoved);
+        let gap = |at: At| self.kin_at(p, unmoved, at, grid.as_ref(), None).map(|k| k.gap);
+        // of a pair that cuts its faces the nodes: its points stand where the faces happen to cross
+        let (gaps, places): (Vec<Option<f64>>, _) = match &p.points {
+            Some(points) if p.cover.is_none() => {
+                let gaps = points.iter().map(|g| gap(At::Point(g))).collect();
+                (gaps, self.places(pair))
+            }
+            _ => {
+                let gaps = p.nodes.iter().map(|&n| gap(At::Node(n))).collect();
+                (gaps, p.nodes.iter().map(|&n| self.reference[n]).collect())
+            }
+        };
+        let found = gaps.into_iter().zip(places).filter_map(|(g, x)| Some((g?, x)));
+        found.max_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
+    }
 }

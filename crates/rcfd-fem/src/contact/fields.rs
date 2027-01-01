@@ -9,7 +9,8 @@ impl ContactSet {
     /// The pressure at each of `nodes` ([`ContactResult::nodes`]). A node contactor, and a Gauss point: its force over its
     /// area. A mortar pair, whose multipliers are not nodal pressures (ADR 0551): `int Phi_a t dA / int Phi_a dA` of the
     /// recovered traction `t` ([`ContactSet::recovered_tractions`]), an average over the faces of the node, exact for a
-    /// uniform pressure.
+    /// uniform pressure. A pair that cuts its faces (F-1699, ADR 1784) likewise, by its shape functions; there a node inside
+    /// takes nothing from the nodes at the edge of the contact.
     pub fn nodal_pressures(&self, nodes: &[ContactNode]) -> Result<Vec<f64>> {
         self.check_nodes(nodes)?;
         let recovered = self.recovered_tractions(nodes)?;
@@ -19,6 +20,11 @@ impl ContactSet {
             if let (Some(coefficients), Some(points)) = (&p.mortar, &p.points) {
                 for (value, list) in out[entry..].iter_mut().zip(coefficients) {
                     *value = list.iter().map(|&(g, c)| c * recovered[point + g].pressure).sum();
+                }
+                if let Some(c) = &p.cover {
+                    let own = entry..entry + p.nodes.len();
+                    let bearing: Vec<f64> = nodes[own.clone()].iter().map(|n| n.pressure).collect();
+                    out[own].copy_from_slice(&c.told(&bearing));
                 }
                 point += points.len();
             }
