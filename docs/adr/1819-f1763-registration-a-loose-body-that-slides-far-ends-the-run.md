@@ -20,7 +20,19 @@ Without friction nothing holds a ring in a bore along the axis, however large th
 
 **What it may still do wrong.** A stop that is closed at fewer than one in 1e5 of the points of its body's contacts counts as no hold. A cone that holds by a slope of less than 0.3 % counts as a cylinder. Both end a run only if the body also went more than 3 edges that way.
 
-@HAND@
+## By hand, before this registration
+
+Two rings with a fit of 30 mm and irregular four-node cells, in general cases.
+
+| Case | Outcome |
+| --- | --- |
+| quarter ring in a seat with a floor, nothing holds it along the axis | ends in load step 1 of 15: 12 mm, 4 edges |
+| the same held by 1 MPa; by friction 0.1; by one node | runs to its end; the movements of both sides add up to 0.2001 to 0.2006 mm for 0.2 mm |
+| the quarter ring begins 12 mm above the floor and is pressed there | runs to its end, with the warning of before |
+| full ring pushed by 10 N, nothing holds it | ends in load step 1: 66 mm, 14 edges |
+| full ring moved by 20 mm by a constraint, free to turn | runs to its end, with the warning of before |
+
+The first version looked for free motions among all motions at once. It let the quarter ring go on to 136 mm. The normals lean, so its free motion is mixed a little with the two that the symmetry planes hold, and that seemed to be a hold. D2 is the cure, and a planted fault puts that version back.
 
 ## Checks
 
