@@ -3482,7 +3482,7 @@ ADR 1354); with layering it is a located error at `dynamic_mesh.enabled`, as eve
 | `dynamic_mesh.smoothing.exponent` | float, 1 | exponent of the inverse-distance or inverse-volume diffusivity (0 to 10) |
 | `dynamic_mesh.smoothing.substeps` | int, 1 | reserved; only 1 is accepted |
 | `dynamic_mesh.smoothing.tolerance` | float, 1e-12 | relative tolerance of the displacement solve |
-| `dynamic_mesh.smoothing.solves` | `every_step` (default), `once` | `once`: one solve for each direction of a prescribed motion, at most five in a run, added up at every step (F-1600, ADR 1685); the points agree to the tolerance of the solve. Refused for `six_dof`, solved motions, `smoothing.method = "inverse_distance"`, `[mesh.sliding]` and every other `deformation` |
+| `dynamic_mesh.smoothing.solves` | `every_step` (default), `once` | `once`: one solve for each direction of a prescribed motion, at most five in a run, added up at every step (F-1600, ADR 1685); the points agree to the tolerance of the solve. Refused for `six_dof`, solved motions, `[mesh.sliding]` and every other `deformation` |
 | `dynamic_mesh.compressible.time_step` | `absolute` (default), `mesh_speed` | optional table `[dynamic_mesh.compressible]` (ADR 0257): the explicit step of a moving compressible run from `abs(u.n) + c`, or from `abs(u.n - w_n) + c` with the normal mesh speed `w_n` of the last step |
 | `dynamic_mesh.remeshing.generator` | `tetrahedral` (default, the only value) | optional table `[dynamic_mesh.remeshing]` (F-305, ADR 1165), needed by and only allowed with `deformation = "remeshing"`: the `box_3d` mesh becomes the Delaunay tetrahedral mesh of the box `[0, lx] x [0, ly] x [0, lz]` whose surface is cut into `nx x ny x nz` squares, with size `h0` and 3 quality sweeps (ADR 0215 M0); patches `xmin`, `xmax`, `ymin`, `ymax`, `zmin`, `zmax`, all walls. A case without the table keeps its mesh, text and hash |
 | `dynamic_mesh.remeshing.h0` | float, 0 | target edge length in m (`> 0`, a located error otherwise): an event runs when a cell's mean ratio falls below 0.3 or an edge leaves `[0.5 h0, 2 h0]` (ADR 0215 S1). Refused with remeshing (located): another solver than `compressible`, another generator or a mesh file, `moving_patches` other than `["xmax"]`, a y or z displacement or a rotation, `fixed_patches`, `[mesh.box_3d] section`, a `[mesh.transform]` rotation |
@@ -4230,6 +4230,12 @@ gaps and fine wall layers two or more correctors can still be unstable, which th
 
 ## Symmetry planes at any angle: `solver.oblique_symmetry` (F-1333, ADR 1406)
 
+**What a symmetry plane leaves out.** It forbids every flow that is not symmetric, even where the duct is. In a tight square bend
+(radius 1.0 duct heights, on a mesh of 20 cells over the height) the full model leaned to one side behind the bend and lost 3 to
+4 percent more pressure than the half model, which came to rest as if nothing were missing
+([ADR 1803](adr/1803-f1747-record-half-and-full-bend.md)). That figure belongs to this bend; other parts may differ by less. Where
+such a difference matters, run the full model once.
+
 No fluid passes a `symmetry` plane or a slip wall (`shear`, `partial_slip`, `marangoni`), whatever its angle. Earlier versions kept
 to that only on faces that lie along an axis, to about 1e-6 radian: through any other face fluid left or entered, and a run could
 lose flow and still converge with exit code 0, or run away (ADR 1403). `open` repeats such a result.
@@ -4777,6 +4783,9 @@ keep the value of the cell.
   steep faces the residuals can still stop above the tolerance, or the run can still diverge. With
   `solver.linear_upwind_limiter = "barth_jespersen"` the residuals can still stop near 1e-4; `"none"` lets them fall further, but
   the speed can overshoot at corners, so check its largest value.
+  At a periodic pair the cells that it touches across the pair count at the place of their images, and a velocity from across a
+  rotational pair is turned with it ([ADR 1833](adr/1833-f1777-registration-the-point-neighbours-across-a-periodic-side.md)).
+  `solver.periodic_gradient` does not act on this fit.
 
 It acts on the convection of the momentum and of each quantity whose own scheme is `linear_upwind`; `turbulence.convection` is
 `upwind` by default and then stays as it is. The diffusion, the pressure gradient, the sources of the turbulence model and the

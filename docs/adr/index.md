@@ -143,7 +143,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1619](1619-f1490-registration-sst-omega-and-k-stay-above-zero-with-bdf2.md) | F-1490 registration: omega and k do not fall below zero from the old levels of bdf2 | REGISTERED | 2026-12-27 | 2 | F-1490 | done |
 | [1646](1646-f1503-registration-sst-in-the-variable-density-solver.md) | F-1503 registration: SST turbulence in the variable-density solver | REGISTERED | 2026-12-27 | 0 | F-1503 | todo |
 
-## Heat, materials and chemistry (11)
+## Heat, materials and chemistry (16)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -158,6 +158,11 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1203](1203-f129-registration-a-documented-flamelet-table-file.md) | F-129 registration: a documented flamelet table file, its writer and its reader | REGISTERED | 2026-12-16 | 1 | F-129 | partial |
 | [1668](1668-f1556-registration-flat-flame-with-full-chemistry-and-a-table-of-flame-speeds.md) | F-1556 registration: a flat premixed flame with full chemistry, and a table of flame speeds | REGISTERED | 2026-12-27 | 4 | F-1556 | todo |
 | [1674](1674-f1591-registration-equilibrium-of-a-cold-slightly-rich-gas.md) | F-1591 registration: the equilibrium of a cold, slightly rich gas is found | REGISTERED | 2026-12-27 | 1 | F-1591 | todo |
+| [1689](1689-f1604-registration-flat-flame-against-speeds-others-computed-with-the-same-mechanism.md) | F-1604 registration: the flat flame against speeds that others computed with the same mechanism | REGISTERED | 2026-12-27 | 5 | F-1604 | todo |
+| [1767](1767-f1683-registration-the-mechanism-reader-takes-rates-tabulated-over-pressure.md) | F-1683 registration: the mechanism reader takes rates tabulated over pressure | REGISTERED | 2026-12-31 | 0 | F-1683 | todo |
+| [1768](1768-f1684-registration-time-of-one-ignition-delay-with-a-petrol-mechanism-of-878-species.md) | F-1684 registration: the time that one ignition delay takes with a petrol mechanism of 878 species | REGISTERED | 2026-12-31 | 1 | F-1684 | todo |
+| [1776](1776-f1691-registration-a-first-speed-for-the-flame-and-an-earlier-end-of-a-search-that-fails.md) | F-1691 registration: a first speed for the flame in the case file, and an earlier end of a search that fails | REGISTERED | 2026-12-31 | 4 | F-1691 | todo |
+| [1785](1785-f1730-registration-chemistry-with-hundreds-of-species-is-integrated-in-minutes.md) | F-1730 registration: chemistry with hundreds of species is integrated in minutes | REGISTERED | 2026-12-31 | 2 | F-1730 | todo |
 
 ## Compressible flow and acoustics (21)
 
@@ -1455,7 +1460,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1638](1638-f1533-registration-the-use-of-shape-builders-cannot-rise.md) | F-1533 registration: the use of shape builders cannot rise | REGISTERED | 2026-12-27 | 2 | F-1533 | done |
 | [1645](1645-f1540-registration-a-record-s-number-is-not-a-year.md) | F-1540 registration: the number of a record is not a year | REGISTERED | 2026-12-27 | 1 | F-1540 | done |
 
-## Records with no item in the file name (311)
+## Records with no item in the file name (315)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1755,6 +1760,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1799](1799-f1743-registration-a-node-set-of-one-body-and-a-step-between-flat-faces.md) | F-1743 registration: a node set of one body, and a warning for a step between two flat faces | REGISTERED | 2026-12-31 | 1 |  |
 | [1800](1800-f1744-registration-friction-on-a-round-surface-of-irregular-faces.md) | F-1744 registration: friction on a round surface of irregular flat faces | REGISTERED | 2026-12-31 | 0 |  |
 | [1802](1802-f1746-registration-the-diffusion-of-k-and-omega-on-slanted-cells.md) | F-1746 registration: the diffusion of k, omega, epsilon and nuTilda on slanted cells |  |  | 0 |  |
+| [1803](1803-f1747-record-half-and-full-bend.md) | F-1747 record: a symmetric bend as a half and as a full model | RECORD | 2027-01-01 | 0 |  |
 | [1805](1805-f1749-registration-prism-layers-on-the-named-walls-of-a-brought-mesh.md) | F-1749 registration: prism layers on the named walls of a mesh that is brought | REGISTERED | 2026-12-31 | 0 |  |
 | [1806](1806-f1750-registration-a-switch-shows-what-was-asked.md) | F-1750 registration: a switch shows what was asked of it | REGISTERED | 2026-12-31 | 0 |  |
 | [1807](1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md) | F-1751 registration: the reported wall friction is not the applied one |  |  | 1 |  |
@@ -1767,6 +1773,9 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1819](1819-f1763-registration-a-loose-body-that-slides-far-ends-the-run.md) | F-1763 registration: a loose body that slides far ends the run | REGISTERED | 2027-01-01 | 0 |  |
 | [1820](1820-f1764-registration-limited-schemes-for-turbulence-run-away-on-tetrahedra.md) | F-1764 registration: limited schemes for turbulence run away on tetrahedra |  |  | 0 |  |
 | [1821](1821-f1765-registration-narrow-places-of-a-surface-before-it-is-meshed.md) | F-1765 registration: narrow places of a surface before it is meshed | REGISTERED | 2027-01-01 | 2 |  |
+| [1824](1824-f1768-registration-flow-from-face-fluxes.md) | F-1768 registration: the flow through each cut of a duct from the solver's face fluxes | REGISTERED | 2027-01-01 | 1 |  |
 | [1830](1830-f1774-registration-slopes-in-the-cells-at-a-periodic-seam.md) | F-1774 registration: slopes in the cells at a periodic seam |  |  | 0 |  |
-| [1831](1831-f1775-registration-the-hold-lasts-until-the-new-state-is-read.md) | F-1775 registration: the hold lasts until the new state is read | REGISTERED | 2027-01-01 | 0 |  |
+| [1831](1831-f1775-registration-the-hold-lasts-until-the-new-state-is-read.md) | F-1775 registration: the hold lasts until the new state is read | REGISTERED | 2027-01-01 | 1 |  |
+| [1833](1833-f1777-registration-the-point-neighbours-across-a-periodic-side.md) | F-1777 registration: the point neighbours across a periodic side |  |  | 0 |  |
+| [1836](1836-f1780-registration-the-passes-of-friction-end-early-but-for-the-last.md) | F-1780 registration: the passes of friction end early, but for the last one |  |  | 0 |  |
 | [1839](1839-f1783-registration-slope-of-the-velocity-at-a-wall-with-a-wall-function.md) | F-1783 registration: slope of the velocity in cells at a wall with a wall function |  |  | 3 |  |

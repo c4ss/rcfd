@@ -659,9 +659,17 @@ is a little oblique there, and a note says so. `--format` is `text`, `json` (als
 | `lost` | the first cut's `p_total` less this one's |
 | `mass_flow`, `out`, `back` | net mass flow along the line (kg/s), and the flow with and against it |
 | `back_share` | the smaller of `out` and `back` over the larger |
+| `face_flow` | net mass flow along the line (kg/s) by the solver's own fluxes through the faces, where they are known, see below |
 
 - **How far to trust it.** In a steady run the same flow goes through every cut of a duct without branches. `flow.spread`, the
   greatest less the least over the mean, is therefore the measure of error. It holds the error of the cut and that of the run.
+- **The solver's own flow.** `mass_flow` sums the velocities of the cells, which is not exactly the flow that the solver balanced.
+  `restart.rcfd`, which `rcfd run` leaves beside `solution.vtu`, holds the fluxes through the faces. With that file each cut also
+  has `face_flow` (F-1768, ADR 1824), and `face_flow` of the run has its spread. That spread is the error of the run alone:
+  nearly nothing once the run has settled. If `flow.spread` is large and this one small, only the cut is inexact. `used: true` says
+  that the file was used, in the table the column `by faces`. `used: false` comes with the reason, as when the file is of another
+  state or mesh, or the mesh has a sliding interface. An answer without `face_flow` had no such file beside it; a gas with variable
+  density writes none. `p_total` is weighted with the velocities of the cells in every case.
 - **Flow that goes back.** Above 1 percent a note says so. The mean then stands for the net flow only and can lie outside the
   values in the cut. Judge a loss between two cuts without such flow.
 - **Only the duct with the line counts.** Of the plane's cut the connected part that holds the place on the line is taken. If the
