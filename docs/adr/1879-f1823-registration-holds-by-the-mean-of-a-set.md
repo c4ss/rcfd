@@ -58,6 +58,18 @@ Planted faults: the reactions of the last load step in every step (R1 fails); eq
 | R5 R2 without friction: the node against the push; no warning | 1e-6 of the pressure load; said | statics | 1e-9 | 1000 | code verification, message |
 | R6 R2 as a cycle of two states: node and floor against the loads of each; the pass in each state and in the warning | 1e-6; said | statics | 1e-9 | 1000 | code verification, message |
 
+## Amendment 2 (2027-01-01, while part 2 was written, before any run of a check)
+
+- D5, D6: the integrals are those of the shape functions with the place, `R_i = integral N_i r`, not `w_i r_i`. Then the rotation of a rigid turn is exact on any mesh. The entry of node i is `(I^-1 n) x R_i`, and the moment is spread like that.
+- D7: the helper spring does not act along the part of the row at its node, which is almost nothing at the corner of a quadratic tetrahedron, but along the motion that the hold takes away: `d`, or `n x r` at the node. A relative hold has the spring between a node of each set. Its node is the nearest one to the centroid for a displacement, and one far from the axis for a rotation, among those that no constraint or tie has.
+- D8: the nodes of the helper springs are kept in the condensation beside those of the contacts. So every set will do, and there is no case without such a node.
+- D9: no multiplier is kept from one iteration to the next, nor saved. The residual of a solve is what is left of it after the best multipliers are taken out, and at the end these are what the holds bear. A search along the correction needs the multiplier only while the rows are not met yet: when a prescribed value or a tie with an interference moves nodes of the set. A solve ends only when the rows are met to 1e-10 of their terms.
+- D9: the reactions of a step hold, at the unknowns that have no constraint of their own, what the holds bear there. So a saved state has no new form, and the sum of all reactions balances the loads.
+- D10: the share of a hold leaves out the thermal loads, which are no force from outside, and the reactions of other constraints. The loads are those of the case, not of each stage.
+- D12: metal that yields goes with a hold, since its solve is the same one. The total Lagrangian body does not.
+- A case without contacts that has a hold is solved by the contact solve too.
+- A planted fault in the place of "the helper spring left in": the term of the spring left out of the small system. Check C.
+
 ## Order
 
 Part 1 first, as a request of its own if it is ready earlier. Then part 2. Cut-outs may follow later.

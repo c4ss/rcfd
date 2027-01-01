@@ -371,7 +371,11 @@ impl Prints {
         Prints {
             mesh: print(model.mesh()),
             materials: print(&model.materials()),
-            constraints: print(&(held, tied)),
+            constraints: if o.holds.is_empty() {
+                print(&(held, tied))
+            } else {
+                print(&(held, tied, &o.holds))
+            },
             contacts: match sliding {
                 Some(small) => print(&(pairs, solver, small)),
                 None => print(&(pairs, solver)),

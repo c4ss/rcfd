@@ -253,7 +253,7 @@ impl Shared<'_> {
         }
         let opened = &mut self.opened;
         let run = |m: &SolidModel, f: &[NodalForceAt]| {
-            if pairs.is_empty() {
+            if !bodies.iterates() {
                 return solve_static_report(m, &[], f, self.solver).map(|(r, _)| Solution::Linear(r));
             }
             let solved = progress::told(&bodies.names(), Some("tightening"), m, || {
@@ -299,7 +299,7 @@ impl Shared<'_> {
         let (model, cut) = self.locked(model)?;
         let (bodies, pairs) = (self.bodies, &self.pairs);
         let mut opened = Vec::new();
-        let solution = if pairs.is_empty() {
+        let solution = if !bodies.iterates() {
             Solution::Linear(solve_static_kept(&model, self.solver, &mut self.kept)?)
         } else {
             let said = match pass {
@@ -377,7 +377,7 @@ pub(super) fn solve(
     let Part2Analysis::FatigueStates { states, solver, .. } = analysis else {
         return Ok(None);
     };
-    let nonlinear = |b: &&BodiesSetup| !(b.contacts.is_empty() && b.preloads.is_empty());
+    let nonlinear = |b: &&BodiesSetup| b.iterates() || !b.preloads.is_empty();
     let Some(bodies) = setup.bodies.as_ref().filter(nonlinear) else {
         return Ok(None);
     };
@@ -529,6 +529,11 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     let of = |(name, f): &(&String, &Found)| (Some(name.as_str()), f.contact.as_ref().map_or(&[][..], |c| &c.drags));
     let drags: Vec<_> = names.iter().zip(&found.states).map(|x| of(&x)).collect();
     fixed_sets::warn(r, &drags);
+    let steps = names.iter().zip(&found.states);
+    let steps: Vec<_> = steps
+        .filter_map(|(n, f)| Some((Some(n.as_str()), &f.contact.as_ref()?.steps)))
+        .collect();
+    mean_holds::add_to_report(r, &steps);
 }
 
 /// The point arrays of the contacts in each state (D12).

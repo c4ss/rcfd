@@ -331,11 +331,13 @@ fn touched(set: &ContactSet) -> Vec<usize> {
         .collect()
 }
 
-/// The bodies condensed as `options` ask, or why not. The first two arguments are those of the driver.
+/// The bodies condensed as `options` ask, or why not. The first two arguments are those of the driver; `springs`: the
+/// equations in which the solve has entries beside those of the contact (ADR 1879).
 pub(super) fn condensed(
     k: &CsrMatrix,
     (fixed, ties): (&[(usize, f64)], Option<&Transformation>),
     set: &ContactSet,
+    springs: &[usize],
     others: bool,
     options: &ContactOptions,
 ) -> Result<std::result::Result<Condensed, Condensation>> {
@@ -381,7 +383,7 @@ pub(super) fn condensed(
         own.dedup();
         own
     };
-    let touched = among(touched(set));
+    let touched = among([touched(set), springs.to_vec()].concat());
     let also = options
         .kept_bodies
         .also

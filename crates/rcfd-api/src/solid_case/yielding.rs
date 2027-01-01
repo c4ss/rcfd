@@ -460,7 +460,7 @@ pub(super) fn solve(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport)
     model
         .set_plastic_strain(solved.yielded.plastic.clone())
         .map_err(failed)?;
-    let fields = if pairs.is_empty() {
+    let fields = if !bodies.iterates() {
         None
     } else {
         let stages = bodies.stages.as_ref().map(|s| s.along(&path));

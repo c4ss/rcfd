@@ -352,6 +352,9 @@ fn free_motions(
             hold(&row, false);
         }
     }
+    for h in &options.holds {
+        hold(&holds::equations(&dofs, &h.row(model)?), false);
+    }
     if !pairs.is_empty() {
         let set = ContactSet::new(model, pairs, options)?;
         let states = match state {

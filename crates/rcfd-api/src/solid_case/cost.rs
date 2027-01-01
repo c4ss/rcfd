@@ -425,7 +425,7 @@ fn states_of(setup: &SolidSetup) -> Option<(usize, &BodiesSetup)> {
         return None;
     };
     let b = setup.bodies.as_ref()?;
-    (!(b.contacts.is_empty() && b.preloads.is_empty())).then_some((states.len(), b))
+    (b.iterates() || !b.preloads.is_empty()).then_some((states.len(), b))
 }
 
 /// The least and the most memory over the estimate in the measured runs of the kind of `setup` (ADR 1764 D5, D9); `None` with

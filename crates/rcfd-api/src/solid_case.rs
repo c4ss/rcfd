@@ -180,6 +180,7 @@ mod bodies;
 pub use bodies::{bodies_schema, BodiesSetup};
 // F-1823 (ADR 1879)
 mod fixed_sets;
+mod mean_holds;
 // F-1694 (ADR 1779)
 mod fits;
 pub use fits::JointFit;

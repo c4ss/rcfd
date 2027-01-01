@@ -10,6 +10,7 @@
 //! took before.
 
 use super::fixed_sets::{self, Drag, FixedSet};
+use super::mean_holds::{self, NamedHold};
 use super::place_gaps::{self, GivenGap};
 use super::preloads::{preload_schema, PreloadSetup};
 use super::stages::{self, FrictionFields, Stages};
@@ -27,7 +28,7 @@ use rcfd_io::vtk::FeArray;
 use std::collections::BTreeMap;
 
 /// The tables of this module.
-const TABLES: [&str; 5] = ["bodies", "contact_solver", "contacts", "preloads", "ties"];
+const TABLES: [&str; 6] = ["bodies", "contact_solver", "contacts", "holds", "preloads", "ties"];
 
 /// The keys of a box; the others of `[bodies.<name>]` are those of a file.
 const BOX_KEYS: [&str; 4] = ["element", "origin", "lengths", "divisions"];
@@ -72,6 +73,8 @@ pub struct BodiesSetup {
     pub(super) fits: Vec<JointFit>,
     /// The result of the contact solve; `None` before it and without a contact.
     pub(super) solved: Option<ContactFields>,
+    /// The holds by name, in ascending order of the names (ADR 1879).
+    pub(super) holds: Vec<NamedHold>,
     /// The constraints with the nodes of their sets (ADR 1879 D1).
     pub(super) held: Vec<FixedSet>,
 }
@@ -279,6 +282,10 @@ pub fn bodies_schema() -> Schema {
         )
         .field("contact_solver", solver)
         .field("contacts", Schema::named(contact).doc("Contacts between surfaces"))
+        .field(
+            "holds",
+            Schema::named(mean_holds::hold_schema()).doc("Bodies held by the mean motion of a set"),
+        )
         .field(
             "preloads",
             Schema::named(preload_schema()).doc("Sections of bodies pulled together by a force"),
@@ -520,6 +527,10 @@ impl SolidCase {
         } else if self.given("contact_solver") {
             out.push(diag(t, "contact_solver", "applies to [contacts.<name>]"));
         }
+        if self.given("holds") {
+            out.extend(self.not_with("holds"));
+            out.extend(self.hold_errors(&v["holds"]));
+        }
         if self.given("preloads") {
             out.extend(self.not_with("preloads"));
             out.extend(self.preload_errors(&v["preloads"]));
@@ -612,8 +623,11 @@ impl SolidCase {
             found: None,
             fits: Vec::new(),
             solved: None,
+            holds: Vec::new(),
             held: Vec::new(),
         };
+        setup.holds = self.holds(&v["holds"], model)?;
+        setup.options.holds = setup.holds.iter().map(|(_, h)| h.clone()).collect();
         self.place_gaps(&v["contacts"], model, &mut setup)?;
         setup.stages = self.stages(&v["contact_solver"], &setup.contacts);
         if held.is_empty() {
@@ -812,6 +826,11 @@ impl BodiesSetup {
         Ok(solved)
     }
 
+    /// Whether the solve is that of the contacts: with contacts or holds.
+    pub(super) fn iterates(&self) -> bool {
+        !(self.contacts.is_empty() && self.holds.is_empty())
+    }
+
     pub(super) fn names(&self) -> Vec<String> {
         self.contacts.iter().map(|(name, _)| name.clone()).collect()
     }
@@ -838,6 +857,7 @@ impl BodiesSetup {
             (false, _) => "contacts",
             (true, false) => "ties",
             (true, true) if !self.preloads.is_empty() => "preloads",
+            (true, true) if !self.holds.is_empty() => "holds",
             (true, true) => "bodies",
         }
     }
@@ -904,7 +924,7 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
     if setup.bodies.as_ref().is_some_and(|b| !b.preloads.is_empty()) {
         return solve_preloads(setup).map(Some);
     }
-    let Some(bodies) = setup.bodies.as_ref().filter(|b| !b.contacts.is_empty()) else {
+    let Some(bodies) = setup.bodies.as_ref().filter(|b| b.iterates()) else {
         return Ok(None);
     };
     let failed = |e: FemError| {
@@ -1050,7 +1070,7 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
     };
     let pairs = bodies.pairs();
     let preloads: Vec<_> = bodies.preloads.iter().map(|p| p.preload.clone()).collect();
-    let (model, sections, result, report, fields) = if pairs.is_empty() {
+    let (model, sections, result, report, fields) = if !bodies.iterates() {
         let run = |m: &SolidModel, f: &[NodalForceAt]| solve_static_report(m, &[], f, options);
         let r = preload::solve(&setup.model, &preloads, run, |(r, _)| r).map_err(failed)?;
         (r.model, r.sections, r.service.0, r.service.1, None)
@@ -1227,6 +1247,7 @@ pub(super) fn contact_fields(
     });
     let mut steps: Vec<Value> = steps.collect();
     let drags = fixed_sets::add_to_steps(&mut steps, model, bodies, pairs, solved);
+    mean_holds::add_to_steps(&mut steps, model, bodies, pairs, solved)?;
     Ok(ContactFields {
         pressure,
         gap,
@@ -1411,5 +1432,6 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     if let Some(s) = &b.solved {
         uncertain_places(r, b, s);
         fixed_sets::warn(r, &[(None, &s.drags)]);
+        mean_holds::add_to_report(r, &[(None, &s.steps)]);
     }
 }

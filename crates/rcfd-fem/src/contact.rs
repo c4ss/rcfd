@@ -64,6 +64,7 @@ pub mod condense;
 mod covered;
 pub mod fields;
 pub mod friction;
+pub mod holds;
 mod normals;
 pub mod place;
 pub mod points;
@@ -285,6 +286,8 @@ pub struct ContactOptions {
     pub kept_bodies: condense::KeptBodies,
     /// The states of the solves with these options or a clone of them, to go on from (F-1661, ADR 1743); off by default.
     pub keep: keep::Keep,
+    /// The holds by the mean of a set (F-1823, ADR 1879), for the linear body; none by default.
+    pub holds: Vec<holds::MeanHold>,
 }
 
 impl ContactOptions {
@@ -309,7 +312,13 @@ impl ContactOptions {
             condense: condense::Condense::Off,
             kept_bodies: condense::KeptBodies::default(),
             keep: keep::Keep::default(),
+            holds: Vec::new(),
         }
+    }
+    /// The same options with the bodies held by the means of these sets too (F-1823, ADR 1879).
+    pub fn holds(mut self, holds: Vec<holds::MeanHold>) -> ContactOptions {
+        self.holds = holds;
+        self
     }
     /// The same options with the linear bodies condensed or not (F-1643, ADR 1724 D4).
     pub fn condense(mut self, c: condense::Condense) -> ContactOptions {
@@ -513,7 +522,8 @@ pub struct ContactStep {
     pub solves: Vec<NewtonSolve>,
     /// The displacement at the end of the step.
     pub displacement: Vec<f64>,
-    /// The reactions at the end of the step (`f_int + f_c + f_extra - f` at the prescribed equations, 0 elsewhere).
+    /// The reactions at the end of the step (`f_int + f_c + f_extra - f` at the prescribed equations, and what the
+    /// [`ContactOptions::holds`] bear at the others).
     pub reactions: Vec<f64>,
     /// The contactor nodes at the end of the step, with the forces of the accepted solve.
     pub nodes: Vec<ContactNode>,
@@ -541,6 +551,8 @@ pub struct ContactResult {
     pub forces: Vec<Vec3>,
     /// What became of [`ContactOptions::condense`]; `None` when it is off.
     pub condensation: Option<condense::Condensation>,
+    /// By steps: the force (N) or the moment (N m) of each of [`ContactOptions::holds`] on its set.
+    pub holds: Vec<Vec<f64>>,
 }
 
 /// The part of the mean edge of the opposite faces up to which [`ContactOptions::small_sliding`] serves (F-1681, ADR 1765
@@ -3022,6 +3034,8 @@ struct FactorCache {
     analysis: Option<SupernodalAnalysis>,
     /// The bodies condensed to their contact nodes (ADR 1724).
     condensed: Option<condense::Condensed>,
+    /// What the last factor answers to the holds.
+    answers: holds::Answers,
 }
 
 /// Factors `a` into `cache` by `factor` unless the cached matrix has the same bits.
@@ -3036,6 +3050,7 @@ fn factor_cached(
     if !same {
         // F-1680 (ADR 1764): never two factors at a time
         cache.last = None;
+        cache.answers.forget();
         condense::count(|w| w.sparse_factors += 1);
         let l = if factor == DirectFactor::Envelope {
             Factored::Envelope(EnvelopeLu::factor(a)?)
@@ -3070,6 +3085,7 @@ fn linear_solve(
     set: &ContactSet,
     extra: &[&dyn Contribution],
     metal: Option<&yielding::Metal>,
+    holds: &holds::Rows,
     o: &NewtonOptions,
     factor: DirectFactor,
     cache: &mut FactorCache,
@@ -3159,11 +3175,14 @@ fn linear_solve(
         }
         let rfull: Vec<f64> = f.iter().zip(&fint).map(|(a, b)| a - b).collect();
         // What the free unknowns see of a force: with ties the independent ones, and the ties' share of the others.
-        let seen = |v: &[f64]| match ties {
-            None => norm2(free.iter().map(|&i| v[i])),
-            Some(tr) => norm2(tr.transpose_times(v).into_iter()),
+        let reduced = |v: &[f64]| match ties {
+            None => free.iter().map(|&i| v[i]).collect(),
+            Some(tr) => tr.transpose_times(v),
         };
-        let rn = seen(&rfull);
+        let seen = |v: &[f64]| norm2(reduced(v).into_iter());
+        // what no hold bears either (ADR 1879)
+        let unheld = |v: &[f64]| norm2(holds.left(reduced(v)).into_iter());
+        let rn = unheld(&rfull);
         // ADR 0507 amendment 2: the reference is at least the largest of the run's earlier converged solves.
         // ADR 0507 amendment 3: and at least |K u| and |f_c| over every equation (the pattern of ADR 0479 D2).
         let reference = seen(f)
@@ -3195,7 +3214,7 @@ fn linear_solve(
                 ));
             }
         }
-        if it >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * e_first {
+        if it >= 1 && r <= o.residual_tolerance && e_last <= o.energy_tolerance * e_first && holds.met(&u) {
             return Ok(Solved {
                 reference,
                 rounding: None,
@@ -3226,7 +3245,7 @@ fn linear_solve(
             let last = if set.friction.is_some() { it - 1 } else { it - 2 };
             let settled = |most: f64, bound: f64| {
                 let tail = residuals[last..].iter().map(|r| (*r, r * reference));
-                watch::at_rounding(tail, most, bound) && e_last <= o.energy_tolerance * strain
+                watch::at_rounding(tail, most, bound) && e_last <= o.energy_tolerance * strain && holds.met(&u)
             };
             // A thin body that moves far, or a contact with almost no load, has more rounding than the tolerance allows: a
             // residual that falls no more will do up to `ROUNDED`.
@@ -3292,7 +3311,7 @@ fn linear_solve(
         }
         let build = |contact: &[(usize, usize, f64)]| {
             let mut kt = yielded.as_ref().unwrap_or(k).clone();
-            add_triplets(&mut kt, contact);
+            add_triplets(&mut kt, &holds.with_springs(contact));
             add_triplets(&mut kt, &trip_x);
             match ties {
                 None => reduce(&kt, &rfull, &zero).map(|s| (s.matrix, s.rhs)),
@@ -3301,40 +3320,48 @@ fn linear_solve(
         };
         let begun = std::time::Instant::now();
         let mut loose = false;
-        let (rhs, mut du) = match &mut cache.condensed {
+        let FactorCache { condensed, answers, .. } = &mut *cache;
+        let (rhs, solved) = match condensed {
             // ADR 1724 D2: the same system, solved at the contact nodes first.
             Some(bodies) => {
                 let rhs: Vec<f64> = match ties {
                     None => free.iter().map(|&i| rfull[i]).collect(),
                     Some(tr) => tr.transpose_times(&rfull),
                 };
-                let du = match bodies.solve(&trip, &rhs) {
+                let mut solve = |contact: &[(usize, usize, f64)]| {
+                    let contact = holds.with_springs(contact);
+                    if !holds.is_empty() {
+                        answers.at(&contact);
+                    }
+                    holds.solve(&u, &rhs, answers, |b| bodies.solve(&contact, b))
+                };
+                let solved = match solve(&trip) {
                     Err(SkylineError::Pivot { .. }) => {
                         let all = set.evaluate_all(&u)?;
                         let mut tc = Vec::new();
                         set.force_and_tangent(&all, &mut vec![0.0; n], Some(&mut tc), false, false);
                         convex += 1;
-                        match bodies.solve(&tc, &rhs) {
+                        match solve(&tc) {
                             Err(SkylineError::Pivot { .. }) if set.damped() => {
                                 loose = true;
-                                bodies.solve(&set.loose_tangent(&all), &rhs)
+                                solve(&set.loose_tangent(&all))
                             }
                             other => other,
                         }
                     }
                     other => other,
                 };
-                let du = du.map_err(|e| {
+                let solved = solved.map_err(|e| {
                     fail(format!(
                         "tangent factorisation at Newton iteration {it} (condensed bodies): {e}"
                     ))
                 })?;
-                (rhs, du)
+                (rhs, solved)
             }
             None => {
                 let (matrix, rhs) = build(&trip)?;
-                let du = if rhs.is_empty() {
-                    Vec::new()
+                let solved = if rhs.is_empty() {
+                    Some((Vec::new(), 0.0))
                 } else {
                     match factor_cached(&matrix, factor, cache) {
                         Ok(()) => {}
@@ -3361,11 +3388,22 @@ fn linear_solve(
                         }
                         Err(e) => return Err(fail(format!("tangent factorisation at Newton iteration {it}: {e}"))),
                     }
-                    cache.last.as_ref().expect("factored").1.solve(&rhs)
+                    let FactorCache { last, answers, .. } = &mut *cache;
+                    let factor = &last.as_ref().expect("factored").1;
+                    let solved = holds.solve(&u, &rhs, answers, |b| Ok(factor.solve(b)));
+                    solved.map_err(|e| fail(format!("the holds at Newton iteration {it}: {e}")))?
                 };
-                (rhs, du)
+                (rhs, solved)
             }
         };
+        // `work`: of the forces of the holds along the correction, 0 once the rows are met
+        let (mut du, work) = solved.ok_or_else(|| {
+            fail(
+                "the holds do not fix the motions that they name: two of them say the same, or a hold relative to another body is \
+                 the only one of both"
+                    .to_string(),
+            )
+        })?;
         condense::count(|w| {
             w.solves += 1;
             w.seconds += begun.elapsed().as_secs_f64();
@@ -3402,7 +3440,7 @@ fn linear_solve(
             };
             let share = if set.searches() || set.damped() {
                 // F-1615: the energy of the state is convex while the bound of friction is held; no step beyond its lowest point.
-                let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
+                let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>() - work;
                 let reach = if loose {
                     friction::first_rise(LOOSE, |s| Ok(along(&residual(s)?)))?
                 } else {
@@ -3423,7 +3461,7 @@ fn linear_solve(
                 }
             } else {
                 // The full tangent has no energy: the residual must fall.
-                friction::falling_share(rn, |s| Ok(seen(&residual(s)?)))?
+                friction::falling_share(rn, |s| Ok(unheld(&residual(s)?)))?
             };
             du.iter_mut().for_each(|d| *d *= share);
             if set.damped() {
@@ -3630,12 +3668,42 @@ fn drive_with(
         prints = Some(p);
     }
     let ended = matches!(&begin, keep::Begin::Within(s) if s.steps.len() == planned);
+    // what the independent unknowns see of a force; they are the same in every stage
+    let reduced = |v: &[f64]| -> Vec<f64> {
+        match &ends[0].ties {
+            Some(tr) => tr.transpose_times(v),
+            None => {
+                let mut free = vec![true; n];
+                ends[0].fixed.iter().for_each(|&(eq, _)| free[eq] = false);
+                v.iter().zip(free).filter(|(_, free)| *free).map(|(v, _)| *v).collect()
+            }
+        }
+    };
+    let holds = match &k_lin {
+        _ if options.holds.is_empty() => holds::Rows::default(),
+        None => {
+            return Err(FemError::InvalidValue {
+                key: "holds",
+                reason: "a hold by the mean of a set is for small rotations, so for the linear body alone".to_string(),
+            })
+        }
+        Some(k) => {
+            let mut held = vec![false; n];
+            ends[0].fixed.iter().for_each(|&(eq, _)| held[eq] = true);
+            if let Some(tr) = &ends[0].ties {
+                held.iter_mut()
+                    .enumerate()
+                    .for_each(|(eq, h)| *h |= tr.is_constrained(eq));
+            }
+            holds::Rows::new(model, &options.holds, k, |eq| held[eq], reduced)?
+        }
+    };
     if options.condense != condense::Condense::Off && !ended {
         condensation = match &k_lin {
             Some(_) if metal.is_some() => Some(condense::Condensation::not_linear(n, "metal that yields")),
             Some(k) => {
                 let first = (ends[0].fixed.as_slice(), ends[0].ties.as_ref());
-                match condense::condensed(k, first, &set, !extra.is_empty(), options)? {
+                match condense::condensed(k, first, &set, &holds.kept(), !extra.is_empty(), options)? {
                     Ok(c) => {
                         cache.condensed = Some(c);
                         None
@@ -3840,6 +3908,7 @@ fn drive_with(
                         &set,
                         extra,
                         metal.as_deref(),
+                        &holds,
                         &options.newton,
                         factor,
                         &mut cache,
@@ -3989,6 +4058,19 @@ fn drive_with(
                             }
                         }
                     }
+                    if !holds.is_empty() {
+                        let less: Vec<f64> = fstep.iter().zip(&total).map(|(f, t)| f - t).collect();
+                        let mut borne = vec![0.0; n];
+                        holds.add_forces(&holds.forces(&reduced(&less)), &mut borne);
+                        match ties {
+                            None => fixed.iter().for_each(|&(eq, _)| borne[eq] = reactions[eq]),
+                            Some(tr) => {
+                                let own = (0..n).filter(|&eq| tr.is_constrained(eq));
+                                own.for_each(|eq| borne[eq] = reactions[eq]);
+                            }
+                        }
+                        reactions = borne;
+                    }
                     nodes = set.evaluate(&u)?;
                 }
                 if let Some(m) = metal.as_deref_mut() {
@@ -4087,6 +4169,15 @@ fn drive_with(
         };
         options.keep.state(state, true);
     }
+    let borne = |s: &ContactStep| {
+        let less: Vec<f64> = s.reactions.iter().map(|r| -r).collect();
+        holds.forces(&reduced(&less))
+    };
+    let borne = if holds.is_empty() {
+        vec![Vec::new(); steps.len()]
+    } else {
+        steps.iter().map(borne).collect()
+    };
     let StageEnd { f, fixed, ties } = ends.pop().expect("one stage at least");
     let end = set.state(u.clone(), f);
     let nf = ties.as_ref().map_or(n - fixed.len(), |tr| tr.independent().len());
@@ -4102,5 +4193,6 @@ fn drive_with(
         states,
         end,
         condensation,
+        holds: borne,
     })
 }

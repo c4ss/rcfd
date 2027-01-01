@@ -93,7 +93,7 @@ pub(super) fn settle(setup: &mut SolidSetup) -> Vec<Diagnostic> {
         return refused;
     }
     // these have solvers of their own
-    let factor = setup.bodies.as_ref().is_some_and(|b| !b.contacts.is_empty());
+    let factor = setup.bodies.as_ref().is_some_and(|b| b.iterates());
     let other = setup.nonlinear.is_some() || setup.nl_transient.is_some() || setup.dynamic.is_some();
     if factor || other || setup.advanced.is_some() || !setup.superelements.is_empty() || setup.reduction.is_some() {
         return Vec::new();
