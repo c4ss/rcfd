@@ -195,3 +195,20 @@ Amendment 7 said that no third search follows. This is no search: it is the one 
 | K4c | the set-ups L1a and L1b of ADR 0081 (`w35b_common::laminar` and `sst`), unchanged but for the limiter, 300 iterations | stable by the criterion of ADR 0081: no early end; largest cell speed from iteration 10 to 300 at most 3 times the largest speed on a boundary face (40.03); continuity from 200 to 300 not above its value at 10 | ADR 0081 | stable: the cells are hexahedra, where the wider range is a weaker bound, but still a bound | not stated | code verification (robustness) |
 
 `none` and `barth_jespersen` run beside it. If `none` does not end early or `barth_jespersen` is not stable, the set-up is not that of ADR 0081 and the row has no answer. K4c takes the place of K4 in the decision rule: if it is missed, the item stays todo.
+
+## Addendum 4, 2027-01-01: K4c is missed in laminar flow
+
+By hand, 300 iterations. The set-up is that of ADR 0081: with `barth_jespersen` the laminar row gives its recorded numbers (51.0, 2.93e-4, 2.74e-4, 9.7e-3).
+
+| Flow | Limiter | Ends | Largest speed from 10 on | Continuity at 10 | Largest from 200 on | |
+|---|---|---|---|---|---|---|
+| laminar | `none` | iteration 7 | | | | unstable |
+| laminar | `barth_jespersen` | 300 | 51.0 | 2.93e-4 | 2.74e-4 | stable |
+| laminar | `barth_jespersen_points` | 300 | 49.6 | 6.69e-4 | **1.25e-3** | **unstable by the criterion** |
+| k-omega SST | `none` | iteration 8 | | | | unstable |
+| k-omega SST | `barth_jespersen` | 300 | 49.9 | 1.56e-4 | 5.4e-5 | stable |
+| k-omega SST | `barth_jespersen_points` | 300 | 49.8 | 1.81e-4 | 1.51e-4 | stable |
+
+**K4c is missed.** The new value does protect, since neither run ends early where the one without a limiter does, but in laminar flow its error of continuity grows. By the decision rule **the item stays todo**.
+
+Report, no verdict, registered here before its run: the laminar rows with both limiters over 3000 iterations, to see whether the one with the new value ends.
