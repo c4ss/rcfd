@@ -1571,6 +1571,7 @@
     {"id":"case:solver.steps_per_period","kind":"case_key","source":"settings.schema","type":"integer"},
     {"id":"case:solver.stop_when","kind":"case_key","source":"settings.schema","type":"string","enum":["any","all"]},
     {"id":"case:solver.symmetry_coupling","kind":"case_key","source":"settings.schema","type":"string","enum":["lagged","implicit"]},
+    {"id":"case:solver.symmetry_face_value","kind":"case_key","source":"settings.schema","type":"string","enum":["cell","face_centre"]},
     {"id":"case:solver.time_advance","kind":"case_key","source":"settings.schema","type":"string","enum":["iterative","fractional_step"]},
     {"id":"case:solver.time_scheme","kind":"case_key","source":"settings.schema","type":"string","enum":["euler","bdf2","bdf2_bounded"]},
     {"id":"case:solver.tolerance_p","kind":"case_key","source":"settings.schema","type":"number"},

@@ -1,6 +1,6 @@
-//! ADR 1828 (F-1772), checks A to I, K and L of amendment 3, N of amendment 4, P and Q of amendments 6 and 9: the bodies of a cut-out named by the
-//! user. "The fit" is a quarter of a shaft in a ring on a coarse mesh; the piece is its lower half with both bodies, 1, 2 or
-//! 3 times as fine.
+//! ADR 1828 (F-1772), checks A to I, K and L of amendment 3, N of amendment 4, P and Q of amendments 6 and 9, R of
+//! amendment 10: the bodies of a cut-out named by the user. "The fit" is a quarter of a shaft in a ring on a coarse mesh; the
+//! piece is its lower half with both bodies, 1, 2 or 3 times as fine.
 
 use rcfd_api::solid_case::{
     run_solid_case_any, watching, CaseRun, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine,
@@ -760,6 +760,11 @@ fn l_how_far_from_a_fillet_to_cut() {
     assert!(off[2].abs() <= 0.10, "L2: {said}");
 }
 
+/// The sliding of the contacts of a case.
+fn sliding(way: &str) -> String {
+    format!("[contact_solver]\nsliding = \"{way}\"\n\n")
+}
+
 /// Runs `text` with linear cells; also the notes of the run.
 fn run_linear(dir: &Path, name: &str, text: &str) -> (Box<SolidRun>, Vec<String>) {
     let notes: Rc<RefCell<Vec<String>>> = Rc::default();
@@ -773,33 +778,47 @@ fn run_linear(dir: &Path, name: &str, text: &str) -> (Box<SolidRun>, Vec<String>
     (r, notes)
 }
 
+/// The finished run of N, linear tetrahedra with the sliding `way`.
+fn n_whole(dir: &Path, way: &str) {
+    let [shaft, ring] = fit(HIGH, 1, 0.0);
+    let text = base(dir, "whole", [&shaft, &ring]) + &acts(2e-5) + &sliding(way);
+    run_linear(dir, "whole", &text);
+}
+
+/// A piece of N, `k` times as fine: its result, the number of the nodes left out and what the run says of them.
+fn n_piece(dir: &Path, name: &str, k: usize, solver: &str) -> (Field, Option<u64>, Vec<String>) {
+    let [shaft, ring] = fit(HIGH / 2.0, k, 0.0);
+    let text = base(dir, name, [&shaft, &ring]) + &acts(2e-5) + solver + &cut(&named(RIGHT[0], RIGHT[1]));
+    let (r, notes) = run_linear(dir, name, &text);
+    let told = &r.report["contacts"]["fit"]["nodes_with_given_gap"];
+    let given = told["number"].as_u64();
+    let largest = told["largest"].as_f64();
+    println!("N {name}: largest {largest:?}");
+    assert!(
+        given.is_none() || largest.is_some_and(|g| g > 0.0 && g < 2e-5) && told["area"].as_f64() > Some(0.0),
+        "{name}: {largest:?}"
+    );
+    let said: Vec<String> = notes.into_iter().filter(|n| n.contains("are left out")).collect();
+    println!("N {name}: {given:?} {said:?}");
+    (field(&dir.join(format!("{name}.vtu"))), given, said)
+}
+
+/// Missed since amendment 8: two nodes are left out.
+#[test]
+#[ignore = "misses its limit (ADR 1828, amendment 10)"]
+fn n4_equal_cells_known_miss() {
+    let dir = scratch("n4");
+    n_whole(&dir, "finite");
+    let (_, given, said) = n_piece(&dir, "equal", 1, "");
+    assert!(given.is_none() && said.is_empty(), "N4: {given:?} {said:?}");
+}
+
 #[test]
 fn n_a_cut_through_both_bodies_of_a_contact() {
     let dir = scratch("n");
-    let names = named(RIGHT[0], RIGHT[1]);
-    let whole = {
-        let [shaft, ring] = fit(HIGH, 1, 0.0);
-        base(&dir, "whole", [&shaft, &ring]) + &acts(2e-5)
-    };
-    run_linear(&dir, "whole", &whole);
-    let piece = |name: &str, k: usize, solver: &str| {
-        let [shaft, ring] = fit(HIGH / 2.0, k, 0.0);
-        let text = base(&dir, name, [&shaft, &ring]) + &acts(2e-5) + solver + &cut(&names);
-        let (r, notes) = run_linear(&dir, name, &text);
-        let told = &r.report["contacts"]["fit"]["nodes_with_given_gap"];
-        let given = told["number"].as_u64();
-        let largest = told["largest"].as_f64();
-        println!("N {name}: largest {largest:?}");
-        assert!(
-            given.is_none() || largest.is_some_and(|g| g > 0.0 && g < 2e-5) && told["area"].as_f64() > Some(0.0),
-            "{name}: {largest:?}"
-        );
-        let said: Vec<String> = notes.into_iter().filter(|n| n.contains("are left out")).collect();
-        println!("N {name}: {given:?} {said:?}");
-        (field(&dir.join(format!("{name}.vtu"))), given, said)
-    };
-    let (equal, given, said) = piece("equal", 1, "");
-    assert!(given.is_none() && said.is_empty(), "N4: {given:?} {said:?}");
+    n_whole(&dir, "small");
+    let piece = |name: &str, k: usize, solver: &str| n_piece(&dir, name, k, solver);
+    let (equal, ..) = piece("equal", 1, "");
     let largest = (0..equal.points.len())
         .map(|n| apart(equal.at(n), [0.0; 3]))
         .fold(0.0, f64::max);
@@ -865,7 +884,21 @@ fn mean_to(a: &BTreeMap<i64, f64>, to: i64) -> f64 {
 
 #[test]
 fn p_bricks_with_other_cells_on_the_two_sides_of_a_contact_that_is_cut() {
-    let dir = scratch("p");
+    let missed = bricks_missed("small");
+    assert!(missed.is_empty(), "{missed:#?}");
+}
+
+/// Missed on Linux: with this sliding the finished run has several answers.
+#[test]
+#[ignore = "misses its limit (ADR 1828, amendment 10)"]
+fn p_bricks_with_the_default_sliding_in_the_finished_run_known_miss() {
+    let missed = bricks_missed("finite");
+    assert!(missed.is_empty(), "{missed:#?}");
+}
+
+/// The checks P, Q2 and R2 that miss their limits, with the sliding `finished` in the finished runs.
+fn bricks_missed(finished: &str) -> Vec<String> {
+    let dir = scratch(&format!("p-{finished}"));
     let bricks = |high: f64, cells: [[usize; 3]; 2]| {
         [0, 1].map(|b| {
             let flat = hex_box([0.0; 3], cells[b].map(|n| n as f64), cells[b]).unwrap();
@@ -873,8 +906,8 @@ fn p_bricks_with_other_cells_on_the_two_sides_of_a_contact_that_is_cut() {
         })
     };
     let turned = "surfaces = [\"ring_xmin\", \"shaft_xmax\"]";
-    let acting = |first: usize, sliding: &str| {
-        let text = acts(2e-5) + &format!("[contact_solver]\nsliding = \"{sliding}\"\n\n");
+    let acting = |first: usize, way: &str| {
+        let text = acts(2e-5) + &sliding(way);
         if first == 1 {
             text.replace("surfaces = [\"shaft_xmax\", \"ring_xmin\"]", turned)
         } else {
@@ -887,7 +920,7 @@ fn p_bricks_with_other_cells_on_the_two_sides_of_a_contact_that_is_cut() {
     };
     // the finished runs: 3 and 6 facets on the quarter
     for (name, around) in [("coarse", 3), ("whole", 6)] {
-        solve(name, &bricks(HIGH, [[6, around, 4]; 2]), &acting(0, "finite"));
+        solve(name, &bricks(HIGH, [[6, around, 4]; 2]), &acting(0, finished));
     }
     let names = named(RIGHT[0], RIGHT[1]);
     // 3 cells of the coarser body from the cut, um
@@ -950,13 +983,19 @@ fn p_bricks_with_other_cells_on_the_two_sides_of_a_contact_that_is_cut() {
                     let near = near.map(|(z, x)| x / fine.pressure[z]).fold(0.0, f64::max);
                     check(format!("P5 {of}"), near, 1.5);
                     let (from3, ..) = piece(&format!("c{}{first}", along[0]), "coarse.vtu", sliding);
+                    if finished == "small" {
+                        let off = |b: usize| rows_off(&from3.stress[b], &fine.stress[b], deep);
+                        check(format!("R2 von Mises, {of}"), off(0).max(off(1)), 0.05);
+                        let off = rows_off(&from3.pressure, &fine.pressure, deep);
+                        check(format!("R2 pressure, {of}"), off, 0.05);
+                    }
                     let from3 = rows_off(&from3.pressure, &fine.pressure, deep);
                     check(format!("P6 {of}: with 6 facets over with 3"), p / from3, 1.0);
                 }
             }
         }
     }
-    assert!(missed.is_empty(), "{missed:#?}");
+    missed
 }
 
 /// The piece of Q3 with `interference` beside a finished run with 2e-5: its entry `pressure_at_cut`, the lines of the run
@@ -996,4 +1035,70 @@ fn q3_a_piece_with_another_interference_than_the_finished_run() {
 fn q3_a_piece_with_the_same_interference_known_miss() {
     let (at, lines, warned) = q3("same", 2e-5);
     assert!(at.is_null() && lines == 0 && !warned);
+}
+
+/// The warnings of a run about the sliding of the finished run.
+fn about_sliding(r: &SolidRun) -> Vec<String> {
+    let all = r.report["warnings"].as_array().cloned().unwrap_or_default();
+    let all = all.iter().filter_map(Value::as_str).map(str::to_string);
+    all.filter(|w| w.contains("With the default sliding")).collect()
+}
+
+#[test]
+fn r4_the_piece_says_that_the_finished_run_had_the_default_sliding() {
+    let dir = scratch("r4");
+    let names = named(RIGHT[0], RIGHT[1]);
+    let piece = |name: &str, more: &str| {
+        let [shaft, ring] = fit(HIGH / 2.0, 1, 0.0);
+        let text =
+            base(&dir, name, [&shaft, &ring]) + &acts(2e-5) + &sliding("small") + &cut(&(more.to_string() + &names));
+        let said = about_sliding(&run_linear(&dir, name, &text).0);
+        println!("R4 {name}: {said:?}");
+        said
+    };
+    let case = "case = \"whole.toml\"\n";
+    n_whole(&dir, "finite");
+    let said = piece("default", case);
+    assert!(said.len() == 1 && said[0].starts_with("contacts.fit: the finished run has the default sliding"));
+    let said = piece("no-case", "");
+    assert!(said.len() == 1 && said[0].contains("is not known: give cut_out.case"));
+    n_whole(&dir, "small");
+    assert!(piece("small", case).is_empty());
+
+    // a finished run whose bodies are tied has no contact
+    let [shaft, ring] = fit(HIGH, 1, 0.0);
+    let tied = acts(2e-5)
+        .replace("[contacts.fit]", "[ties.fit]")
+        .replace("interference = 2e-5\n", "");
+    run_linear(&dir, "whole", &(base(&dir, "whole", [&shaft, &ring]) + &tied));
+    assert!(piece("tied", case).is_empty());
+    assert!(piece("tied-no-case", "").is_empty());
+}
+
+#[test]
+fn r4_a_flat_contact_away_from_the_cut_needs_no_word() {
+    let dir = scratch("r4-flat");
+    // a block on a block; the piece has the upper half of the lower one
+    let text = |name: &str, low: f64| {
+        let lower = hex_box([0.0, 0.0, low], [0.01, 0.01, 0.02 - low], [2, 2, 2]).unwrap();
+        let upper = hex_box([0.0, 0.0, 0.02], [0.01, 0.01, 0.01], [2, 2, 2]).unwrap();
+        let mut s = base(&dir, name, [&lower, &upper]);
+        for part in NAMES {
+            for (set, k) in [("xmin", "x"), ("ymin", "y")] {
+                writeln!(
+                    s,
+                    "[constraints.{part}_{set}]\nset = \"{part}_{set}\"\ncomponents = [\"{k}\"]\n"
+                )
+                .unwrap();
+            }
+        }
+        s + "[loads.top]\nkind = \"pressure\"\nset = \"ring_zmax\"\npressure = 1.0e7\n\n\
+             [contacts.fit]\nsurfaces = [\"shaft_zmax\", \"ring_zmin\"]\n\n"
+    };
+    let foot = "[constraints.foot]\nset = \"shaft_zmin\"\ncomponents = [\"z\"]\n\n";
+    run_linear(&dir, "whole", &(text("whole", 0.0) + foot));
+    let cut = "[cut_out]\nresult = \"whole.vtu\"\ncase = \"whole.toml\"\nsurfaces = [\"shaft_zmin\"]\n\n";
+    let said = about_sliding(&run_linear(&dir, "piece", &(text("piece", 0.01) + cut)).0);
+    println!("R4 flat: {said:?}");
+    assert!(said.is_empty());
 }

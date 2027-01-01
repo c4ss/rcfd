@@ -255,3 +255,26 @@ A piece with two contacts and bricks, its cut displacements from a coarse whole 
 | 12 | 133 | 135 | 90 | 88 |
 
 So the peaks come from the different facets in the fillet, not from the cut: they lie in the fillet, and cells that differ only on the straight parts do no harm.
+
+### Addendum 3 to amendment 8, 2027-01-01: the remedy that exists
+
+`drawn_distance = "ignore"` (F-1736, ADR 1792) with `small` takes these peaks away: 80, 70, 74 and 89 MPa for 3, 4, 6 and 12 cells on the other side, turned 64, 70, 76 and 87. The warning of that record comes for 3 and 4 cells, and turned for 4 and 12. It does not come for 12, nor for 3 turned (547 MPa with `small`): there every node of the first surface lies on a node of the second, and only the nodes of the first are measured.
+
+## Amendment 10, 2027-01-01: the finished run needs `small` sliding too; before its code and before its hosted run
+
+**What was found.** Hosted run 53155925919 missed P2 for the von Mises stress: 12.7 to 13.7 % against 5 %, where the same cases had 2 % on a desktop. The piece is not the cause. With default sliding the finished run has several answers on one mesh: with matching bricks and 6 facets its largest von Mises stress at the contact is 92 to 107 MPa, by the number of rows and by the machine, and 90 with `small`; the mean pressure is right in all. The piece takes that over from the cut. So the 8 % and 13 % that addendum 1 and the docs laid to 3 facets come for the most part from the sliding: with `small` in the finished run 3 facets give 0.3 % and 2.7 %.
+
+**N4 misses too.** With equal linear tetrahedra the rule of amendment 8 leaves 2 nodes out of 4 on the cut, where none was registered. In the finished run such a node takes the mean gap of the faces on both sides of the cut, in the piece that of one side, so its given gap is not zero: 2.1 um, or 0.5 um with `small`. The effect on the displacement inside, over the largest: 5.1 % against the finished run, or 1.1 % with `small` in both. The piece is one cell high there, so no row is 3 cells away from the cut. The program before this item ends such a run with an error.
+
+Both checks stay as they are, as ignored known misses.
+
+**D15.** The piece says it. For each of its contacts that the cut touches, or whose first surface is not flat (a face turned by more than 1 degree against another), the report warns where the finished run has a contact and did not use `small`. That is read from `cut_out.case`. Where no case is given and the result has a contact pressure, the warning says that the sliding is not known. A `.vtu` does not name its sliding, and no array is added to it.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R1 P1 to P6 and Q2 with the finished runs in `small` | as in P and Q | as P | P2 0.2 %, 0.02 %; P3 23 %, 5 %; P4 0.3 %, 3 %; P5 1.0; P6 0.7 | 1.4 and more | solution verification |
+| R2 the piece of a finished run with 3 facets in `small`: pressure and von Mises deep in the piece | 5 %; 5 % | as P2 | 0.3 %; 2.7 % | 1.8 | solution verification |
+| R3 N1, N3 with the finished run in `small` | as in N | as N | N3 2.7 % to 3.7 % | 1.3 | solution verification |
+| R4 the warning of D15: with the case, default and `small`; without the case; a finished run without contact; a flat contact away from the cut | there, not; there; not; not | D15 | as said | exact | code verification |
+
+The estimates are runs of the program on a desktop with cases of the same shapes.

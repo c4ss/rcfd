@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test unsettled_steps_f1756 u1_a_gas_whose_passes_run_out_says_so
+diff --git a/crates/rcfd-api/src/unsettled_steps.rs b/crates/rcfd-api/src/unsettled_steps.rs
+index e91c00de9..ade9919f7 100644
+--- a/crates/rcfd-api/src/unsettled_steps.rs
++++ b/crates/rcfd-api/src/unsettled_steps.rs
+@@ -51,7 +51,7 @@ impl UnsettledSteps {
+     /// Count `step`, which ended at `time`; whether the run says so from now on.
+     pub(crate) fn add(&mut self, step: usize, time: f64, passes: Passes) -> bool {
+         self.steps += 1;
+-        if passes.settled {
++        if passes.settled || step > 0 {
+             return false;
+         }
+         self.unsettled += 1;

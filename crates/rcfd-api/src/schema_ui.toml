@@ -1137,6 +1137,10 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 [keys."solver.oblique_symmetry"]
 see = "case-schema.md#symmetry-planes-at-any-angle-solveroblique_symmetry-f-1333-adr-1406"
 
+[keys."solver.symmetry_face_value"]
+see = "case-schema.md#value-at-symmetry-planes-solversymmetry_face_value-f-1762-adr-1818"
+advanced = "Only for a symmetry plane on tetrahedra or other skewed cells; the default keeps earlier results."
+
 [keys."solver.periodic_partner"]
 see = "case-schema.md#implicit-periodic-partner-solverperiodic_partner-f-1253-adr-1318"
 advanced = "A variant of the transient loop; needed on a sector with few outer iterations or a light solved rotor."

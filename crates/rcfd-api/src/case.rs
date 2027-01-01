@@ -547,6 +547,7 @@ impl Case {
         out.extend(crate::numbering_opt::check(self));
         out.extend(crate::component_opt::check(self));
         out.extend(crate::symmetry_opt::check(self));
+        out.extend(crate::symmetry_face_opt::check(self));
         out.extend(crate::porous_inlet::check(self));
         out.extend(crate::comp::check(self));
         out.extend(crate::vd::check(self));

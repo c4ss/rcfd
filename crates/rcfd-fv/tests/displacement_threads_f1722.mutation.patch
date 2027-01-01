@@ -1,0 +1,13 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test displacement_threads_f1722 k1_narrow_bands_are_swept_on_one_thread
+diff --git a/crates/rcfd-linalg/src/wave.rs b/crates/rcfd-linalg/src/wave.rs
+--- a/crates/rcfd-linalg/src/wave.rs
++++ b/crates/rcfd-linalg/src/wave.rs
+@@ -28,7 +28,7 @@
+ 
+ /// Levels in a band from which the sweeps of [`crate::Ic0`] pay in tiles. In narrower bands a thread waits for another after
+ /// every level or two, and tiles took 1.2 to 1.7 times as long as one thread (F-1722, ADR 1787).
+-pub(crate) const LEAST_WIDTH: usize = 3;
++pub(crate) const LEAST_WIDTH: usize = 1;
+ 
+ /// The tiles of a matrix pattern.
+ #[derive(Debug, Clone)]

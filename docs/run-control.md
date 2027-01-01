@@ -122,7 +122,8 @@ within one launch) and `wall_s`. Events:
   A run in time whose steps `fluid.convective_diagonal = "kept"` holds back (below) has `kind = "held_back"` and the fields of the
   `finish` event's `held_back`, as they are at its first such step. A gas run in time whose `fluid.inner_tolerance` is too loose for its
   steps (below) has `kind = "loose_tolerance"` and the fields of the `finish` event's `loose_tolerance`. One whose pressure solves
-  end too early (below) has `kind = "pressure_floor"` in the same way. A steady run whose pressure
+  end too early (below) has `kind = "pressure_floor"` in the same way. One with steps that used up their passes (below) has
+  `kind = "unsettled_steps"`. A steady run whose pressure
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`.
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
@@ -215,6 +216,22 @@ have a floor of their own there, which `pressure_abs_tol` does not reach (1.3 pe
 iterations with over a tenth of their first residual left on average, `reason` says so and the `finish` event has `steady_floor` (ADR 1728): `at_floor` (how many of the `window` of 20), `residual_left`,
 `tolerance`, `set_key` and `set_value` (what to set) and `message`. It is shown in the same places.
 
+### A run in time whose steps did not settle (ADR 1812)
+
+Two solvers repeat a time step in passes until its values stop changing: `pimple` with `fluid.density = "ideal_gas"`, up to `fluid.inner_iterations` passes or until
+`fluid.inner_tolerance` is reached, and `pimple` with constant density and `solver.outer_tolerance`, up to `solver.n_outer`. A step whose passes run out first is taken as it is,
+and the run goes on. rcfd counts those steps, and says so when the case sets the tolerance itself (for the gas: to another value than the default 1e-8), or when the last change of a
+step is more than 1000 times the tolerance. With the default tolerance about one sound run in six of the tests had such a step (ADR 1812, amendment 1).
+
+* Every run with such a step: the `finish` event, the status of a session, `run_status` and `read_metrics` have `unsettled_steps`: `unsettled` of `steps`, `first` and `worst` (each `step`, `time` and
+  `change`, the last change in the unit of the tolerance), `tolerance` and `passes` with the names of their keys (`tolerance_key`, `passes_key`).
+* A run that says so: one `warning` event, `kind = "unsettled_steps"`, at the step where it first holds. At the end `reason` ends with the sentence, `unsettled_steps` has it as
+  `message`, and the report page and the last line of `rcfd run` have it too.
+
+State, exit code and results stay those of the run. Mass and values may be wrong in the steps that did not settle, and `change` says how far they were from it.
+rcfd names no cure, because none has been shown to help in general. The monitor `inner_iterations` of a gas run and `outer_iterations` in the `iteration` events show every step. Nothing is said where the number of passes is fixed: `piso`, `pimple`
+without `solver.outer_tolerance`, two phases, and the `compressible` solver, which has none.
+
 ### A run whose turbulence quantities ran away (ADR 1415)
 
 k, omega, epsilon or nuTilda can grow without bound while velocity and pressure stay finite, so the run ends as if nothing had
@@ -230,7 +247,8 @@ a sentence as its `reason` that names the quantity, its value, the limit, the st
 The results up to there are written, but they are not a solution. A session of the service and a project run end as `failed` with the
 sentence, a study point is `failed`, a map point `diverged`, a candidate of a design study is rejected, and a chain stops at that stage.
 A run in range gives the same results as before. What to do: when the sentence names `turbulence.convection`, the case uses a scheme
-without a limiter there (rule [SV309](case-schema.md)); set `"tvd_van_leer"` or `"upwind"`.
+without a limiter there (rule [SV309](case-schema.md)); set `"tvd_van_leer"` or `"upwind"`, on a mesh with tetrahedra
+always `"upwind"` (ADR 1820).
 
 **To switch it off**, write `stop_on_runaway = false` under `[turbulence]`, or start with `--set turbulence.stop_on_runaway=false`.
 The run then goes on to its end, as it did before:
