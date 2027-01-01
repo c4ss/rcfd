@@ -53,3 +53,18 @@ Box of tetrahedra of ADR 1670, 4 bricks a side; the layers of wedges of ADR 1861
 **Decision rule.** The function is done when H1 to H4 and H6 hold. The item stays partial until the maintainer has decided on the callers.
 
 **Not covered.** The Rosseland wall flow. Walls with a wall function for the temperature, where the diffusivity at the face is not `k`; that is for F-1796.
+
+## Amendment 1 (2027-01-01): the Rosseland wall flow comes in, and a run with the callers changed
+
+Order of the lead, before any run of this item. The radiative wall flow of the Rosseland model (`Radiation::wall_flow_out`) is the same sum with another conductivity, and its diffusion is in the same equation. So the same part is missing.
+
+- **D4.** `Radiation::solved_wall_flow_out` stands beside today's function: for Rosseland, today's sum plus the part along the face with the radiative conductivity of the face; for P1 today's value. The wall condition of P1 is a mixed one, and there the equation has no such part.
+- **D5.** The patch for the callers holds `Simulation::radiative_heat_flow` too, so that there is one question for all printed wall heats.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| H7 | H2 with Rosseland radiation (temperatures of 400 to 1000 K, both kinds of conduction of like size): conduction and radiation through all sides minus the source | 1e-9 of the sum of the heats | as H2 | not stated | code verification (conservation) |
+| H7c | H7 with today's functions | at least 1e-4 | shows that H7 can fail | unknown | code verification (control) |
+| H8 | the tests that read a printed wall heat, unedited, with the patch of the callers on, hosted | green | the table above, which was only read | exact | unchanged default output |
+
+Decision rule: H7 is asked for as well. H8 goes to the maintainer with the sizes of H5; a red test there is named, not repaired.
