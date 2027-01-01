@@ -11,6 +11,7 @@
 pub mod adapt;
 pub mod boundary_layers;
 pub mod box_tree;
+pub mod crossings;
 pub mod edit;
 pub mod fan;
 pub mod fan_cgrid;
