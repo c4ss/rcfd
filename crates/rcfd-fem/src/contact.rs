@@ -3948,7 +3948,9 @@ fn drive_with(
             let unbalanced = last_residual * out.reference;
             u = out.u;
             let mut all = set.evaluate_all(&u)?;
-            if options.leave_out_given && set.leave_out_given(&all, fixed, options.penetration_tolerance) {
+            // `u` was found with the force of what is left out now: one more solve, not counted
+            let again = options.leave_out_given && set.leave_out_given(&all, fixed, options.penetration_tolerance);
+            if again {
                 all = set.evaluate_all(&u)?;
             }
             let mut penetration = 0.0f64;
@@ -3977,6 +3979,10 @@ fn drive_with(
                 rounding: out.rounding,
             });
             let unsettled = set.unsettled(&all, options.penetration_tolerance, unbalanced);
+            if again {
+                set.update_faster(&all, &mut updates);
+                continue;
+            }
             let accepted = options.max_augmentations == 0 || (over.is_empty() && unsettled.is_empty());
             if accepted {
                 if let Some(s) = out.states {
