@@ -134,3 +134,21 @@ Where this record names the branch of F-1773: that branch is not on GitHub. Its 
 > **F-1783 (new item), done as a diagnosis, no code.** In cells at a wall with a wall function the momentum equation fits the slope of the velocity to the wall's own velocity, 3.4 to 4.2 times too steep. On mirrored split bricks that explains the +12 to +14 percent of F-1760: with the right slope -0.7 to -2. On free meshes the repair makes the mean speed worse (16 cells: 1.0 to 6.3 percent off), so no key (ADR 1839).
 >
 > **Open, for a new item:** the second error on free meshes, about 6 percent too slow, which today's wrong slope hides.
+
+## Addendum 3, 2027-01-01 10:45 UTC: the item is partial, and how it stands to F-1752
+
+The lead's decision: F-1783 is **partial**, not done. The cause is found for mirrored split bricks; there is no cure, because S5 is missed on the free mesh. Nothing was added to the code.
+
+**F-1752 (ADR 1808) removes the same term.** Its key `solver.change_along_wall = "wall"` leaves the slope along the wall out of the friction on the wall face, which is W here; its code is only on its branch. It stays parked, and these rows are a further reason:
+
+- W alone moves the free mesh away from bricks: 3.4 to 6.9 percent off at 8 cells, 1.0 to 4.7 at 16. W is measured here with the other wall value, not with the key of F-1752 itself; both take the slope along the wall away, and no run of that key was made here.
+- It was parked together with F-1747. Its own rows P5, S1 and S3 are missed, and its planted fault has not run.
+- Its turbulent rows used the key of F-1747 as well, which is not on main, so they need a new registration.
+
+It can come back when the other error on free meshes is found (F-1791, ADR 1847).
+
+**The entry for the roadmap, in place of the one above:**
+
+> **F-1783 (new item), partial, no code.** In cells at a wall with a wall function the momentum equation fits the slope of the velocity to the wall's own velocity, 3.4 to 4.2 times too steep. On mirrored split bricks this explains the +12 to +14 percent left by F-1760: with the right slope the mean speed is off by -2.1 to +1.1 percent (ADR 1839).
+>
+> **Gap:** no cure. With the right slope free meshes get worse (16 cells: 1.0 to 6.3 percent off), because another error there, of about 6 percent, no longer cancels. That one is F-1791. F-1752 removes the same term and stays parked for the same reason.
