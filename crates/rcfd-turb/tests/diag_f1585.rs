@@ -515,6 +515,14 @@ fn turbulent_box(first: [usize; 2], later: &[(usize, usize, usize)]) -> (Vec<f64
 /// T1: one stretching mesh against five changes of mesh. T2: the totals at these changes.
 #[test]
 fn t1_a_turbulent_box_through_five_changes_of_mesh_equals_one_mesh() {
+    if let Ok(w) = std::env::var("ONLY") {
+        // one mesh all the way, or the same mesh put in the place of itself
+        let n: Vec<usize> = w.split(',').map(|x| x.parse().unwrap()).collect();
+        let same: Vec<_> = if env("SAME") { [160, 240, 330, 561, 641].map(|s| (s, n[0], n[1])).to_vec() } else { vec![] };
+        let (p, h, kept) = turbulent_box([n[0], n[1]], &same);
+        println!("T1 ONLY {w} same {}: peak {:.6e}, end {:.6e}, heat {h:.6e}, kept {kept:.1e}", env("SAME"), p.iter().cloned().fold(0.0, f64::max), p[p.len() - 1]);
+        return;
+    }
     let (one, heat_one, _) = turbulent_box([80, 40], &[]);
     let later = [
         (160, 72, 42),

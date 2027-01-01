@@ -246,6 +246,7 @@ fn planes(names: &[&str]) -> String {
 /// Change of the mass over a step less what came in and went out, over the mass. The reports give the flow out of the volume.
 struct MassBalance {
     mass: f64,
+    last: f64,
     worst: f64,
 }
 
@@ -253,6 +254,7 @@ impl MassBalance {
     fn new(sim: &Simulation) -> Self {
         MassBalance {
             mass: report(sim, "mass"),
+            last: 0.0,
             worst: 0.0,
         }
     }
@@ -261,6 +263,7 @@ impl MassBalance {
         let mass = report(sim, "mass");
         let out = report(sim, "flow_in") + report(sim, "flow_out");
         let off = ((mass - self.mass + dt * out) / mass).abs();
+        self.last = off;
         self.worst = if off.is_nan() {
             f64::INFINITY
         } else {
@@ -431,7 +434,7 @@ fn run_valve(
         time = sim.time();
         history.push([time, first + lift(time), -report(&sim, "flow_in")]);
         if std::env::var("V_SAY").is_ok() {
-            println!("V2STEP {} passes {} worst so far {:.2e}", history.len(), sim.monitors.get("inner_iterations").unwrap().y.last().unwrap(), balance.worst);
+            println!("V2STEP {} passes {} off {:.2e}", history.len(), sim.monitors.get("inner_iterations").unwrap().y.last().unwrap(), balance.last);
         }
         if history.len() % 25 == 0 {
             let [t, l, q] = history[history.len() - 1];
