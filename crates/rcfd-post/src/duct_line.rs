@@ -226,6 +226,22 @@ pub struct Cut {
 
 /// The `n` cuts (2 to [`MAX_CUTS`]) of `mesh` at equal steps along `line`.
 pub fn cuts(mesh: &Mesh, f: &Fields, relation: Relation, line: &Curve, n: usize, values: Values) -> Result<Vec<Cut>> {
+    cuts_seen(mesh, f, relation, line, n, values, &mut |_, _, _| ())
+}
+
+/// What is shown a cut: its number, its place and normal, and its section.
+pub type See<'a> = &'a mut dyn FnMut(usize, (Vec3, Vec3), &Section);
+
+/// [`cuts`], which shows each cut that has a value to `see`: its number from 0 on, its place and normal, and its section.
+pub fn cuts_seen(
+    mesh: &Mesh,
+    f: &Fields,
+    relation: Relation,
+    line: &Curve,
+    n: usize,
+    values: Values,
+    see: See,
+) -> Result<Vec<Cut>> {
     let bad = |why: String| Err(Error::Other(why));
     if !(2..=MAX_CUTS).contains(&n) {
         return bad(format!("a line has 2 to {MAX_CUTS} cuts, not {n}"));
@@ -265,6 +281,7 @@ pub fn cuts(mesh: &Mesh, f: &Fields, relation: Relation, line: &Curve, n: usize,
                 let mut t = flow(mesh, &fields, values, relation, &cut);
                 t.away = if cut.away > off { cut.away } else { 0.0 };
                 if [t.out, t.back, t.p_total.unwrap_or(0.0)].iter().all(|x| x.is_finite()) {
+                    see(i, (point, normal), &cut);
                     Ok(t)
                 } else {
                     Err("a value of the run is not a finite number here".to_string())
@@ -393,6 +410,11 @@ pub struct Spread {
 /// The [`Spread`] of the cuts that have a value; `None` when none has.
 pub fn spread(cuts: &[Cut]) -> Option<Spread> {
     let net: Vec<f64> = cuts.iter().flat_map(|c| c.through.as_ref()).map(Through::net).collect();
+    spread_of(&net)
+}
+
+/// The [`Spread`] of these flows; `None` without one.
+pub fn spread_of(net: &[f64]) -> Option<Spread> {
     let min = net.iter().copied().reduce(f64::min)?;
     let max = net.iter().copied().reduce(f64::max)?;
     let mean = net.iter().sum::<f64>() / net.len() as f64;
