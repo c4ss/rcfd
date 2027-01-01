@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1797",
+  "item": "F-1741",
+  "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
+  "status": "partial",
+  "note": "ADR 1797, 2027-01-01, every row holds (partial because the record has amendments): the report heat_flow of a gas (ideal_gas, real_gas) is the heat of the energy equation on slanted wall cells too, with linear_upwind and the TVD schemes. Before, it was 7.7 and 25 percent off in two measured cases on coarse tetrahedra while the run was right; that is no bound. Heat reported and energy gained agree to 2e-8. No stored value moved. With upwind, central and blended the equation itself lacks the part: F-1745.",
+  "follow_ups": []
+}
