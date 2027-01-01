@@ -129,3 +129,19 @@ If both radii stay below it, the question is closed with "the scheme does not mo
 - The flow behind the bend has not fully recovered after 40 diameters: its slope still falls. If the slope from before the bend is taken for the 40 diameters behind it too, `K` at 2.0 rises by about 0.017 to 0.127, which is still below the sets. So this explains a part at most. `K` as registered stays the value that is judged.
 
 The finer mesh comes first among the 11, `R/D` 2.0 before 1.0.
+
+## Note, 2027-01-01: order of the remaining runs changed, and the friction of the straight pipe
+
+**Order.** On the lead's word only `R/D` 2.0 with `upwind` on the finer mesh runs now (run [53183224544](https://github.com/c4ss/rcfd/actions/runs/53183224544)). The other ten wait for it. The run of all eleven (53182907000) was cancelled before any pipe started. Rows and limits stay.
+
+**Friction, from the stored runs.** The friction factor before the bend is 0.01462 to 0.01463 in all four, 6.5 percent below smooth Colebrook (0.01564). The coarser mesh has its first cell centre at `y+` 0.9 and layers that grow by 1.2; the finer one has 0.63 and 1.14.
+
+**What the measurements subtract.** Sources 1 and 2 take off the friction of the straight pipe as measured in the same pipe, and we take off our own. So the low friction of the straight lengths cancels in `K`. Only Ito as printed holds the friction of the bend's own length. Compared on his terms at `R/D` 2.0:
+
+| | `K` | with the friction of the bend's own length |
+|---|---|---|
+| here, `upwind` | 0.110 | 0.157 (own friction, 0.047) |
+| Ito, Reynolds 2e5 | 0.133 | 0.182 |
+| here against Ito | 17 percent low | 14 percent low |
+
+If the excess loss itself were low by the same 6.5 percent, which is an assumption and not measured, `K` would become 0.118, still 11 percent below Ito and below the band. **So low friction can explain about a third of the gap to the band's lower edge, not all of it.** At `R/D` 1.0 the same correction gives 0.275 and 0.260, still inside.
