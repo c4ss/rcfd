@@ -2,7 +2,7 @@
 
 Issued: 2027-01-01
 
-Size (lead): not given; not given; not given; not given; 64000
+Size (lead): not given; not given; not given; not given; 54741
 
 The lead gave this work as a message; the agent filed it here.
 
@@ -12,9 +12,8 @@ With friction every pass but the last of a load step ends at a share of its firs
 
 ## Reading list
 
-- crates/rcfd-fem/src/contact.rs 190000
-- crates/rcfd-fem/src/contact/friction.rs 48000
-- crates/rcfd-fem/tests/sa_contact_friction_iterations_f1673.rs 9400
+- crates/rcfd-fem/src/contact/friction.rs 44691
+- crates/rcfd-fem/tests/sa_contact_friction_iterations_f1673.rs 10050
 
 ## Done when
 

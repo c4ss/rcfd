@@ -39,12 +39,12 @@ A block pressed on a wider plate and pushed along it, as in ADR 1755, 8-node cel
 | Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
 | G1 | F1 to F4, loose against tight: displacements, normal and friction forces, slip, largest von Mises stress, each over its largest value | 1e-6 | the lead | 1e-8 | 100 | code verification |
-| G2 | factorisations of F1 to F4 together, tight over loose | at least 1.5 | the lead: below that the setting is not kept | 2.0 (2.3 in the ring) | 1.3 | performance |
-| G3 | the same for each case alone | at least 1.0 | the setting may not harm | 1.3 to 2.3 | 1.3 | performance |
-| G4 | a share of 0.99, which ends every pass after about one iteration, on F2 and F3 | ends, G1 holds, and the log says at least once that the step went back to tight passes | the lead | met | exact | robustness |
+| G2 | factorisations of F1 to F4 together, tight over loose | at least 1.5 | the lead: below that the setting is not kept | 2.0 (2.3 in the ring) | 1.3 | code verification (performance) |
+| G3 | the same for each case alone | at least 1.0 | the setting may not harm | 1.3 to 2.3 | 1.3 | code verification (performance) |
+| G4 | a share of 0.99, which ends every pass after about one iteration, on F2 and F3 | ends, G1 holds, and the log says at least once that the step went back to tight passes | the lead | met | exact | code verification (robustness) |
 | G5 | the setting not given: every older test of contact, friction and yielding, unedited | 0 failed | default output | 0 | exact | unchanged default output |
-| G6 | a case file with the key and no friction | refused at the key | D1 | met | exact | refusal |
-| G7 | the ring of ADR 1827 with friction, on this machine: factorisations and passes, tight over loose | told, no limit | prediction of the lead 2.3 | 2.0 | none | measurement |
+| G6 | a case file with the key and no friction | refused at the key | D1 | met | exact | code verification |
+| G7 | the ring of ADR 1827 with friction, on this machine: factorisations and passes, tight over loose | told, no limit | prediction of the lead 2.3 | 2.0 | none | code verification (performance) |
 
 The passes are printed beside the factorisations in every row.
 
