@@ -255,3 +255,7 @@ A piece with two contacts and bricks, its cut displacements from a coarse whole 
 | 12 | 133 | 135 | 90 | 88 |
 
 So the peaks come from the different facets in the fillet, not from the cut: they lie in the fillet, and cells that differ only on the straight parts do no harm.
+
+### Addendum 3 to amendment 8, 2027-01-01: the remedy that exists
+
+`drawn_distance = "ignore"` (F-1736, ADR 1792) with `small` takes these peaks away: 80, 70, 74 and 89 MPa for 3, 4, 6 and 12 cells on the other side, turned 64, 70, 76 and 87. The warning of that record comes for 3 and 4 cells, and turned for 4 and 12. It does not come for 12, nor for 3 turned (547 MPa with `small`): there every node of the first surface lies on a node of the second, and only the nodes of the first are measured.

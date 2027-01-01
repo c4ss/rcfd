@@ -1427,7 +1427,8 @@ cut_out = true
   `largest` in m) in the entry of the contact. One that is large against the interference shows a cut in a bad place or a finished
   mesh that is too coarse there. Their pressure is given as 0. With bricks take `sliding = "small"`, and give
   both bodies the same number of cells along a round contact: with 6 and 4 on a quarter circle single nodes had up to 2011 MPa in a
-  press fit, with 6 and 6 at most 115, as where all cells matched. The cells may differ elsewhere. A round face with few facets in
+  press fit, with 6 and 6 at most 115, as where all cells matched. The cells may differ elsewhere. Or set `drawn_distance = "ignore"`
+  for the contact, which took the peaks away for 3, 4 and 12 cells against 6 too. A round face with few facets in
   the finished run raises pressure and stress in the whole piece: with 3 on a quarter circle by 8 % and 13 % in a
   press fit, with 6 by 2 %.
   A mean pressure on the cut of more than twice that of the second row inside gives a warning, and `pressure_at_cut` (`mean`,
