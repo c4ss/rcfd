@@ -7,9 +7,9 @@
 //! `edit_case` that sets a `mesh.*` setting also builds and checks the edited mesh before it writes, and returns the
 //! check as `mesh` (ADR 0187 M7); without one its result and bytes are as before. Both take an optional `reason`; the
 //! journal line of an accepted write names the workspace's actor, the reason and, for `edit_case`, each setting set with
-//! its old and new value (ADR 0188 J4, J5). Results are as before.
+//! its old and new value (ADR 0188 J4, J5). Results are as before. A solid case file goes to `crate::edit_solid` (ADR 1696).
 
-use crate::case_text::apply_sets;
+use crate::edit_solid::SolidEdit;
 use crate::journal::{change, put_list, reason_arg};
 use crate::meshes::{check_object, is_mesh_key};
 use crate::unread::{put_request, Overwrite};
@@ -18,10 +18,35 @@ use crate::{
     VALIDATION,
 };
 use rcfd_api::case::{Case, Diagnostic};
+use rcfd_api::case_place::{new_entries, new_entry, place, Blocked};
 use rcfd_mesh::quality::check_mesh;
 use rcfd_project::atomic;
 use rcfd_project::records::{hash_bytes, hash_matches};
 use serde_json::{json, Map, Value};
+
+/// The refusal of an edit whose settings `blocked` cannot be written in the file `norm` (ADR 1809 D6).
+pub(crate) fn cannot(norm: &str, set: &Map<String, Value>, blocked: &[Blocked]) -> RpcError {
+    let keys: Vec<&str> = blocked.iter().map(|b| b.setting.as_str()).collect();
+    let others: Vec<&String> = set.keys().filter(|k| !keys.contains(&k.as_str())).collect();
+    let reasons: Vec<String> = blocked
+        .iter()
+        .map(|b| format!("'{}': {}", b.setting, b.reason))
+        .collect();
+    let end = match others.len() {
+        0 => "nothing was written: edit the file by hand".to_string(),
+        _ => format!(
+            "nothing was written, {others:?} neither, which can be written: send them without the others, or edit the file by hand"
+        ),
+    };
+    RpcError {
+        code: VALIDATION,
+        message: format!(
+            "{norm}: edit_case cannot change {keys:?} in the file's own lines: {}; {end}",
+            reasons.join("; ")
+        ),
+        data: Some(json!({"settings": keys, "values": set, "reasons": reasons, "writable": others})),
+    }
+}
 
 impl Workspace {
     /// The case file `rel` that `tool` may write: its path, its normalised name and whether it is JSON.
@@ -90,6 +115,16 @@ impl Workspace {
         let old_hash = hash_bytes(&bytes);
         let text =
             std::str::from_utf8(&bytes).map_err(|e| err(VALIDATION, format!("{norm} is not UTF-8 text ({e})")))?;
+        if !is_json && rcfd_runner::mesh::solid_case(&bytes, &path) {
+            return self.edit_solid(SolidEdit {
+                path: &path,
+                norm: &norm,
+                text,
+                set: &set,
+                dry_run,
+                reason,
+            });
+        }
         let root = self.project.root();
         let base_dir = path.parent().unwrap_or(root).to_path_buf();
         let parse = |t: &str| {
@@ -113,17 +148,20 @@ impl Workspace {
         };
         let orig = parse(text).map_err(|d| invalid("the file is not a valid case before the edit".into(), d))?;
         let mut expected = orig.clone();
+        let (mut names, mut refused) = (Vec::new(), Vec::new());
         for (k, v) in &set {
-            expected.set(k, v.clone()).map_err(|e| {
-                invalid(
-                    format!("{k} = {v} refused"),
-                    vec![Diagnostic {
-                        path: k.clone(),
-                        line: None,
-                        message: e.to_string(),
-                    }],
-                )
-            })?;
+            let done = new_entry(&mut expected, k).and_then(|()| expected.set(k, v.clone()));
+            if let Err(e) = done {
+                names.push(format!("{k} = {v}"));
+                refused.push(Diagnostic {
+                    path: k.clone(),
+                    line: None,
+                    message: e.to_string(),
+                });
+            }
+        }
+        if !refused.is_empty() {
+            return Err(invalid(format!("{} refused", names.join(", ")), refused));
         }
         let sem = expected.semantic_errors();
         if !sem.is_empty() {
@@ -148,20 +186,25 @@ impl Workspace {
             v
         };
         let want = has;
-        let minimal = apply_sets(text, is_json, set.iter().map(|(k, v)| (k.as_str(), v)));
-        let (new_text, form) = match minimal.filter(|t| parse(t).is_ok_and(|c| c.tree.to_json() == want)) {
-            Some(t) => (t, "minimal"),
-            // ADR 0135 amendment 3 item 3: never rewrite the whole case with every default spelled out
-            None => {
-                let keys: Vec<&String> = set.keys().collect();
-                return Err(RpcError {
-                    code: VALIDATION,
-                    message: format!(
-                        "{norm}: edit_case cannot change {keys:?} in the file's own lines (for example a value written over several lines or set through an inline table); the values are valid, but nothing was written: edit the file by hand"
-                    ),
-                    data: Some(json!({"settings": keys, "values": set})),
-                });
+        let (new_text, blocked) = place(text, is_json, &set);
+        if !blocked.is_empty() {
+            return Err(cannot(&norm, &set, &blocked));
+        }
+        // ADR 0135 amendment 3 item 3: never rewrite the whole case with every default spelled out
+        if !parse(&new_text).is_ok_and(|c| c.tree.to_json() == want) {
+            let whole = |k: &String| Blocked {
+                setting: k.clone(),
+                reason: "the file with all of these settings does not read back as the case they make".into(),
+            };
+            return Err(cannot(&norm, &set, &set.keys().map(whole).collect::<Vec<_>>()));
+        }
+        let form = "minimal";
+        let new = new_entries(orig.tree.schema(), &had, &want);
+        let with_mesh = |mut v: Value| {
+            if !new.is_empty() {
+                v["new_entries"] = json!(new);
             }
+            with_mesh(v)
         };
         let values: Map<String, Value> = set
             .keys()

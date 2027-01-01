@@ -647,7 +647,8 @@ export class ProjectSession {
     }
   }
 
-  /** F-1423 (ADR 1552 D7): a command of the person's; with `clock` no window shows a further state until the engine has it.
+  /** F-1423 (ADR 1552 D7): a command of the person's; with `clock` no window shows a further state until one is read after it
+   * (F-1775: a read of the replay can still be under way when the command ends). The hold ends also when that read fails.
    * The answer names the first state read after it (ADR 1566 D1); a command that changed nothing (`same`) needs no other. */
   async byHand(clock: boolean, command: () => Promise<WindowOutcome & { readonly same?: boolean }>): Promise<WindowOutcome> {
     if (clock) {
@@ -655,11 +656,18 @@ export class ProjectSession {
       if (this.tick) clearTimeout(this.tick);
       this.tick = null;
     }
-    const r = await command().finally(() => clock && this.together.release());
-    if (r.ok && r.same) return { ok: true, n: this.together.n };
-    // reads follow one another, so after one that failed the next is of a later moment too
-    const n = (await this.readNext()) ?? this.together.n + 1;
-    return r.ok ? { ok: true, n } : r;
+    try {
+      const r = await command();
+      if (r.ok && r.same) return { ok: true, n: this.together.n };
+      // reads follow one another, so after one that failed the next is of a later moment too
+      const n = (await this.readNext()) ?? this.together.n + 1;
+      return r.ok ? { ok: true, n } : r;
+    } finally {
+      if (clock) {
+        this.together.release();
+        if (!this.closed) this.goOn();
+      }
+    }
   }
 
   /**
