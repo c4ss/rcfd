@@ -4646,6 +4646,9 @@ In a turbulent channel with layers of prisms at the walls `barth_jespersen_point
 the other stalls, but it bounds less sharply. Take it where smooth profiles matter most, as in ducts and channels, and
 `barth_jespersen` where a sharp layer must not overshoot.
 
+Neither is a sure cure for a steady run that ends as diverged. In a box of ever flatter tetrahedra no case was found that a limiter
+saved: with `none`, `barth_jespersen` and `barth_jespersen_points` the same cases ended early, and `none` settled best.
+
 With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
 takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and
 tetrahedra is not cut. There it costs nothing against the unlimited scheme (1.00 of its error in the speed, 1.10 in the temperature),

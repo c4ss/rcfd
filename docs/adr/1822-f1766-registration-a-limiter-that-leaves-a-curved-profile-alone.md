@@ -167,3 +167,19 @@ That leaves open whether the new value protects where the old one does. One furt
 | K4b | factors 1, 1.5, 2, 2.5, 3, 3.5, 4 and 4.5 at the Reynolds numbers 1000, 10000 and 100000 with the gap: every combination in which the run without a limiter ends early and `barth_jespersen` goes through | the new value goes through as well | as K4 | goes through in most | not stated | code verification (robustness) |
 
 All 24 combinations are reported. If none separates the two, K4b has no case either, and the item says that protection was not shown. No third search follows.
+
+## Addendum 3, 2027-01-01: K4b has no case either; K1 at 8 cells
+
+**K4b:** none of the 24 combinations separates a run without a limiter from one with `barth_jespersen`. All three settings go through or all three end early:
+
+| Reynolds number | all go through | all end early |
+|---|---|---|
+| 1000 | factors 1 to 3 | 3.5, 4 and 4.5 |
+| 10000 | 1 to 4 | 4.5 |
+| 100000 | 1 to 4.5 | none |
+
+So on these flat cells it is not the slope of the speed that ends a run, and **it was not shown that the new value protects a steady run of constant density, nor that `barth_jespersen` does**. ADR 1730 shows the protection for a gas of variable density, where both are the same limiter.
+
+Settling in the 20 combinations that go through: without a limiter all meet the tolerance, with `barth_jespersen` none, with the new value 2. The residual at the end is lower with the new value than with `barth_jespersen` in 18 of the 20.
+
+**K1 at 8 cells**, 20000 iterations, settled: 18.937 with the new value, 18.940 without a limiter, 0.01 percent apart. **Holds.**
