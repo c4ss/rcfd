@@ -19,7 +19,7 @@ use rcfd_linalg::factor_file::FactorStore;
 use rcfd_linalg::precond::ic_fill_count;
 use rcfd_linalg::skyline::rcm_envelope;
 use rcfd_linalg::sparse_chol::{nested_dissection_order_with_points, CondensedAnalysis, FrontWork, SupernodalAnalysis};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The memory of a run beside its matrices, bytes: the base of the runner's rule.
@@ -233,15 +233,17 @@ impl Matrix {
         bodies: Option<&BodiesSetup>,
         why: &RefCell<String>,
     ) -> Option<Matrix> {
+        let closed = Cell::new([0; 2]);
         let closed_entries = |m: &SolidModel, p: &[ContactPair], o: &ContactOptions| {
-            closed_entries_and_parts(m, p, o).map_err(|e| *why.borrow_mut() = format!("the contacts: {e}"))
+            let (entries, parts) =
+                closed_entries_and_parts(m, p, o).map_err(|e| *why.borrow_mut() = format!("the contacts: {e}"))?;
+            closed.set([parts, entries.len()].map(|n| n as u64));
+            Ok::<_, ()>(entries)
         };
         let dofs = model.dof_map();
         let mut k = pattern(model.mesh(), &dofs);
-        let mut closed = [0; 2];
         if let Some(b) = bodies.filter(|b| !b.contacts.is_empty()) {
-            let (entries, parts) = closed_entries(model, &b.pairs(), &b.options).ok()?;
-            closed = [parts, entries.len()].map(|n| n as u64);
+            let entries = closed_entries(model, &b.pairs(), &b.options).ok()?;
             add_triplets(&mut k, &entries);
         }
         let mut extra = Vec::new();
@@ -279,7 +281,7 @@ impl Matrix {
             pair: false,
             envelope: None,
             rest,
-            closed,
+            closed: closed.get(),
         })
     }
 
