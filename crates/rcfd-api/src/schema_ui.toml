@@ -362,6 +362,10 @@ advanced = "The ideal-gas solver only."
 [keys."energy.relax"]
 advanced = "Numerics of the temperature equation; the default is tested."
 
+[keys."energy.slanted_diffusion"]
+label = "Conduction on slanted cells"
+help = "Keep the whole heat conduction on tetrahedra and other slanted cells, whatever the convection scheme."
+
 [keys."energy.viscous_heating"]
 advanced = "The ideal-gas solver only."
 

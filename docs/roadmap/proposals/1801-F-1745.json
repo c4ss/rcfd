@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1801",
+  "item": "F-1745",
+  "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
+  "status": "partial",
+  "note": "ADR 1801, 2027-01-01, every row holds (partial because the record has amendments): energy.slanted_diffusion = \"always\" keeps the slanted part of the heat conduction with upwind, central and blended; off by default, the warning SV326 names the cases that need it. Without it the wall heat on tetrahedra was 5 to 18 percent off in the cases measured, on fine meshes too; that is no bound. With it a linear temperature is exact to 3e-15 and a flow between walls is within 0.72 percent at 16 cells. No stored value moved. Not repaired: scalars, species, momentum of the variable-density and coupled solvers, turbulence equations.",
+  "follow_ups": []
+}

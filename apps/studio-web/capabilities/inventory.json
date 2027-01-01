@@ -884,6 +884,7 @@
     {"id":"case:energy.enabled","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:energy.heat_source","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:energy.relax","kind":"case_key","source":"settings.schema","type":"number"},
+    {"id":"case:energy.slanted_diffusion","kind":"case_key","source":"settings.schema","type":"string","enum":["by_scheme","always"]},
     {"id":"case:energy.viscous_heating","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:expressions.*.definition","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:fluid.acentric_factor","kind":"case_key","source":"settings.schema","type":"number"},

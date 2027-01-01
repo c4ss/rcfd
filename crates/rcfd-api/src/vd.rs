@@ -487,6 +487,7 @@ impl VdState {
         s.alpha_rho = get_f(case, "fluid.relax_density");
         s.convection = scheme(case);
         s.energy_convection = scheme(case);
+        s.slanted_diffusion = crate::slanted_cells::always(case);
         s.density_scheme = match get_s(case, "fluid.density_scheme").as_str() {
             "upwind" => DensityScheme::Upwind,
             "central" => DensityScheme::Central,

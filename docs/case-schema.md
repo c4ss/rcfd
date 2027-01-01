@@ -1437,6 +1437,14 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 * Fields: `rho`, `T`, `mach`, `p_abs` (absolute pressure; `p` is the solver pressure), `ux`, `uy`, `speed`.
   Reports: `mass_flow` (kg/s through the patch of the mesh, positive out), `heat_flow` (W, conduction, positive out),
   averages, probes. Monitors: `res_u`, `res_p`, `res_T`, `continuity`.
+  `heat_flow` is the conduction of the energy equation, with its part along the wall on slanted cells such as tetrahedra (ADR 1797).
+  With `solver.convection` `"upwind"`, `"central"` or `"blended"` the equation itself has no such part, and wall heat on tetrahedra is
+  then wrong: see `energy.slanted_diffusion` below.
+* `energy.slanted_diffusion` (`"by_scheme"`), also for constant density ([ADR 1801](adr/1801-f1745-registration-the-energy-equation-on-slanted-cells.md)):
+  the part of the heat conduction that comes from slanted cells. With `"by_scheme"` it is there only with a convection scheme that needs a
+  gradient (`linear_upwind`, `quick`, the TVD schemes). With `"upwind"`, `"central"` and `"blended"` it is missing, and the wall heat on
+  tetrahedra is then wrong, by 5 to 18 percent in the cases measured, which is no upper bound, however fine the mesh is. `"always"` keeps it with every scheme, and `heat_flow` is then the
+  heat of the equation for constant density as well. Refused where no such equation is solved. The warning SV326 names such a set-up.
 * Transient (ADR 0009): `solver.algorithm = "pimple"` advances the variable-density equations in time with
   `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (a second-order scheme, Euler
   first step; what a run reaches: "Order in time" below), including the density time derivative in continuity, momentum and energy. Each time step runs
@@ -3292,6 +3300,9 @@ turn and drift apart, also with `simplec_boundary_compensation = true`. The limi
 **SV323** (warning, `solver`, at `solver.linear_upwind_limiter`; [ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)) needs the mesh: a gas of variable density with `convection = "linear_upwind"` and
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
+
+**SV326** (warning, `solver`, at `energy.slanted_diffusion`; [ADR 1801](adr/1801-f1745-registration-the-energy-equation-on-slanted-cells.md)) needs the mesh: the energy equation runs with `convection` `"upwind"`, `"central"` or `"blended"`, and
+the cells at a wall of given temperature are slanted by 6 degrees or more in the mean. The heat through that wall is then wrong however fine the mesh is; it was too high in every case measured. The way out is `"linear_upwind"`; the fix keeps the scheme and sets `"always"`.
 
 **SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is

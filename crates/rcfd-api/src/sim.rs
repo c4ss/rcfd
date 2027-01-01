@@ -1853,7 +1853,8 @@ impl Simulation {
         let cht = if compressible || vdens {
             None
         } else {
-            ChtModel::from_case(case, &geom, solver_conv_scheme(case).needs_gradient())?
+            let slanted = solver_conv_scheme(case).needs_gradient() || crate::slanted_cells::always(case);
+            ChtModel::from_case(case, &geom, slanted)?
         };
         let mut expr_bcs: Vec<ExprBc> = Vec::new();
         let mut marangoni: Vec<(String, f64)> = Vec::new();
@@ -2596,6 +2597,7 @@ impl Simulation {
             solver.relax = get_f(case, "energy.relax");
             // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
             solver.gradient = gradient_options(case);
+            solver.slanted = crate::slanted_cells::always(case);
             solver.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
             if transient_alg {
                 // linear for the frozen flux, solved tightly every step
@@ -2969,6 +2971,13 @@ impl Simulation {
             if let Some(w) = why {
                 return Err(diag("solver.rhie_chow.step_consistent", format!("true {w}")));
             }
+        }
+        let conducts = (energy.is_some() && phase.is_none()) || matches!(engine, Engine::VarDensity(_));
+        if crate::slanted_cells::always(case) && !conducts {
+            return Err(diag(
+                crate::slanted_cells::KEY,
+                "needs an energy equation that reads it: energy.enabled = true with constant density, \"ideal_gas\" or \"real_gas\", and not the compressible algorithm, multiphase or phase_change",
+            ));
         }
         {
             // ADR 0190 K5 R2 to R4: prescribed flow sweeps the energy only (Simulation::step)
@@ -4415,9 +4424,15 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
-    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730).
+    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, SV323 (ADR 1730) and SV326
+    /// (ADR 1801).
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
-        match &self.engine {
+        let slanted = match &self.engine {
+            Engine::VarDensity(v) => Some((&v.solver.u, &v.solver.t)),
+            _ => (self.energy.as_ref().filter(|_| self.phase.is_none())).map(|e| (self.velocity(), &e.solver.t)),
+        };
+        let slanted = slanted.and_then(|(u, t)| crate::slanted_cells::rule(&self.case, &self.geom, u, t));
+        let mut found: Vec<_> = match &self.engine {
             Engine::Steady(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
             Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
             // SV323 (ADR 1730)
@@ -4426,7 +4441,9 @@ impl Simulation {
                 flat.iter().map(|s| s.rule()).collect()
             }
             _ => Vec::new(),
-        }
+        };
+        found.extend(slanted);
+        found
     }
 
     /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.

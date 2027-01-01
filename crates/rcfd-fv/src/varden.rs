@@ -287,6 +287,9 @@ pub struct VdSettings {
     pub convection: ConvScheme,
     /// Energy convection scheme.
     pub energy_convection: ConvScheme,
+    /// The diffusion of the energy equation has its part on slanted cells with every `energy_convection`; `false` (default) with
+    /// those that need a gradient alone (F-1745, ADR 1801).
+    pub slanted_diffusion: bool,
     /// Face-density scheme of the mass flux.
     pub density_scheme: DensityScheme,
     /// Limiter of the `linear_upwind` extrapolation in the convection of momentum and energy and in the density at the faces
@@ -336,6 +339,11 @@ pub struct VdSettings {
 }
 
 impl VdSettings {
+    /// Whether the diffusion of the energy equation has its part on slanted cells.
+    fn diffuses_along_slant(&self) -> bool {
+        self.slanted_diffusion || self.energy_convection.needs_gradient()
+    }
+
     /// Defaults for a gas and coupling.
     pub fn new(gas: IdealGas, mu: Property, k: Property, coupling: Coupling) -> Self {
         let (alpha_u, alpha_p) = match coupling {
@@ -357,6 +365,7 @@ impl VdSettings {
             alpha_h: 0.9,
             convection: ConvScheme::LinearUpwind,
             energy_convection: ConvScheme::LinearUpwind,
+            slanted_diffusion: false,
             density_scheme: DensityScheme::LinearUpwind,
             linear_upwind_limiter: None,
             p_ref: (0, 0.0),
@@ -813,14 +822,26 @@ impl VarDensitySolver {
         let coeffs = self.t.boundary_coeffs(g);
         let own = g.mesh.owner();
         let sf = g.mesh.face_area_vectors();
-        Ok(-p
+        let straight = -p
             .faces()
             .map(|f| {
                 let c = &coeffs[f - g.n_internal];
                 let tc = self.t.values[own[f]];
                 self.settings.k.at(c.value(tc)) * c.gradient(tc) * vec3::norm(sf[f])
             })
-            .sum::<f64>())
+            .sum::<f64>();
+        if !self.settings.diffuses_along_slant() {
+            return Ok(straight);
+        }
+        // F-1741, ADR 1797: the part along the wall that the slope from the cell centre holds on a slanted cell
+        let grad = least_squares(g, &self.t.values, &self.t.boundary_values(g));
+        let slanted = |f: usize| {
+            let (c, tc, d) = (&coeffs[f - g.n_internal], self.t.values[own[f]], g.delta[f]);
+            let s = vec3::sub(sf[f], vec3::scale(d, vec3::dot(sf[f], sf[f]) / vec3::dot(sf[f], d)));
+            let flat = vec3::norm(s) <= 1e-12 * vec3::norm(sf[f]);
+            (c.a == 0.0 && !flat).then(|| self.settings.k.at(c.value(tc)) * vec3::dot(s, grad[own[f]]))
+        };
+        Ok(p.faces().filter_map(slanted).fold(straight, |q, s| q - s))
     }
 
     /// Mach number of every cell.
@@ -1529,6 +1550,7 @@ impl VarDensitySolver {
             .energy_convection
             .needs_gradient()
             .then(|| least_squares(&g, &cells, &bvals));
+        let along = (s.diffuses_along_slant() && grad.is_none()).then(|| least_squares(&g, &cells, &bvals));
         // diffusivity k/cp at faces
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
@@ -1547,7 +1569,7 @@ impl VarDensitySolver {
             s.energy_convection,
             limited.as_deref().or(grad.as_deref()),
         );
-        m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
+        m.add(&laplacian(&g, &gamma, &field_bc, along.as_deref().or(grad.as_deref())));
         let div = divergence(&g, &self.phi);
         self.held[1] = self.balance_diagonal(&mut m, &cells, &field_bc, &div);
         if compressible {
