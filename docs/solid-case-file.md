@@ -1595,7 +1595,9 @@ interference = 2.0e-5          # m
   distance of the drawn surfaces does not count. Along the surface nothing slides: with heat the joint holds a shear that a real fit
   would let go. The report of the tie then has `normal_force`, `mean_pressure`, `largest_pressure`, `smallest_pressure` and
   `tension_share`, the share of the area where the surfaces are pulled and not pressed; the `.vtu` has the point array
-  `tie_pressure`. Above a share of 0.02 a warning says so: the joint would open there, and a contact is needed; it also says where the share can be wrong. The first surface
+  `tie_pressure`. A node with almost no area, as at the tip of a very flat triangle on the edge of the surface, turns a normal force
+  into an absurd pressure. The largest and smallest pressure leave out nodes with less than 0.05 of the mean area of their neighbours; `left_out` says how many, and
+  the largest force among them. `largest_pressure_inside` and `smallest_pressure_inside` also leave out the outline of the surface. Above a share of 0.02 a warning says so: the joint would open there, and a contact is needed; it also says where the share can be wrong. The first surface
   must not go round an edge. In a ring in a ring the mean pressure and the hoop stress were less than 1 % off the closed form on
   every mesh tried. `tie_pressure` at a single node was 2 % off on curved cells, 14 % on flat facets, and more on facets that do not
   match, most of all with heat or with `node_to_surface`: use `mortar`, and take the mean for a design value.
@@ -1942,15 +1944,21 @@ hardening_rule = "kinematic"
   pressed in first, with a hundredth of the preload on the bolts, and then bolted up; the stages follow.
 - **Cycles.** The last `cycle_stages` stages are gone through `cycles` times. The verdict in the report is `settled` when the last cycle
   added at most a thousandth of the strain at first yield, `yields_in_every_cycle` when it added at least 0.9 of what the one before
-  did (3 cycles or more), else `not_settled_yet`: then take more cycles.
+  did (3 cycles or more), else `not_settled_yet`: then take more cycles. With `[cut_out]` the verdict is on the part without the three
+  layers of cells next to the cut faces.
 - **The report** has `yielding`: for each material the largest plastic strain with its place, and the volume that yielded; for each stage the
   plastic strain it added and the normal force and largest pressure of each contact, so what is left of a fit after the first cycle is
-  the normal force of the last cold stage; and the cycles with the verdict. The `.vtu` has the point array `plastic_strain`. Every stress
+  the normal force of the last cold stage; and the cycles with the verdict. Each cycle says where it added most, in `largest`
+  (coordinates, element, nearest node, material, sets), and in `volume_still_yielding` how much volume still added strain. The `.vtu` has the point array `plastic_strain`. Every stress
   is that of the metal that has yielded, so without load it is the rest stress.
 - **A part that can not bear its load** has no solution. The run then ends with the stage and the share of its loads that was reached.
 - **A piece of a finished run** (`[cut_out]`) may have `stages` here. The name `cut_out` in a stage puts the displacements of the finished run
   on the cut faces; without it they are held where they are undeformed. The finished run is elastic, so cut well outside the metal
-  that yields; a warning says when it yields at the cut.
+  that yields; a warning says when it yields at the cut. What happens in the three layers of cells next to the cut is in `yielding.at_cut`, with a verdict of
+  its own; `yielding.verdict` and each `largest` are on the rest ([ADR 1815](adr/1815-f1759-registration-the-verdict-on-cycles-says-where-and-leaves-out-the-cut.md)).
+  `added_plastic_strain` of a cycle is still the largest anywhere. `at_cut.over_strain_at_first_yield_beyond_layers` has what the last cycle added
+  beyond one to five layers. Where it does not fall to almost nothing, the error of the cut reaches further into the part, or the part
+  itself yields: look at the place. An error at the cut that is one cell wide stayed within three layers in the tests, one of two cells did not.
 - **The mesh.** Take cells with 10 or 20 nodes. Those with 4 or 8 are too stiff where much of the metal flows, and the limit load and
   the grip come out too high; the report warns. Take several cells across the zone that yields: with irregular cells one layer or two leave the
   rest stress some per cent off (2.6 % on a sphere of the record of F-422).

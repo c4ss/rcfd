@@ -95,6 +95,11 @@ pub struct TiePressure {
     pub area: f64,
     /// The share of that area where the pressure is below `-TENSION_NOISE` times its largest magnitude.
     pub tension_share: f64,
+    /// The force that presses the surfaces together at each of `nodes`, N.
+    pub forces: Vec<f64>,
+    /// The area of each of `nodes`, an equal share of each of its faces, over the mean of that of the nodes it shares a face
+    /// with. Where it is small the force of the node over almost no area is no pressure to go by (F-1759, ADR 1815).
+    pub area_shares: Vec<f64>,
 }
 
 /// The pressure in the tie of the surface set `slave` with the [`normals`](super::TieReport::normals) of its report, from the
@@ -109,7 +114,7 @@ pub fn tie_pressure(
     let faces = faces_of(model.mesh(), slave, &|x| x)?;
     let nodes: Vec<usize> = normals.keys().copied().collect();
     let index: BTreeMap<usize, usize> = nodes.iter().enumerate().map(|(i, &p)| (p, i)).collect();
-    let mut pressure = vec![0.0; nodes.len()];
+    let (mut pressure, mut own_force) = (vec![0.0; nodes.len()], vec![0.0; nodes.len()]);
     let mut mass = Vec::with_capacity(faces.len());
     for f in &faces {
         let ids: Option<Vec<usize>> = f.nodes.iter().map(|p| index.get(p).copied()).collect();
@@ -132,6 +137,9 @@ pub fn tie_pressure(
         for (p, (t, node)) in pressure.iter_mut().zip(traction(&mass, &load)?.iter().zip(&nodes)) {
             *p -= t * normals[node][c];
         }
+        for (own, (f, node)) in own_force.iter_mut().zip(load.iter().zip(&nodes)) {
+            *own -= f.unwrap_or(0.0) * normals[node][c];
+        }
     }
     let largest = pressure.iter().fold(0.0f64, |m, p| m.max(p.abs()));
     let (mut force, mut area, mut pulled) = (0.0, 0.0, 0.0);
@@ -147,12 +155,31 @@ pub fn tie_pressure(
             }
         }
     }
+    let area_shares = area_shares(&mass, nodes.len());
     Ok(TiePressure {
+        forces: own_force,
+        area_shares,
         nodes: nodes.into_iter().zip(pressure).collect(),
         force,
         area,
         tension_share: pulled / area,
     })
+}
+
+/// The area of each of `n` nodes over the mean of that of its neighbours, from the face matrices `mass`.
+fn area_shares(mass: &[(Vec<usize>, Vec<f64>)], n: usize) -> Vec<f64> {
+    let mut area = vec![0.0; n];
+    let mut near = vec![BTreeSet::new(); n];
+    for (ids, m) in mass {
+        // the entries of a face matrix add up to its area
+        let share = m.iter().sum::<f64>() / ids.len() as f64;
+        for &i in ids {
+            area[i] += share;
+            near[i].extend(ids.iter().copied().filter(|&j| j != i));
+        }
+    }
+    let over = |i: usize| area[i] * near[i].len() as f64 / near[i].iter().map(|&j| area[j]).sum::<f64>();
+    (0..n).map(over).collect()
 }
 
 /// The force of each linear constraint of `model` on the unknown of its first term, whose coefficient is 1 in the rows of a
