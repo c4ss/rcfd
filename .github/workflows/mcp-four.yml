@@ -1,0 +1,36 @@
+name: "Run only: four mcp tests of F-1799 and F-1810"
+on:
+  push:
+    branches: [gate/mcp-four]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  mcp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        tree: [gate/f1799b, gate/f1810]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.tree }}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - shell: bash
+        run: |
+          set +e; bad=0
+          [ ${{ matrix.tree }} != gate/f1799b ] || git apply point91.patch || exit 1
+          cargo build --release --locked -p rcfd-runner -p rcfd-cli -p rcfd-mcp -p rcfd-workspace --bins || exit 1
+          for p in rcfd rcfd-runner rcfd-mcp rcfd-solid-run; do ls target/release/$p target/release/$p.exe 2>/dev/null | grep -q . || { echo "RESULT $p is missing"; exit 1; }; done
+          for t in solid_case_recognition_f1102 solid_fatigue_states_f1628 solid_project_runs_f1472 structural_run_f990; do
+            cargo test --release --locked -p rcfd-mcp --test $t > t.log 2>&1 && echo "RESULT $t ok $(grep -ao '[0-9]* passed' t.log)" || { bad=1; echo "RESULT $t FAILED"; grep -aE "panicked|FAILED|^error" -A4 t.log | head -60; }
+          done
+          exit $bad
