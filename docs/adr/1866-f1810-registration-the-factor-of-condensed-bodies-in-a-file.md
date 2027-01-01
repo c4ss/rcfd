@@ -56,3 +56,28 @@ Every size is printed with its parts, so that the guess of two thirds can be jud
 **Planted faults.** (1) A trapezoid is read from a place one number off: B1 must fail. (2) The file is not taken away: F1 must fail. (3) The factor is also kept in memory: M1 must fail.
 
 **Decision rule.** Done if all rows hold. If M1 is missed the key is not merged. If only T1 is missed it is merged with the measured price in its documentation and the item stays partial.
+
+## Amendment 1 (2027-01-01, before its code and before any of its runs): the time of reading
+
+The first hosted run (53181291329, Windows) had T1 at 1.981 with its limit of 2, and B1 took 0.07 s of reading for a factor of 185 kB in three solves. A user's case with a large contact saw iterations several times as long as in memory, on a busy machine with free memory all the time. So the price is too high, also where the system keeps the file in memory.
+
+**Where it may go, by reading the code.** (1) One call for each supernode, and most supernodes are small. (2) On Windows the calls on one open file wait for each other, so the threads read in turn. (3) Each read makes two new arrays; the system has to clear and map their pages. (4) A trapezoid goes through memory as a whole before it is used, so its numbers leave the cache and come back. Run 53198612727 measures the calls and the small supernodes up to 125 000 unknowns, without these changes.
+
+- **D8, small trapezoids stay in memory,** those with fewer than 4096 numbers. D2 then holds for the others, and the size of the file, the estimate and D7 count them so. The number may be changed once after run 53198612727, before the run that judges T2.
+- **D9, a file of its own for each thread,** opened on the same file, on Windows; on Linux one is enough.
+- **D10, by blocks of columns.** A pass reads the 64 columns it works on next, or more where they are short, into an array that the thread keeps, and uses them while they are in the cache. Large blocks are read by several threads.
+- The order of the work and of every sum stays, so every bit does.
+
+**Not chosen.** Several right-hand sides in one pass over the file: each iteration needs the result of the one before, so there is one at a time. Reading ahead in the order of the file by a further thread: it helps where the disk decides, not where the system has the file in memory, and the passes go by levels of the tree and not in that order. It stays open.
+
+**The estimate with the file can be too high,** by the columns for changes of the dense factor (D6) and the squares beside them. They are counted at the most that the code can hold, which is about as much as the dense factor itself. A run whose contact changes at few nodes holds far fewer. The count stays, since a run that needs them has to have the room.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| T2 | the grid of B1 with 125 000 unknowns, one face kept, warm file, 30 solves of one condensed right-hand side and one expansion each, without the condensation: time with the file over that without, the better of two turns each | 1.5 | the lead | 1.4, a guess | 1.07 | code verification (performance) |
+| T3 | the same: seconds of reading, number of reads a solve, bytes in memory and in the file | told, no limit | none | none | none | code verification (performance) |
+| M2 | now: the size of the file, and with it that of the small trapezoids, against the sums of the symbolic phase | equal | D8 | equal | exact | code verification |
+
+T1, M1, M3, B1 and B2 stay with their limits, and run again. In B1 a larger grid is added, since the smallest ones then have no number in the file. T2 is judged on Windows and on Linux.
+
+**Decision rule for T2.** If it is missed on a system, the code stays as far as it is faster than before, the guide gives the measured price beside the saving and says to use the key only where the run does not fit in memory otherwise, and the item stays partial.
