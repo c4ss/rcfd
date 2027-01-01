@@ -89,3 +89,13 @@ The lead asked for it after the results by hand.
 | K the bar with `repeat_tolerance = 6e-5`, which repeats in pass 6 with 5.5e-5 by the table above: verdict "repeated", one warning with the change and the estimate of the report. With the default tolerance there is none (in C) | met | D11 | met | exact | code verification |
 
 The decision rule now names A to K.
+
+## Amendment 2, 2027-01-01: say when nothing could be estimated; before its run
+
+**D12.** When a cycle counts as repeated and D9 gives no estimate, the log line of its last pass and `passes.no_estimate` in the report and `run.json` say so with the reason: too few passes (fewer than four), or changes that do not fall steadily. It is a note and no warning.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| L the reason after two changes, after three that do not fall steadily, and none where there is an estimate; the bar with the default tolerance has the first one (in C), the one of K has none | met | D12 | met | exact | code verification |
+
+The decision rule now names A to L.

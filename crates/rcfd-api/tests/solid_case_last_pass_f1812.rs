@@ -132,6 +132,7 @@ fn k_a_cycle_that_repeats_and_still_creeps() {
     let [change, rest] = ["change", "still_missing"].map(|k| p[k].as_f64().unwrap());
     println!("K change {change:e}, still missing {rest:e}");
     assert!(change <= 6e-5 && rest > 6e-5);
+    assert_eq!(p.get("no_estimate"), None);
     let said = warnings(&r);
     let said: Vec<_> = said.iter().filter(|w| w.contains("still creep")).collect();
     assert_eq!(said.len(), 1);
@@ -144,6 +145,10 @@ fn c_a_cycle_that_repeats_has_no_mark() {
     let (r, vtu, _) = run("c", "");
     assert_eq!(not_repeated(&r.report), None);
     assert_eq!(r.report["passes"]["verdict"], "repeated");
+    // it repeats in pass 2, too early for an estimate (amendment 2)
+    let why = r.report["passes"]["no_estimate"].as_str().unwrap();
+    assert!(why.starts_with("too few passes"));
+    assert_eq!(r.report["passes"].get("still_missing"), None);
     assert_eq!(field_number(&vtu, NOT_REPEATED), None);
     assert!(!vtu.contains("<FieldData>") || !vtu.contains(NOT_REPEATED));
     assert!(warnings(&r)

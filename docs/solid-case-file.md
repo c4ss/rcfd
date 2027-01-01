@@ -1231,7 +1231,8 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   sum of what is to come if they go on so. That is an estimate: in a small case it was three times too low at pass 6 and right to
   12 % from pass 21 to 61. A small last change does not mean that little is missing:
   a cycle that counts as repeated while the estimate is above `repeat_tolerance` has a warning with both numbers. The estimate needs
-  three changes, so a cycle that repeats before pass 4 has none and no such warning.
+  three changes, so a cycle that repeats before pass 4 has none and no such warning. The line and
+  `no_estimate` then say why nothing could be estimated.
 - **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
   `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
   while the bolts are tightened ends at once, since there is no pass yet.

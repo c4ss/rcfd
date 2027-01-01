@@ -68,6 +68,15 @@ fn still_missing(changes: &[f64]) -> Option<f64> {
     (first < 1.0 && r < 1.0 && (first - r).abs() <= STEADY).then(|| c * r / (1.0 - r))
 }
 
+/// Why there is no estimate of what is missing after `changes` (amendment 2 of ADR 1868).
+fn no_estimate(changes: &[f64]) -> Option<&'static str> {
+    match still_missing(changes) {
+        Some(_) => None,
+        None if changes.len() < 3 => Some("too few passes: the estimate needs four"),
+        None => Some("the changes do not fall steadily"),
+    }
+}
+
 /// The contact with the node that is nearest to the point `x` in the undeformed bodies: its name and the distance.
 fn nearest<'a>(mesh: &SolidMesh, contacts: &'a [(String, ContactPair)], x: &[f64; 3]) -> Option<(&'a str, f64)> {
     let mut best: Option<(&str, f64)> = None;
@@ -179,6 +188,9 @@ impl<'a> Passes<'a> {
         if let Some(rest) = still_missing(&self.changes).filter(|_| c.value > self.tolerance) {
             text += &format!("; by the last changes about {rest:.1e} is still missing (an estimate)");
         }
+        if let Some(why) = no_estimate(&self.changes).filter(|_| c.value <= self.tolerance) {
+            text += &format!("; what is still missing could not be estimated ({why})");
+        }
         let mut entry = self.entry(number);
         entry["tolerance"] = json!(self.tolerance);
         progress::say(text.clone(), json!({"note": text, "pass": entry}));
@@ -204,6 +216,9 @@ impl<'a> Passes<'a> {
         entry["ended"] = json!(ended);
         entry["tolerance"] = json!(self.tolerance);
         entry["changes"] = json!(self.changes);
+        if let Some(why) = no_estimate(&self.changes).filter(|_| repeated) {
+            entry["no_estimate"] = json!(why);
+        }
         let last = self.changes.last().copied();
         let failed = (!repeated).then(|| (self.warning(number, ended == "stopped"), last));
         let rest = still_missing(&self.changes).filter(|rest| repeated && *rest > self.tolerance);
@@ -241,7 +256,15 @@ impl<'a> Passes<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::still_missing;
+    use super::{no_estimate, still_missing};
+
+    /// Check L of ADR 1868: the reason why there is no estimate.
+    #[test]
+    fn l_why_there_is_no_estimate() {
+        assert_eq!(no_estimate(&[0.3, 0.15, 0.075]), None);
+        assert!(no_estimate(&[0.3, 0.15]).unwrap().starts_with("too few passes"));
+        assert_eq!(no_estimate(&[0.1, 0.3, 0.2]), Some("the changes do not fall steadily"));
+    }
 
     /// Check H of ADR 1868: the rest of a geometric series, and no estimate for changes that do not fall steadily.
     #[test]
