@@ -1,5 +1,5 @@
 # duct with a sharp kink (no rounding) and wall layers: cross lines turn to the bisector of the kink; layers on y walls only (w1, w2),
-# z sides symmetry. prisms in the layers, split bricks inside, inner points shifted.
+# z sides periodic (kinds per_*). prisms in the layers, split bricks inside, inner points shifted.
 import math,sys,numpy as np
 from itertools import permutations
 def axis(n,hs,length,both):
@@ -16,7 +16,7 @@ def make(n,deg,path,hs,L1=1.,L2=2.,lz=None,shift=.12,wall=0.,hexa=False):
     s=np.where(i<=n1,(i-n1)*L1/n1,(i-n1)*L2/n2); e=Y[j]-.5; X=np.stack([s,e,k*h],1)
     inn=(i>0)&(i<nx)&(i!=n1)&(j>q0)&(j<ny-q0)&(k>0)&(k<nz)
     for d in range(3): X[:,d]+=np.where(inn,shift*h*np.sin(7*(q+1)+13*d),0)
-    col=(i>0)&(i<nx)&(i!=n1)&((j<=q0)|(j>=ny-q0)); w=i+(nx+1)*k+7919*(j>q0)   # whole columns of the layers move along the wall
+    col=(i>0)&(i<nx)&(i!=n1)&((j<=q0)|(j>=ny-q0)); w=i+(nx+1)*(k%nz)+7919*(j>q0)   # whole columns of the layers move along the wall
     X[:,0]+=np.where(col,wall*h*np.sin(5*(w+1)),0); X[:,2]+=np.where(col&(k>0)&(k<nz),wall*h*np.sin(5*(w+1)+2),0)
     s,e=X[:,0],X[:,1]; b=np.where(s<0,np.clip(1+s/L1,0,1),np.clip(1-s/L1,0,1)); T=math.tan(t/2)
     x1=s-e*T*b; x2=s+e*T*b       # along each leg; at the kink the cross line is the bisector, turning towards +y
@@ -52,11 +52,11 @@ def make(n,deg,path,hs,L1=1.,L2=2.,lz=None,shift=.12,wall=0.,hexa=False):
 U='linear_upwind_gradient = "point_neighbours"\nlinear_upwind_limiter = "barth_jespersen"\nvelocity_correction = "face_flux"\nalpha_u = 0.8\n'
 def case(mesh,nu,turb,solver,it=400):
     c=f'[mesh]\nsource = "file"\nfile = "{mesh}"\n[physics]\nnu = {nu}\nrho = 1.0\n[initial]\nvelocity = [0.5, 0.0, 0.0]\n'
-    if turb: c+='[turbulence]\nmodel = "k_omega_sst"\n'
+    if turb: c+='[turbulence]\nmodel = "k_omega_sst"\nperiodic_seam = { diffusivity = "pair" }\n'
     c+=f'[solver]\nalgorithm = "simplec"\nmax_iterations = {it}\ntolerance_u = 1e-7\ntolerance_p = 1e-7\n{solver}[boundaries.inlet]\nvelocity = "fixed"\nvelocity_value = [1.0, 0.0, 0.0]\n'
     if turb: c+='turbulence_spec = "intensity_length"\nturbulence_intensity = 0.05\nturbulence_length = 0.07\n'
     c+='[boundaries.outlet]\nvelocity = "zero_gradient"\npressure = "fixed"\n'
-    for w in('zmin','zmax'): c+=f'[boundaries.{w}]\nvelocity = "symmetry"\n'
+    c+=f'[mesh.periodic_pairs.z]\na = "zmin"\nb = "zmax"\ntype = "translational"\noffset = [0.0, 0.0, 0.25]\n'
     for w in('w1','w2'): c+=f'[boundaries.{w}]\nvelocity = "fixed"\n'
     return c+'[reports.p]\ntype = "area_average"\nfield = "p"\npatch = "inlet"\n[reports.m]\ntype = "maximum"\nfield = "speed"\n'
 
@@ -64,7 +64,7 @@ if __name__=='__main__':
     import json,subprocess,os,shutil
     kind=sys.argv[1]; hs=[2e-4]
     while sum(hs)+hs[-1]*1.25<.12: hs.append(hs[-1]*1.25)
-    for n in ((8,16,32,64) if kind=='hex' else (8,16,32)):
+    for n in (8,16,32):
         g=make(n,60.,'kink.msh',hs,wall=.25 if kind=='irregular' else 0.,hexa=kind=='hex'); cells=sum(len(C) for _,C in g[1]); d=f'out_{n}'; os.makedirs(d,exist_ok=True)
         open('case.toml','w').write(case('kink.msh',1e-5,1,U,4000)); shutil.copy('case.toml',d+'/case.toml')
         r=subprocess.run(['./rcfd','run','case.toml','--out',d,'--quiet','--threads','4','--checkpoint',d+'/restart.rcfd','--checkpoint-every','100','--max-elapsed','9000'],capture_output=True,text=True)

@@ -1,6 +1,6 @@
-# Run-only branch, never for main: F-1747 (ADR 1803), loss of a kinked duct with wall layers on finer and finer meshes, without the key.
+# Run-only branch, never for main: F-1747 (ADR 1803), loss of a kinked duct with wall layers with periodic sides, and a bend as a full model, without the key: no planes of symmetry.
 name: Full gate
-run-name: F-1747 kinked duct, mesh refinement
+run-name: F-1747 kinked duct and bend without planes of symmetry
 on:
   workflow_dispatch:
 permissions:
@@ -31,6 +31,42 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: kink-${{ matrix.kind }}
+          name: kinkper-${{ matrix.kind }}
           path: work/out_*
+          retention-days: 7
+  bend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: run-only
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: |
+          pip install numpy
+          gh run download 53064297505 -R ${{ github.repository }} -n prog -D prog
+          mkdir work && cp prog/rcfd run-only/bend.py work/ && chmod +x work/rcfd
+          cd work && python bend.py 1.0 tet off default
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: |
+          cd work
+          set +e
+          ./rcfd run case.toml --out out --quiet --threads 4 --checkpoint out/restart.rcfd --checkpoint-every 100 --max-elapsed 16200 > run.log 2>&1
+          r=$?
+          echo "exit $r (0 converged, 5 at the cap, 8 time limit)"
+          tail -n 15 run.log
+          python bend.py show "1.0 tet full model"
+          case $r in 0|5|8) exit 0;; *) exit $r;; esac
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bend-full
+          path: |
+            work/case.toml
+            work/run.log
+            work/out/monitors.json
+            work/out/restart.rcfd
           retention-days: 7
