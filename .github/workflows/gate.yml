@@ -38,7 +38,7 @@ jobs:
       - name: the known miss, for its value
         if: always()
         continue-on-error: true
-        run: cargo test --release --locked -p rcfd-api --test solid_case_repeat_judges_f1816 -- --ignored --nocapture
+        run: cargo test --release --locked -p rcfd-api --lib r2_at_every_tolerance -- --ignored --nocapture
       - name: going on with a cycle (F-1817)
         if: always()
         run: |
