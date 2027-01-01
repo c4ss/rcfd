@@ -1228,7 +1228,8 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   values are no state of service. The first warning of the report says `NOT REPEATED`, `passes` has `verdict = "not repeated"`, and
   the `.vtu` has the field number `states_not_repeated` with the last change (-1 after a single pass). Friction can carry a part a
   little further in every pass, and there is no cycle then. When the changes fall steadily, the line and `still_missing` give the
-  sum of what is to come if they go on so. That is an estimate.
+  sum of what is to come if they go on so. That is an estimate: in a small case it was three times too low at pass 6 and right to
+  12 % from pass 21 to 61. A small last change does not mean that little is missing.
 - **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
   `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
   while the bolts are tightened ends at once, since there is no pass yet.

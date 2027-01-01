@@ -56,3 +56,22 @@ A start from a written pass. Whether a cycle that creeps has an end: the estimat
 For the lead: roadmap entries
 
 > F-1812: a cycle with friction that does not repeat writes its last pass with the verdict "not repeated" and ends with exit 5; each pass tells its change; a stop ends after the pass in hand.
+
+## Results by hand, 2027-01-01 (Windows, a desktop, the program of hosted run 53182371458); before the hosted run of the tests
+
+Clippy is clean. The bar with 22 cells: at `max_passes` exit 5 with both files, the verdict, the warning first and the number in the `.vtu`, by `rcfd solid` and as a project run (`not_converged`). With 220 cells a stop in the first pass ends after it with exit 7 and the files; a second stop ends at once with exit 7 and no file, both programs. A cycle that repeats has no mark. The tests themselves have not run yet.
+
+**How good the estimate is.** The bar creeps, so it was sent through 120 passes:
+
+| Pass | Change | Ratio to the one before | Estimate of D9 | Sum of the changes of the passes that followed, to pass 120 |
+| --- | --- | --- | --- | --- |
+| 6 | 5.5e-5 | 0.853 | 3.2e-4 | 9.4e-4 |
+| 11 | 3.3e-5 | 0.922 | 4.0e-4 | 7.4e-4 |
+| 21 | 1.9e-5 | 0.960 | 4.5e-4 | 5.0e-4 |
+| 41 | 8.8e-6 | 0.967 | 2.6e-4 | 2.5e-4 |
+| 61 | 4.5e-6 | 0.967 | 1.3e-4 | 1.2e-4 |
+| 81 | 2.4e-6 | 0.976 | 1.0e-4 | 5.6e-5 |
+
+The ratio rises at first, so the estimate is too low early, by three times at pass 6. The sums take the largest change of each pass wherever it is, so they are an upper bound for one node. The rule of D9 stays as registered, and the docs give these numbers.
+
+**What a small change does not say.** This case repeats by the default `repeat_tolerance` of 1e-3 after pass 2, with a change of 2.1e-4. The changes after it add up to 1.2e-3, six times as much. So the tolerance holds for one pass and not for what is still to come. Nothing is changed for it here.
