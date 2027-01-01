@@ -374,8 +374,10 @@ fn length_of(x: &[f64]) -> Option<f64> {
         return None;
     }
     let short = (0..17).filter_map(|digits| format!("{about:.digits$e}").parse().ok());
-    // away from 0 the difference of the ends has lost digits: its neighbours too
-    let near = (0..=256u64).flat_map(|k| [about.to_bits() + k, about.to_bits().saturating_sub(k)].map(f64::from_bits));
+    // away from 0 the difference of the ends has lost digits: as many neighbours as that can be
+    let lost = (2.0 * first.abs().max(x[n].abs()) / about) as u64;
+    let near = (0..=lost.min(100_000) + 2)
+        .flat_map(|k| [about.to_bits() + k, about.to_bits().saturating_sub(k)].map(f64::from_bits));
     short
         .chain(near)
         .find(|l| (0..=n).all(|i| first + l * (i as f64 / n as f64) == x[i]))
