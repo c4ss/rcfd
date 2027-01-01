@@ -249,13 +249,23 @@ fn n8_a_slot_and_a_bevel() {
         [1.0, 1.0],
         [0.0, 1.0],
     ];
-    one(
-        &look(&drawn(&fluid), Bounds::Fluid, 0.25),
-        NarrowKind::Groove,
-        0.05,
-        1.0,
-        "N8, the slot of a flow",
-    );
+    // its floor, and the two ends of the fluid in it, which are as narrow and as long as it is deep
+    let n = look(&drawn(&fluid), Bounds::Fluid, 0.25);
+    assert_eq!(n.places.len(), 3, "N8, the slot of a flow: {:?}", n.places);
+    for p in &n.places {
+        assert_eq!(p.kind, NarrowKind::Groove, "N8, the slot of a flow");
+        assert!(
+            (p.width / 0.05 - 1.0).abs() < 1e-9,
+            "N8, the slot of a flow: {}",
+            p.width
+        );
+        let long = if p.groups == ["sides"] { 1.0 } else { 0.4 };
+        assert!(
+            (p.length / long - 1.0).abs() < 1e-9,
+            "N8, the slot of a flow: {}",
+            p.length
+        );
+    }
     let a = 0.05 / 2f64.sqrt();
     let bevel = [[0.0, 0.0], [2.0, 0.0], [2.0, 1.0 - a], [2.0 - a, 1.0], [0.0, 1.0]];
     one(

@@ -76,11 +76,11 @@ impl NarrowPlace {
         };
         let [x, y, z] = self.at;
         let length = match self.kind {
-            NarrowKind::Edge => String::new(),
-            _ => format!(" wide, {:.4e} {unit} long", self.length),
+            NarrowKind::Edge => "long".to_string(),
+            _ => format!("wide, {:.4e} {unit} long", self.length),
         };
         format!(
-            "{what} of {:.4e} {unit}{length}, at ({x:.5e}, {y:.5e}, {z:.5e}) in '{}'",
+            "{what}, {:.4e} {unit} {length}, at ({x:.5e}, {y:.5e}, {z:.5e}) in '{}'",
             self.width,
             self.groups.join("', '")
         )

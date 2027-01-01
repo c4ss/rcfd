@@ -53,7 +53,7 @@ fn n9_the_command_names_the_ledge() {
     let more = table.strip_prefix(&plain).expect("N9: the table of before stays");
     assert!(more.starts_with("1 narrow places for cells of 0.25 mm"), "N9: {more}");
     assert!(
-        more.contains("warning: a ledge of 5.0000e-2 mm wide") && more.contains("in 'sides'"),
+        more.contains("warning: a ledge, 5.0000e-2 mm wide") && more.contains("in 'sides'"),
         "N9: {more}"
     );
 

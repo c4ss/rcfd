@@ -81,3 +81,30 @@ The time for a surface of about 200,000 triangles is reported, not judged.
 Row N3 gets the same plate as a hole in a box of fluid: again `thickness` only. N8 gets the slot as the boundary of a fluid: `groove`.
 
 `inspect_mesh` lists five places at most, since its reply has a size budget.
+
+## Addendum 1 (2027-01-01): results
+
+Run 53092266751, `ubuntu-24.04`, on a branch for runs only.
+
+| Row | Result | |
+|---|---|---|
+| N1 | one `ledge`, 0.05 wide, 1 long, in `sides` | met |
+| N2 | none for both radii and 3, 6 and 24 facets | met |
+| N3 | four `thickness`, 0.05 wide, 1 long, as a part and in a flow; no warning | met |
+| N4 | named with 0.21, not with 0.19 | met |
+| N5 | the same within 1e-9 | met |
+| N6 | none | met |
+| N7 | one `edge` of 0.070711 | met |
+| N8 | `groove` and `bevel` for the part, width within 1e-9; the slot of a flow: see below | see below |
+| N9 | the ledge in table and JSON, the rest of both unchanged | met |
+| N10 | the step named in both replies, no new key for the block | met |
+
+**N8, a fault of the test.** The slot of a flow gave three places where the test asked for one: the floor, 1 long, and the two faces where the fluid in the slot ends, each 0.05 wide and 0.4 long. All three are `groove` with the width of the row, and all three are there: in the drawn shape the slot runs through to both ends. The test now asks for the three. The program and the limit did not change.
+
+**Planted faults:** M1 caught by N2, M2 by N6 and N7, M3 by N1, N3 and N5. N8 failed in all of these runs by the fault above, so it counts for none.
+
+**Time:** a surface of 202,800 triangles took 0.11 s.
+
+The existing tests of `rcfd shape` (4) and of the family `surface` (9) passed in the same run; clippy of the three crates is clean.
+
+After this run the words of a place changed from "a ledge of 0.05 m wide" to "a ledge, 0.05 m wide", and N9 asks for the new ones. The jobs of the pull request run all rows again.
