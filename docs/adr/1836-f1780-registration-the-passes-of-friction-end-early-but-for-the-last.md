@@ -79,3 +79,30 @@ Windows, one thread for each run, two runs beside each other, so the times are r
 The passes are counted by their updates; the tight solve that ends each step, about 15 more, is not in the loose numbers.
 
 Every number of the report that was compared (normal force, share of friction, sliding share, largest slip, dissipated work, and for the yielding run the largest pressure and plastic strain) agrees to 1.3e-9 or better. **The prediction of 2.3 was too high:** it took the logs of tight runs as they were. The loose ones need a few passes more, and the tight solves at the end of each step come on top. 1.79 is above the limit of 1.5, which G2 judges on other cases.
+
+## Amendment 3 (2027-01-01): the hosted rows; the code is not merged
+
+Hosted run 53144136167, Linux. Factorisations, and in brackets passes:
+
+| Case | Tight | Loose, 0.1 | Ratio | Loose, 0.99 |
+| --- | --- | --- | --- | --- |
+| F1, nothing slides | 105 (53) | 62 (62) | 1.69 | not run |
+| F2, a part slides | 237 (71) | 178 (81) | 1.33 | 236 (80) |
+| F3, all points slide | 220 (63) | 195 (75) | 1.13 | 214 (75) |
+| F4, metal yields | 238 (71) | 175 (80) | 1.36 | not run |
+| together | 800 | 610 | 1.31 | |
+
+| Row | Result | |
+| --- | --- | --- |
+| G1, F2 to F4 | every quantity of every step within 1e-6 | met |
+| **G1, F1** | displacements, forces and stress within 1e-13; **the slip apart by 3e-4 to 2e-2 of its largest value** | **missed** |
+| **G2** | **1.31, limit 1.5** | **missed** |
+| G3 | 1.13 to 1.69 | met |
+| G4 | ends, G1 holds, but **no step went back to tight passes** | **missed in its last part** |
+| G6 | refused at the key; without the key and with `"tight"` the same 149 factorisations, loose 121 | met |
+| G7 | amendment 2: 1.79 and 1.78 | told |
+| both planted faults | their tests were red without them | say nothing |
+
+- **By the decision rule the code is not merged.** It stays on the branch `f1780-loose-passes`, and this record goes to main.
+- **Why less than in the ring.** A case where more points slide gains less: 1.69, 1.33, 1.13. In the ring 1.79 was measured before these rows, on a case that they do not contain. That is no reason to read G2 differently. Whether the ring is the better case to judge by would need a new registration, with a ring that has not been run.
+- **The slip of F1.** Nothing slides there, so the slip is what is left of it beside displacements that agree to 2e-15. That it is only rounding is likely and was not checked; its size was not printed.
