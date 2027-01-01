@@ -1,0 +1,56 @@
+# Channel 0.3 by 0.1 m, laminar, in time
+[mesh]
+generator = "box_2d"
+nx = 60
+ny = 20
+lx = 0.3
+ly = 0.1
+[fluid]
+density = "ideal_gas"
+mode = "compressible"
+gas_constant = 287.0
+gamma = 1.4
+prandtl = 0.71
+reference_pressure = 100000.0
+viscosity = 0.02
+pressure_upwind = "@UP@"
+inner_iterations = 400
+inner_tolerance = 1e-10
+[energy]
+enabled = true
+relax = 1.0
+[initial]
+velocity = [@U@, 0.0, 0.0]
+temperature = 300.0
+pressure = 100000.0
+[boundaries.xmin]
+velocity = "fixed"
+velocity_value = [@U@, 0.0, 0.0]
+temperature = "fixed"
+temperature_value = 300.0
+@PIN@
+[boundaries.xmax]
+velocity = "zero_gradient"
+@POUT@
+[boundaries.ymin]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 360.0
+[boundaries.ymax]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 360.0
+[solver]
+algorithm = "pimple"
+time_scheme = "euler"
+dt = @DT@
+end_time = @END@
+convection = "linear_upwind"
+linear_upwind_limiter = "barth_jespersen"
+alpha_u = 1.0
+alpha_p = 1.0
+momentum_rel_tol = 1e-8
+pressure_rel_tol = 1e-8
+[reports.heat]
+type = "heat_flow"
+patch = "ymin"

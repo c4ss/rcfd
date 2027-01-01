@@ -1,0 +1,55 @@
+# Shock tube, 1 m, 200 cells; pressure 10 to 1 and density 8 to 1
+[mesh]
+generator = "box_2d"
+nx = 200
+ny = 1
+lx = 1.0
+ly = 0.005
+[fluid]
+density = "ideal_gas"
+mode = "compressible"
+gas_constant = 287.0
+gamma = 1.4
+prandtl = 0.71
+reference_pressure = 100000.0
+viscosity = 1.8e-5
+pressure_upwind = "@UP@"
+inner_iterations = 400
+inner_tolerance = 1e-10
+[energy]
+enabled = true
+relax = 1.0
+[initial]
+temperature = 348.4320557491289
+pressure = 100000.0
+[registers.left]
+type = "box"
+box_min = [-1.0, -1.0, -1.0]
+box_max = [0.5, 1.0, 1.0]
+[initial.patches.p]
+register = "left"
+variable = "pressure"
+value = [1000000.0]
+[initial.patches.t]
+register = "left"
+variable = "temperature"
+value = [435.5400696864112]
+[boundaries.xmin]
+velocity = "fixed"
+[boundaries.xmax]
+velocity = "fixed"
+[boundaries.ymin]
+velocity = "symmetry"
+[boundaries.ymax]
+velocity = "symmetry"
+[solver]
+algorithm = "pimple"
+time_scheme = "euler"
+convection = "linear_upwind"
+linear_upwind_limiter = "barth_jespersen"
+dt = 8e-6
+end_time = 8e-4
+alpha_u = 1.0
+alpha_p = 1.0
+momentum_rel_tol = 1e-8
+pressure_rel_tol = 1e-8

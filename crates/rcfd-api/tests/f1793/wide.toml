@@ -1,0 +1,58 @@
+# Sudden widening: duct 1 m by 0.1 m, the gas enters through the lower half of one end
+[mesh]
+generator = "box_2d"
+nx = @NX@
+ny = @N@
+lx = 1.0
+ly = 0.1
+[fluid]
+density = "ideal_gas"
+mode = "compressible"
+gas_constant = 287.0
+gamma = 1.4
+prandtl = 0.71
+reference_pressure = 100000.0
+viscosity = @MU@
+convective_diagonal = "kept"
+pressure_upwind = "@UP@"
+[energy]
+enabled = true
+relax = 0.9
+[initial]
+velocity = [25.0, 0.0, 0.0]
+temperature = 300.0
+pressure = 100000.0
+@MODEL@
+[boundaries.xmin]
+velocity = "fixed"
+velocity_expression_x = "50 [m/s] * step(0.05 [m] - y)"
+temperature = "fixed"
+temperature_value = 300.0
+@INLET@
+[boundaries.xmax]
+velocity = "zero_gradient"
+pressure = "fixed"
+pressure_value = 100000.0
+[boundaries.ymin]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 360.0
+[boundaries.ymax]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 360.0
+[solver]
+algorithm = "simplec"
+simplec_boundary_compensation = true
+convection = "linear_upwind"
+linear_upwind_limiter = "barth_jespersen"
+alpha_u = 0.8
+alpha_p = 1.0
+max_iterations = @IT@
+tolerance_u = 1e-14
+tolerance_p = 1e-14
+momentum_rel_tol = 1e-8
+pressure_rel_tol = 1e-8
+[reports.heat]
+type = "heat_flow"
+patch = "ymin"

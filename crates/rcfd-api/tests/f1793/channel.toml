@@ -1,0 +1,59 @@
+# Channel 0.4 by 0.1 m; the inlet speed is 20 m/s and swings by 10 m/s, period 20 ms
+[mesh]
+generator = "box_2d"
+nx = @NX@
+ny = @N@
+lx = 0.4
+ly = 0.1
+[fluid]
+density = "ideal_gas"
+mode = "@MODE@"
+gas_constant = 287.0
+gamma = 1.4
+prandtl = 0.71
+reference_pressure = 100000.0
+viscosity = @MU@
+inner_iterations = @PASSES@
+inner_tolerance = @TOL@
+pressure_upwind = "flux"
+[energy]
+enabled = true
+relax = 1.0
+@MODEL@
+[initial]
+velocity = [20.0, 0.0, 0.0]
+temperature = 300.0
+pressure = @P0@
+[boundaries.xmin]
+velocity = "fixed"
+velocity_expression_x = "20 [m/s] + 10 [m/s] * sin(314.1592653589793 [1/s] * t)"
+temperature = "fixed"
+temperature_value = 300.0
+@INLET@
+[boundaries.xmax]
+velocity = "zero_gradient"
+pressure = "fixed"
+pressure_value = @P0@
+[boundaries.ymin]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 330.0
+[boundaries.ymax]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 330.0
+[solver]
+algorithm = "pimple"
+time_scheme = "euler"
+convection = "linear_upwind"
+linear_upwind_limiter = "barth_jespersen"
+dt = @DT@
+end_time = @END@
+alpha_u = @ALPHA@
+alpha_p = 1.0
+momentum_rel_tol = 1e-8
+pressure_rel_tol = 1e-8
+pressure_max_iter = 5000
+[reports.heat]
+type = "heat_flow"
+patch = "ymin"
