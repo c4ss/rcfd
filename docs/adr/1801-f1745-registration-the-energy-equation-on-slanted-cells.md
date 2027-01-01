@@ -103,3 +103,19 @@ The planted fault is caught: S1 reads 3.0e-2.
 ## Amendment, 2027-01-01: on main, on top of F-1741 alone
 
 The commits of this item were carried to the branch `f1745-gas-and-liquid-slanted`, which stands on `f1741-gas-wall-heat` and not on F-1555, F-1695 to F-1697 any more. The sentences above about a gas of several species (D4) and the balance of ADR 1780 apply once those are on `main`. Rows, limits and the planted fault are unchanged, and everything runs again on this branch.
+
+## Results on main, 2027-01-01
+
+[Run 53093896051](https://github.com/c4ss/rcfd/actions/runs/53093896051) (Windows, this branch on top of F-1741): 90 test files, 517 tests passed, 0 failed, 77 ignored as before.
+
+| Row | Result | Verdict |
+|---|---|---|
+| S1 to S4, S6 | as in the first run | passed |
+| S5 | each refusal comes at the key, and each case starts without it | passed |
+| S7 | every test named under "Would earlier results move?", `baseline_hashes` and the case hashes, unedited | passed |
+
+No stored value moved. The planted fault was caught in run 53082902344 on the older branch and runs again in the pull request.
+
+After that run three texts were changed and nothing else: the warning SV326 and the case schema said 5 to 10 percent on tetrahedra, while row S1c and the table of the diagnosis reach 18. They now say 5 to 18 percent in the cases measured, which is no upper bound. `tests/slanted_cells_f1745.rs` is run again for that.
+
+**Limits.** The key is off by default, so a case with `upwind`, `central` or `blended` on tetrahedra keeps the error and gets the warning. Not repaired: scalars and species, momentum of the variable-density and the coupled solver, and the turbulence equations, which lack the same part (see the diagnosis; not measured here).

@@ -1443,7 +1443,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 * `energy.slanted_diffusion` (`"by_scheme"`), also for constant density ([ADR 1801](adr/1801-f1745-registration-the-energy-equation-on-slanted-cells.md)):
   the part of the heat conduction that comes from slanted cells. With `"by_scheme"` it is there only with a convection scheme that needs a
   gradient (`linear_upwind`, `quick`, the TVD schemes). With `"upwind"`, `"central"` and `"blended"` it is missing, and the wall heat on
-  tetrahedra is then 5 to 10 percent wrong, however fine the mesh is. `"always"` keeps it with every scheme, and `heat_flow` is then the
+  tetrahedra is then wrong, by 5 to 18 percent in the cases measured, which is no upper bound, however fine the mesh is. `"always"` keeps it with every scheme, and `heat_flow` is then the
   heat of the equation for constant density as well. Refused where no such equation is solved. The warning SV326 names such a set-up.
 * Transient (ADR 0009): `solver.algorithm = "pimple"` advances the variable-density equations in time with
   `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (a second-order scheme, Euler

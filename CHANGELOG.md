@@ -40,7 +40,7 @@ the Python functions, output formats or default numerical results; a patch versi
 
 * `energy.slanted_diffusion = "always"` keeps the part of the heat conduction that comes from slanted cells, such as tetrahedra, with every
   convection scheme. With `solver.convection` `"upwind"`, `"central"` or `"blended"` it is left out, and the temperatures and the heat
-  through the walls are then wrong however fine the mesh is: 18 percent in one measured case, 5 to 18 percent in others. Off by default;
+  through the walls are then wrong however fine the mesh is, by 5 to 18 percent in the cases measured; that is no upper bound. Off by default;
   the new warning SV326 names the cases that need it. `"linear_upwind"`, the default, and the TVD schemes have the part (F-1745).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
