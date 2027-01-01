@@ -140,3 +140,15 @@ None of the 56 `.msh` files of the repository has a face in several groups (28 a
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | U the file of the example, with and without `prisms`: every set of before, its faces and nodes; the new sets; a case with a node set `inflow` of its own | equal; `inflow` alone, 32 faces; refused with the name | D15 | exact | exact | unchanged result |
+
+## Amendment 5, 2027-01-01: the sets of the case win
+
+Asked for by the lead, written before check U was run. Amendment 4 would have refused a case that runs today.
+
+- **D18.** If the case makes a set of its own (`[node_sets.<name>]`) with the name of a group that only D15 would add, the group is left out and the report has one line in `warnings`. A name that the mesh has without D15 is refused as before.
+
+So no case that runs today changes its numbers; only the warning is new. The last part of row U, the refusal, is replaced:
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| U a case with a node set `inflow` of its own, with and without `prisms`, against the same case on a file without the group: displacements, names of sets, report; the same with the name of a set that the mesh has without D15 | equal to the last bit but for one warning; refused | D18 | exact | exact | unchanged result |
