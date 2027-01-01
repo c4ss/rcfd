@@ -857,43 +857,6 @@ impl VarDensitySolver {
         Ok(p.faces().map(|f| self.phi[f]).sum())
     }
 
-    /// Conductive heat flow out of the domain through a patch (W per unit mesh depth): `-sum k(T_b) dT/dn |S|`
-    /// with the boundary-face temperature `T_b`; with a [`Self::closure`] `k` has the turbulent part of the last iteration.
-    pub fn heat_flow_out(&self, patch: &str) -> Result<f64> {
-        let g = &self.geom;
-        let p = g
-            .mesh
-            .patch(patch)
-            .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))?;
-        let coeffs = self.t.boundary_coeffs(g);
-        let own = g.mesh.owner();
-        let sf = g.mesh.face_area_vectors();
-        let straight = -p
-            .faces()
-            .map(|f| {
-                let c = &coeffs[f - g.n_internal];
-                let tc = self.t.values[own[f]];
-                let mut k = self.settings.k.at(c.value(tc));
-                if let Some(e) = &self.eddy {
-                    k += self.settings.gas.cp * e.heat_faces[f];
-                }
-                k * c.gradient(tc) * vec3::norm(sf[f])
-            })
-            .sum::<f64>();
-        if !self.settings.energy_convection.needs_gradient() {
-            return Ok(straight);
-        }
-        // F-1741, ADR 1797: the part along the wall that the slope from the cell centre holds on a slanted cell
-        let grad = least_squares(g, &self.t.values, &self.t.boundary_values(g));
-        let slanted = |f: usize| {
-            let (c, tc, d) = (&coeffs[f - g.n_internal], self.t.values[own[f]], g.delta[f]);
-            let s = vec3::sub(sf[f], vec3::scale(d, vec3::dot(sf[f], sf[f]) / vec3::dot(sf[f], d)));
-            let flat = vec3::norm(s) <= 1e-12 * vec3::norm(sf[f]);
-            (c.a == 0.0 && !flat).then(|| self.settings.k.at(c.value(tc)) * vec3::dot(s, grad[own[f]]))
-        };
-        Ok(p.faces().filter_map(slanted).fold(straight, |q, s| q - s))
-    }
-
     /// Largest relative change of the [`Self::closure`] in the last iteration; zero without one.
     pub fn closure_change(&self) -> f64 {
         self.eddy.as_ref().map_or(0.0, |e| e.change)
@@ -926,6 +889,50 @@ impl VarDensitySolver {
             heat_faces: model.heat_faces(&prandtl),
             change,
         });
+    }
+
+    /// Conductive heat flow out of the domain through a patch (W per unit mesh depth): `-sum k(T_b) dT/dn |S|`
+    /// with the boundary-face temperature `T_b`; with a [`Self::closure`] `k` has the turbulent part of the last iteration.
+    pub fn heat_flow_out(&self, patch: &str) -> Result<f64> {
+        let g = &self.geom;
+        let p = g
+            .mesh
+            .patch(patch)
+            .ok_or_else(|| Error::PathNotFound(format!("patch {patch}")))?;
+        let coeffs = self.t.boundary_coeffs(g);
+        let own = g.mesh.owner();
+        let sf = g.mesh.face_area_vectors();
+        // what the energy equation takes: with a closure the turbulent part too, for both parts of the flow
+        let k_at = |f: usize, t: f64| {
+            let mut k = self.settings.k.at(t);
+            if let Some(e) = &self.eddy {
+                k += self.settings.gas.cp * e.heat_faces[f];
+            }
+            k
+        };
+        let straight = -p
+            .faces()
+            .map(|f| {
+                let c = &coeffs[f - g.n_internal];
+                let tc = self.t.values[own[f]];
+                k_at(f, c.value(tc)) * c.gradient(tc) * vec3::norm(sf[f])
+            })
+            .sum::<f64>();
+        if !self.settings.energy_convection.needs_gradient() {
+            return Ok(straight);
+        }
+        // F-1741, ADR 1797: the part along the wall that the slope from the cell centre holds on a slanted cell
+        let grad = least_squares(g, &self.t.values, &self.t.boundary_values(g));
+        let slanted = |f: usize| {
+            let (c, tc, d) = (&coeffs[f - g.n_internal], self.t.values[own[f]], g.delta[f]);
+            let s = vec3::sub(sf[f], vec3::scale(d, vec3::dot(sf[f], sf[f]) / vec3::dot(sf[f], d)));
+            // the whole conductivity in this part too: the laminar one below times what the closure makes of it
+            let whole = |t: f64| k_at(f, t) / self.settings.k.at(t);
+            let s = self.eddy.as_ref().map_or(s, |_| vec3::scale(s, whole(c.value(tc))));
+            let flat = vec3::norm(s) <= 1e-12 * vec3::norm(sf[f]);
+            (c.a == 0.0 && !flat).then(|| self.settings.k.at(c.value(tc)) * vec3::dot(s, grad[own[f]]))
+        };
+        Ok(p.faces().filter_map(slanted).fold(straight, |q, s| q - s))
     }
 
     /// Mach number of every cell.
