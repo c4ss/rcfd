@@ -320,7 +320,7 @@ impl SolidCase {
                 continue;
             }
             let here: Vec<&cut_out_states::Wanted> = wanted.iter().filter(|o| o.file.1 == w.file.1).collect();
-            let looked = self.look_up(v, model, &surfaces, &here)?;
+            let looked = self.look_up(v, model, surfaces.clone(), &here)?;
             if let Some((other, _)) = files.first().filter(|(_, first)| match (&first.heat, &looked.heat) {
                 (Some(a), Some(b)) => !cut_out_states::same_heat(a, b),
                 _ => false,
@@ -372,7 +372,7 @@ impl SolidCase {
         &self,
         v: &Value,
         model: &SolidModel,
-        surfaces: &[CutSurface],
+        surfaces: Vec<CutSurface>,
         wanted: &[&cut_out_states::Wanted],
     ) -> Result<Looked, Vec<Diagnostic>> {
         let one = |key: &str, m: String| vec![diag(&self.text, key, m)];
@@ -418,12 +418,12 @@ impl SolidCase {
         let pairs = match named.is_empty() {
             true => BTreeMap::new(),
             false => {
-                let cells = deciding_cells(mesh, &roots, surfaces, takes_heat);
+                let cells = deciding_cells(mesh, &roots, &surfaces, takes_heat);
                 self.cut_out_pairs(mesh, &sampler, &cells, &mut named)?
             }
         };
         let part_of = named.others(&roots);
-        let bodies = self.bodies_of(mesh, &part_of, surfaces, &sampler, takes_heat)?;
+        let bodies = self.bodies_of(mesh, &part_of, &surfaces, &sampler, takes_heat)?;
         let place = |node: usize| {
             let body = part_of[node].and_then(|r| bodies.get(&r))?;
             sampler.find(mesh.nodes()[node], Some(*body), f64::INFINITY)
