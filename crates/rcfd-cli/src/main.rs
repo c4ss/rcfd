@@ -6,6 +6,7 @@
 //! its convergence targets, 6 run diverged, 7 interrupted (stop file), 8 wall-clock limit
 //! reached (see docs/run-control.md).
 
+mod cmd_along;
 mod cmd_derive;
 mod cmd_duct_modes;
 mod cmd_fwh;
@@ -139,6 +140,12 @@ COMMANDS:
                                (XDMF + binary heavy data); an .stl input can only be re-encoded to .stl
     post <results-dir> [--format html|csv|json] [--out <file>]
                                re-create reports from <results-dir>/monitors.json written by `run`
+    post <results-dir> --along <json or file> [--cuts n] [--against <results-dir>] [--case <case>]
+        [--against-case <case>] [--format text|json|csv | --json] [--out <file>]
+                               where along a duct the total pressure is lost: cuts across the smooth line through
+                               the points [[x, y, z], ...], from <results-dir>/solution.vtu; the flow through each
+                               cut, and the difference to another run. A run of a project knows its case; for
+                               another folder give --case
     post derive <store dir> --kind iso|streamlines|slice|cut_surface --out <file.glb> [--field f] [--level v]
         [--colour-by f] [--rake x0,y0,z0,x1,y1,z1,n | --seeds <json>] [--direction forward|backward|both]
         [--max-steps n] [--max-length l] [--min-speed s] [--step-fraction f] [--axis x|y|z --at v [--keep below|above]]
@@ -1092,6 +1099,9 @@ fn cmd_convert(args: &[String]) -> u8 {
 fn cmd_post(args: &[String]) -> u8 {
     if args.first().map(String::as_str) == Some("derive") {
         return cmd_derive::cmd_derive(&args[1..]);
+    }
+    if flag(args, "--along") {
+        return cmd_along::cmd_along(args);
     }
     let pos = positionals(args, &["--format", "--out"]);
     let [dir] = pos[..] else {

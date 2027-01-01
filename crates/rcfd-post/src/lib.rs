@@ -7,6 +7,7 @@ pub mod checkpoint;
 pub mod compare;
 pub mod convergence;
 pub mod derived;
+pub mod duct_line;
 pub mod duct_modes;
 pub mod fan_rom;
 pub mod fwh;

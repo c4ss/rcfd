@@ -41,7 +41,7 @@ use std::sync::Arc;
 
 mod mapping;
 mod rotor_wall;
-pub use mapping::{interface_rows, MapMethod, MapReport, MapSettings, Rows, Unmapped};
+pub use mapping::{interface_rows, symmetric_eigen, MapMethod, MapReport, MapSettings, Rows, Unmapped};
 pub use rotor_wall::RotorWall;
 
 /// What every participant of a coupled step answers.
