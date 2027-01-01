@@ -82,3 +82,11 @@ A page in the docs: what loss of a bend may be trusted to how many percent, with
 ## Not covered
 
 Other turbulence models, wall functions, tetrahedra, other angles, bends in series, rough walls. No stored value, no test and no default changes; no program test is added, since 15 runs of this size are too long for one.
+
+## Amendment 1, 2027-01-01, before any run: four runs first
+
+On the lead's word, since the hosted machines are crowded: `R/D` 1.0 and 2.0 on the coarser mesh with `upwind` and `tvd_van_leer` come first. The other 11 runs follow only if the scheme moves `K` by more than the spread of one set, at one of the two radii.
+
+"The spread of one set" is fixed here, before the runs, as **5 percent of `K`**: Coffield's fit has a correlation coefficient of 0.96 to 0.99 and no stated scatter, and the points of Beij's first bend scatter by about 10 percent around their mean (his figure 5, read by eye). 5 percent is the smaller side of what a single set can hold, so the question is not closed too early.
+
+If both radii stay below it, the question is closed with "the scheme does not move the loss of a developed round bend by more than a single set of measurements can tell". R1, R2 and R4 are then read for the two schemes on the one mesh; R3 stays open and is named as such, and R5 is read on the one mesh.
