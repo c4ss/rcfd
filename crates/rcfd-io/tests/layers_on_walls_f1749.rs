@@ -6,7 +6,7 @@ use f1749::{facing, half_pipe, msh, quad, straight, Shape, Soup, RINGS};
 use rcfd_core::vec3::{add, dot, norm, scale, sub, unit, Vec3};
 use rcfd_io::gmsh;
 use rcfd_mesh::boundary_layers::{
-    layers_on_mesh, tetrahedralize_with_layers, GroupReport, LayerLimit, RegionLayers, WallLayers,
+    layers_on_mesh, lever, tetrahedralize_with_layers, GroupReport, LayerLimit, RegionLayers, WallLayers,
 };
 use rcfd_mesh::gen::{box_mesh, Grading};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
@@ -661,4 +661,51 @@ fn l12_a_refinement_inside_survives() {
     let near = |a: f64, b: f64| a / b < 1.5 && b / a < 1.5;
     assert!(new.0 <= 0.75 * new.1, "L12: the middle is finer");
     assert!(near(new.0, old.0) && near(new.1, old.1), "L12: as it was");
+}
+
+/// C1: two stacks of bricks that meet at a kink, against the closed form.
+#[test]
+fn c1_the_lever_at_a_kink() {
+    // bricks with edge a along the wall, h high, whose common face halves the angle
+    let (a, h) = (0.1, 1e-4);
+    for degrees in [0.0, 30.0, 60.0, 90.0] {
+        let turn = f64::to_radians(degrees);
+        let (half, up) = (0.5 * turn, |k: usize| k as f64 * h);
+        // along the wall before the kink, mirrored behind it
+        let at = |i: usize, j: usize, k: usize| -> Vec3 {
+            let y = 0.1 * j as f64;
+            let (c, s) = (half.cos(), half.sin());
+            let side = |sign: f64| [sign * (a * c + up(k) * s), y, up(k) * c - a * s];
+            [side(-1.0), [0.0, y, up(k) / c], side(1.0)][i]
+        };
+        let id = |i: usize, j: usize, k: usize| (k * 2 + j) * 3 + i;
+        let points: Vec<Vec3> = (0..24).map(|p| at(p % 3, p / 3 % 2, p / 6)).collect();
+        let mut cells = Vec::new();
+        for k in 0..3 {
+            for i in 0..2 {
+                let low = [id(i, 0, k), id(i + 1, 0, k), id(i + 1, 1, k), id(i, 1, k)];
+                let [p, q, r, s] = low;
+                let [t, u, v, w] = low.map(|x| x + 6);
+                cells.push(vec![
+                    vec![p, s, r, q],
+                    vec![t, u, v, w],
+                    vec![p, q, u, t],
+                    vec![q, r, v, u],
+                    vec![r, s, w, v],
+                    vec![s, p, t, w],
+                ]);
+            }
+        }
+        let m = Mesh::from_cell_faces(points, &cells, &[]).unwrap();
+        let l = lever(&m, 0);
+        // the centres are a / 2 before and behind the kink
+        let by_hand = 0.5 * a * turn.sin() / h;
+        println!("C1 {degrees} degrees: {l:?}, by hand {by_hand:.2}");
+        if degrees == 0.0 {
+            assert!(l.most <= 1e-9 && l.above_one == 0);
+        } else {
+            assert!((l.most / by_hand - 1.0).abs() <= 0.01, "C1 {degrees}");
+            assert_eq!((l.above_one, l.place[0].abs() < 1e-12), (3, true), "C1 {degrees}");
+        }
+    }
 }

@@ -472,6 +472,7 @@ fn told(r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
         "walls": r.walls.iter().map(wall).collect::<Vec<_>>(),
         "planes": r.planes.iter().map(|(t, d)| json!({"group": name(t), "largest_distance": d})).collect::<Vec<_>>(),
         "tetrahedra": r.tets, "layer_cells": r.layer_cells,
+        "kink": {"most": r.lever.most, "place": r.lever.place, "faces_above_1": r.lever.above_one},
     })
 }
 

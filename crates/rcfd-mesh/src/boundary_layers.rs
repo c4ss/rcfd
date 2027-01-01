@@ -267,6 +267,53 @@ pub struct GroupReport {
     pub layer_cells: usize,
     /// Counters of the tetrahedral mesher.
     pub tet: TetReport,
+    /// How far beside the centre of a face the line between two cells of the layers meets it.
+    pub lever: Lever,
+}
+
+/// How far beside the centre of a face the line between its two cells meets the plane of the face, in layers (F-1747,
+/// ADR 1803). Where a wall has a kink the line crosses the face at another distance from the wall, and with thin layers that
+/// is many layers away; what a solver puts right there with a steep gradient can be far too large.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Lever {
+    /// The largest one: the way from that place to the centre of the face, along the normal of any face of the two cells, in
+    /// parts of the distance from the centre of the cell to that face.
+    pub most: f64,
+    /// The centre of the face with the largest one.
+    pub place: Vec3,
+    /// The faces above 1.
+    pub above_one: usize,
+}
+
+/// The [`Lever`] of the inner faces between cells from number `first` on.
+pub fn lever(mesh: &Mesh, first: usize) -> Lever {
+    let (own, cf, cc) = (mesh.owner(), mesh.face_centres(), mesh.cell_centres());
+    let mut l = Lever {
+        most: 0.0,
+        place: [0.0; 3],
+        above_one: 0,
+    };
+    for (f, &n) in mesh.neighbour().iter().enumerate() {
+        let p = own[f];
+        if p.min(n) < first {
+            continue;
+        }
+        let (normal, d) = (mesh.face_area_vectors()[f], sub(cc[n], cc[p]));
+        let at = dot(sub(cf[f], cc[p]), normal) / dot(d, normal);
+        let way = sub(cf[f], add(cc[p], scale(d, at)));
+        let of = |c: usize| {
+            mesh.cell_faces(c).iter().fold(0.0f64, |m, &g| {
+                let s = mesh.face_area_vectors()[g];
+                m.max((dot(way, s) / dot(sub(cf[g], cc[c]), s)).abs())
+            })
+        };
+        let most = of(p).max(of(n));
+        l.above_one += (most > 1.0) as usize;
+        if most > l.most {
+            (l.most, l.place) = (most, cf[f]);
+        }
+    }
+    l
 }
 
 /// A bounding volume tree over triangles.
@@ -1560,6 +1607,7 @@ pub fn layers_on_groups(
         tets: tm.cells.len(),
         layer_cells,
         tet: tm.report,
+        lever: lever(&mesh, tm.cells.len()),
     };
     Ok((mesh, report))
 }
