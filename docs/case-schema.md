@@ -4613,7 +4613,7 @@ it. `barth_jespersen` removes it in every run tried (300 iterations at 0, 6 and 
 
 ## Limited linear-upwind extrapolation (`solver.linear_upwind_limiter`)
 
-`solver.linear_upwind_limiter` (`none` default, `barth_jespersen`) applies to `solver.convection = "linear_upwind"` with
+`solver.linear_upwind_limiter` (`none` default, `barth_jespersen`, `barth_jespersen_points`) applies to `solver.convection = "linear_upwind"` with
 `solver.algorithm = "simple"` or `"simplec"` (ADR 0081 part L) and with `"piso"` or `"pimple"`, the moving-mesh step of
 `dynamic_mesh` included (ADR 0183 P-A), with constant density, and to a gas of variable density, steady, in time and on a moving mesh
 ([ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)). With any other algorithm or scheme, and with
@@ -4624,6 +4624,14 @@ moves every `linear_upwind` result.
 the face extrapolation `u_U + grad(u)_U . (x_f - x_U)`, so the face value stays within the range of the upwind cell's own
 and neighbour values (boundary values included). The explicit non-orthogonal correction of the momentum Laplacian keeps
 the unlimited gradient. Turbulence, scalar and energy equations are not limited at constant density.
+
+**`barth_jespersen` has two meanings.** At constant density the neighbours are the cells across the faces of a cell. For a gas of variable
+density they are all cells that share a point with it.
+
+`barth_jespersen_points` (F-1766, [ADR 1822](adr/1822-f1766-registration-a-limiter-that-leaves-a-curved-profile-alone.md)) takes the cells that share
+a point in both. On tetrahedra, which have only four neighbours across faces, `barth_jespersen` also cuts smooth curved profiles, and that
+error does not fall with the mesh: in a turbulent channel the mean speed was 3.5 percent too low with 16 cells across and 3.8 percent with
+24, against 1.1 percent without a limiter. For a gas of variable density the two values are the same.
 
 With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
 takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and

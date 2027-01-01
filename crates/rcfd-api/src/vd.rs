@@ -492,7 +492,7 @@ impl VdState {
             "central" => DensityScheme::Central,
             _ => DensityScheme::LinearUpwind,
         };
-        if get_s(case, crate::flat_cells::KEY) == "barth_jespersen" {
+        if get_s(case, crate::flat_cells::KEY) != "none" {
             s.linear_upwind_limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersenPoints);
         }
         s.viscous_heating = get_b(case, "energy.viscous_heating");
