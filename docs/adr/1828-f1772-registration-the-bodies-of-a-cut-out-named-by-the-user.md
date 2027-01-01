@@ -1,0 +1,80 @@
+# ADR 1828: F-1772 registration: the bodies of a cut-out named by the user
+
+Status: **REGISTERED 2027-01-01, written before the code and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1772-cut-out-bodies-named.md` ([the brief](briefs/f1772-cut-out-bodies-named.md)). Rules: [agent-rules.md](../process/agent-rules.md) (`docs/process/agent-rules.md`), version 10. Base: ee38e45be (`solid-trial-17`), since `[cut_out]` is not on the main branch.
+
+Size (agent): done; 0; 0; 0; 250000
+
+## What is there
+
+`[cut_out]` (F-1659, ADR 1741) finds the body of the finished run for each body of the cut-out by the centres of its cells at the cut faces (D4 there). A centre that lies in a second body refuses the case. Between equal meshes this is right. Where two bodies touch and the piece is meshed finer, the surfaces of the two meshes differ by the height of an arc over its chord, and more at an edge or a corner. Small cells at the contact then have their centre in the other body, although nothing is wrong.
+
+A body is here, as there, all cells that hang together by nodes.
+
+Since F-1687 (ADR 1771) the `.vtu` of a run says by name which body, element set and material a cell has. It does not for a case with one material and without `[bodies]`, nor in older files.
+
+## Decisions
+
+**D1, the setting.**
+
+```toml
+[cut_out.bodies.ring]        # any name; the report uses it
+element_set = "ring"         # of this mesh, required
+finished = "ring"            # of the finished run: a body, an element set or a material
+
+[cut_out.bodies.housing]
+element_set = "housing"
+finished_at = [0.05, 0.0, 0.01]   # instead: a place inside the body, for a file without names
+```
+
+One of `finished` and `finished_at` is required. A name is looked for among the bodies, then the element sets, then the materials. Without `[cut_out.bodies]` nothing changes, neither a bit nor a refusal, but for the added words of D5.
+
+**D2, what an entry means.** It holds for every body of the cut-out that has a cell in `element_set`, and allows the bodies of the finished run that have a cell in `finished`, or the one that holds `finished_at`. With one such body, as in the rule, all nodes of the cut-out's body are looked up there, whatever lies nearer. With several, such as the pins of one set, each body of the cut-out finds its own among them as today. A body without an entry is found as today. Two entries that give one body different partners are refused.
+
+**D3, a node outside its body** takes the cell with the nearest point, and that cell's field is continued from there over the small distance, as today (ADR 1741 D3). The nearest point's value alone would spoil a rotation or an even strain, which this keeps exactly.
+
+**D4, how far.** Two limits, since a distance alone does not show a swapped pair of thin bodies.
+
+- A node of a cut face may lie outside its named body by 0.1 of the longest edge of the cell there. That is the height of an arc over its chord for 8 cells round a circle, about the coarsest mesh in use; the 0.05 of an unnamed body stands for 16. The larger value is safe here because the body is known and the next point can not pull a node into another one. `cut_out.distance` replaces it as today. Beyond it the case is refused with the node, its place, its body and the distance.
+- At least half of the cells by which a body is found, those at the cut faces or else all its cells, must have their centre in the named body. If not, the case is refused as a wrong pairing, with the count and a place, also with a large `cut_out.distance`.
+
+Nodes away from the cut are not refused for their distance, since a fillet may be new (ADR 1741, amendment 1). For them the report says how far they lie.
+
+**D5, today's refusal** ends with the way out: "..., or name the body of the finished run it belongs to: cut_out.bodies".
+
+**D6, the report.** `cut_out.bodies.<name>` has `element_set`, `finished` with `found_as` (`body`, `element_set` or `material`) or `finished_at`, the number of nodes on the cut faces, `nodes_outside`, `largest_distance`, `largest_distance_at`, the `limit` there, and `cells` with `cells_outside` of the second limit. With a temperature taken, `temperature` has the same three numbers for all nodes of the body.
+
+**D7, refused by name:** a set that this mesh does not have; a name that the file does not have, with the names it has, or that it has none and `finished_at` is the way; both or none of `finished` and `finished_at`; a place outside every body, or one where two bodies lie over each other.
+
+## Checks
+
+New file `solid_case_cut_out_bodies_f1772.rs` in `rcfd-api`. "The fit" is a quarter of a shaft in a ring, coarse: 4 cells round the quarter. The piece is the lower half with both bodies, cut across the axis, with 1, 2 and 3 times as many cells each way. Touching: both drawn to one radius. Press fit: an interference in the contact and, in a second form, in the drawing. Meshes and files are written by the tests.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A equal cells, both bodies named as the rule would find them: displacement, temperature and the rest of the report against the case without names | equal bits | brief, point 1 | equal | exact | unchanged default output |
+| B the piece finer by 2 and by 3 without names: refused, and the text has `cut_out.bodies` | refused | brief, point 4 | refused | exact | code verification |
+| C a finished file with a rotation and 400 K in the shaft, rest and 300 K in the ring; touching, drawn with overlap; 1, 2, 3 times: every node of both bodies against the field of its own body, over the largest value | 1e-9 | tolerance table, closed form exact for the discrete problem | 1e-14 | 1e5 | code verification |
+| D a solved fit, touching and pressed, with heat: displacement put on the cut, and temperature, of the piece 2 and 3 times finer against the piece with equal cells, at the corners both have, over the largest | 1e-8 | tolerance table, same discrete problem by two routes | 1e-12 | 1e4 | code verification |
+| E D after the solve: displacement at those corners inside the piece, over the largest | 2 % | ADR 1741, H1 | 0.5 % | 4 | solution verification |
+| F the jump of D between shaft and ring, at the corners of the contact on the cut, against the finished run, over the largest displacement | 1e-8 | as D | 1e-12 | 1e4 | code verification |
+| G the two names swapped, at the default distance and at a distance of 1 m | refused | D4 | refused | exact | code verification |
+| H a contact with a ridge that the coarse mesh cuts off: `largest_distance` and its place against the geometry; refused when `distance` is set below it | 1e-9 relative | tolerance table, as C | 1e-12 | 1e3 | code verification |
+| I names by body, element set, material and place give the same; every refusal of D2 and D7 | as said | D1, D2, D7 | as said | exact | code verification |
+| J existing tests of `[cut_out]`, unedited | 0 failed | brief, point 1 | 0 | exact | unchanged default output |
+
+Planted fault, committed as a patch: the nodes of a named body are looked up in all bodies. C must fail.
+
+## Decision rule
+
+**done** when A to J hold in a hosted run and the planted fault is caught; **partial** otherwise. A miss of A, C, G or J: not merged.
+
+## Not covered
+
+- Two bodies of the finished run that share nodes are one body. The displacement has no jump there.
+- Whether a contact that is open or slides in the finished run does the same in the piece: that is the contact's own solve.
+
+## For the lead: roadmap entries
+
+> F-1772 is not in the roadmap yet. Title: "`[cut_out]`: the user names the body of the finished run for each body of the piece". Status after this registration: in progress. Depends on F-1659.
