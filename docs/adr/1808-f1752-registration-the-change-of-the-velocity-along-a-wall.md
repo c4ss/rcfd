@@ -175,3 +175,44 @@ Classes: **F** has a face on the wall, **E** touches it with an edge or a corner
 | T3 | no solver: the log profile held at the cell centres, production `nu_t S^2` summed by class, with the gradient of the code and with least squares, over the exact sum | E: the gradient of the code is off by 20 % or more, least squares by less | says whether the gradient can be the cause in E |
 
 T1 also takes the slant away from the cells that have a wall face, so it cannot tell E from F. T2 does that.
+
+## Amendment 6, 2027-01-01: T2 and T3, and what was found in print
+
+**T2**, all keys, given force, settled. Geometric mean over the cells of each class, over bricks with 64 cells at the same distance (interpolated in log-log, the velocity against the logarithm). The last block shows what coarse bricks do by themselves.
+
+| Mesh, class, distance in wall units | `k` | `omega` | eddy viscosity |
+|---|---|---|---|
+| free 8, F | 0.86 | 0.79 | 0.97 |
+| free 8, E | 0.94 | **1.49** | **0.61** |
+| free 8, I, 150 to 300 | 1.06 | **1.75** | **0.58** |
+| free 8, I, 300 to 600 | 1.32 | 1.38 | 0.82 |
+| free 8, I, 600 to 1000 | **1.93** | 0.72 | **2.49** |
+| free 16, F | 0.91 | 0.83 | 1.01 |
+| free 16, E | 1.02 | **1.41** | **0.70** |
+| free 16, I, below 150 | 1.19 | **1.64** | **0.62** |
+| free 16, I, 150 to 300 | 1.38 | 1.44 | 0.78 |
+| free 16, I, 300 to 600 | 1.61 | 0.83 | 1.70 |
+| free 16, I, 600 to 1000 | **1.89** | 0.87 | **2.17** |
+| bricks 16, first cell | 1.10 | 0.79 | 1.25 |
+| bricks 16, second cell | 1.12 | 1.05 | 1.07 |
+| bricks 16, above | 1.02 to 1.05 | 1.03 to 1.04 | 1.00 |
+
+- **E is as expected**: `omega` 41 to 49 % too high, eddy viscosity 30 to 39 % too low. F agrees with what bricks of this size do themselves.
+- **I is not as expected.** The same fault goes on above E, with no smaller size, up to about 300 wall units. So it is not a matter of the cells with an edge on the wall alone. Too little eddy viscosity there makes the profile steeper, and the channel too fast.
+- Further in, `k` is up to 1.9 times and the eddy viscosity more than twice that of bricks. That slows the channel down. Two errors cancel in part here too.
+
+**T3**, log profile held, production over the exact one:
+
+| Mesh | E: gradient of the code | E: least squares | I: gradient of the code | I: least squares |
+|---|---|---|---|---|
+| free 8 | 1.08 | 1.24 | **1.27** | 1.05 |
+| free 16 | 1.12 | 1.22 | **1.28** | 1.04 |
+| free 24 | 1.10 | 1.21 | **1.27** | 1.04 |
+| split bricks 8 | 1.01 | 1.15 | **1.31** | 1.06 |
+
+- **The expectation for E is missed**: the gradient of the code is off by 1 to 12 %, less than the 20 % registered, and least squares is worse there. The gradient is not the cause in E.
+- **In the inside it is off by 27 to 31 %, and a finer mesh does not help.** That is the plain interpolation in the Green-Gauss sum, which is not exact on slanted cells. It produces too much `k` and fits the surplus of `k` in the middle. T3 was computed by a separate script that follows the formula of the code, not by the code itself.
+
+**Reading so far.** Two faults, neither of them in the momentum equation: `omega` too high near the wall, in E and in the cells above, and the shear of slanted cells too large everywhere else. Curing only the second would take away `k` in the middle and make the channel faster still. The cause of the first is open. T1 is queued.
+
+**In print.** No publication was found that treats cells touching the wall with an edge only. The general rule found is that `omega` is not solved but set in the cells at the wall, without a word on which cells these are on tetrahedra. Mukha, Bensow and Liefvendahl (arXiv:2009.00295, wall-modelled large-eddy simulation) call prisms at the wall the standard practice and find the shape of their base of secondary importance. One report of NASA on a cell-centred solver for tetrahedra and mixed meshes (NTRS 20140000342) could not be reached.

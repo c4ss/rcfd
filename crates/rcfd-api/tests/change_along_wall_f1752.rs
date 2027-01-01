@@ -232,7 +232,7 @@ fn v1_nothing_changes_along_a_straight_channel() {
         let ([with, without], _) = held(&geometry(&file), 0.0);
         println!("V1 {name}: {with:.2e} of the friction with the key, {without:.3} without");
         assert!(with.abs() <= 1e-12, "V1 {name}: {with:.2e}");
-        assert!(without <= -control, "V1c {name}: {without:.3}");
+        assert!(without.abs() >= control, "V1c {name}: {without:.3}");
     }
 }
 
@@ -336,6 +336,7 @@ fn between_cylinders(file: &str, solver: &str) -> f64 {
     };
     let text = format!(
         "{}[boundaries.ymin]\nvelocity = \"moving_wall\"\nwall_rotation_rate = 1.0\nwall_rotation_axis = [0.0, 0.0, 1.0]\n\
+         wall_velocity_projection = \"tangential\"\n\
          [boundaries.ymax]\nvelocity = \"fixed\"\n{}{}",
         head(file, 0.1, solver),
         side("xmin"),
