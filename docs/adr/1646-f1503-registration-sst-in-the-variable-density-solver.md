@@ -481,3 +481,24 @@ Written before the code goes into this pull request and before any run of its ro
 | F5 | Planted: the tolerance for equally near walls set to 0 | N2 fails | this record | fails by 1e-2 or more | - | negative control |
 
 Not blind: the trial by hand agreed to 2e-11 with another rule for the tie.
+
+## Amendment 14 (2027-01-01): `fluid.convective_diagonal = "kept"` is no cure either
+
+Hosted run 53092637806, on a trial branch. In shorter trials by hand the step of amendment 11 settled with `kept` after 6 steps, so it was measured over the full 50. Boxes as in amendments 11 and 12, `linear_upwind` without a limiter, at most 400 passes, tolerance 1e-11:
+
+| Box at rest | Without `kept` | With `kept` |
+|---|---|---|
+| first cell 6e-3 m, compressible | step 4 ends at 4.1e-2 | step 4 settles; step 2 ends at 1.6e-10 |
+| first cell 5e-2 m, `low_mach` | step 13 ends at 2.0e-1 | step 13 ends at 1.9e-1; steps 2 and 46 at 1.0e-9 and 5.4e-11 |
+
+**It also changes the answer.** Friction and heat of every wall face after 50 steps, with `kept` against without, over the largest value. The box is at rest, its first cell 6e-3 m; the moving box gives the same to three digits:
+
+| Case | Friction | Heat | Steps that did not settle |
+|---|---|---|---|
+| compressible, `barth_jespersen` | 0.106 | 0.035 | none in either run |
+| compressible, upwind | 0.084 | 0.033 | none without; with `kept` two, at 7.2e-3 and 1.2e-7 |
+| `low_mach`, `barth_jespersen` | 8.6e-4 | 4.1e-4 | several in the two runs together, the first five at 9.3e-10 or less |
+
+In the first row every step settled in both runs, so the difference belongs to the key and is not left over from the passes. Which of the two answers is nearer to the truth was not measured; the boxes are coarse.
+
+**Decision.** `kept` is not advised against steps that do not settle, and this model keeps the default `net`. No code changes. The known limit of amendment 12 stands, and its cause is still open.
