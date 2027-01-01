@@ -99,3 +99,7 @@ Run 53082902344 (Windows, the rows alone); clippy of `rcfd-fv` and `rcfd-api` wa
 The planted fault is caught: S1 reads 3.0e-2.
 
 **S5.** The cases of the test had no boundary conditions, so they were refused for that before the key was looked at. Its first check, that the key is not refused where it belongs, could therefore not fail. The cases are now complete, and each one has to start without the key. The refusals themselves and the limit are unchanged. Written before the corrected test ran.
+
+## Amendment, 2027-01-01: on main, on top of F-1741 alone
+
+The commits of this item were carried to the branch `f1745-gas-and-liquid-slanted`, which stands on `f1741-gas-wall-heat` and not on F-1555, F-1695 to F-1697 any more. The sentences above about a gas of several species (D4) and the balance of ADR 1780 apply once those are on `main`. Rows, limits and the planted fault are unchanged, and everything runs again on this branch.
