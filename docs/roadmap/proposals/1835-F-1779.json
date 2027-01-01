@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1835",
+  "item": "F-1779",
+  "base": "3fea4f6cc28bbea96f2b94eea0e25b485a4b6fac",
+  "status": "todo",
+  "note": "ADR 1835, 2027-01-01, registered: a step of the tetrahedral mesher that makes no headway ends with a message that names the place and the reason, and none is silent for more than about 10 s. Found with half a straight pipe of 14,336 triangles, which had no mesh after 1400 s. Measured first; no run yet.",
+  "follow_ups": []
+}
