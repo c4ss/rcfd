@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_states_contact_f1656 c_a_locked_section_and_a_force_beside_it
+diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
+index 13682b75a..6b3f91ea1 100644
+--- a/crates/rcfd-api/src/solid_case/states_contact.rs
++++ b/crates/rcfd-api/src/solid_case/states_contact.rs
+@@ -265,7 +265,7 @@ impl Shared<'_> {
+     fn locked(&self, model: SolidModel) -> rcfd_fem::Result<(SolidModel, Option<CutModel>)> {
+         let cut = self.cut(&model)?;
+         Ok(match (&cut, &self.tightened) {
+-            (Some(c), Some(t)) => (c.locked(&t.shortenings), cut),
++            (Some(c), Some(t)) => (c.locked(&vec![0.0; t.shortenings.len()]), cut),
+             _ => (model, None),
+         })
+     }

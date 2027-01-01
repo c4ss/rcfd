@@ -1,0 +1,11 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_press_fit_f1736 p3_the_outline
+diff --git a/crates/rcfd-api/src/solid_case/bodies.rs b/crates/rcfd-api/src/solid_case/bodies.rs
+--- a/crates/rcfd-api/src/solid_case/bodies.rs
++++ b/crates/rcfd-api/src/solid_case/bodies.rs
+@@ -1151,5 +1151,5 @@ fn outline_nodes(mesh: &SolidMesh, set: &str) -> BTreeSet<usize> {
+             edges.entry([p.min(q), p.max(q)]).or_insert((0, on)).0 += 1;
+         }
+     }
+-    edges.into_values().filter(|e| e.0 == 1).flat_map(|e| e.1).collect()
++    edges.into_values().filter(|e| e.0 == 0).flat_map(|e| e.1).collect()
+ }

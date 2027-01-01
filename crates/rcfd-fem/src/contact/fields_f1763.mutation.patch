@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release --locked --target-dir target/mutation -p rcfd-fem --lib contact::fields
+diff --git a/crates/rcfd-fem/src/contact/fields.rs b/crates/rcfd-fem/src/contact/fields.rs
+--- a/crates/rcfd-fem/src/contact/fields.rs
++++ b/crates/rcfd-fem/src/contact/fields.rs
+@@ -163,7 +163,7 @@ pub(super) fn drifted(
+         }
+     }
+     let way = |b: usize| {
+-        let q = &along[6 * b..6 * b + 6];
++        let q = &motion[6 * b..6 * b + 6];
+         norm([q[0], q[1], q[2]]).max(norm([q[3], q[4], q[5]]))
+     };
+     let ways = (0..free.roots.len()).map(|b| (free.roots[b], way(b)));

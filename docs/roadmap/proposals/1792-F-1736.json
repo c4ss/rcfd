@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1792",
+  "item": "F-1736",
+  "base": "2bb18f9e3bd2a934d472e08626d4fb6e15ee91cd",
+  "status": "partial",
+  "note": "ADR 1792, 2026-12-31, partial: the report of a contact tells the largest pressure off the outline of its surface apart from that on it, and has the area and the mean pressure. The check and the run warn when the distance that the two meshes lie into each other, or stand apart, is more than a tenth of the interference. With drawn_distance = \"ignore\" and sliding = \"small\" a press fit whose cells do not match gives the mean pressure of the closed form within 3.1 % at 12 cells round the quarter, 5 % when hot, in place of several times it. It also holds with friction and with ten-node cells.",
+  "gap": "The largest pressure off the outline changes by 27 to 33 % from 12 to 24 cells, limit 20 %; the test is an ignored known miss. Friction on irregular flat faces holds up to 39 % too much at 12 cells round the quarter, which F-1744 is to repair; the docs say so. The whole gate has not run with it.",
+  "follow_ups": [
+    {
+      "key": "edge-inside-a-fit-surface",
+      "title": "A press fit says when faces of its surface lean far against their neighbours",
+      "deps": [
+        "F-1736"
+      ],
+      "acceptance": "The check and the run of a contact with interference name the number and a place of faces that stand off the main direction of their neighbours by more than a registered angle, such as at an edge inside the surface. A round surface of coarse cells and a plane have no such message. A planted fault is caught."
+    }
+  ]
+}

@@ -11,6 +11,7 @@
 //! gives every tensor in the axes of the section, so that the component across it is the stress round the axis, and the
 //! contact knows which direction of a face goes round the axis.
 
+use crate::element::IntegrationPoint;
 use crate::error::{FemError, Result};
 use crate::mesh::{ElementKind, FaceRef, SolidMesh};
 use crate::model::{Constraint, LinearTerm, SolidModel};
@@ -372,6 +373,65 @@ impl HalfSection {
     /// The flat elements in the order of the layer's, each counter-clockwise.
     pub fn flat(&self) -> &[(FlatKind, Vec<usize>)] {
         &self.flat
+    }
+
+    /// The place in the section of a point of the layer: the radius as x, and the height along the axis.
+    pub fn place(&self, x: Vec3) -> Vec3 {
+        let mut p = [x[0].hypot(x[self.across()]), 0.0, 0.0];
+        p[self.axis] = x[self.axis];
+        p
+    }
+
+    /// The fit of the volume change over a cell of metal that yields (ADR 1843 D10), of the shape functions' gradients at
+    /// its points: what each gradient gains at each point, point by point and node by node. The fit is a constant over
+    /// linear cells and triangles of 6 nodes, and a plane in the section over quadrilaterals of 8 nodes. Triangles of 3
+    /// nodes lock with it too and are refused.
+    pub(crate) fn volume_fit(&self, kind: ElementKind, points: &[IntegrationPoint]) -> Result<Vec<Vec3>> {
+        let plane = match kind {
+            ElementKind::Hex8 | ElementKind::Wedge15 => false,
+            ElementKind::Hex20 => true,
+            _ => {
+                let reason =
+                    "triangles of 3 nodes lock where metal flows: with metal that yields a half section takes \
+                              triangles of 6 nodes or quadrilaterals";
+                return Err(FemError::InvalidValue {
+                    key: "half section",
+                    reason: reason.into(),
+                });
+            }
+        };
+        let places: Vec<Vec3> = points.iter().map(|p| self.place(p.geometry.x)).collect();
+        let total: f64 = points.iter().map(|p| p.weight).sum();
+        // the functions of the fit, each at right angles to those before it over the cell
+        let mut basis = vec![vec![1.0 / total.sqrt(); points.len()]];
+        for c in [0, self.axis].into_iter().filter(|_| plane) {
+            let mut f: Vec<f64> = places.iter().map(|p| p[c]).collect();
+            for _ in 0..2 {
+                for b in &basis {
+                    let along: f64 = (points.iter().zip(&f).zip(b)).map(|((p, f), b)| p.weight * f * b).sum();
+                    f.iter_mut().zip(b).for_each(|(f, b)| *f -= along * b);
+                }
+            }
+            let length = points.iter().zip(&f).map(|(p, f)| p.weight * f * f).sum::<f64>().sqrt();
+            f.iter_mut().for_each(|f| *f /= length);
+            basis.push(f);
+        }
+        let nodes = kind.nodes_per_element();
+        let mut out: Vec<Vec3> = points
+            .iter()
+            .flat_map(|p| p.geometry.grad.iter().map(|g| g.map(|v| -v)))
+            .collect();
+        for b in &basis {
+            for a in 0..nodes {
+                for c in 0..3 {
+                    let along: f64 = (points.iter().zip(b))
+                        .map(|(p, b)| p.weight * b * p.geometry.grad[a][c])
+                        .sum();
+                    (0..points.len()).for_each(|q| out[q * nodes + a][c] += along * b[q]);
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// The node of the section that `node` of the layer copies; a node of the section is its own.

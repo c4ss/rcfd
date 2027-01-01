@@ -27,10 +27,10 @@ const K_U: f64 = 3.0e6;
 const SIGMA: f64 = 1.0e4;
 const L_U: f64 = 2.0;
 // The schema digests held by the existing tests (finding 1 of ADR 0864).
-const S1_F616: u64 = 0x93a2_ca89_842e_7d3e; // with `surface_force` (ADR 1700)
-const S1_F889: u64 = 0xf12c_7025_cef4_9246; // with `surface_force` (ADR 1700)
-const S1_F616_OLD: u64 = 0xaa9d_f32d_b592_95f5; // with `surface_force` (ADR 1700)
-const S1_F889_OLD: u64 = 0xeb05_22e5_ae77_36ff; // with `surface_force` (ADR 1700)
+const S1_F616: u64 = 0x245a_744b_4f8d_37a5; // with `surface_force` (ADR 1700)
+const S1_F889: u64 = 0xa469_7317_d59a_830f; // with `surface_force` (ADR 1700)
+const S1_F616_OLD: u64 = 0xe23b_572b_4cd5_2f68; // with `surface_force` (ADR 1700)
+const S1_F889_OLD: u64 = 0x04df_cf81_5036_2e7c; // with `surface_force` (ADR 1700)
 
 /// Measured values against registered limits; every row is printed, the test fails at the end if any missed. A non-finite
 /// value is a miss.

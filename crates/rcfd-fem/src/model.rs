@@ -867,6 +867,43 @@ pub enum Load {
 }
 
 impl Load {
+    /// The load `factor` times as large; a centrifugal one by its speed. Refuses a temperature, which is a state and no
+    /// load, and a centrifugal load with a factor below 0 (F-1658, ADR 1740 D2).
+    pub fn scaled(&self, factor: f64) -> Result<Load> {
+        let refuse = |reason: &str| {
+            Err(FemError::InvalidValue {
+                key: "factor",
+                reason: format!("{factor}: {reason}"),
+            })
+        };
+        if !factor.is_finite() {
+            return refuse("must be finite");
+        }
+        let all = |v: &mut Vec3| v.iter_mut().for_each(|x| *x *= factor);
+        let mut load = self.clone();
+        match &mut load {
+            Load::NodalForce { force: v, .. }
+            | Load::NodalMoment { moment: v, .. }
+            | Load::LineLoad { force: v, .. }
+            | Load::Traction { traction: v, .. }
+            | Load::Gravity { acceleration: v } => all(v),
+            Load::ShellPressure { pressure, .. }
+            | Load::ShellPressureAngleWeighted { pressure, .. }
+            | Load::ShellPressureCurvature { pressure, .. }
+            | Load::Pressure { pressure, .. } => *pressure *= factor,
+            Load::Centrifugal { omega, .. } => {
+                if factor < 0.0 {
+                    return refuse("a centrifugal load has no direction to turn round");
+                }
+                *omega *= factor.sqrt();
+            }
+            Load::BodyForceNodal { values } => values.iter_mut().for_each(all),
+            Load::NodalForces { values } => values.iter_mut().for_each(|(_, v)| all(v)),
+            Load::ShellTemperatureGradient { gradient } => gradient.iter_mut().for_each(|g| *g *= factor),
+            Load::Temperature { .. } => return refuse("a temperature is not a load to multiply"),
+        }
+        Ok(load)
+    }
     /// The same force on each node of a node set.
     pub fn nodal_force(set: &str, force: Vec3) -> Load {
         Load::NodalForce {
@@ -1024,9 +1061,54 @@ pub struct SolidModel {
     layup_first_moment_force: bool,
     /// ADR 1282 D5: point masses (node, kg) without stiffness, in the order added (default none).
     nodal_masses: Vec<(usize, f64)>,
+    /// ADR 1794 D7: the plastic strain that a solve left, without stress of its own (default none).
+    plastic_strain: Option<std::sync::Arc<PlasticStrain>>,
+}
+
+/// The plastic strain at the points of the stiffness rule of the cells (F-1738, ADR 1794 D7).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlasticStrain {
+    /// Where the points of each element begin; `None` for one that can not yield.
+    first: Vec<Option<usize>>,
+    strains: Vec<[f64; 6]>,
+    /// Whether the volume change of an element is fitted over it (ADR 1843 D10).
+    fitted: Vec<bool>,
+}
+
+impl PlasticStrain {
+    /// The strains (Voigt, engineering shear) of the points of the elements that have a beginning in `first`.
+    pub(crate) fn new(first: Vec<Option<usize>>, strains: Vec<[f64; 6]>, fitted: Vec<bool>) -> PlasticStrain {
+        PlasticStrain { first, strains, fitted }
+    }
+    /// Whether the volume change of `element` is fitted over it (ADR 1843 D10).
+    pub(crate) fn fitted(&self, element: usize) -> bool {
+        self.fitted[element]
+    }
+    /// The strain at point `q` of `element`; 0 where nothing can yield.
+    pub fn at(&self, element: usize, q: usize) -> [f64; 6] {
+        self.first[element].map_or([0.0; 6], |f| self.strains[f + q])
+    }
 }
 
 impl SolidModel {
+    /// The plastic strain that the recovered stress takes off; `None` in a model that has not yielded.
+    pub fn plastic_strain(&self) -> Option<&PlasticStrain> {
+        self.plastic_strain.as_deref()
+    }
+    /// Sets the plastic strain of the points of this mesh.
+    pub fn set_plastic_strain(&mut self, strain: PlasticStrain) -> Result<()> {
+        let (expected, found) = (self.mesh.n_elements(), strain.first.len());
+        if expected != found {
+            return Err(FemError::FieldLength {
+                key: "plastic strain",
+                expected,
+                found,
+            });
+        }
+        self.plastic_strain = Some(strain.into());
+        Ok(())
+    }
+
     /// A model on a mesh, with no material, constraint or load yet.
     pub fn new(mesh: SolidMesh) -> SolidModel {
         SolidModel {
@@ -1043,6 +1125,7 @@ impl SolidModel {
             incompatible_mode_trust_region: false,
             layup_first_moment_force: false,
             nodal_masses: Vec::new(),
+            plastic_strain: None,
         }
     }
 

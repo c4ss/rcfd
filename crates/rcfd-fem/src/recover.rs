@@ -20,7 +20,7 @@ use crate::error::{FemError, Result, SetKind};
 use crate::half_section::HalfSection;
 use crate::material::PointContext;
 use crate::mesh::{ElementKind, SolidMesh};
-use crate::model::{SolidModel, SolidResult};
+use crate::model::{Material, SolidModel, SolidResult};
 use crate::thermal;
 use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
@@ -37,6 +37,7 @@ pub struct IntegrationPointField {
     strain: Vec<[f64; 6]>,
     stress: Vec<[f64; 6]>,
     thermal: Option<Vec<[f64; 6]>>,
+    plastic: Option<Vec<[f64; 6]>>,
 }
 
 impl IntegrationPointField {
@@ -72,6 +73,7 @@ impl IntegrationPointField {
             strain: Vec::new(),
             stress: Vec::new(),
             thermal: None,
+            plastic: model.plastic_strain().map(|_| Vec::new()),
         };
         field.offsets.push(0);
         let context = PointContext::default();
@@ -115,16 +117,23 @@ impl IntegrationPointField {
                 }
                 None => None,
             };
-            for (q, ip) in element
-                .integration_points(&coords, rule)
-                .map_err(located)?
-                .into_iter()
-                .enumerate()
-            {
-                let eps = match &opted {
+            let of_rule = element.integration_points(&coords, rule).map_err(located)?;
+            // ADR 1843 D10: the volume change of a cell of metal that yields, in a half section
+            let fitted = model.plastic_strain().is_some_and(|p| p.fitted(e));
+            let gains = match mesh.half_section().filter(|_| fitted) {
+                Some(half) => half.volume_fit(mesh.element_kind(e), &of_rule).map_err(located)?,
+                None => Vec::new(),
+            };
+            for (q, ip) in of_rule.into_iter().enumerate() {
+                let mut eps = match &opted {
                     Some(strains) => strains[q],
                     None => element.strain_at(&coords, &ue, ip.geometry.xi).map_err(located)?,
                 };
+                if !gains.is_empty() {
+                    let own = &gains[q * nodes.len()..(q + 1) * nodes.len()];
+                    let more: f64 = own.iter().flatten().zip(&ue).map(|(d, u)| d * u).sum();
+                    eps[..3].iter_mut().for_each(|v| *v += more / 3.0);
+                }
                 if let Some(points) = point_material {
                     // ADR 0452 D5: the context and the thermal strain of the point.
                     let (point, dt) = points
@@ -144,6 +153,7 @@ impl IntegrationPointField {
                     field.weights.push(ip.weight);
                     field.strain.push(eps);
                     field.stress.push(sigma);
+                    field.take_off(model, (e, q), material, &point).map_err(located)?;
                     continue;
                 }
                 let (sigma, _) = match &dte {
@@ -160,6 +170,7 @@ impl IntegrationPointField {
                 field.weights.push(ip.weight);
                 field.strain.push(eps);
                 field.stress.push(sigma);
+                field.take_off(model, (e, q), material, &context).map_err(located)?;
             }
             field.offsets.push(field.weights.len());
         }
@@ -169,6 +180,7 @@ impl IntegrationPointField {
         if let Some(half) = mesh.half_section() {
             // ADR 1843 D7: every point in the axes of the section, so that points at different angles can be averaged
             let strains = field.strain.iter_mut().chain(field.thermal.iter_mut().flatten());
+            let strains = strains.chain(field.plastic.iter_mut().flatten());
             for (x, s) in field.positions.iter().cycle().zip(strains) {
                 *s = half.in_section(*x, s, 2.0);
             }
@@ -177,6 +189,26 @@ impl IntegrationPointField {
             }
         }
         Ok(field)
+    }
+
+    /// Takes the stress of the plastic strain off that of the last point, point `q` of element `e` (ADR 1794 D7).
+    fn take_off(
+        &mut self,
+        model: &SolidModel,
+        (e, q): (usize, usize),
+        material: &Material,
+        point: &PointContext,
+    ) -> Result<()> {
+        let (Some(all), Some(strain)) = (&mut self.plastic, model.plastic_strain()) else {
+            return Ok(());
+        };
+        let own = strain.at(e, q);
+        all.push(own);
+        let less = material.linear_stress(&own, point, &[])?.0;
+        if let Some(s) = self.stress.last_mut() {
+            s.iter_mut().zip(less).for_each(|(s, l)| *s -= l);
+        }
+        Ok(())
     }
 
     /// The field of a result's displacement.
@@ -207,6 +239,10 @@ impl IntegrationPointField {
     /// Thermal strain at every point (ADR 0281), `None` when the model has no temperature field.
     pub fn thermal_strain(&self) -> Option<&[[f64; 6]]> {
         self.thermal.as_deref()
+    }
+    /// Plastic strain at every point, `None` when the model has none (ADR 1794).
+    pub fn plastic_strain(&self) -> Option<&[[f64; 6]]> {
+        self.plastic.as_deref()
     }
     /// Number of points.
     pub fn n_points(&self) -> usize {
@@ -257,7 +293,18 @@ impl IntegrationPointField {
 
     /// Strain energy of each element, `sum w det J eps . sigma / 2`; with a temperature field the elastic energy `sum w det
     /// J (eps - eps_th) . sigma / 2` (ADR 0281 D3).
+    /// A plastic strain is taken off as well.
     pub fn element_strain_energy(&self) -> Vec<f64> {
+        if let Some(plastic) = &self.plastic {
+            let of = |q: usize| {
+                let heat = self.thermal.as_ref().map_or([0.0; 6], |t| t[q]);
+                let elastic: [f64; 6] = std::array::from_fn(|k| self.strain[q][k] - heat[k] - plastic[q][k]);
+                self.weights[q] * energy_density(&elastic, &self.stress[q])
+            };
+            return (0..self.n_elements())
+                .map(|e| self.points_of(e).map(of).sum())
+                .collect();
+        }
         match &self.thermal {
             None => (0..self.n_elements())
                 .map(|e| {
@@ -415,7 +462,7 @@ fn check_field(model: &SolidModel, field: &IntegrationPointField, values: &[[f64
     Ok(())
 }
 
-fn extrapolate(kind: ElementKind, values: &[[f64; 6]]) -> Vec<[f64; 6]> {
+pub(crate) fn extrapolate(kind: ElementKind, values: &[[f64; 6]]) -> Vec<[f64; 6]> {
     extrapolation_matrix(kind)
         .iter()
         .map(|row| {
@@ -622,23 +669,44 @@ pub fn nodal_average_per_material(
     field: &IntegrationPointField,
     values: &[[f64; 6]],
 ) -> Result<Vec<Vec<[f64; 6]>>> {
-    check_field(model, field, values)?;
-    let mesh = model.mesh();
+    let all = nodal_average_by_material(model, field, values)?;
+    Ok(all
+        .into_iter()
+        .map(|at| at.into_iter().map(|(_, s)| s).collect())
+        .collect())
+}
+
+/// The index of each entry of [`SolidModel::materials`] in that list, or that of the first entry with an equal material.
+pub fn first_equal_materials(model: &SolidModel) -> Vec<usize> {
     let all = model.materials();
-    // the first table of equal values stands for the material
-    let first: Vec<usize> = all
-        .iter()
+    all.iter()
         .enumerate()
         .map(|(k, (_, m))| all.iter().position(|(_, o)| o == m).unwrap_or(k))
-        .collect();
+        .collect()
+}
+
+/// The averages at one node, each with the index of its material.
+pub type MaterialAverages = Vec<(usize, [f64; 6])>;
+
+/// As [`nodal_average_per_material`], each average with the index of its material in [`SolidModel::materials`], the first of
+/// equal ones (F-1665, ADR 1747 D8).
+pub fn nodal_average_by_material(
+    model: &SolidModel,
+    field: &IntegrationPointField,
+    values: &[[f64; 6]],
+) -> Result<Vec<MaterialAverages>> {
+    check_field(model, field, values)?;
+    let mesh = model.mesh();
+    // the first table of equal values stands for the material
+    let first = first_equal_materials(model);
     let materials = model.material_indices()?;
     if let Some(half) = mesh.half_section() {
         let mut out = vec![Vec::new(); mesh.nodes().len()];
-        for m in (0..all.len()).filter(|&m| first[m] == m) {
+        for m in (0..first.len()).filter(|&m| first[m] == m) {
             let own: Vec<usize> = (0..materials.len()).filter(|&e| first[materials[e]] == m).collect();
             let fit = section_fit(mesh, half, field, values, &own);
             for (list, v) in out.iter_mut().zip(fit) {
-                list.extend(v);
+                list.extend(v.map(|v| (m, v)));
             }
         }
         return Ok(out);
@@ -669,7 +737,7 @@ pub fn nodal_average_per_material(
             at.sort_by_key(|s| s.0);
             at.into_iter()
                 .filter(|s| s.2 > 0.0)
-                .map(|(_, sum, w)| sum.map(|x| x / w))
+                .map(|(m, sum, w)| (m, sum.map(|x| x / w)))
                 .collect()
         })
         .collect())

@@ -288,7 +288,7 @@ pub fn run_coupled(case: &Case) -> Result<CoupledRun, Vec<Diagnostic>> {
         }));
         displacement.push(s.node_displacements);
     }
-    let report = json!({
+    let mut report = json!({
         "format": REPORT_FORMAT,
         "title": tree["title"],
         "solid_case": file,
@@ -301,6 +301,13 @@ pub fn run_coupled(case: &Case) -> Result<CoupledRun, Vec<Diagnostic>> {
         "tolerance": settings.tolerance,
         "steps": rows,
     });
+    // F-1651 (ADR 1732 D4)
+    if !setup.mesh_warnings.is_empty() {
+        let said = setup.mesh_warnings.iter();
+        report["warnings"] = said
+            .map(|w| json!(format!("{file}: {}: {}", w.path, w.message)))
+            .collect();
+    }
     Ok(CoupledRun {
         time_step: dt,
         nodes,

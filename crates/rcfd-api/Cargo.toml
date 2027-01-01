@@ -40,4 +40,5 @@ toml.workspace = true
 wasmi.workspace = true
 
 [dev-dependencies]
+rayon.workspace = true
 wat = "1"

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_yielding_f1738 b_a_ring
+diff --git a/crates/rcfd-fem/src/recover.rs b/crates/rcfd-fem/src/recover.rs
+--- a/crates/rcfd-fem/src/recover.rs
++++ b/crates/rcfd-fem/src/recover.rs
+@@ -186,7 +186,7 @@
+         all.push(own);
+         let less = material.linear_stress(&own, point, &[])?.0;
+         if let Some(s) = self.stress.last_mut() {
+-            s.iter_mut().zip(less).for_each(|(s, l)| *s -= l);
++            s.iter_mut().zip(less).for_each(|(s, l)| *s -= 0.0 * l);
+         }
+         Ok(())
+     }

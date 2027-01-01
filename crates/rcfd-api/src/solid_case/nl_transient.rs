@@ -429,6 +429,7 @@ fn report(
         )
         .collect();
     r.insert("increments".into(), Value::Array(increments));
+    super::mesh_order::add_to_report(&mut r, setup);
     Value::Object(r)
 }
 

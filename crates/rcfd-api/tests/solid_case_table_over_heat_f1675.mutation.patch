@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_table_over_heat_f1675 c_every_combination_without_contact
+diff --git a/crates/rcfd-api/src/solid_case/solver.rs b/crates/rcfd-api/src/solid_case/solver.rs
+index be3f4d949..7c0492d2b 100644
+--- a/crates/rcfd-api/src/solid_case/solver.rs
++++ b/crates/rcfd-api/src/solid_case/solver.rs
+@@ -77,7 +77,7 @@ fn outside_tables(setup: &SolidSetup) -> Vec<Diagnostic> {
+ fn check(model: &SolidModel, options: &StaticOptions, reference: Option<f64>) -> rcfd_fem::Result<()> {
+     let ask = rcfd_fem::solve::check_solver;
+     match reference {
+-        Some(t) if uses_point_materials(model) && temperature_field(model)?.is_none() => {
++        Some(t) if t < 0.0 && uses_point_materials(model) && temperature_field(model)?.is_none() => {
+             let mut copy = model.clone();
+             copy.add_load(Load::temperature(vec![t; model.mesh().nodes().len()], t))?;
+             ask(&copy, options)

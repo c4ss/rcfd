@@ -193,19 +193,28 @@ COMMANDS:
                                on duct sections (rcfd-surface-series, one file per section; <shape> is rect:a,b
                                or circ:r): one section gives the amplitudes, two or more the waves towards +x
                                and -x with their powers (rcfd-duct-modes format, docs/acoustics.md)
-    solid <case.toml> [--out <dir>] [--check] [--json]
+    solid <case.toml> [--out <dir>] [--check] [--json] [--max-memory <size>]
+        [--checkpoint <file> [--checkpoint-every <n>]] [--continue-from <file>] [--stop-file <file>]
                                run a solid case file (docs/solid-case-file.md) as the library entry
                                run_solid_case_any does: its files into --out (default: the case file's folder) and
                                a summary on stdout, with each nonlinear increment's inertia and retry flag;
                                --check validates and builds without solving; --json prints the result as JSON;
+                               --max-memory 12GB (or MB, GiB, MiB): the run does not start when it is estimated to
+                               need more, and ends itself before it holds more, both with exit 9;
                                exit 3 for an invalid case, 1 for a failed run or file
-    shape <file> --unit <length> [--within <l>] [--pull x,y,z] [--between a,b]... [--spacing <l>] [--weld <l>]
-        [--json] [--out <file.json>]
+                               a static case with contacts: --checkpoint saves the state of the solve every 120 s,
+                               or every n iterations, and at its end; --continue-from goes on from such a file;
+                               --stop-file ends any case when this file appears, with the state saved and no
+                               result (exit 7)
+    shape <file> --unit <length> [--within <l>] [--pull x,y,z] [--between a,b]... [--round <region>]... [--sections <n>]
+        [--result <file.vtu>] [--spacing <l>] [--weld <l>] [--json] [--out <file.json>]
                                the shape of a closed surface (.stl, .obj, .gltf, .glb, or the boundary patches of a
                                mesh or case), in total and for each region, with the place of each extreme: least
                                and greatest wall thickness, their ratio within a distance, draft and undercut
-                               against a direction, the distance of two regions, area and volume; all lengths in
-                               the given unit (docs/shape-report.md); exit 3 for a surface that is not closed
+                               against a direction, the distance of two regions, least inner radius, area and volume;
+                               axis, diameter and roundness of a round region by height; all lengths in the given
+                               unit (docs/shape-report.md). A solid case gives its surface sets, moved by the
+                               displacement of --result; exit 3 for a surface that is not closed
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every

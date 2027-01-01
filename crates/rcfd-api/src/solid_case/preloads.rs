@@ -144,17 +144,17 @@ impl SolidCase {
     }
 }
 
-/// The entry `preloads` of the report.
-pub(super) fn report(preloads: &[PreloadSetup]) -> Value {
+/// The entry `preloads` of the report, with `states` as the states of the sections; none before the solves.
+pub(super) fn report(preloads: &[PreloadSetup], states: &[SectionState]) -> Value {
     let mut out = Map::new();
-    for p in preloads {
-        let s = &p.preload.section;
+    for (k, p) in preloads.iter().enumerate() {
+        let (s, state) = (&p.preload.section, states.get(k));
         out.insert(
             p.name.clone(),
             json!({
-                "preload": p.state.map(|x| x.preload),
-                "force": p.state.map(|x| x.force),
-                "shortening": p.state.map(|x| x.shortening),
+                "preload": state.map(|x| x.preload),
+                "force": state.map(|x| x.force),
+                "shortening": state.map(|x| x.shortening),
                 "faces": s.faces(),
                 "area": s.area(),
             }),

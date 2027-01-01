@@ -13,12 +13,18 @@ pub(super) const TURN: &str = "full 360 degrees";
 
 /// The tables that go with a half section, each with the keys that do; an empty list for those whose own checks are below
 /// or that have no key that speaks of a direction.
-const ALLOWED: [(&str, &[&str]); 14] = [
+const ALLOWED: [(&str, &[&str]); 15] = [
     ("analysis", &["type"]),
     ("bodies", &["*.file"]),
     ("constraints", &["*.set", "*.components", "*.value"]),
-    ("contact_solver", &[]),
-    ("contacts", &[]),
+    (
+        "contact_solver",
+        &["steps", "stages", "tolerance", "search_distance", "max_iterations"],
+    ),
+    (
+        "contacts",
+        &["*.surfaces", "*.interference", "*.gap", "*.penalty", "*.friction"],
+    ),
     ("half_section", &[]),
     ("loads", &[]),
     (
@@ -35,9 +41,13 @@ const ALLOWED: [(&str, &[&str]); 14] = [
     ("mesh", &["source", "file"]),
     ("node_sets", &[]),
     ("output", &[]),
-    ("temperature", &[]),
-    ("ties", &[]),
+    (
+        "temperature",
+        &["reference", "uniform", "file", "boundaries", "contacts", "materials"],
+    ),
+    ("ties", &["*.surfaces", "*.method", "*.tolerance"]),
     ("title", &[]),
+    ("yielding", &[]),
 ];
 
 /// The schema of `[half_section]`, as the table `half_section` of an object.
@@ -119,6 +129,13 @@ impl SolidCase {
                     out.push(diag(t, &format!("{path}.{key}"), "does not apply with [half_section]"));
                 }
             }
+        }
+        for path in self.gap_texts.keys() {
+            out.push(diag(
+                t,
+                path,
+                "an expression does not apply with [half_section]: give a number",
+            ));
         }
         let d = self.data();
         if self.given("analysis.type") && str_at(&d["analysis"], "type") != "static" {

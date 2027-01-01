@@ -15,6 +15,4 @@ workspace = true
 rcfd-core.workspace = true
 rcfd-mesh.workspace = true
 rcfd-linalg.workspace = true
-
-[dev-dependencies]
 rayon.workspace = true

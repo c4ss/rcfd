@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test cg_memory_f1671 a_the_factor_has_the_bits_it_had
+diff --git a/crates/rcfd-linalg/src/precond.rs b/crates/rcfd-linalg/src/precond.rs
+--- a/crates/rcfd-linalg/src/precond.rs
++++ b/crates/rcfd-linalg/src/precond.rs
+@@ -1075,8 +1075,6 @@
+                     });
+                     if attempt + 1 < options.max_attempts {
+                         shift = (2.0 * shift).max(options.shift_step);
+-                        l.fill(0.0);
+-                        fill(&mut l);
+                     }
+                 }
+             }

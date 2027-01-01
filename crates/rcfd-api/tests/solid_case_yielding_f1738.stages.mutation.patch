@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_yielding_f1738 a_held_bar
+diff --git a/crates/rcfd-fem/src/contact/yielding.rs b/crates/rcfd-fem/src/contact/yielding.rs
+--- a/crates/rcfd-fem/src/contact/yielding.rs
++++ b/crates/rcfd-fem/src/contact/yielding.rs
+@@ -421,6 +421,7 @@
+     pub(super) fn begin_stage(&mut self, model: &SolidModel) -> Result<()> {
+         self.from = (self.committed.temperature.clone(), self.committed.heat.clone());
+         self.to = self.heat_of(model)?;
++        self.committed.state.fill([0.0; mat_j2::STATE_SIZE]);
+         Ok(())
+     }
+ 

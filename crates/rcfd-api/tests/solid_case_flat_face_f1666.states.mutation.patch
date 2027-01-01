@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_flat_face_f1666 d_each_state_is_its_own_static_case
+diff --git a/crates/rcfd-api/src/solid_case/flat_faces.rs b/crates/rcfd-api/src/solid_case/flat_faces.rs
+index ef7547df7..e42b9724d 100644
+--- a/crates/rcfd-api/src/solid_case/flat_faces.rs
++++ b/crates/rcfd-api/src/solid_case/flat_faces.rs
+@@ -333,7 +333,7 @@ pub(super) fn prepare(analysis: &mut Option<Part2Analysis>, faces: &[FlatFace])
+     if let SolidAnalysis::Static(o) = self::analysis(SolidAnalysis::Static(solver.clone()), faces) {
+         *solver = o;
+     }
+-    if let Some(load) = forces(faces) {
++    if let Some(load) = forces(&[]) {
+         for state in states {
+             state.model.add_load(load.clone())?;
+         }

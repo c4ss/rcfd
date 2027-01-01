@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test stress_error_f1657 c1_a_corner_without_a_radius_is_named
+diff --git a/crates/rcfd-fem/src/stress_error.rs b/crates/rcfd-fem/src/stress_error.rs
+index cf710e477..cedc5618e 100644
+--- a/crates/rcfd-fem/src/stress_error.rs
++++ b/crates/rcfd-fem/src/stress_error.rs
+@@ -435,7 +435,7 @@ fn inner_edge(mesh: &SolidMesh, faces: &BTreeMap<Vec<usize>, Vec<FaceRef>>, star
+     for sides in at_edge.values() {
+         let [one, other] = sides.as_slice() else { continue };
+         // the second face rises out of the first: the material goes round the edge by more than half a turn
+-        if dot(other.inwards, one.normal) <= 0.0 {
++        if dot(other.inwards, one.normal) >= 0.0 {
+             continue;
+         }
+         let turn = norm(cross(one.normal, other.normal))

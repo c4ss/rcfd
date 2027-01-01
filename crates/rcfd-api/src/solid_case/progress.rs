@@ -1,19 +1,21 @@
-//! What a solid case with contacts says while it is solved, and the last state of a contact solve that ended without a
+//! What a solid case says while it is solved (its contacts by F-1639, its conduction and `cg` by F-1632), and the last state of a contact solve that ended without a
 //! solution (F-1639, ADR 1720 D4).
 
 use super::*;
 use rcfd_fem::contact::watch::{self, Change, Changed};
+use rcfd_fem::progress::{watching as watching_solves, Said};
 use rcfd_fem::FemError;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// One iteration of a contact solve.
+/// One line of a solve, or one round of a layout.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolveLine {
     /// The line for a log.
     pub text: String,
-    /// The same for a program: `stage` (with preloads), `load_step`, `load_steps`, `augmentation`, `iteration`, `residual` and
-    /// `changed`, the number of points per contact.
+    /// The same for a program: `note` for a line that is no iteration, else `stage` (with preloads or the states of a fatigue
+    /// check), `load_step`, `load_steps`, `augmentation`, `iteration`, `residual` and `changed`, the number of points per
+    /// contact. For a conduction and for `cg` see [`solves`].
     pub value: Value,
 }
 
@@ -33,11 +35,84 @@ impl Drop for Before {
     }
 }
 
-/// Does `work` and gives `sink` a line for each iteration of the contact solves in it on this thread.
+/// Does `work` and gives `sink` a line for each iteration of the contact solves in it on this thread, for each step of a
+/// conduction and for what a solve by `cg` says (ADR 1713 D10).
 pub fn watching<T>(sink: impl FnMut(&SolveLine) + 'static, work: impl FnOnce() -> T) -> T {
     let sink: Sink = Rc::new(RefCell::new(sink));
+    let told = sink.clone();
     let _before = Before(SINK.with(|s| s.replace(Some(sink))));
-    work()
+    watching_solves(move |s| (told.borrow_mut())(&solves(s)), work)
+}
+
+/// The line of a conduction (`stage` = `conduction`: `step`, `change` in K, `unknowns`, `entries`, `bytes` of its factor)
+/// or of `cg` (`stage` = `cg`: `unknowns` at the start; then `solver`, `entries` and `shift` of the preconditioner; then
+/// `iteration`, `residual` and `converged`).
+fn solves(said: &Said) -> SolveLine {
+    let (text, value) = match said {
+        Said::Conduction {
+            step,
+            change,
+            unknowns,
+            entries,
+            bytes,
+        } => (
+            format!("conduction: step {step}, {unknowns} unknowns: largest change {change:.3e} K"),
+            json!({"stage": "conduction", "step": step, "change": change, "unknowns": unknowns, "entries": entries,
+                "bytes": bytes}),
+        ),
+        Said::Start { unknowns } => (
+            format!("cg: {unknowns} unknowns, making the preconditioner"),
+            json!({"stage": "cg", "unknowns": unknowns}),
+        ),
+        Said::Preconditioner { solver, entries, shift } => {
+            let made = entries.map_or(String::new(), |n| format!(" with {n} entries"));
+            (
+                format!("cg: preconditioner made ({solver}){made}"),
+                json!({"stage": "cg", "solver": solver, "entries": entries, "shift": shift}),
+            )
+        }
+        Said::Iteration {
+            iteration,
+            residual,
+            last,
+        } => {
+            let end = if *last { ", converged" } else { "" };
+            (
+                format!("cg: iteration {iteration}: relative residual {residual:.3e}{end}"),
+                json!({"stage": "cg", "iteration": iteration, "residual": residual, "converged": last}),
+            )
+        }
+    };
+    SolveLine { text, value }
+}
+
+/// Gives a line to the sink of this thread, if there is one.
+pub(super) fn say(text: String, value: Value) {
+    if let Some(sink) = SINK.with(|s| s.borrow().clone()) {
+        (sink.borrow_mut())(&SolveLine { text, value });
+    }
+}
+
+/// A line of the run that belongs to no solve; nothing without a sink, or while the sink itself speaks.
+pub(super) fn note(text: &str) {
+    let sink = SINK.with(|s| s.borrow().clone());
+    let Some(sink) = sink else { return };
+    if let Ok(mut say) = sink.try_borrow_mut() {
+        say(&SolveLine {
+            text: text.to_string(),
+            value: json!({ "note": text }),
+        });
+    };
+}
+
+/// `text` of the library with the `names` of the contacts in the place of their numbers.
+pub(super) fn named(mut text: String, names: &[String]) -> String {
+    for (k, name) in names.iter().enumerate() {
+        for end in [":", ","] {
+            text = text.replace(&format!("pair {k}{end}"), &format!("contact '{name}'{end}"));
+        }
+    }
+    text
 }
 
 /// The last iteration of a solve: the displacement and what changed.
@@ -47,7 +122,7 @@ type State = (Vec<f64>, Vec<Change>);
 /// state is kept for [`write_last_state`].
 pub(super) fn told<T>(
     names: &[String],
-    stage: Option<&'static str>,
+    stage: Option<&str>,
     model: &SolidModel,
     solve: impl FnOnce() -> rcfd_fem::Result<T>,
 ) -> rcfd_fem::Result<T> {
@@ -55,14 +130,28 @@ pub(super) fn told<T>(
     let last: Rc<RefCell<Option<State>>> = Rc::default();
     let kept = last.clone();
     let names = names.to_vec();
+    let stage = stage.map(str::to_string);
+    let (of_note, names_of_note) = (stage.clone(), names.clone());
     let sink = SINK.with(|s| s.borrow().clone());
     let watch = move |i: &watch::Iteration| {
         *kept.borrow_mut() = Some((i.displacement.to_vec(), i.changes.to_vec()));
         if let Some(sink) = &sink {
-            (sink.borrow_mut())(&line(&names, stage, i));
+            (sink.borrow_mut())(&line(&names, stage.as_deref(), i));
         }
     };
-    let solved = watch::watching(watch, solve);
+    let sink = SINK.with(|s| s.borrow().clone());
+    let note = move |text: &str| {
+        if let Some(sink) = &sink {
+            let of = of_note.as_ref().map_or(String::new(), |s| format!(", {s}"));
+            let text = named(text.to_string(), &names_of_note);
+            // no `stage`, so that who counts the lines of a stage counts its iterations
+            (sink.borrow_mut())(&SolveLine {
+                text: format!("contact{of}: {text}"),
+                value: json!({ "note": text }),
+            });
+        }
+    };
+    let solved = watch::watching(watch, || watch::noting(note, solve));
     if matches!(solved, Err(FemError::Solver { .. })) {
         if let Some(state) = last.take() {
             let text = vtu(model, &state).ok();
@@ -72,7 +161,7 @@ pub(super) fn told<T>(
     solved
 }
 
-fn line(names: &[String], stage: Option<&'static str>, i: &watch::Iteration) -> SolveLine {
+fn line(names: &[String], stage: Option<&str>, i: &watch::Iteration) -> SolveLine {
     let mut changed = Map::new();
     let mut said = Vec::new();
     for (k, name) in names.iter().enumerate() {
