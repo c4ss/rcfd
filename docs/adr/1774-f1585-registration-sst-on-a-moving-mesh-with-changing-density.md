@@ -334,3 +334,32 @@ Run 53092637806, steps that used up their passes:
 | valve, moving, upwind | 8 of 55 | 7 of 55 |
 
 The moving, limited run without `kept` had another inner tolerance (1e-8). The mass error with `kept` was up to 1.9e-9 (limited) and 2.2e-9 (upwind) against the limit of 1e-10. Steps that settled stay within 2.6e-12. **V2 stays missed, and every miss is a step that did not settle.** In boxes at rest the key also changes the answer (ADR 1646, amendment 14); why is item F-1778. It is not used here.
+
+## Amendment 7 (2027-01-01): results of the second hosted run
+
+Hosted run 53103896380. The status is **partial**: V2 and T1 missed, N1 was withdrawn with its miss. No limit changed.
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| Q1, Q2 | 1.84e-4; 4.61e-4 | 1e-3 | met |
+| G1, first cell below y+ 1 and above 30 (91 % of its faces) | 5.9e-8; 3.8e-12 | 1e-6 | met |
+| G2 | up to 1.6e-3 | reported | |
+| N3 | 3.2e-15 | 1e-9 | met |
+| W1, Z1 | 0 | equal bits; 0 | met |
+| T2 | 1.1e-15 | 1e-10 | met |
+| **T1** | a step did not settle, 2.4e-5 left after 400 passes | 1 % | **missed** |
+| V0, R1, O1 upwind (mass 4.5e-11, energy 0.37 %) | | | met |
+| O1 `barth_jespersen` | mass 6.5e-9 | reported | |
+| V1 `barth_jespersen`, at 4, 6, 8 mm | +0.25, +0.16, +0.16 % | 3 % | met, **from steps of which most did not settle** |
+| V1 upwind | +0.32, +0.44, +0.29 % | reported | the same, about half |
+| **V2** | 6.0e-9; 4.8e-9 opening with `barth_jespersen`; the best run 1.4e-10 | 1e-10 | **missed in every run** |
+| V3, mesh finer by 1.5, at 4 and 6 mm | Cd +0.05 % and -0.43 % | reported | 8 mm follows |
+| V4 | 0 % | 5 % | met |
+
+The five planted faults were caught. The edits that wait for the maintainer pass: 4 of 4, 4 of 4 and 6 of 6 tests.
+
+**Most steps of the valve do not settle.** Amendment 5 counted the first 5 ms only and found 22 of 55. Over the whole opening the run prints the mean passes of each 25 steps. Of 44 such blocks 39 average 100 passes with `barth_jespersen`, the most a step may take, and 24 with upwind. So nearly every step there ends before it has settled, and the limit of V1 is met by flows of such steps. The valve held still has the same: 41 of 54 blocks in its three runs with `barth_jespersen`. An error that both sides of V1 share does not show in V1.
+
+Whether V1 can be trusted is measured in ADR 1849 (F-1793, on its own branch), which compares 100 and 300 passes and looks for the reason. Until then V1 says that the opening valve and the valve held still agree, and not that either is right.
+
+**All valve runs used `alpha_u` 0.9.** A step in time of this solver depends on that value; how much here is also measured in ADR 1849.
