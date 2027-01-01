@@ -152,7 +152,7 @@ F-1795 comes to main in one pull request with this record and [ADR 1805](1805-f1
 
 | Row | Result |
 |---|---|
-| S1 | **met:** the full count on the whole floor in all 15 shapes. |
+| S1 | **met:** the full count on the whole floor in all 16 shapes. |
 | S2 | **missed in four shapes:** short ridge of 330 degrees 1.052, narrow ridge 1.052, cone of 30 degrees 1.075, rounded ridge 1.079. The others have at most 1.02. |
 | S3 | **met:** the steepest faces are 67 to 84 degrees, also in the ridge of 330 degrees that had no mesh before. |
 | S4, Q1 | reported in the log of the run. |
@@ -227,7 +227,7 @@ Planted faults: "limit" is caught. "stop" failed its test, but after 795 s. "hei
 
 | Row | Result |
 |---|---|
-| S1, S3 | **met:** the full count on the whole floor in all 15 shapes, the ridge of 330 degrees included, no face above 85 degrees. |
+| S1, S3 | **met:** the full count on the whole floor in all 16 shapes, the ridge of 330 degrees included, no face above 85 degrees. |
 | S2 | **missed** in the four shapes of addendum 1, 1.052 to 1.079. S15 is **met** there. |
 | S5 | **missed** in the groove of 30 degrees, as in addendum 1. The ridge and the short ridge of 330 degrees converge after 110 and 105 iterations. |
 | S10 | **met:** with `face_flux` the ridge, the groove and the short ridge converge after 119, 131 and 116 iterations. |
