@@ -88,3 +88,7 @@ The lead's answer to the registration. Where it differs from the text above, thi
 
 - D4 gets one number more. A periodic run with `solver.bulk_velocity` has a driving acceleration, which the file of a turbulent run holds and which does not depend on the mesh. It is carried when both runs have the key. Without it the carried flow would lose its drive and have to find it again.
 - The meshes of K3 are 60 x 24 and 120 x 48 cells.
+
+## Amendment 3 (2027-01-01, before any run)
+
+K11 is judged on the meshes of K3 and not of K1. In a developed channel the carried fluxes are balanced before the first pressure solve, so the share would be one rounding error over another. The limit stays. The pipe of K2 is printed.
