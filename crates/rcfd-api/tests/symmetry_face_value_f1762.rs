@@ -40,10 +40,11 @@ fn parse(text: &str) -> Case {
 fn f2_a_face_differs_from_its_cell_by_no_more_than_a_neighbour() {
     let sim = Simulation::new(&parse(&kinked(""))).unwrap();
     let g = &sim.geom;
-    let mut seed = 7u64;
-    let mut random = || {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        2.0 * (seed >> 11) as f64 / (1u64 << 53) as f64 - 1.0
+    let seed = std::cell::Cell::new(7u64);
+    let random = || {
+        let next = seed.get().wrapping_mul(6364136223846793005);
+        seed.set(next.wrapping_add(1442695040888963407));
+        2.0 * (seed.get() >> 11) as f64 / (1u64 << 53) as f64 - 1.0
     };
     let planes = ["zmin".to_string(), "zmax".to_string()];
     let (mut bounded, mut most, mut moved) = (0, 0.0f64, 0);
