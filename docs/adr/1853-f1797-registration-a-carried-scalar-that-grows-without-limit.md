@@ -132,3 +132,18 @@ The lead ran the program on own meshes: tetrahedra pressed 4 and more to 1, a tu
 | B8 | made-up series that grows by 9 to a sweep from sweep 11 on: ends the run | before sweep 19 | `9^7` is above 1e6, ten sweeps in a row would take until sweep 22 | not stated | code verification (behaviour) |
 
 **Planted fault, added.** D9 is left out (B8 must fail). The log writes values from 1e5 on with an exponent (in the test of A1).
+
+## Amendment 4 (2027-01-01): results by hand
+
+The program with all rules (D1 to D9) on the cases of the rows, run by hand on Windows. The tests themselves run hosted.
+
+| Row | Result |
+|---|---|
+| A4b | ended at iteration 422 of 600, exit code 6 |
+| B5 | one lower relaxation at iteration 19; residual 1e-10 at iteration 4731; difference to the run from 0.5 is 8.6e-12 (limit 1e-7) |
+| B7 | plume, source and growing source: not stopped, not relaxed, the values of `"off"` |
+| A1, A2, A3, A5b | with the program before amendment 3: ended after 37 and 38 iterations, 37 steps and 86 iterations, exit code 6 |
+
+The mesh pressed 4 to 1 of amendment 3: `"stop"` now ends at iteration 32 (34 before). With the default the guard of the flow itself ends the run at iteration 40, exit code 6.
+
+A relaxation from 0.7 down to 0.02 set by hand does not save that case either. Lower relaxation cures the milder cases only, and slowly: about 5000 iterations to 1e-10. The cause is F-1801.
