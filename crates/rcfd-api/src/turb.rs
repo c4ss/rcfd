@@ -528,10 +528,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         ));
     }
     if get_b(case, "energy.enabled") {
-        out.push(diag(
-            "turbulence.model",
-            "RANS turbulence together with the energy equation is not supported (no turbulent heat flux model)",
-        ));
+        out.extend(crate::wall_heat::check_turbulent(case));
     }
     if get_f(case, "physics.nu") <= 0.0 {
         out.push(diag(
@@ -1329,6 +1326,29 @@ impl TurbState {
             }
         }
         nu
+    }
+
+    /// Thermal diffusivity of every face (F-1796, ADR 1852 D1): `alpha + nu_t / prandtl_t`, on wall faces that of the law of the wall
+    /// for heat. A wall face without one and the faces of laminar regions have the molecular `alpha`.
+    pub(crate) fn heat_faces(&self, nu: f64, alpha: f64, prandtl_t: f64) -> Vec<f64> {
+        let mut a = self.nu_face();
+        for x in &mut a {
+            *x = alpha + (*x - nu).max(0.0) / prandtl_t;
+        }
+        for &f in &self.wall_faces {
+            a[f] = alpha;
+        }
+        let own = self.geom.mesh.owner();
+        for (f, v) in self
+            .model
+            .wall_heat_diffusivity(nu / alpha, prandtl_t)
+            .unwrap_or_default()
+        {
+            if !self.laminar.as_ref().is_some_and(|(cells, _)| cells[own[f]]) {
+                a[f] = v;
+            }
+        }
+        a
     }
 
     /// Wall-face `y+` of each wall face (aligned with `wall_faces`), from the model.

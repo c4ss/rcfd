@@ -115,6 +115,7 @@ pub mod value_range;
 pub mod vd;
 pub mod vof;
 pub mod wall_force;
+pub mod wall_heat;
 pub mod wall_motion;
 pub mod wall_opts;
 pub mod workflow;

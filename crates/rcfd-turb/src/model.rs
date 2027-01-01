@@ -159,6 +159,11 @@ pub trait TurbulenceModel: Send {
     fn y_plus_faces(&self) -> Vec<f64>;
     /// Wall faces (global indices) matching [`TurbulenceModel::y_plus_faces`].
     fn wall_faces(&self) -> Vec<usize>;
+    /// Thermal diffusivity of the wall faces for these Prandtl numbers, `(global face, diffusivity)`, from the law of the wall for
+    /// heat (F-1796, ADR 1852 D1). `None` (the default): the model has none, and a run with temperature is refused.
+    fn wall_heat_diffusivity(&self, _prandtl: f64, _prandtl_t: f64) -> Option<Vec<(usize, f64)>> {
+        None
+    }
     /// Coefficients with current values, defaults and ranges.
     fn coefficients(&self) -> Vec<CoefficientInfo>;
     /// Set a coefficient; `Err` carries the reason (unknown name, out of range, not overridable).
@@ -581,6 +586,9 @@ impl TurbulenceModel for SstModel {
     }
     fn wall_faces(&self) -> Vec<usize> {
         self.wall_faces.clone()
+    }
+    fn wall_heat_diffusivity(&self, prandtl: f64, prandtl_t: f64) -> Option<Vec<(usize, f64)>> {
+        Some(self.m.wall_heat_diffusivity(prandtl, prandtl_t))
     }
     fn coefficients(&self) -> Vec<CoefficientInfo> {
         SST_COEFFICIENTS

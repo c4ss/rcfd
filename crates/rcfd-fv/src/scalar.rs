@@ -18,7 +18,7 @@ use crate::diffusion::{laplacian_opt, uniform_gamma, GradientOptions};
 use crate::field::ScalarField;
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::gradient::least_squares;
+use crate::gradient::{least_squares, limiter, Limiter};
 use crate::pressure::CoupledNonOrth;
 use crate::simple::normalised_residual;
 use rcfd_core::vec3;
@@ -62,6 +62,9 @@ pub struct SweepExtras<'a> {
     /// non-orthogonal part of the diffusion ([`CoupledNonOrth`]); with every scheme the partner's value is an unknown of the solve
     /// and not that of the last sweep. `false`: the central value, no non-orthogonal part, the last sweep's value.
     pub coupled: bool,
+    /// Limiter of the gradient that [`ConvScheme::LinearUpwind`] extrapolates with (F-1796, ADR 1852 D5); `None`: unlimited. The
+    /// diffusion keeps the unlimited gradient, as the momentum equation does.
+    pub limiter: Option<Limiter>,
 }
 
 /// One implicit sweep of the transport equation for `field`; returns the normalised residual
@@ -96,7 +99,13 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
             m
         }
         _ => {
-            let wide = crate::gradient::point_neighbour_gradient(geom, inp.scheme, &cells, &bvals, &[]);
+            let mut wide = crate::gradient::point_neighbour_gradient(geom, inp.scheme, &cells, &bvals, &[]);
+            if let (Some(kind), ConvScheme::LinearUpwind, Some(g)) =
+                (ext.limiter, inp.scheme, wide.as_ref().or(grad.as_ref()))
+            {
+                let psi = limiter(geom, &cells, &bvals, g, kind);
+                wide = Some(g.iter().zip(&psi).map(|(g, k)| vec3::scale(*g, *k)).collect());
+            }
             convection(
                 geom,
                 inp.phi,

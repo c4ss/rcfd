@@ -67,6 +67,8 @@ impl Simulation {
             },
             "T" => "K",
             "G" => "W/m^2",
+            "wall_heat_flux" if self.energy.is_some() => "W/m^2",
+            "film_coefficient" if crate::wall_heat::film_reference(&self.case).is_some() => "W/m^2/K",
             "vorticity_z" => "1/s",
             "liquid_fraction" => NONE,
             "electric_potential" => "V",

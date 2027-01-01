@@ -182,6 +182,53 @@ Boundary values: `turbulence_spec = values` takes `k_value` and `omega_value`; t
 
 Outputs add the field `omega`.
 
+### Temperature in a run with `k_omega_sst` (F-1796, ADR 1852)
+
+A steady run of constant density (`simple` or `simplec`) carries a temperature with the turbulent flow:
+
+```toml
+[energy]
+enabled = true
+buoyancy = false                      # must be written: the temperature does not act on a turbulent flow
+film_reference_temperature = 300.0    # optional: gives the field film_coefficient
+
+[fluid]
+prandtl_turbulent = 0.9               # the default
+
+[boundaries.wall]
+velocity = "fixed"
+temperature = "fixed"                 # or "heat_flux" with heat_flux_value
+temperature_value = 350.0
+
+[reports.heat_of_the_hot_end]
+type = "heat_flow"
+patch = "wall"
+
+[reports.heat_of_the_hot_end.region]
+shape = "box"
+box_min = [0.0, -1.0, -1.0]
+box_max = [0.1, 1.0, 1.0]
+```
+
+- In the flow the heat diffuses with `physics.conductivity / (rho cp) + nu_t / prandtl_turbulent`.
+- At a wall the heat flux is that of the law of the wall for heat of [ADR 1646](adr/1646-f1503-registration-sst-in-the-variable-density-solver.md).
+  It follows the y+ of the cell, as the friction does: conduction at y+ 1, a wall function at y+ 30. With `turbulence.wall_omega = "low_re"`
+  there is conduction only, so the wall has to be resolved.
+- A wall with `heat_flux` gets this flux, whatever its y+.
+- `solver.convection` is that of the flow. With `"linear_upwind"` the temperature can go beyond the temperatures of the boundaries where it
+  changes fast. `solver.linear_upwind_limiter = "barth_jespersen"` limits it together with the flow.
+- **`wall_heat_flux`** [W/m2] is the conducted heat through the wall, positive out of the fluid like the report `heat_flow`.
+  **`film_coefficient`** [W/(m2 K)] is `wall_heat_flux / (T_ref - T_wall)` with `T_ref = energy.film_reference_temperature`, and 0 where the
+  two temperatures are equal. Both are in `solution.vtu` in the cells at the walls (0 elsewhere), face by face in `wall_<patch>.vtp` with
+  `postprocessing.derived`, and a `field` of the area reports. Laminar runs of constant density have them too; their `solution.vtu` gets
+  them when the reference temperature is set.
+- A restart file holds the temperature. A file of the same flow without temperature can start a run that has it: the flow is then settled
+  from the first iteration on, and the temperature starts from its initial value, which the run says in a warning.
+
+Refused at `turbulence.model`: other turbulence models, other algorithms, `energy.buoyancy = true`, `[solids]`,
+`temperature = "convection"`, `solver.frozen_flow`, radiation, phase change, chemistry, `[properties]`, a conductivity from a user function, and
+`turbulence.roughness_height`. Refused at the report: a `conductivity` of its own on `heat_flow`.
+
 ### `spalart_allmaras`
 
 Spalart-Allmaras one-equation model, SA-noft2 form of the NASA Turbulence Modeling Resource page
@@ -598,6 +645,10 @@ sector, and `L` is that of the one sector.
 
 The types `volume_average`, `mass_average` (the mean of `field` weighted by the mass of the cells) and `angular_momentum` take a part
 of the volume with the table `[reports.<n>.region]`. Without it they take every cell.
+
+The types `area_average`, `area_integral`, `area_min`, `area_max` and `heat_flow` take the part of their `patch` in the region (F-1796,
+ADR 1852). A face on the edge of a box or a cylinder counts with the part of its area that is inside, a face that lies in a side of the box
+is inside, and a zone takes the faces of its cells. A region without a face of the patch is refused.
 
 | `shape` | Keys |
 |---|---|
@@ -1546,7 +1597,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   (`tolerance_u`, `tolerance_p`, and `res_nut` with a turbulence model), and any run stops at `max_iterations` or
   `end_time`. For a fixed iteration count, set the residual targets below what the run reaches and let `max_iterations`
   end it (`docs/run-control.md`, ADR 0164 amendment 1).
-* New fields in `report.field` and the GUI field list: `y_plus`, `rho`, `mach`.
+* New fields in `report.field` and the GUI field list: `y_plus`, `rho`, `mach`; later `wall_heat_flux` and `film_coefficient` (F-1796).
 
 Energy (`energy.*`) and pseudo-transient (`solver.pseudo_*`) settings were already in the schema
 and are unchanged.
@@ -2575,14 +2626,14 @@ method `mesh.partition` returns the same report (`with_parts` adds the part vect
 
 | Key | Meaning |
 |---|---|
-| `derived` | list of `vorticity`, `q_criterion`, `total_pressure` (array `p_total`), `mach`, `wall_shear`, `wall_y_plus` |
-| `wall_patches` | wall patches for `wall_shear` and `wall_y_plus` (default: every wall patch) |
+| `derived` | list of `vorticity`, `q_criterion`, `total_pressure` (array `p_total`), `mach`, `wall_shear`, `wall_y_plus`, `wall_heat_flux`, `film_coefficient` (the last two with every model that has a temperature at constant density) |
+| `wall_patches` | wall patches for the wall quantities (default: every wall patch) |
 | `samples.<name>` | `type = "line"` (`p0`, `p1`, `points`) or `"plane"` (`origin`, `e1`, `e2`, `extent1`, `extent2`, `n1`, `n2`); `fields` (default `speed`, `p`; also `ux`, `uy`, `uz`, and for variable density `T`, `rho`, `mach`, ...); `gradient` (default true: linear reconstruction from the cell gradient) |
 
 Outputs:
 
 * `vorticity`, `q_criterion`, `p_total` and `mach` are cell arrays in `solution.vtu`
-* wall quantities are written to `wall_<patch>.vtp` (arrays `wall_shear`, `wall_y_plus`)
+* wall quantities are written to `wall_<patch>.vtp` (arrays `wall_shear`, `wall_y_plus`, `wall_heat_flux`, `film_coefficient`)
 * `wall_shear` is `rho nu` times the normal derivative of the velocity along the wall. A curved wall that turns in the frame of the run
   (a shaft, the casing of a fan in the rotating frame) also has the part `rho nu Omega` from its own turning, which is left out: 37.5 % of the
   stress between cylinders of radii 1 and 2 (ADR 1313). A wall at rest is right. With

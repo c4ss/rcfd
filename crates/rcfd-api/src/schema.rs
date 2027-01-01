@@ -40,6 +40,8 @@ pub const FIELD_NAMES: &[&str] = &[
     "y_plus",
     "rho",
     "mach",
+    "wall_heat_flux",
+    "film_coefficient",
 ];
 
 /// Limiter names accepted by `compressible.reconstruction` (besides `first_order`).
@@ -424,6 +426,15 @@ pub fn case_schema() -> Schema {
         .field(
             "heat_source",
             Schema::float(0.0).doc("fluid.density = ideal_gas only: uniform volumetric heat source [W/m3] in the energy equation (ADR 0009)"),
+        )
+        .field(
+            "film_reference_temperature",
+            Schema::float(-1.0)
+                .at_least(-1.0)
+                .dim(Dimension::TEMPERATURE)
+                .doc("Constant density: the temperature T_ref [K] that the field film_coefficient = wall_heat_flux / (T_ref - T_wall) refers to, such as that of the free stream or of the inlet (F-1796, ADR 1852). Set, it also puts wall_heat_flux and film_coefficient into the result files. -1 (default): none given, no film coefficient")
+                .hash_omit_default()
+                .write_omit_default(),
         );
 
     let rheology = Schema::object()
@@ -2288,6 +2299,14 @@ pub fn case_schema() -> Schema {
         .field(
             "prandtl",
             Schema::float(0.71).at_least(1e-6).doc("ideal_gas only: Prandtl number; the conductivity is mu cp / Pr unless conductivity is set"),
+        )
+        .field(
+            "prandtl_turbulent",
+            Schema::float(0.9)
+                .at_least(1e-6)
+                .doc("Turbulent Prandtl number of the heat flux with turbulence.model = k_omega_sst and energy.enabled (fluid.density = constant: F-1796, ADR 1852): the eddy diffusivity of heat is nu_t / Pr_t, and the law of the wall for heat uses it too")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "conductivity",

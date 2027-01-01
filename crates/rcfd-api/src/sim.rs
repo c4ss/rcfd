@@ -63,6 +63,7 @@ pub(crate) mod sliding_turb;
 mod symmetry_sink;
 mod units;
 mod value_watch;
+mod wall_heat;
 mod warm;
 
 pub use adapt::{adapted_mesh, present as has_mesh_adapt, AdaptedMesh};
@@ -1191,6 +1192,20 @@ pub struct ReportDef {
     pub part: crate::region_report::Part,
 }
 
+impl ReportKind {
+    /// A report over the faces of a patch that takes `[reports.<n>.region]` (ADR 1852 D7).
+    fn is_over_faces(&self) -> bool {
+        matches!(
+            self,
+            ReportKind::AreaAverage
+                | ReportKind::AreaIntegral
+                | ReportKind::AreaMin
+                | ReportKind::AreaMax
+                | ReportKind::HeatFlow
+        )
+    }
+}
+
 impl ReportDef {
     /// Read all report definitions of a case.
     pub fn from_case(case: &Case) -> Vec<ReportDef> {
@@ -1355,6 +1370,8 @@ struct EnergyState {
     hold: Option<Hold>,
     /// The temperature has reached its uniform answer (F-1330).
     settled: bool,
+    /// Turbulent runs (F-1796, ADR 1852).
+    turbulent: Option<wall_heat::TurbulentHeat>,
 }
 
 impl EnergyState {
@@ -2597,6 +2614,11 @@ impl Simulation {
             // ADR 0190 K4: the gradient options of the diffusion term (None without the keys)
             solver.gradient = gradient_options(case);
             solver.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
+            let turbulent = wall_heat::TurbulentHeat::from_case(case, &solver);
+            if turbulent.is_some() && get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
+                solver.limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
+                // ADR 1852 D5
+            }
             if transient_alg {
                 // linear for the frozen flux, solved tightly every step
                 solver.solver.tol_rel = 1e-10;
@@ -2618,6 +2640,7 @@ impl Simulation {
                 res_t: 1.0,
                 hold,
                 settled: false,
+                turbulent,
             })
         } else {
             None
@@ -5005,6 +5028,9 @@ impl Simulation {
                             Err(e) => udf_error = Some(e),
                         }
                     }
+                    if let (Some(h), Some(t)) = (&en.turbulent, &self.turb) {
+                        h.apply(t, self.nu, &mut en.solver);
+                    }
                     if let Some(cm) = &mut self.components {
                         en.solver.source = cm.heat_sources(&self.geom, &s.phi, &en.solver.t);
                     }
@@ -6343,6 +6369,9 @@ impl Simulation {
 
     /// Cell values of a named field.
     pub fn field(&self, name: &str) -> Result<Vec<f64>> {
+        if let Some(v) = self.wall_heat_cells(name) {
+            return v;
+        }
         let u = &self.velocity().values;
         if let Engine::Compressible(c) = &self.engine {
             if let Some(v) = c.field(name) {
@@ -6469,6 +6498,9 @@ impl Simulation {
     /// Boundary-face values (indexed `f - n_internal`) of a named field.
     pub fn boundary_field(&self, name: &str) -> Result<Vec<f64>> {
         let g = &self.geom;
+        if let Some(v) = self.wall_heat_boundary(name) {
+            return v;
+        }
         if let Some(t) = &self.turb {
             match name {
                 "y_plus" => return Ok(t.y_plus_boundary()),
@@ -6688,6 +6720,9 @@ impl Simulation {
     /// Evaluate one report definition on the current solution.
     pub fn eval_report(&self, r: &ReportDef) -> Result<f64> {
         let g = &self.geom;
+        if r.part.has_region() && r.kind.is_over_faces() {
+            return self.eval_on_part_of_patch(r);
+        }
         if matches!(self.engine, Engine::Compressible(_)) {
             match r.kind {
                 ReportKind::Force | ReportKind::Moment | ReportKind::ForceCoefficient | ReportKind::HeatFlow => {
@@ -6842,6 +6877,7 @@ impl Simulation {
                 // conductive heat flow out of the domain; a report-level conductivity overrides physics.conductivity
                 match &self.props {
                     Some(pr) if pr.has_conductivity() => en.solver.heat_flow_out_var(&r.patch, &|t| pr.conductivity(t)),
+                    _ if en.turbulent.is_some() => ig::patch_integral(g, &r.patch, &self.wall_heat_flux_faces()?)?,
                     _ => en
                         .solver
                         .heat_flow_out(&r.patch, if r.conductivity > 0.0 { r.conductivity } else { en.k }),
@@ -7396,6 +7432,8 @@ impl Simulation {
             extra.push(("wall_distance", t.model.wall_distance().to_vec()));
             extra.push(("y_plus", t.y_plus_cells()));
         }
+        let asked = crate::stats::output_selection(&self.case);
+        extra.extend(self.wall_heat_output(&asked).map_err(std::io::Error::other)?);
         if let Engine::Compressible(c) = &self.engine {
             for n in ["rho", "T", "mach"] {
                 if let Some(v) = c.field(n) {

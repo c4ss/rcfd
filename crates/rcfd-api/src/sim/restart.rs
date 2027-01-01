@@ -111,6 +111,7 @@ const MIXING: Missing = (
 );
 /// What a scalar starts from whose level may be set by the source of the chemistry or of a user function.
 const OPEN_LEVEL: &str = "their initial values; one without a fixed value keeps its level only if the source of the chemistry or user function sets it";
+const TEMPERATURE: Missing = ("the temperature", "its initial value");
 const COMPONENTS: Missing = ("the relaxed values of the components", "their first evaluation");
 
 /// The way from a steady file into a run in time (F-1620, ADR 1701 D3).
@@ -742,7 +743,10 @@ impl Simulation {
             ));
         };
         let more: &[(bool, &str)] = &[
-            (self.energy.is_some(), "the energy equation"),
+            (
+                self.energy.as_ref().is_some_and(|e| e.turbulent.is_none()),
+                "the energy equation",
+            ),
             (self.scalars.is_some(), "scalars or species"),
             (self.chem.is_some(), "chemistry"),
             (self.cht.is_some(), "conjugate heat transfer"),
@@ -966,6 +970,18 @@ impl Simulation {
         }
         self.check_means_window(meta)?;
         let lagged = self.read_lagged(c)?;
+        // F-1796, ADR 1852: the temperature does not act on the flow, so a file of the flow alone starts a run that has it
+        let temperature = match (meta["energy"].as_bool().unwrap_or(false), &self.energy) {
+            (true, None) => return Err(io("checkpoint and case disagree about the energy equation")),
+            (true, Some(en)) => {
+                let t = c.get_f64s("T")?;
+                if t.len() != en.solver.t.values.len() {
+                    return Err(io("checkpoint temperature size does not match the mesh"));
+                }
+                Some(t)
+            }
+            (false, _) => None,
+        };
         let Some(t) = &mut self.turb else {
             return Err(io("the case has no turbulence model"));
         };
@@ -1035,10 +1051,23 @@ impl Simulation {
             }
         }
         t.change = change;
+        if let (Some(en), Some(t)) = (&mut self.energy, temperature) {
+            en.solver.t.values = t;
+        }
+        self.refresh_turbulent_heat();
         self.set_lagged(lagged);
         self.note_rounding(rounding);
         self.reset_run_state();
         Ok(())
+    }
+
+    /// F-1620, ADR 1701 D2: a warning that the file lacks these.
+    fn warn_missing(&mut self, states: &[Missing]) {
+        self.landing_warnings.push(json!({
+            "kind": "restart_state_missing",
+            "missing": names_of(states),
+            "message": format!("the restart file does not hold {}", in_words(states)),
+        }));
     }
 
     /// F-1622, ADR 1703 D5: the sums of `[iteration_means]` are not in a file, so a window that began before it is refused.
@@ -1166,8 +1195,13 @@ impl Simulation {
             motion = self.start_motion_at(c.get_f64s("time")?.first().copied().unwrap_or(0.0))?;
         }
         if same_mesh && file_engine == target_kind(target_transient) {
-            let missing = names_of(&self.read_lagged(&c)?.missing);
+            let mut missing = names_of(&self.read_lagged(&c)?.missing);
             self.load_same_mesh(path, &c, &meta, turbulent)?;
+            if self.energy.is_some() && !meta["energy"].as_bool().unwrap_or(false) {
+                // only a turbulent run comes here without an error (F-1796, ADR 1852)
+                missing.push(TEMPERATURE.0);
+                self.warn_missing(&[TEMPERATURE]);
+            }
             let mut report = json!({"restart": "exact", "engine": file_engine, "cells": self.geom.n_cells()});
             if let (Some(says), Engine::Transient(s)) = (motion, &self.engine) {
                 report = json!({
@@ -1299,10 +1333,7 @@ impl Simulation {
         }
         // F-1620, ADR 1701 D2: what the run solves for and the file lacks
         let anew: Vec<Missing> = [
-            (
-                self.energy.is_some() && t.is_none(),
-                ("the temperature", "its initial value"),
-            ),
+            (self.energy.is_some() && t.is_none(), TEMPERATURE),
             (
                 self.scalars.is_some(),
                 ("the scalars or species", "their initial values"),
@@ -1313,11 +1344,7 @@ impl Simulation {
         .collect();
         if !anew.is_empty() {
             report["missing"] = json!(names_of(&anew));
-            self.landing_warnings.push(json!({
-                "kind": "restart_state_missing",
-                "missing": names_of(&anew),
-                "message": format!("the restart file does not hold {}", in_words(&anew)),
-            }));
+            self.warn_missing(&anew);
         }
         if let (Some(en), Some(t)) = (&mut self.energy, t) {
             // ADR 1701 D1: the first step in time reads the old level from here

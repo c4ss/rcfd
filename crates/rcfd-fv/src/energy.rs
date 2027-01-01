@@ -53,6 +53,8 @@ pub struct EnergySolver {
     pub gradient: Option<crate::diffusion::GradientOptions>,
     /// Periodic faces as internal ones, see [`SweepExtras::coupled`]; `false` from [`EnergySolver::new`].
     pub coupled: bool,
+    /// Limiter of the linear-upwind gradient, see [`SweepExtras::limiter`]; `None` from [`EnergySolver::new`].
+    pub limiter: Option<crate::gradient::Limiter>,
 }
 
 impl EnergySolver {
@@ -78,6 +80,7 @@ impl EnergySolver {
             ddt_weight: None,
             gradient: None,
             coupled: false,
+            limiter: None,
         }
     }
 
@@ -108,6 +111,7 @@ impl EnergySolver {
                 ddt_weight: self.ddt_weight.as_deref(),
                 gradient: self.gradient,
                 coupled: self.coupled,
+                limiter: self.limiter,
             },
         )
     }
@@ -139,6 +143,7 @@ impl EnergySolver {
                 ddt_weight: self.ddt_weight.as_deref(),
                 gradient: self.gradient,
                 coupled: self.coupled,
+                limiter: self.limiter,
             },
         );
         self.history.push(self.t.values.clone(), dt);

@@ -50,6 +50,7 @@ use rcfd_linalg::vecops::{map_costly, map_indexed};
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
+mod heat;
 mod moving;
 
 /// `beta*` (and `C_mu` of the k-epsilon family).
