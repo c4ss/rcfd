@@ -1896,7 +1896,8 @@ normal distance `dn`, and the default's gradient holds `(e/dn) . grad u` too:
 
 - A wall that **moves along itself in the frame of the run** gets the false stress `mu Omega e/dn`, which no finer mesh takes away: a
   shaft or blade on a turning mesh, a casing seen from the rotating frame. Use `corrected` there.
-- A wall **at rest**, or in translation, has an error of first order in the cell size only.
+- A wall **at rest**, or in translation: in laminar flow the error falls with the cell size. With a wall function on tetrahedra it does
+  not, see the next section.
 
 `corrected` acts on everything `stress` acts on, together with either of its values, and with a turbulence model as well. It also
 completes the **momentum equation** where that leaves the same term out at walls and other faces with a fixed velocity: with
@@ -1910,6 +1911,30 @@ The speed that a wall function reads at the centre of the wall cell is not corre
 `non_orthogonal_correctors = 1` or more with it on a skewed mesh: without one the internal faces keep an error of the same kind, and
 the term at the walls alone can bring the flow nearer to the true one or further from it. In a skewed wedge of four rows of cells it
 raised the largest error of the velocity from 1.26e-3 to 1.90e-3 m/s (ADR 1583, amendment 2).
+
+#### Friction on tetrahedra (F-1751, ADR 1807)
+
+In a steady channel the friction on the walls equals the force that drives the flow. On a mesh of tetrahedra at the wall, the `force`,
+`force_coefficient` and `moment` reports do not show that by default, although the flow is in balance. The centre of such a cell lies
+beside its wall face, and the report then leaves out a part that the momentum equation has and adds one that it does not have. Straight
+channel, tetrahedra, 8 cells across, steady with `linear_upwind`, reported friction against the driving force:
+
+| | default | both keys |
+| --- | --- | --- |
+| laminar | 1 % too high | equal to 0.01 % |
+| k-omega SST with a wall function | 14 to 16 % too high | equal to 0.1 % |
+
+To report the friction that the flow feels, set both:
+
+    [solver]
+    wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }
+
+- One key alone is not enough: in the laminar channel it gives 1.5 % too little or 2.7 % too much.
+- Cells that stand upright on the wall, such as bricks or layers of prisms, do not need this.
+- This is about what is reported. Whether the flow on tetrahedra is right is a different question.
+- In a periodic case with a turbulence model, also set `turbulence.periodic_seam = { diffusivity = "pair" }`. By default the two sides of the
+  seam can take different viscosities, which leaves a false force, and the friction cannot balance.
+- The hint SV327 names the walls and reports of a case that this concerns.
 
 How much it is on a fan: the passage of `cases/axial_fan_sector` (13 332 cells, laminar, solved in the rotating frame with one
 corrector, so that the flow is the same with both values).
@@ -3300,6 +3325,9 @@ turn and drift apart, also with `simplec_boundary_compensation = true`. The limi
 **SV323** (warning, `solver`, at `solver.linear_upwind_limiter`; [ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)) needs the mesh: a gas of variable density with `convection = "linear_upwind"` and
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
+
+**SV327** (info, `output`, at `solver.wall_loads`; [ADR 1807](adr/1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md)) needs the mesh: a `force`, `force_coefficient` or `moment` report on a wall whose
+cells do not stand upright on it, as tetrahedra do, without both keys of `solver.wall_loads`. The friction shown is then not the one that the flow feels. See "Friction on tetrahedra". Reports with `component = "pressure"` are left alone.
 
 **SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
