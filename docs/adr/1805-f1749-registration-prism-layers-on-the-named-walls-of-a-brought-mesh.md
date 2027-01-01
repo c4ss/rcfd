@@ -146,3 +146,23 @@ The run had L10 and every row of pipe and step met, with the largest angle 84.1 
 1. *D1, the size at a place* is the **longest** edge of the brought cell with the nearest centre, not the mean one; the bound on the circumradius stays this length times `1 / sqrt(2)`. By hand: a wall triangle with legs of 0.049 and 0.125 has the circumradius 0.067, and the mean edge of the cells on it, near 0.08, allows 0.057. Every cell on such a triangle is then too large for ever, and the filling splits the surface again and again. With the longest edge, 0.134, it allows 0.095; a triangle without an obtuse angle has at most the longest edge over `sqrt(3)` or, with a right angle, over 2, so the surface brought never asks for a split by itself. In L12 the bound for even cells is 0.97 of the mean edge in place of 0.71. Whether this also cures bend and turned pipe is not known; the next run says.
 2. *L8, the test:* it counted the points of the sharp edge in the shape as drawn. The filling that made the mesh brought had split that edge once. The row stands as written, "those of the 30 degree edge"; the test now takes the points from the mesh brought.
 3. *L9:* the hash of the sphere, `5569c39629e12ecb`, is measured with the code of main at bde202011 in the same run; the new code gave the same.
+
+## Amendment 4 (2027-01-01, before the code of its points and before any run of the rows L13 and L14)
+
+Run 53059684263 missed L5 and L6 (bend and turned pipe with half heights), L8 (a fault of the test) and L12 (0.0799 in the middle against 0.0766 outside); the fillings of the pipe took up to 760 s. Its base was older than F-1676. Nothing of the limits moves.
+
+1. *D1, the size at a place* becomes the **circumradius** of the brought cell with the nearest centre, and a new cell there may not have a larger one. A flat cell has a large sphere, so it counts with at most its longest edge over `sqrt(2)`, the bound of amendment 3. Why this one: the filling tests the circumradius, so it is compared with its own kind and needs no factor. A triangle of the surface is a side of a brought cell, whose circumradius is at least its own; so the surface never asks for a split by itself, which was the aim of amendment 3.
+
+   *What was known when this was written:* a trial of four factors on the longest edge with the box of L12. Ratio of middle to outside: 0.92 with 0.71, 0.83 with 0.64, 0.78 with 0.58, and 0.72 with 0.5. For the cells of that box the circumradius is 0.5 of the longest edge, so L12 is expected to pass by little, and it is no independent check of this choice. Hence two more rows:
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L13 | the straight pipe, brought with cells of about 0.05 in a box of 0.3 x 0.3 x 0.6 about the middle of its inside and its usual cells elsewhere; layers as in L1 | mean edge in the box and outside it each within a factor of 1.5 of the brought one; the ratio of the two at most 1.25 times the brought ratio | the first as L12; the second: a refinement may lose a quarter of its contrast | unknown | | code verification |
+| L14 | the same in the bend, the box about the middle of its arc | as L13 | as L13 | unknown | | code verification |
+
+   The box of L12 is judged by its own limits, unchanged. If L12 passes and L13 or L14 does not, the measure has failed.
+
+2. *C1, a kink.* F-1747 found that the line between two columns at a kink can cross their common face many layers away from it. The report gives for the whole mesh the largest such lever, with its place and the number of faces above 1. C1: two stacks of bricks that meet at a kink of 0, 30, 60 and 90 degrees: none for 0, and else the closed form for thin bricks, `a sin(turn) / (2 h)` with the edge `a` along the wall and the height `h`, within 1 percent for `h = a / 1000`, at the place of the kink. It is told, not judged: equal heights beside a kink do not lower it, since it is about the edge length times the sine of the turn over the height.
+3. *L8, the test:* the edge of 30 degrees lies between `upper` and `base`; the test asked `lower` for it, which ends at another edge. It now asks the two that have it.
+4. *A smaller height is never silent.* Where the inside cannot be meshed with the heights asked and all are halved, the report has the message of the mesher beside the reason, also when it is that the points ran out.
+5. *Time.* The time of a filling at a given number of cells is measured and written here, for the shapes of the rows and for one mesh of 0.2 to 0.5 million cells. It is reported, not judged.
