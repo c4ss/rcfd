@@ -93,3 +93,5 @@ The repaired run differs from `upwind` by 1.2e-12. The value before is higher th
 The moment after the repair depends less on the place of the seam than before, but still depends on it. Part of that is expected: the convected value on the periodic face is interpolated, on an inner face it is `linear_upwind`. That this is all of it was not shown here; P2 and P3 check the slopes themselves. `simple` at its default factors diverged on this ring with every fit, `face_neighbours` included. The coupled solver refuses periodic sides, so it is left as it was.
 
 P1 to P4 and P7 are tests and run on GitHub only.
+
+**Row K5 of F-1766** (run by the agent of that item, its branch with this repair, residuals at 1e-9): the mean speed is 19.79279692 with `barth_jespersen_points`, without a limiter and with `upwind`. Before it was 19.79681230, 19.89906961 and 19.79279692. The limit of 1e-6 of that row holds. Three cases without this fault (`upwind` everywhere on the periodic bricks, and a box without a periodic side with and without the limiter) gave the same files bit for bit.
