@@ -46,3 +46,12 @@ A run of M1 and M6 counts as converged when no cell's speed changes by more than
 M1 to M4 hold: `flux` costs nothing that was measured, and the maintainer is asked whether it becomes the default, with M5 to M7 as the price. M3 or M4 misses: the default stays, and the docs say where `flux` is to be used. M1 or M2 misses: a second leak, which comes first.
 
 No default changes in this item.
+
+## Amendment 1 (2027-01-01, before the hosted run): set-ups that run
+
+Each set-up was tried small with the program on this machine. Two did not run, with either value, and are changed. What was seen on the way is given, since these rows are **no longer blind**.
+
+- **M1.** Run to a steady state, at Mach 0.5 and above 35 of 36 tries of the channel diverged or did not settle, with SIMPLE and SIMPLEC, `net` and `kept`. The one that settled was at Mach 0.5 with SIMPLEC, `kept`, boundary compensation and `flux`; the same with `predicted` did not. So M1 runs **in time** now: 200 steps from the uniform stream, `alpha_u = 1`, steps of 4e-5, 2e-5, 1.5e-5, 8e-6 and 5e-6 s for Mach 0.1, 0.5, 0.8, 1.5 and 2.5, tolerance 1e-10, at most 400 passes. M3 counts steps, M4 passes. In tries of 40 steps both values took the same passes, and the worst cell was open by 3e-5, 1.4e-4, 0.02 and 0.1 m/s with `predicted` at Mach 0.5, 0.8, 1.5 and 2.5, and by at most 3e-8 m/s with `flux`. Pressure loss and heat are taken at the end.
+- **M2.** Runs as registered, with steps of 8e-6 s. Both values give almost the same there.
+- **M6.** With `kept` and SIMPLE the finer mesh still diverged. It converges with SIMPLEC, `alpha_u = 0.8`, `kept` and `solver.simplec_boundary_compensation = true`, laminar on the finer mesh and with the model on the coarser one; with the model on the finer mesh it was still settling after 2000 iterations. So M6 uses that, with at most 12000 iterations.
+- **Steady runs near and above the speed of sound stay open.** That this solver does not reach them in so plain a channel is a finding of its own, with either value. It is not looked into here.
