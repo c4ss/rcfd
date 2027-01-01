@@ -17,7 +17,7 @@ In compressible mode the default `predicted` lets a run settle with mass open be
 | closed box in time, turbulent: open mass of the worst cell over the largest face flux | 2.6e-4 | 4.1e-11 | friction 6.9e-4, heat 2.1e-4; with upwind 2.7e-3 and 4.0e-4 |
 | widening, steady, laminar, 100 by 20: open mass over the flow | 1.9e-5 | 3.7e-14 | loss of total pressure 6.2e-6, heat 5.0e-6 |
 
-The passes of a step and the iterations of the steady run were about the same. Nothing was measured at more than about a sixth of the speed of sound.
+The passes of a step and the iterations of the steady run were about the same. Nothing was measured above a Mach number of about 0.15 at the inlet.
 
 ## Can `predicted` be made to close?
 

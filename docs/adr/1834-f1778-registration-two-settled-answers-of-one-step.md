@@ -178,6 +178,6 @@ Read in the code, not measured: the flux through a face keeps its difference fro
 
 **Who has it.** A case file run in time (`pimple`) passes `solver.alpha_u` on, 0.9 by default, so every such run of this solver. `solver.alpha_u = 1` avoids it. That value settled in all laminar runs here; whether it does in a real case is open.
 
-### D10: three of four runs give no answer
+### D10: three of the four pairs of runs give no answer
 
 With the model at 100 by 20 the run did not settle in 6000 iterations (last change 0.012 m/s); the two values are then 8.3e-5 apart in the loss and 1.1e-5 in the heat. At 200 by 40 all four runs diverged, laminar after 33 and 35 iterations and with the model after 1123 and 1145, with `predicted` as with `flux`. So the setup of the case is at fault, and there is no second mesh. ADR 1841 repeats it.
