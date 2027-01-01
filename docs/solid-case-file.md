@@ -1233,14 +1233,16 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   a cycle that counts as repeated while the estimate is above `repeat_tolerance` has a warning with both numbers. The estimate needs
   three changes, so a cycle that repeats before pass 4 has none and no such warning. The line and
   `no_estimate` then say why nothing could be estimated.
-- **What has to be small** is the change of the last pass alone by default. With `repeat_judges = "change_and_missing"` the cycle
-  repeats only when the estimate of what the passes to come would still change is within `repeat_tolerance` too, from the fourth pass
-  on (F-1816, [ADR 1872](adr/1872-f1816-registration-a-cycle-repeats-only-when-little-is-missing.md)). Changes that do not fall count
-  as if they went on for `max_passes` passes. `passes` has the number as `missing`. This does not make the default tolerance safe: in a
-  small case the cycle then repeats in pass 4 in place of 2, and up to 1.05e-3 was still to come. **Where a small swing counts,
-  `repeat_tolerance` must be smaller as well.**
-  The first estimate, in pass 4, is the weakest, and a cycle that creeps slowly can end on it. In that case 2e-4 still ended in pass 4, five
-  times further from the end than the tolerance; 1.5e-4 went on to pass 58, and from there on down the distance was the tolerance.
+- **What has to be small** is the change of the last pass alone by default. That says little when friction lets a part creep: in two small
+  cases that counted as repeated, up to 27 and 112 times the tolerance was still to come. With `repeat_judges = "change_and_missing"`
+  the estimate of what is still to come has to be within `repeat_tolerance` too, in three passes one after another, and the changes must
+  fall no slower than in the pass before (F-1816,
+  [ADR 1872](adr/1872-f1816-registration-a-cycle-repeats-only-when-little-is-missing.md)). So it ends in pass 6 at the earliest. In the
+  same two cases at most 2.3 times the tolerance was then still to come. Changes that do not fall count as if they went on for
+  `max_passes` passes. `passes` has the number as `missing`.
+- **It can take many passes:** a bar on a rough floor needed 51 for 2e-4, and a press fit of ten-node tetrahedra was not done after 200.
+  Raise `max_passes`; a cycle that did not repeat goes on from its file. It stays an estimate, and where a small swing counts,
+  `repeat_tolerance` must be smaller as well.
 - **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
   `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
   while the bolts are tightened ends at once, since there is no pass yet.

@@ -76,7 +76,7 @@ fn b_the_bar_repeats_when_little_is_missing() {
     assert_eq!(one.report["passes"]["number"], 2);
     let (both, _) = run("b_both", &bar(CELLS, BOTH));
     let p = &both.report["passes"];
-    assert_eq!((&p["verdict"], &p["number"]), (&"repeated".into(), &4.into()));
+    assert_eq!((&p["verdict"], &p["number"]), (&"repeated".into(), &10.into()));
     assert_eq!(
         p["judged"],
         json!({"by": "change_and_missing", "at": ["whole model"], "watched": []})
@@ -87,9 +87,9 @@ fn b_the_bar_repeats_when_little_is_missing() {
         .iter()
         .map(|v| v.as_f64().unwrap())
         .collect();
-    let r = (c[1] / c[0]).max(c[2] / c[1]);
-    assert!(r < 1.0);
-    let (got, want) = (p["missing"].as_f64().unwrap(), c[2] * r / (1.0 - r));
+    let (first, last) = (c[7] / c[6], c[8] / c[7]);
+    assert!(last <= first && first < 1.0, "B: the changes fall slower than before");
+    let (got, want) = (p["missing"].as_f64().unwrap(), c[8] * first / (1.0 - first));
     println!("B missing {got:e}, by hand {want:e}");
     assert!((got / want - 1.0).abs() <= 1e-12 && got <= 1e-3);
 }
@@ -107,10 +107,9 @@ fn distances<const N: usize>(tag: &str, keys: [&str; N]) -> [f64; N] {
     })
 }
 
-/// C as registered: the bar already repeats in pass 4, where the estimate is far too low.
+/// C: the estimate of pass 4 is far too low, and the cycle does not end on it (amendment 5).
 #[test]
-#[ignore = "known miss: 1.07e-3 by hand against 4e-4 (ADR 1872, amendment 4)"]
-fn c_the_states_when_little_is_missing_known_miss() {
+fn c_the_states_when_little_is_missing() {
     let [c] = distances("c", [&format!("repeat_tolerance = 2.0e-4\n{BOTH}")]);
     println!("C {c:e} (limit 4e-4)");
     assert!(c <= 4e-4, "C: {c:e}");
@@ -126,14 +125,16 @@ fn c2_d_the_states_against_those_after_200_passes() {
     assert!(c2 <= 2e-4, "C2: {c2:e}");
 }
 
-/// E: a cycle in which nothing slides repeats in the first pass that can be judged.
+/// E: a cycle in which nothing slides repeats soon after the first pass that can be judged.
 #[test]
-fn e_a_bar_that_is_held_repeats_in_pass_4() {
+fn e_a_bar_that_is_held_repeats_soon() {
     let text = bar(CELLS, BOTH).replace("friction = 0.02", "friction = 10.0");
     assert!(text.contains("friction = 10.0"));
     let (r, _) = run("e", &text);
     let p = &r.report["passes"];
-    assert_eq!((&p["verdict"], &p["number"]), (&"repeated".into(), &4.into()));
+    assert_eq!(p["verdict"], "repeated");
+    let n = number(&p["number"]);
+    assert!((6.0..=10.0).contains(&n), "E: pass {n}");
 }
 
 fn built(text: &str) -> Result<rcfd_api::solid_case::SolidSetup, String> {
@@ -151,7 +152,7 @@ fn g_refused() {
     for (what, text) in [
         ("without a cycle", separate),
         ("unknown value", bar(CELLS, "repeat_judges = \"both\"")),
-        ("three passes", bar(CELLS, &format!("max_passes = 3\n{BOTH}"))),
+        ("five passes", bar(CELLS, &format!("max_passes = 5\n{BOTH}"))),
     ] {
         let Err(m) = built(&text) else {
             panic!("G: {what} is not refused")
@@ -161,7 +162,7 @@ fn g_refused() {
     }
 }
 
-/// I: the cost before the start counts 4 to 8 passes in place of 2 to 4.
+/// I: the cost before the start counts 6 to 12 passes in place of 2 to 4.
 #[test]
 fn i_the_cost_counts_the_passes() {
     let times = |keys: &str| {
@@ -171,7 +172,7 @@ fn i_the_cost_counts_the_passes() {
     };
     let (one, both) = (times(""), times(BOTH));
     println!("I {one:?} and {both:?}");
-    assert_eq!(both, one.map(|n| 2 * n));
+    assert_eq!(both, one.map(|n| 3 * n));
 }
 
 /// The bar with three regions: `tip`, the nodes of its pulled end, `middle`, which swings little, and `all`, all nodes.

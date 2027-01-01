@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib r_what_is_still_to_come_at_the_end
+diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
+--- a/crates/rcfd-api/src/solid_case/last_pass.rs
++++ b/crates/rcfd-api/src/solid_case/last_pass.rs
+@@ -208,7 +208,7 @@ const IN_A_ROW: usize = 3;
+ fn settled(changes: &[f64], max: usize, tolerance: f64) -> bool {
+     let small = |c: &[f64]| c[c.len() - 1] <= tolerance && missing(c, max).is_some_and(|m| m <= tolerance);
+     let slows = match changes {
+-        [.., a, b, c] => b / a < c / b && c / b < 1.0,
++        [.., a, b, c] => b / a < c / b && c / b < 0.0,
+         _ => return false,
+     };
+     changes.len() >= IN_A_ROW + 2 && !slows && (0..IN_A_ROW).all(|k| small(&changes[..changes.len() - k]))
