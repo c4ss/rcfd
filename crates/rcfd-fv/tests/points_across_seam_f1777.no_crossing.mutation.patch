@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fv --test points_across_seam_f1777 p4_
+diff --git a/crates/rcfd-fv/src/point_fit.rs b/crates/rcfd-fv/src/point_fit.rs
+--- a/crates/rcfd-fv/src/point_fit.rs
++++ b/crates/rcfd-fv/src/point_fit.rs
+@@ -103,7 +103,7 @@
+ 
+ /// The most periodic faces between a cell and an image. Around the axis of a sector whose angle does not divide the full turn the
+ /// search would find new images for ever.
+-const MOST_CROSSINGS: usize = 64;
++const MOST_CROSSINGS: usize = 0;
+ 
+ impl Images {
+     /// The images that touch each cell of `geom` in a point, found through faces that hold the point.

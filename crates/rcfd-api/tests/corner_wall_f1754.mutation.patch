@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test corner_wall_f1754 c1_c3_k_omega_sst
+diff --git a/crates/rcfd-turb/src/corner.rs b/crates/rcfd-turb/src/corner.rs
+--- a/crates/rcfd-turb/src/corner.rs
++++ b/crates/rcfd-turb/src/corner.rs
+@@ -5,7 +5,7 @@
+ use rcfd_fv::FvGeometry;
+ 
+ /// Two distances that differ by less than this part of the smaller one are the same distance.
+-pub const SAME_DISTANCE: f64 = 1e-6;
++pub const SAME_DISTANCE: f64 = 0.0;
+ 
+ /// The cells with two or more equally near wall faces, and those faces.
+ #[derive(Clone, Debug, Default, PartialEq)]
