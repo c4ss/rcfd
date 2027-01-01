@@ -143,3 +143,42 @@ Hosted run 53185557452, its four valve jobs. The rows A1 to A7, A10 and A11 are 
 `van_albada` is of second order too, settles in 98 percent of the steps and ends 1.2 percent from `base`, but is up to 3.3 percent lower on the way. It had the density upwind and the `predicted` pressure. With `flux` it has not been run.
 
 **Correction.** I told the lead after the first job that more passes alone do not help the limiter. That holds for `alpha_u = 1` only; with 0.9, 300 passes raise 51 to 71 percent.
+
+## Amendment 4 (2027-01-01, before its run): how much of the 6.7 percent is the mesh, and one candidate
+
+Approved by the lead. Measurements only; no code that ships, no default changes.
+
+**Runs.** The round valve of F-1585, with the model, steps of 1e-4 s, at most 100 passes, tolerance 1e-8, `alpha_u` 0.9.
+
+| Name | Speed and energy | Density | `pressure_upwind` |
+|---|---|---|---|
+| `base` | `linear_upwind`, `barth_jespersen` | default | `predicted` |
+| `flux` | as `base` | default | `flux` |
+| `upwind_rho` | `upwind` | `upwind` | `predicted` |
+| `candidate` | `tvd_van_albada` | `upwind` | `flux` |
+
+- First the **short opening** of amendment 2 with `candidate`, 121 steps.
+- Then the valve **held at 4 mm**, 25 ms, as V3 of ADR 1774, on three meshes whose cells differ by 1.5 each: coarser (2/3 of the cells along each line), present (22344 cells) and finer. `candidate` is held only if C1 is met.
+- `base` on the present and the finer mesh is not run again: V3 of run 53103896380 is the same set-up. **Known beforehand** from it: Cd 0.6260 and 0.6263, the flow swinging by 0.28 and 0.22 percent in the last 10 ms.
+
+**Value and swing.** The held valve should be steady, so the value is the mean flow of the last 10 ms. Beside each value stand its swing (largest less smallest flow in these 10 ms) and its drift (mean of the last 5 ms against the 5 ms before). **A difference between two meshes counts as an effect of the mesh only if it is larger than half the sum of the two swings.** Otherwise it is written as "not told apart from the swing". By this rule the 0.05 percent of V3 at 4 mm is not told apart.
+
+| Row | Measured | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| C1 | `candidate`, opening: steps that settle; mass error | at least 109 of 121; 1e-10 | nine in ten of amendment 1; V2 | 98 percent; 1e-11. Not blind: `van_albada` without `flux` gave 98 percent and 2.4e-10 | - | code verification |
+| C2 | `candidate`, held, present and finer mesh: the same | at least nine in ten; 1e-10 | as C1 | met | - | code verification |
+| C3 | `candidate`, held: Cd, present against finer mesh | 0.43 percent | the most that the limiter moved at three lifts in V3 | 0.5 percent | none | solution verification |
+| C4 | Cd of `upwind_rho` over that of `flux`, on each mesh; the part of it that goes with the finer mesh | reported | | 6 percent on the present mesh, 4 on the finer one | - | solution verification |
+| C5 | `flux` against `base`, held, present and finer mesh: Cd | 0.3 percent | B3 | 0.1 percent | 3 | solution verification |
+| C6 | every held run: steps that settle, mass, swing, drift; observed order from three meshes where the values go one way and the differences count | reported | | order 1 for `upwind_rho` | - | solution verification |
+
+**What each outcome means.**
+
+- C1 to C3 met: `candidate` becomes an item as a cure, and then also has to open to 9 mm as in V1.
+- C1 missed: it is out. C2 or C3 missed: it is no cure; the numbers stay.
+- C4: if first order comes near the limiter as the mesh gets finer, the 6.7 percent are its error of the mesh. If it does not, the schemes differ for another reason, and that is said.
+- C5 met: the advice stands, limiter with `flux`. Missed: it is withdrawn.
+
+**Which value is nearer to a measurement: what I expect, written before any comparison.** The second-order schemes (limiter, and van Albada close to it), not first order. First order spreads the edge of the jet behind the port as added viscosity does; a broader jet is contracted less and passes more, so Cd comes out too high. I expect this for every valve whose jet separates at an edge.
+
+It can be tested with [W], the measured valve of F-1814 (ADR 1870, on its own branch). **The runs here cannot be shared with it.** That valve is choked at 268 kPa against the atmosphere, has 45 degree cones and other dimensions, and its coefficient is defined with the smallest ring. The valve here has 2.5 percent of overpressure, flat edges, and a coefficient on the curtain. So no number of [W] is set beside a number of this record. The scheme of a case is not chosen by which one comes nearest there.
