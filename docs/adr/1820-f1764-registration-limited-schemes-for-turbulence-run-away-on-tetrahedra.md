@@ -191,3 +191,24 @@ Reported, not judged. Run 53085042145 (Linux), a run-only build with the key of 
 | `tvd_van_leer`, `bounded` | on | 1.04, 1.04 | 1.05, 1.11 (not settled in 3000 iterations) |
 
 **Near a wall `bounded` loses most of what the limited scheme gains over `upwind`** unless the key of F-1760 is set; with it the two values are within 3 percent of each other. This layer is held, with speed and eddy viscosity given, and there `gradient` does not run away. One run with both keys did not settle to 1e-7.
+
+## Part B on main, and B-6, 2027-01-01
+
+[Run 53100366591](https://github.com/c4ss/rcfd/actions/runs/53100366591) (Windows): 78 test files, 269 tests passed, 0 failed, 156 ignored. In them are all test files of `rcfd-turb`, so the tests of the four models, `baseline_hashes`, the case hashes and the pages of the schema, all unedited. **B-6 passed.** Clippy of the whole workspace is clean in the same run. B-2 stays the one miss.
+
+After that run only changelog lines, this record and the proposal were changed, and `main` was merged.
+
+## The bends of ADR 1803 with a limited scheme for the turbulence, 2027-01-01
+
+Reported, not judged. [Run 53085042145](https://github.com/c4ss/rcfd/actions/runs/53085042145) (Linux): square bend of 90 degrees, Re 1e5, 22 layers on the walls, 20 cells, half model, `k_omega_sst`. Bricks, and tetrahedra with layers of prisms; the tetrahedra with `"bounded"`. Loss coefficient, beside the rows with `upwind` from ADR 1803:
+
+| Radius | Scheme | bricks | tetrahedra | distance |
+|---|---|---|---|---|
+| 1.0 | `upwind` | 0.4192 | 0.4229 | +0.9 percent |
+| 1.0 | `tvd_van_leer` | 0.3847 | 0.3958 | +2.9 percent |
+| 1.2 | `upwind` | 0.2891 | 0.2905 | +0.5 percent |
+| 1.2 | `tvd_van_leer` | 0.2673 | 0.2736 | +2.4 percent |
+| step | `upwind` | 0.130 | 0.132 | +1.7 percent |
+| step | `tvd_van_leer` | 0.117 | 0.122 | +4 percent |
+
+Without the key both tetrahedra rows ran away at iteration 5 from a cold start; with it they ran to 4000 iterations, the loss steady in five digits, the residual of the eddy viscosity still at 2e-2 to 3e-2. The limited scheme lowers the loss by 8 percent on bricks and 6 percent on tetrahedra, and the two meshes agree less well than with `upwind`. There is no measured loss here, so this does not say which scheme is nearer to the truth.
