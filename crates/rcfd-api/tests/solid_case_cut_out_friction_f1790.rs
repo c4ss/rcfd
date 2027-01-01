@@ -375,8 +375,8 @@ fn j_heat_load_and_friction_in_a_piece_of_bricks() {
                 }
             };
             for (k, (state, _)) in HEATED.iter().enumerate() {
-                println!("   {state}: pressure {:.3e?}", a.pressure[k]);
-                println!("   whole: {:.3e?}", b.pressure[k]);
+                println!("   {state}: pressure {:.0?}", a.pressure[k]);
+                println!("   whole: {:.0?}", b.pressure[k]);
                 let rows = a.pressure[k].range(..=deep);
                 let off = rows
                     .map(|(z, x)| (x / b.pressure[k][z] - 1.0).abs())
@@ -400,7 +400,7 @@ fn j_heat_load_and_friction_in_a_piece_of_bricks() {
             }
             let largest = b.swing.values().fold(0.0f64, |m, x| m.max(*x));
             let rows = a.swing.iter().filter(|((_, z), _)| *z <= deep);
-            println!("   swing {:.3e?}\n   whole {:.3e?}", a.swing, b.swing);
+            println!("   swing {:.0?}\n   whole {:.3e?}", a.swing, b.swing);
             check(
                 "swing, loaded less unloaded",
                 rows.map(|(z, x)| (x - b.swing[z]).abs()).fold(0.0, f64::max) / largest,
