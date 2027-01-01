@@ -192,6 +192,22 @@ The estimate on Linux is higher by 0.4 of the factor, as before this item. On Wi
 - **E2 with 10-node cells is missed, so step A is partial.** The number stays, as the decision rule says: for such cells 16 for each stage and 4 for each load step are told, and this ring took about a fifth of the least. The user is told a longer time than it takes. The test is kept as an ignored known miss. All the counts of this record together say that the number of factorisations depends more on how much yields and moves than on the kind of cell.
 - **E3 and E5, the test repaired.** The open contact now has `gap`, without `drawn_distance = "ignore"`, which does not go with it. Limits as they were. With the program, by hand, the same small mesh is told the same lower end of 55 427 609 bytes pressed and open.
 
+### Addendum 1 to amendment 6 (2027-01-01): what was open
+
+Hosted run 53162464576, with the repaired test.
+
+| Row | Result | |
+| --- | --- | --- |
+| E3 | 7.29, limit 7.0 to 7.6 | met |
+| E5 | both ranges 55 580 032 to 87 131 260 bytes | met |
+| planted fault 2 | found by E3, which then has 16 | found |
+| planted fault 1, again | found by E1 | found |
+| E7, M7, older tests | in run 53144136167 on Linux, unedited: 16 files of the command line green; 50 of the solid case green and one red, G1, as registered in M7; 33 of the library green and five red, which hold bits recorded on Windows; the one of the factor red for the same reason. Those six are green on Windows in this run | met but G1 |
+
+One more file of that run was red, a check of F-1780, whose code was on top there and is not part of this item. G1 was run with its edit on Windows alone and is green there. The edit is not part of this branch and waits for the maintainer.
+
+**Step A is partial,** for E2 with 10-node cells alone. The loose old factor of amendment 5 is a step of its own, on another branch.
+
 ## Amendment 7 (2027-01-01, before its code): the last factor is used again, off by default
 
 After amendment 5, for the loose form alone. F-1780, with which it was to be measured together, is parked (ADR 1836), so it is measured by itself, on a case with friction that nobody has run.

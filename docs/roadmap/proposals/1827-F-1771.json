@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1827",
+  "item": "F-1771",
+  "base": "377fae422933020d08683109da7a7e47e46454b6",
+  "status": "partial",
+  "note": "ADR 1827, 2027-01-01, partial: the check counts a run with metal that yields by stages, load steps, kind of cell and friction, with a range of 7 in time in place of 16 and a range of memory; with condense it counts the elimination that the run makes; every run of rcfd solid says what it expects and what it took.",
+  "gap": "E2 missed with 10-node cells: 13 factorisations where 60 to 240 were told, so such a run is told a longer time than it takes. The rule comes from few models of one kind. A run with yielding takes as long as before: the loose old factor as a preconditioner, 1.6 times as fast in one larger case, is written but not measured.",
+  "follow_ups": []
+}
