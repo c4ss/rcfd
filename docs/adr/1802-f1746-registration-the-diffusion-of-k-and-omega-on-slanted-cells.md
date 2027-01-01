@@ -101,3 +101,14 @@ M1 to M3, B1 to B3 and R1 become tests. H1 to H3 run with the throwaway program,
 **Follow-up, not in this item:** if H2 is met, a warning of `validate` for `upwind` convection of the turbulence quantities on tetrahedra, and the question of the default.
 
 **Not claimed:** solvers in time, coupled and gas solvers, `rsm`, large-eddy models, periodic pairs (they keep the straight part unless `periodic_scheme` treats them as inner faces), very flat cells, a change of the default.
+
+## Amendment 1 (2027-01-01): a prediction for M1, before its first run
+
+No limit changes. Reading the models while writing the tests showed one more place that is not exact on slanted cells. The cross diffusion of `omega` in SST and the term `cb2 |grad nuTilda|^2` of Spalart-Allmaras take their gradients from `green_gauss` without its correction for skewed faces. On tetrahedra that gradient is not exact even for a linear field, and it does not get better on a finer mesh. So:
+
+- **k-epsilon and Wilcox**: no such term acts in their exact solutions. M1, M1c and M2 judge the key alone.
+- **SST and Spalart-Allmaras**: M1 and M2 may be missed because of that term, with the slanted part right. This is a guess until the run.
+
+The tests therefore judge each model on its own and print the error of both gradients of the exact values beside it, which judges nothing. A miss stays a miss; the gradient would be an item of its own.
+
+The models refuse a mesh without a wall. The cube of M1 therefore comes with one separate cell, a million sides away, which carries the wall and is left out of every error.
