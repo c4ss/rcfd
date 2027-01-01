@@ -74,8 +74,10 @@ fn uniform_stays(row: &str, limit: f64, shows: f64, text: impl Fn(&str) -> Strin
     let (removed, kept) = (run(&text(REMOVED)), run(&text("")));
     let (on, off) = (departure(&removed), departure(&kept));
     println!(
-        "{row} continuity {:.1e}; T, dye, a: removed {on:.1e?}, limit {limit:.0e}; kept {off:.1e?}, above {shows:.0e}",
-        removed.monitors.last("continuity").unwrap()
+        "{row} continuity {:.1e}; T, dye, a: removed {:?}, limit {limit:.0e}; kept {:?}, above {shows:.0e}",
+        removed.monitors.last("continuity").unwrap(),
+        on.map(|v| format!("{v:.1e}")),
+        off.map(|v| format!("{v:.1e}"))
     );
     assert!(off.iter().all(|v| *v > shows), "{row}: the fault is not there: {off:?}");
     assert!(on.iter().all(|v| *v <= limit), "{row}: {on:?}");
