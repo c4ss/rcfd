@@ -206,8 +206,9 @@ fn s5_the_key_is_refused_where_nothing_reads_it() {
     let melting = "[phase_change]\nenabled = true\nsolidus = 290.0\nliquidus = 300.0\nlatent_heat = 1000.0\n\
                    [solver]\nalgorithm = \"pimple\"\nfrozen_flow = true\n";
     assert!(refused(&on, melting), "S5: phase change");
-    let free = "[multiphase]\nenabled = true\ndensity_1 = 1000.0\ndensity_2 = 1.0\nviscosity_1 = 1e-3\nviscosity_2 = 1e-5\n\
-                initial = { shape = \"half_space\" }\n[solver]\nalgorithm = \"pimple\"\n";
+    let free = "[multiphase]\nenabled = true\ndensity_1 = 1000.0\ndensity_2 = 1.0\nviscosity_1 = 1e-3\n\
+                viscosity_2 = 1e-5\ninitial = { shape = \"half_space\", normal = [0.0, 1.0, 0.0], point = [0.0, 0.5, 0.0] }\n\
+                [solver]\nalgorithm = \"pimple\"\n";
     assert!(refused(ALWAYS, free), "S5: free surface");
 }
 
