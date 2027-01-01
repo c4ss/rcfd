@@ -275,7 +275,58 @@ and `worst_cell`, its number. The size of a cell is that of its smallest pyramid
 ends with a message that names step, time, cell, place and the nearest moving wall, and keeps the mesh of the step before. An even squeeze
 of a gap may thus go to a hundredth. The measure says that the cells are sound, not that the mesh is fine enough for the flow.
 
+On every mesh that smoothing stretches, in either form, the run warns once when its worst cell is below 0.2 of its first size, in the log
+and in the status, with cell, place and nearest moving wall ([ADR 1770](adr/1770-f1686-registration-a-run-that-ends-on-a-squeezed-mesh-says-so.md)).
+A run that breaks down on such a mesh says so in its last message. The default `dynamic_mesh.smoothing.method = "laplacian"` squeezes the
+cells next to a moving wall most. `inverse_volume` with `exponent = 1.0`, or `inverse_distance` with the same, spreads the squeeze; which one
+is better depends on the mesh, and neither takes the end of the travel away.
+
 Not covered: a solved motion or a body beside such walls, layering, remeshing, `[mesh.sliding]`, a gap that closes.
+
+## Which smoothing method (F-1688, ADR 1772)
+
+A wall that moves gently can still press cells flat, because the method decides where the strain goes. **No method is safe in general:
+try both `inverse_volume` and `inverse_distance` on your mesh**, before any run and without the flow (F-1690, ADR 1775):
+
+```
+rcfd check valve.toml --motion
+```
+
+moves the mesh through the whole prescribed motion and prints, for each of 20 times and each method, the share of its first size that the
+worst cell has left. `--poses 100` takes more times, which a motion that goes back and forth needs; `--json` gives the cells and their
+places too. The exit code is 4 when the smoothing of the case would press a cell flat. Bodies and solved motions need the flow and are refused.
+
+The smallest share of its first size that a cell keeps when a poppet
+goes 6 mm, on five meshes with this edge length round the poppet and its way (below 0 a cell is turned over):
+
+| `[dynamic_mesh.smoothing] method`, exponent | 2.5 mm | 1.8 mm | 1.4 mm | 1.2 mm | 1 mm | Where the strain goes |
+|---|---|---|---|---|---|---|
+| `laplacian` (default) | -0.37 | -0.07 | -3.45 | -1.05 | -1.17 | into the first cells at a sharp moving rim |
+| `inverse_volume`, 1 | 0.51 | 0.61 | 0.23 | 0.17 | 0.32 | into the large cells |
+| `inverse_distance`, 1 | -0.24 | 0.68 | 0.56 | 0.36 | -0.30 | away from the moving wall, to the sharp rims of the still walls |
+| `inverse_distance`, 2 | -0.52 | 0.71 | 0.35 | 0.32 | -1.15 | the same, more so |
+
+On another mesh of a similar poppet `inverse_volume` left 0.15 and `inverse_distance` 0.68. For a part with sharp edges, a valve for
+example:
+
+1. Make the mesh fine and even round the whole moving part and along its way: large cells beside a small part take its strain and turn over.
+2. Start with
+
+   ```toml
+   [dynamic_mesh.smoothing]
+   method = "inverse_volume"
+   exponent = 1.0
+   ```
+
+3. If the check leaves a cell less than about 0.2, try `inverse_distance` with exponent 1.
+4. If neither leaves enough, change to other meshes on the way (F-1509, below).
+
+A run in which a cell is pressed flat ends with a message, see above; with the compressible solver this holds for one motion too.
+
+With `inverse_volume` and `inverse_distance` the displacement is solved until no cell would still move by more than `smoothing.tolerance` of the largest displacement of a wall. Until
+ADR 1772 `inverse_distance` with exponent 2 or more ended after an iteration or two, with cells still percents of the way off their
+places. `laplacian`, and the other two with exponent 0, which are the same, keep their old stop: the residual of the solve is down to
+`smoothing.tolerance` of the first one. If a solve cannot reach its aim, the run says so once (`displacement_unsettled`).
 
 ## Walls that points slide along (F-1593, ADR 1678)
 

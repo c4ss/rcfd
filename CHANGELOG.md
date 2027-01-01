@@ -38,6 +38,12 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
+  the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
+  flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
+  in the duct, such as a stem. The project tool `sample_field` and
+  `rcfd project sample` give the same with `line: {points, mean: "flow"}`. See "Where along a duct the total pressure is lost" in
+  [docs/run-control.md](docs/run-control.md).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
@@ -81,6 +87,11 @@ cases and its roadmap note states the gap.
 
 ### Fixed
 
+* **Results change for a start from a run on another mesh of tetrahedra.** Where the neighbours of a tetrahedron lie nearly in one
+  plane with it, as at an edge of a body, the slope of the field was wrong without bound and the value put on the new mesh was
+  clipped to the highest or lowest one near by. It now takes the slope from more cells. This concerns a restart on another mesh
+  (`gradient` and `conservative`), `--interpolate-case` and the coarse start. A steady run converges to the same result from
+  either start. In the Rust library `rcfd_post::surfaces::cell_gradients` and what is built on it had errors of any size there.
 * A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
   temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
   `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,
