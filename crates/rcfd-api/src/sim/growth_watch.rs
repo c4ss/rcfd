@@ -6,6 +6,11 @@ use crate::growth_guard::extremes;
 use rcfd_core::vec3;
 use serde_json::{json, Value};
 
+/// A second cause, seen on tetrahedra (ADR 1853 D10).
+const FOUR_NEIGHBOURS: &str = ". On tetrahedra, solver.convection = \"linear_upwind\" with its gradient from four neighbours has \
+                               let a carried scalar grow too: set solver.linear_upwind_gradient = \"point_neighbours\" first, with \
+                               solver.velocity_correction = \"face_flux\" when the flow itself runs away (ADR 1670)";
+
 impl Simulation {
     /// Call after an iteration or step: hands out the warning of a lowered relaxation, and ends the run where a quantity grows
     /// without limit. A step that ends with a message of its own keeps it.
@@ -22,13 +27,16 @@ impl Simulation {
             format!("step {}, time {:.6e}", step.index, step.time)
         };
         for (section, what, n) in said {
-            let why = n.message(
+            let mut why = n.message(
                 &what,
                 &section,
                 &at,
                 self.geom.mesh.cell_centres()[n.cell],
                 self.steepest_face(n.cell),
             );
+            if self.four_neighbours(&section) {
+                why.push_str(FOUR_NEIGHBOURS);
+            }
             if n.relax.is_some() {
                 let mut w = n.to_json(&what, &why);
                 w["iteration"] = json!(step.index);
@@ -41,6 +49,12 @@ impl Simulation {
                 return;
             }
         }
+    }
+
+    /// Whether the quantity of the table `section` is carried by a flow with the gradient that SV320 warns of.
+    fn four_neighbours(&self, section: &str) -> bool {
+        let still = (self.case.tree.get(&format!("{section}.equation"))).is_ok_and(|v| v == "diffusive");
+        !still && crate::upwind_gradient_opt::rule(&self.case, &self.geom.mesh).is_some()
     }
 
     /// The largest angle between the line of two cells (at the boundary: cell and face) and the normal of a face of `cell`, in degrees.

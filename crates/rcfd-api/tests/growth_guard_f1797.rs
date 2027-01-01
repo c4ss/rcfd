@@ -140,6 +140,27 @@ fn a2_a_scalar_that_grows_in_a_flow_ends_the_run() {
 }
 
 #[test]
+fn a7_in_a_flow_on_tetrahedra_the_message_names_the_gradient_of_the_convection() {
+    const KEY: &str = "solver.linear_upwind_gradient";
+    let dir = Folder::new("a7");
+    let text = flow(&dir.0, &STEEP, 1.0, &steady(200, STOP), &STEEP.jump(30.0, 0.01), "");
+    let reason = run(&text).out.reason;
+    assert!(
+        reason.contains(KEY) && reason.contains("solver.velocity_correction"),
+        "{reason}"
+    );
+    let set = text.replace(
+        "convection = \"linear_upwind\"\n",
+        "convection = \"linear_upwind\"\nlinear_upwind_gradient = \"point_neighbours\"\n",
+    );
+    assert_ne!(set, text);
+    for text in [set, grows(&dir, &steady(200, STOP), "")] {
+        let reason = run(&text).out.reason;
+        assert!(!reason.contains(KEY), "{reason}");
+    }
+}
+
+#[test]
 fn a3_a_scalar_that_grows_in_time_ends_the_run() {
     let dir = Folder::new("a3");
     let solver = "algorithm = \"pimple\"\ntime_scheme = \"euler\"\ndt = 100.0\nend_time = 1e5\n";

@@ -182,3 +182,15 @@ A relaxation from 0.7 down to 0.02 set by hand does not save that case either. L
 | B13 | 2648 to 2669 K after 100 steps; not looked at by the guard |
 
 The runaways again with the repaired rule: pressed 4 to 1 with `velocity_correction = "face_flux"` ends at iteration 34 (`"stop"`) and 219 (default); pressed 7 to 1 without it at 26 (`"stop"`) and, with the default, at 31 by the guard of the flow. All with exit code 6.
+
+## Amendment 6 (2027-01-01), before its code: the message names a second cause
+
+A run of F-1801 (ADR 1857, amendment 2) showed a second cause of such a growth. A turbulent flow over flat tetrahedra made a scalar grow, with and without the slanted diffusion solved with the rest. Without convection of the scalar it stayed bounded, and with `linear_upwind_gradient = "point_neighbours"` it settled to 1.6e-8 within 600 iterations. The cause is the gradient of `linear_upwind` from four neighbours (ADR 1670). The message of the guard names only the steep cells and a jump of the diffusivity, so it sent the user the wrong way. Without `velocity_correction = "face_flux"` the flow of that case ran away itself.
+
+- **D10.** Where the condition of SV320 holds (mostly tetrahedra, `linear_upwind`, the key not set and available) and the quantity is carried by the flow, the message adds what was seen and the key `solver.linear_upwind_gradient`, to be tried first, with `velocity_correction = "face_flux"` where the flow itself runs away. Nothing else changes.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| A7 | the message of A2 (in a flow) names the key; that of A1 (`equation = "diffusive"`) and that of A2 with the key set do not | as written | D10 | exact | code verification (behaviour) |
+
+Planted fault: the sentence is left out (A7 must fail). A2 with the key set need not grow; if it does not, its part of the row is that the run says nothing of the key.

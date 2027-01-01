@@ -4146,6 +4146,11 @@ before, usually with changing sign. Measured on tetrahedra at 82 degrees: a jump
 an even diffusivity it takes about 84.5 degrees. With `solver.convection = "upwind"` the slanted part is left out: nothing grows, but
 the diffusion on slanted faces is then wrong.
 
+A second cause was seen in a turbulent flow over flat tetrahedra: `solver.convection = "linear_upwind"` with its gradient from four
+neighbours let a scalar grow. With `solver.linear_upwind_gradient = "point_neighbours"` it settled. Without
+`solver.velocity_correction = "face_flux"` the flow of that case ran away itself. On such a mesh try these two keys first; the message
+names them where SV320 applies.
+
 **What rcfd does.** It compares the largest change of a value in an iteration with a measure: the largest change of the first 10
 iterations, or the range of start and set values if that is more, and for a species at least 1. In time it is also at least what the
 source adds in a step.
