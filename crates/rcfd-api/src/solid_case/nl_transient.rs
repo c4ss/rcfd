@@ -399,6 +399,7 @@ fn report(
         json!({"nodes": mesh.nodes().len(), "elements": mesh.n_elements()}),
     );
     surface_force::add_to_report(&mut r, setup);
+    super::file_groups::add_to_report(&mut r, setup);
     super::by_material::add_to_report(&mut r, setup);
     r.insert("analysis".into(), json!("nonlinear_transient"));
     r.insert("unknowns".into(), json!(model.dof_map().n_equations()));

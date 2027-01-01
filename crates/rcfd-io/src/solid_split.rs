@@ -8,7 +8,7 @@ use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, unit, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_fem::convert::{from_mesh_with, interior_surfaces, ConvertOptions};
 use rcfd_fem::mesh::{ElementKind, FaceRef, SolidMesh};
-use rcfd_mesh::body_split::{onto, sides, split as cut, CutSurface, Tets, ON_SURFACE};
+use rcfd_mesh::body_split::{onto, sides, split as cut, CutSurface, Tets, FAR, ON_SURFACE};
 use rcfd_mesh::remesh::mean_ratio;
 use rcfd_mesh::Mesh;
 use serde::Serialize;
@@ -64,6 +64,8 @@ pub struct FaceReport {
     pub area: f64,
     /// The largest distance of one of its nodes from its surface; none for the faces that lie on no surface.
     pub off: Option<f64>,
+    /// The root mean square of these distances.
+    pub off_rms: Option<f64>,
 }
 
 /// A named face that is now on both bodies.
@@ -125,6 +127,51 @@ fn refused<T>(m: impl Into<String>) -> Result<T> {
 
 fn fem(e: rcfd_fem::error::FemError) -> Error {
     Error::Mesh(e.to_string())
+}
+
+/// Why `surfaces` do not split a body: which of them leaves nothing of it, and where the body is.
+fn no_split(nodes: &[Vec3], cells: &[&[usize]], surfaces: &[(String, CutSurface)], nothing: bool) -> String {
+    let corners = || cells.iter().flat_map(|c| c.iter()).map(|&n| nodes[n]);
+    let low = corners().fold([f64::INFINITY; 3], |a, p| [0, 1, 2].map(|k| a[k].min(p[k])));
+    let high = corners().fold([f64::NEG_INFINITY; 3], |a, p| [0, 1, 2].map(|k| a[k].max(p[k])));
+    let reach = ["x", "y", "z"].iter().enumerate();
+    let reach: Vec<String> = reach
+        .map(|(k, n)| format!("{n} {:.6e} to {:.6e}", low[k], high[k]))
+        .collect();
+    let reach = format!("The body reaches from {}; lengths are as in the mesh", reach.join(", "));
+    if !nothing {
+        return format!("all of it lies inside. {reach}");
+    }
+    // a cell is inside by its middle
+    let inside: Vec<Vec<bool>> = cells
+        .iter()
+        .map(|c| {
+            let m = scale(c.iter().fold([0.0; 3], |a, &n| add(a, nodes[n])), 1.0 / c.len() as f64);
+            surfaces.iter().map(|s| s.1.value(m) < 0.0).collect()
+        })
+        .collect();
+    let quoted = |list: Vec<usize>| -> Vec<String> { list.iter().map(|&s| format!("'{}'", surfaces[s].0)).collect() };
+    let all = 0..surfaces.len();
+    let alone = quoted(all.clone().filter(|&s| !inside.iter().any(|i| i[s])).collect());
+    let why = if !alone.is_empty() {
+        format!("nothing of it lies inside {}", alone.join(", nor inside "))
+    } else {
+        let but = |s: usize| inside.iter().any(|i| (0..i.len()).all(|k| k == s || i[k]));
+        let one = quoted(all.filter(|&s| but(s)).collect());
+        let without = if one.is_empty() {
+            String::new()
+        } else {
+            format!(", but something does without {}", one.join(" or without "))
+        };
+        format!("nothing of it lies inside all of them at once{without}")
+    };
+    let plane = surfaces.iter().any(|s| matches!(s.1, CutSurface::Plane { .. }));
+    let turn = if plane {
+        ". The normal of a plane points to the new body"
+    } else {
+        ""
+    };
+    format!("{why}{turn}. {reach}")
 }
 
 fn place(p: Vec3) -> String {
@@ -436,7 +483,21 @@ pub fn split(
     let number_of = |n: &BTreeSet<usize>| alike.binary_search(n).expect("one of them");
     let named = of_face.iter().map(|(k, n)| (k.clone(), number_of(n))).collect();
     let mut face_names: Vec<&str> = request.surfaces.iter().map(|s| s.0.as_str()).collect();
-    face_names.push("edge");
+    // the faces on no surface; another name if the mesh has a face of that one
+    let taken = |n: &str| {
+        names
+            .iter()
+            .any(|x| *x == n || *x == format!("{new_name}.{n}") || *x == format!("{old_name}.{n}"))
+    };
+    let rest = (1..).map(|i| {
+        if i == 1 {
+            "edge".to_string()
+        } else {
+            format!("edge_{i}")
+        }
+    });
+    let rest = rest.into_iter().find(|n| !taken(n)).expect("a free name");
+    face_names.push(&rest);
     for (i, n) in face_names.iter().enumerate() {
         if n.is_empty() || n.contains(['"', '\n', '\r']) || face_names[..i].contains(n) {
             return refused(format!(
@@ -478,6 +539,8 @@ pub fn split(
         changed: vec![false; all.len()],
     };
     let (mut moved_nodes, mut cut_edges, mut repairs) = (0, 0, 0);
+    let mut on: Vec<BTreeSet<usize>> = Vec::new();
+    let mut through_nodes = false;
     match sides(mesh.nodes(), &near, &in_cells, kind.edges(), &surfaces) {
         Ok(side) => {
             work.nodes = all.iter().map(|c| c.to_vec()).collect();
@@ -520,6 +583,7 @@ pub fn split(
             let split = group.iter().map(|&g| in_body[g]).collect();
             let out = cut(input, split, &surfaces)?;
             (moved_nodes, cut_edges, repairs) = (out.moved, out.cut, out.repaired);
+            (on, through_nodes) = (out.on, out.bent);
             work.group = out.mesh.body;
             work.points = out.mesh.points;
             work.nodes = out.mesh.cells.iter().map(|c| c.to_vec()).collect();
@@ -555,8 +619,8 @@ pub fn split(
     let n_in = work.inside.iter().filter(|i| **i).count();
     if n_in == 0 || (0..work.nodes.len()).all(|c| !in_body[work.group[c]] || work.inside[c]) {
         return refused(format!(
-            "the surfaces do not split the body '{old_name}': {} of it lies inside all of them",
-            if n_in == 0 { "nothing" } else { "all" }
+            "the surfaces do not split the body '{old_name}': {}",
+            no_split(mesh.nodes(), &in_cells, &request.surfaces, n_in == 0)
         ));
     }
 
@@ -592,7 +656,9 @@ pub fn split(
             .map(|l| l * ON_SURFACE)
             .collect()
     };
-    let lies_on = |n: usize, s: usize| surfaces[s].value(work.points[n]).abs() <= near[n];
+    let lies_on = |n: usize, s: usize| {
+        on.get(n).is_some_and(|o| o.contains(&s)) || surfaces[s].value(work.points[n]).abs() <= near[n]
+    };
     let named_as: Vec<usize> = new
         .iter()
         .map(|(k, _, _)| {
@@ -609,11 +675,23 @@ pub fn split(
                 )
             };
             let middle = scale(p.iter().fold([0.0; 3], |a, b| add(a, *b)), 1.0 / p.len() as f64);
+            // where the cut goes through nodes off the surface, a steep face belongs to it all the same (D19)
+            let bent = |s: usize| k.iter().any(|&n| surfaces[s].value(work.points[n]).abs() > near[n]);
             (0..surfaces.len())
                 .filter(|&s| k.iter().all(|&n| lies_on(n, s)))
                 .map(|s| (dot(surfaces[s].distance(middle).1, normal).abs(), s))
-                .filter(|x| x.0 >= ALONG)
+                .filter(|x| x.0 >= ALONG || bent(x.1))
                 .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
+                .or_else(|| {
+                    // beside such a node: the surface that the whole face is near to
+                    let edges = (0..p.len()).flat_map(|i| (0..i).map(move |j| (i, j)));
+                    let short = edges.map(|(i, j)| norm(sub(p[i], p[j]))).fold(f64::INFINITY, f64::min);
+                    (0..surfaces.len())
+                        .filter(|_| through_nodes)
+                        .map(|s| (p.iter().map(|&x| surfaces[s].value(x).abs()).fold(0.0, f64::max), s))
+                        .filter(|x| x.0 <= FAR * short)
+                        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+                })
                 .map_or(surfaces.len(), |x| x.1)
         })
         .collect();
@@ -656,6 +734,11 @@ pub fn split(
         }
         let fixed: BTreeSet<usize> = edges.values().map(|e| e.0).collect();
         for (e, (m, on)) in edges {
+            // beside a node that the cut goes through the edge stays straight (D19)
+            let off = |n: usize, s: &usize| surfaces[*s].value(work.points[n]).abs() > near[n];
+            if on.iter().any(|s| off(e.0, s) || off(e.1, s)) {
+                continue;
+            }
             let size = norm(sub(work.points[e.0], work.points[e.1]));
             let on: Vec<&CutSurface> = on.iter().map(|&s| &surfaces[s]).collect();
             let held = flat.get(&e).map_or(&[][..], Vec::as_slice);
@@ -787,15 +870,16 @@ pub fn split(
         out.add_surface_set(&full[0], side(true)).map_err(fem)?;
         out.add_surface_set(&full[1], side(false)).map_err(fem)?;
         let nodes = out.surface_set_nodes(&full[0]).map_err(fem)?;
-        let off = surfaces.get(s).map(|s| {
-            let d = nodes.iter().map(|&n| s.value(out.nodes()[n]).abs());
-            d.fold(0.0, f64::max)
-        });
+        let off: Option<Vec<f64>> = surfaces
+            .get(s)
+            .map(|s| nodes.iter().map(|&n| s.value(out.nodes()[n]).abs()).collect());
+        let rms = |d: &Vec<f64>| (d.iter().map(|d| d * d).sum::<f64>() / d.len() as f64).sqrt();
         face_reports.push(FaceReport {
             faces: here.len(),
             nodes: nodes.len(),
             area: side(true).iter().map(|&f| out.face_area(f)).sum(),
-            off,
+            off: off.as_ref().map(|d| d.iter().copied().fold(0.0, f64::max)),
+            off_rms: off.as_ref().map(rms),
             names: full,
         });
     }

@@ -1,6 +1,7 @@
 //! F-1770 (ADR 1826), a body split into two, written and read again. A: volumes; B: areas, normals, nodes on the
 //! surface; C: the two sides; D: the rim; F: a mesh that follows the surface; G: ten-node cells; H: names; J: slivers;
-//! K: refusals; L: a surface from a file; P: time; T: the parts of a divided face; U: faces in several groups. Every value is printed.
+//! K: refusals; L: a surface from a file; P: time; T: the parts of a divided face; U: faces in several groups; V: a
+//! cylinder through curved outsides. Every value is printed.
 
 use rcfd_core::vec3::{cross, dot, norm, sub, unit, Vec3};
 use rcfd_fem::builders::{hex_box, tet_box, upgrade_to_tet10};
@@ -68,6 +69,13 @@ fn above(z: f64) -> CutSurface {
     CutSurface::Plane {
         origin: [0.0, 0.0, z],
         normal: [0.0, 0.0, 1.0],
+    }
+}
+
+fn below(z: f64) -> CutSurface {
+    CutSurface::Plane {
+        origin: [0.0, 0.0, z],
+        normal: [0.0, 0.0, -1.0],
     }
 }
 
@@ -528,7 +536,34 @@ fn k_refusals() {
     says(
         &mesh,
         &request("plug", vec![("cut", above(-1.0))]),
-        "all of it lies inside",
+        "all of it lies inside. The body reaches from x 0.000000e0 to 1.000000e0, y 0.000000e0 to 1.000000e0, z \
+         0.000000e0 to 1.000000e0; lengths are as in the mesh",
+    );
+    // lengths a thousand times too large, and a plane that points away
+    says(
+        &mesh,
+        &request(
+            "plug",
+            vec![("side", cylinder([510.0, 470.0], 310.0)), ("floor", above(0.43))],
+        ),
+        "nothing of it lies inside 'side'. The normal of a plane points to the new body. The body reaches from x 0.0",
+    );
+    says(
+        &mesh,
+        &request("plug", vec![("side", cylinder(CENTRE, RADIUS)), ("floor", below(0.0))]),
+        "nothing of it lies inside 'floor'. ",
+    );
+    says(
+        &mesh,
+        &request(
+            "plug",
+            vec![
+                ("side", cylinder(CENTRE, RADIUS)),
+                ("low", above(0.5)),
+                ("high", below(0.4)),
+            ],
+        ),
+        "inside all of them at once, but something does without 'low' or without 'high'. ",
     );
     says(
         &mesh,
@@ -673,7 +708,9 @@ fn u_the_groups_of_a_face_that_is_in_several() {
     let today = sets(&from_mesh(&gmsh::read_file(&path).unwrap()).unwrap());
     let (flow, groups) = gmsh::read_file_with_groups(&path).unwrap();
     let mut with = from_mesh(&flow).unwrap();
-    gmsh_solid::add_groups(&mut with, &groups).unwrap();
+    assert!(gmsh_solid::add_groups(&mut with, &groups, &|_| false)
+        .unwrap()
+        .is_empty());
     let prisms = gmsh_solid::read_bytes_with_prisms(file.as_bytes(), &Default::default())
         .unwrap()
         .0;
@@ -692,3 +729,135 @@ fn u_the_groups_of_a_face_that_is_in_several() {
     }
     assert_eq!((today["inlet"].0.len(), today["outer"].0.len()), (96, 32));
 }
+
+/// A slab 4 x 4 x 2 with two holes of radius 0.5 along x at y = 1 and 3, the holes named `edge`. No node of a hole has a
+/// flat face around it, and the cells follow nothing else.
+fn holes(mut seed: u64) -> SolidMesh {
+    let sides = 24;
+    let tile = tet_box([0.0; 3], [sides as f64, 4.0, 12.0], [sides, 4, 12]).unwrap();
+    let mut number: BTreeMap<[i64; 3], usize> = BTreeMap::new();
+    let (mut points, mut on_hole, mut cells) = (Vec::new(), Vec::new(), Vec::new());
+    for mirror in [false, true] {
+        let mut new = Vec::new();
+        for q in tile.nodes() {
+            // around the square from its corner, and from the hole out to it
+            let (t, part) = (q[0].round() as usize % sides, q[1] / 4.0);
+            let (side, along) = (t / 6, (t % 6) as f64 / 3.0 - 1.0);
+            let edge = [[along, -1.0], [1.0, along], [-along, 1.0], [-1.0, -along]][side];
+            let round = 0.5 / edge[0].hypot(edge[1]);
+            let at = edge.map(|e| e * (round + part * (1.0 - round)));
+            let y = 1.0 + at[0];
+            let p = [q[2] / 3.0, if mirror { 4.0 - y } else { y }, 1.0 + at[1]];
+            new.push(*number.entry(p.map(|c| (c * 1e6).round() as i64)).or_insert_with(|| {
+                points.push(p);
+                on_hole.push(part == 0.0);
+                points.len() - 1
+            }));
+        }
+        for e in 0..tile.n_elements() {
+            cells.push(tile.element_nodes(e).iter().map(|&n| new[n]).collect::<Vec<_>>());
+        }
+    }
+    let mut shift = |size: f64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        size * (2.0 * ((seed >> 11) as f64 / (1u64 << 53) as f64) - 1.0)
+    };
+    for (p, hole) in points.iter_mut().zip(&on_hole) {
+        let end = p[0] < 1e-9 || p[0] > 4.0 - 1e-9;
+        let flat = [p[1], 4.0 - p[1], p[2], 2.0 - p[2]].iter().any(|d| *d < 1e-9);
+        if *hole {
+            let c = if p[1] < 2.0 { 1.0 } else { 3.0 };
+            let a = (p[2] - 1.0).atan2(p[1] - c) + shift(0.05);
+            (p[1], p[2]) = (c + 0.5 * a.cos(), 1.0 + 0.5 * a.sin());
+            p[0] += if end { 0.0 } else { shift(0.06) };
+        } else if !end && !flat {
+            *p = p.map(|c| c + shift(0.03));
+        }
+    }
+    for c in &mut cells {
+        let p = [0, 1, 2, 3].map(|i| points[c[i]]);
+        if dot(cross(sub(p[1], p[0]), sub(p[2], p[0])), sub(p[3], p[0])) < 0.0 {
+            c.swap(1, 2);
+        }
+    }
+    let mut out = SolidMesh::new(points.clone()).unwrap();
+    out.add_block(tile.element_kind(0), cells.concat()).unwrap();
+    let faces = (0..out.n_elements()).flat_map(|element| (0..4).map(move |face| FaceRef { element, face }));
+    let hole: Vec<FaceRef> = faces
+        .filter(|f| out.face_nodes(*f).iter().all(|&n| on_hole[n]))
+        .collect();
+    out.add_surface_set("edge", hole).unwrap();
+    out
+}
+
+/// The volume above `floor` within the cylinder, without the holes.
+fn ring_volume(origin: Vec3, axis: Vec3, radius: f64, floor: f64) -> f64 {
+    let (n, mut count) = (160, 0usize);
+    for i in 0..n * n * n {
+        let at = |k: usize, l: f64| l * (k as f64 + 0.5) / n as f64;
+        let p = [at(i % n, 4.0), at(i / n % n, 4.0), at(i / n / n, 2.0)];
+        let d = sub(p, origin);
+        let out = norm(cross(d, axis));
+        let hole = [1.0, 3.0].iter().any(|c| (p[1] - c).hypot(p[2] - 1.0) < 0.5);
+        count += usize::from(p[2] > floor && out < radius && !hole);
+    }
+    32.0 * count as f64 / (n * n * n) as f64
+}
+
+#[test]
+fn v_a_ring_through_curved_outsides() {
+    let (mut worst, mut slivers, mut runs) = (1.0f64, 0, 0);
+    let mut farthest = 0.0f64;
+    for (seed, centre, lean, floor) in [
+        (1, [2.0, 1.0], 0.0, 0.8),
+        (2, [1.93, 1.11], 0.1, 0.77),
+        (3, [2.0, 2.0], 0.0, 0.9),
+        (4, [2.07, 1.87], -0.15, 0.6),
+    ] {
+        let mesh = holes(seed);
+        let whole: f64 = (0..mesh.n_elements()).map(|e| mesh.element_volume(e)).sum();
+        for step in 0..12 {
+            let radius = 0.9 + 0.071 * step as f64;
+            let (origin, axis) = ([centre[0], centre[1], 1.0], unit([lean, 0.0, 1.0]));
+            let fit = CutSurface::Cylinder { origin, axis, radius };
+            let (m, r) = done(&mesh, &request("ring", vec![("fit", fit), ("floor", above(floor))]));
+            let name = format!("V {seed} {radius:.3}");
+            let [before, after] = r.worst_quality.unwrap();
+            let off: Vec<f64> = r.faces.iter().filter_map(|f| f.off).collect();
+            let rms: Vec<f64> = r.faces.iter().filter_map(|f| f.off_rms).collect();
+            let ring = volume(&m, "ring");
+            let exact = ring_volume(origin, axis, radius, floor);
+            let names: Vec<&str> = r.faces.iter().map(|f| f.names[0].as_str()).collect();
+            println!(
+                "{name}: worst {before:.4} to {after:.4}, {} slivers, off {off:?} rms {rms:?}, {names:?}, ring {ring:.4} ({exact:.4})",
+                r.slivers
+            );
+            at_most(
+                &format!("{name} sum"),
+                (ring + volume(&m, "body") - whole).abs() / whole,
+                1e-12,
+            );
+            at_most(&format!("{name} ring"), (ring / exact - 1.0).abs(), RING);
+            two_sides(&m, "ring", "body");
+            assert!(m.surface_set("edge").is_some() && m.surface_set("ring.edge").is_some());
+            assert_eq!(names, ["ring.fit", "ring.floor"], "{name}: a hole in the contact");
+            worst = worst.min(after);
+            slivers += usize::from(r.slivers > 0);
+            farthest = off.into_iter().fold(farthest, f64::max);
+            runs += 1;
+        }
+    }
+    println!(
+        "V {runs} splits: worst cell {worst:.4} (limit >= {WORST}), {slivers} with slivers (limit <= {WITH_SLIVERS})"
+    );
+    at_most("V nodes off the surfaces", farthest, OFF);
+    assert!(worst >= WORST && slivers <= WITH_SLIVERS);
+}
+
+/// The limits of V (ADR 1826, amendment 6).
+const WORST: f64 = 0.05;
+const WITH_SLIVERS: usize = 5;
+const OFF: f64 = 0.06;
+const RING: f64 = 0.04;

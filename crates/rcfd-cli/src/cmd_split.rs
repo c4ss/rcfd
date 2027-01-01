@@ -85,9 +85,12 @@ fn table(r: &SplitReport, out: &str) -> String {
         ));
     }
     for f in &r.faces {
-        let off = f.off.map_or("on none of the surfaces".into(), |d| {
-            format!("nodes at most {d:.1e} off")
-        });
+        let off = f
+            .off
+            .zip(f.off_rms)
+            .map_or("on none of the surfaces".into(), |(d, rms)| {
+                format!("nodes at most {d:.1e} off the surface, rms {rms:.1e}")
+            });
         lines.push(format!(
             "faces {} and {}: {} faces, {} nodes and area {:.6e} each, {off}",
             f.names[0], f.names[1], f.faces, f.nodes, f.area

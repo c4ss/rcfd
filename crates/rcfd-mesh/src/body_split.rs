@@ -23,6 +23,14 @@ const MOVE_QUALITY: f64 = 0.15;
 const REPAIR_BELOW: f64 = 0.25;
 /// Rounds of the repair (D6).
 const REPAIR_ROUNDS: usize = 8;
+/// A changed cell below this calls for another try, in which the cut goes through its nodes near by (D19).
+const AGAIN: f64 = 0.1;
+/// The farthest such a node may be from the surface, as a part of its shortest edge in the mesh as given (D19).
+pub const FAR: f64 = 0.25;
+/// In such a try an edge may collapse into a node this near to the surface, as a part of its length (D19).
+const JOIN: f64 = 0.05;
+/// Tries after the first (D19).
+const TRIES: usize = 8;
 /// Two faces nearer than this (sine of the angle) lie in one plane (D5).
 const FLAT: f64 = 1e-4;
 
@@ -297,6 +305,10 @@ pub struct Split {
     pub before: Vec<f64>,
     /// Cells at a node that was moved or made.
     pub changed: Vec<bool>,
+    /// The cut goes through nodes that are off the surfaces (D19).
+    pub bent: bool,
+    /// The surfaces each node counts as on.
+    pub on: Vec<BTreeSet<usize>>,
     /// Nodes moved onto a surface.
     pub moved: usize,
     /// Edges cut.
@@ -314,6 +326,8 @@ struct Work<'a> {
     /// The surfaces each node lies on, by their numbers.
     on: Vec<BTreeSet<usize>>,
     touched: Vec<bool>,
+    /// The nodes that a cut goes through, with the surface of the cut (D19).
+    bent: &'a BTreeSet<(usize, usize)>,
     surfaces: &'a [CutSurface],
 }
 
@@ -614,6 +628,14 @@ impl Work<'_> {
                 moved += 1;
             }
         }
+        // a node that the cut goes through, although it cannot move onto the surface (D19)
+        let ends: BTreeSet<usize> = self.through(k, &mut value).iter().flat_map(|e| [e.0, e.1]).collect();
+        for n in ends {
+            if self.bent.contains(&(n, k)) {
+                self.on[n].insert(k);
+                self.touched[n] = true;
+            }
+        }
         // (b) the edges that are left, the longest first
         let length = |w: &Self, e: &(usize, usize)| norm(sub(w.m.points[e.0], w.m.points[e.1]));
         let mut left: Vec<(f64, (usize, usize))> = self
@@ -645,6 +667,24 @@ impl Work<'_> {
                 };
             }
         }
+        // a cell with all nodes on the surface does not stay alone among those of the other side
+        for c in 0..self.m.cells.len() {
+            let cell = self.m.cells[c];
+            if !self.alive[c] || !cell.iter().all(|n| self.on[*n].contains(&k)) {
+                continue;
+            }
+            let beside: Vec<bool> = FACE
+                .iter()
+                .filter_map(|f| {
+                    let f = f.map(|i| cell[i]);
+                    let has = |x: &&usize| **x != c && f.iter().all(|n| self.m.cells[**x].contains(n));
+                    self.star[f[0]].iter().find(has).map(|&x| self.inside[x])
+                })
+                .collect();
+            if !beside.is_empty() && beside.iter().all(|s| *s != self.inside[c]) {
+                self.inside[c] = !self.inside[c];
+            }
+        }
         Ok((moved, left.len()))
     }
 
@@ -652,7 +692,15 @@ impl Work<'_> {
     fn joined(&self, v: usize, w: usize, held: &[Vec3]) -> Option<Vec<(usize, [usize; 4])>> {
         let (pv, pw) = (self.m.points[v], self.m.points[w]);
         let way = sub(pw, pv);
-        if !self.on[v].is_subset(&self.on[w]) || held.iter().any(|n| dot(way, *n).abs() > FLAT * norm(way)) {
+        let near = |s: &usize| {
+            let reach = if self.bent.is_empty() {
+                0.0
+            } else {
+                JOIN * self.size(w).max(norm(way))
+            };
+            self.on[w].contains(s) || self.surfaces[*s].value(pw).abs() < reach
+        };
+        if !self.on[v].iter().all(near) || held.iter().any(|n| dot(way, *n).abs() > FLAT * norm(way)) {
             return None;
         }
         let bent = |n: &usize| self.m.bends.contains_key(&pair(v, *n));
@@ -796,14 +844,51 @@ impl Work<'_> {
                     self.take(c);
                 }
                 self.touched[w] = true;
+                let on = self.on[v].clone();
+                self.on[w].extend(on);
             }
         }
         true
     }
 }
 
-/// Splits the cells for which `split` holds, which are one body, along `surfaces` (D4 to D6).
+/// Splits the cells for which `split` holds, which are one body, along `surfaces` (D4 to D6). Where that leaves a
+/// sliver beside a node that cannot move, the next try cuts through the node (D19); the best try counts.
 pub fn split(mesh: Tets, split: Vec<bool>, surfaces: &[CutSurface]) -> Result<Split> {
+    let mut bent: BTreeSet<(usize, usize)> = BTreeSet::new();
+    let mut best: Option<(f64, Split)> = None;
+    for _ in 0..=TRIES {
+        let (out, more) = match attempt(mesh.clone(), split.clone(), surfaces, &bent) {
+            Ok(x) => x,
+            Err(e) if best.is_none() => return Err(e),
+            Err(_) => break,
+        };
+        let worst = (0..out.0.mesh.cells.len())
+            .filter(|&c| out.0.changed[c])
+            .map(|c| out.1[c]);
+        let worst = worst.fold(f64::INFINITY, f64::min);
+        if best.as_ref().map_or(true, |b| worst > b.0) {
+            best = Some((worst, out.0));
+        }
+        let old = bent.len();
+        bent.extend(more);
+        if bent.len() == old {
+            break;
+        }
+    }
+    Ok(best.expect("the first try").1)
+}
+
+/// A split with the quality of its cells.
+type Tried = (Split, Vec<f64>);
+
+/// One try, and the nodes with their surfaces that the next one cuts through.
+fn attempt(
+    mesh: Tets,
+    split: Vec<bool>,
+    surfaces: &[CutSurface],
+    bent: &BTreeSet<(usize, usize)>,
+) -> Result<(Tried, Vec<(usize, usize)>)> {
     let n = mesh.points.len();
     let mut star = vec![Vec::new(); n];
     for (c, cell) in mesh.cells.iter().enumerate() {
@@ -819,9 +904,11 @@ pub fn split(mesh: Tets, split: Vec<bool>, surfaces: &[CutSurface]) -> Result<Sp
         on: vec![BTreeSet::new(); n],
         touched: vec![false; n],
         surfaces,
+        bent,
         m: mesh,
     };
     w.before = w.m.cells.iter().map(|c| w.quality(c)).collect();
+    let given: Vec<f64> = (0..n).map(|v| w.size(v)).collect();
     let mut out = Split::default();
     // what lies behind a plane is not split (D16), and the planes come last, so that each cuts only within the others
     for c in 0..w.m.cells.len() {
@@ -838,15 +925,27 @@ pub fn split(mesh: Tets, split: Vec<bool>, surfaces: &[CutSurface]) -> Result<Sp
         out.cut += cut;
     }
     out.repaired = w.repair();
+    let (mut quality, mut more) = (Vec::new(), Vec::new());
     for c in (0..w.m.cells.len()).filter(|&c| w.alive[c]) {
+        let q = w.quality(&w.m.cells[c]);
+        if q < AGAIN && q < w.before[c] && w.m.cells[c].iter().any(|n| w.touched[*n]) {
+            for &v in w.m.cells[c].iter().filter(|v| **v < n) {
+                let size = FAR * given[v];
+                let near = |k: &usize| !w.on[v].contains(k) && surfaces[*k].value(w.m.points[v]).abs() <= size;
+                more.extend((0..surfaces.len()).filter(near).map(|k| (v, k)));
+            }
+        }
+        quality.push(q);
         out.mesh.cells.push(w.m.cells[c]);
         out.mesh.body.push(w.m.body[c]);
         out.inside.push(w.inside[c]);
         out.before.push(w.before[c]);
         out.changed.push(w.m.cells[c].iter().any(|n| w.touched[*n]));
     }
+    out.bent = !bent.is_empty();
+    out.on = w.on;
     out.mesh.points = w.m.points;
     out.mesh.faces = w.m.faces;
     out.mesh.bends = w.m.bends;
-    Ok(out)
+    Ok(((out, quality), more))
 }

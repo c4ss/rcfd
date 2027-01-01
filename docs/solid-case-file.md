@@ -1173,6 +1173,7 @@ interference = 2.0e-5          # m
   A face of a `.msh` file of format 4.1 may be in several physical surfaces; each that is in the
   file only through such faces, all of them outside, is a set of its own. A surface that shares only some of its faces
   keeps those that are in no surface before it.
+  A node set of the case may have the name of such a set: then the one of the case counts, and the report has a warning.
   A part that was meshed in one piece is cut in two by [`rcfd split`](split-a-body.md).
 - **Ties.** `mortar` carries a uniform stress across flat meshes that do not match; `node_to_surface` does not. Name the finer
   surface first. A surface farther away than `tolerance` is refused. Round surfaces need a wide one: their facets are flat, so two meshes of

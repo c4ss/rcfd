@@ -1,6 +1,6 @@
 //! F-1770 (ADR 1826): the command `rcfd split`, and the two bodies in a solid case. K: what is refused, with the exit
 //! code and no file; M: a thick-walled cylinder in one piece, and split and tied; N: the same with a mesh that does not
-//! follow the radius, against the closed form; O: a shrink fit of the two bodies; R and S: a plug in a pocket, its gaps, a
+//! follow the radius, against the closed form; O and W: a shrink fit of the two bodies, W with nodes off the cylinder; R and S: a plug in a pocket, its gaps, a
 //! contact under load and its temperature. Every value is printed.
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidOutcome, SolidRun};
@@ -233,6 +233,83 @@ fn o_a_shrink_fit() {
     at_most("O outside", (outwards(&r, "xmax") - outside).abs() / outside, 0.02);
 }
 
+/// The contact of `inner` and `wall` of `file` with the interference `fit`: the normal force, the largest pressure, and
+/// the largest stress of von Mises on the two faces.
+fn fitted(dir: &Path, file: &str, fit: f64) -> [f64; 3] {
+    let rows = format!("[contacts.fit]\nsurfaces = [\"inner.fit\", \"wall.fit\"]\ninterference = {fit:?}\n");
+    let r = run(dir, file, &["inner", "wall"], &rows);
+    let SolidOutcome::Static { result, .. } = &r.outcome else {
+        panic!("not static")
+    };
+    let stress = solid_fields(&r.setup.model, result).unwrap().stress;
+    let mesh = r.setup.model.mesh();
+    let nodes = ["inner.fit", "wall.fit"]
+        .map(|s| mesh.surface_set_nodes(s).unwrap())
+        .concat();
+    let mises = nodes.iter().map(|&n| {
+        let s = &stress[6 * n..6 * n + 6];
+        let d = (s[0] - s[1]).powi(2) + (s[1] - s[2]).powi(2) + (s[2] - s[0]).powi(2);
+        (0.5 * d + 3.0 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5])).sqrt()
+    });
+    let said = &r.report["contacts"]["fit"];
+    println!("W {file}: {said}");
+    let of = |key: &str| said[key].as_f64().unwrap();
+    [of("normal_force"), of("largest_pressure"), mises.fold(0.0, f64::max)]
+}
+
+#[test]
+fn w_a_shrink_fit_through_nodes_off_the_cylinder() {
+    let dir = scratch("w");
+    // ten cells of 2.5 mm; the joint is between the fourth and the fifth
+    let r = split(&dir, &write(&dir, &quarter([10, 24, 2], 0.0)));
+    assert_eq!([&r["moved_nodes"], &r["cut_edges"]], [0, 0]);
+    let bytes = std::fs::read(dir.join("two.msh")).unwrap();
+    let (mesh, _) = rcfd_io::gmsh_solid::read_bytes_with_prisms(&bytes, &Default::default()).unwrap();
+    let places: BTreeSet<[u64; 3]> = mesh
+        .surface_set_nodes("inner.fit")
+        .unwrap()
+        .iter()
+        .map(|&n| mesh.nodes()[n].map(|c| (c + 0.0).to_bits()))
+        .collect();
+    // every eighth place in and out in turn, on both bodies alike, by the most that the cut may leave
+    let edge = (PI / 2.0 * B / 24.0).min(WIDTH / 2.0).min((C - A) / 10.0);
+    let moves: BTreeMap<[u64; 3], f64> = places
+        .iter()
+        .step_by(8)
+        .enumerate()
+        .map(|(i, p)| (*p, if i % 2 == 0 { 0.25 } else { -0.25 } * edge / B))
+        .collect();
+    let place = |p: &Vec3| {
+        let by = 1.0 + moves.get(&p.map(|c| (c + 0.0).to_bits())).unwrap_or(&0.0);
+        [p[0] * by, p[1] * by, p[2]]
+    };
+    let mut off = SolidMesh::new(mesh.nodes().iter().map(place).collect()).unwrap();
+    for b in mesh.blocks() {
+        off.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+    }
+    for s in mesh.element_set_names().filter(|n| *n != "all") {
+        off.add_element_set(s, mesh.element_set(s).unwrap().to_vec()).unwrap();
+    }
+    for s in mesh.surface_set_names().filter(|n| *n != "all") {
+        off.add_surface_set(s, mesh.surface_set(s).unwrap().to_vec()).unwrap();
+    }
+    std::fs::write(dir.join("off.msh"), gmsh_write::to_string(&off).unwrap()).unwrap();
+    println!(
+        "W {} of {} nodes are {:.3e} off",
+        moves.len(),
+        places.len(),
+        0.25 * edge
+    );
+    let (on, off) = (fitted(&dir, "two.msh", 2.0e-5), fitted(&dir, "off.msh", 2.0e-5));
+    println!("W on the cylinder {on:?}, off it {off:?}");
+    let change = |k: usize| (off[k] / on[k] - 1.0).abs();
+    at_most("W force", change(0), 0.02);
+    // the two peaks are printed before either is judged
+    println!("W peaks change by {:.3} and {:.3}", change(1), change(2));
+    at_most("W largest pressure", change(1), 0.3);
+    at_most("W largest stress", change(2), 0.15);
+}
+
 /// A block of 50 mm whose inner nodes are shifted at random, with a quarter of a pocket at one edge split off as `plug`.
 fn plug(dir: &Path, ten: bool) {
     let (n, size) = (10usize, 0.05);
@@ -395,33 +472,73 @@ fn s_the_temperature_of_the_small_body_stays_in_its_bounds() {
 
 #[test]
 fn u_a_case_with_a_node_set_of_the_name_of_a_group() {
-    let dir = scratch("u");
     let cube = tet_box([0.0; 3], [0.01; 3], [2; 3]).unwrap();
-    let mut mesh = SolidMesh::new(cube.nodes().to_vec()).unwrap();
-    for b in cube.blocks() {
-        mesh.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
-    }
-    for (name, sides) in [("walls", &["xmin", "ymin"][..]), ("inflow", &["xmin"])] {
-        let faces = sides.iter().flat_map(|s| cube.surface_set(s).unwrap().to_vec());
-        mesh.add_surface_set(name, faces.collect()).unwrap();
-    }
-    write(&dir, &mesh);
-    let case = "[mesh]\nsource = \"file\"\nfile = \"whole.msh\"\n\n[materials.steel]\nyoungs_modulus = 2.0e11\n\
-                poisson_ratio = 0.3\n\n[constraints.walls]\nset = \"walls\"\n\n[loads.p]\nkind = \"pressure\"\n\
-                set = \"inflow\"\npressure = 1.0e5\n";
-    let file = dir.join("case.toml");
-    std::fs::write(&file, case).unwrap();
-    let Ok(CaseRun::Solid(r)) = run_solid_case_any(&file, None) else {
-        panic!("the group 'inflow' is not known")
+    let file = |dir: &Path, groups: &[(&str, &[&str])]| {
+        let mut mesh = SolidMesh::new(cube.nodes().to_vec()).unwrap();
+        for b in cube.blocks() {
+            mesh.add_block(b.kind(), b.connectivity().to_vec()).unwrap();
+        }
+        for (name, sides) in groups {
+            let faces = sides.iter().flat_map(|s| cube.surface_set(s).unwrap().to_vec());
+            mesh.add_surface_set(name, faces.collect()).unwrap();
+        }
+        write(dir, &mesh);
     };
-    assert_eq!(r.setup.model.mesh().surface_set("inflow").unwrap().len(), 8);
-    let own = "\n[node_sets.inflow]\nbox_min = [-1.0, -1.0, -1.0]\nbox_max = [1.0, 1.0, 1.0]\n";
-    std::fs::write(&file, case.to_string() + own).unwrap();
-    let Err(told) = run_solid_case_any(&file, None) else {
-        panic!("a node set of the name of a group was taken")
+    let solve = |dir: &Path, rows: &str| {
+        let case = "[mesh]\nsource = \"file\"\nfile = \"whole.msh\"\n".to_string() + rows;
+        std::fs::write(dir.join("case.toml"), case).unwrap();
+        run_solid_case_any(dir.join("case.toml"), None).map(|r| match r {
+            CaseRun::Solid(r) => r,
+            _ => panic!("not a plain run"),
+        })
+    };
+    let steel =
+        "\n[materials.steel]\nyoungs_modulus = 2.0e11\npoisson_ratio = 0.3\n\n[constraints.walls]\nset = \"walls\"\ncomponents = [\"x\", \"y\", \"z\"]\n";
+    let load = |kind: &str, set: &str| format!("\n[loads.p]\nkind = \"{kind}\"\nset = \"{set}\"\n");
+    let push = load("pressure", "inflow") + "pressure = 1.0e5\n";
+    let pull = load("nodal_force", "inflow") + "force = [0.0, 0.0, 100.0]\n";
+    let own = "\n[node_sets.inflow]\nbox_min = [-1.0, -1.0, 0.009]\nbox_max = [1.0, 1.0, 1.0]\n";
+    let walls: (&str, &[&str]) = ("walls", &["xmin", "ymin"]);
+    let (with, without) = (scratch("u"), scratch("u_without"));
+    file(&with, &[walls, ("inflow", &["xmin"])]);
+    file(&without, &[walls]);
+
+    for prisms in ["", "prisms = true\n"] {
+        // the group is a set now
+        let r = solve(&with, &format!("{prisms}{steel}{push}")).unwrap();
+        assert_eq!(r.setup.model.mesh().surface_set("inflow").unwrap().len(), 8);
+        assert!(r.report.get("warnings").is_none());
+
+        // the set of the case wins: the same bits as with a file without the group, and one line
+        let rows = format!("{prisms}{steel}{pull}{own}");
+        let (now, was) = (solve(&with, &rows).unwrap(), solve(&without, &rows).unwrap());
+        let bits = |r: &SolidRun| -> Vec<[u64; 3]> { moves(r, None).iter().map(|m| m.1.map(f64::to_bits)).collect() };
+        assert!(moves(&now, None).iter().any(|m| m.1[2] > 0.0));
+        assert_eq!(bits(&now), bits(&was));
+        let sets = |r: &SolidRun| -> Vec<String> {
+            let m = r.setup.model.mesh();
+            m.node_set_names()
+                .chain(m.surface_set_names())
+                .map(String::from)
+                .collect()
+        };
+        assert_eq!(sets(&now), sets(&was));
+        let mut report = now.report.clone();
+        let told = report.as_object_mut().unwrap().remove("warnings").unwrap();
+        println!("U told: {told}");
+        assert_eq!(told.as_array().unwrap().len(), 1);
+        assert!(told[0].as_str().unwrap().contains("surface group 'inflow'"));
+        assert!(was.report.get("warnings").is_none());
+        assert_eq!(report, was.report);
+    }
+
+    // a name that is a set without this stays refused
+    let taken = own.replace("inflow", "walls");
+    let Err(told) = solve(&with, &format!("{steel}{push}{taken}")) else {
+        panic!("a name of the mesh was taken")
     };
     println!("U refused: {told:?}");
-    assert!(format!("{told:?}").contains("inflow"));
+    assert!(format!("{told:?}").contains("walls"));
 }
 
 #[test]

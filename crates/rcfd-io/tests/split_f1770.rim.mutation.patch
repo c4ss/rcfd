@@ -2,7 +2,7 @@
 diff --git a/crates/rcfd-io/src/solid_split.rs b/crates/rcfd-io/src/solid_split.rs
 --- a/crates/rcfd-io/src/solid_split.rs
 +++ b/crates/rcfd-io/src/solid_split.rs
-@@ -679,7 +679,9 @@
+@@ -762,7 +762,9 @@
          outer.extend(work.nodes[c].iter().copied());
      }
      let mut twin: HashMap<usize, usize> = HashMap::new();

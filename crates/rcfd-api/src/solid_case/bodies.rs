@@ -210,15 +210,15 @@ impl SolidCase {
     }
 
     /// The meshes of `[bodies]` side by side, with the element set `all`; `None` without the table.
-    pub(super) fn body_mesh(&self, d: &Value) -> Option<Result<SolidMesh, Diagnostic>> {
+    pub(super) fn body_mesh(&self, d: &Value, left: &mut Vec<String>) -> Option<Result<SolidMesh, Diagnostic>> {
         let names = self.body_names();
         if names.is_empty() {
             return None;
         }
-        Some(self.assembled(d, &names))
+        Some(self.assembled(d, &names, left))
     }
 
-    fn assembled(&self, d: &Value, names: &[String]) -> Result<SolidMesh, Diagnostic> {
+    fn assembled(&self, d: &Value, names: &[String], left: &mut Vec<String>) -> Result<SolidMesh, Diagnostic> {
         let bodies = self.bodies.as_ref().map_or(&Value::Null, |b| &b["bodies"]);
         let mut meshes = Vec::with_capacity(names.len());
         for name in names {
@@ -233,7 +233,7 @@ impl SolidCase {
             for k in BOX_KEYS.iter().chain(&FILE_KEYS) {
                 one["mesh"][k] = body[k].clone();
             }
-            let mesh = self.one_mesh(&one).map_err(|e| {
+            let mesh = self.one_mesh(&one, &format!("{name}."), left).map_err(|e| {
                 let path = e.path.replacen("mesh", &format!("bodies.{name}"), 1);
                 diag(&self.text, &path, e.message)
             })?;
