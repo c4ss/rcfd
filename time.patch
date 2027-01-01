@@ -1,0 +1,130 @@
+diff --git a/crates/rcfd-linalg/src/factor_file.rs b/crates/rcfd-linalg/src/factor_file.rs
+index 3e54f039d..c45fafbeb 100644
+--- a/crates/rcfd-linalg/src/factor_file.rs
++++ b/crates/rcfd-linalg/src/factor_file.rs
+@@ -48,6 +48,17 @@ pub(crate) struct FactorFile {
+     need: u64,
+     written: u64,
+     nanoseconds: AtomicU64,
++    small: std::collections::HashMap<usize, Vec<f64>>,
++    counts: [AtomicU64; 2],
++    limit: usize,
++}
++
++impl Drop for FactorFile {
++    fn drop(&mut self) {
++        let n: usize = self.small.values().map(Vec::len).sum();
++        let c = [0, 1].map(|k| self.counts[k].load(Ordering::Relaxed));
++        println!("TIME   limit {}: {} small ones with {n} numbers of {}; reads from the file {}, from memory {}", self.limit, self.small.len(), self.written / 8, c[0], c[1]);
++    }
+ }
+ 
+ fn gigabytes(bytes: u64) -> String {
+@@ -80,11 +91,17 @@ impl FactorFile {
+             need,
+             written: 0,
+             nanoseconds: AtomicU64::new(0),
++            small: Default::default(),
++            counts: Default::default(),
++            limit: std::env::var("RCFD_SMALL").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
+         })
+     }
+ 
+     /// Adds `values` at the end.
+     pub(crate) fn push(&mut self, values: &[f64], folder: &FactorFolder) -> Result<(), SkylineError> {
++        if values.len() < self.limit {
++            self.small.insert(self.written as usize / 8, values.to_vec());
++        }
+         let mut bytes = Vec::with_capacity(8 * values.len().min(CHUNK));
+         for part in values.chunks(CHUNK) {
+             bytes.clear();
+@@ -99,6 +116,11 @@ impl FactorFile {
+ 
+     /// The `n` numbers from number `at` on.
+     pub(crate) fn read(&self, at: usize, n: usize) -> Result<Vec<f64>, SkylineError> {
++        if let Some(v) = self.small.get(&at) {
++            self.counts[1].fetch_add(1, Ordering::Relaxed);
++            return Ok(v.clone());
++        }
++        self.counts[0].fetch_add(1, Ordering::Relaxed);
+         let begun = Instant::now();
+         let mut out = Vec::with_capacity(n);
+         let mut bytes = vec![0u8; 8 * n.min(CHUNK)];
+diff --git a/crates/rcfd-linalg/tests/factor_file_time.rs b/crates/rcfd-linalg/tests/factor_file_time.rs
+new file mode 100644
+index 000000000..db627a74a
+--- /dev/null
++++ b/crates/rcfd-linalg/tests/factor_file_time.rs
+@@ -0,0 +1,72 @@
++//! Run only: where the time of a factor in a file goes.
++use rcfd_linalg::factor_file::{FactorFolder, FactorStore};
++use rcfd_linalg::sparse_chol::{CondensedAnalysis, CondensedLdlt};
++use rcfd_linalg::CsrMatrix;
++use std::path::{Path, PathBuf};
++use std::time::Instant;
++
++/// `parts` grids of springs that share nothing, held weakly everywhere, each stiffer than the one before.
++fn grids(side: usize, parts: usize) -> CsrMatrix {
++    let one = side * side * side;
++    let mut t = Vec::new();
++    for part in 0..parts {
++        let stiff = 1.0 + 0.37 * part as f64;
++        for i in 0..one {
++            let at = [i % side, i / side % side, i / side / side];
++            let a = part * one + i;
++            t.push((a, a, 0.1));
++            for (d, step) in [1, side, side * side].into_iter().enumerate() {
++                if at[d] + 1 < side {
++                    let (b, k) = (a + step, stiff / (1.0 + (a % 7) as f64));
++                    t.extend([(a, a, k), (b, b, k), (a, b, -k), (b, a, -k)]);
++                }
++            }
++        }
++    }
++    CsrMatrix::from_triplets(one * parts, t)
++}
++
++fn folder(name: &str) -> PathBuf {
++    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f1810").join(name);
++    let _ = std::fs::remove_dir_all(&dir);
++    std::fs::create_dir_all(&dir).unwrap();
++    dir
++}
++
++fn store(path: &Path, free: fn(&Path) -> Option<u64>) -> FactorStore {
++    let path = path.to_path_buf();
++    FactorStore::File(FactorFolder { path, free })
++}
++
++#[test]
++fn time() {
++    let dir = folder("time");
++    for side in [20, 30, 40, 50] {
++        let a = grids(side, 1);
++        let kept: Vec<usize> = (0..side * side).collect();
++        let run = |name: String, f: &CondensedLdlt| {
++            let b: Vec<f64> = (0..a.n).map(|i| (i % 97) as f64 - 48.0).collect();
++            let begun = Instant::now();
++            for _ in 0..30 {
++                let (c, z) = f.condense(&b);
++                std::hint::black_box(f.expand(z, &c));
++            }
++            let t = begun.elapsed().as_secs_f64() / 30.0;
++            println!(
++                "TIME {} unknowns, {name}: {:.3} ms a solve, in the file {:?}",
++                a.n,
++                1e3 * t,
++                f.in_file()
++            );
++        };
++        let analysis = || CondensedAnalysis::new(&a, &kept).unwrap();
++        for turn in 0..2 {
++            run(format!("memory {turn}"), &CondensedLdlt::factor(analysis()).unwrap());
++            for limit in [0, 256, 1024, 4096, 16384] {
++                std::env::set_var("RCFD_SMALL", limit.to_string());
++                let f = CondensedLdlt::factor_in(analysis(), &store(&dir, |_| Some(u64::MAX))).unwrap();
++                run(format!("file {turn}, limit {limit}"), &f);
++            }
++        }
++    }
++}
