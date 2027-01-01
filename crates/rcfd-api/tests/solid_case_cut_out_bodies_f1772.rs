@@ -1,7 +1,10 @@
-//! ADR 1828 (F-1772), checks A to I, and K and L of amendment 3: the bodies of a cut-out named by the user. "The fit" is a quarter of a shaft in a ring
-//! on a coarse mesh; the piece is its lower half with both bodies, 1, 2 or 3 times as fine.
+//! ADR 1828 (F-1772), checks A to I, K and L of amendment 3, N of amendment 4: the bodies of a cut-out named by the
+//! user. "The fit" is a quarter of a shaft in a ring on a coarse mesh; the piece is its lower half with both bodies, 1, 2 or
+//! 3 times as fine.
 
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidOutcome, SolidRun, SolidSetup};
+use rcfd_api::solid_case::{
+    run_solid_case_any, watching, CaseRun, SolidCase, SolidOutcome, SolidRun, SolidSetup, SolveLine,
+};
 use rcfd_fem::builders::tet_box;
 use rcfd_fem::tie::assemble_parts;
 use rcfd_fem::{Load, SolidMesh};
@@ -9,9 +12,11 @@ use rcfd_io::vtk::{fe_vtu_string, with_cell_labels, CellLabels, FeArray, FeCellB
 use rcfd_io::vtu_read::{read_cell_labels, read_fe_vtu};
 use rcfd_post::solid_output::solid_fields;
 use serde_json::Value;
+use std::cell::RefCell;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 type Point = [f64; 3];
 
@@ -172,12 +177,12 @@ fn field(path: &Path) -> Field {
     let [(_, cells)] = &f.blocks[..] else {
         panic!("one kind of cell")
     };
-    for (cell, number) in cells.chunks_exact(10).zip(&of.values) {
+    for (cell, number) in cells.chunks_exact(cells.len() / of.values.len()).zip(&of.values) {
         cell.iter().for_each(|&n| body[n] = usize::from(*number == ring));
     }
     Field {
         u: f.point_data.remove("displacement").unwrap().1,
-        t: f.point_data.remove("temperature").unwrap().1,
+        t: f.point_data.remove("temperature").map_or(Vec::new(), |t| t.1),
         points: f.points,
         body,
     }
@@ -740,4 +745,60 @@ fn l_how_far_from_a_fillet_to_cut() {
     println!("{said}");
     assert!(moved.abs() <= 0.05, "L: {said}");
     assert!(off[2].abs() <= 0.10, "L2: {said}");
+}
+
+/// Runs `text` with linear cells; also the notes of the run.
+fn run_linear(dir: &Path, name: &str, text: &str) -> (Box<SolidRun>, Vec<String>) {
+    let notes: Rc<RefCell<Vec<String>>> = Rc::default();
+    let kept = notes.clone();
+    let text = text.replace("quadratic = true", "quadratic = false");
+    let r = watching(
+        move |l: &SolveLine| kept.borrow_mut().extend(l.value["note"].as_str().map(str::to_string)),
+        || run(dir, name, &text),
+    );
+    let notes = notes.take();
+    (r, notes)
+}
+
+#[test]
+fn n_a_cut_through_both_bodies_of_a_contact() {
+    let dir = scratch("n");
+    let names = named(RIGHT[0], RIGHT[1]);
+    let whole = {
+        let [shaft, ring] = fit(HIGH, 1, 0.0);
+        base(&dir, "whole", [&shaft, &ring]) + &acts(2e-5)
+    };
+    run_linear(&dir, "whole", &whole);
+    let piece = |name: &str, k: usize, solver: &str| {
+        let [shaft, ring] = fit(HIGH / 2.0, k, 0.0);
+        let text = base(&dir, name, [&shaft, &ring]) + &acts(2e-5) + solver + &cut(&names);
+        let (r, notes) = run_linear(&dir, name, &text);
+        let given = r.report["contacts"]["fit"]["nodes_with_given_gap"].as_u64();
+        let said: Vec<String> = notes.into_iter().filter(|n| n.contains("are left out")).collect();
+        println!("N {name}: {given:?} {said:?}");
+        (field(&dir.join(format!("{name}.vtu"))), given, said)
+    };
+    let (equal, given, said) = piece("equal", 1, "");
+    assert!(given.is_none() && said.is_empty(), "N4: {given:?} {said:?}");
+    let largest = (0..equal.points.len())
+        .map(|n| apart(equal.at(n), [0.0; 3]))
+        .fold(0.0, f64::max);
+    for (name, k, solver) in [
+        ("finer2", 2, ""),
+        ("finer3", 3, ""),
+        ("finer4", 4, ""),
+        ("steps", 2, "[contact_solver]\nsteps = 3\n\n"),
+        ("small", 2, "[contact_solver]\nsliding = \"small\"\n\n"),
+    ] {
+        let (fine, given, said) = piece(name, k, solver);
+        // the nodes of the shaft on the cut at the contact
+        let most = 3 * k as u64 + 1;
+        assert!(given.is_some_and(|n| n > 0 && n <= most), "{name}: {given:?} of {most}");
+        assert_eq!(said.len(), 1, "{name}: {said:?}");
+        let inside = corners().into_iter().filter(|(_, x)| x[2] < HIGH / 2.0 - 1e-9);
+        let off = inside.map(|(b, x)| apart(fine.at(fine.find(b, x)), equal.at(equal.find(b, x))) / largest);
+        let off = off.fold(0.0, f64::max);
+        println!("N3 {name}: inside {off:.2e}");
+        assert!(off <= 0.05, "{name}: {off}");
+    }
 }

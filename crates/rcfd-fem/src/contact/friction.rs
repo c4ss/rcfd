@@ -449,6 +449,11 @@ impl ContactSet {
             };
             for i in 0..p.nodes.len() {
                 let mut slot = BTreeMap::new();
+                // one whose gap is given bears nothing (ADR 1828 amendment 4)
+                if self.given.borrow().get(k).is_some_and(|g| g[i]) {
+                    (track.anchors[k][i], track.tangential[k][i]) = (None, [0.0; 3]);
+                    continue;
+                }
                 let anchor = match &p.mortar {
                     None => points[i].as_ref().map(|kin| {
                         for (v, w) in weights(kin) {
@@ -868,6 +873,14 @@ impl ContactSet {
             }
         }
         out
+    }
+
+    /// Point `i` of pair `k` bears no friction from here on.
+    pub(super) fn without_friction(&self, k: usize, i: usize) {
+        if let Some(track) = &self.friction {
+            let track = &mut *track.borrow_mut();
+            (track.anchors[k][i], track.tangential[k][i]) = (None, [0.0; 3]);
+        }
     }
 
     /// The tangential state for [`keep`](super::keep); `None` without friction.

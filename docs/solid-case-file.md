@@ -1410,12 +1410,17 @@ cut_out = true
   not in this one, and which of their sets this mesh has; other values of a material or another `reference` are a warning.
 - **Where to cut.** Far enough from the detail that the coarse run is right there, two or three times its size. The report compares
   the stress of both runs in the cells at each cut face, `stress_difference`; above 10 % there is a warning. It is a sign and no
-  proof: the detail can also change the stiffness of the whole part, and that is not seen here. Move the cut out and compare.
+  proof: the detail can also change the stiffness of the whole part, and that is not seen here. Move the cut out and compare. At a fillet across which the finished mesh has one
+  flat face, in a press fit, the largest stress was 17 % too low with the cut 2 radii away, 12 % at 3 and 9 % at 4.
 - **Nodes beside the finished mesh.** The flat faces of a coarse mesh do not follow a round surface. A node of a cut face may lie
   outside by up to `distance`; farther away it is refused with its place. Nodes away from the cut may lie anywhere, such as in a
   fillet that the finished mesh does not have: they take the temperature of the closest place.
 - **Bodies.** Each body of the cut-out is looked up in one body of the finished run. Two bodies that a tie joins, or the two sides of
   a preloaded section, share no node: cut them out as two bodies. A contact inside the cut-out is given again, with its table.
+- **A cut through both bodies of a contact** is allowed. With `quadratic = false` a node of the contact on the cut lies between two
+  sides that the finished run holds, so its gap is given, and on a finer mesh it is not zero. Such nodes are left out of the
+  contact; the displacements do not depend on them. The run says how many, and so does `nodes_with_given_gap` in the entry of the
+  contact. Their pressure is given as 0.
 - **Bodies that touch, on a finer mesh.** At a round face or a corner two meshes of one shape differ a little, so that small cells of
   one body lie inside the other body of the finished run. The case is then refused, and you say which body belongs to which (F-1772,
   [ADR 1828](adr/1828-f1772-registration-the-bodies-of-a-cut-out-named-by-the-user.md)):

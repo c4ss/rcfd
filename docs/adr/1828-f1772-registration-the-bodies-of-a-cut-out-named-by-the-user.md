@@ -132,3 +132,41 @@ The need of the users is a piece whose corner has a small fillet and cells of ab
 The piece of L has the very cells of the fine whole model, so that L2 shows the error of the cut alone. The values at 2 radii are written down without a limit. A miss of L or L2 is a statement on where to cut and not on the code: the row then stands as a known miss with its value, and the documentation says it.
 
 Second planted fault: each cell has the volume 1. K2 must fail.
+
+## Amendment 4, 2027-01-01: a contact that the cut goes through; written before its code
+
+A user's run ended with "the gap tolerance … not met after 20 augmentations" where the cut goes through both bodies of a contact. The program as it is today (4bdae621a) does the same with the fit of this record when its cells are linear tetrahedra and finer than those of the whole model, on each of the four meshes tried. With quadratic cells all of them run. So do pieces with the cells of the whole model.
+
+**Why.** With linear cells the gap is taken at each node of the first surface. A node on the cut lies opposite the edge of the other body, which is on the cut too. Both sides have the displacements of the whole model there, so the gap is given. On other cells than those of the whole model it is not zero, and no force can change it. The force in the contact grows with each augmentation and then the run is refused. With quadratic cells the gap of a node is a mean over its faces, which takes in nodes that are free, and it can close.
+
+**D9, what is left out.** In the contact solve, a condition whose gap depends on prescribed unknowns alone is left out from the moment when it misses the tolerance. Not the faces: a face beside the cut also carries the free nodes of its next row, and without it a strip one cell wide would bear no pressure. The condition alone has no such effect. Its force goes to prescribed unknowns only, so the displacements are the same with it and without it, and only the reactions and the pressure told of that node differ.
+
+- "Depends on prescribed unknowns alone": the part of the gradient of the gap at free unknowns is at most 1e-6 of its largest value. Meshes from files in single precision miss a plane by about 1e-7.
+- It holds for every prescribed displacement, not only for a cut.
+- A condition that meets the tolerance stays. So no run that ends well today changes by a bit: such a gap is the same in every augmentation, and one that misses the tolerance was always refused.
+- With several load steps the cut moves in steps, and the full interference is there from the first. A condition left out in one step stays out in the later ones of that solve.
+
+**D10, what is said.** The entry of the contact has `nodes_with_given_gap`, the number of conditions left out, where there are any, and the run says one line with that number. At these nodes the pressure is 0 and the gap is not told.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| N1 the fit with linear tetrahedra, cut through both bodies, three finer meshes, also with three load steps and with small sliding: the run ends, with the number in the report and one line; no more than the nodes of the first surface on the cut | there | D9, D10 | as said | exact | code verification |
+| N2 in `rcfd-fem`: the displacement against a solve whose held nodes are open by an initial gap of 1 m, over the largest | 1e-12 | the same free equations | 1e-16 | 1e4 | code verification |
+| N3 displacement inside the piece of N1 at the corners shared with the whole model, against the piece with equal cells | 5 % | E has 2 % with quadratic cells; linear ones are stiffer | 2 % | 2.5 | solution verification |
+| N4 the piece with equal cells has no such field; existing tests of contact, unedited | none; 0 failed | D9 | 0 | exact | unchanged default output |
+
+Third planted fault: the condition is never left out. N1 must fail.
+
+## Addendum, 2027-01-01: results of amendment 3
+
+Hosted run 53126208127 on ubuntu-24.04, of e389157cd: clippy clean, 7 passed, 0 failed.
+
+| Check | Limit | Found |
+| --- | --- | --- |
+| K, cells of 1/10 | 1e-9 | displacement 3.9e-16, temperature 2.8e-16; swapped names refused |
+| K, 60 cells on the fillet and 30 thin layers | 1e-9 | 6.2e-16, 2.8e-16; swapped names refused |
+| K2 | accepted, below 0.05 | 2841 of 3968 cells outside, 0.0032 of their volume |
+| L, 3 against 4 radii | 5 % | 3.5 % |
+| L2, at 4 radii | 10 % | 8.9 % too low |
+
+Without a limit: at 3 radii the largest stress on the fillet is 12.1 % too low, at 2 radii 16.9 %. L2 is near its limit. Here the whole model has one flat face across the fillet, and the cut keeps part of that error; a finer whole model helps as well as a cut farther away. Both planted faults are caught: the first by C, the second by K.
