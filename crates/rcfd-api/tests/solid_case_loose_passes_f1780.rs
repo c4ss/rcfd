@@ -30,9 +30,7 @@ fn attempt(name: &str, friction: &str, solver: &str) -> Result<Box<SolidRun>, St
 
 #[test]
 fn g6_the_key_needs_friction_and_its_default_changes_nothing() {
-    let refused = attempt("none", "", "friction_passes = \"loose\"")
-        .err()
-        .expect("refused");
+    let refused = attempt("none", "", "friction_passes = \"loose\"").expect_err("refused");
     println!("G6 {refused}");
     assert!(refused.contains("contact_solver.friction_passes"), "G6: {refused}");
 
