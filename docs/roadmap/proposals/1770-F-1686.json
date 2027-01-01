@@ -1,0 +1,17 @@
+{
+  "form": 1,
+  "adr": "1770",
+  "item": "F-1686",
+  "base": "b4656dda6495cf175bb69a25140db741b4f6de90",
+  "status": "done",
+  "note": "ADR 1770, 2026-12-31, done: a run that ends on a squeezed moving mesh says so. The message of the guard at 0.01 was lost with the gas solvers and is now given; a breakdown of the flow on a mesh whose worst cell is below 0.2 of its first size names cell, place, wall, share and way out; one warning comes at the first step below 0.2.",
+  "follow_ups": [
+    {
+      "title": "One end for every run whose moving mesh is pressed flat",
+      "deps": [
+        "F-1686"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR (1795) before the run. A run that the guard of the moving mesh ends has in status.json the field end_kind with the value mesh_squeezed, whatever the solver; the field only adds. It ends as failed with exit status 1 with every solver, where a gas run now ends as diverged with exit status 6; that changes what a program sees at the end of a run, so it is done only after a yes of the maintainer. Exit status 6 then means only that the solution ran away."
+    }
+  ]
+}
