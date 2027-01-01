@@ -124,6 +124,27 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
     }
 }
 
+/// The key of F-1822 (ADR 1878 D3).
+pub(crate) const NEAR_KEY: &str = "turbulence.wall_omega_near";
+
+/// Where `viscous` of [`NEAR_KEY`] has no form.
+fn check_wall_omega_near(case: &Case, o: &WallOptions, out: &mut Vec<Diagnostic>) {
+    if get_s(case, NEAR_KEY) != "viscous" {
+        return;
+    }
+    let model = get_s(case, "turbulence.model");
+    let why = if model != "k_omega_sst" {
+        format!("applies to k_omega_sst only, not to {model}")
+    } else if crate::turb::is_transient(case) {
+        "is available with the steady algorithms (simple, simplec) only".into()
+    } else if o.roughness_height > 0.0 {
+        "needs smooth walls: near a rough wall omega does not follow the viscous law (turbulence.roughness_height)".into()
+    } else {
+        return;
+    };
+    out.push(diag(NEAR_KEY, format!("{NEAR_KEY} = \"viscous\" {why} (ADR 1878)")));
+}
+
 /// Validation of the wall options (located errors).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
@@ -173,6 +194,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         sst,
         "k_omega_sst",
     );
+    check_wall_omega_near(case, &o, &mut out);
     if sst && o.wall_omega == SstWallMode::LowRe && get_s(case, "turbulence.wall_omega_production") != "limited" {
         out.push(diag(
             "turbulence.wall_omega_production",

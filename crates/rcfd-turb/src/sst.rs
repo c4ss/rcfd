@@ -143,6 +143,10 @@ pub fn wall_omega(nu: f64, y: f64) -> f64 {
     10.0 * 6.0 * nu / (BETA[0] * y * y)
 }
 
+/// y+ of a cell centre below which [`KOmegaSst::set_viscous_omega`] sets omega (F-1822, ADR 1878). Found on a round pipe: in the
+/// converged solution omega lies 8 percent above `6 nu / (beta_1 y^2)` there.
+pub const VISCOUS_Y_PLUS: f64 = 3.5;
+
 /// Time levels of a transient run (F-286, ADR 0199 D1).
 #[derive(Clone)]
 struct SstTime {
@@ -197,6 +201,9 @@ pub struct KOmegaSst {
     /// Whether a cell whose old levels sum below zero in a BDF2 step takes the implicit Euler step (F-1490, ADR 1619), for k and
     /// for omega each by its own levels. `false` (default): BDF2 in every cell, clipped when the solve gives a value below zero.
     pub time_fallback: bool,
+    /// The wall face nearest to every cell (an index into `wall_faces`, `usize::MAX`: none), when omega of the cells in the viscous
+    /// layer is set ([`KOmegaSst::set_viscous_omega`], F-1822, ADR 1878); `None` (default): in the wall cells alone.
+    viscous_face: Option<Vec<usize>>,
     /// Cells of the last solve of k and of omega that took that step.
     fallbacks: [usize; 2],
     /// Gradient options of the explicit non-orthogonal flux of the transport equations' diffusion term (ADR 0204, case value
@@ -282,6 +289,7 @@ impl KOmegaSst {
             roughness: Roughness::SMOOTH,
             bounded_wall_production: false,
             time_fallback: false,
+            viscous_face: None,
             fallbacks: [0; 2],
             gradient: None,
             wall_names: walls.iter().map(|w| w.to_string()).collect(),
@@ -503,6 +511,64 @@ impl KOmegaSst {
         self.equal_walls = on.then(|| crate::corner::EqualWalls::of_wall_cells(&self.geom, &self.wall_faces));
     }
 
+    /// Set omega to `6 nu / (beta_1 d^2)` in every cell beyond the wall cells with y+ below [`VISCOUS_Y_PLUS`] (F-1822, ADR 1878).
+    /// There omega falls as `1/d^2`, and the flux between two cell centres takes too much of it from the wall cell to the next ones.
+    /// Default off.
+    pub fn set_viscous_omega(&mut self, on: bool) {
+        self.viscous_face = on.then(|| self.nearest_wall_faces());
+    }
+
+    /// Per cell the index in `wall_faces` of its nearest wall face, handed on from cell to cell with growing wall distance. Wall
+    /// cells, and cells that no wall cell reaches, have `usize::MAX`.
+    fn nearest_wall_faces(&self) -> Vec<usize> {
+        let (mesh, n) = (&self.geom.mesh, self.geom.n_cells());
+        let mut around = vec![Vec::new(); n];
+        for (&a, &b) in mesh.owner().iter().zip(mesh.neighbour()) {
+            around[a].push(b);
+            around[b].push(a);
+        }
+        let (centres, faces) = (mesh.cell_centres(), mesh.face_centres());
+        let own = mesh.owner();
+        let mut near = vec![usize::MAX; n];
+        for (i, &f) in self.wall_faces.iter().enumerate() {
+            if self.cell_wall_face[own[f]] == f {
+                near[own[f]] = i;
+            }
+        }
+        let mut order: Vec<usize> = (0..n).filter(|&c| near[c] == usize::MAX).collect();
+        order.sort_by(|&a, &b| self.wall_dist[a].total_cmp(&self.wall_dist[b]));
+        for &c in &order {
+            let far = |i: usize| vec3::norm(vec3::sub(centres[c], faces[self.wall_faces[i]]));
+            let of = around[c].iter().map(|&a| near[a]).filter(|&i| i != usize::MAX);
+            if let Some(i) = of.min_by(|&a, &b| far(a).total_cmp(&far(b)).then(a.cmp(&b))) {
+                near[c] = i;
+            }
+        }
+        for &f in &self.wall_faces {
+            near[own[f]] = usize::MAX;
+        }
+        near
+    }
+
+    /// The cells whose omega [`KOmegaSst::set_viscous_omega`] sets for the velocity `u`, with the value; none when it is off.
+    fn viscous_omega(&self, u: &VectorField, ub: &[vec3::Vec3]) -> Vec<(usize, f64)> {
+        let Some(near) = &self.viscous_face else {
+            return Vec::new();
+        };
+        let (g, nu) = (&self.geom, self.nu);
+        let u_tau = map_costly(self.wall_faces.len(), |i| {
+            let f = self.wall_faces[i];
+            let speed = self.tangential_speed(u, ub, f);
+            self.law.u_tau(nu, speed, g.dn[f - g.n_internal])
+        });
+        let set = |(c, &i): (usize, &usize)| {
+            let d = self.wall_dist[c];
+            let inside = i != usize::MAX && u_tau[i] > 0.0 && u_tau[i] * d / nu < VISCOUS_Y_PLUS;
+            inside.then(|| (c, 6.0 * nu / (BETA[0] * d * d)))
+        };
+        near.iter().enumerate().filter_map(set).collect()
+    }
+
     /// Tangential speed of the wall cell relative to the wall (ADR 0075: the cell velocity minus the face boundary velocity, so a
     /// moving wall is treated in its own frame; a wall at rest has the boundary velocity 0 exactly and is unchanged).
     fn tangential_speed(&self, u: &VectorField, ub: &[vec3::Vec3], f: usize) -> f64 {
@@ -718,6 +784,12 @@ impl KOmegaSst {
                 mw.a.diag[c] = big;
                 mw.b[c] = big * w;
             }
+        }
+        // F-1822, ADR 1878 D3
+        for (c, w) in self.viscous_omega(u, &ub) {
+            let big = 1e8 * mw.a.diag[c].abs().max(1e-30);
+            mw.a.diag[c] = big;
+            mw.b[c] = big * w;
         }
         let mut wnew = wv.clone();
         self.solve_paired(mw, &mut wnew, phi, &gw_f);

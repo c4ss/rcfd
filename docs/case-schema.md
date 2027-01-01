@@ -83,6 +83,7 @@ Example cases (all run in seconds to a minute in a debug build):
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
 | `corner_wall` | `first` | which wall counts when two are equally near a cell: `first` or `faster`, see [below](#two-walls-equally-near-a-cell-turbulencecorner_wall-f-1754-adr-1810) |
 | `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step; `time_fallback` is for that. Opt-in; not with `low_re` |
+| `wall_omega_near` | `first_cell` | k_omega_sst with a wall-resolved mesh, `simple` or `simplec`, smooth walls: `viscous` sets omega to its viscous law in the cells just above the wall cell (centre below y+ 3.5), see [Height of the first cell](#height-of-the-first-cell-k_omega_sst-f-1822-adr-1878). `first_cell` is every earlier result. Opt-in |
 | `time_fallback` | `none` | k_omega_sst with `solver.time_scheme = "bdf2"`: `none` (every earlier result) takes `bdf2` in every cell. Where k or omega fell to less than a quarter in one step, the two old values then sum below zero; the result can be negative, is cut to a tiny value, and omega can run away from there. `euler` takes the implicit Euler step in such a cell, for k and for omega each by its own old values, and `bdf2` in all others (ADR 1619). In the sliding cases of ADR 1616 all sixteen refined runs stayed in range with it and `wall_omega_production = "bounded"`. A cell that takes the Euler step is first order in time for that step; the run gives one warning (`time_fallback`) at the first step with such cells, with their number. Opt-in |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
 | `kappa`, `e_wall` | 0.41, 9.8 | log-law constants |
@@ -3320,6 +3321,9 @@ however much the gas changes. The fix sets a power of ten that passes. Most flow
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
 `pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
+**SV333** (info, `turbulence`, at `turbulence.model`; [ADR 1878](adr/1878-f1822-registration-the-height-of-the-first-cell.md)) is given once, at the end of a run with `k_omega_sst`: on the named walls the mean y+ of the
+first cell centres lies between 0.5 and 5, and friction and heat are likely too low. See [Height of the first cell](#height-of-the-first-cell-k_omega_sst-f-1822-adr-1878).
+
 **SV331** (info, `solver`, at `solver.symmetry_face_value`; [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md)) needs a built simulation: with
 `face_centre`, the number of faces on symmetry planes where the change from the cell to the face is bounded. See [the key](#value-at-symmetry-planes-solversymmetry_face_value-f-1762-adr-1818).
 
@@ -4652,6 +4656,31 @@ pressure-velocity coupling (`face_flux`, `alpha_p`, `simple`) nor the relaxation
 it. `barth_jespersen` removes it in every run tried (300 iterations at 0, 6 and 16 degrees, SA and SST, two wall spacings;
 8000 iterations at 0 and 6 degrees). The limiter costs about 3 % of `cd_eff` at 0 degrees, all of it in the pressure drag
 (ADR 0171 LL4).
+
+## Height of the first cell (`k_omega_sst`, F-1822, ADR 1878)
+
+y+ here always means that of the **centre** of the first cell, which is half of its height.
+
+On a wall-resolved mesh friction and heat of `k_omega_sst` depend strongly on that height. In a developed round pipe of bricks at a
+Reynolds number of 50,000 the friction was
+
+| centre of the first cell | growth of the layers | friction over the smooth-pipe formula |
+| --- | --- | --- |
+| y+ 0.97 | 1.35 | 0.933 |
+| y+ 0.30 | 1.35 | 0.970 |
+| y+ 0.30 | 1.15 | 0.988 |
+| toward 0 (the equations alone) | | 1.03 |
+
+The cause: omega falls as 1/y^2 at the wall, and the flux between two cell centres carries too much of it outwards. In the second cell
+it is more than half too high, the eddy viscosity there too small.
+
+**y+ 0.3 meets the measured friction partly by chance.** With still thinner cells the model ends 2 to 3 percent above it. "Finer is
+better" holds for the equations of the model, not for the distance to a measurement. To compare two designs, keep the height of the
+first cell in y+ and the growth the same in both. At the end of a run the note SV333 names walls whose centres lie between y+ 0.5 and 5.
+
+`turbulence.wall_omega_near = "viscous"` is an opt-in correction: in every cell beyond the wall cell whose centre lies below y+ 3.5,
+omega is set to `6 nu / (0.075 d^2)`, with the wall distance `d`. It acts up to a first centre of about y+ 1.1 and does nothing on a
+mesh for wall functions. It needs `simple` or `simplec` and smooth walls. The limit of 3.5 was found on round pipes.
 
 ## Two walls equally near a cell (`turbulence.corner_wall`, F-1754, ADR 1810)
 

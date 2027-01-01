@@ -1964,6 +1964,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "wall_omega_near",
+            Schema::enumeration("first_cell", &["first_cell", "viscous"])
+                .doc("Omega of k_omega_sst in the viscous layer (F-1822, ADR 1878): first_cell (default, every earlier result) leaves the cells beyond the wall cell to the equation, which gives too much omega there and so too little friction and heat with a first cell centre at y+ 0.3 to 1.5; viscous sets omega to 6 nu / (0.075 d^2) in the cells beyond the wall cell whose centre lies below y+ 3.5. Steady algorithms, smooth walls and a mesh at rest")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "time_fallback",
             Schema::enumeration("none", &["none", "euler"])
                 .doc("Time step of k and omega of k_omega_sst with solver.time_scheme bdf2 (F-1490, ADR 1619): none (default, every earlier result) takes bdf2 in every cell, and a value that fell to less than about a quarter in one step can then come out below zero, is cut to a tiny one and can start a runaway; euler takes the implicit Euler step in such a cell, for k and for omega each by its own two old values, and bdf2 in every other cell")

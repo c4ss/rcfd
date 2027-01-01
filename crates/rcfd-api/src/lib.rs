@@ -31,6 +31,7 @@ pub mod feature_catalogue;
 pub mod feature_toggle;
 pub mod features;
 pub mod fieldstore;
+pub(crate) mod first_cell_hint;
 pub mod flat_cells;
 mod flow_tol_opt;
 pub mod fmi;
