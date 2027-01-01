@@ -2,19 +2,11 @@
   "form": 1,
   "adr": "1406",
   "item": "F-1333",
-  "base": "84c1d734bd2bdc343ec762806d0439b05ddcebb0",
+  "base": "144527190bb14cda0d8024c66401868ecb4beca1",
   "status": "partial",
-  "note": "ADR 1406, 2026-12-23, partial. solver.oblique_symmetry = \"closed\" closes symmetry and slip planes at any angle in simple, simplec, piso, pimple and variable density, with k-epsilon, SST, energy and scalars, in 2-D, 3-D and on a curved patch: flux through the plane at most 3e-16, turned and aligned runs equal to 1e-10. The default stays \"open\" and keeps every bit; coupled refuses by name. The warning SV308 names every open plane before a run, unless SV316 names it, whose remedy closes it too. No shipped case has one; the fault is as old as the first commit. With the default flipped no existing test fails. Relaxed pimple misses T1 (2.1e-5 against 1e-7). Open to the maintainer: make \"closed\" the default (recommended).",
-  "gap": "T1 is missed by pimple with alpha_u below 1: turned and aligned differ by up to 2.1e-5 (limit 1e-7), because the flux of a relaxed outer iteration depends on alpha_u (F-885). The branch is merged with the main of 2026-12-27 and has not run there yet.",
+  "note": "ADR 1406, 2026-12-28, partial. solver.oblique_symmetry = \"closed\" closes symmetry and slip planes at any angle in simple, simplec, piso, pimple and variable density, with k-epsilon, SST, energy and scalars, in 2-D, 3-D and on a curved patch: flux through the plane at most 3e-16, turned and aligned runs equal to 1e-10. It is the default since 2026-12-28 by the maintainer's yes; \"open\" repeats earlier results; planes along the axes keep every bit; coupled refuses by name. The warning SV308 names every open plane before a run, unless SV316 names it, whose remedy closes it too. No shipped case has one; the fault is as old as the first commit. With the new default no existing test fails that main does not fail too. Relaxed pimple misses T1 (2.1e-5 against 1e-7).",
+  "gap": "T1 is missed by pimple with alpha_u below 1: turned and aligned differ by up to 2.1e-5 (limit 1e-7), because the flux of a relaxed outer iteration depends on alpha_u (F-885).",
   "follow_ups": [
-    {
-      "title": "oblique_symmetry = \"closed\" becomes the default",
-      "deps": [
-        "F-1333"
-      ],
-      "key": "oblique-symmetry-default",
-      "acceptance": "Only after the maintainer's yes. flip.patch of ADR 1406 is applied; the four tests of oblique_symmetry_f1333 that state the old default are turned round; no other test, golden or hash moves, which ADR 1406 measured and which is measured again on the merged tree. The case hash does not change with the flip although the result of a case with an oblique plane does: the counter NUMERIC_DEFAULTS of ADR 1386 is raised if it is merged by then. The page of the key says so."
-    },
     {
       "title": "The end of a run reports flow through a closed boundary",
       "deps": [
