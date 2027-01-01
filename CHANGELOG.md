@@ -44,6 +44,9 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `[contact_solver] keep_factor = true` uses the last factor again when the matrix changes, in large models with friction or metal
+  that yields. Off by default; on small models it can be slower. See "Memory and time" in
+  [docs/solid-case-file.md](docs/solid-case-file.md).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part

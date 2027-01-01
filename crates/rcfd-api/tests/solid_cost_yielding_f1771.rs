@@ -3,46 +3,17 @@
 //! pressed; E6: the report and the log tell the same number. The case is a ring pressed into a ring that yields, warmed and
 //! cooled; it is none of those that the rule was made from. E4 is a larger run of the ADR. Every value is printed.
 
+#[path = "curved_ring/corners.rs"]
+mod corners;
 mod curved_ring;
 
-use curved_ring::{msh, rings, Ring};
+use corners::corners;
+use curved_ring::{rings, Ring};
 use rcfd_api::solid_case::cost::Cost;
 use rcfd_api::solid_case::{run, watching, SolidCase, SolidSetup};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-
-/// The file `text` of 10-node tetrahedra with the corners of the cells alone.
-fn corners(text: &str) -> String {
-    let part = |from: &str, to: &str| -> Vec<&str> {
-        let rest = text.split_once(from).unwrap().1.split_once(to).unwrap().0;
-        rest.trim().lines().skip(1).collect()
-    };
-    let names: Vec<String> = (part("$PhysicalNames", "$End").iter()).map(|s| s.to_string()).collect();
-    let all: Vec<[f64; 3]> = (part("$Nodes", "$End").iter())
-        .map(|l| {
-            let v: Vec<f64> = l.split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect();
-            [v[0], v[1], v[2]]
-        })
-        .collect();
-    let (mut points, mut new) = (Vec::new(), BTreeMap::new());
-    let elements: Vec<String> = (part("$Elements", "$End").iter())
-        .map(|l| {
-            let v: Vec<usize> = l.split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect();
-            let (kind, n) = if v[0] == 11 { (4, 4) } else { (2, 3) };
-            let nodes = v[4..4 + n].iter().map(|old| {
-                let tag = *new.entry(*old).or_insert_with(|| {
-                    points.push(all[old - 1]);
-                    points.len()
-                });
-                format!(" {tag}")
-            });
-            format!("{kind} 2 {} {}{}", v[2], v[3], nodes.collect::<String>())
-        })
-        .collect();
-    msh(&names, &points, &elements)
-}
 
 fn folder() -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("f1771-{:?}", std::thread::current().id()));

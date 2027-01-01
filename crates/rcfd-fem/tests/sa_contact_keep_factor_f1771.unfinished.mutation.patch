@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_keep_factor_f1771 b3_an_old_factor_that_takes_too_many_steps_is_given_up
+diff --git a/crates/rcfd-fem/src/contact/old_factor.rs b/crates/rcfd-fem/src/contact/old_factor.rs
+--- a/crates/rcfd-fem/src/contact/old_factor.rs
++++ b/crates/rcfd-fem/src/contact/old_factor.rs
+@@ -65,6 +65,5 @@ pub(super) fn solve(a: &CsrMatrix, b: &[f64], cache: &FactorCache, outer: f64, o
+         }
+         rz = next;
+     }
+-    condense::count(|w| w.old_factor[2] += 1);
+-    None
++    Some(x)
+ }

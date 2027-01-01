@@ -18,7 +18,7 @@ use rcfd_fem::constraint::{parts, Prescribed};
 use rcfd_fem::contact::approach::{self, Approach, Until};
 use rcfd_fem::contact::condense::Condense;
 use rcfd_fem::contact::fields::loose_bodies;
-use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
+use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, KeepFactor, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section};
 use rcfd_fem::tie::{add_tie, assemble_parts, tie_pressure, TieMethod, TieOptions};
@@ -264,6 +264,16 @@ pub fn bodies_schema() -> Schema {
                 "on factors the bodies once and iterates on their contact nodes only; auto does so where that is \
                  estimated to be faster; off factors all in every iteration",
             ),
+        )
+        .field(
+            "keep_factor",
+            Schema::boolean(false)
+                .doc(
+                    "true uses the last factor again in the iterations in which the matrix changed, and makes a new one when \
+                     that takes too many steps; for large models with friction or metal that yields",
+                )
+                .hash_omit_default()
+                .write_omit_default(),
         );
     let solver = states_contact::fields(solver);
     Schema::object()
@@ -734,6 +744,13 @@ impl SolidCase {
             Some("auto") => Condense::Auto,
             _ => Condense::Off,
         });
+        if solver["keep_factor"] == true {
+            if options.condense == Condense::On {
+                let m = "does not apply with condense = \"on\", which uses factors again in its own way";
+                errs.push(diag(&self.text, "contact_solver.keep_factor", m));
+            }
+            options = options.keep_factor(Some(KeepFactor::default()));
+        }
         if self.given("contact_solver.search_distance") {
             options = options.search_distance(f64_at(solver, "search_distance"));
         }

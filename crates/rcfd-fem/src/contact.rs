@@ -65,10 +65,13 @@ mod covered;
 pub mod fields;
 pub mod friction;
 mod normals;
+mod old_factor;
 pub mod place;
 pub mod points;
 pub mod watch;
 pub mod yielding;
+
+pub use old_factor::KeepFactor;
 
 use friction::{ContactState, FrictionNode, Slide, Stage, Track, Updates};
 
@@ -281,6 +284,9 @@ pub struct ContactOptions {
     pub coupled_friction: bool,
     /// Whether the linear bodies are condensed to their contact nodes (F-1643, ADR 1724); off by default.
     pub condense: condense::Condense,
+    /// Whether the last factor is used again for a matrix that changed, until that takes too many steps (F-1771, ADR 1827 D13);
+    /// `None`, the default, factors every new matrix. Not for condensed bodies, and not for the envelope factor.
+    pub keep_factor: Option<KeepFactor>,
     /// The condensed bodies of the last solve with these options or a clone of them.
     pub kept_bodies: condense::KeptBodies,
     /// The states of the solves with these options or a clone of them, to go on from (F-1661, ADR 1743); off by default.
@@ -307,6 +313,7 @@ impl ContactOptions {
             curvature_fallback: false,
             coupled_friction: false,
             condense: condense::Condense::Off,
+            keep_factor: None,
             kept_bodies: condense::KeptBodies::default(),
             keep: keep::Keep::default(),
         }
@@ -314,6 +321,11 @@ impl ContactOptions {
     /// The same options with the linear bodies condensed or not (F-1643, ADR 1724 D4).
     pub fn condense(mut self, c: condense::Condense) -> ContactOptions {
         self.condense = c;
+        self
+    }
+    /// The same options with the last factor used again, or not (F-1771, ADR 1827 D13).
+    pub fn keep_factor(mut self, k: Option<KeepFactor>) -> ContactOptions {
+        self.keep_factor = k;
         self
     }
     /// The same options with the points of triangular faces that treat the corners alike, or not (F-1667, ADR 1749).
@@ -3022,6 +3034,19 @@ struct FactorCache {
     analysis: Option<SupernodalAnalysis>,
     /// The bodies condensed to their contact nodes (ADR 1724).
     condensed: Option<condense::Condensed>,
+    /// Whether the last factor is used again for another matrix (ADR 1827 D13).
+    again: Option<KeepFactor>,
+}
+
+impl FactorCache {
+    /// Whether the last factor is that of `a`, bit for bit.
+    fn holds(&self, a: &CsrMatrix) -> bool {
+        self.last.as_ref().is_some_and(|(c, _)| {
+            c.row_ptr == a.row_ptr
+                && c.col == a.col
+                && c.val.iter().zip(&a.val).all(|(x, y)| x.to_bits() == y.to_bits())
+        })
+    }
 }
 
 /// Factors `a` into `cache` by `factor` unless the cached matrix has the same bits.
@@ -3030,10 +3055,7 @@ fn factor_cached(
     factor: DirectFactor,
     cache: &mut FactorCache,
 ) -> std::result::Result<(), SkylineError> {
-    let same = cache.last.as_ref().is_some_and(|(c, _)| {
-        c.row_ptr == a.row_ptr && c.col == a.col && c.val.iter().zip(&a.val).all(|(x, y)| x.to_bits() == y.to_bits())
-    });
-    if !same {
+    if !cache.holds(a) {
         // F-1680 (ADR 1764): never two factors at a time
         cache.last = None;
         condense::count(|w| w.sparse_factors += 1);
@@ -3333,8 +3355,12 @@ fn linear_solve(
             }
             None => {
                 let (matrix, rhs) = build(&trip)?;
+                // the matrix for the envelope is not symmetric
+                let again = cache.again.filter(|_| factor != DirectFactor::Envelope);
                 let du = if rhs.is_empty() {
                     Vec::new()
+                } else if let Some(du) = again.and_then(|k| old_factor::solve(&matrix, &rhs, cache, r, k)) {
+                    du
                 } else {
                     match factor_cached(&matrix, factor, cache) {
                         Ok(()) => {}
@@ -3533,7 +3559,7 @@ fn drive_with(
 ) -> Result<ContactResult> {
     let model = stages[0].model;
     options.check()?;
-    let made_before = condense::work().sparse_factors;
+    let before = condense::work();
     let yields = metal.is_some();
     let mut set = ContactSet::new(model, pairs, options)?;
     let dofs = model.dof_map();
@@ -3614,7 +3640,10 @@ fn drive_with(
     }
     // ADR 0566 D2: one analysis of the supernodal factor shared over the steps and augmentations.
     let reuse = FactorReuse::new();
-    let mut cache = FactorCache::default();
+    let mut cache = FactorCache {
+        again: options.keep_factor,
+        ..FactorCache::default()
+    };
     let mut condensation = None;
     let planned: usize = stages.iter().map(|s| s.steps).sum();
     // ADR 1743: where the solve begins, by the state of an earlier run.
@@ -4097,11 +4126,18 @@ fn drive_with(
         .with_stats(SolverStats::new(SOLVER_NAME, nf, iterations, last_residual));
     let forces = set.resultants(result.displacement_values(), &nodes)?;
     // F-1771 (ADR 1827 D5): so that the estimate of a check can be compared
-    let made = condense::work().sparse_factors - made_before;
+    let made = condense::work().sparse_factors - before.sparse_factors;
     if yields && made > 0 {
         watch::note(&format!(
             "{made} factorisations in {iterations} iterations of {} load steps",
             steps.len()
+        ));
+    }
+    if options.keep_factor.is_some() {
+        let after = condense::work().old_factor;
+        let [used, took, left] = std::array::from_fn(|k| after[k] - before.old_factor[k]);
+        watch::note(&format!(
+            "the last factor used again in {used} iterations, with {took} steps; given up for a new one in {left}"
         ));
     }
     Ok(ContactResult {

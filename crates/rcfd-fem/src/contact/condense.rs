@@ -250,12 +250,14 @@ pub struct Work {
     pub steps: usize,
     /// Changes of low rank of a dense factor.
     pub updates: usize,
+    /// Iterations solved with an older factor, their steps, and those that gave it up (ADR 1827 D16).
+    pub old_factor: [usize; 3],
 }
 
 thread_local! {
     static WORK: Cell<Work> = const { Cell::new(Work {
         seconds: 0.0, condensing: 0.0, solves: 0, sparse_factors: 0, condensations: 0, dense_factors: 0, steps: 0,
-        updates: 0,
+        updates: 0, old_factor: [0; 3],
     }) };
 }
 

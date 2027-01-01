@@ -1,0 +1,22 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_keep_factor_f1771 b4_the_values_of_the_case_file_take_fewer_factors
+diff --git a/crates/rcfd-fem/src/contact/old_factor.rs b/crates/rcfd-fem/src/contact/old_factor.rs
+--- a/crates/rcfd-fem/src/contact/old_factor.rs
++++ b/crates/rcfd-fem/src/contact/old_factor.rs
+@@ -27,7 +27,7 @@ const NEAR: f64 = 1e-6;
+ /// `a x = b` for a symmetric `a` by the factor in `cache`; `outer` is the residual of the iteration over its first value.
+ /// `None` when there is no such factor, when `a` is the factored matrix, and when the steps do not get there (D14).
+ pub(super) fn solve(a: &CsrMatrix, b: &[f64], cache: &FactorCache, outer: f64, o: KeepFactor) -> Option<Vec<f64>> {
+-    let (_, l) = cache.last.as_ref().filter(|(c, _)| c.n == a.n)?;
++    let (old, l) = cache.last.as_ref().filter(|(c, _)| c.n == a.n)?;
+     if cache.holds(a) {
+         return None;
+     }
+@@ -40,7 +40,7 @@ pub(super) fn solve(a: &CsrMatrix, b: &[f64], cache: &FactorCache, outer: f64, o
+     let mut rz = dot(&r, &z);
+     let mut q = vec![0.0; a.n];
+     for step in 1..=o.most_steps {
+-        a.matvec(&p, &mut q);
++        old.matvec(&p, &mut q);
+         let energy = dot(&p, &q);
+         // also when it is not a number
+         if energy.is_nan() || energy <= 0.0 {
