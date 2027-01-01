@@ -365,3 +365,10 @@ Whether V1 can be trusted is measured in ADR 1849 (F-1793, on its own branch), w
 **All valve runs used `alpha_u` 0.9.** A step in time of this solver depends on that value; how much here is also measured in ADR 1849.
 
 **The two red jobs of the run.** All 15 jobs have ended. `rows (t1_)` is red because of T1. `judge` is red because of one assertion, the mass limit of V2 (4.8e-9 against 1e-10). The assertions before it in the same test held: the valve at rest still changes by at most 0.12 % (limit 0.5), V1 is at most 0.25 % off (limit 3), and no part of the wall lies above y+ 300 (limit 5 %). The four other tests of `judge` report only, and passed. They gave the numbers of V1 upwind and V3 in the table. The worst mass error of all, 6.0e-9, is from the runs with upwind, which report it and do not fail on it.
+
+## Amendment 8 (2027-01-01): what goes to main, and what stays open
+
+- The three edits of existing tests are in this branch. They were approved by the maintainer, as the lead reported it.
+- Nothing in the solver changed for V2 or for the steps that do not settle. [Dynamic mesh](../dynamic-mesh.md) tells the user of both, and a run with such steps says so by `unsettled_steps` (ADR 1812).
+- The tests of T1 and of V1 with V2 stay in the files as known misses. V1 with V2 fails on the mass alone.
+- The heated plate and channel (rows A2 and C1 to C5 of ADR 1646) are not in this branch. They have to run again and come with a request of their own.
