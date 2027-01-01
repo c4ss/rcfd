@@ -15,8 +15,9 @@ use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{rcfd_info, Error, Result};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+mod by_triangle;
 mod face_angle;
 
 const NONE: usize = usize::MAX;
@@ -93,6 +94,10 @@ pub struct TetOptions {
     /// `false` leaves the mesh as the refinement and the quality pass made it. With `true` a surface that cannot be meshed as
     /// it is gets a second try with other diagonals on its flat faces (ADR 1468), which with `false` stays an error.
     pub limit_face_angle: bool,
+    /// Recover the surface triangle by triangle (ADR 1851), which ends at needle triangles where the usual halving of missing
+    /// edges does not. The recovery then also ends early, with the place, if it makes no headway. `false` (the default)
+    /// halves as before.
+    pub by_triangle: bool,
 }
 
 impl Default for TetOptions {
@@ -107,6 +112,7 @@ impl Default for TetOptions {
             max_steiner_factor: 100,
             quality_sweeps: 0,
             limit_face_angle: true,
+            by_triangle: false,
         }
     }
 }
@@ -686,6 +692,8 @@ fn sorted3(a: usize, b: usize, c: usize) -> [usize; 3] {
 #[derive(Clone)]
 struct SubSurf {
     tris: Vec<[usize; 3]>,
+    /// The triangle of the given surface that each one is a part of.
+    of: Vec<usize>,
     tags: Vec<u32>,
     alive: Vec<bool>,
     edges: BTreeMap<(usize, usize), Vec<usize>>,
@@ -696,6 +704,7 @@ impl SubSurf {
     fn new() -> SubSurf {
         SubSurf {
             tris: vec![],
+            of: vec![],
             tags: vec![],
             alive: vec![],
             edges: BTreeMap::new(),
@@ -703,10 +712,11 @@ impl SubSurf {
         }
     }
 
-    fn add(&mut self, t: [usize; 3], tag: u32) {
+    fn add(&mut self, t: [usize; 3], tag: u32, of: usize) {
         let id = self.tris.len();
         self.tris.push(t);
         self.tags.push(tag);
+        self.of.push(of);
         self.alive.push(true);
         for k in 0..3 {
             let (a, b) = (t[k], t[(k + 1) % 3]);
@@ -735,14 +745,14 @@ impl SubSurf {
         let ids = self.edges.get(&(a.min(b), a.max(b))).cloned().unwrap_or_default();
         for id in ids {
             let t = self.tris[id];
-            let tag = self.tags[id];
+            let (tag, of) = (self.tags[id], self.of[id]);
             let k = (0..3)
                 .find(|&k| (t[k] == a && t[(k + 1) % 3] == b) || (t[k] == b && t[(k + 1) % 3] == a))
                 .expect("edge in triangle");
             let (u, v, w) = (t[k], t[(k + 1) % 3], t[(k + 2) % 3]);
             self.remove(id);
-            self.add([u, m, w], tag);
-            self.add([m, v, w], tag);
+            self.add([u, m, w], tag, of);
+            self.add([m, v, w], tag, of);
         }
     }
 }
@@ -765,6 +775,8 @@ struct Ctx {
     spaced: bool,
     /// `recover` halves no edge shorter than this: a sign of halving without end (ADR 1468 D2).
     shortest: f64,
+    /// Points below this number are corners of the given surface, which is recovered triangle by triangle; 0: by halving.
+    corners: usize,
     rep: TetReport,
 }
 
@@ -773,10 +785,18 @@ impl Ctx {
         if self.rep.steiner_surface + self.rep.steiner_interior >= self.budget {
             return merr("Steiner point budget exhausted during boundary recovery or refinement");
         }
-        let m = midpoint(self.d.pts[a], self.d.pts[b]);
+        let (a, b, m) = if self.corners > 0 {
+            self.cut(a, b)
+        } else {
+            (a, b, midpoint(self.d.pts[a], self.d.pts[b]))
+        };
         let mi = self.d.insert(m)?;
         self.rep.steiner_surface += 1;
+        let first = self.s.tris.len();
         self.s.split_edge(a, b, mi);
+        if self.corners > 0 {
+            self.s.relax(&self.d.pts, first);
+        }
         self.dirty = true;
         Ok(())
     }
@@ -794,6 +814,8 @@ impl Ctx {
     }
 
     fn recover(&mut self) -> Result<()> {
+        let clock = Instant::now();
+        let mut said = clock.elapsed();
         loop {
             let missing: Vec<(usize, usize)> = self
                 .s
@@ -802,6 +824,16 @@ impl Ctx {
                 .copied()
                 .filter(|&(a, b)| !self.d.has_edge(a, b))
                 .collect();
+            // a line every 10 s, since a recovery that runs away is silent otherwise
+            if clock.elapsed() >= said + Duration::from_secs(10) {
+                said = clock.elapsed();
+                rcfd_info!(
+                    "recovering the surface: {:.0} s, {} points added to it, {} edges missing",
+                    said.as_secs_f64(),
+                    self.rep.steiner_surface,
+                    missing.len()
+                );
+            }
             if !missing.is_empty() {
                 for (a, b) in missing {
                     if self.s.edges.contains_key(&(a, b)) && !self.d.has_edge(a, b) {
@@ -1315,7 +1347,7 @@ fn runaway_edge(surface: &TriSurface) -> f64 {
 /// shorter edges, is tried again with the Delaunay diagonals of its flat faces (ADR 1468 D2): halving a diagonal that is not
 /// Delaunay makes thinner triangles, whose edges are missing in turn.
 fn recovered(surface: &TriSurface, opt: &Within, spaced: bool) -> Made<Ctx> {
-    if !opt.limit_face_angle {
+    if !opt.limit_face_angle || opt.by_triangle {
         return recover_as_given(surface, opt, spaced, 0.0);
     }
     let shortest = runaway_edge(surface);
@@ -1352,7 +1384,12 @@ fn recover_as_given(surface: &TriSurface, opt: &Within, spaced: bool, shortest: 
         split_boundary: opt.split_boundary,
         budget: opt.max_steiner_factor * used.len() + 10000,
         spaced,
-        shortest: if opt.bounded { runaway_edge(surface) } else { shortest },
+        corners: 0,
+        shortest: if opt.bounded || opt.by_triangle {
+            runaway_edge(surface)
+        } else {
+            shortest
+        },
         rep: TetReport {
             input_points: used.len(),
             ..Default::default()
@@ -1362,17 +1399,27 @@ fn recover_as_given(surface: &TriSurface, opt: &Within, spaced: bool, shortest: 
         map[v] = ctx.d.insert(surface.points[v])?;
     }
     for (i, t) in surface.tris.iter().enumerate() {
-        ctx.s.add([map[t[0]], map[t[1]], map[t[2]]], surface.tags[i]);
+        ctx.s.add([map[t[0]], map[t[1]], map[t[2]]], surface.tags[i], i);
+    }
+    if opt.by_triangle {
+        ctx.corners = ctx.d.pts.len();
     }
     let budget = ctx.budget;
-    if opt.bounded {
+    if opt.by_triangle {
+        ctx.budget = budget.min(2 * used.len() + 2000);
+    } else if opt.bounded {
         ctx.budget = budget.min(recovery_bound(used.len()));
     }
     if let Err(error) = ctx.recover() {
-        return Err(NoMesh {
-            error,
-            at: ctx.d.pts.last().copied(),
-        });
+        let at = ctx.d.pts.last().copied();
+        let error = match at {
+            Some(p) if opt.by_triangle => Error::Mesh(format!(
+                "the surface could not be recovered near ({:.5e}, {:.5e}, {:.5e}), after {} points added to it: {error}",
+                p[0], p[1], p[2], ctx.rep.steiner_surface
+            )),
+            _ => error,
+        };
+        return Err(NoMesh { error, at });
     }
     ctx.budget = budget;
     Ok(ctx)
