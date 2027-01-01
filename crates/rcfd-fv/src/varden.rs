@@ -1932,6 +1932,17 @@ impl VarDensitySolver {
             }
         }
 
+        if s.keep_diagonal && std::env::var_os("FLUX_NET").is_some() {
+            // TRIAL of ADR 1834, row D5: the face flux with the H and A of `net`
+            for c in 0..n {
+                let d = div_phi[c].max(0.0) / s.alpha_u;
+                a_p[c] -= d;
+                for k in 0..3 {
+                    h[c][k] -= d * u_old[c][k];
+                }
+            }
+        }
+
         // ---- pressure equation -------------------------------------------------------------
         let r_au: Vec<f64> = (0..n).map(|c| vol[c] / a_p[c]).collect();
         let r_atu: Vec<f64> = match s.coupling {
