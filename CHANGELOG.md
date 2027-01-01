@@ -45,10 +45,6 @@ the Python functions, output formats or default numerical results; a patch versi
     plane anew, and do not continue a study that was begun before this change.
   * `algorithm = "coupled"` refuses a tilted plane, as before; the message now names `solver.oblique_symmetry`.
 
-* A contact of a solid case without friction takes up to 100 passes in a load step while its largest gap still falls; it was an
-  error after 20. A very flat or small face in the first surface needs them. `warnings` says so and names the place, and so does the
-  error when the gap does not close. Cases that settled before keep every bit.
-
 ### Added
 
 * `solver.symmetry_face_value = "face_centre"` for `simple` and `simplec`: on tetrahedra a symmetry plane takes the speed, the turbulence
