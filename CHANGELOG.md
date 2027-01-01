@@ -98,6 +98,10 @@ cases and its roadmap note states the gap.
 
 ### Fixed
 
+* The report `heat_flow` of a gas (`fluid.density = "ideal_gas"` or `"real_gas"`) was wrong at walls of slanted cells such as tetrahedra,
+  while the run itself was right. In two measured cases on coarse tetrahedra it was 7.7 and 25 percent off; other meshes can differ more or
+  less. It is now the heat of the energy equation. This holds for `solver.convection = "linear_upwind"`, the default, and the TVD schemes.
+  The printed value changes on such meshes; on boxes of bricks no bit does (F-1741).
 * **Results change for a start from a run on another mesh of tetrahedra.** Where the neighbours of a tetrahedron lie nearly in one
   plane with it, as at an edge of a body, the slope of the field was wrong without bound and the value put on the new mesh was
   clipped to the highest or lowest one near by. It now takes the slope from more cells. This concerns a restart on another mesh

@@ -62,7 +62,8 @@ fn with_reports(root: &Path, mut s: RunSummary) -> (RunSummary, bool) {
 
 /// Adds `turbulence_runaway` to a reply `v` about the run in `dir`, as the solver's finish event has it and only when the
 /// turbulence quantities of the run ran away (ADR 1534), and likewise `held_back`,
-/// `loose_tolerance` and `pressure_floor` of a run that is not right in time (ADR 1704 D7, ADR 1725 D4, ADR 1727 D4), and
+/// `loose_tolerance` and `pressure_floor` of a run that is not right in time (ADR 1704 D7, ADR 1725 D4, ADR 1727 D4),
+/// `unsettled_steps` of one whose steps used up their passes (ADR 1812 D2), and
 /// `steady_floor` of a steady one that did not converge (ADR 1728 D5).
 pub(crate) fn add_runaway(v: &mut Value, dir: &Path) {
     let metrics = atomic::read_json::<Value>(&dir.join("metrics.json")).unwrap_or(Value::Null);
@@ -71,6 +72,7 @@ pub(crate) fn add_runaway(v: &mut Value, dir: &Path) {
         "held_back",
         "loose_tolerance",
         "pressure_floor",
+        "unsettled_steps",
         "steady_floor",
     ] {
         if let Some(r) = metrics["solver_finish"].get(key) {
