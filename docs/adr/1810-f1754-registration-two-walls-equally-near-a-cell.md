@@ -85,3 +85,21 @@ C1 and C3 use the box as well as the duct. C2 stays with the duct and is met by 
 ## Amendment 2 (2027-01-01, before D5 is run): a box with flow through it
 
 Only `k_omega_sst` takes a moving wall; the other models refuse the case of D5. So D5 uses the same box with all walls at rest and flow through it, for every model alike: in through the left side between the heights 12/32 and 20/32 at speed 1, out through the right side between 4/32 and 12/32. All four corners then have two walls at rest and a flow that turns in them. Measured as in D5, over the friction of the lower wall; the rest of D5 stands.
+
+## Amendment 3 (2027-01-01, D5 measured; before D6): the shifts turn only some corners
+
+D5, by hand with a program of 42571d2fc, largest change of a wall's friction over that of the lower wall. Every run settled; `spalart_allmaras` and `mixing_length` with `upwind`, since the first swung with `linear_upwind`.
+
+| Model | shift (0.1, 0.3) | shift (1/3, 1/7) | shift (10.1, 20.7) | numbered the other way | 1000 times as large |
+|---|---|---|---|---|---|
+| `k_epsilon` | 7e-14 | 8.7e-8 | 6e-13 | 7e-10 | 2.6e-5 |
+| `k_omega_sst` | 2e-14 | 8.0e-9 | 1e-13 | 8e-10 | **4.8e-3** |
+| `k_omega_sst`, `wall_omega = "low_re"` | 2e-14 | 2e-14 | 1e-13 | 1e-10 | 6e-9 |
+| `spalart_allmaras` | 4e-15 | **5.6e-6** | 1e-13 | 7e-10 | 1.1e-6 |
+| `mixing_length`, `van_driest` | 9e-15 | **1.1e-5** | 3e-13 | 5e-10 | 3.5e-5 |
+
+The choice does react to a shift, and the model without a law at the wall does not. But a shift turns only the corners that rounding happens to turn, so these numbers say nothing about the worst case. Renumbering the mesh changes nothing: the walls are taken in the order of the case file, not of the mesh. And a larger box may differ for another reason than the choice.
+
+**D6, the whole span:** the box with its width times `1 + 1e-9` against the same with `1 - 1e-9`. All corners then take the one pair of walls, or all the other; the flow itself changes by about 1e-9. The same pair at 1000 times the size, and each size against the other with the same pair of walls, separates the size from the choice.
+
+What D6 gives is the number by which the fault matters on this flow.
