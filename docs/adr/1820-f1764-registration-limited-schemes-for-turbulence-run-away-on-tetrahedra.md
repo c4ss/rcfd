@@ -61,3 +61,18 @@ Row A-3 shows the fault and not a cure. When part B cures it, the row changes wi
 ## Part B: the cure
 
 Registered in an amendment before its code. Condition of the lead: the cause is clear and bricks keep their bits; otherwise a warning on meshes with tetrahedra.
+
+## Results of part A, 2027-01-01
+
+Hosted run 53080362740 on `f7a949dba` (Windows): clippy of `rcfd-fv` and `rcfd-api` with their tests is clean.
+
+| Row | Result | Verdict |
+|---|---|---|
+| A-1 | four schemes, mesh from a file: fix `"upwind"`, the text names tetrahedra, the fix silences the rule | passed |
+| A-2 | without a file: fix `"tvd_van_leer"` as before | passed |
+| A-3 | omega ran away at iteration 6, in cell 690; the message names tetrahedra and `upwind`; on bricks and with `upwind` it does not | passed |
+| A-4 | `turbulence_range_f1340` 8 passed (1 ignored, as before), `runaway_advice_f1486` 4 passed, unedited | passed; `baseline_hashes` and the mutation patches run in the pull request |
+
+The planted fault of part A had not run when this was written; it runs in the pull request too.
+
+Part B is not in this request.
