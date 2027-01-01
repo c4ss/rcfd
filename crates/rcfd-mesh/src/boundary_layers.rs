@@ -15,7 +15,7 @@ use crate::predicates::orient3d;
 use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
 use crate::tetmesh::{flat_delaunay, tetrahedralize, TetMesh, TetOptions, TetReport};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, unit, Vec3};
-use rcfd_core::{cancel, Error, Result};
+use rcfd_core::{cancel, rcfd_info, Error, Result};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -1713,6 +1713,7 @@ fn fill(
             }
             Err(e) => {
                 retries += 1;
+                rcfd_info!("the inside of the layers could not be meshed, all heights are halved (round {retries} of {RETRIES}): {e}");
                 c.halve(&all, LayerLimit::Inside);
                 c.inside = Some(e.to_string());
                 continue;

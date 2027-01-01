@@ -526,9 +526,9 @@ fn l_wedge() {
         );
         assert_eq!(sharp.place[..2], [1.0, 0.0], "L8 {name}");
     }
-    // ADR 1844 D3: one place, the edge
+    // ADR 1844 D3: one place, the edge, whose upper end belongs to the top too
     assert_eq!(r.bare.len(), 1, "{:?}", r.bare);
-    assert_eq!((r.bare[0].points, r.bare[0].groups.len()), (edge.len(), 2));
+    assert_eq!((r.bare[0].points, r.bare[0].groups.len()), (edge.len(), 3));
     verify(&s, &m, &r, &[("mirror", Some(2))], &[]);
 }
 
