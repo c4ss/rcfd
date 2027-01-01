@@ -483,8 +483,7 @@ fn z_a_seat_that_opens_in_one_step_is_named() {
     let (penalty, options) = contact_options(&m, "cone.right", false);
     let pair = ContactPair::new("cone.right", Target::Surface("seat.left".into()), penalty).offset(-1e-8);
     let e = contact::solve(&m, &[], &[], &[pair], &options)
-        .err()
-        .expect("no answer")
+        .expect_err("no answer")
         .to_string();
     println!("Z {e}");
     for part in [
