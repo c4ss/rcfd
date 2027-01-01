@@ -29,6 +29,8 @@ const KEYS: [&str; 8] = [
 const CHANGE_AT: &str = "change_at";
 const REPEAT_AT: &str = "repeat_at";
 const FLOOR: &str = "repeat_floor";
+/// Its default, Pa.
+const LEAST_SWING: f64 = 1.0e6;
 const TABLE: &str = "contact_solver";
 
 /// The way to the states where friction makes it count.
@@ -166,12 +168,17 @@ pub(super) fn fields(solver: Schema) -> Schema {
         )
         .field(
             FLOOR,
-            Schema::float(1.0e6)
+            Schema::float(LEAST_SWING)
                 .unit("Pa")
                 .doc("The least stress the change of a set of change_at or repeat_at is held against, for a set that hardly swings")
                 .hash_omit_default()
                 .write_omit_default(),
         )
+}
+
+/// `repeat_floor` of the table `solver`, which does not write the default.
+fn least_swing(solver: &Value) -> f64 {
+    solver[FLOOR].as_f64().unwrap_or(LEAST_SWING)
 }
 
 impl SolidCase {
@@ -245,7 +252,7 @@ impl SolidCase {
                 format!("{share}: must be above 0 and below 1"),
             ));
         }
-        let floor = f64_at(&bodies[TABLE], FLOOR);
+        let floor = least_swing(&bodies[TABLE]);
         if !(floor > 0.0 && floor.is_finite()) {
             out.push(diag(t, &at(FLOOR), format!("{floor}: must be above 0")));
         }
@@ -269,7 +276,7 @@ impl SolidCase {
             judges_missing: str_at(solver, "repeat_judges") == "change_and_missing",
             change_at: strings(solver, CHANGE_AT),
             repeat_at: strings(solver, REPEAT_AT),
-            floor: f64_at(solver, FLOOR),
+            floor: least_swing(solver),
         }
     }
 
