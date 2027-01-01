@@ -449,7 +449,7 @@ fn d2_where_they_part() {
             if n <= 5 || n % 10 == 0 {
                 let drho = largest(before.iter().zip(&a.flow.rho).map(|(x, y)| y / x - 1.0));
                 println!(
-                    "D2 {name} step {n}: walls {:.1e?}; density of a cell changes by {drho:.1e}; {}",
+                    "D2 {name} step {n}: walls {:?}; density of a cell changes by {drho:.1e}; {}",
                     walls_apart(&a, &b),
                     text(&apart(&a, &b))
                 );
@@ -476,7 +476,7 @@ fn d3_a_tighter_tolerance() {
                 };
                 let ((a, i), (b, j)) = (fork(false), fork(true));
                 println!(
-                    "D3 {name} one step, number {n}, tolerance {tol:.0e} (ends {:.1e}, {:.1e}): walls {:.4e?}; {}",
+                    "D3 {name} one step, number {n}, tolerance {tol:.0e} (ends {:.1e}, {:.1e}): walls {:?}; {}",
                     i.change,
                     j.change,
                     walls_apart(&a, &b),
@@ -506,7 +506,7 @@ fn d4_a_disturbed_start() {
             for seed in [1e-13, 1e-9] {
                 let b = fifty(Case { seed, ..c }, keep);
                 println!(
-                    "D4 {name} keep {keep} disturbed {seed:.0e}: walls {:.1e?}; {}",
+                    "D4 {name} keep {keep} disturbed {seed:.0e}: walls {:?}; {}",
                     walls_apart(&a, &b),
                     text(&apart(&a, &b))
                 );
@@ -524,9 +524,9 @@ fn d5_kept_with_the_face_flux_of_net() {
         let b = fifty(c, true);
         std::env::set_var("FLUX_NET", "1");
         let t = fifty(c, true);
-        println!("D5 {name} net against kept: walls {:.2e?}", walls_apart(&a, &b));
+        println!("D5 {name} net against kept: walls {:?}", walls_apart(&a, &b));
         println!(
-            "D5 {name} net against kept with the flux of net: walls {:.2e?}; {}",
+            "D5 {name} net against kept with the flux of net: walls {:?}; {}",
             walls_apart(&a, &t),
             text(&apart(&a, &t))
         );
@@ -547,7 +547,7 @@ fn d6_finer_meshes() {
                 [x, w[1].iter().sum::<f64>() * by]
             };
             println!(
-                "D6 {name} {n} cells: walls {:.3e?}; force along x and heat: net {:.5e?}, kept {:.5e?}",
+                "D6 {name} {n} cells: walls {:?}; force along x and heat: net {:?}, kept {:?}",
                 walls_apart(&a, &b),
                 total(&a),
                 total(&b)
