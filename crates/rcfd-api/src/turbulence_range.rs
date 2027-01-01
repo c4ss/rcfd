@@ -249,7 +249,8 @@ impl RangeWatch {
     pub fn advise(&mut self, case: &Case) {
         if let Some(r) = &mut self.found {
             r.scheme = unlimited_scheme(case);
-            r.tetrahedra &= get_s(case, "turbulence.convection") != "upwind";
+            r.tetrahedra &=
+                get_s(case, "turbulence.convection") != "upwind" && !crate::limited_upstream_opt::bounded(case);
             r.wall_omega = r.quantity == "omega"
                 && get_s(case, "turbulence.model") == "k_omega_sst"
                 && get_s(case, "turbulence.wall_omega") == "automatic"

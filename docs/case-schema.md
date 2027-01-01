@@ -173,7 +173,8 @@ between about 3 and 20, and `validate_case` of the assistant warns with a y+ est
 Convection of k and omega uses `turbulence.convection`. `upwind` is the default. `tvd_van_leer` is of higher order and has a
 limiter. `linear_upwind`, `quick`, `central` and `blended` have none, and omega can run away with them (rule SV309 below).
 **On a mesh with tetrahedra keep `upwind`:** there `tvd_van_leer` and the other limited schemes ran away within 3 to 7 iterations
-([ADR 1820](adr/1820-f1764-registration-limited-schemes-for-turbulence-run-away-on-tetrahedra.md)).
+([ADR 1820](adr/1820-f1764-registration-limited-schemes-for-turbulence-run-away-on-tetrahedra.md)), unless
+[`turbulence.limited_upstream`](#limited-schemes-for-turbulence-on-tetrahedra-turbulencelimited_upstream-f-1764-adr-1820) is `"bounded"`.
 Such a run ends at once with exit code 6, for every model with transport equations
 ([what counts, and how to switch it off](run-control.md#a-run-whose-turbulence-quantities-ran-away-adr-1415)).
 
@@ -4645,6 +4646,20 @@ Measured (ADR 0081):
 * Second order is kept on the Kovasznay flow (L2 order 2.17 on the finest pair, error within 1 % of the unlimited scheme).
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
+
+## Limited schemes for turbulence on tetrahedra (`turbulence.limited_upstream`, F-1764, ADR 1820)
+
+A limited scheme such as `tvd_van_leer` compares two slopes, and needs the value one cell further upstream for it. Behind a brick there
+is such a cell. Behind a tetrahedron, a pyramid or a prism there is none.
+
+- `gradient` (default): the value comes from the slope in the cell. On tetrahedra it can lie below everything that flows into the cell.
+  The limiter then stays open in a low point, `omega` sinks to its floor, and the run runs away.
+- `bounded`: on cells of fewer than six faces the value is kept between the lowest and the highest value that flows into the cell, and
+  the face value is solved for together with the cell, so convection cannot make a positive quantity negative. On bricks nothing changes.
+
+It acts on `k`, `omega`, `epsilon` and `nuTilda` of `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and `spalart_allmaras`, not on the
+velocity. It is refused where it would change nothing: with another model, or with a `turbulence.convection` that has no limiter.
+It removes this one cause of a runaway; others can remain.
 
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 

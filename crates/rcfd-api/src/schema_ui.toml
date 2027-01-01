@@ -1315,6 +1315,10 @@ advanced = "A model constant; change it only to reproduce a published set-up."
 [keys."turbulence.length_scale"]
 advanced = "For the algebraic models (smagorinsky, wale, mixing_length) only."
 
+[keys."turbulence.limited_upstream"]
+see = "case-schema.md#limited-schemes-for-turbulence-on-tetrahedra-turbulencelimited_upstream-f-1764-adr-1820"
+advanced = "Only for a limited scheme of the turbulence equations on tetrahedra or prisms; the default keeps earlier results."
+
 [keys."turbulence.low_re"]
 advanced = "A model variant or wall treatment; the default is the standard form."
 

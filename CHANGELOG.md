@@ -38,6 +38,9 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `turbulence.limited_upstream = "bounded"` lets the limited schemes of `turbulence.convection`, such as `tvd_van_leer`, run on
+  tetrahedra, where they ran away. Off by default; on bricks nothing changes (F-1764). See "Limited schemes for turbulence on
+  tetrahedra" in [docs/case-schema.md](docs/case-schema.md).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part

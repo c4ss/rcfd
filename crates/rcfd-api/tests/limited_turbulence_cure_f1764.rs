@@ -1,5 +1,5 @@
-//! F-1764, ADR 1820, part B: the limited schemes of `turbulence.convection` on tetrahedra. Rows B-1 to B-4; B-5 is a unit test of
-//! `rcfd_fv::convection_positive`. Every case text is a `format!` template, so `rules_w19c` E2 does not evaluate it.
+//! F-1764, ADR 1820, part B: the limited schemes of `turbulence.convection` on tetrahedra. Rows B-1 to B-4,
+//! B-7 and B-8; B-5 is a unit test of `rcfd_fv::convection_positive`. Every case text is a `format!` template, so `rules_w19c` E2 does not evaluate it.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -12,20 +12,29 @@ const LIMITED: [&str; 3] = ["tvd_van_leer", "tvd_minmod", "tvd_superbee"];
 
 /// The box 2 x 1 x 0.5 of free tetrahedra with flow along x; `low` and `high` are the sides y = 0 and y = 1.
 fn case(scheme: &str, low: &str, high: &str) -> Case {
+    Case::parse_toml(&text(scheme, low, high)).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// The same as text, with `turbulence.limited_upstream = "bounded"` for a limited scheme.
+fn text(scheme: &str, low: &str, high: &str) -> String {
     let file = format!("{}/tests/data/f1764_free_tetrahedra.msh", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
     let nu = if high.contains("symmetry") { 1e-7 } else { 5e-5 };
-    let text = format!(
+    let key = if scheme.starts_with("tvd") {
+        "limited_upstream = \"bounded\"\n"
+    } else {
+        ""
+    };
+    format!(
         "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n[physics]\nnu = {nu}\nrho = 1.0\n[initial]\nvelocity = [1.0, 0.0, 0.0]\n\
          [solver]\nalgorithm = \"simplec\"\nalpha_u = 0.8\nvelocity_correction = \"face_flux\"\nconvection = \"linear_upwind\"\n\
          linear_upwind_gradient = \"point_neighbours\"\nlinear_upwind_limiter = \"barth_jespersen\"\nmax_iterations = 300\n\
-         tolerance_u = 1e-9\ntolerance_p = 1e-9\n[turbulence]\nmodel = \"k_omega_sst\"\nconvection = \"{scheme}\"\n\
+         tolerance_u = 1e-9\ntolerance_p = 1e-9\n[turbulence]\nmodel = \"k_omega_sst\"\nconvection = \"{scheme}\"\n{key}\
          [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\nturbulence = \"inlet\"\n\
          turbulence_spec = \"values\"\nk_value = 1e-4\nomega_value = 10.0\n\
          [boundaries.xmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n\
          [boundaries.ymin]\n{low}[boundaries.ymax]\n{high}[boundaries.zmin]\nvelocity = \"symmetry\"\n\
          [boundaries.zmax]\nvelocity = \"symmetry\"\n"
-    );
-    Case::parse_toml(&text).unwrap_or_else(|e| panic!("{e:?}\n{text}"))
+    )
 }
 
 const ALONG: &str = "velocity = \"moving_wall\"\nvelocity_value = [1.0, 0.0, 0.0]\n";
@@ -133,5 +142,41 @@ fn b3_b4_the_matrix_keeps_a_positive_field_positive() {
         assert!(opened > 100, "{limiter:?}: {opened}");
         assert!(worst <= 1e-12, "B-3 {limiter:?}: {worst:.1e}");
         assert!(apart <= 1e-12, "B-4 {limiter:?}: {apart:.1e}");
+    }
+}
+
+#[test]
+fn b7_without_the_key_it_runs_away_as_before() {
+    let plain = text("tvd_van_leer", ALONG, PLANE).replace("limited_upstream = \"bounded\"\n", "");
+    let mut sim = Simulation::new(&Case::parse_toml(&plain).unwrap()).unwrap_or_else(|e| panic!("{e:?}"));
+    sim.run(20);
+    let r = sim.turbulence_runaway().expect("B-7: no runaway in 20 iterations");
+    println!("B-7: away at {} (20)", r.step);
+}
+
+#[test]
+fn b8_refused_where_nothing_reads_it() {
+    let good = text("tvd_van_leer", WALL, WALL);
+    let errors = |from: &str, to: &str| {
+        let changed = good.replace(from, to);
+        assert!(from == to || changed != good, "B-8: {from} is not in the case");
+        let all = Case::parse_toml(&changed).err().unwrap_or_default();
+        let here = all.into_iter().filter(|d| d.path == "turbulence.limited_upstream");
+        here.map(|d| d.message).collect::<Vec<_>>()
+    };
+    let model = "model = \"k_omega_sst\"";
+    for name in ["k_epsilon", "k_omega_sst", "k_omega_wilcox", "spalart_allmaras"] {
+        let found = errors(model, &format!("model = \"{name}\""));
+        assert!(found.is_empty(), "B-8 {name}: {found:?}");
+    }
+    let limited = "convection = \"tvd_van_leer\"";
+    let other = [
+        (model, "model = \"rsm\"", "rsm"),
+        (limited, "convection = \"upwind\"", "upwind"),
+        (limited, "convection = \"linear_upwind\"", "linear_upwind"),
+    ];
+    for (from, to, name) in other {
+        let found = errors(from, to);
+        assert!(found.len() == 1 && found[0].contains(name), "B-8 {name}: {found:?}");
     }
 }

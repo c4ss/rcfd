@@ -39,7 +39,7 @@ use crate::restart::{self, Levels, Reader, RestartState};
 use crate::wall::{wall_distance, KaderLaw, Roughness, WallConstants};
 use rcfd_core::vec3;
 use rcfd_core::Result;
-use rcfd_fv::convection::ConvScheme;
+use rcfd_fv::convection::{convection, ConvScheme};
 use rcfd_fv::convection_positive::convection_positive;
 use rcfd_fv::ddt::{add_ddt, History, TimeScheme};
 use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
@@ -398,6 +398,9 @@ pub struct KEpsilon {
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
     pub gradient: Option<GradientOptions>,
+    /// Keeps the value further upstream that a limited scheme needs between what flows into the cell (F-1764, ADR 1820); `false`
+    /// from `new`.
+    pub bounded_upstream: bool,
     /// One diffusivity per periodic seam pair (F-296, ADR 0212 D1): the pairs with `periodic_seam.diffusivity = "pair"`.
     seam: crate::eddy::SeamPairs,
     wall_dist: Vec<f64>,
@@ -472,6 +475,7 @@ impl KEpsilon {
             sigma_k,
             sigma_e,
             gradient: None,
+            bounded_upstream: false,
             seam: Default::default(),
             wall_log: vec![false; geom.n_cells()],
             wall_dist,
@@ -672,7 +676,12 @@ impl KEpsilon {
             None
         };
         let wide = point_neighbour_gradient(g, self.convection, &cells, &bvals, &[]);
-        let mut m = convection_positive(
+        let assemble = if self.bounded_upstream {
+            convection_positive
+        } else {
+            convection
+        };
+        let mut m = assemble(
             g,
             phi,
             &cells,
