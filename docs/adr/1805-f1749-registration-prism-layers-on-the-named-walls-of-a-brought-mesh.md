@@ -215,8 +215,15 @@ F-1788 ([ADR 1844](1844-f1788-registration-wall-layers-at-sharp-edges-and-corner
 1. *L8.* The edge of 30 degrees gets layers now. The row stays, with a sharper wedge: 12 degrees at the edge in place of 30, for which the best direction is 84 degrees from both sides and the limit is 80. The points without layers must be those of that edge and no others. The wedge of 30 degrees becomes a row too: no point without layers, and L1 to L4 as for the others.
 2. *T2.* The box with the roof and both sides in one group is refused now; the test asks for it with `"incomplete": "allow"`, and also that it is refused without, with the name `sides`.
 
-## Amendment 10 (2027-01-01, after run 53107967338 and before the next run of W1 and W2)
+## Amendment 10 (2027-01-01, after run 53107967338 and before any result of W3 and W4)
 
-The run met every row but W1 and W2. The flow with layers did not come to rest: 3000 iterations in 5113 s without the residuals of 1e-6, and W2 was not reached. No friction was printed, so none is known.
+The run met every row but W1 and W2. **W1 and W2 are missed.** The flow with layers did not come to rest: 3000 iterations in 5113 s without the residuals of 1e-6, and W2 was not reached. No friction was printed, so none is known. Both stay as the test `w1_w2_known_miss`, which runs only when asked for.
 
-The case used `linear_upwind` with its usual gradient. That does not settle on tetrahedra, which F-1570 (ADR 1670) had found before, and the cure is a key of the case: `linear_upwind_gradient = "point_neighbours"`. Both flows, with layers and without, use it now. Limits, tolerances and the cap of 3000 iterations stay. The test prints residuals, friction and flow every 100 iterations, so that a flow that does not settle tells more.
+The case used `linear_upwind` with its usual gradient. That may not settle on tetrahedra, which F-1570 (ADR 1670) had found before, and there is a key of the case for it: `linear_upwind_gradient = "point_neighbours"`. Two new rows use it, with layers and without; limits, tolerances and the cap of 3000 iterations are those of W1 and W2. The test prints residuals, friction and flow every 100 iterations. `docs/meshing.md` tells users which gradient such a mesh needs.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W3 | as W1, with `point_neighbours` | within 3 percent of 1 | that of W1 | 1 percent | 3 | code verification |
+| W4 | as W2, with `point_neighbours` | its error is at least twice that of W3 | that of W2 | 5 to 10 percent | 2 | code verification |
+
+What this does to the decision rule: it asked for W1 and W2, so F-1749 is **partial** at best until the lead says otherwise, also if W3 and W4 hold.

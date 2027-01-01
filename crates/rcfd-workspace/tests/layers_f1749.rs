@@ -206,7 +206,7 @@ fn l11_a_surface_file_with_and_without_layers() {
 
 /// Laminar flow in the pipe, Re 100 on the diameter, the parabola at the inlet: the friction on `middle` over that of Hagen
 /// and Poiseuille for the flow that leaves, and the same for the pressure loss (reported, not judged).
-fn friction(root: &Path, mesh: &str) -> f64 {
+fn friction(root: &Path, mesh: &str, gradient: &str) -> Option<f64> {
     let text = format!(
         r#"
 [mesh]
@@ -233,7 +233,7 @@ velocity = [0.0, 0.0, 1.0]
 [solver]
 algorithm = "simplec"
 convection = "linear_upwind"
-linear_upwind_gradient = "point_neighbours"
+linear_upwind_gradient = "{gradient}"
 max_iterations = 3000
 tolerance_u = 1e-6
 tolerance_p = 1e-6
@@ -272,7 +272,9 @@ field = "p"
         sim.iteration(),
         sim.is_converged()
     );
-    assert!(sim.is_converged(), "{mesh}: not converged");
+    if !sim.is_converged() {
+        return None;
+    }
     let values = sim.report_values();
     let value = |name: &str| -> f64 {
         let (_, v) = values.iter().find(|(n, _)| n == name).unwrap();
@@ -283,21 +285,37 @@ field = "p"
     let f = value("friction") / (8.0 * 0.01 * q * 2.0 / 0.25);
     let p = (value("p_in") - value("p_out")) / (16.0 * 0.01 * q * 4.0 / (std::f64::consts::PI * 0.0625));
     println!("{mesh}: flow {q:.6}, friction {f:.5} and pressure loss {p:.5} of Hagen and Poiseuille");
-    f
+    Some(f)
 }
 
-/// W1: with layers the friction is within 3 percent; W2: without them the error is at least twice as large.
+/// W3: with layers the friction is within 3 percent; W4: without them the error is at least twice as large. Both with the
+/// gradient for tetrahedra (ADR 1805, amendment 10).
 #[test]
 fn w_layers_give_the_friction_of_a_pipe() {
     let (root, ws) = setup("w");
     std::fs::write(root.join("pipe.msh"), pipe().file).unwrap();
     build(&ws, "layered", json!({"file": "pipe.msh", "layers": stacks()})).unwrap();
-    let with = (friction(&root, "meshes/layered.rcfdmesh") - 1.0).abs();
-    let without = (friction(&root, "pipe.msh") - 1.0).abs();
+    let error = |mesh: &str| {
+        let f = friction(&root, mesh, "point_neighbours");
+        (f.unwrap_or_else(|| panic!("{mesh}: not converged")) - 1.0).abs()
+    };
+    let with = error("meshes/layered.rcfdmesh");
+    let without = error("pipe.msh");
     println!(
-        "W1: error {with:.4}; W2: error {without:.4}, {:.1} times",
+        "W3: error {with:.4}; W4: error {without:.4}, {:.1} times",
         without / with
     );
-    assert!(with <= 0.03, "W1: {with}");
-    assert!(without >= 2.0 * with, "W2: {without} against {with}");
+    assert!(with <= 0.03, "W3: {with}");
+    assert!(without >= 2.0 * with, "W4: {without} against {with}");
+}
+
+/// W1 and W2 missed: with the usual gradient the flow with layers does not settle within 3000 iterations.
+#[test]
+#[ignore = "heavy record: 85 min (ADR 1805, amendment 10)"]
+fn w1_w2_known_miss() {
+    let (root, ws) = setup("w1");
+    std::fs::write(root.join("pipe.msh"), pipe().file).unwrap();
+    build(&ws, "layered", json!({"file": "pipe.msh", "layers": stacks()})).unwrap();
+    let f = friction(&root, "meshes/layered.rcfdmesh", "face_neighbours");
+    assert_eq!(f, None, "W1 settles now: give it and W2 their limits back");
 }

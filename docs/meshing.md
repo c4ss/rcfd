@@ -695,6 +695,8 @@ the number of triangles; the checked meshes have a few thousand cells.
 - **A place without layers stops the build.** The refusal names each one: group, number of points, place, size and reason. Round or split the edge there, or give
   the group `"incomplete": "allow"`: then the mesh is made, `surface.layers.without` lists the places, and a note warns. The wall cells round such a place are
   as high as the whole stack, so y+, friction and heat flux are not to be trusted there. `"incomplete": "stop"` is what holds without the key.
+- **The flow on such a mesh** may not settle with `convection = "linear_upwind"` and its usual gradient, since most cells are tetrahedra: the residuals stop above the
+  tolerance. Set `solver.linear_upwind_gradient = "point_neighbours"` ([what it does](case-schema.md#neighbours-of-the-linear-upwind-gradient-solverlinear_upwind_gradient-f-1570-adr-1670)).
 - **At a kink of a wall** the line between two columns meets the face between them at another distance from the wall. `surface.layers.kink.most` says how
   many half layers away at the worst place, `place` where, and `faces_above_1` at how many faces. By hand it is `l sin(t) / h` for wall edges of length
   `l` on both sides of a kink that turns by `t`, with cells of height `h`: 200 and more with thin layers. Layers of like height on both sides do not
