@@ -4,7 +4,7 @@ Status: **REGISTERED 2027-01-01, before any measurement for F-1779.** Results go
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1779-a-mesh-step-without-headway-ends.md` ([the brief](briefs/f1779-a-mesh-step-without-headway-ends.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): todo; 0; 0; 0; 45020
+Size (agent): done; 0; 0; 0; 45020
 
 ## What was found
 
@@ -115,3 +115,16 @@ If a mesh of E1 or E3 changes, the work stops there and the lead is told which a
 | E5 | **met but for one test that fails without this too:** the existing tests of the mesher and of what uses it pass, none edited. In `rcfd-mesh` `nc1_camber_seam_h_refuses_the_reference` of `f726_cgrid_staggered` failed. It makes no tetrahedra, and the list of known failures on Linux has it since F-1311 (`docs/investigations/f1311-linux-gate/skip-list.tsv`). |
 
 Both planted faults were caught, M1 by E2 and M2 by E1. Clippy is clean.
+
+## Addendum 3 (2027-01-01): row E4, run 53163373467 (`ubuntu-24.04`)
+
+Half a straight pipe as an STL file through `build-mesh` with four layers on its wall, in a trial merge with the branch of ADR 1805. "Before" is the same program with the fault M1, so without the ending.
+
+| Edges round | Size asked | After | Before | Mesh |
+|---|---|---|---|---|
+| 40 | 0.11 | 2 s | 3 s | 10,549 cells, the same `content_hash`, steepest face 71.8 degrees |
+| 64 | 0.07 | 13 s | 13 s | 28,772 cells, the same `content_hash`, steepest face 72.8 degrees |
+
+**E4 is met:** each has a mesh. The first try did not run away here, with the ending or without: a surface file is given new triangles before it is filled, and the layers lie between them and the filling. So this row shows that the ending does no harm there, and not that it was needed.
+
+By the decision rule the item is **done**: E1 to E5 hold, and both faults are caught.

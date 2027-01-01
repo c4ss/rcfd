@@ -3,7 +3,7 @@
   "adr": "1835",
   "item": "F-1779",
   "base": "3fea4f6cc28bbea96f2b94eea0e25b485a4b6fac",
-  "status": "todo",
-  "note": "ADR 1835, 2027-01-01, registered: a step of the tetrahedral mesher that makes no headway ends with a message that names the place and the reason, and none is silent for more than about 10 s. Found with half a straight pipe of 14,336 triangles, which had no mesh after 1400 s. Measured first; no run yet.",
+  "status": "done",
+  "note": "ADR 1835, 2027-01-01: a first try of the volume mesher whose new points fall on old ones ends at once with the place and the reason, and the second try gives the mesh. Half a pipe with 40 edges round takes 8 s where it took about 600 s. No mesh changes in 342 cases of a sweep and in the tests; both planted faults caught; a long filling writes a line every 10 s. Runs 53119741478 and 53163373467.",
   "follow_ups": []
 }
