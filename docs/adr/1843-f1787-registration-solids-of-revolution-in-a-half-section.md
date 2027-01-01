@@ -175,7 +175,7 @@ Written before the run that it is for, and after trials of the program built fro
 - **C with matching cells**, a new row without a limit: the tubes of C with 18 rows of quadratic (54 of linear) cells on both sides. C itself keeps its cells and limits. In the trials its pressure at single nodes was off by up to 6.2e-2 for linear and 1.3e-2 for quadratic cells, so a miss is expected there.
 - **Side finding:** the pressure of a contact at single nodes where the cells of both sides do not match, and at the last node of a contactor of linear cells that ends level with the target: the contact method, in 3D as here, puts the force of linear cells at their nodes and takes three points per edge of quadratic ones. In a trial with matching linear cells the last node was open and the next one 37 % too high. Possible item: a gap averaged over each node's share for linear cells too, with the points split where the cells of the target meet.
 
-## Amendment 7, 2027-01-01: a ring that seats, and one that nothing holds
+## Amendment 8, 2027-01-01: a ring that seats, and one that nothing holds
 
 Written before any hosted run of these rows. The second step stands on the solid stack, so `sliding` of F-1681 is there. Trials of the built program led to this.
 

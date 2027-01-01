@@ -1,4 +1,4 @@
-//! F-1787 (ADR 1843, amendment 7): a ring pressed into a pocket of a softer metal, with pressure on the ring and on the block,
+//! F-1787 (ADR 1843, amendment 8): a ring pressed into a pocket of a softer metal, with pressure on the ring and on the block,
 //! uneven cells that do not match and a floor that opens over a part. Y1 to Y4 as in the ADR.
 
 mod flat_section;

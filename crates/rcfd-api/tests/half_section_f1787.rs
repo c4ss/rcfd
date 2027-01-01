@@ -375,7 +375,7 @@ fn k_what_is_refused() {
     says(&good.replace("bar.msh", "none.msh"), "mesh.file", "");
 }
 
-/// Y5 (ADR 1843, amendment 7): a ring in a tube that stands on a foot with nothing to press it down: the run with small sliding
+/// Y5 (ADR 1843, amendment 8): a ring in a tube that stands on a foot with nothing to press it down: the run with small sliding
 /// ends, and the report warns of the seat; with a load on the ring it does not.
 #[test]
 fn y_a_seat_without_force_is_named() {
@@ -413,7 +413,7 @@ fn y_a_seat_without_force_is_named() {
     }
 }
 
-/// X (ADR 1843, amendment 7): `[yielding]` in the case file: the tube of S3 with held ends bears 0.98 of the exact limit load and
+/// X (ADR 1843, amendment 8): `[yielding]` in the case file: the tube of S3 with held ends bears 0.98 of the exact limit load and
 /// not 1.02.
 #[test]
 fn x_the_limit_load_from_a_case_file() {

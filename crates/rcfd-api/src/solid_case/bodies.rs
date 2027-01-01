@@ -1300,7 +1300,7 @@ fn uncertain_places(r: &mut Map<String, Value>, b: &BodiesSetup, s: &ContactFiel
     let most = b.contacts.iter().map(|(name, _)| pressed(name)).fold(0.0, f64::max);
     for (name, _) in &b.contacts {
         let entry = &s.contacts[name];
-        // ADR 1843, amendment 7: in a half section
+        // ADR 1843, amendment 8: in a half section
         if entry.get("of").is_some() && most > 0.0 && pressed(name) <= NOTHING * most {
             said.push(format!(
                 "contacts.{name}: it bears no force at the end. If nothing else holds the body in that direction, its place there \

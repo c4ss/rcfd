@@ -2862,7 +2862,7 @@ impl ContactSet {
         Ok(())
     }
 
-    /// For the error of a failed solve in a half section (ADR 1843, amendment 7): the pairs that press along the axis and
+    /// For the error of a failed solve in a half section (ADR 1843, amendment 8): the pairs that press along the axis and
     /// had no closed point left at the end, since without friction nothing else may hold a body there.
     fn open_seats(&self) -> String {
         let history = self.history.borrow();
