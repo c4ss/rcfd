@@ -103,3 +103,25 @@ Files that the tests write, through `build_mesh` with a size of 0.1 and layers o
 
 2. *The refusal says what to do.* Each place has a remedy for its reason: a group that is not plane is to be split into one group for each plane face, a sharp edge is to be rounded or cut off, elsewhere thinner layers or more room. The last entry names `"incomplete": "allow"`. Row T2 of ADR 1805 asks for the first of them.
 3. *S5* uses `linear_upwind_gradient = "point_neighbours"`, the setting for tetrahedra of F-1570 (ADR 1670); the flow row W1 of ADR 1805 did not settle without it (its amendment 10).
+
+## Amendment 2 (2027-01-01, after run 53124788358 and before any run of the new rows)
+
+**What the run gave.** The full count held on the whole floor for every shape that gave a mesh: grooves of 30 to 150 degrees, ridges of 210 to 300, short ones of 30, 90, 270 and 330. The steepest faces were 67 to 84 degrees. Missed:
+
+- *S3, ridge of 330 degrees:* one face at 86.9 degrees, so no mesh, and S5 stopped at the same shape. *S6, groove of 12 degrees with `"allow"`:* one face at 88.8 among the tetrahedra. The refusal itself was as asked. The cause is looked for; its cure comes as an amendment of its own.
+- *S2, short ridge of 330 degrees:* a first cell of 1.052 of the height asked; the limit is 1.05.
+- *The cone:* the shape was wrong. Its floor began within a plane, which is not covered. The box round it is square now and the floor reaches its sides.
+- *L8 of ADR 1805:* the test counted two groups at the sharp edge; its upper end belongs to the top as well, so there are three.
+
+M1 and M2 count as not yet shown: their tests failed without the fault too.
+
+**New rows,** asked for by the lead: a stack that is thicker than what it stands on. The stack is as before, 0.0397 in all, so that the numbers are those of this ADR. All in the duct, across its whole width, sides square to the floor, 0.2 high or deep:
+
+- *narrow ridge:* an upright rib whose flat top is 0.02 wide, half the stack; *narrow groove:* a slot 0.02 wide.
+- *rounded ridge, rounded groove:* a fold of 90 degrees whose edge is rounded with a radius of 0.02, in pieces of 15 degrees.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| R1 | the four shapes: a mesh with the full count on the whole floor, or a refusal that names the places | one of the two; the full count for both ridges and the rounded groove | the lead's request; in the slot two stacks have 0.01 each at most, a quarter of the one asked | heights of a quarter and less in the slot | | code verification |
+| R2 | each: S2 and S3 | as S2 and S3 | as there | | | solution verification |
+| R3 | each: the time of `build_mesh` on the runner | 60 s | the lead's request, time is part of the result; another mesher needs less than a minute for a finer mesh of this kind | a few seconds | | code verification |
