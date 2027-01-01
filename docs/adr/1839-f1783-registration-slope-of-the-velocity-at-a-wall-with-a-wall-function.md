@@ -51,3 +51,23 @@ Known before, without any change, from the runs of F-1751: mirrored 8: none -21 
 **Decision rule.** A key is proposed only if S4, **S5**, S6, S8, S9 and S10 hold for the same choice of V, D and W. S5 is the row that parked F-1773: it is not weighed against a gain on mirrored bricks. If S5 fails for all three together but a part alone holds every row, that part may be proposed, after an amendment with a fresh check on another mesh. Otherwise the item ends as a diagnosis. After these rows the work stops and the table goes to the lead.
 
 **Not claimed:** other solvers, other turbulence models, a validation against experiments.
+
+## Addendum 1, 2027-01-01 08:54 UTC: the held layer (S1, S2), before any run with a flow
+
+Logarithmic profile held on the cells, `nu_t = kappa y u_tau`, 8 and 16 cells (y+ 61 and 31 in cells with a wall face). Slope over the exact one at the centre, and its rms error; then what the scheme makes of it in those cells, over the friction at the wall: D on the inner faces (rms of the sum of each cell), W on the wall face (mean); V is the error of the carried value in `u_tau`, rms.
+
+| Fit over | Wall value | slope, mirrored | error | slope, free | error | D mirrored, free | W mirrored, free | V mirrored, free |
+|---|---|---|---|---|---|---|---|---|
+| faces | today | 3.8, 3.4 | 2.8, 2.4 | 4.2, 3.7 | 3.4, 2.9 | 0.19, **2.53** | **+0.29**, +0.11 | 5.8, 3.9 |
+| faces | **law** | 0.86, 0.87 | **0.14, 0.14** | 0.88, 0.87 | **0.14, 0.15** | 0.04, 0.08 | +0.02, +0.01 | 0.25, 0.15 |
+| faces | free | 0.69, 0.69 | 0.31 | 0.69, 0.68 | cells with two wall faces cannot be fitted | 0.04, - | 0, - | 0.14, - |
+| points | today | 0.56, 0.55 | 0.44, 0.45 | 1.02, 0.87 | 0.27, 0.25 | | | 0.25, 0.70 |
+| points | law | 0.42, 0.43 | **0.58, 0.57** | 0.50, 0.49 | **0.51, 0.51** | | | 0.36, 0.30 |
+| points | free | 0.40, 0.41 | 0.60 | 0.43, 0.44 | 0.57 | | | 0.38, 0.36 |
+
+- **S1: law is chosen.** It holds for the fit over the faces (0.14 and 0.15, limit 0.15: no margin on the free mesh at 16). **It is missed for the fit over the point neighbours.** That fit reaches over many layers of cells and reads the slope too flat; today the wall's own velocity makes up for it by accident. So with `point_neighbours` V should get no better, by the profile even worse.
+- **S2 holds.** D on the free mesh is 2.5 times the friction at the wall today and 0.08 with law.
+- D and W always use the fit over the faces, whatever `linear_upwind_gradient` says.
+- The slope **along** the wall, which should be nothing, is 1.5 to 2.4 times the slope of the profile today. That is where W comes from, and on mirrored bricks W is a false 29 percent of the friction.
+
+**Predictions changed for S3, before the runs:** W counts most on mirrored bricks, D less than written above, V hardly with `point_neighbours`. On the free mesh D counts most. S4, S5 and S6 stay as predicted.
