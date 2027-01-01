@@ -123,3 +123,18 @@ If R11 holds, the unsolved rows shift the result on bend W, and the answer of `p
 ## Results, the list of 67 test files, 2027-01-01
 
 [Run 53152797313](https://github.com/c4ss/rcfd/actions/runs/53152797313) (Windows, commit d42e08b1d, key at its default): 67 files, 333 tests passed, 0 failed, 79 ignored as before; `baseline_hashes` and the case hashes among them, unedited. **R3 passed.** The new tests of this item in `wall_omega_rows_f1794.rs` passed too, among them a short steady channel that settles to the same flow both ways. The library test of R1 and R2 is not in this list, so those two rows stay open.
+
+## Results, amendment 2, 2027-01-01
+
+[Run 53165584773](https://github.com/c4ss/rcfd/actions/runs/53165584773) (Linux).
+
+| Row | Result | Limit | Verdict |
+|---|---|---|---|
+| R11 | mean loss 0.322639 with `exact`, 0.322639 with `penalty` solved to 1e-12, 0.323576 with `penalty` as it is: tight against exact 2.4e-7 | 3e-4 | passed |
+| R12 | all 80 wall cells held, at rest after 79 and 78 iterations: loss 2.5e-8 apart, mean eddy viscosity 6e-10 | 1e-4 | passed |
+
+**So the unsolved rows shift the result on bend W.** Solved tightly, the scaled rows give the answer of `exact`, also the same band and the same 166 iterations to 1e-4. The 0.29 percent of R4 are the error of stopping early, and `penalty` is the less accurate one. R4 stays missed as registered: it asked for equal results, and they are not.
+
+**Where a run comes to rest, both ways agree** (R9, R12), since the omitted part goes to zero with the changes from one iteration to the next. On bend W it does not go to zero, because the run never rests.
+
+**It never rests because of the switch at y+ 5, and the key is no cure for that.** With `exact` and with tightly solved rows too, the number of held cells changes in 462 of 499 iterations, and the velocity residual stays at 6e-5. That is the matter of F-1807, ADR 1863.
