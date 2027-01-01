@@ -58,6 +58,7 @@ fn mesh() -> SolidMesh {
     }
     let held = plate.node_set("zmin").unwrap().iter().map(|v| v + first).collect();
     out.add_node_set("held", held).unwrap();
+    out.add_node_set("top", block.node_set("zmax").unwrap().to_vec()).unwrap();
     out.add_element_set("all", (0..out.n_elements()).collect()).unwrap();
     out
 }
