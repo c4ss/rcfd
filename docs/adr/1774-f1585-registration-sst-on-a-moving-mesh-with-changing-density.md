@@ -389,3 +389,23 @@ Asked by the lead: a count alone is easy to overlook, and with a moving valve it
 | S3 | two of four steps: nothing; three of five: said; number, last change and advice in the first 250 characters | exact | code verification |
 
 Planted fault: the rule never holds. S1 has to fail.
+
+## Amendment 10 (2027-01-01, before any run of its rows): the printed wall heat while the mesh moves
+
+Asked by the lead. Users will read the wall heat of a moving valve, and the fault that #1757 and #1572 had together was missed by reading alone. Rows S8 and S9 of [ADR 1797](1797-f1741-registration-the-printed-heat-flow-of-the-gas-solver-on-slanted-cells.md) are for a mesh at rest.
+
+**Case.** A closed box, 100 by 50 mm, 12 by 8 cells, with turbulent gas at 420 to 780 K, a vortex of 20 m/s, and walls at 300 K. The inner points lean by 4 mm at the start and by 8 mm at the end, so that the cells at the walls are slanted, and one wall is pushed in by a tenth. Ten steps of 0.3 ms, each settled to 1e-10; a step that does not settle fails the row. Energy by `linear_upwind`, everything else upwind.
+
+**Balance of one step.** Change of the energy in the box + work given to the moving wall + heat that the report `heat_flow` prints for the four walls = 0, over that heat. The work of the wall is exact in the discrete equations (row E1 of ADR 1663), so it does not blur the balance.
+
+| Row | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L1 | the balance in every step, `low_mach` | 1e-6 | S8 of ADR 1797 | 1e-7: 1e-10 of the energy left over, over a heat of 1e-3 of it | 10 | code verification |
+| L2 | the same, `compressible`, the mode of a valve | 1e-3 | see below | 1e-4 | 10 | code verification |
+| L1, L2 | heat of every step over the energy of the gas | at least 1e-4 | the row must have heat to judge | 1e-3 | 10 | code verification |
+
+L2 is wider for a reason known before the run: the compressible energy equation takes the part along the wall from the slope of the total enthalpy, and the report from the temperature. They differ by the kinetic energy, about 3e-4 of the heat content here.
+
+**Planted fault:** the part along the wall with no more than the laminar conductivity, as in ADR 1797. L1 has to fail; I expect about 1e-2.
+
+The set-up has not run, not even for a step.

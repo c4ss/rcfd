@@ -1,6 +1,6 @@
 //! F-1504 and F-1585 (ADR 1774): k-omega SST in the variable-density solver on a moving mesh, as a library. Rows Q1, Q2 (gas
 //! squeezed and let out again, against its equations), G1 and G2 (a box that moves through gas against gas that moves through a
-//! box), W1 and T2 (wall distance, and the totals of a change of mesh), N3 (the balance of k on a mesh that moves inside gas at rest) and Z1 (a mesh that does
+//! box), L1 and L2 (the printed wall heat against what the gas lost, on slanted cells that move), W1 and T2 (wall distance, and the totals of a change of mesh), N3 (the balance of k on a mesh that moves inside gas at rest) and Z1 (a mesh that does
 //! not move). Limits as
 //! registered; every test prints its numbers before its assertion. The planted faults F1 to F3 are the mutation patches beside
 //! this file.
@@ -638,4 +638,78 @@ fn n3_a_mesh_that_moves_inside_gas_at_rest_keeps_the_balance_of_k() {
         worst = largest([worst, off]);
     }
     assert!(worst <= 1e-9, "{worst}");
+}
+
+// ---- L1, L2 -------------------------------------------------------------------------------------------------------------
+
+/// Warm turbulent gas in a closed box with cold walls and slanted cells. One wall is pushed in and the inner points lean more and
+/// more. Largest mismatch of a step between the change of the energy, the work of the wall and the printed heat of the walls,
+/// over that heat; and the least heat of a step over the energy of the gas.
+fn leaning_box(mode: DensityMode) -> [f64; 2] {
+    const PI: f64 = std::f64::consts::PI;
+    const SIZE: [f64; 2] = [0.1, 0.05];
+    const N: usize = 10;
+    let dt = 3e-4;
+    let plain = box_2d(12, 8, SIZE[0], SIZE[1], false, false).unwrap();
+    let start = plain.points().to_vec();
+    let at = |n: usize| -> Vec<Vec3> {
+        let s = n as f64 / N as f64;
+        let lean = |q: &Vec3| 0.004 * (1.0 + s) * (PI * q[0] / SIZE[0]).sin() * (PI * q[1] / SIZE[1]).sin();
+        let place = |q: &Vec3| [(1.0 - 0.1 * s) * (q[0] + lean(q)), q[1], q[2]];
+        start.iter().map(place).collect()
+    };
+    let g = geometry(plain.with_points(at(0)).unwrap());
+    let angle = |x: Vec3| [PI * x[0] / SIZE[0], PI * x[1] / SIZE[1]];
+    let mut u = VectorField::from_fn("U", &g, |x| {
+        let [a, b] = angle(x);
+        [20.0 * a.sin() * b.cos(), -10.0 * a.cos() * b.sin(), 0.0]
+    });
+    let mut t = ScalarField::from_fn("T", &g, |x| 2.0 * T0 * (1.0 + 0.3 * angle(x)[0].cos()));
+    for p in SIDES {
+        u.set_bc(&g, p, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        t.set_bc(&g, p, Box::new(FixedValue::scalar(T0))).unwrap();
+    }
+    let mut s = upwind(mode, 1e-10);
+    // the part along the wall is in the energy equation with a scheme that needs the gradient only
+    s.energy_convection = ConvScheme::LinearUpwind;
+    let (mut flow, _model) = with_model((u, t), &g, s, &SIDES, (10.0, 2000.0));
+    let energy = |flow: &VarDensitySolver| -> f64 {
+        let vol = flow.geom.mesh.cell_volumes();
+        let of = |c: usize| match mode {
+            DensityMode::LowMach => flow.rho[c] * GAS.cp * flow.t.values[c] - flow.p_th,
+            DensityMode::Compressible => {
+                let u = flow.u.values[c];
+                flow.rho[c] * (GAS.cp * flow.t.values[c] + 0.5 * vec3::dot(u, u)) - flow.p.values[c]
+            }
+        };
+        (0..vol.len()).map(|c| vol[c] * of(c)).sum()
+    };
+    let (mut before, mut worst, mut least) = (energy(&flow), 0.0, f64::INFINITY);
+    for n in 1..=N {
+        step_to(&mut flow, at(n), dt, &names(&["xmax"]));
+        let now = energy(&flow);
+        let heat = dt * SIDES.iter().map(|p| flow.heat_flow_out(p).unwrap()).sum::<f64>();
+        let off = (now - before + flow.wall_work + heat) / heat;
+        println!(
+            "  {mode:?} step {n}: energy {:+.6e} J, work {:+.6e} J, heat out {heat:.6e} J, off by {off:.2e}",
+            now - before,
+            flow.wall_work
+        );
+        worst = largest([worst, off]);
+        least = f64::min(least, heat / now);
+        before = now;
+    }
+    [worst, least]
+}
+
+/// L1 and L2: the heat that a report prints is what the gas lost, on slanted cells, while the mesh and a wall move.
+#[test]
+fn l1_l2_the_printed_heat_is_what_the_gas_lost_on_moving_slanted_cells() {
+    let [low, least_low] = leaning_box(DensityMode::LowMach);
+    let [high, least_high] = leaning_box(DensityMode::Compressible);
+    println!("L1 low_mach off by {low:.2e} (limit 1e-6), L2 compressible by {high:.2e} (limit 1e-3)");
+    println!("   heat of a step at least {least_low:.1e} and {least_high:.1e} of the energy (limit 1e-4)");
+    assert!(least_low >= 1e-4 && least_high >= 1e-4, "too little heat to judge");
+    assert!(low <= 1e-6, "L1: {low:e}");
+    assert!(high <= 1e-3, "L2: {high:e}");
 }
