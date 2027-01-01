@@ -2976,3 +2976,18 @@ Recorded 2026-12-27 for [ADR 1668](adr/1668-f1556-registration-flat-flame-with-f
 | Speed of the cubic front, `sqrt(rho D K/2)` | computed | derived in ADR 1668, C1 |
 | Nitrogen at 1 atm, 300 and 1000 K: viscosity 17.890 and 41.543 uPa s, conductivity 0.025969 and 0.065363 W/m/K | cited, compared in amendment 1 without a limit | NIST Chemistry WebBook, SRD 69, isobaric data of nitrogen |
 | Water in air, 1 atm: `1.87e-10 T^2.072` m2/s, 282 to 373 K | secondary, compared without a limit | Marrero and Mason, as a search result quotes it from Hudson and others, doi 10.1029/2006je002815 |
+
+## ADR 1870 (F-1814): the discharge coefficient of a poppet valve over its lift
+
+Read 2027-01-01 for ADR 1870. Source: P. M. Winroth, C. L. Ford, P. H. Alfredsson, "On discharge from poppet valves: effects of
+pressure and system dynamics", Experiments in Fluids 59:24 (2018), doi:10.1007/s00348-017-2478-8, CC BY 4.0 (PDF sha256
+`b1b380b3365250ed0dedba2de85e1884870924f079568e34b50c71452bdb5df4`). Static single-valve measurements, air, choked. The figures
+are pixel images; the values are read from them and not tabulated in the source.
+
+| Quantity | Place | Value |
+| --- | --- | --- |
+| `C_D` = mass flow over `A_T p0 sqrt(gamma/(R T0)) (2/(gamma+1))^((gamma+1)/(2(gamma-1)))`, `A_T` the smallest conical ring | Eqs. 1, 4 and 8, pp. 1, 2 and 6 | definition |
+| `C_D` at lift over port diameter 0.029, 0.057, 0.114, 0.171 | Fig. 10, p. 9 | 0.735 (266 kPa), 0.919 (273 kPa), 0.914 (268 kPa), 0.941 (268 kPa); reading +- 0.002, 95 % interval of the source +- 0.009, 0.004, 0.006, 0.004 |
+| Cylinder total pressure over seat pressure at 0.057, 0.114, 0.171, same pressures | Fig. 9, p. 8 | 1.74, 2.20, 2.52; reading +- 0.005 |
+| Flow meter | p. 4 | +- 0.7 % |
+| Cylinder 120, port 35, valve 41 mm; seat 45, valve 45.5 degrees | p. 4 | stated; the other dimensions are read from Fig. 3, p. 4, in ADR 1870 |

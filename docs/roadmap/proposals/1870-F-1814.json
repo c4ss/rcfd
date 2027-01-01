@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1870",
+  "item": "F-1814",
+  "base": "44160f1e21469ec601d9def325c081cd3aa08d7a",
+  "status": "todo",
+  "note": "ADR 1870, 2027-01-01, registered: the discharge coefficient of a poppet valve at lifts of 2, 4 and 6 mm against Winroth, Ford and Alfredsson 2018 (CC BY 4.0), limit 3 %. Stage 1 without friction can start now; stage 2 with k-omega SST waits for F-1503. No run yet.",
+  "follow_ups": []
+}
