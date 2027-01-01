@@ -7,8 +7,15 @@ env:
   CARGO_TERM_COLOR: never
 jobs:
   values:
-    runs-on: windows-latest
-    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
@@ -16,14 +23,40 @@ jobs:
           toolchain: "1.99.0"
           components: rustfmt, clippy
       - name: clippy
+        if: matrix.os == 'ubuntu-24.04'
         run: cargo clippy -p rcfd-core -p rcfd-io -p rcfd-api -p rcfd-cli -p rcfd-mcp -p rcfd-runner -p rcfd-workspace --all-targets --locked -- -D warnings
-      - name: build
+      - name: new tests and the changed one
         if: always()
-        run: cargo build --release --locked -p rcfd-cli -p rcfd-workspace --bins
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: rcfd-windows
-          path: |
-            target/release/rcfd.exe
-            target/release/rcfd-solid-run.exe
-          retention-days: 1
+        run: |
+          rc=0
+          cargo test --release --locked -p rcfd-api --lib last_pass -- --nocapture || rc=1
+          cargo test --release --locked --no-fail-fast -p rcfd-api --test solid_case_last_pass_f1812 --test solid_case_states_cycle_f1656 -- --nocapture || rc=1
+          cargo test --release --locked -p rcfd-cli --test solid_last_pass_f1812 -- --nocapture || rc=1
+          cargo test --release --locked -p rcfd-workspace --test solid_last_pass_f1812 -- --nocapture || rc=1
+          cargo test --release --locked -p rcfd-runner --lib -- --nocapture || rc=1
+          exit $rc
+      - name: older tests that are near, unedited
+        if: always()
+        run: |
+          rc=0
+          cargo test --release --locked --no-fail-fast -p rcfd-core -p rcfd-io || rc=1
+          cargo test --release --locked --no-fail-fast -p rcfd-api --test solid_case_states_contact_f1656 --test solid_case_damage_f1658 --test solid_case_together_f1660 --test solid_case_table_over_heat_f1675 --test solid_case_continued_f1661 --test solid_case_contact_sliding_f1681 --test solid_case_materials_f1687 --test solid_case_materials_states_f1687 --test solid_case_cut_out_f1659 --test cancel_lag_f1281 --test cancel_inside_lag_f1303 || rc=1
+          cargo test --release --locked --no-fail-fast -p rcfd-cli --test solid_growth_f1662 --test solid_continue_f1661 --test solid_layout_joint_f1663 --test run_control || rc=1
+          cargo build --release --locked -p rcfd-cli -p rcfd-workspace --bins
+          cargo test --release --locked --no-fail-fast -p rcfd-workspace --test solid_growth_stop_f1662 --test solid_layout_stop_f1663 --test solid_run_f990 --test solid_every_analysis_f1472 || rc=1
+          cargo test --release --locked --no-fail-fast -p rcfd-runner --test cancel_held_f262 --test runner_w47b --test run_records_adr0734 --test sites_adr0739 || rc=1
+          cargo test --release --locked --no-fail-fast -p rcfd-mcp --test cancel_solid_f1305 --test cancel_headless_f1304 --test solid_fatigue_states_f1628 --test solid_cost_f1632 || rc=1
+          exit $rc
+      - name: planted faults
+        if: always()
+        run: |
+          rc=0
+          for p in crates/rcfd-api/tests/solid_case_last_pass_f1812.mutation.patch crates/rcfd-cli/tests/solid_last_pass_f1812.mutation.patch crates/rcfd-runner/src/runner/tests/f1812.mutation.patch crates/rcfd-api/tests/solid_case_states_cycle_f1656.mutation.patch; do
+            git apply "$p"
+            cmd=$(head -1 "$p" | sed 's/^# expect-fail: //' | tr -d '\r')
+            if $cmd > out.txt 2>&1; then echo "NOT CAUGHT $p"; rc=1
+            elif grep -q "^test result: FAILED" out.txt; then echo "caught $p"; grep "^test .*FAILED\|panicked" -A2 out.txt | head -8
+            else echo "DID NOT RUN $p"; tail -20 out.txt; rc=1; fi
+            git apply -R "$p"
+          done
+          exit $rc
