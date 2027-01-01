@@ -98,3 +98,14 @@ Asked for by the lead, written before anything was compiled or run. Both use a b
 | --- | --- | --- | --- | --- | --- |
 | R contact: the gap of every node of both pairs before any load, `quadratic`; then the same pairs in a case with an interference of 0.1 micrometre and a pressure of 10 MPa on the top of both bodies and no other key for the contact | 1e-12 of the block, no node without a face opposite; the solve ends, and the floor bears the pressure times the area of the top of the small body within 0.1 % | D7; equilibrium | 1e-16, none; 1e-8 | 1e4 | code verification |
 | S temperature: a gas of 1100 K with a film of 5000 W/(m^2 K) on the top, 350 K at the bottom, a resistance of 1e-5 m^2 K/W at both pairs | every node of the small body between 350 and 1100 K, and by no more than 1 % of the difference outside the range of its neighbours | heat flows from hot to cold | met; 0 | | code verification |
+
+## Amendment 2, 2027-01-01: names for the parts of a divided face
+
+Asked for by the lead, written before anything was run. By D8 an outside face that the cut divides kept one name on both bodies, so a load or a constraint on one of them could not be written.
+
+- **D14.** The old name stays over both parts. Each part also gets a name, `<new body>.<face>` and `<old body>.<face>`, and the answer lists them. If one of these names is taken, the split is refused.
+- **D15, the file.** Format 4.1 allows a face in several groups, but rcfd puts it in one patch, that of its first group, and drops its other names without a word. So the widest group is written first, and the readers of solid meshes now give every group all of whose faces are outside, and of which they have no set yet, a surface set and a node set. Sets that are read today stay as they are. Flow meshes are read as before and know the whole face only; the answer says so.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| T the top of the mesh of H: its parts against the cells of each body, and the sum of their areas; a second split of the small body; the case of R with the pressure on the part of the small body alone: the force at the bottom against pressure times area | exact; 1e-12; every name still there, areas within 1e-12; 0.1 % | D14, D15; equilibrium | exact; 1e-15; 1e-8 | 1e4 | code verification |
