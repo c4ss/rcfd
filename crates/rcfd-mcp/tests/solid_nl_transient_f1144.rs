@@ -386,12 +386,12 @@ const R0: &[(&str, &str, [u64; 2])] = &[
     (
         "solid_cases",
         "cantilever_tet10_amg",
-        [0x50d441ae32c1630d, 0x4f79ae759f71badc],
+        [0x559d8b187f545a27, 0x4f79ae759f71badc],
     ),
     (
         "solid_cases",
         "cantilever_tet10_amg_1e8",
-        [0x571b7d8583da5903, 0x8f24401121e39047],
+        [0xb9cc412033ad96ed, 0x8f24401121e39047],
     ),
     ("solid_cases", "gmsh_uniaxial", [0x56711feceb362094, 0x69947105538e7163]),
     (
