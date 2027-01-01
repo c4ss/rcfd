@@ -264,7 +264,7 @@ fn a_turn_straight_and_slanted_cells() {
 
 #[test]
 fn w5_without_periodic_sides_the_same_bits() {
-    let mesh = rcfd_mesh::gen::box_3d(5, 4, 3, 1.0, 0.7, 0.4).unwrap();
+    let mesh = rcfd_mesh::gen::box_mesh([5, 4, 3], [1.0, 0.7, 0.4], [rcfd_mesh::gen::Grading::Uniform; 3]).unwrap();
     let g = FvGeometry::new(Arc::new(mesh)).unwrap();
     let bits = |v: Vec<f64>| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
     let walls = ["xmin", "zmax"];
