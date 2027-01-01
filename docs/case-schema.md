@@ -1439,6 +1439,9 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 * Fields: `rho`, `T`, `mach`, `p_abs` (absolute pressure; `p` is the solver pressure), `ux`, `uy`, `speed`.
   Reports: `mass_flow` (kg/s through the patch of the mesh, positive out), `heat_flow` (W, conduction, positive out),
   averages, probes. Monitors: `res_u`, `res_p`, `res_T`, `continuity`.
+  `heat_flow` is the conduction of the energy equation, with its part along the wall on slanted cells such as tetrahedra (ADR 1797).
+  With `solver.convection` `"upwind"`, `"central"` or `"blended"` the equation itself has no such part, and wall heat on tetrahedra is
+  then wrong: take `"linear_upwind"` or a TVD scheme for it.
 * Transient (ADR 0009): `solver.algorithm = "pimple"` advances the variable-density equations in time with
   `solver.dt` and `solver.end_time`, `solver.time_scheme = "euler"` (first order) or `"bdf2"` (a second-order scheme, Euler
   first step; what a run reaches: "Order in time" below), including the density time derivative in continuity, momentum and energy. Each time step runs
