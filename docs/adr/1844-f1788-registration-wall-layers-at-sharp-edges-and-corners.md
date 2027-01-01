@@ -196,3 +196,29 @@ S11 was tried by hand before, with 14, 16, 18 and 342 to 350 degrees; each has a
 |---|---|---|---|---|---|---|
 | S13 | the shapes of S1: the largest `first_cell` against the one that the test measures; `step_to_free` is above 0, its median at most the largest | 1e-12 relative; as stated | D13, D14 | 1e-15 | 1e3 | code verification |
 | S14 | `narrowed` in the groove of 30 degrees and in none of the shapes without a narrow gap or a crossing among their limits | as stated | D15 | as stated | exact | code verification |
+
+## Addendum 2 (2027-01-01): results of run 53182292460 (`ubuntu-24.04`, with D12)
+
+| Row | Result |
+|---|---|
+| S12 | **met,** 83.91 and 84.54 degrees in the two wedges, but at the price below. |
+| S11, S7, S8 | **met.** |
+| S13, S14 | **met** in the shapes that were made. |
+| S3 | **missed:** the ridge of 330 degrees has a face of 86.9 degrees and no mesh, as before D10. |
+| S5, S10 | not reached: both begin with that ridge. |
+| R4, R6 | not ended: the recovery of the surface ran for more than 1400 s in one case, and the step was cut after an hour. |
+| R1, R3, rows L of ADR 1805 | **met.** |
+
+**D12 is wrong.** None of these surfaces has a needle. The surface that is filled is another one: the room that the layers leave, whose triangles shrink where stacks meet, and the finer surfaces of D9. There the usual recovery runs away as in ADR 1851.
+
+Planted faults: "limit" is caught. "stop" failed its test, but after 795 s. "height" is **not caught**: the one shape of its test that it changes, the short ridge of 330 degrees, is among the known misses of S2 since amendment 5.
+
+`step_to_free` is large in all of these shapes: a median of 8 to 15 and at most 26 to 44. The free cells are far higher than the last layer, since the layers end at 0.04 and the surface has edges of 0.1.
+
+## Amendment 7 (2027-01-01, after that run and before the next)
+
+**D12 is withdrawn,** and D10 holds as in run 53154264870: the layers always recover the surface by triangle. So S12 becomes a known miss: the wedge of 30 degrees has a face of 85.33 degrees, 0.33 above the limit of L3, which stays. The test that runs asserts its other rows.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S15 | the four shapes that miss S2: the highest first cell | 1.10 of that asked | a guard against getting worse, so that the fault "height" is seen; no measure of what is good | 1.09 | 1 percent | solution verification |
