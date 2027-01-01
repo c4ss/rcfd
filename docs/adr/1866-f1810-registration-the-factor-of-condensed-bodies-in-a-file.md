@@ -85,3 +85,20 @@ T1, M1, M3, B1 and B2 stay with their limits, and run again. In B1 a larger grid
 ### Addendum 1 to amendment 1 (2027-01-01, before any of its runs): how T2 is measured
 
 The lead asked for it. Both factors are held at once, and one solve of each is made in turn, 30 times, so that other work on a hosted machine hits both alike. T2 is the median of the one over the median of the other, with 4 threads; the limit stays 1.5. T3 tells the same with 1 and with 4 threads, which shows whether the threads wait for each other, and how much memory the small trapezoids hold. The log and the report of a run say that too (`bytes_in_memory`), and the estimate counts it. M1 keeps its limit.
+
+### Addendum 2 to amendment 1 (2027-01-01): before the cure, and the number of D8
+
+Hosted run 53198612727, Windows, 4 threads, the code before D8 to D10; for D8 a trial that was not kept. One condensed right-hand side and one expansion, warm file, mean of 30 solves, the first of two turns:
+
+| Unknowns | In memory | File as it was | Small ones in memory: below 256 numbers | below 1024 | below 4096 | below 16 384 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8000 | 4.9 ms | 50 ms | 12 ms | 10 ms | 8.2 ms | 7.2 ms |
+| 27 000 | 15 ms | 166 ms | 39 ms | 33 ms | 32 ms | 30 ms |
+| 64 000 | 33 ms | 428 ms | 115 ms | 105 ms | 95 ms | 92 ms |
+| 125 000 | 62 ms | 826 ms | 258 ms | 232 ms | 220 ms | 213 ms |
+| share of the numbers in memory, 125 000 | | | 4 % | 7 % | 11 % | 18 % |
+
+- So a solve took 13 times as long as in memory at 125 000 unknowns. Nearly all of it was the 170 000 calls a solve, most of them for a few numbers. The guess behind T1 was wrong by far; T1 hides it, since the condensation is most of its time.
+- **T1 is missed in this run, 2.014 with its limit of 2.** It was 1.981 in the run before. It runs again with the cure.
+- D8 alone leaves a factor of 3.5. D9 and D10 are for the rest.
+- **The number of D8 stays 4096.** Four times as many numbers saves 4 % of the time and takes half as much again of the memory.
