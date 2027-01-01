@@ -9,10 +9,10 @@ use std::collections::BTreeSet;
 const SETTLED: f64 = 1e-3;
 /// A cycle that adds at least this share of what the cycle before did goes on yielding (ADR 1794 D8).
 const GOES_ON: f64 = 0.9;
-/// So many layers of cells from a cut face are judged apart (ADR 1815 D2).
-const LAYERS: usize = 2;
+/// So many layers of cells from a cut face are judged apart (ADR 1815 D2, row N).
+const LAYERS: usize = 3;
 /// The report tells for so many layers what would still yield beyond them.
-const LAYERS_TOLD: usize = 3;
+const LAYERS_TOLD: usize = 5;
 /// Above this share of the volume that can yield in the region at the cut the verdict speaks for little (ADR 1815 D4).
 const SPEAKS_FOR_LITTLE: f64 = 0.5;
 

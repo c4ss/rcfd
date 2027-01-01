@@ -54,3 +54,31 @@ In the same report the smallest pressure of a tie was absurd at one node: far be
 **Decision rule.** Done if V1 to V5, T1, T2 and T4 hold and the older tests of F-1737, F-1738 and F-1659 stay green unedited. N and T3 set `N` and D6.
 
 **Not claimed:** how far an elastic run is wrong inside the part. Leaving out the cells at the cut does not make the displacements there right. Row N2 shows that an error wider than the cells reaches past the region.
+
+## Amendment 1 (2027-01-01): the first runs, and the reach of the cut
+
+Hosted run 53071260128: the tie rows, V4 and all older tests. The other new tests had an invalid case text there. The cases of N, N2, V1 to V3 and T3 were then run by hand with the program; a hosted run has to confirm them. No limit has changed.
+
+**Row N decides: three layers.** Strain that the last cycle still adds beyond so many layers, over that at first yield:
+
+| Block | 1 layer | 2 layers | 3 layers |
+| --- | --- | --- | --- |
+| cells of 5 mm, error one cell wide | 0.92 | 0.0026 | 0 |
+| cells of 2.5 mm, error one cell wide | 1.06 | 0.0040 | 0 |
+| N2: cells of 5 mm, error two cells wide | 4.4 | 0.060 | 0.0017 |
+| N2: cells of 2.5 mm, error two cells wide | 6.2 | 1.8 | 0.015 |
+
+The limit is 0.001. Two layers, as estimated, are not enough. **With an error two cells wide three layers are not enough either**: the verdict on the rest then says `not_settled_yet`, though the part does not yield. The report tells the strain beyond one to five layers, so that a reader sees how it falls.
+
+| Row | Found | Limit | Result |
+| --- | --- | --- | --- |
+| V2, V3 (by hand) | the neck is found with and without the error at the cut; cut and whole block agree to the digits shown | neck; 1e-6 | to be confirmed |
+| T1, area 0.1 | pressure by area 0.43 of the first | 1/3 to 3 | met |
+| T1, area 0.01 | 0.317 | 1/3 to 3 | **missed** |
+| T2 | largest 1.000, smallest 0.673 of the first; one node left out; its force within 5e-14 | 2; 2; 1; 1e-9 | met |
+| T3 (by hand) | largest pressure of the contact 1.29 times the first | 2 decides | no such fault: contacts stay as they are |
+| T4, V4 | nothing left out; whole bar, closed form | as registered | met |
+
+**T1.** With a hundredth of the area the pressure is 32 times as high, not 100 times: the force at the node falls too, to a third. The cause stands, since the pressure grows while the force falls, but the row asked for less than a factor 3. It is an ignored known-miss test.
+
+T3 runs both shapes with the same gap tolerance of 1e-8 m. The default follows the smallest face, and with the flat triangle it was not reached within 20 passes. That is a fault of its own, not of this item: one flat triangle in a contact surface tightens the tolerance of the whole contact.

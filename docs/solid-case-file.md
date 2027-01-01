@@ -1910,7 +1910,7 @@ hardening_rule = "kinematic"
   pressed in first, with a hundredth of the preload on the bolts, and then bolted up; the stages follow.
 - **Cycles.** The last `cycle_stages` stages are gone through `cycles` times. The verdict in the report is `settled` when the last cycle
   added at most a thousandth of the strain at first yield, `yields_in_every_cycle` when it added at least 0.9 of what the one before
-  did (3 cycles or more), else `not_settled_yet`: then take more cycles. With `[cut_out]` the verdict is on the part without the two
+  did (3 cycles or more), else `not_settled_yet`: then take more cycles. With `[cut_out]` the verdict is on the part without the three
   layers of cells next to the cut faces.
 - **The report** has `yielding`: for each material the largest plastic strain with its place, and the volume that yielded; for each stage the
   plastic strain it added and the normal force and largest pressure of each contact, so what is left of a fit after the first cycle is
@@ -1920,11 +1920,11 @@ hardening_rule = "kinematic"
 - **A part that can not bear its load** has no solution. The run then ends with the stage and the share of its loads that was reached.
 - **A piece of a finished run** (`[cut_out]`) may have `stages` here. The name `cut_out` in a stage puts the displacements of the finished run
   on the cut faces; without it they are held where they are undeformed. The finished run is elastic, so cut well outside the metal
-  that yields; a warning says when it yields at the cut. What happens in the two layers of cells next to the cut is in `yielding.at_cut`, with a verdict of
+  that yields; a warning says when it yields at the cut. What happens in the three layers of cells next to the cut is in `yielding.at_cut`, with a verdict of
   its own; `yielding.verdict` and each `largest` are on the rest ([ADR 1815](adr/1815-f1759-registration-the-verdict-on-cycles-says-where-and-leaves-out-the-cut.md)).
   `added_plastic_strain` of a cycle is still the largest anywhere. `at_cut.over_strain_at_first_yield_beyond_layers` has what the last cycle added
-  beyond one, two and three layers. Where it does not fall to almost nothing, the error of the cut reaches further into the part, or the part
-  itself yields: look at the place.
+  beyond one to five layers. Where it does not fall to almost nothing, the error of the cut reaches further into the part, or the part
+  itself yields: look at the place. An error at the cut that is one cell wide stayed within three layers in the tests, one of two cells did not.
 - **The mesh.** Take cells with 10 or 20 nodes. Those with 4 or 8 are too stiff where much of the metal flows, and the limit load and
   the grip come out too high; the report warns. Take several cells across the zone that yields: with irregular cells one layer or two leave the
   rest stress some per cent off (2.6 % on a sphere of the record of F-422).
