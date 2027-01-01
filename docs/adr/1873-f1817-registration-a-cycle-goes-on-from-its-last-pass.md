@@ -39,7 +39,7 @@ Not chosen: to save the finished solves one after the other, as for a static cas
 
 ## Checks
 
-New files `crates/rcfd-fem/tests/`, `crates/rcfd-api/tests/solid_case_cycle_goes_on_f1817.rs`, `crates/rcfd-cli/tests/solid_cycle_goes_on_f1817.rs`. The cases: the bar on a floor of ADR 1868 with few cells, and a small block bolted to another with friction and a preload. "The same bits" is for one machine and one number of threads.
+New files `crates/rcfd-api/tests/solid_case_cycle_goes_on_f1817.rs`, `crates/rcfd-cli/tests/solid_cycle_goes_on_f1817.rs`. The cases: the bar on a floor of ADR 1868 with few cells, and a small block bolted to another with friction and a preload. "The same bits" is for one machine and one number of threads.
 
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
