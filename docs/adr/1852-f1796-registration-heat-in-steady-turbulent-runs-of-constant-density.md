@@ -88,3 +88,17 @@ Writing the code showed two things.
 | S2 | a settled flow saved without temperature, continued with it, against the run that had it from the start: temperature over `dT` | 1e-6 | both have the same settled state; judgement, two orders above the tolerance of the runs | 1e-8 | 100 | code verification |
 
 `[reports.<n>.region]` counts a face that lies in a side of the box as inside, so two boxes that share such a side both count it.
+
+## Amendment 2, 2027-01-01: steep faces, before the first run
+
+A user's run showed it for a carried scalar with the same equation: where the line between two cells is about 82 degrees off the normal of their face, the non-orthogonal part of the diffusion, taken from the last sweep, can grow from sweep to sweep, and nothing said so. F-1797 (ADR 1853) looks for the cause. Layers at a wall are where this equation is used, so two rows are added.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L1 | pipe of C1, 20 diameters, layers sheared along the wall so that the steepest face is at 80 degrees or more, wall of given heat flux, default `energy.relax`: residual of the temperature at the end; `heat_flow` against the given heat | 1e-8; 1e-10 | settled, and B2 | may miss until F-1797 is done | not stated | code verification (robustness) |
+| L2 | a run of that kind whose temperature grows (steeper, `energy.relax = 1`) | ends as failed, with a message that names the temperature and `energy.relax`, while all values are finite | the order | ends within 200 iterations | not stated | code verification (behaviour) |
+| L3 | the rule of L2 on every other run of this record | never trips | | never | not stated | code verification (control) |
+
+**Design, D8.** In a turbulent run with temperature, the largest change of the temperature in a sweep is compared with the largest of the first ten sweeps, or with a thousandth of the range of the temperature if that is more. Above a hundred times that, the run ends with the message. A settled start therefore does not trip it. Laminar runs keep their behaviour; whether they should have the rule is for F-1797.
+
+If no case of L2 grows, L2 has no case and says so; the rule is then shown on a made-up series only. A miss of L1 makes the item partial unless F-1797 supplies the cure. A miss of L2 or L3 leaves the refusal in place.
