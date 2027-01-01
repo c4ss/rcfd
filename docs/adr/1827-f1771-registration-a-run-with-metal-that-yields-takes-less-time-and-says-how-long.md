@@ -162,3 +162,32 @@ Hosted run 53119098220, Linux, 4 threads, one job after the other on one machine
 - **E4 is met:** the peak of 4.36 GB lies in the told range of 2.1 to 5.4 GB; the estimate was 4.3 GB. It is one case, and the one of whose kind the rule was made.
 - **A possible next step,** not begun: the back substitution of the step on several threads. Nothing was measured about it.
 - The loose old factor comes after F-1780, in an amendment of its own, and is then measured together with it on a ring with friction.
+
+## Amendment 6 (2027-01-01): the hosted rows
+
+Hosted run 53144136167 of the branch with F-1780 on top. Linux and Windows, two boxes with one contact, `condense = "on"`, 4 threads.
+
+| Row | Unknowns, at the contact | Linux: peak of estimate, GB, ratio | Windows: peak of estimate, GB, ratio | Limit | |
+| --- | --- | --- | --- | --- | --- |
+| M1, 4 nodes | 246 606, 13 215 | 3.95 of 5.02, 0.786 | 3.95 of 4.23, 0.934 | 0.6 to 1.0 | met |
+| M2, 10 nodes | 131 780, 7 910 | 3.45 of 4.66, 0.740 | 3.51 of 3.89, 0.903 | 0.5 to 1.0 | met |
+| M3, 4 nodes | 89 754, 6 123 | 1.09 of 1.26, 0.866 | 0.98 of 1.07, 0.916 | 0.6 to 1.0 | met |
+
+The estimate on Linux is higher by 0.4 of the factor, as before this item. On Windows 7 to 10 percent are left up to the upper end.
+
+| Row | Result | |
+| --- | --- | --- |
+| M4 | 12 pairs of sizes, each equal | met |
+| M5 | the deep boxes are condensed and counted so, the flat ones are not | met |
+| M6 | both lines and `cost` are there | met |
+| E1 | 20 factorisations, told 18 to 72 | met, close to the lower end |
+| E2, 4 nodes, friction 0.1 | 335, told 315 to 1260 | met, close to the lower end |
+| **E2, 10 nodes** | **13, told 60 to 240** | **missed** |
+| E4 | amendment 5 | met |
+| E6 | report and log the same in the three runs that yield | met |
+| E3, E5 | not reached: the test wrote the gap as a negative interference, which the case file refuses | open |
+| planted faults 1, 3, 4 | found by E1, M5 and M4 | found |
+| planted fault 2 | its test was red without the fault, so its failure says nothing | open |
+
+- **E2 with 10-node cells is missed, so step A is partial.** The number stays, as the decision rule says: for such cells 16 for each stage and 4 for each load step are told, and this ring took about a fifth of the least. The user is told a longer time than it takes. The test is kept as an ignored known miss. All the counts of this record together say that the number of factorisations depends more on how much yields and moves than on the kind of cell.
+- **E3 and E5, the test repaired.** The open contact now has `gap`, without `drawn_distance = "ignore"`, which does not go with it. Limits as they were. With the program, by hand, the same small mesh is told the same lower end of 55 427 609 bytes pressed and open.
