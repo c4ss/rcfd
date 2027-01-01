@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test limited_turbulence_cure_f1764
+diff --git a/crates/rcfd-fv/src/convection_positive.rs b/crates/rcfd-fv/src/convection_positive.rs
+--- a/crates/rcfd-fv/src/convection_positive.rs
++++ b/crates/rcfd-fv/src/convection_positive.rs
+@@ -72,7 +72,7 @@
+         // nothing flows in, or the two cells are equal: upwind
+         let more = if lo <= hi && rise.abs() > 1e-300 && pu > 0.0 {
+             let way = vec3::scale(geom.delta[f], if forward { 1.0 } else { -1.0 });
+-            let upstream = (pd - 2.0 * vec3::dot(grad[u], way)).clamp(lo, hi);
++            let upstream = (pd - 2.0 * vec3::dot(grad[u], way));
+             let weight = if forward {
+                 1.0 - geom.weights[f]
+             } else {
