@@ -200,3 +200,16 @@ The limit is 5 percent, so **W2 is missed on mirrored bricks**. An earlier run o
 | R2 | laminar, viscosity 0.1, force 1.2, exact mean speed 1: `point_neighbours` and the default gradient, against the free mesh | off by 5 % or more at 8 cells, more than on the free mesh | if so, the speed is wrong without any turbulence model |
 
 They have no limit and do not change the verdict on W2.
+
+## Amendment 9, 2027-01-01: an error at the periodic faces in W2, registered before the repeats
+
+Another agent (F-1773) found that on `main` the velocity gradient in cells at a periodic face is wrong where the line to the image of the partner cell misses the centre of the face (slope error 37 percent rms on mirrored bricks, 18 to 21 on the free meshes, in those cells alone). The meshes of W2 are periodic both ways since amendment 3, so W2 contains it, and W3 too.
+
+These rows run again with `solver.periodic_gradient = "partner_cell"`, which is exact for the momentum of `simple` and `simplec`. The gradient in the turbulence equations has no such setting, so that part of the error stays. All at the half-height Reynolds number 1000, with `point_neighbours`:
+
+| Mesh, cells | Sets |
+|---|---|
+| mirrored bricks, 8 and 16 | key with `upwind`, key with `linear_upwind`; at 8 also without the key |
+| free, 8 and 16 | key with `upwind`, key with `linear_upwind` |
+
+**W2 is judged on the registered rows.** The repeats are reported beside them and say how much of each number is this error. No limit changes.

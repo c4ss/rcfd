@@ -88,3 +88,9 @@ Error of the mean speed against the exact value, percent. In brackets the rms of
 The mean speed comes near to that of bricks. But the cross flow grows to 5 to 10 percent, where the laminar rows with the key have less of it than without. So the key adds a fault of its own in turbulent flow, and part of the good agreement may be chance. The run that stops takes one second and is a small case for the runaway that F-1747 is parked for.
 
 **What follows.** No repair here. A repair belongs to `solver.face_velocity`, and has to begin with the cross flow and the runaway of L9.
+
+## Addendum 2, 2027-01-01: an error at the periodic faces in these rows, registered before the repeats
+
+Another agent (F-1773) found that the velocity gradient in cells at a periodic face is wrong where the line to the image of the partner cell misses the centre of the face: a slope error of 37 percent rms on mirrored bricks and 18 to 21 percent on the free meshes, in those cells alone. All channels of this record are periodic both ways and contain it. `solver.periodic_gradient = "partner_cell"` is the exact form for the momentum of `simple` and `simplec`.
+
+The rows that decide, base, L5, L6 and L7 at 16 cells on both meshes, run again with that setting as the only change. H and H2 are read on them with the same limits. Expected: both still hold, since the error of ADR 1803 was first computed from the mesh alone and was also found with inlet and outlet. Nothing above is changed.
