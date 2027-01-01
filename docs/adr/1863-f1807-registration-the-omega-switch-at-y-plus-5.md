@@ -1,0 +1,70 @@
+# ADR 1863: F-1807 registration: the switch of omega at y+ 5, and steady runs that do not settle
+
+Status: **REGISTERED 2027-01-01, before any code and any run of this item.** What had been seen by then is under "Seen before". The lead reads it before code is written.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1807-omega-switch-at-y-plus-5.md` ([the brief](briefs/f1807-omega-switch-at-y-plus-5.md)). Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): partial; 0; 0; 1; 180223
+
+## The problem
+
+`k_omega_sst` with `wall_omega = "automatic"` gives omega in a wall cell the value of the law of the wall when its y+ is above 5. At or below 5 the cell solves its own omega equation. The two values differ, so a cell near y+ 5 can go back and forth and the run never rests. Strain and production of the wall cell come from the law at every y+ and have no step; omega is the only thing that switches.
+
+## Seen before
+
+**For the suspicion.** F-1794 ([ADR 1850](https://github.com/c4ss/rcfd/blob/f1794-omega-rows/docs/adr/1850-f1794-registration-the-omega-solve-stops-before-the-interior-is-solved.md)), bend W: a bend of 90 degrees in bricks, half model, 20 equal cells over the height, wall functions, Reynolds number 50,000. Some 4200 wall cells are held. Their number changes in 462 of 499 iterations, the velocity residual stays at 6.4e-5 for thousands of iterations (target 1e-6), the loss swings by 0.03 percent. That is so with the omega rows solved exactly too. SA had the same fault at the same place, and a continuous passage ended it ([ADR 1541](1541-f1420-registration-sa-wall-mode-without-the-step-at-y-plus-5.md)).
+
+**Against it.** [ADR 1670](1670-f1570-registration-why-steady-flow-on-tetrahedra-does-not-settle.md) named the same switch as the likeliest cause of a residual of 2e-5 to 8e-5 on tetrahedra. Then `relax_nut` 0.1 made the change of the eddy viscosity six times smaller and left the velocity residual where it was. No trial removed the switch itself. **So it is not shown that the switch keeps the run from resting**: cells may change sides because the flow moves for another reason. F-1612 (open) asks for the cause on tetrahedra and names this trial among others; part A here is that trial on bricks.
+
+## Part A: is it the switch?
+
+Bend W with the omega rows solved exactly, 3000 iterations, from the same start, in a trial build that is not for main. Each run changes one thing. Each prints, over its last 500 iterations, both residuals, the number of cells that change sides, and the cell with the largest velocity residual: place, y+, held or not.
+
+- **A0**: nothing changed.
+- **A1**: the set of held cells stays as it is from iteration 500 on.
+- **A2**: omega held in every wall cell at every y+. The law's value is a smooth function of y+, so there is no switch. This is the form of Menter and Esch as the head of `sst.rs` states it.
+- **A3**: the eddy viscosity as a whole stays as it is from iteration 500 on.
+- **A4**: as A1, from iteration 1000 on. It tells how much the moment of the freeze decides the answer.
+
+**Reading, fixed now.** "At rest" is a median of both residuals over the last 500 iterations of at most 1e-6.
+
+| A1 | A2 | Meaning |
+|---|---|---|
+| at rest | at rest | the switch is the cause; part B is built |
+| at rest | not | the switch is the cause on this path, and the law's value below y+ 5 brings a trouble of its own; part B is built |
+| not | at rest | the values near y+ 5 matter, not the change of sides; no code, the lead is asked |
+| not | not | the switch is not the cause; part B is not built, the result goes to F-1612. If A3 does not rest either, the cause is not in the turbulence model |
+
+## Part B: a passage without a step
+
+**B-D1, the key.** `turbulence.wall_omega_switch` = `"step"` (default) or `"blend"`, left out of the hash and of the written case at its default. With another model or with `wall_omega = "low_re"` it is an error at the key. The gas solver refuses it at first.
+
+**B-D2, the form** is that of ADR 1541 as corrected there by its amendment 1. Over y+ 5 to 30 a wall cell gets the mean of the value its own equation gives and the value of the law, `(1 - w) N/D + w v`. `D` is the diagonal of the steady equation before relaxation, time term and limiters of the matrix. `w` is the turbulent share of the stress in the law, stretched from 0 at y+ 5 to 1 at 30 (`sa_blend_weight`). Below 5 and from 30 on nothing changes. No new constant.
+
+**Why not frozen cells.** The answer would hang on the iteration at which they freeze, and on the path to it; a run that is continued or that follows a changing flow would need a rule to thaw them. A4 puts a number to the first. Freezing stays the second choice if `blend` fails.
+
+**What may get worse.** Between y+ 5 and 30 a cell is no longer held at the law's value. So friction and heat there can change, in either direction (B6).
+
+## Rows
+
+Channel: developed flow between walls, 40 equal cells across unless said, one wall cell at the y+ named.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A0-A4 | part A | reported, read by the table above | no limit | A1 and A2 at rest | none | solution verification |
+| B1 | channel, `blend`: change of the settled omega of the wall cell between y+ (1 - 1e-6) and y+ (1 + 1e-6), at 60 places from y+ 1 to 40 and at 5 and 30 | 1e-4 | C1 of ADR 1541 | 2e-5 | 5 | code verification |
+| B1c | the same with `step` at y+ 5 | at least 0.01 | the step is the fault | 0.3 | 30 | code verification |
+| B2 | channel at y+ 1, 4.99, 30.01 and 60, `blend` against `step`, every field | equal bit for bit | tolerances.md, "Bit-identity" | equal | none | code verification |
+| B3 | channel at y+ 6, 10 and 20, `blend`, relaxation 0.7 and 0.35 | 1e-8 | C4 of ADR 1541 | 1e-10 | 100 | code verification |
+| B4 | bend W with `blend`: velocity and pressure residual | 1e-6 within 3000 iterations | acceptance of F-1612, used here for bricks | 600 iterations | 5 | solution verification |
+| B5 | bend W at rest with `blend`, from two starts (at rest, and the end of A0): loss | 1e-4 | as R4 of ADR 1850 | 1e-6 | 100 | solution verification |
+| B6 | friction of the channel with the first cell at y+ 1, 3, 5, 6, 8, 10, 12, 15, 20, 30 and 60, both settings, against the finest grid of the same model (y+ 1, twice the cells) | reported: "worse" if the error grows by more than 0.5 percentage points | the reading of P1 in ADR 1541 | worse at some of them by up to 5 points | none | solution verification |
+| B7 | no key, and `"step"`: bits, hash and written case; `baseline_hashes` and the SST tests unedited | equal | rule 3 | equal | none | unchanged default output |
+
+**Planted faults.** `w` is 1 everywhere above y+ 5: B1 must fail. `D` is taken after the relaxation: B3 must fail. The key does not reach the model: B7's companion, that `blend` changes a channel at y+ 10, must fail.
+
+**Decision.** The item is done if B1 to B5 and B7 hold and B6 is reported. If B4 is missed although part A named the switch, that is a miss, and the record says what still moves. The default stays `step`; whether `blend` should replace it is a question to the maintainer, with the numbers of B6.
+
+**Not covered.** Tetrahedra (F-1612), runs in time, rough walls, the gas solver, heat transfer, other models.
+
+**Order.** Part A needs `turbulence.wall_omega_rows` of F-1794 in its trial build. Part B is written on `main` once F-1794 is there.
