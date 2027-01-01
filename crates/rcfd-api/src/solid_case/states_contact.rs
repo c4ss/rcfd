@@ -313,7 +313,8 @@ impl Shared<'_> {
             };
             let solved = progress::told(&bodies.names(), Some(&said), &model, || {
                 if bodies.stages.is_some() {
-                    stages::solve(std::slice::from_ref(&model), pairs, &bodies.options, from)
+                    let models = std::slice::from_ref(&model);
+                    stages::solve(models, &state.prescribed, pairs, &bodies.options, from)
                 } else {
                     bodies.solve(&model, &state.prescribed, &[], pairs, Until::Touching, &mut opened)
                 }

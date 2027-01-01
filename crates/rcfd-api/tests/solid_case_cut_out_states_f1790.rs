@@ -284,12 +284,12 @@ fn e_what_is_refused() {
     std::fs::write(dir.join("twice.toml"), with(&(twice + &cut))).unwrap();
     SolidCase::load(dir.join("twice.toml")).and_then(|c| c.build()).unwrap();
 
-    // friction goes a way that the cut faces do not say yet
+    // the displacements of one end do not say the way to it, which counts with friction
     let model = Model::fit();
-    let rough = model.states() + "[contact_solver]\nstate_path = \"separate\"\n\n" + &model.cut(true);
-    let rough = model.case(&dir, "refused", 3, model.high, &rough);
-    let rough = rough.replace("interference = 2.0e-5", "interference = 2.0e-5\nfriction = 0.1");
-    refused(&dir, &rough, &["contacts.fit.friction: does not apply with [cut_out]"]);
+    let one = format!("[cut_out]\nsurfaces = {:?}\nresult = \"low.vtu\"\n", model.surfaces());
+    let one = model.case(&dir, "refused", 3, model.high, &one);
+    let one = one.replace("interference = 2.0e-5", "interference = 2.0e-5\nfriction = 0.1");
+    refused(&dir, &one, &["contacts.fit.friction: does not apply with [cut_out]"]);
 }
 
 /// Two files with other temperatures, and with the same.

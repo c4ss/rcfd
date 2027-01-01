@@ -248,11 +248,13 @@ impl SolidCase {
                 let m = "does not apply with [cut_out]: its cut faces are held where the finished run left them";
                 out.push(diag(t, "contact_solver.open_start", m));
             }
-            for name in sorted_names(&b["contacts"]) {
-                if f64_at(&b["contacts"][&name], "friction") > 0.0 {
-                    let key = format!("contacts.{name}.friction");
-                    out.push(diag(t, &key, "does not apply with [cut_out]"));
-                }
+            // ADR 1846 D8: the displacements of one end say nothing of the way to it
+            for name in cut_out_states::rough(&b["contacts"])
+                .iter()
+                .filter(|_| !self.cut_out_states())
+            {
+                let key = format!("contacts.{name}.friction");
+                out.push(diag(t, &key, "does not apply with [cut_out]"));
             }
         }
         if self.cut_out_wanted(v).iter().any(|w| w.file.1.is_empty()) {
@@ -664,7 +666,8 @@ impl SolidCase {
             }
         }
         said.insert("left_out".into(), Value::Array(list));
-        let mut warnings = Vec::new();
+        let contacts = |c: &SolidCase| c.bodies.as_ref().map_or(Value::Null, |b| b["contacts"].clone());
+        let mut warnings = cut_out_states::other_mechanics(&contacts(self), &contacts(&whole));
         for name in sorted_names(&own["materials"]) {
             let mut pair = [&own, &other].map(|d| d["materials"].get(&name).cloned().unwrap_or_default());
             for m in pair.iter_mut().filter_map(Value::as_object_mut) {

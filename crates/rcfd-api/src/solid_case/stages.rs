@@ -3,6 +3,7 @@
 //! module; the solve is that of [`rcfd_fem::contact::friction`].
 
 use super::*;
+use rcfd_fem::constraint::Prescribed;
 use rcfd_fem::contact::friction::{part_of, solve_stages, ContactState, FrictionNode, Stage};
 use rcfd_fem::contact::{ContactNode, ContactOptions, ContactPair, ContactResult, ContactSet};
 use rcfd_fem::loads::NodalForceAt;
@@ -143,11 +144,13 @@ impl SolidCase {
 /// Goes through the stages that end with the loads of `models`, from `start` or from the bodies without load.
 pub(super) fn solve(
     models: &[SolidModel],
+    prescribed: &[Prescribed],
     pairs: &[ContactPair],
     options: &ContactOptions,
     start: Option<&ContactState>,
 ) -> rcfd_fem::Result<ContactResult> {
-    let stages: Vec<Stage> = models.iter().map(|m| Stage::new(m, options.steps)).collect();
+    let stage = |m| Stage::new(m, options.steps).prescribed(prescribed.to_vec());
+    let stages: Vec<Stage> = models.iter().map(stage).collect();
     solve_stages(&stages, pairs, options, start)
 }
 

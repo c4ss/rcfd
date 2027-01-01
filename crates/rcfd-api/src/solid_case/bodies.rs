@@ -920,7 +920,7 @@ pub(super) fn solve_contacts(setup: &mut SolidSetup) -> Result<Option<(SolidResu
         }
         Some(s) => {
             let models = s.models(&setup.model);
-            let run = || stages::solve(&models, &pairs, &bodies.options, None);
+            let run = || stages::solve(&models, &[], &pairs, &bodies.options, None);
             let solved = progress::told(&names, None, &setup.model, run).map_err(failed)?;
             (solved, models.into_iter().last())
         }
@@ -1088,7 +1088,7 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
                 }
                 (Some(s), Some(end)) => {
                     let models = s.models(m);
-                    let r = stages::solve(&models, &pairs, &bodies.options, Some(&end));
+                    let r = stages::solve(&models, &[], &pairs, &bodies.options, Some(&end));
                     last = models.into_iter().last();
                     r
                 }

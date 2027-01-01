@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cut_out_friction_f1790 g_i_with_equal_cells_the_piece_is_the_whole
+diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
+index 5f2705a3d..efea99d48 100644
+--- a/crates/rcfd-api/src/solid_case/states_contact.rs
++++ b/crates/rcfd-api/src/solid_case/states_contact.rs
+@@ -314,7 +314,7 @@ impl Shared<'_> {
+             let solved = progress::told(&bodies.names(), Some(&said), &model, || {
+                 if bodies.stages.is_some() {
+                     let models = std::slice::from_ref(&model);
+-                    stages::solve(models, &state.prescribed, pairs, &bodies.options, from)
++                    stages::solve(models, &self.states[self.states.len() - 1].prescribed, pairs, &bodies.options, from)
+                 } else {
+                     bodies.solve(&model, &state.prescribed, &[], pairs, Until::Touching, &mut opened)
+                 }

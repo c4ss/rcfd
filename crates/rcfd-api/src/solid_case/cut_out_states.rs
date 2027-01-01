@@ -116,6 +116,30 @@ impl SolidCase {
     }
 }
 
+/// The contacts with friction.
+pub(super) fn rough(contacts: &Value) -> Vec<String> {
+    let mut all = sorted_names(contacts);
+    all.retain(|n| f64_at(&contacts[n.as_str()], "friction") > 0.0);
+    all
+}
+
+/// The contacts of the cut-out with friction where the finished run `whole` has none (D8): the one of the same name, or, if
+/// it has no such name, all of its contacts.
+pub(super) fn other_mechanics(own: &Value, whole: &Value) -> Vec<String> {
+    let (slow, all) = (rough(whole), sorted_names(whole));
+    let without = |n: &String| match all.contains(n) {
+        true => !slow.contains(n),
+        false => slow.is_empty() && !all.is_empty(),
+    };
+    let said = |n: String| {
+        format!(
+            "contacts.{n}.friction: the finished run has no friction there, so its displacements on the cut faces are those of \
+             bodies that slide freely"
+        )
+    };
+    rough(own).into_iter().filter(without).map(said).collect()
+}
+
 /// Gives the states of the analysis their displacements on the cut faces.
 pub(super) fn prepare(analysis: &mut Option<Part2Analysis>, cut: Option<&CutOutSetup>) {
     let (Some(Part2Analysis::FatigueStates { states, .. }), Some(cut)) = (analysis, cut) else {
