@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test needle_recovery_f1795 n7_a_surface_that_crosses_itself_ends_with_the_place
+diff --git a/crates/rcfd-mesh/src/tetmesh.rs b/crates/rcfd-mesh/src/tetmesh.rs
+index 8fc2c3aae..7e295fbc8 100644
+--- a/crates/rcfd-mesh/src/tetmesh.rs
++++ b/crates/rcfd-mesh/src/tetmesh.rs
+@@ -1400,7 +1400,7 @@ fn recover_as_given(surface: &TriSurface, opt: &Within, spaced: bool, shortest:
+     if let Err(error) = ctx.recover() {
+         let at = ctx.d.pts.last().copied();
+         let error = match at {
+-            Some(p) if opt.by_triangle => Error::Mesh(format!(
++            Some(p) if opt.by_triangle && p[0].is_nan() => Error::Mesh(format!(
+                 "the surface could not be recovered near ({:.5e}, {:.5e}, {:.5e}), after {} points added to it: {error}",
+                 p[0], p[1], p[2], ctx.rep.steiner_surface
+             )),
