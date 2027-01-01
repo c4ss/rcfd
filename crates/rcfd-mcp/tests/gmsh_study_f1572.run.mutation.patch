@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mcp --target-dir target/mutation --test gmsh_study_f1572 e2_e3_l1_l2_the_search_ends_on_the_limit
+diff --git a/crates/rcfd-workspace/src/design.rs b/crates/rcfd-workspace/src/design.rs
+index 69919cda9..15c71d08a 100644
+--- a/crates/rcfd-workspace/src/design.rs
++++ b/crates/rcfd-workspace/src/design.rs
+@@ -793,7 +793,7 @@ impl Evaluator for RunnerEvaluator<'_> {
+             Ok(s) => s,
+             Err(e) => return CondResult::all_failed(def, &e),
+         };
+-        if let Some(stopped) = shape.stopped(def) {
++        if let Some(stopped) = shape.stopped(def).filter(|_| def.name.is_empty()) {
+             return stopped;
+         }
+         let mut out = self.runs_of(def, x, &key);

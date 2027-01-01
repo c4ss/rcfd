@@ -212,6 +212,8 @@ pub struct Workspace {
     max_cells: usize,
     /// The Studio program a tool may start (F-1521, ADR 1625 D5).
     studio: Option<PathBuf>,
+    /// This server's Studio is reading the project for the first time (F-1689, ADR 1773 D8).
+    opening: std::sync::atomic::AtomicBool,
     /// The server only reads the project: no picture of a mesh is made or removed (F-1596, ADR 1681 R1), and nothing of what
     /// is read is kept (F-1597, ADR 1682 D2).
     read_only: bool,
@@ -241,6 +243,7 @@ impl Workspace {
             seen: Mutex::default(),
             max_cells: usize::MAX,
             studio: std::env::current_exe().ok().and_then(|p| studio::beside(&p)),
+            opening: std::sync::atomic::AtomicBool::new(false),
             read_only: false,
         })
     }
@@ -347,7 +350,7 @@ impl Workspace {
             "derive_picture" => value(self.derive_picture(args)),
             "compare_runs" => value(self.compare_runs(args)),
             "list_changes" => value(self.list_changes(args)),
-            "read_feed" => value(self.read_feed(args)),
+            "read_feed" => value(self.read_feed_told(args)),
             "read_project_file" => value(self.read_project_file(args)),
             "hash_project_file" => value(self.hash_project_file(args)),
             "edit_case" => value(self.edit_case(args)),
