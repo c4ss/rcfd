@@ -1,7 +1,7 @@
 //! Trial of ADR 1834 (F-1778), rows D1 to D6. Run only, in no shipped branch.
 
 use rcfd_core::vec3::{self, Vec3};
-use rcfd_fv::bc::FixedValue;
+use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::gradient::{green_gauss, least_squares, limiter, Limiter};
@@ -642,6 +642,134 @@ fn d8_d9_the_relaxation_inside_a_step() {
                 }
                 before = now.into_iter().map(Some).collect();
             }
+        }
+    }
+}
+
+#[test]
+fn d8b_the_relaxation_on_other_meshes() {
+    for (name, c) in cases() {
+        for laminar in [false, true] {
+            for n in [16, 64, 128] {
+                let run = |alpha| fifty(Case { alpha, laminar, n, ..c }, false);
+                let (a, b) = (run(1.0), run(0.9));
+                println!(
+                    "D8b {name} laminar {laminar} {n} cells: alpha_u 0.9 against 1.0: walls {:?}; {}",
+                    walls_apart(&a, &b),
+                    text(&apart(&a, &b))
+                );
+            }
+        }
+    }
+}
+
+/// D10: loss of total pressure (Pa), wall heat (W per metre of depth), gas that flows back (kg/s), worst open mass of a cell over
+/// the flow, iterations, last change of the speed.
+fn widening(fine: usize, turbulent: bool, flux_side: bool) -> [f64; 6] {
+    let (nx, ny) = (100 * fine, 20 * fine);
+    let g = Arc::new(FvGeometry::new(Arc::new(box_2d(nx, ny, 1.0, 0.1, false, false).unwrap())).unwrap());
+    let mu = if turbulent { MU } else { 0.02 };
+    let mut u = VectorField::uniform("U", &g, [0.0; 3]);
+    let mut t = ScalarField::uniform("T", &g, T0);
+    let mut p = ScalarField::uniform("p", &g, P0);
+    let enters: Vec<Vec3> = (g.mesh.patch("xmin").unwrap().faces())
+        .map(|f| [if g.mesh.face_centres()[f][1] < 0.05 { 50.0 } else { 0.0 }, 0.0, 0.0])
+        .collect();
+    u.set_bc(&g, "xmin", Box::new(FixedValue(Profile::PerFace(enters))))
+        .unwrap();
+    t.set_bc(&g, "xmin", Box::new(FixedValue::scalar(T0))).unwrap();
+    for w in ["ymin", "ymax"] {
+        u.set_bc(&g, w, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+        t.set_bc(&g, w, Box::new(FixedValue::scalar(360.0))).unwrap();
+    }
+    p.set_bc(&g, "xmax", Box::new(FixedValue::scalar(P0))).unwrap();
+    let mut s = VdSettings::new(
+        GAS,
+        Property::Constant(mu),
+        Property::Constant(mu * GAS.cp / PR),
+        Coupling::Simple,
+    );
+    s.mode = DensityMode::Compressible;
+    s.reference_pressure = P0;
+    s.component_diag_correction = true;
+    s.linear_upwind_limiter = Some(Limiter::BarthJespersen);
+    s.pressure_upwind_of_flux = flux_side;
+    let mut flow = VarDensitySolver::new(g.clone(), u, p, t, s).unwrap();
+    let model = Arc::new(Mutex::new(
+        VarDensitySst::with_walls(g.clone(), &["ymin", "ymax"], 9.4, 2000.0).unwrap(),
+    ));
+    if turbulent {
+        {
+            let mut m = model.lock().unwrap();
+            m.k.field.set_bc(&g, "xmin", Box::new(FixedValue::scalar(9.4))).unwrap();
+            m.omega
+                .field
+                .set_bc(&g, "xmin", Box::new(FixedValue::scalar(2000.0)))
+                .unwrap();
+        }
+        flow.closure = Some(model.clone());
+    }
+    let (mut passes, mut change) = (0, f64::INFINITY);
+    while passes < 6000 && change > 1e-9 {
+        change = flow.iterate().max_du;
+        passes += 1;
+        if !change.is_finite() {
+            return [f64::NAN, f64::NAN, f64::NAN, f64::NAN, passes as f64, change];
+        }
+    }
+    let m = model.lock().unwrap();
+    let (ub, tb, pb) = (
+        flow.u.boundary_values(&g),
+        flow.t.boundary_values(&g),
+        flow.p.boundary_values(&g),
+    );
+    let sf = g.mesh.face_area_vectors();
+    // mean total pressure of a side, weighted with the flow
+    let total = |side: &str| {
+        let (mut a, mut b) = (0.0, 0.0);
+        for f in g.mesh.patch(side).unwrap().faces() {
+            let i = f - g.n_internal;
+            let rho = pb[i] / (GAS.r * tb[i]);
+            a += flow.phi[f] * (pb[i] - P0 + 0.5 * rho * vec3::dot(ub[i], ub[i]));
+            b += flow.phi[f];
+        }
+        (a / b, b.abs())
+    };
+    let ((inlet, mass), (outlet, _)) = (total("xmin"), total("xmax"));
+    let gamma = m.scalar_diffusivity(&vec![mu; g.mesh.n_faces()], PR, m.prandtl_t);
+    let heat: f64 = (["ymin", "ymax"].iter())
+        .flat_map(|w| g.mesh.patch(w).unwrap().faces())
+        .map(|f| {
+            let i = f - g.n_internal;
+            GAS.cp * gamma[f] * (tb[i] - flow.t.values[g.mesh.owner()[f]]) / g.dn[i] * vec3::norm(sf[f])
+        })
+        .sum();
+    // through the section at x = 0.1 m, against the flow
+    let back: f64 = (0..g.n_internal)
+        .filter(|&f| sf[f][0].abs() > 0.5 * vec3::norm(sf[f]) && (g.mesh.face_centres()[f][0] - 0.1).abs() < 1e-6)
+        .map(|f| (-flow.phi[f] * sf[f][0].signum()).max(0.0))
+        .sum();
+    let open = largest(divergence(&g, &flow.phi)) / mass;
+    [inlet - outlet, heat, back, open, passes as f64, change]
+}
+
+#[test]
+fn d10_a_sudden_widening() {
+    for turbulent in [false, true] {
+        for fine in [1, 2] {
+            let (a, b) = (widening(fine, turbulent, false), widening(fine, turbulent, true));
+            println!(
+                "D10 turbulent {turbulent} mesh {fine} predicted: loss, heat, back, open, iterations, change {a:?}"
+            );
+            println!(
+                "D10 turbulent {turbulent} mesh {fine} flux:      loss, heat, back, open, iterations, change {b:?}"
+            );
+            println!(
+                "D10 turbulent {turbulent} mesh {fine} apart: loss {:.2e}, heat {:.2e}, back {:.2e}",
+                b[0] / a[0] - 1.0,
+                b[1] / a[1] - 1.0,
+                b[2] / a[2] - 1.0
+            );
         }
     }
 }

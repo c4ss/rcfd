@@ -1,4 +1,4 @@
-# F-1778 (ADR 1834): rows D7 to D9 of the diagnosis. On this run-only branch.
+# F-1778 (ADR 1834): rows D7 to D10 of the diagnosis. On this run-only branch.
 name: F-1778 two settled answers
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
           cargo test --release -p rcfd-turb --test diag_f1778 --no-run || exit 1
           E=$(ls target/release/deps/diag_f1778-* | grep -v '\.d$' | head -1)
           export RAYON_NUM_THREADS=1
-          printf '%s\n' d7_ d8_ | xargs -P 2 -I{} bash -c "timeout 17000 $E --nocapture {} > {}.txt 2>&1; echo \"{} ended with \$?\" >> {}.txt"
+          printf '%s\n' d7_ d8_ d8b_ d10_ | xargs -P 4 -I{} bash -c "timeout 17000 $E --nocapture {} > {}.txt 2>&1; echo \"{} ended with \$?\" >> {}.txt"
           bad=0
-          for f in d7_.txt d8_.txt; do echo "== $f"; grep -aE "D[7-9]b? |NOT settled|panicked|ended with" "$f"; grep -q "ended with 0" "$f" || bad=1; done
+          for f in d7_.txt d8_.txt d8b_.txt d10_.txt; do echo "== $f"; grep -aE "D(7|7b|8|8b|9|10) |NOT settled|panicked|ended with" "$f"; grep -q "ended with 0" "$f" || bad=1; done
           exit $bad
