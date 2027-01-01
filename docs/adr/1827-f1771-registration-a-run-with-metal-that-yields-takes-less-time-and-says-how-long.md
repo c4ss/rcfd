@@ -160,3 +160,5 @@ Hosted run 53119098220, Linux, 4 threads, one job after the other on one machine
 - **Gain in the time of the solves: 1.25 tight and 1.60 loose.** The prediction was 1.8 and 3, so both gain less than expected. A step takes 0.6 to 0.8 s where a factor takes 61 s, and it runs on one thread.
 - **By the rule of amendment 1** the tight one is dropped for good, and the loose one, above 1.5, is to be registered as a setting that is off by default. It is not part of this step; it has no code here.
 - **E4 is met:** the peak of 4.36 GB lies in the told range of 2.1 to 5.4 GB; the estimate was 4.3 GB. It is one case, and the one of whose kind the rule was made.
+- **A possible next step,** not begun: the back substitution of the step on several threads. Nothing was measured about it.
+- The loose old factor comes after F-1780, in an amendment of its own, and is then measured together with it on a ring with friction.
