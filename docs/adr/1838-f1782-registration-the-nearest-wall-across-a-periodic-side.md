@@ -61,3 +61,27 @@ One search for all users: the walls and their images under every pair and every 
 | W6 | the row above with the side at two places and the other effects removed | 1e-3 of drag and lift | 1e-4 by hand | 10 | solution verification |
 
 **Decision rule:** if W4 finds stored values that move, the repair is a key that is off, the check of a case warns when a wall is nearer across the side than inside, and the default is the maintainer's question. If nothing moves, it is a plain repair with "Results change". Planted fault: images of one pair only (W1 must fail).
+
+## Amendment 1, 2027-01-01, before any code: the row turned by 60 degrees was no possible row
+
+The line "turned by 60 degrees ... 348 times" above is **wrong**. My mesh cut the body off at the straight side instead of letting it go on at the other side. So cells lay where the next body stands, and their distance to it was nearly zero. With the images cut out of the mesh as well (pitch 0.6, side halfway between the bodies):
+
+| Turned by, cells a pitch | More than 1 % too far | More than 10 % | Of those within 0.05 of a body | Largest |
+|---|---|---|---|---|
+| 45 degrees, 8 | 42 of 2044 | 17 | 6 | 1.50 times |
+| 45 degrees, 16 | 171 of 8024 | 64 | 15 | 1.62 times |
+| 60 degrees, 8 | 70 of 1934 | 2 | 0 | 1.15 times |
+| 60 degrees, 16 | 276 of 7594 | 8 | 4 | 1.19 times |
+| 70 degrees, 8 and 16 | none | none | none | 1.01 times |
+
+The distance is far off only where a side runs close along a wall: then the cells beyond the side stand next to the wall and measure to the next one.
+
+**Three flows, written down before they run.** k-omega SST with wall functions, Reynolds number 1e5, `linear_upwind` with `barth_jespersen`, 8 cells a pitch, pitch 0.6, `pimple` with a step of 0.01 to time 25, and every other effect of the side removed: `periodic_scheme = "internal"`, `periodic_ddt_correction = true`, `periodic_partner = "implicit"`, `periodic_seam.diffusivity = "pair"`. Each with the distance of today and with the walls across the side; drag, lift and inlet pressure compared. The flow must stand still to 1e-3 over the last quarter, else the row is reported as not settled.
+
+| Row | Bodies | Side |
+|---|---|---|
+| A | turned by 60 degrees | straight, halfway, through the bodies |
+| B | turned by 45 degrees | straight, halfway, through the bodies |
+| C | not turned | close below the body, at 0.12 under its middle; the body reaches to 0.10 |
+
+Expected: below 1 % for A and B, several percent for C. If A and B stay below 1 %, the fault is small for rows as people build them, and C says how bad a poor place of the side can be.
