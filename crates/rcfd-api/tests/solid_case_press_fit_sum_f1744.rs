@@ -92,11 +92,11 @@ fn moved(r: &SolidRun, ring: &str) -> Vec<f64> {
         panic!("not static")
     };
     let mesh = r.setup.model.mesh();
-    let mut rows = vec![(0.0, 0.0); HIGH + 1];
+    let mut rows = [(0.0, 0.0); HIGH + 1];
     for n in mesh.surface_set_nodes(&format!("{ring}_fit")).unwrap() {
         let x = mesh.nodes()[n];
         let row = &mut rows[(x[2] / HEIGHT * HIGH as f64).round() as usize];
-        row.0 += ring_fit::radial(&x, &result.displacement(n));
+        row.0 += ring_fit::radial(&x, result.displacement(n));
         row.1 += 1.0;
     }
     rows.iter().map(|(sum, n)| sum / n).collect()
