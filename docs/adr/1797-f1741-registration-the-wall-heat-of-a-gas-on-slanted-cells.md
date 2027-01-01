@@ -72,3 +72,7 @@ Run 53082902344 (Windows), after amendment 2.
 The planted fault is caught: H1 reads 0.51.
 
 **Without the repair**, same tests, the code of `c856f5e42`: the linear temperature is off by 25 percent, and in H2, walls of one temperature around cold gas, 5318.3 J are reported for 4938.9 J gained: **7.7 percent too much**. That mesh is coarse (4 bricks to a side, each cut into tetrahedra) and the heating is at its start. The 1.7e-4 under "Why" was one case and no measure of how large the error can be.
+
+## Amendment 3, 2027-01-01: on its own, on main
+
+The repair goes to `main` before F-1555, F-1695 and F-1697, on the lead's word, since it corrects a printed value of today. The branch is `f1741-gas-wall-heat`, from `9900b228d`, with the commits of this item alone. The code of D1 to D3 is the same. What differs: the vector of the slanted part is formed in `heat_flow_out` itself, because the function that the older branch borrowed belongs to F-1555, and the balance of ADR 1780, which the older branch kept apart, does not exist on `main` yet. Rows, limits, tests and the planted fault are unchanged and run again on this branch. ADR 1693, 1780 and 1782 are named in this record and are not on `main` yet.
