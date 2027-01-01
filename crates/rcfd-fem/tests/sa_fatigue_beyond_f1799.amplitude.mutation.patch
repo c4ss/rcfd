@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_fatigue_beyond_f1799 v2_v3_the_factor_below_at_and_above_the_strength
+diff --git a/crates/rcfd-fem/src/fatigue.rs b/crates/rcfd-fem/src/fatigue.rs
+index 6b81c4b03..3902cee33 100644
+--- a/crates/rcfd-fem/src/fatigue.rs
++++ b/crates/rcfd-fem/src/fatigue.rs
+@@ -860,7 +860,7 @@ impl FatigueSpec {
+     fn judge(&self, amplitude: f64, sm: f64) -> Result<PointFatigue> {
+         if self.beyond && amplitude.is_finite() && sm.is_finite() && self.mean.is_beyond(sm) {
+             self.mean.strength()?;
+-            let factor = |n: f64| factor_on_cycle(&self.curve, &self.mean, amplitude, sm, n);
++            let factor = |n: f64| factor_on_cycle(&self.curve, &self.mean, amplitude, 0.0, n);
+             return Ok(PointFatigue {
+                 amplitude,
+                 mean: sm,

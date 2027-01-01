@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_beyond_strength_f1799 v1_the_edge_of_a_pressed_block
+diff --git a/crates/rcfd-api/src/solid_case.rs b/crates/rcfd-api/src/solid_case.rs
+index f2f687ff1..72d57a54c 100644
+--- a/crates/rcfd-api/src/solid_case.rs
++++ b/crates/rcfd-api/src/solid_case.rs
+@@ -7519,7 +7519,7 @@ impl SolidCase {
+         };
+         let spec = match curve {
+             Ok(c) => {
+-                let s = FatigueSpec::new(c, MeanStressCorrection::new(kind), equivalent).judging_beyond();
++                let s = FatigueSpec::new(c, MeanStressCorrection::new(kind), equivalent);
+                 if self.given("fatigue.design_life") {
+                     s.with_design_life(f64_at(v, "design_life"))
+                 } else {
