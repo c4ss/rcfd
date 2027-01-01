@@ -72,3 +72,17 @@ Planted fault `time_stands_still_f1748.mutation.patch`: D1 is never true. S1 mus
 A run that never ended now ends as `failed`, 1. No run that reaches its end changes. The two shares and the 1000 steps are constants, not settings. Recommended: yes, as described.
 
 **Answer, 2026-12-31: yes, as recommended.** Taken by the lead under the standing instruction of the maintainer to take the recommended option; the maintainer was not asked about this one.
+
+## Addendum 1: results, 2027-01-01
+
+Run 53055919521 (Windows) and run 53058169554 (Ubuntu 24.04), both with the run-only edits of ADR 1795.
+
+| Check | Windows | Linux |
+| --- | --- | --- |
+| S1 to S5 | met | met |
+| Planted faults caught, with that of F-1739 | 2 of 2 | 2 of 2 |
+| All tests of `rcfd-api`, `rcfd-project` and `rcfd-runner` | pass | pass, but for tests that fail on Linux on the main branch too |
+
+The failures on Linux are on the skip list of the main branch, except `b0_a_case_with_enabled_alone_is_as_before` and `q_the_study_family_keeps_the_limits`. Those two are recorded as failures of the main branch on Linux in [ADR 1418](1418-f1343-registration-a-full-gate-on-linux-weekly-and-before-a-release.md), the second with the same 63.7 degrees. No existing test moved because of this item.
+
+**Standing: built and green, not done.** C1 in the pull request is open.
