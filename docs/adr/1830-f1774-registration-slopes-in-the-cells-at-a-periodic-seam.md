@@ -56,3 +56,13 @@ The 8-cell meshes are given beside it. A case where the reference itself does no
 | T2 | the friction report without `partner_cell` | the same bits | the default does not change | exact | unchanged default output |
 
 T1 and T2 hold in both outcomes.
+
+## Amendment 1, 2027-01-01, before the rows count: three changes of the cases
+
+Found in trial runs on the 8-cell meshes.
+
+- **`simplec` does not settle** on the three-pitch meshes of triangles with `linear_upwind`, at Reynolds numbers 10 to 40. `simple` with the factors 0.7 and 0.3 and one non-orthogonal corrector does. All rows take that.
+- **S3 has no heat.** The k-omega SST model together with the energy equation is refused by the program. S3 gives forces and pressure loss only.
+- **Two fits of the slope for the convection.** With `point_neighbours` a second fault at periodic sides was found (F-1777, ADR 1833). Trial runs of S1 with that fit and without its repair gave up to 1.3 % on the 8-cell mesh; they mix both faults and do not count. Every row runs with `face_neighbours`, the default, which decides, and with `point_neighbours` on a program that has the repair of F-1777.
+
+The limit of 1 % and the rule stay.
