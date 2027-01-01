@@ -1203,8 +1203,8 @@ pub(super) fn contact_fields(
             "penalty": pair.penalty,
         });
         contacts.insert(name.clone(), said);
-        let of_pair = solved.given.iter().filter(|(i, _)| solved.nodes[*i].pair == k);
-        let given: Vec<(f64, f64)> = of_pair.map(|(i, gap)| (gap.abs(), solved.nodes[*i].area)).collect();
+        let left_out = solved.given.iter().filter(|(i, _)| solved.nodes[*i].pair == k);
+        let given: Vec<(f64, f64)> = left_out.map(|(i, gap)| (gap.abs(), solved.nodes[*i].area)).collect();
         if !given.is_empty() {
             let (number, largest) = (given.len(), given.iter().fold(0.0f64, |m, g| m.max(g.0)));
             let without: f64 = given.iter().map(|g| g.1).sum();
