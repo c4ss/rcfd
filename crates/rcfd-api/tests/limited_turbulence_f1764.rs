@@ -72,7 +72,7 @@ const TETRAHEDRA: &str = "on a mesh with tetrahedra take turbulence.convection =
 
 #[test]
 fn a3_the_runaway_on_tetrahedra_names_them() {
-    let mut sim = Simulation::new(&stream("central")).unwrap_or_else(|e| panic!("{e:?}"));
+    let mut sim = Simulation::new(&stream("tvd_van_leer")).unwrap_or_else(|e| panic!("{e:?}"));
     sim.run(20);
     let found = sim.turbulence_runaway().expect("A-3: a runaway within 20 iterations");
     println!("A-3: {}", found.message());

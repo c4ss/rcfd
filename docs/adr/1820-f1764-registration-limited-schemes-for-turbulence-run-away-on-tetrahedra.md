@@ -96,6 +96,7 @@ Nothing of part B has been compiled or run yet. Meshes of prisms and wedges run 
 - **B5.** `turbulence.limited_upstream = "gradient"` (default, as today) or `"bounded"` (B1 to B4). Neither the hash of a case nor a written case changes while it is at its default.
 - **B6.** `"bounded"` is refused where nothing would read it: with a `turbulence.convection` that has no limiter, and with a model other than `k_epsilon`, `k_omega_sst`, `k_omega_wilcox` and `spalart_allmaras`.
 - **B7.** With `"bounded"` the message of a runaway no longer sends the user to `upwind` because of tetrahedra. SV309 stays as in part A until the rows below are known.
+- With the key off nothing changes, so row A-3 keeps `tvd_van_leer`. What amendment 1 says about `central` there is withdrawn.
 
 Rows B-1 to B-4 set the key. New rows:
 
