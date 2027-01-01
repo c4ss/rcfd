@@ -4674,6 +4674,10 @@ own there, which needs no turbulence: a laminar channel is 6 percent too slow on
 the mesh is made finer ([ADR 1825](adr/1825-f1769-registration-a-laminar-channel-that-does-not-converge-on-tetrahedra.md)). This key
 does not cure that. Use a free mesh or, better, layers of prisms at the walls.
 
+**What it costs.** Behind a backward-facing step on bricks split into tetrahedra (112 992 cells, `point_neighbours`) the flow came back to
+the wall earlier: at 5.9 to 6.0 step heights with this key, at 6.2 to 6.3 without it, measured 6.26. So near walls with attached flow
+the key helps, and where the length of a separation counts it can make the result worse. Compare both there.
+
 What it does not do: it cures no loss by separation at edges that a mesh without layers does not resolve. And where `omega` is still
 uniform beside a wall, as just behind an inlet, the product is not smooth: in a uniform stream along a wall that moves with it, `omega` was
 off by 14 percent with `turbulence.convection = "upwind"` and by 0.9 percent with `"linear_upwind"` (0.6 and 0.5 percent without the key).
