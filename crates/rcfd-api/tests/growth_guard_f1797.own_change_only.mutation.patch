@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib growth_guard::tests::b4_sources_ignition_overshoot_and_a_settled_start_are_left_alone
 diff --git a/crates/rcfd-api/src/growth_guard.rs b/crates/rcfd-api/src/growth_guard.rs
-index 1828ea1d6..095c13653 100644
+index df7c26ba7..3abb333e3 100644
 --- a/crates/rcfd-api/src/growth_guard.rs
 +++ b/crates/rcfd-api/src/growth_guard.rs
-@@ -119,7 +119,7 @@ impl GrowthGuard {
+@@ -121,7 +121,7 @@ impl GrowthGuard {
              self.first = self.first.max(most.change / step);
              return Verdict::Fine;
          }

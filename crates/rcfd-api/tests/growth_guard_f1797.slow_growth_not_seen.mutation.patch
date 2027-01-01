@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib growth_guard::tests::b6_slow_growth_ends_the_run
 diff --git a/crates/rcfd-api/src/growth_guard.rs b/crates/rcfd-api/src/growth_guard.rs
-index 1828ea1d6..48295d386 100644
+index df7c26ba7..a07317861 100644
 --- a/crates/rcfd-api/src/growth_guard.rs
 +++ b/crates/rcfd-api/src/growth_guard.rs
-@@ -125,7 +125,7 @@ impl GrowthGuard {
-         let fast = self.fast.add(most.change, FACTOR * measure, STOP_SWEEPS, 1.0);
+@@ -128,7 +128,7 @@ impl GrowthGuard {
          let own = own.max(CREEP_FLOOR * lo.abs().max(hi.abs()));
          let creep = self.creep.add(most.change, FACTOR * own, CREEP_SWEEPS, CREEP_RISE);
--        let stop = fast || creep && hi - lo > CREEP_RANGE * own;
-+        let stop = fast || creep && self.sweeps == 0 && hi - lo > CREEP_RANGE * own;
+         let far = most.change > FACTOR * own && hi - lo > FAR * own;
+-        let stop = far || fast || creep && hi - lo > CREEP_RANGE * own;
++        let stop = far || fast || creep && self.sweeps == 0 && hi - lo > CREEP_RANGE * own;
          if !(stop || lower && can_lower) {
              return Verdict::Fine;
          }

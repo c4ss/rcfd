@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib growth_guard::tests::b4_sources_ignition_overshoot_and_a_settled_start_are_left_alone
 diff --git a/crates/rcfd-api/src/growth_guard.rs b/crates/rcfd-api/src/growth_guard.rs
-index 1828ea1d6..aef100b59 100644
+index df7c26ba7..518514f04 100644
 --- a/crates/rcfd-api/src/growth_guard.rs
 +++ b/crates/rcfd-api/src/growth_guard.rs
-@@ -57,7 +57,7 @@ impl Streak {
+@@ -59,7 +59,7 @@ impl Streak {
          } else {
              self.0.clear();
          }
