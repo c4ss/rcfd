@@ -59,3 +59,13 @@ Planted faults, each a patch: the normals of the single faces are used (N2 must 
 The largest pressure off the outline of the rings, irregular cells, by hand, over the closed form: 1.17, 1.08 (12 and 24 cells, the same opposite), 1.30 and 1.30 (12 against 10, 24 against 20), after 1.17, 1.11, 1.37 and 1.34 with F-1699 alone. The search for the normals takes about 10 µs for each face.
 
 Not covered: contacts without `sliding = "small"`, ten-node first surfaces, surfaces that slide along their own slope.
+
+## Amendment 1 (2027-01-01, before any hosted result was read)
+
+Nothing in the checks or limits changes.
+
+**Known limit: a flat edge is taken as round.** Where faces of the second surface meet under less than 30 degrees at an edge that is meant, the normals beside it are wrong as in the table above: up to half the angle in direction, and up to 2.3 % in the pressure at the edge. The advice in `docs/solid-case-file.md`: make each side of such an edge a contact of its own.
+
+**No warning for it yet.** The angle alone does not tell an edge from a round surface: 12 cells round the quarter have 7.5 degrees between their faces, and 6 cells have 15. A warning for surfaces with many angles between 5 and 30 degrees would come with every coarse round surface. What tells an edge is a row of angles far above those of the faces next to it. That needs its own measure and cases without an edge, so it is proposed as an item.
+
+**Off by default.** The new normals come only with `sliding = "small"`, which is off unless a case asks for it. To see what a new default would move, one more hosted run looks at the tests of contact as F-1698 did. Its branch is never merged. It counts a test as touched when a contact of linear first faces against a surface without `sliding = "small"` has a normal that would turn by more than 1e-9, or a node whose area would change by more than 1e-9 of it (F-1699). No result of a test is changed by it.
