@@ -185,4 +185,8 @@ These limits were set after the values of the last column were known. Their sour
 | coarse, with | with | -24.9 % | -23.6 % | -17 % |
 | fine, with | with | 0.0 % | 0.0 % | 0.0 % |
 
-Without friction the swing is more than twice as large, so a life from it is far off. With friction in both runs it is the nearest. The rest of the error comes from the coarse finished run, which has one flat face where the piece has ten: every piece of it warns that the stress at the cut differs by 12 to 81 %, by state and face. **H holds:** a state half way changes nothing here (-24.9, -23.6 and -17 % with and without it), and nothing with equal cells.
+The fine whole model without friction has more than twice the swing, so a life from it is far off. **None of the pieces of the coarse run is accurate, the one with friction in both runs included.** Its -17 % is no sign of a good swing: both of its stresses are 24 % low, and the swing is the difference of the two. The coarse run has one flat face where the piece has ten, and the piece can not repair a finished run that is too coarse at the cut. The warning there is the sign: each of these pieces says that the stress at the cut differs by 12 to 81 %, by state and face, and the pieces of the fine run say nothing. **H holds:** a state half way changes nothing here (-24.9, -23.6 and -17 % with and without it), and nothing with equal cells.
+
+**Where the error of the round fits is** (amendment 6, equal cells, ten-node tetrahedra, pressed): 2.3e-3 to 3.4e-3 of the largest displacement in the two rows of cells next to the cut, and 3e-4 to 7e-4 from three cells on. The docs say so.
+
+**Decision: partial.** D with the fit, G and G2 as registered were missed (G2 by its later limit). The lead accepted amendment 6 on these terms on 2027-01-01. The hosted run of the tests is still to come.

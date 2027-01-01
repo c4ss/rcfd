@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1846",
+  "item": "F-1790",
+  "base": "3bf79d529efe048fa7e8c708235295724cee0a23",
+  "status": "partial",
+  "note": "ADR 1846, 2027-01-01: [cut_out.states.<name>] gives each state of [fatigue.states] of a piece its displacements on the cut faces, from one finished run with states or from several files. With friction the piece goes through the same cycle as the finished run, and conditions of a contact on the cut that are left out bear no friction. Partial: where the cut goes through a round contact the piece with equal cells is off by up to 3.4e-3 of the largest displacement beside the cut, against 1e-6 and 1e-5 registered; through a flat contact it holds.",
+  "follow_ups": []
+}
