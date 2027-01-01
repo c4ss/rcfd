@@ -1,7 +1,7 @@
 # ADR 1815: F-1759 registration: the verdict on cycles says where, and leaves out the cut
 
 - Status: registered 2027-01-01, before the code and before every run named in the rows
-- Item: F-1759, a complaint of users about F-1738 ([ADR 1794](1794-f1738-registration-metal-that-yields-a-little-and-then-holds-in-a-solid-case.md)) and F-1737 ([ADR 1793](1793-f1737-registration-a-tie-takes-an-interference.md))
+- Item: F-1759, a complaint of users about F-1738 ([ADR 1794](1794-f1738-registration-metal-that-yields-in-a-solid-case.md)) and F-1737 ([ADR 1793](1793-f1737-registration-a-tie-takes-an-interference.md))
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
 - Branch `f1759-verdict-names-the-place`, on the state of trial 15
 
