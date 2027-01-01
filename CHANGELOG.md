@@ -38,6 +38,10 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `edit_case` adds what a case does not have yet: a report, a boundary, a load or a table such as `solver.wall_loads`, given as one
+  value (`"reports.up": {"type": "force", ...}`). It becomes a table of its own beside those of its kind, and every other line of the
+  file stays as it is. It also changes solid cases, which pass the check of `validate_case` before they are written. When something
+  cannot be written, the answer names only those settings, each with its reason.
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in

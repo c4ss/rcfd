@@ -1,10 +1,12 @@
 //! `edit_case` of a solid case file (F-1613, ADR 1696): the settings are placed in the file's own lines as those of a flow
 //! case are, and the edited text passes the check of `validate_case` before anything is written.
 
-use crate::case_text::{apply_sets, json_set};
 use crate::journal::{change, put_list};
+use crate::unread::put_request;
+use crate::write::cannot;
 use crate::{err, project_error as perr, RpcError, Workspace, VALIDATION};
 use rcfd_api::case::locate_line;
+use rcfd_api::case_place::{entry_line, place};
 use rcfd_api::feature_toggle::{at, document, with_raw};
 use rcfd_api::solid_case::{top_level_names, SolidCase};
 use rcfd_api::validate_case::nearest;
@@ -43,24 +45,14 @@ fn near(path: &str, message: &str) -> Option<Vec<String>> {
     Some(nearest(path.rsplit('.').next().unwrap_or(path), &names))
 }
 
-/// The entries of named tables that `set` adds to the document `old`, each with the names that were there.
-fn new_entries(old: &Value, set: &Map<String, Value>) -> Vec<String> {
-    let tables = top_level_names();
+/// The entries of named tables that the document `new` has and `old` has not, each with the names that were there.
+fn new_entries(old: &Value, new: &Value) -> Vec<String> {
     let mut out = Vec::new();
-    for k in set.keys() {
-        let segs: Vec<&str> = k.split('.').collect();
-        let [table, name, _, ..] = segs[..] else { continue };
-        let there = old.get(table).and_then(Value::as_object);
-        if tables.get(table) == Some(&true) && !there.is_some_and(|t| t.contains_key(name)) {
-            let names: Vec<&str> = there.into_iter().flatten().map(|(k, _)| k.as_str()).collect();
-            let had = if names.is_empty() {
-                "none".into()
-            } else {
-                names.join(", ")
-            };
-            let line = format!("'{table}.{name}' is a new entry; the file has {had}");
-            if !out.contains(&line) {
-                out.push(line);
+    for (table, _) in top_level_names().into_iter().filter(|(_, named)| *named) {
+        let there = old.get(&table).and_then(Value::as_object);
+        for (name, _) in new.get(&table).and_then(Value::as_object).into_iter().flatten() {
+            if !there.is_some_and(|t| t.contains_key(name)) {
+                out.push(entry_line(&format!("{table}.{name}"), there));
             }
         }
     }
@@ -86,22 +78,11 @@ impl Workspace {
         let Some(old) = document(text, false) else {
             return Err(err(VALIDATION, format!("{norm}: the file is not valid TOML")));
         };
-        let mut want = old.clone();
-        let placed = set.iter().all(|(k, v)| json_set(&mut want, k, v).is_some());
-        let new_text = placed
-            .then(|| apply_sets(text, false, set.iter().map(|(k, v)| (k.as_str(), v))))
-            .flatten()
-            .filter(|t| document(t, false).as_ref() == Some(&want));
-        let Some(new_text) = new_text else {
-            let keys: Vec<&String> = set.keys().collect();
-            return Err(RpcError {
-                code: VALIDATION,
-                message: format!(
-                    "{norm}: edit_case cannot set {keys:?} in the file's own lines (for example a value written over several lines, a table written inline, or a key below a value); nothing was written: edit the file by hand"
-                ),
-                data: Some(json!({"settings": keys, "values": set})),
-            });
-        };
+        let (new_text, blocked) = place(text, false, set);
+        if !blocked.is_empty() {
+            return Err(cannot(norm, set, &blocked));
+        }
+        let want = document(&new_text, false).unwrap_or_default();
         let checked = self.check_revision(path, new_text.as_bytes().to_vec())?;
         if checked.refuses() {
             let (_, mut data) = checked.found(json!({}));
@@ -121,7 +102,7 @@ impl Workspace {
                 named.push(format!("{code} at {key}{line}: {message}"));
             }
             named.truncate(NAMED);
-            named.extend(new_entries(&old, set));
+            named.extend(new_entries(&old, &want));
             return Err(RpcError {
                 code: VALIDATION,
                 message: format!(
@@ -131,6 +112,8 @@ impl Workspace {
                 data: Some(data),
             });
         }
+        // F-1603 (ADR 1688): nor does an edit name another file outside the project
+        crate::create::refuse_files(norm, rcfd_runner::files::brought_in(root, base, &old, &want))?;
         let (before, after) = (settings(text, &old, base), settings(&new_text, &want, base));
         let values: Map<String, Value> = set
             .keys()
@@ -138,20 +121,30 @@ impl Workspace {
             .collect();
         let old_hash = hash_bytes(text.as_bytes());
         if !edit.dry_run {
+            // F-1458 (ADR 1596 E4): a change of the person that this client has not read is not replaced without the person
+            let over = self.change_settings(
+                "edit_case",
+                norm,
+                text.as_bytes(),
+                new_text.as_bytes(),
+                edit.reason.clone(),
+            )?;
             let mut extra = self.origin("edit_case", edit.reason).fields();
+            put_request(&mut extra, over.request.as_ref());
             let changes = set
                 .keys()
                 .map(|k| change(k, at(&before, k).cloned(), at(&after, k).cloned()))
                 .collect();
             put_list(&mut extra, "changes", changes);
             atomic::replace_if_hash_with(root, norm, Some(&old_hash), new_text.as_bytes(), "edit_case", extra)
-                .map_err(perr)?;
+                .map_err(|e| self.told_by(norm, perr(e)))?;
+            self.wrote(norm, new_text.as_bytes(), over);
             // F-1034 D2: the write stands without its revision (start_run keeps it again)
             let _ = self.pass(&checked, None);
         }
         let mut out = json!({"path": norm, "written": !edit.dry_run, "valid": true, "form": "minimal", "old_hash": old_hash,
             "new_hash": hash_bytes(new_text.as_bytes()), "values": values, "kind": "solid"});
-        let new = new_entries(&old, set);
+        let new = new_entries(&old, &want);
         if !new.is_empty() {
             out["new_entries"] = json!(new);
         }

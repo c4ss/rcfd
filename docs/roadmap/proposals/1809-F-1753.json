@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1809",
+  "item": "F-1753",
+  "base": "0aa8bebe6699dbca85dd3a99de008e0943f4ddff",
+  "status": "partial",
+  "note": "ADR 1809, 2027-01-01, partial: edit_case adds a report, a boundary, a load or an optional table given as one value, as its own table behind its nearest kin, in flow and solid cases; of a table that is there it writes the differences; every other line stays; a refusal names only the settings that cannot be written, each with its reason.",
+  "gap": "The pull request has not yet run the whole list. Nothing can be taken out of a case, and a setting beside one that the file writes with a dotted key is refused.",
+  "follow_ups": []
+}

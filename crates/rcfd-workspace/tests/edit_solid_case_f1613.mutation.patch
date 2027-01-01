@@ -1,11 +1,11 @@
 # expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test edit_solid_case_f1613 d_an_edit_that_makes_an_error_is_refused_with_key_and_line
 diff --git a/crates/rcfd-workspace/src/edit_solid.rs b/crates/rcfd-workspace/src/edit_solid.rs
-index 3854243f6..7890aa403 100644
+index 4df5b6357..0aa272f9e 100644
 --- a/crates/rcfd-workspace/src/edit_solid.rs
 +++ b/crates/rcfd-workspace/src/edit_solid.rs
-@@ -103,7 +103,7 @@ impl Workspace {
-             });
-         };
+@@ -84,7 +84,7 @@ impl Workspace {
+         }
+         let want = document(&new_text, false).unwrap_or_default();
          let checked = self.check_revision(path, new_text.as_bytes().to_vec())?;
 -        if checked.refuses() {
 +        if false && checked.refuses() {
