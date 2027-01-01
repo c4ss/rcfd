@@ -278,3 +278,21 @@ Both checks stay as they are, as ignored known misses.
 | R4 the warning of D15: with the case, default and `small`; without the case; a finished run without contact; a flat contact away from the cut | there, not; there; not; not | D15 | as said | exact | code verification |
 
 The estimates are runs of the program on a desktop with cases of the same shapes.
+
+### Addendum to amendments 8 to 10, 2027-01-01: the hosted run
+
+Hosted run 53167825356 (Linux): clippy clean; the new tests 15 of 15 passed; 0 failed in the older tests of contact, unedited, without the three files of recorded bits that only hold on Windows (ADR 1814, ADR 1755); all five planted faults caught. On Windows the cases of P, Q, R and N were run by hand with the built program and hold, apart from the misses below; the tests were not run there.
+
+Largest values over the eight pieces of P on Linux, pieces against the whole model deep inside:
+
+| Finished run | Pressure | Von Mises | Limit |
+| --- | --- | --- | --- |
+| `small`, 6 facets (R1) | 0.22 % | 0.02 % | 5 %; 5 % |
+| `small`, 3 facets (R2) | 0.30 % | 2.7 % | 5 %; 5 % |
+| default sliding, 6 facets | 23 % | 4.7 % | 40 %; 12 % |
+
+P4 0.27 %, P5 at most 0.98 against 1.5, P6 at most 0.74 against 1. N3 2.0 to 3.2 % against 5 %. R4 and the first half of Q3 as registered.
+
+**Three checks miss and stay ignored known misses,** and the run has them as failed: N4 (2 nodes left out with equal linear tetrahedra, where none was registered), the second half of Q3 (a warning with the same interference in both runs), and P with the default sliding in the finished run.
+
+**Decision: done** by the rule above, which names A to J. The three misses belong to checks of the amendments. They are open, and no one works on them: a user who takes `sliding = "small"` in both runs avoids the third.
