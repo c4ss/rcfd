@@ -1,0 +1,32 @@
+# Cause study for F-1585 (ADR 1774) and the checks of amendment 10 of ADR 1646. On this throwaway branch only.
+name: F-1585 cause
+on:
+  push:
+    branches: [gate-f1585-cause]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RAYON_NUM_THREADS: 1
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: cargo test --release -p rcfd-turb --test diag_f1585 --no-run
+      - run: bash diag/run.sh
+      - run: bash diag/inf.sh
+        if: always()
+  a10:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 5e403e569e9353bcb5ecdf817c700aaa0bf3a9ef
+      - run: rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
+      - run: cargo test --release -p rcfd-turb --test varden_sst_solver_f1503 --test varden_sst_f1503 --no-fail-fast -- --nocapture --test-threads 2
+      - run: cargo test --release -p rcfd-api --test vd_sst_case_f1503 --no-fail-fast -- --nocapture --test-threads 2
+        if: always()

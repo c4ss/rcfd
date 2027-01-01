@@ -149,6 +149,16 @@ impl VarDensitySolver {
                 scale(&mut self.p.values);
             }
         }
+        if self.closure.is_some() && std::env::var("PHI").is_ok() {
+            // the flux of the last pass is relative to the old motion of the faces: make it relative to the new one
+            let rb = self.boundary_density(&self.effective_pbc(), &self.p.values);
+            let rho_f = self.face_values(&self.rho, &rb);
+            for f in 0..mesh_flux.len() {
+                let d = self.mesh_flux.get(f).copied().unwrap_or(0.0) - mesh_flux[f];
+                let wall = f >= n_int && sealed[f - n_int];
+                if wall { self.phi[f] = 0.0; self.vflux[f] = 0.0; } else { self.phi[f] += rho_f[f] * d; self.vflux[f] += d; }
+            }
+        }
         self.geom = new;
         self.rec_inv = self.build_reconstruction();
         self.moving = Some(MovingStep {

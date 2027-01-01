@@ -1596,6 +1596,9 @@ impl VarDensitySolver {
                 // the sweeps of the closure hold nothing back in the sense of D5a: they take the whole mass balance out
                 change = change.max(self.closure_change());
             }
+            if std::env::var("WATCH").is_ok() {
+                eprintln!("FLOW pass {inner}: p {dp:.1e} T {dtemp:.1e} U {du:.1e} closure {:.1e} res {:.1e} {:.1e} {:.1e}", self.closure_change(), info.res_u, info.res_p, info.res_h);
+            }
             last = Some(info);
             if !change.is_finite() || (change < tr.tol && held_back.is_none()) {
                 break;

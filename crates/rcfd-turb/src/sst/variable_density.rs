@@ -208,7 +208,7 @@ fn nearest_walls(geom: &FvGeometry, walls: &[WallFace]) -> Vec<(usize, usize)> {
     let mut nearest = vec![usize::MAX; geom.n_cells()];
     for (i, w) in walls.iter().enumerate() {
         let best = &mut nearest[geom.mesh.owner()[w.face]];
-        if *best == usize::MAX || distance(i) < distance(*best) {
+        if *best == usize::MAX || distance(i) < distance(*best) * if std::env::var("TIE").is_ok() { 1.0 - 1e-6 } else { 1.0 } {
             *best = i;
         }
     }
@@ -564,12 +564,14 @@ impl VarDensitySst {
         let cross: Vec<(f64, f64)> = (0..n)
             .map(|c| cross_diffusion_split((1.0 - f1[c]) * cd[c], wv[c]))
             .collect();
+        let bound = std::env::var("BOUND").is_ok();
         let dw = self.omega.sweep(
             &g,
             gas.mass_flux,
             &diffusivity(SIGMA_W),
             |c| {
-                let made = blend_constant(f1[c], GAMMA) * production[c] / nut_now[c].max(1e-30);
+                let mut made = blend_constant(f1[c], GAMMA) * production[c] / nut_now[c].max(1e-30);
+                if bound && wall_production[c].is_some() { made = made.min(blend_constant(f1[c], GAMMA) * strain[c] * strain[c]); }
                 gas.rho[c] * (made + squeeze(c) * wv[c] + cross[c].0)
             },
             |c| gas.rho[c] * (blend_constant(f1[c], BETA) * wv[c] + stretch(c) + cross[c].1),
@@ -583,9 +585,12 @@ impl VarDensitySst {
             1.0
         };
         self.started = true;
+        let mut top = (0usize, 0.0f64, String::new());
         let (mut change, mut largest): (f64, f64) = (0.0, 1e-300);
         for c in 0..n {
             let new = nut(self.k.field.values[c], self.omega.field.values[c], c).min(1e5 * nu(c)) * gas.rho[c];
+            let d = (new - self.mu_t[c]).abs();
+            if d > top.1 { top = (c, d, format!("cell {c} mu_t {:.4e} -> {new:.4e} k {:.4e} w {:.4e} S {:.4e} F2 {:.4} a1w {:.4e} SF2 {:.4e} U {:?} wallcell {} at {:?}", self.mu_t[c], self.k.field.values[c], self.omega.field.values[c], strain[c], f2[c], A1 * self.omega.field.values[c], strain[c] * f2[c], gas.u.values[c], wall_production[c].is_some(), g.mesh.cell_centres()[c])); }
             let step = alpha * (new - self.mu_t[c]);
             self.mu_t[c] += step;
             change = change.max(step.abs());
@@ -599,12 +604,25 @@ impl VarDensitySst {
             } else {
                 0.0
             };
+            if (new - w.mu_t).abs() > top.1 { top = (f, (new - w.mu_t).abs(), format!("FACE {f} of cell {} mu_t {:.4e} -> {new:.4e} ut {ut:.4e} speed {speed:.4e} y+ {:.3} at {:?}", g.mesh.owner()[f], w.mu_t, rho * ut * y / mu, g.mesh.face_centres()[f])); }
             let step = alpha * (new - w.mu_t);
             w.mu_t += step;
             w.mu = mu;
             w.y_plus = rho * ut * y / mu;
             w.u_plus = if ut > 0.0 { speed / ut } else { 0.0 };
             change = change.max(step.abs());
+        }
+        if std::env::var("WATCH").is_ok() {
+            eprintln!("TOP {}", top.2);
+            let far = |old: &[f64], new: &[f64]| {
+                let m = new.iter().cloned().fold(0.0, f64::max);
+                let (c, d) = (0..n).map(|c| (c, (new[c] - old[c]).abs() / m)).fold((0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
+                (c, d, old[c], new[c])
+            };
+            let (a, b) = (far(&kv, &self.k.field.values), far(&wv, &self.omega.field.values));
+            let c = b.0;
+            eprintln!("PASS k cell {} {:.1e} ({:.4e} {:.4e}) omega cell {} {:.1e} ({:.4e} {:.4e}) mut {:.1e}; there y {:.2e} d {:.2e} strain {:.3e} dil {:.3e} f1 {:.3} P {:.3e} nut {:.3e} k {:.3e} held {}",
+                a.0, a.1, a.2, a.3, b.0, b.1, b.2, b.3, change / largest, g.mesh.cell_centres()[c][0], self.wall_dist[c], strain[c], dil[c], self.f1[c], production[c], nut_now[c], kv[c], self.omega.held.iter().any(|h| h.0 == c));
         }
         dk.max(dw).max(change / largest)
     }
