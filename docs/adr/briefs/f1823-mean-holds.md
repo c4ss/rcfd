@@ -10,3 +10,10 @@ Wanted:
 4. The answer must not depend on the node or the stiffness of the helper spring of the solve.
 5. The report has what each hold bears and its share, with a warning when it bears load.
 6. General cases with known answers, a comparison of the node with the hold in a cycle without a limit on the outcome, and two planted faults. Small rotations only.
+
+## Reading list
+
+- crates/rcfd-fem/src/contact.rs 174213
+- crates/rcfd-fem/src/contact/condense.rs 27764
+- crates/rcfd-api/src/solid_case/bodies.rs 63567
+- crates/rcfd-api/src/solid_case/states_contact.rs 21726
