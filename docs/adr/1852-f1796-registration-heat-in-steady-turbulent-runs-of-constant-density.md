@@ -102,3 +102,14 @@ A user's run showed it for a carried scalar with the same equation: where the li
 **Design, D8.** In a turbulent run with temperature, the largest change of the temperature in a sweep is compared with the largest of the first ten sweeps, or with a thousandth of the range of the temperature if that is more. Above a hundred times that, the run ends with the message. A settled start therefore does not trip it. Laminar runs keep their behaviour; whether they should have the rule is for F-1797.
 
 If no case of L2 grows, L2 has no case and says so; the rule is then shown on a made-up series only. A miss of L1 makes the item partial unless F-1797 supplies the cure. A miss of L2 or L3 leaves the refusal in place.
+
+## Amendment 3, 2027-01-01: flat tetrahedra, before the first run
+
+F-1797 found the cause: the slanted part of the diffusion is taken from the last sweep, and its weight against the rest sets the growth. By its measurements prisms sheared along the wall stay below growth even at 82 degrees. Flat tetrahedra across a jump of the diffusivity do not, and `nu_t` gives such a jump beside a wall. So L1 as written may be too easy and L2 may find no case on sheared layers. Both stay. Two cases are added, on a half channel (height 0.5, otherwise as the pipe) whose bricks are split into six tetrahedra each:
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L4 | first cell near y+ 30, steepest face at 80 degrees or more, given heat flux, default `energy.relax`: as L1 | as L1; or it ends with the message of L2 and the item is partial | as L1 | on the edge | not stated | code verification (robustness) |
+| L2b | first cell near y+ 1, so flatter still, `energy.relax = 1`: as L2 | as L2 | as L2 | grows | not stated | code verification (behaviour) |
+
+L2 is met if L2 or L2b grows and ends with the message, and neither grows without one.
