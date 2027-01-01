@@ -56,7 +56,10 @@ fn b4_a_stop_in_pass_3_and_on_to_pass_6() {
     let begun = said.lines().find(|l| l.contains("goes on after pass")).unwrap();
     println!("B4 {begun}");
     // the pass may end before the file is seen
-    assert!(["pass 3 ", "pass 4 ", "pass 5 "].iter().any(|p| begun.contains(p)), "stopped too late");
+    assert!(
+        ["pass 3 ", "pass 4 ", "pass 5 "].iter().any(|p| begun.contains(p)),
+        "stopped too late"
+    );
     let vtu = |out: &str| std::fs::read(dir.join(out).join("r.vtu")).unwrap();
     assert!(vtu("more") == vtu("whole"), "other bytes");
     let every = rcfd(&dir, "every", &["--checkpoint", "state", "--checkpoint-every", "5"])
