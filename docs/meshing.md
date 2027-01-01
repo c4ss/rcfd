@@ -90,6 +90,10 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   a face with three points in a line. By default such a surface is now meshed with the Delaunay diagonals of its flat faces;
   points, tags and shape stay. With `limit_face_angle: false` both stay errors. A surface that crosses itself is still
   refused, but takes several times as long as with `false`, since the ways are tried in turn.
+* A third try for the surface (F-1663, ADR 1745 D32): `TetOptions::nearly_flat`, in degrees, off by default. When the recovery
+  adds more than 2 points for each point of the surface and 10000, the diagonals of faces that are only nearly flat are turned too. The points stay, but between them the surface can
+  move a little. `volume_mesh`, and with it `build_mesh` of a closed surface, uses 40 degrees; the notes of the mesh say when
+  edges were turned.
 * The same geometry can give different tetrahedra on Windows and Linux: `sin` and `cos` of the two C libraries differ in the
   last digit, so `cylinder` and `torus` give different points. Equal points give equal meshes (ADR 1405).
 * The remesher depends on the input vertex numbering (equal-length edges are split in vertex-id order), so the same geometry
@@ -658,6 +662,10 @@ The reply's `quality` has the largest angle between face normal and line of cent
 the largest skewness and the smallest cell. Every patch is of kind wall in the file; the case gives the condition, such as `inlet` or `symmetry`. A region of
 several faces can be split afterwards with `define_region`. With `verify` the mesh is built again from the surface, which must be the same file.
 
+Edges that are long against a curve or a wall can make a surface that crosses itself, which has no inside. Such a surface is made again with smaller edges at those
+places, up to 8 times (F-1676, ADR 1760). The reply then has `surface.refined` with the number of tries and the smallest edge asked for, which may be below
+`size_min`. If there is still no mesh, the message names the place. A coarse mesh can still fit a curved part badly: compare its volume with `surface.volume`.
+
 There are no wall layers yet, so a turbulent wall flow on such a mesh is not to be trusted, and no sizes inside the volume. The time grows with the square of
 the number of triangles; the checked meshes have a few thousand cells.
 
@@ -676,9 +684,28 @@ rcfd project build-mesh <dir> duct --family surface --param file=duct.step --par
 - The recipe holds the hash of the CAD file and Gmsh's version. `verify` converts again and says in `converter` whether the version is the same.
 - On Windows, Gmsh from the zip file of gmsh.info has a `gmsh.exe`; the one from `pip` has none and is refused.
 - Prefer STEP. The faces of an IGES file often do not join, above all curved ones, and such a file is refused as open.
-- A coarse mesh of a curved part can end after a minute with "Steiner point budget exhausted". That comes from the mesher of the volume, not from the file: try another `size` or `curvature_angle`.
 - A conversion ends after 600 s; `RCFD_GMSH_TIMEOUT_S` sets another limit. The memory that Gmsh takes is not limited.
 - A file that is no STEP or IGES file by its content, or that refers to other files, is refused before Gmsh starts. That is no protection from a file made to break Gmsh's reader: use files whose origin you trust.
+
+### A Gmsh script with numbers (F-1572, ADR 1758)
+
+`file` may also be a Gmsh script, `.geo`. Then the mesh is the one that Gmsh makes, with the layers and sizes of the script. Physical surfaces become patches, physical volumes zones.
+
+**A Gmsh script can start any program on your computer** (`SystemCall`). So no script runs until you allow its folder: set `RCFD_GMSH_SCRIPTS` in the environment, before rcfd starts, to the absolute path of the folder, or to several as in `PATH`. To put a folder in this list is as much trust as to run a program from it. Keep only scripts there that you have read or wrote yourself, and remember that a project from somebody else brings its own scripts.
+
+- Without the setting no script ever starts. No argument, file of a project or MCP tool can set or widen it.
+- The folder is resolved to its real place; a link or `..` does not lead out of it. Folders below it are allowed too.
+- What the script itself brings in with `Include`, `Merge` or in another way is **not checked** against the list. rcfd refuses these words where it sees them, since the recipe's hash would not cover the other file. That is no protection.
+
+```
+export RCFD_GMSH_SCRIPTS=/home/me/duct/scripts
+rcfd project build-mesh <dir> duct --family surface --param file=scripts/duct.geo --param unit=mm --param s=1.2
+```
+
+- `unit` is required. Every other parameter is a number of the script and must stand in a `DefineConstant[ s = 1 ];` there. The recipe records the numbers that you give.
+- Each outer surface needs a `Physical Surface("name")`, and the volume cells a `Physical Volume`.
+- Gmsh itself, its time limit and its version in the recipe are as for STEP files above. `verify` runs the script again.
+- [design-loop.md](design-loop.md) says how a study varies the numbers.
 
 ## Where to go next
 

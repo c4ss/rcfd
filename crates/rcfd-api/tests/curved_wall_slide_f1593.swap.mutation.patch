@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test curved_wall_slide_f1593 g1_a_mesh_that_takes_over_gets_the_shapes_of_its_own_walls
+diff --git a/crates/rcfd-fv/src/motion_mesh.rs b/crates/rcfd-fv/src/motion_mesh.rs
+--- a/crates/rcfd-fv/src/motion_mesh.rs
++++ b/crates/rcfd-fv/src/motion_mesh.rs
+@@ -1334,7 +1334,6 @@ impl MovingMesh {
+             self.watch_cells();
+         }
+         if self.shapes.is_some() {
+-            self.watch_walls(self.named.clone())?;
+         }
+         Ok(())
+     }

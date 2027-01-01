@@ -1,0 +1,17 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_list_f1509 w1_w2_a_cylinder_oscillates_through_four_changes
+diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
+--- a/crates/rcfd-api/src/dynmesh.rs
++++ b/crates/rcfd-api/src/dynmesh.rs
+@@ -2477,10 +2477,9 @@
+     /// mesh, whose last one ends on it, and after the last change up to the end of the run.
+     pub(crate) fn step_to_change(&self, t: f64, dt: f64, end: f64) -> f64 {
+         match self.later.last() {
+-            Some(m) => even_step(m.time - t, dt).0,
++            Some(m) if m.time - t <= dt * (1.0 + 1e-6) => m.time - t,
+             // the last step to the end is cut by the run itself
+-            None if self.changes && end - t > dt => even_step(end - t, dt).0,
+-            None => dt,
++            _ => dt,
+         }
+     }
+ 

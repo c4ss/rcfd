@@ -24,7 +24,7 @@ import { ProjectHome } from './project/ProjectHome';
 import { PaletteHost } from './commands/PaletteHost';
 // F-837: save or discard before a close that would lose case changes (the window's close request included)
 import { CloseGuardHost } from './case/closeGuard';
-import { SMALL_HASH, WINDOW_HASH } from '../shared/windows';
+import { READING_HASH, SMALL_HASH, WINDOW_HASH } from '../shared/windows';
 // F-818: the theme setting, drawn as soon as the main process answers (tokens.css follows the system until then)
 import { initTheme } from './theme/theme';
 // F-890 (G21): the GPU context of 2D canvases, created when the page is first idle and not when the legend first draws
@@ -118,7 +118,9 @@ function Root() {
 const scene = location.hash.startsWith(WINDOW_HASH) ? location.hash.slice(WINDOW_HASH.length) : null;
 // F-1546: so is the small window
 const small = location.hash === SMALL_HASH || location.hash.startsWith(`${SMALL_HASH}/`) ? decodeURIComponent(location.hash.slice(SMALL_HASH.length + 1)) : null;
-const alone = scene !== null || small !== null;
+// F-1689: and the one that stands while the engine reads the project
+const reading = location.hash.startsWith(`${READING_HASH}/`) ? decodeURIComponent(location.hash.slice(READING_HASH.length + 1)) : null;
+const alone = scene !== null || small !== null || reading !== null;
 
 // F-1364 (G21): the shaders of the plots' lines, made while the page is idle and not when the workspace opens. Asked for
 // in a task of its own, so that it comes after the canvas context below, which must find the graphics process idle.
@@ -135,9 +137,9 @@ createRoot(root).render(
         <ScenePage name={scene} />
       </Suspense>
     )}
-    {small !== null && (
+    {(small !== null || reading !== null) && (
       <Suspense fallback={null}>
-        <SmallPage project={small} />
+        <SmallPage project={reading ?? small ?? ''} reading={reading !== null} />
       </Suspense>
     )}
     {!alone && <PaletteHost />}

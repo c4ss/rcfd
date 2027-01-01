@@ -10,12 +10,13 @@
 //! d = (w1 - w0) (h1 - h2)/(h1 + h2),  rho0 u0 -> rho0 u0 + grad q,        dp/dn -> dp/dn + rho d/h2
 //! ```
 //!
-//! `c` is the speed of sound where the pressure moves the density, else infinite; `s` is one number in a closed space, else zero.
+//! `c` is the speed of sound where the pressure moves the density, else infinite; `s` is one number for every closed space, zero in an open one.
 
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::pressure::{
-    boundary_values_pbc, corrected_flux, face_interpolate, solve_pressure_parts_src_k, PressureBc, PressureControls,
+    boundary_values_pbc, closed_spaces, corrected_flux, face_interpolate, solve_pressure_parts_src_k, PressureBc,
+    PressureControls,
 };
 use rcfd_core::vec3::{self, Vec3};
 
@@ -193,14 +194,21 @@ pub(crate) fn equation(
         (c.b, c.d) = (geom.dn[i] * g, g);
     }
     let vol = geom.mesh.cell_volumes();
-    if bc.has_dirichlet() {
-        return (bc, vec![0.0; vol.len()]);
-    }
+    let closed = closed_spaces(geom, &bc);
+    let space = |c: usize| geom.spaces.as_ref().map_or(0, |s| s.of[c]);
+    let (mut net, mut whole) = (vec![0.0; closed.len()], vec![0.0; closed.len()]);
     let sf = geom.mesh.face_area_vectors();
-    let faces = jump.0.iter().enumerate();
-    let net: f64 = faces.map(|(i, d)| d * vec3::norm(sf[ni + i])).sum();
-    let whole: f64 = vol.iter().sum();
-    let source = vol.iter().map(|v| -v * net / whole).collect();
+    for (i, d) in jump.0.iter().enumerate() {
+        net[space(own[ni + i])] += d * vec3::norm(sf[ni + i]);
+    }
+    for (c, v) in vol.iter().enumerate() {
+        whole[space(c)] += v;
+    }
+    let of = |(c, v): (usize, &f64)| match space(c) {
+        s if closed[s] => -v * net[s] / whole[s],
+        _ => 0.0,
+    };
+    let source = vol.iter().enumerate().map(of).collect();
     (bc, source)
 }
 

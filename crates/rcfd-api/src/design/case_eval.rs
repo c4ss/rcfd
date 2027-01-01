@@ -6,6 +6,7 @@
 use super::case_rules::CaseRules;
 use super::meshes::{is_build, CandidateMeshes};
 use super::opmap::{MapPoint, PointEvaluator, PointResult, PointStatus};
+use super::shape::Shape;
 use super::store::{key_of, CondResult};
 use super::study::{Condition, Evaluator, StudyDef};
 use crate::case::Case;
@@ -336,6 +337,11 @@ impl CaseEvaluator {
         }
     }
 
+    /// The shape of candidate `x` at each condition, or why it cannot be measured (ADR 1758 D7).
+    pub fn shape(&self, def: &StudyDef, x: &[f64]) -> Result<Shape, String> {
+        Shape::of(def, |i| self.build_case(def, x, Some(&def.conditions[i])))
+    }
+
     /// The case of candidate `x` at condition `cond`.
     pub fn build_case(&self, def: &StudyDef, x: &[f64], cond: Option<&Condition>) -> Result<Case, String> {
         let mut c = self.base.clone();
@@ -377,6 +383,13 @@ impl Evaluator for CaseEvaluator {
         if let Err(e) = self.mesh_ready(def, x) {
             return CondResult::all_failed(def, &e);
         }
+        let shape = match self.shape(def, x) {
+            Ok(s) => s,
+            Err(e) => return CondResult::all_failed(def, &e),
+        };
+        if let Some(stopped) = shape.stopped(def) {
+            return stopped;
+        }
         let mut out = Vec::new();
         let mut prev: Option<Fields> = None;
         for (i, cond) in def.conditions.iter().enumerate() {
@@ -405,6 +418,7 @@ impl Evaluator for CaseEvaluator {
             });
             prev = if ok { run.fields } else { None };
         }
+        shape.add_to(&mut out);
         out
     }
 

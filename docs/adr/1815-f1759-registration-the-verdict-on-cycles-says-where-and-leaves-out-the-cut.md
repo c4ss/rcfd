@@ -106,3 +106,7 @@ Not done: the users' large case has not been solved again with this report.
 ## Amendment 3 (2027-01-01): a wrong cause in amendment 1
 
 Amendment 1 says that the default gap tolerance follows the smallest face and that the flat triangle tightens it. **That is wrong.** The default is a millionth of the root of the mean face area of the surface, and the triangle changes it by 1.5 percent. The contact of T3 did fail to settle with the default tolerance, at the node with almost no area, but for another reason; F-1767 (ADR 1823) looks for it. T3 and its result stand: both shapes ran with one tolerance.
+
+## Amendment 4 (2027-01-01): two small repairs
+
+`volume_still_yielding` is 0.0 and not -0.0 when nothing yields. The older warning that metal yields at a cut face is left out where the verdict on cycles already names the place at the cut, since both give the same advice. No row and no verdict changes. **The program with these two repairs is not compiled yet**; the run of the next join judges it.

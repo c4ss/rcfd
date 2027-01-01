@@ -55,3 +55,25 @@ L4 takes the place of the third case of S1 in ADR 1814, which ran the loose ring
 Planted faults, each a patch: the run never ends (L1, L4 must fail); the whole way of the body counts, not the free part (U must fail); normals that lean hold (L1 must fail); the free motions are looked for among all motions at once, not first among those that only contacts resist (L4, U2 must fail).
 
 Not covered: the second part of D2, which matters only beside 1e5 contact points; several loose bodies that move together; loose bodies with `"finite"`.
+
+## Amendment 1, 2027-01-01, after the first run, before the next one: L3 moves the ring 20 mm
+
+Run 53093883737, Linux and Windows: L1, L2, L4, L5, U and U2 pass, and the four planted faults are caught. L3 missed by its own condition: the ring had to go more than 3 edges, and 10 mm are 2.5 edges of 4.0 mm there. So it did not ask what it should. The run itself went on as it must. The ring now goes 20 mm, 5 edges; the limit of 1e-4 m stays.
+
+## Results, 2027-01-01
+
+Status: **DONE.** Two hosted runs on Linux and Windows, of F-1763 joined with F-1758, F-1759 and F-1744: 53093883737, and 53101506248 for the tests corrected after it. The values are the same on both systems to the figures given.
+
+| Check | Value | Limit |
+| --- | --- | --- |
+| L1, the pushed ring | ends in load step 2 of stage 2: 27 mm, 7 edges; body and remedies named | yes |
+| L2, friction; one node held | slid 4.2e-6 m; 4.5e-6 m | 1e-4 m |
+| L3, moved by 20 mm, 5.0 edges | runs on; way off by 2e-6 m | 1e-4 m |
+| L4, the quarter ring | ends in load step 1: 16 mm, 6 edges; the ring named | yes |
+| L5, the ring that lands | runs on; force on the floor 0.14 % off | 2 % |
+| U, U2 | pass | as registered |
+| R, B | pass, those with bits recorded on Windows too | pass |
+
+Two tests of other items failed in the first run and pass in the second: the forces of ADR 1814, recorded anew (its amendment 3), and a test of F-1732 in the version of its own branch (ADR 1788 amendment 3). The four planted faults are caught. They ran in the first run only.
+
+Size (actual): seven commits of the agent; two hosted runs; not measured.

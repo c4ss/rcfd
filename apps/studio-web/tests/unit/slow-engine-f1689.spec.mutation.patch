@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/slow-engine-f1689.spec.ts --project=unit --grep R8
+diff --git a/apps/studio-web/src/main/project/session.ts b/apps/studio-web/src/main/project/session.ts
+index 5d7c6f333..4eeaf8e88 100644
+--- a/apps/studio-web/src/main/project/session.ts
++++ b/apps/studio-web/src/main/project/session.ts
+@@ -376,7 +376,6 @@ export class ProjectSession {
+ 
+   private static async openOnce(folder: string, enginePath: string, deps: SessionDeps, onChange: (view: ProjectView) => void): Promise<ProjectSession> {
+     const server = await deps.startServer(folder);
+-    server.patient = true;
+     try {
+       // the cursor first: whatever changes after it is in the feed, so no change between the two reads is missed
+       const feed = (await server.call('read_feed')) as { cursor?: unknown };

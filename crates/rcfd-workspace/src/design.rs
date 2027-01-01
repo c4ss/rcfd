@@ -357,6 +357,13 @@ impl RunIndex {
     pub fn adopt(&self, key: &RunKey) -> Option<&RunRecord> {
         choose(key, &self.runs)
     }
+
+    /// [`RunIndex::adopt`] among the runs that `same` accepts (ADR 1673 amendment 4: the meshes that a run changes to).
+    pub fn adopt_if(&self, key: &RunKey, same: impl Fn(&RunRecord) -> bool) -> Option<RunRecord> {
+        let of_key = self.runs.iter().filter(|(rec, _)| key.matches(rec) && same(rec));
+        let runs: Vec<(RunRecord, RunStatus)> = of_key.cloned().collect();
+        choose(key, &runs).cloned()
+    }
 }
 
 /// What the key of a study's runs takes from the project and the solver once per call (ADR 0201 S1, S3).
@@ -521,6 +528,9 @@ impl Queue<'_> {
     /// Check that the base case file with `set` gives the settings tree of `want` (ADR 0189 S4).
     fn check_tree(&self, want: &Case, set: &[String], whose: &str) -> Result<(), String> {
         let got = self.case_of(set)?;
+        if let Some((_, m)) = crate::meshes::later_outside(&self.root, &got) {
+            return Err(format!("the {whose} case is refused: {m}; no run was made"));
+        }
         match first_difference(&want.tree.to_json(), &got.tree.to_json(), "") {
             Some(at) => Err(format!(
                 "the run's settings would differ from the {whose} case at {at}; no run was made"
@@ -541,7 +551,10 @@ impl Queue<'_> {
                 launch: launch.clone(),
                 solver_version: a.solver_version.clone(),
             };
-            if let Some(rec) = a.index.adopt(&key) {
+            let text = std::fs::read(&self.base_path).unwrap_or_default();
+            let dir = self.base_path.parent().unwrap_or(&self.root);
+            let same = |rec: &RunRecord| rcfd_runner::mesh::same_meshes(rec, &text, &self.base_path, dir, set);
+            if let Some(rec) = a.index.adopt_if(&key, same) {
                 made.run = rec.id.clone();
                 made.continue_from = launch.continue_from.clone();
                 made.state = self.runs.status(&rec.id).map(|st| state_name(st.state))?;
@@ -788,6 +801,27 @@ impl Evaluator for RunnerEvaluator<'_> {
         if let Err(e) = self.in_process.mesh_ready(def, x) {
             return CondResult::all_failed(def, &e);
         }
+        // ADR 1758 D8: nor does one whose shape breaks a limit
+        let shape = match self.in_process.shape(def, x) {
+            Ok(s) => s,
+            Err(e) => return CondResult::all_failed(def, &e),
+        };
+        if let Some(stopped) = shape.stopped(def) {
+            return stopped;
+        }
+        let mut out = self.runs_of(def, x, &key);
+        shape.add_to(&mut out);
+        out
+    }
+
+    fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
+        self.in_process.mesh_of(def, x)
+    }
+}
+
+impl RunnerEvaluator<'_> {
+    /// The runs of candidate `x`, one result per condition.
+    fn runs_of(&self, def: &StudyDef, x: &[f64], key: &str) -> Vec<CondResult> {
         let variant = variant_name(def, x);
         if self.chain && def.conditions.len() > 1 {
             let mut out = Vec::with_capacity(def.conditions.len());
@@ -825,17 +859,13 @@ impl Evaluator for RunnerEvaluator<'_> {
             .zip(&def.conditions)
             .enumerate()
             .map(|(i, (q, c))| match q {
-                Ok(id) => match self.q.ran(id, &launch, 0, (&key, i)) {
+                Ok(id) => match self.q.ran(id, &launch, 0, (key, i)) {
                     Ok(ran) => cond_result_from(&c.label, &ran.metrics, &ran.reason, ran.start_iteration),
                     Err(m) => Self::fail(&c.label, m),
                 },
                 Err(r) => r,
             })
             .collect()
-    }
-
-    fn mesh_of(&self, def: &StudyDef, x: &[f64]) -> Option<Value> {
-        self.in_process.mesh_of(def, x)
     }
 }
 

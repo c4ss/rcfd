@@ -42,6 +42,10 @@ fn mesh_of(input: &Input, case: &crate::case::Case, settings: &Value) -> Option<
     if text("mesh.source") == "file" && (input.confine)("mesh.file", &text("mesh.file")).is_err() {
         return None;
     }
+    let mut later = crate::dynmesh::later_mesh_files(case).into_iter();
+    if later.any(|(key, file)| (input.confine)(&key, &file).is_err()) {
+        return None;
+    }
     catch_unwind(AssertUnwindSafe(|| {
         let mesh = crate::sim::build_mesh(case).ok()?;
         let geom = rcfd_fv::FvGeometry::new(Arc::new(mesh)).ok()?;

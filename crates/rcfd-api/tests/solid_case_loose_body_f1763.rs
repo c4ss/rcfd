@@ -18,7 +18,7 @@ enum Way {
     Friction,
     /// The push with one node held along the axis.
     Point,
-    /// Both ends moved by 10 mm in the second stage.
+    /// Both ends moved by 20 mm in the second stage.
     Move,
 }
 
@@ -53,7 +53,7 @@ fn run(name: &str, way: Way) -> Result<Box<SolidRun>, String> {
     for (i, (set, k)) in ring_fit::held().into_iter().enumerate() {
         let (set, k) = (set.replace('.', "_"), ["x", "y", "z"][k]);
         let (name, value) = match (way, set.strip_prefix("inner_")) {
-            (Way::Move, Some(end @ ("low" | "high"))) => (end.to_string(), "value = \"10 mm\"\n"),
+            (Way::Move, Some(end @ ("low" | "high"))) => (end.to_string(), "value = \"20 mm\"\n"),
             (_, Some("low" | "high")) => continue,
             _ => (format!("c{i}"), ""),
         };
@@ -108,7 +108,7 @@ fn l3_a_ring_moved_on_purpose_is_not_stopped() {
     let slid = &r.report["contacts"]["fit"]["slid"];
     println!("L3: {slid}; {}", r.report["warnings"]);
     let of = |k: &str| slid[k].as_f64().unwrap();
-    assert!((of("length") - 0.010).abs() < 1e-4, "L3: {slid}");
+    assert!((of("length") - 0.020).abs() < 1e-4, "L3: {slid}");
     assert!(of("length") > 3.0 * of("mean_edge_opposite"), "L3: {slid}");
     assert!(r.report["warnings"].to_string().contains("slid by"), "L3: no warning");
 }

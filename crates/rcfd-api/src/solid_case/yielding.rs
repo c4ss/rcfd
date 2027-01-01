@@ -450,7 +450,9 @@ pub(super) fn solve(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport)
         let y = &solved.yielded;
         let strains = y.stages.last().unwrap_or(&y.before);
         let at_cut = |e: usize| base.mesh().element_nodes(e).iter().any(|n| cut.contains(n));
-        if y.cells.iter().zip(strains).any(|(&e, a)| *a > 0.0 && at_cut(e)) {
+        // the verdict on cycles says more about the same place
+        let said = found.warnings.iter().any(|m| m.contains("yields at the cut"));
+        if !said && y.cells.iter().zip(strains).any(|(&e, a)| *a > 0.0 && at_cut(e)) {
             let m =
                 "yielding: metal yields at a cut face, whose displacements come from an elastic run: cut further away";
             found.warnings.push(m.into());
