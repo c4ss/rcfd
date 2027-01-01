@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1851",
+  "item": "F-1795",
+  "base": "15f580ba681ca89ffa227289f9f109cbd1491139",
+  "status": "todo",
+  "note": "ADR 1851, 2027-01-01, registered: the surface recovery of tetrahedralize gets an option that divides each triangle by itself and ends at needle triangles, where halving runs away. Off by default. No run yet.",
+  "follow_ups": []
+}
