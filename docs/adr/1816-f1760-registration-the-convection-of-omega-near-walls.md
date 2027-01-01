@@ -315,3 +315,5 @@ Hosted run 53081879522 of F-1746, free meshes of tetrahedra, `point_neighbours`,
 **No verdict on W5.** The two coarser meshes are a report; there the limit of 0.2 would hold. The key moves the point from 0.6 too long to 0.6 too short, so it does no harm by this measure and it does not help either. The step has planes of symmetry at its sides, so the error of F-1777 is not in these numbers.
 
 **How the registered mesh is run,** fixed before the run: both settings start from their own result on the 0.08 mesh (`--interpolate-case`) and go on from a checkpoint in up to three jobs of 5 hours each. A run counts when the velocity residual is below 1e-5, as in ADR 1802, or when the point has moved by less than 0.05 over the last 2000 iterations. The second way is new and is said with the result, if it is the one that counts. If neither is met after three jobs, W5 stays open and no further run follows. The start cannot decide the result of a run that has settled.
+
+**Decision of the lead, 2027-01-01:** the run on the registered mesh is put off, since up to 30 job hours would hold up finished requests. W5 stays open, without a verdict. The plan above stays registered.
