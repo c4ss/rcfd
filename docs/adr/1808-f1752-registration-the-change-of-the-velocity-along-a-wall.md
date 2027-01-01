@@ -259,3 +259,17 @@ Settings as in the rows with all keys: `linear_upwind` with the gradient over th
 |---|---|
 | rebuilt from `1/omega` | E and above within 1.15, like convection left out |
 | rebuilt from `ln omega` | between that and today |
+
+**T5, result.** Mean of `omega` over the exact value, 8 cells, as in T4b:
+
+| Face value of the convection rebuilt from | free mesh: E, above, 300 to 600 | split bricks: the same |
+|---|---|---|
+| `omega` (all keys, today) | 1.65, 1.70, 1.29 | 1.33, 1.41, 1.17 |
+| `ln omega` | 1.45, 1.41, 1.18 | 1.22, 1.25, 1.13 |
+| **`1/omega`** | **1.06, 1.06, 1.03** | **1.06, 1.11, 1.07** |
+| `1/omega`, gradient over the face neighbours only | 1.24, 1.20, 1.11 | 1.17, 1.12, 1.11 |
+| `1/omega`, shear exact as well | 1.04, 1.02, 1.01 | 1.02, 1.04, 1.02 |
+
+Both expectations hold: with `1/omega` the surplus goes from 65 to 70 percent down to 6 on the free mesh, about as far as without any convection. What is left is mostly the shear.
+
+This is a test of one equation with the rest held. It does not say how the coupled flow answers, nor what happens in a flow where `omega` really is carried along, at inlets, in separation, or with layers from y+ 1, where `1/omega` is a square and not a line. That belongs to an item of its own, with its own limits.
