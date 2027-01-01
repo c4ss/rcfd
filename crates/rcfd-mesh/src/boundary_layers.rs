@@ -311,6 +311,8 @@ pub struct GroupReport {
     /// One entry for each group with layers, by tag, and what was asked for it. A point of two such groups is full with
     /// their common stack.
     pub walls: Vec<(WallLayers, RegionLayers)>,
+    /// For each of `walls` what was measured in the mesh.
+    pub made: Vec<Made>,
     /// For each plane group beside a wall with layers its tag and the largest distance of its points from its plane.
     pub planes: Vec<(u32, f64)>,
     /// Tetrahedra.
@@ -325,6 +327,67 @@ pub struct GroupReport {
     pub inside: Option<String>,
     /// The places without layers.
     pub bare: Vec<BarePlace>,
+}
+
+/// Heights of the cells over one wall, measured in the mesh (ADR 1844 D13, D14).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Made {
+    /// Smallest and largest height of a cell at the wall: twice the distance of its centre from its face there.
+    pub first: [f64; 2],
+    /// The wall face under the largest one.
+    pub highest: Vec3,
+    /// Median and largest ratio of the height of the tetrahedron above a stack to that of the last layer.
+    pub step: [f64; 2],
+    /// The face between the two cells of the largest ratio.
+    pub step_at: Vec3,
+}
+
+/// The [`Made`] of each patch of `patches`, in a mesh whose layers begin at cell `start` and come column by column from the wall up.
+fn made(mesh: &Mesh, start: usize, patches: &[usize]) -> Vec<Made> {
+    let away = |f: usize, c: usize| {
+        let s = mesh.face_area_vectors()[f];
+        (dot(sub(mesh.face_centres()[f], mesh.cell_centres()[c]), s) / norm(s)).abs()
+    };
+    let none = Made {
+        first: [f64::INFINITY, 0.0],
+        highest: [0.0; 3],
+        step: [0.0; 2],
+        step_at: [0.0; 3],
+    };
+    let mut out = vec![none; patches.len()];
+    // the cells at the walls in order, each with its wall
+    let mut feet = BTreeMap::new();
+    for (k, &p) in patches.iter().enumerate() {
+        for f in mesh.patches()[p].faces() {
+            let c = mesh.owner()[f];
+            feet.insert(c, k);
+            let h = 2.0 * away(f, c);
+            out[k].first[0] = out[k].first[0].min(h);
+            if h > out[k].first[1] {
+                (out[k].first[1], out[k].highest) = (h, mesh.face_centres()[f]);
+            }
+        }
+    }
+    let mut steps = vec![Vec::new(); patches.len()];
+    for (f, &n) in mesh.neighbour().iter().enumerate() {
+        let (free, layer) = (mesh.owner()[f].min(n), mesh.owner()[f].max(n));
+        if free >= start || layer < start {
+            continue;
+        }
+        let Some((_, &k)) = feet.range(..=layer).next_back() else {
+            continue;
+        };
+        let ratio = 2.0 * away(f, free) / away(f, layer);
+        steps[k].push(ratio);
+        if ratio > out[k].step[1] {
+            (out[k].step[1], out[k].step_at) = (ratio, mesh.face_centres()[f]);
+        }
+    }
+    for (m, all) in out.iter_mut().zip(&mut steps) {
+        all.sort_by(f64::total_cmp);
+        m.step[0] = all.get(all.len() / 2).copied().unwrap_or(0.0);
+    }
+    out
 }
 
 /// How far beside the centre of a face the line between its two cells meets the plane of the face, in layers (F-1747,
@@ -1834,7 +1897,7 @@ pub fn layers_on_whole_groups(
     let mut planes = Vec::new();
     // the patches of the mesh are the tags in order
     let tags: BTreeSet<u32> = surface.tags.iter().copied().collect();
-    for (p, tag) in mesh.patches().iter().zip(tags) {
+    for (p, &tag) in mesh.patches().iter().zip(&tags) {
         if let Some(plane) = c.planes.iter().find(|q| q.tag == tag) {
             let points = p.faces().flat_map(|f| mesh.face_points(f));
             let far = points.map(|&v| dot(sub(mesh.points()[v], plane.at), plane.normal).abs());
@@ -1842,7 +1905,13 @@ pub fn layers_on_whole_groups(
         }
     }
     let regions = report(&c, &wanted.keys().copied().collect());
+    let patches: Vec<usize> = (0..)
+        .zip(&tags)
+        .filter(|(_, t)| wanted.contains_key(t))
+        .map(|(p, _)| p)
+        .collect();
     let report = GroupReport {
+        made: made(&mesh, tm.cells.len(), &patches),
         walls: wanted.values().copied().zip(regions).collect(),
         planes,
         tets: tm.cells.len(),

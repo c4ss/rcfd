@@ -373,6 +373,20 @@ fn judge(name: &str, m: &Mesh, l: &Value) -> Vec<String> {
             bad.push(miss);
         }
     }
+    let told = w["first_cell"]["largest"].as_f64().unwrap();
+    let (half, most) = (&w["step_to_free"]["median"], &w["step_to_free"]["largest"]);
+    println!(
+        "S13 {name}: first cell {}, step to the free cells {}",
+        w["first_cell"], w["step_to_free"]
+    );
+    if (told - highest.0).abs() > 1e-12 * highest.0 || half.as_f64() <= Some(0.0) || half.as_f64() > most.as_f64() {
+        bad.push(format!("S13 {name}: {told} and {}, {half}, {most}", highest.0));
+    }
+    let limits = w["limits"].to_string();
+    let close = limits.contains("narrow gap") || limits.contains("layers would cross");
+    if l["narrowed"].is_null() == close || (name == "groove-30" && !close) {
+        bad.push(format!("S14 {name}: {}", l["narrowed"]));
+    }
     if !q.is_ok() || angle > 85.0 {
         bad.push(format!("S3 {name}: {angle}, {:?}", q.errors));
     }

@@ -673,6 +673,19 @@ the number of triangles; the checked meshes have a few thousand cells.
 
 ### Prism layers on named walls (F-1749, ADR 1805)
 
+**A run on a mesh with layers needs two settings,** since most of its cells are tetrahedra:
+
+```toml
+[solver]
+linear_upwind_gradient = "point_neighbours"
+velocity_correction = "face_flux"
+```
+
+Without the first, `convection = "linear_upwind"` may stop above the tolerance or run away
+([what it does](case-schema.md#neighbours-of-the-linear-upwind-gradient-solverlinear_upwind_gradient-f-1570-adr-1670)). Without the second, the pressure
+can swing from one iteration to the next at steep faces, as in a narrow groove, until the run fails. The program warns of that, and the converged solution is
+the same with both. `surface.layers.narrowed` tells that layers are lower in a narrow place, where this is likely.
+
 `layers` gives each group that you name a stack of its own; the other groups get none:
 
 ```json
@@ -692,16 +705,15 @@ the number of triangles; the checked meshes have a few thousand cells.
 - For each wall `surface.layers.walls` has its area, the area with the full stack, the smallest and largest first and total height, and under `limits` every
   reason for less, with the number of points and the place. Reasons are a sharp edge, a narrow place, a group beside it that is not plane, too little room in
   the plane, and an edge shared with a wall of another stack. Read `area_full` against `area` before a run.
+- **Heights as made:** `first_cell` of each wall has the least and the largest height of a cell at the wall, measured in the mesh, with the place of the
+  largest. At a few sharp edges it was up to 8 percent above the one asked. `step_to_free` has the median and the largest ratio of the free cell above a
+  stack to the last layer: with a growth of 1.2 a ratio far above 1.2 is a jump, which more layers or shorter edges make smaller.
 - **Sharp edges and corners** (F-1788, ADR 1844) have the full count where one direction is within 80 degrees of every face: an edge with 20 to 340
   degrees on the side of the flow, and most corners. The heights go down step by step towards an inner edge, and the count stays; `area_count` is the area
   with the full count. At a corner whose faces turn far no first cell is higher than asked, and some are lower ("one direction for faces that turn far").
 - **A place without layers stops the build.** The refusal names each one: group, number of points, place, size and reason. Round or split the edge there, or give
   the group `"incomplete": "allow"`: then the mesh is made, `surface.layers.without` lists the places, and a note warns. The wall cells round such a place are
   as high as the whole stack, so y+, friction and heat flux are not to be trusted there. `"incomplete": "stop"` is what holds without the key.
-- **The flow on such a mesh** may not settle with `convection = "linear_upwind"` and its usual gradient, since most cells are tetrahedra: the residuals stop above the
-  tolerance. Set `solver.linear_upwind_gradient = "point_neighbours"` ([what it does](case-schema.md#neighbours-of-the-linear-upwind-gradient-solverlinear_upwind_gradient-f-1570-adr-1670)).
-  Near steep faces, as in a narrow groove, the pressure can swing from one iteration to the next and grow until the run fails; the program warns of it. Set
-  `solver.velocity_correction = "face_flux"` as well: it has the same converged solution.
 - **At a kink of a wall** the line between two columns meets the face between them at another distance from the wall. `surface.layers.kink.most` says how
   many half layers away at the worst place, `place` where, and `faces_above_1` at how many faces. By hand it is `l sin(t) / h` for wall edges of length
   `l` on both sides of a kink that turns by `t`, with cells of height `h`: 200 and more with thin layers. Layers of like height on both sides do not

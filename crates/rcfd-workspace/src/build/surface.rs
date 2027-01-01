@@ -8,7 +8,8 @@ use rcfd_io::common::SurfaceImport;
 use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_io::{gltf, obj, stl};
 use rcfd_mesh::boundary_layers::{
-    boundary_surface, layers_on_whole_mesh, BarePlace, GroupReport, RegionLayers, WallLayers, BARE,
+    boundary_surface, layers_on_whole_mesh, BarePlace, GroupReport, LayerLimit, LimitedPoints, Made, RegionLayers,
+    WallLayers, BARE,
 };
 use rcfd_mesh::narrow::{narrow_places, Bounds};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
@@ -524,7 +525,7 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
 /// each plane beside them how far its points are from it.
 fn told(r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
     let name = |t: &u32| names.get(t).cloned().unwrap_or_default();
-    let wall = |(asked, g): &(WallLayers, RegionLayers)| {
+    let wall = |((asked, g), made): (&(WallLayers, RegionLayers), &Made)| {
         let limits: Vec<Value> = g
             .limits
             .iter()
@@ -538,16 +539,30 @@ fn told(r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
             })
             .collect();
         json!({"group": name(&g.tag), "asked": {"first": asked.first, "growth": asked.growth, "count": asked.count},
-            "area": g.area, "area_full": g.area_full, "area_count": g.area_count, "first": g.first, "total": g.total, "limits": limits})
+            "area": g.area, "area_full": g.area_full, "area_count": g.area_count, "first": g.first, "total": g.total, "limits": limits,
+            "first_cell": {"least": made.first[0], "largest": made.first[1], "place": made.highest},
+            "step_to_free": {"median": made.step[0], "largest": made.step[1], "place": made.step_at}})
     };
     let mut v = json!({
-        "walls": r.walls.iter().map(wall).collect::<Vec<_>>(),
+        "walls": r.walls.iter().zip(&r.made).map(wall).collect::<Vec<_>>(),
         "planes": r.planes.iter().map(|(t, d)| json!({"group": name(t), "largest_distance": d})).collect::<Vec<_>>(),
         "tetrahedra": r.tets, "layer_cells": r.layer_cells,
         "kink": {"most": r.lever.most, "place": r.lever.place, "faces_above_1": r.lever.above_one},
     });
     if let Some(why) = &r.inside {
         v["inside"] = json!(why);
+    }
+    let close = |l: &&LimitedPoints| matches!(l.reason, LayerLimit::Gap | LayerLimit::Crossing);
+    let close: usize = r
+        .walls
+        .iter()
+        .flat_map(|(_, g)| &g.limits)
+        .filter(close)
+        .map(|l| l.points)
+        .sum();
+    if close > 0 {
+        v["narrowed"] = json!({"points": close, "advice": "the layers are lower in a narrow place: a run there can need \
+            solver.velocity_correction = \"face_flux\" with solver.linear_upwind_gradient = \"point_neighbours\""});
     }
     let bent: BTreeSet<u32> = r
         .walls
