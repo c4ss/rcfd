@@ -392,7 +392,7 @@ Planted fault: the rule never holds. S1 has to fail.
 
 ## Amendment 10 (2027-01-01, before any run of its rows): the printed wall heat while the mesh moves
 
-Asked by the lead. Users will read the wall heat of a moving valve, and the fault that #1757 and #1572 had together was missed by reading alone. Rows S8 and S9 of [ADR 1797](1797-f1741-registration-the-printed-heat-flow-of-the-gas-solver-on-slanted-cells.md) are for a mesh at rest.
+Asked by the lead. Users will read the wall heat of a moving valve, and the fault that #1757 and #1572 had together was missed by reading alone. Rows S8 and S9 of [ADR 1797](1797-f1741-registration-the-wall-heat-of-a-gas-on-slanted-cells.md) are for a mesh at rest.
 
 **Case.** A closed box, 100 by 50 mm, 12 by 8 cells, with turbulent gas at 420 to 780 K, a vortex of 20 m/s, and walls at 300 K. The inner points lean by 4 mm at the start and by 8 mm at the end, so that the cells at the walls are slanted, and one wall is pushed in by a tenth. Ten steps of 0.3 ms, each settled to 1e-10; a step that does not settle fails the row. Energy by `linear_upwind`, everything else upwind.
 
