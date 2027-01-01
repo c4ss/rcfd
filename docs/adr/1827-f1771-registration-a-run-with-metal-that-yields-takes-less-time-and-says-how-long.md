@@ -84,10 +84,10 @@ The steps come from the contact points that open and close more than from the me
 
 | Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- | --- |
-| E1 | a ring pressed into a ring that yields, 4-node cells, a case not counted above: counted factorisations in `usual_times` | inside | D1 | inside | 2 each way | validation of the estimate |
-| E2 | the same with 10-node cells, and the 4-node one with friction 0.1 | inside | D1 | inside; friction open | 2 each way | validation of the estimate |
+| E1 | a ring pressed into a ring that yields, 4-node cells, a case not counted above: counted factorisations in `usual_times` | inside | D1 | inside | 2 each way | validation (of the estimate) |
+| E2 | the same with 10-node cells, and the 4-node one with friction 0.1 | inside | D1 | inside; friction open | 2 each way | validation (of the estimate) |
 | E3 | `usual_seconds_range`, upper over lower end | 7.0 to 7.6 | D2 | 7.3 | 4 percent | code verification |
-| E4 | peak memory of the larger run of amendment 1, without the old factor, in the range told | inside | D4 | inside | 1.25 | validation of the estimate |
+| E4 | peak memory of the larger run of amendment 1, without the old factor, in the range told | inside | D4 | inside | 1.25 | validation (of the estimate) |
 | E5 | the lower end of the memory with the same mesh is the same whether the contact is pressed or has a gap | equal | D4, all open | equal | exact | code verification |
 | E6 | `yielding.factorisations` equals the number in the log line, and is at most the number of iterations | the same | D5 | met | exact | code verification |
 | E7 | every older test of the estimate, of contact and of yielding, unedited | 0 failed | D6 | 0 | exact | unchanged default output |
