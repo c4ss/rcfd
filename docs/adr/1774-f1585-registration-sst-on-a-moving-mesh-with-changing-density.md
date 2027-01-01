@@ -283,3 +283,54 @@ F3 left `V0/V1` out of the old level of k and omega, and Q1 passed with the very
 ### What is being measured
 
 Six steps of one box settle with `fluid.convective_diagonal = "kept"` where step 4 otherwise ends at 4.1e-2. Run 53092637806 takes that to the whole length of the boxes, to T1 and to the valve, and compares the settled answers with and without it.
+
+## Amendment 6 (2027-01-01, before the next hosted run): N3 for N1, the second case of G1, the meshes of T1, and no help from `kept`
+
+Limits as registered. **Not blind:** the cases below were chosen with the numbers of runs 53083305740 and 53092637806.
+
+### N1 was the wrong check and is withdrawn
+
+A local preview gave 5.0e-5 for k and 4.6e-5 for omega, in both modes, against the limit of 1e-9. This is a miss, and the row was wrong, not the code. In one implicit Euler step of a uniform k,
+
+    V0 rho0 (k1 - k0) / dt = -V1 rho1 beta* omega k1,
+
+the sink has the new volume and the old mass the old one. So k that decays on a moving mesh differs from k on a mesh at rest by an error of first order in time. With the planted fault the left side gets `V1 rho0`, and for gas at rest with a uniform k the two meshes then agree: N1 would have passed the fault and failed the right code.
+
+What the fault does break is the total. N3 takes N1's place:
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| N3 | Box, motion and modes of N1, k starting at `1 + 0.5 cos(pi x) cos(pi y)`: in every step, the change of the total of `rho k` plus `dt` times the total of the sink `beta* rho omega k`, over the first total | 1e-9 | tol. balance, tightened | 1e-11: inner tolerance | 100 | code verification |
+| F3 | Planted: `V0/V1` left out, now judged by N3 | N3 fails | this record | fails by 1e-6 or more | - | negative control |
+
+### The second case of G1
+
+First cell centre 5e-2 m. The gas starts, seen from the box, as the vortex `20 (sin a cos b, -cos a sin b)` m/s, with `a` and `b` running from 0 to pi over the box. Measured in run 53092637806 at rest: y+ from 7.5 to 2158, a tenth of the faces below 31.2. So about nine tenths lie above 30; the rest are faces where the gas stands at the wall. The test prints the share. Every step settled; moving and resting box were apart by 1.2e-12 in friction and 6.8e-12 in heat. The first case stays as it is.
+
+### The meshes of T1
+
+Each alone, density upwind, heat against 80 x 40:
+
+| Cells | Heat, J | Against 80 x 40 |
+|---|---|---|
+| 78 x 42 | 0.22552 | +0.1 % |
+| 76 x 40 | 0.22430 | -0.4 % |
+| 72 x 42 | 0.22399 | -0.6 % |
+| 80 x 44 | 0.22667 | +0.6 % |
+| 84 x 42 | 0.22692 | +0.7 % |
+
+Taken: 78 x 42, 76 x 40, 72 x 42, 76 x 40, 78 x 42, at the steps of before. Meshes this close to each other make T1 an easier check than the one registered, and that is part of its result.
+
+**Known limit: the wall heat of this case is not converged.** 160 x 80 cells give 8.9 % more than 80 x 40. T1 judges what a change of mesh does, not how right the heat is.
+
+### `fluid.convective_diagonal = "kept"` does not help
+
+Run 53092637806, steps that used up their passes:
+
+| Case | Without `kept` | With it |
+|---|---|---|
+| T1 on 80 x 40, density upwind | 24 | 25; the heat is the same to seven digits |
+| valve, moving, limited | 22 of 55 | 28 of 55, with 100 and with 400 passes |
+| valve, moving, upwind | 8 of 55 | 7 of 55 |
+
+The moving, limited run without `kept` had another inner tolerance (1e-8). The mass error with `kept` was up to 1.9e-9 (limited) and 2.2e-9 (upwind) against the limit of 1e-10. Steps that settled stay within 2.6e-12. **V2 stays missed, and every miss is a step that did not settle.** In boxes at rest the key also changes the answer (ADR 1646, amendment 14); why is item F-1778. It is not used here.

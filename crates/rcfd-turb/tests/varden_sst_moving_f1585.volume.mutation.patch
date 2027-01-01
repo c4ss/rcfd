@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test varden_sst_moving_f1585 n1_a_mesh_that_moves_inside_gas_at_rest_leaves_k_and_omega_alone
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test varden_sst_moving_f1585 n3_a_mesh_that_moves_inside_gas_at_rest_keeps_the_balance_of_k
 diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
 --- a/crates/rcfd-fv/src/varden.rs
 +++ b/crates/rcfd-fv/src/varden.rs

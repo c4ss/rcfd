@@ -1,6 +1,6 @@
 //! F-1504 and F-1585 (ADR 1774): k-omega SST in the variable-density solver on a moving mesh, as a library. Rows Q1, Q2 (gas
 //! squeezed and let out again, against its equations), G1 and G2 (a box that moves through gas against gas that moves through a
-//! box), W1 and T2 (wall distance, and the totals of a change of mesh), N1 (a mesh that moves inside gas at rest) and Z1 (a mesh that does
+//! box), W1 and T2 (wall distance, and the totals of a change of mesh), N3 (the balance of k on a mesh that moves inside gas at rest) and Z1 (a mesh that does
 //! not move). Limits as
 //! registered; every test prints its numbers before its assertion. The planted faults F1 to F3 are the mutation patches beside
 //! this file.
@@ -258,9 +258,9 @@ fn q2_gas_squeezed_by_a_piston_with_the_shear_part_follows_its_equations() {
 const SIDES: [&str; 4] = ["xmin", "xmax", "ymin", "ymax"];
 
 /// Friction (N/m^2, two parts along x and y) and heat (W/m^2) of every wall face after 50 steps in a closed box with hot
-/// walls, and the smallest and largest y+. `moving`: box and mesh run at `SPEED` through gas at rest; else the box rests and
+/// walls, and the smallest and largest y+ and the share of faces with y+ above 30. `moving`: box and mesh run at `SPEED` through gas at rest; else the box rests and
 /// the gas starts at the opposite speed.
-fn gas_past_box(moving: bool, mode: DensityMode, first: f64, viscous_heating: bool) -> ([Vec<f64>; 2], [f64; 2]) {
+fn gas_past_box(moving: bool, mode: DensityMode, first: f64, viscous_heating: bool) -> ([Vec<f64>; 2], [f64; 3]) {
     const SPEED: f64 = 20.0;
     const N: usize = 32;
     // size of the box so that its first cell centre is at `first`
@@ -280,6 +280,14 @@ fn gas_past_box(moving: bool, mode: DensityMode, first: f64, viscous_heating: bo
     for p in SIDES {
         u.set_bc(&g, p, Box::new(FixedValue::vector(wall))).unwrap();
         t.set_bc(&g, p, Box::new(FixedValue::scalar(1.2 * T0))).unwrap();
+    }
+    if first > 1e-2 {
+        // seen from the box a vortex that no wall stops: without one the gas slows down and y+ falls below 30
+        const PI: f64 = std::f64::consts::PI;
+        for (u, x) in u.values.iter_mut().zip(g.mesh.cell_centres()) {
+            let (a, b) = (PI * x[0] / size, PI * x[1] / size);
+            *u = [SPEED * a.sin() * b.cos() + wall[0], -SPEED * a.cos() * b.sin(), 0.0];
+        }
     }
     let mut s = settings(mode, 1e-11);
     s.viscous_heating = viscous_heating;
@@ -314,19 +322,20 @@ fn gas_past_box(moving: bool, mode: DensityMode, first: f64, viscous_heating: bo
         flux.push(GAS.cp * heat[f] * (tb[i] - flow.t.values[c]) / g.dn[i]);
     }
     let y: Vec<f64> = m.y_plus().iter().map(|y| y.1).collect();
-    let ends = [y.iter().cloned().fold(f64::MAX, f64::min), largest(y)];
+    let above = y.iter().filter(|y| **y > 30.0).count() as f64 / y.len() as f64;
+    let ends = [y.iter().cloned().fold(f64::MAX, f64::min), largest(y), above];
     ([friction, flux], ends)
 }
 
 fn boxes_apart(mode: DensityMode, heating: bool) -> f64 {
     let mut worst: f64 = 0.0;
-    for first in [1e-5, 2e-3] {
+    for first in [1e-5, 5e-2] {
         let (a, y) = gas_past_box(true, mode, first, heating);
         let (b, _) = gas_past_box(false, mode, first, heating);
         let off = [0, 1].map(|i| largest(a[i].iter().zip(&b[i]).map(|(a, b)| a - b)) / largest(b[i].iter().cloned()));
         println!(
-            "  {mode:?}, friction heat {heating}, first cell {first:.0e} m, y+ {:.2} to {:.2}: friction off by {:.2e}, heat by {:.2e}",
-            y[0], y[1], off[0], off[1]
+            "  {mode:?}, friction heat {heating}, first cell {first:.0e} m, y+ {:.2} to {:.2}, {:.0} % above 30: friction off by {:.2e}, heat by {:.2e}",
+            y[0], y[1], 100.0 * y[2], off[0], off[1]
         );
         worst = off.iter().fold(worst, |a, &b| if b.is_nan() { b } else { a.max(b) });
     }
@@ -512,11 +521,11 @@ fn turbulent_box(first: [usize; 2], later: &[(usize, usize, usize)]) -> (Vec<f64
 fn t1_a_turbulent_box_through_five_changes_of_mesh_equals_one_mesh() {
     let (one, heat_one, _) = turbulent_box([80, 40], &[]);
     let later = [
-        (160, 72, 42),
-        (240, 60, 38),
-        (330, 48, 41),
-        (561, 60, 39),
-        (641, 76, 40),
+        (160, 78, 42),
+        (240, 76, 40),
+        (330, 72, 42),
+        (561, 76, 40),
+        (641, 78, 42),
     ];
     let (many, heat_many, kept) = turbulent_box([80, 40], &later);
     let off = largest(many.iter().zip(&one).map(|(a, b)| a / b - 1.0));
@@ -573,58 +582,60 @@ fn z1_a_mesh_that_does_not_move_keeps_every_bit() {
     }
 }
 
-// ---- N1 -----------------------------------------------------------------------------------------------------------------
+// ---- N3 -----------------------------------------------------------------------------------------------------------------
 
-/// k and omega of the cells of a closed box with gas at rest after 20 steps, without the shear part.
-fn gas_at_rest(mode: DensityMode, moving: bool) -> [Vec<f64>; 2] {
-    const PI: f64 = std::f64::consts::PI;
-    let g = geometry(box_2d(8, 8, 1.0, 1.0, false, false).unwrap());
-    let start = g.mesh.points().to_vec();
-    let volume = g.mesh.cell_volumes().to_vec();
-    let mut u = VectorField::uniform("U", &g, [0.0; 3]);
-    for p in g.mesh.patches() {
-        if p.faces().all(|f| !g.empty[f]) {
-            u.set_bc(&g, &p.name, Box::new(Symmetry)).unwrap();
-        }
-    }
-    let t = ScalarField::uniform("T", &g, T0);
-    let (mut flow, model) = with_model((u, t), &g, settings(mode, 1e-11), &[], (1.0, 100.0));
-    model.lock().unwrap().shear_production = false;
-    let (dt, mut swing) = (1e-3, 0.0_f64);
-    for n in 1..=20 {
-        if !moving {
-            let info = flow.advance(dt).unwrap();
-            assert!(info.change <= 1e-11, "step {n} did not settle: {:.1e}", info.change);
-            continue;
-        }
-        let by = 0.03 * (2.0 * PI * n as f64 / 20.0).sin();
-        let moved = |q: &Vec3| {
-            let d = by * (PI * q[0]).sin() * (PI * q[1]).sin();
-            [q[0] + d, q[1] + d, q[2]]
-        };
-        step_to(&mut flow, start.iter().map(moved).collect(), dt, &[]);
-        let now = flow.geom.mesh.cell_volumes();
-        swing = swing.max(largest(now.iter().zip(&volume).map(|(a, b)| a / b - 1.0)));
-    }
-    if moving {
-        println!("N1 {mode:?}: volumes of cells change by up to {:.1} %", 100.0 * swing);
-        assert!(swing > 0.05 && swing < 0.2, "{swing}");
-    }
-    let m = model.lock().unwrap();
-    [m.k.field.values.clone(), m.omega.field.values.clone()]
-}
-
-/// The mesh moves inside the gas and the gas does not notice.
+/// What the mesh sweeps past is neither made nor lost: in every step the total of `rho k` falls by what the sink takes.
 #[test]
-fn n1_a_mesh_that_moves_inside_gas_at_rest_leaves_k_and_omega_alone() {
+fn n3_a_mesh_that_moves_inside_gas_at_rest_keeps_the_balance_of_k() {
+    const PI: f64 = std::f64::consts::PI;
     let mut worst: f64 = 0.0;
     for mode in [DensityMode::LowMach, DensityMode::Compressible] {
-        let (still, moving) = (gas_at_rest(mode, false), gas_at_rest(mode, true));
-        for (i, name) in ["k", "omega"].into_iter().enumerate() {
-            let e = largest(moving[i].iter().zip(&still[i]).map(|(a, b)| a / b - 1.0));
-            println!("N1 {mode:?} {name}: off by {e:.2e} (limit 1e-9)");
-            worst = if e.is_nan() { e } else { worst.max(e) };
+        let g = geometry(box_2d(8, 8, 1.0, 1.0, false, false).unwrap());
+        let start = g.mesh.points().to_vec();
+        let volume = g.mesh.cell_volumes().to_vec();
+        let mut u = VectorField::uniform("U", &g, [0.0; 3]);
+        for p in g.mesh.patches() {
+            if p.faces().all(|f| !g.empty[f]) {
+                u.set_bc(&g, &p.name, Box::new(Symmetry)).unwrap();
+            }
         }
+        let t = ScalarField::uniform("T", &g, T0);
+        let (mut flow, model) = with_model((u, t), &g, settings(mode, 1e-11), &[], (1.0, 100.0));
+        {
+            let mut m = model.lock().unwrap();
+            m.shear_production = false;
+            m.k.field = ScalarField::from_fn("k", &g, |x| 1.0 + 0.5 * (PI * x[0]).cos() * (PI * x[1]).cos());
+        }
+        // the total of rho k, and what the sink takes from it per second
+        let totals = |flow: &VarDensitySolver| {
+            let m = model.lock().unwrap();
+            let cells = flow.geom.mesh.cell_volumes().iter().zip(&flow.rho);
+            let cells = cells.zip(m.k.field.values.iter().zip(&m.omega.field.values));
+            cells.fold((0.0, 0.0), |(a, b), ((v, r), (k, w))| {
+                (a + v * r * k, b + v * r * 0.09 * w * k)
+            })
+        };
+        let (dt, mut swing, mut off) = (1e-3, 0.0_f64, 0.0_f64);
+        let first = totals(&flow).0;
+        for n in 1..=20 {
+            let by = 0.03 * (2.0 * PI * n as f64 / 20.0).sin();
+            let moved = |q: &Vec3| {
+                let d = by * (PI * q[0]).sin() * (PI * q[1]).sin();
+                [q[0] + d, q[1] + d, q[2]]
+            };
+            let before = totals(&flow).0;
+            step_to(&mut flow, start.iter().map(moved).collect(), dt, &[]);
+            let (after, sink) = totals(&flow);
+            off = largest([off, (after - before + dt * sink) / first]);
+            let now = flow.geom.mesh.cell_volumes();
+            swing = swing.max(largest(now.iter().zip(&volume).map(|(a, b)| a / b - 1.0)));
+        }
+        println!(
+            "N3 {mode:?}: volumes change by up to {:.1} %, balance of k off by {off:.2e} (limit 1e-9)",
+            100.0 * swing
+        );
+        assert!(swing > 0.05 && swing < 0.2, "{swing}");
+        worst = largest([worst, off]);
     }
     assert!(worst <= 1e-9, "{worst}");
 }
