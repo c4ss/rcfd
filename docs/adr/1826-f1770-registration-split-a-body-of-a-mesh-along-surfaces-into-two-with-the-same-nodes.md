@@ -1,0 +1,91 @@
+# ADR 1826: F-1770 registration: split a body of a mesh along surfaces into two with the same nodes on both sides
+
+Status: **REGISTERED 2027-01-01, written before any code of F-1770 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: 9900b228d of main.
+
+Size (agent): done; 0; 0; 0; 150000
+
+Read: ADR 0413, 0991, 1675, 1677, 1697; `gmsh.rs`, `gmsh_solid.rs`, `named_surface.rs` of `rcfd-io`; `mesh.rs`, `convert.rs`, `preload.rs` of `rcfd-fem`; `remesh.rs`, `box_tree.rs`, `surface_remesh.rs` of `rcfd-mesh`; `import_mesh` in `rcfd-workspace`; `solid_case.rs` of `rcfd-api`; `cmd_shape.rs` of `rcfd-cli`.
+
+## The problem
+
+A press fit needs two bodies whose surfaces have the same nodes. A user's part was meshed in one piece, without CAD. rcfd reads several bodies and can put a tie or a contact between them, but it cannot make two bodies out of one. The user wrote a script that moved the nodes near a cylinder onto it. That left slivers, and where the cylinder met its floor some faces lay on neither.
+
+## The choice
+
+Three ways, for a mesh that does not know the surface:
+
+1. **Whole cells to one side or the other.** The face is stepped. A fit on it has no meaning.
+2. **Move nodes onto the surface, and nothing else.** An edge that goes through the surface needs one of its ends on it.
+3. **Move the near nodes, cut the edges that are left, then repair the worst cells.**
+
+A trial outside rcfd, in a script of 200 lines, decided it. The case: a unit cube of 8 x 8 x 8 and 12 x 12 x 12 boxes of six tetrahedra, inner nodes shifted at random by up to 0.2 of a box, two seeds each, a pocket of radius 0.31 and depth 0.57 cut out. Quality is the mean ratio: 1 for the regular tetrahedron, 0 for a flat one.
+
+| | edges still through the surface | worst cell |
+| --- | --- | --- |
+| before the split | | 0.30 to 0.39 |
+| way 2, moves refused that leave a cell under 0.05 | 16 to 37 | |
+| way 3 without the repair | 0 | 0.11 to 0.20 |
+| way 3 with the repair | 0 | 0.25 to 0.26 |
+
+Way 2 found no split in any of the four, so the third is taken. If the nodes lie on the surface already, nothing is moved or cut.
+
+## Design
+
+- **D1, the command.** `rcfd split <mesh> --name <new body> --out <file.msh>` with one or more of `--cylinder [<face>=]x,y,z:dx,dy,dz:radius`, `--plane [<face>=]x,y,z:nx,ny,nz` and `--surface [<face>=]<closed surface file>`, and optionally `--body <name>` and `--json`. The new body is what lies inside **all** surfaces at once: inside a cylinder, on the side the normal of a plane points to, inside a closed surface. So a bore with a floor is a cylinder and a plane in one call. All lengths are in the length of the mesh file, as in `rcfd shape`; no unit is guessed.
+- **D2, what is read.** Every mesh that `check-mesh` reads and that `from_mesh` turns into solid elements; a `.msh` file with ten-node tetrahedra keeps its middle nodes. Written is a `.msh` file of format 4.1, which the solid case file reads as `[mesh]`.
+- **D3, a mesh that follows the surface.** A node counts as on a surface within 1e-4 of the shortest edge at it. If no edge of the body goes through a surface, the mesh is split between its cells and no corner node moves. This works for tetrahedra, hexahedra and prisms.
+- **D4, a mesh that does not.** For tetrahedra only, one surface after the other, each only within what the earlier ones left inside. (a) Nodes whose edge is cut within 0.35 of its length from them are moved onto the surface, the nearest first, unless a cell falls below 0.15 (or below what it had). (b) Every edge still cut gets a node at the place, and all cells around it are halved, so the mesh stays closed. Each such step takes away one cut edge and makes none. A node on two surfaces is put on both, so their common edge is a line of edges in the mesh.
+- **D5, the shape of the body stays.** A node on the outside, on a named face, or next to another body moves only within its plane or along its straight edge. On a curved outside it does not move; it may still be cut there.
+- **D6, the repair.** Cells below 0.25 that touch a changed node are improved by moving a node or by joining it with a neighbour, if the worst cell around gets better. A node on a surface stays on it. At most eight rounds.
+- **D7, two bodies.** Every node that cells of both sides use becomes two at the same place, to the last bit. The bodies then share no node.
+- **D8, names.** The cells inside leave the group of the old body and form `<new body>`. The new faces are `<new body>.<face>` and `<old body>.<face>`; without `<face>=` the face is `cylinder`, `plane` or `surface`, with a number from the second on. A new face is given the surface on which all its nodes lie and whose normal is within 30 degrees of its own; if several fit, the nearest normal. A face that fits none goes to `<new body>.edge` and `<old body>.edge`, so that it can be left without a contact. Every other group stays, and a face cut in two stays in its groups on both bodies.
+- **D9, middle nodes.** For ten-node tetrahedra a halved edge keeps the curve it had, the middle nodes of the new faces are put on the surface, and the element check of ADR 0271 refuses what that would invert.
+- **D10, slivers.** The answer has the worst cell before and after. A cell that the split changed and that ends below 0.1 is a warning with its number, its quality, volume, shortest and longest edge, its place and its body; the ten worst are listed, all are counted. Below 0.01 the split is refused with the same words and nothing is written. Cells that were like that before are counted apart and do not refuse.
+- **D11, refused, nothing written:** no cell on one side; a body, name or option that does not exist or is used twice; a surface file that is not closed; hexahedra or prisms that a surface goes through, with the worst place and how far the nearest node is; a cell of another body that shares nodes with the new body (it would lose its hold without a word); an output file that exists.
+- **D12, told:** cells, volume and number of pieces of each body, and for each new face its faces, nodes, area and the largest distance of a node from the surface.
+- **D13, no tool yet.** A property `split` of `import_mesh` with a schema of its parts costs 494 bytes of the tool list, one that only points to the command 97. The list is at its limit of 99,200 but for hardly any bytes, so the command comes alone. What it writes can be imported with `import_mesh`.
+
+Nothing that exists changes: a new command, two new modules, a writer for `.msh`.
+
+## Checks
+
+New test files `split_f1770.rs` in `rcfd-mesh`, `rcfd-io` and `rcfd-cli`. "Free mesh" is a box of cubes of six tetrahedra with inner nodes shifted at random by up to 0.2 of a cube, as in the trial; seeds 1 to 4.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| A volume, free mesh, pocket of cylinder and plane: the sum of both parts against the box; the small part against the closed form at 8 and 16 cubes a side | 1e-12; 3 % and 1 %, always below it, and the error falls by 2.5 or more | flat faces in a round hole: order 2 | 1e-15; 2 %, 0.5 %, 4 | 1.5 and more | code verification |
+| B new faces: area of side and floor against the closed form at 16; each normal against the surface's; nodes off the surface | 1 %; 30 degrees; 1e-10 of the box | D8 | 0.5 %; 12; 1e-13 | 2 | code verification |
+| C the two sides: same places to the last bit, one to one, each face with its opposite one, no node in both bodies | exact | D7 | exact | exact | code verification |
+| D two surfaces: every face on side or floor, none in `edge`; the rim is a closed line of edges | exact | D4 | exact | exact | code verification |
+| E worst cell of the free meshes, 8 and 12 cubes, 4 seeds; cells below 0.1 | 0.15; 0 | the trial | 0.25; 0 | 1.6 | code verification |
+| F a mesh that follows the cylinder (four-node, ten-node, hexahedra): cells and corner places as before | exact | D3 | exact | exact | unchanged result |
+| G ten-node cells, free mesh at 8: middle nodes of the new faces off the surface; volume of the small part; a middle node on a curved outside where nothing was cut | 1e-10; 0.1 %; as before to the last bit | D9 | 1e-13; 0.03 %; exact | 3 | code verification |
+| H names: groups of cells and faces with nodes, sums of the areas of old faces over both bodies, a second body that is not split | as before; 1e-12 | D8 | exact; 1e-15 | 1000 | code verification |
+| I the mesh and the numbers times 1000 | the same cells; places within 1e-12 | D3 to D6 have no length of their own | 1e-15 | 1000 | code verification |
+| J slivers: a mesh with one cell pressed nearly flat away from the cut, and one whose cut must leave a bad cell (fixed outside, a corner just off the plane) | the first is counted as there before; the second a warning with number, quality, volume, edges and place of the cell, found again in the file | D10 | met | exact | code verification |
+| K each refusal of D11 | exit 3 or 2, the words, no file | D11 | met | exact | input refusal |
+| L a closed surface from a file: a sphere of 1280 triangles in a free mesh at 16; its volume against that of the file | 2 %; C holds | order 2 | 1 % | 2 | code verification |
+| M thick-walled cylinder under inner pressure, a quarter, mesh that follows the radius: whole against split and tied | displacement within 1e-6 of the largest | a tie of equal nodes is exact | 1e-9 | 1000 | code verification |
+| N the same with a mesh that does not follow the radius, `quadratic`, split and tied: displacement of the bore against the closed form of Lamé; hoop stress at the bore | 1 %; 5 % | closed form | 0.3 %; 2 % | 2.5 | code verification |
+| O shrink fit of ring on ring, split from one free mesh, contact with an interference: mean pressure (`normal_force` over area) and outer displacement | 2 %; 2 % | closed form, plane stress; ADR 1677 had 0.03 % | 0.5 % | 4 | code verification |
+| P time for a box of 200,000 tetrahedra on a hosted machine | 60 s | use | 5 s | 12 | performance |
+| Q every existing test, unedited | 0 failed | rule 3 | 0 | exact | unchanged default output |
+
+Planted faults: nodes of the rim stay common to both bodies (C must fail); the repair may take a node off its surface (B must fail); the warning takes the cell beside the worst one (J must fail).
+
+**Decision rule.** Done when A to Q hold on every system the pull request runs on and the faults are caught; partial otherwise.
+
+## Not covered
+
+- Cutting hexahedra and prisms that do not follow the surface.
+- Sharp edges of a surface from a file: nodes come onto the surface, not onto its edge, so faces there cut the corner and go to `edge`. Cylinder and plane together have an exact edge.
+- Large cells on a small radius: the face is as round as the cells are small. The answer tells the area and volume, so it can be seen.
+- Node sets that belong to no face: a `.msh` file has no place for them that rcfd reads. They are named as left out.
+- Coatings and gaps, a cut that ends inside a body, and a property of a tool (D13).
+- A solid case reads the middle nodes of a `.msh` file only with `prisms = true`; otherwise `quadratic = true` makes straight ones on both sides alike.
+
+For the lead: roadmap entries
+
+- F-1770: the proposal is `docs/roadmap/proposals/1826-F-1770.json`; it holds only after the checks have run in the pull request.
