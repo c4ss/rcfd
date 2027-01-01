@@ -140,9 +140,6 @@ fn two_sides(m: &SolidMesh, new: &str, old: &str) {
     assert!(of(new).is_disjoint(&of(old)), "a node is in both bodies");
     let mut pairs = 0;
     for n in m.surface_set_names().filter(|n| n.starts_with(&format!("{new}."))) {
-        if m.surface_set(&n[new.len() + 1..]).is_some() {
-            continue; // the part of an old face
-        }
         let other = n.replacen(new, old, 1);
         let face = |f: &FaceRef| -> (BTreeSet<[u64; 3]>, Vec3) {
             let p = m
@@ -189,17 +186,7 @@ fn a_b_c_d_a_pocket_cut_out_of_a_mesh_that_does_not_follow_it() {
 
         // D: nothing in "edge", and the rim is one closed line
         let sets: Vec<&str> = m.surface_set_names().filter(|n| n.contains('.')).collect();
-        assert_eq!(
-            sets,
-            [
-                "body.floor",
-                "body.side",
-                "body.zmax",
-                "plug.floor",
-                "plug.side",
-                "plug.zmax"
-            ]
-        );
+        assert_eq!(sets, ["body.floor", "body.side", "plug.floor", "plug.side"]);
         let edges = |set: &str| -> BTreeSet<(usize, usize)> {
             let faces = m.surface_set(set).unwrap().iter().map(|&f| corners(&m, f));
             faces
@@ -409,46 +396,7 @@ fn h_names_and_a_body_that_is_not_split() {
     let plug: BTreeSet<usize> = m.element_set("plug").unwrap().iter().copied().collect();
     let top = m.surface_set("zmax").unwrap();
     let on_plug = top.iter().filter(|f| plug.contains(&f.element)).count();
-    // T: the parts of the face that is cut in two, which the file gives back beside the whole
-    let parts = ["plug.zmax", "block.zmax"].map(|n| m.surface_set(n).unwrap());
-    assert_eq!(parts[0].len(), on_plug);
-    assert_eq!(parts[0].len() + parts[1].len(), top.len());
-    assert!(parts[0].iter().all(|f| plug.contains(&f.element)) && parts[1].iter().all(|f| !plug.contains(&f.element)));
-    at_most(
-        "T parts",
-        (area(&m, "plug.zmax") + area(&m, "block.zmax") - 1.0).abs(),
-        1e-12,
-    );
-    assert_eq!(r.divided.len(), 1);
-    assert_eq!(
-        (r.divided[0].name.as_str(), &r.divided[0].parts[0]),
-        ("zmax", &"plug.zmax".to_string())
-    );
-    assert_eq!(
-        m.node_set("plug.zmax").unwrap(),
-        m.surface_set_nodes("plug.zmax").unwrap()
-    );
-    // a second split keeps all of them
-    let mut again = request("ring", vec![("bore", cylinder(CENTRE, 0.2))]);
-    again.body = Some("plug".into());
-    let (twice, r) = done(&m, &again);
-    println!("T {:?}", r.divided);
-    for n in [
-        "zmax",
-        "plug.zmax",
-        "block.zmax",
-        "ring.zmax",
-        "ring.plug.zmax",
-        "plug.plug.zmax",
-        "plug.side",
-    ] {
-        assert!(twice.surface_set(n).is_some(), "{n} is lost");
-    }
-    at_most(
-        "T twice",
-        (area(&twice, "plug.zmax") - area(&m, "plug.zmax")).abs(),
-        1e-12,
-    );
+    assert_eq!(r.divided, ["zmax"]);
     println!("H zmax: {on_plug} of {} faces on the plug", top.len());
     assert!(on_plug > 0 && on_plug < top.len());
     two_sides(&m, "plug", "block");

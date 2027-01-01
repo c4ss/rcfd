@@ -95,15 +95,8 @@ fn table(r: &SplitReport, out: &str) -> String {
     }
     for d in &r.divided {
         lines.push(format!(
-            "face {} is on both bodies, and has a name for each part: {}",
-            d.name,
-            d.parts.join(" and ")
+            "face {d} is on both bodies under one name: a load on it acts on both"
         ));
-    }
-    if !r.divided.is_empty() {
-        lines.push(
-            "  (a solid case reads the names of the parts; a flow case and check-mesh know only the whole)".into(),
-        );
     }
     lines.push(format!(
         "{} nodes moved, {} edges cut, {} repairs",

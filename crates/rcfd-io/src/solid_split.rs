@@ -66,15 +66,6 @@ pub struct FaceReport {
     pub off: Option<f64>,
 }
 
-/// A named face that is now on both bodies.
-#[derive(Debug, Clone, Serialize)]
-pub struct DividedFace {
-    /// Its name, still over both parts.
-    pub name: String,
-    /// The names of its parts on the new body and on the old one, without one that is another face already.
-    pub parts: Vec<String>,
-}
-
 /// A bad cell (D10).
 #[derive(Debug, Clone, Serialize)]
 pub struct Sliver {
@@ -100,7 +91,7 @@ pub struct SplitReport {
     /// The new faces.
     pub faces: Vec<FaceReport>,
     /// The faces from before that are on both bodies.
-    pub divided: Vec<DividedFace>,
+    pub divided: Vec<String>,
     /// Nodes moved onto a surface.
     pub moved_nodes: usize,
     /// Edges cut.
@@ -737,38 +728,15 @@ pub fn split(
         if list.is_empty() {
             continue;
         }
-        // a face on both bodies gets a name for its part on each
-        let on = |new_body: bool| -> Vec<FaceRef> {
-            let here = |f: &&FaceRef| {
+        let on = |new_body: bool| {
+            let here = |f: &FaceRef| {
                 let c = order[f.element];
                 in_body[work.group[c]] && work.inside[c] == new_body
             };
-            list.iter().filter(here).copied().collect()
+            list.iter().any(here)
         };
-        let parts = [on(true), on(false)];
-        if parts.iter().all(|p| !p.is_empty()) {
-            let mut given = Vec::new();
-            for (f, p) in [new_name, old_name.as_str()].iter().zip(parts) {
-                let full = format!("{f}.{n}");
-                if face_names.contains(&n.as_str()) {
-                    return refused(format!(
-                        "the part of the face '{n}' on '{f}' would be called {full}, as a new face"
-                    ));
-                }
-                // a split before this one may have given the name, and then it keeps what it means
-                if names.contains(&full) {
-                    notes.push(format!(
-                        "the part of {n} on '{f}' has no name for {n} of its own: {full} is another face"
-                    ));
-                } else {
-                    out.add_surface_set(&full, p).map_err(fem)?;
-                    given.push(full);
-                }
-            }
-            divided.push(DividedFace {
-                name: n.clone(),
-                parts: given,
-            });
+        if on(true) && on(false) {
+            divided.push(n.clone());
         }
         out.add_surface_set(n, list).map_err(fem)?;
     }

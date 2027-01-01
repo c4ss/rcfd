@@ -28,7 +28,6 @@ use rcfd_core::{Error, Result};
 use rcfd_fem::builders::upgrade_to_tet10;
 use rcfd_fem::convert::{from_mesh_with, project_mid_edge_nodes, ConvertOptions};
 use rcfd_fem::hex20::upgrade_to_hex20;
-use rcfd_fem::mesh::FaceRef;
 use rcfd_fem::wedge::upgrade_to_wedge15;
 use rcfd_fem::{ElementKind, FemError, SolidMesh};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -110,14 +109,8 @@ fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> 
         } else {
             strip(&raw, &shell_tags)
         };
-        let several = if shells.is_empty() {
-            gmsh::groups_that_share(&raw)
-        } else {
-            Vec::new()
-        };
         let (flow, _, point_tag) = gmsh::assemble_tagged(copy)?;
-        let mut mesh = from_mesh_with(&flow, convert).map_err(fem)?;
-        add_groups(&mut mesh, &gmsh::by_points(several, &point_tag))?;
+        let mesh = from_mesh_with(&flow, convert).map_err(fem)?;
         for (i, &t) in point_tag.iter().enumerate() {
             tag_node.insert(t, i);
         }
@@ -131,33 +124,6 @@ fn read(data: &[u8], options: &SolidImportOptions, convert: &ConvertOptions) -> 
         return Ok((solid, report));
     }
     add_shells(&raw, solid, &shells, &tag_node, &mut report).map(|m| (m, report))
-}
-
-/// Adds the surface groups that [`gmsh::read_file_with_groups`] gives and that `mesh` has no set of, each as a surface set
-/// and a node set. A group with a face that is not outside is left out.
-pub fn add_groups(mesh: &mut SolidMesh, groups: &gmsh::SurfaceGroups) -> Result<()> {
-    let new = |n: &str| n != "all" && mesh.surface_set(n).is_none() && mesh.node_set(n).is_none();
-    let groups: Vec<_> = groups.iter().filter(|g| new(&g.0)).collect();
-    if groups.is_empty() {
-        return Ok(());
-    }
-    let outside = mesh.face_incidence();
-    for (name, faces) in groups {
-        let mut found: BTreeSet<FaceRef> = BTreeSet::new();
-        let all = faces.iter().all(|f| {
-            let mut key = f.clone();
-            key.sort_unstable();
-            let only = outside.get(&key).filter(|f| f.len() == 1).map(|f| f[0]);
-            found.extend(only);
-            only.is_some()
-        });
-        if all {
-            mesh.add_surface_set(name, found.into_iter().collect()).map_err(fem)?;
-            let nodes = mesh.surface_set_nodes(name).map_err(fem)?;
-            mesh.add_node_set(name, nodes).map_err(fem)?;
-        }
-    }
-    Ok(())
 }
 
 // The name of physical group `p` of dimension `dim`, as the flow reader names it.

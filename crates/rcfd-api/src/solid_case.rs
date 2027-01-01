@@ -1577,21 +1577,15 @@ impl SolidCase {
                     .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?
                     .0
             } else {
-                let mut groups = Vec::new();
                 let fv = if is_inp {
                     rcfd_io::calculix::read_file(&path)
                 } else if is_exodus {
                     rcfd_io::exodus::read_file(&path)
                 } else {
-                    rcfd_io::gmsh::read_file_with_groups(&path).map(|(mesh, several)| {
-                        groups = several;
-                        mesh
-                    })
+                    rcfd_io::gmsh::read_file(&path)
                 }
                 .map_err(|e| diag(t, "mesh.file", format!("{}: {e}", path.display())))?;
                 let mut mesh = rcfd_fem::convert::from_mesh(&fv).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
-                // F-1770 (ADR 1826 amendment 2): names of faces that are in another surface too
-                rcfd_io::gmsh_solid::add_groups(&mut mesh, &groups).map_err(|e| diag(t, "mesh.file", e.to_string()))?;
                 if self.given("preloads") {
                     // F-1614 (ADR 1697): the named surfaces between elements, which no other table reads
                     let inside = rcfd_fem::convert::interior_surfaces(&fv, &mesh);

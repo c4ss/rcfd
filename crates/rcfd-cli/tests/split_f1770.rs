@@ -273,9 +273,7 @@ fn plug(dir: &Path, ten: bool) {
         &out,
     ]);
     println!("{}{}", text(&o.stdout), text(&o.stderr));
-    assert!(
-        text(&o.stdout).contains("face zmax is on both bodies, and has a name for each part: plug.zmax and body.zmax")
-    );
+    assert!(text(&o.stdout).contains("face zmax is on both bodies under one name"));
     assert_eq!(o.status.code(), Some(0));
 }
 
@@ -332,17 +330,6 @@ fn r_the_new_faces_are_contacts_as_they_are() {
         (borne.abs() - 1.0e7 * area_ten).abs() / (1.0e7 * area_ten),
         1e-3,
     );
-
-    // T: the same pressure on the top of the small body alone
-    let r = run(
-        &dir,
-        "two.msh",
-        &["plug", "body"],
-        &rows.replace("\"zmax\"", "\"plug.zmax\""),
-    );
-    println!("T {} {}", r.report["contacts"]["floor"], r.report["reactions"]);
-    let bottom = r.report["reactions"]["zmin"][2].as_f64().unwrap();
-    at_most("T bottom", (bottom.abs() - 1.0e7 * area).abs() / (1.0e7 * area), 1e-3);
 }
 
 #[test]
