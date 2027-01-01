@@ -108,3 +108,13 @@ The free mesh has no such direction. Made anew, periodic in x and z, 8 cells, me
 The two meshes are not the same one. The difference is 2 percent and less, not 12.
 
 **W2 is judged on** the free mesh periodic in x and z, and on bricks split in alternating directions, each the mirror image of its neighbours, also periodic in z. The mean speed across is printed with every row. A row with more than 1 percent of the mean speed across does not count. Split bricks that all lean the same way are not used for it any more. Limits stay.
+
+## Amendment 4, 2027-01-01, before any result of the code: a row for the runaway at 24 cells
+
+On the free mesh with 24 cells and a half-height Reynolds number of 1000, `omega` runs away in the 4th or 5th iteration with the three older keys, with `linear_upwind` and with `tvd_van_leer` (ADR 1808, amendment 10). Without keys it does not.
+
+| Row | Check | Limit | Expected | Kind |
+|---|---|---|---|---|
+| W12 | that mesh and Reynolds number, this key alone, and with the three older keys (`linear_upwind`, and `upwind` with `slanted_diffusion`): the run does not end early, `omega` stays above zero | no run ends early in 3000 iterations | holds with `upwind`. With `linear_upwind` open: the rebuilt value of `omega d` can still fall below zero where the gradient is steep | robustness |
+
+A miss leaves the item todo, as W8.
