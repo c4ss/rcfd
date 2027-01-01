@@ -48,3 +48,12 @@ Boxes as above: `barth_jespersen` and upwind, compressible; `low_mach` for D2 an
 **Decision rule.** F-1778 is done when one of these outcomes is shown with its rows. A repair is not part of it.
 
 **Not claimed:** which of the two answers is nearer to the truth, unless D6 shows both going to one value.
+
+## Amendment 1 (2027-01-01, before any result): two questions to answer if D5 confirms the prediction
+
+Asked by the lead while the run of D1 to D6 was queued. No row or limit changes.
+
+1. **Which form is the better one in principle?** The flux through a face should not depend on how a diagonal is written.
+2. **Does `net` have the same weakness against the time step?** Its damping term also carries the diagonal, and that holds `1/dt`. The solver adds the part of the old face flux that the old cell speeds do not give (`defect` in `iterate`), which is meant to take care of this. It also under-relaxes the momentum inside a step (`alpha_u`, 0.9 with SIMPLEC), and that divides the diagonal too. So a settled step may depend on `alpha_u`, which it should not.
+
+D1 to D6 do not answer the second question: D6 changes the mesh and the step together. If D5 holds, rows for it (the same mesh with smaller steps, and another `alpha_u`) are registered by amendment before they run.
