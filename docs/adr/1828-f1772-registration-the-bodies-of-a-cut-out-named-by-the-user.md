@@ -174,3 +174,37 @@ Without a limit: at 3 radii the largest stress on the fillet is 12.1 % too low, 
 ## Amendment 5, 2027-01-01: the size of a gap left out; before any run of amendment 4
 
 `nodes_with_given_gap` of D10 has `number` and `largest`, the largest gap or overlap among the conditions left out, in m, and the line of the run says both. A cut in a bad place would otherwise pass unseen. N1 also asks that `largest` is above 0 and below the interference, and N2 that the gaps told are the overlap given to the blocks, to 3e-12 m.
+
+## Amendment 6, 2027-01-01: conditions that the cut gives for the greater part; written before its code is committed and before any hosted run
+
+Amendment 4 is not enough for bricks. This was found with local runs of the program on the fit of this record with linear bricks, and the threshold below was chosen from runs with a trial build of the same cases. So the checks confirm the rule on cases that were seen before; the limits were set with their values known to about two digits.
+
+**What was wrong.** With linear bricks the gap is taken at each node of the first surface. That node lies on the cut and is held. The place opposite is a mean over the corners of a face, and where the other body has other cells along the way down from the cut, some of these corners are free. The free part is small, and the contact closes the gap with it at a very large force. Some runs fail. Others end well, and that is worse: the mean pressure on the cut was 1317 MPa where the whole model has 13, and no message. With the default sliding the normal depends a little on free nodes, a part of 2e-4 to 5e-4, and the rule of amendment 4 never acts.
+
+**D11, in place of the measure of D9.** The free part of a gap is the sum of the sizes of its gradient at free unknowns over the sum at all unknowns. Where the held node stands alone on its side it has half of the whole, so the free part is half the free share of the place opposite, and a held body against a wholly free one has 0.5.
+
+- A condition taken at a node (linear cells) is left out when its free part is at most **0.45** and it misses the tolerance: the node is held, and so is at least a tenth of the place opposite.
+- A condition that is a mean over faces (quadratic cells) keeps the limit of 1e-6. It takes in free nodes of its own body, closes at a fair force, and those runs are right as they are. The smallest free part found there is 0.4.
+- Found in trial runs with bricks: 0.0002 (and 0 where the nodes opposite are held as well) to 0.34 for the conditions that go wrong, 0.64 and more for the others. A limit of 0.25 left one pair of meshes uncured.
+
+**D12, only with `[cut_out]`.** It is an option of the solve, `leave_out_given`, off by default and set by `[cut_out]` alone. This takes back the second point of D9. Every other contact run keeps its bits and its refusal. With `[cut_out]` a run with linear cells that ended well can now give other values, namely where such conditions exist.
+
+**D13, what is said.** `nodes_with_given_gap` also has `area`, the contact area of the conditions left out, in m2, and the line of the run says it beside the area of the whole contact.
+
+The pieces: quarter of the fit, 6 by 6 linear bricks in radius and angle, cut at 10 mm, with 4 rows of cells along the axis in the shaft and 6 in the ring, and the other way round. Each with the surfaces both ways round and with both kinds of sliding, 8 runs. The cut displacements come from a whole model with 6 facets on the quarter and 2 rows per 10 mm. They are compared with a whole model with the cells of the piece. "Deep" is at least 3 cells of the coarser body from the cut. The pressure is the mean of a row of nodes.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| P1 all 8 run, one line each; conditions left out between 1 and the 7 nodes of the cut; their area above 0 and at most half a row of cells | there | D11, D13 | 5 to 7 | exact | code verification |
+| P2 `small`: pressure deep in the piece against the whole model; von Mises at the contact likewise | 5 %; 5 % | trial runs | 2 %; 3 % | 2 | solution verification |
+| P3 default sliding, the same against the whole model with `small` | 40 %; 12 % | the whole model without a cut varies from 10 to 16 MPa from row to row with this sliding | 25 %; 7 % | 1.6 | solution verification |
+| P4 surfaces swapped: mean pressure deep in the piece | `small` 5 %, default 25 % | one contact, two ways to write it | 2 %; 10 % | 2.5 | solution verification |
+| P5 `small`: the row on the cut and the one after it, largest pressure of a row over that of the whole model | 1.5 | no force that closes a given gap | 1.1 | 1.4 | solution verification |
+| P6 the offset deep in the piece with cut displacements of 3 facets on the quarter, against that with 6 | larger with 3 | the offset is that of the whole model | 8 % and 2 % | 4 | solution verification |
+| P7 in `rcfd-fem`: the blocks of N2 without the option | refused, "gap tolerance" | D12 | as said | exact | unchanged default |
+
+Written down without a limit: how far from the cut each row differs by more than 10 % from the deepest one.
+
+N1 to N4 stay, N2 with the option on. Fourth planted fault: the limit of 1e-6 for every condition. P must fail.
+
+Not covered: bricks that differ around a round face. Two polygons with other corners differ there by far more than an interference, with or without a cut. A run that goes on from a kept state in the middle looks for these conditions again and can differ in the last digits.
