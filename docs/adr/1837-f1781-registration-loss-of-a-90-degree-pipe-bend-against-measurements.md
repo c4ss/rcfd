@@ -114,3 +114,18 @@ If both radii stay below it, the question is closed with "the scheme does not mo
 ## Note, 2027-01-01: the third of the four runs
 
 `R/D` 2.0, `upwind`, coarser mesh, same run: at rest after 885 iterations, `K` = 0.110. That is below the smooth sets of R4 (0.133 to 0.182): **missed on this mesh.** Slopes before and behind the bend, 0.01462 and 0.01506, differ by 3.0 percent, at the limit of R2, and the slope behind still falls from one piece of 5 diameters to the next (0.01535, 0.01508, 0.01495). The fourth run is open, and so is what it says about the scheme.
+
+## Note, 2027-01-01: the fourth run, and what follows from the four
+
+`R/D` 2.0, `tvd_van_leer`, coarser mesh, same run: at rest after 1187 iterations, `K` = 0.111, against 0.110 with `upwind`. Slopes before and behind the bend, 0.01463 and 0.01506, differ by 2.9 percent.
+
+| `R/D` | `upwind` | `tvd_van_leer` | scheme moves `K` by | smooth sets (R4) |
+|---|---|---|---|---|
+| 1.0 | 0.257 | 0.243 | 5.6 percent | 0.237 to 0.28: both inside |
+| 2.0 | 0.110 | 0.111 | 0.8 percent | 0.133 to 0.182: **both below, missed on this mesh** |
+
+- **The scheme is not what matters at 2.0.** At 1.0 it moves `K` by just more than the 5 percent of amendment 1, so by that rule the other 11 runs follow.
+- **The fall from 1.0 to 2.0 is too steep:** a factor of 2.34 with `upwind` and 2.19 with `tvd_van_leer`, where R5 wants 1.44 to 1.78. Missed on this mesh.
+- The flow behind the bend has not fully recovered after 40 diameters: its slope still falls. If the slope from before the bend is taken for the 40 diameters behind it too, `K` at 2.0 rises by about 0.017 to 0.127, which is still below the sets. So this explains a part at most. `K` as registered stays the value that is judged.
+
+The finer mesh comes first among the 11, `R/D` 2.0 before 1.0.
