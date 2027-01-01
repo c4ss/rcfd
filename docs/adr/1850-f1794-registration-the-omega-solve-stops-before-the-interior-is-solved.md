@@ -138,3 +138,5 @@ If R11 holds, the unsolved rows shift the result on bend W, and the answer of `p
 **Where a run comes to rest, both ways agree** (R9, R12), since the omitted part goes to zero with the changes from one iteration to the next. On bend W it does not go to zero, because the run never rests.
 
 **It never rests because of the switch at y+ 5, and the key is no cure for that.** With `exact` and with tightly solved rows too, the number of held cells changes in 462 of 499 iterations, and the velocity residual stays at 6e-5. That is the matter of F-1807, ADR 1863.
+
+**Correction, same day.** The heading sentence "It never rests because of the switch at y+ 5" says more than was measured. Measured is that cells keep changing sides and that the run does not rest, with the free rows solved well or badly. Which causes which is open; ADR 1670 has a trial that speaks against the switch. ADR 1863 registers the runs that decide it.
