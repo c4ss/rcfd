@@ -608,3 +608,23 @@ fn same_answer() {
         }
     }
 }
+
+/// The settled answer with the convective diagonal kept against that without.
+#[test]
+fn keep_same_answer() {
+    let mode = if env("COMP") { DensityMode::Compressible } else { DensityMode::LowMach };
+    let first = num("FIRST", 6e-3);
+    for moving in [false, true] {
+        let run = || {
+            let before = PASSES.load(std::sync::atomic::Ordering::Relaxed);
+            let r = gas_past_box(0.0, moving, mode, first, false).0;
+            (r, PASSES.load(std::sync::atomic::Ordering::Relaxed) - before)
+        };
+        std::env::remove_var("KEEP");
+        let (plain, n) = run();
+        std::env::set_var("KEEP", "1");
+        let (kept, m) = run();
+        let off = [0, 1].map(|i| largest(kept[i].iter().zip(&plain[i]).map(|(a, b)| a - b)) / largest(plain[i].iter().cloned()));
+        println!("KEEP moving {moving}: friction and heat off by {off:?}, passes {n} without, {m} with");
+    }
+}

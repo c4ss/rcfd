@@ -420,6 +420,7 @@ fn run_valve(
         text
     };
     let var = |n: &str, d: &str| std::env::var(n).unwrap_or(d.into());
+    let text = if std::env::var("V_KEEP").is_ok() { text.replace("[energy]", "convective_diagonal = \"kept\"\n[energy]") } else { text };
     let text = text
         .replace("inner_tolerance = 1e-8", &format!("inner_tolerance = {}", var("V_IN", "1e-8")))
         .replace("pressure_rel_tol = 1e-6", &format!("pressure_rel_tol = {}", var("V_P", "1e-6")))
