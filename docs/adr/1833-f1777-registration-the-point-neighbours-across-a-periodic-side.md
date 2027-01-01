@@ -108,3 +108,20 @@ P1 to P4 and P7 are tests and run on GitHub only.
 With the repair, moving the seam still changes the row of cylinders by up to 0.03 % and the ring by 0.08 to 0.3 %, less on finer cells. The convected value on a periodic face is interpolated between the two cells, while an inner face takes `linear_upwind`. `face_neighbours` has that too. `periodic_scheme = "internal"` is the setting for it, and is refused together with `point_neighbours`. That the whole rest comes from there is likely, but was not measured.
 
 **Existing tests that move: none.** Three test files of main use `point_neighbours`; none of them runs it on a mesh with a periodic pair.
+
+## Row P8, 2027-01-01: W2 of ADR 1816 again
+
+Run by the agent of F-1760 with its branch and this repair. Mean speed in percent of bricks at the same y+, limit 5 %. "up" and "lu": `turbulence.convection` `upwind` and `linear_upwind`. At most 10000 iterations.
+
+| Mesh, cells | Reynolds number | up, before | up, now | lu, before | lu, now |
+|---|---|---|---|---|---|
+| free, 8 | 1000 | -3.41 | -3.51 | -2.84 | -3.08 |
+| free, 16 | 1000 | -1.07 | -1.12 | -0.31 | -0.41 |
+| free, 8 | 5000 | -1.80 | -1.96 | -1.39 | -1.70 |
+| free, 16 | 5000 | +0.75 | +0.74 | +1.70 | +1.63 |
+| mirrored bricks, 8 | 1000 | +13.02 | +12.92 | +14.27 | +14.10 |
+| mirrored bricks, 16 | 1000 | +11.61 | +11.59 | +13.68 | +13.64 |
+| mirrored bricks, 8 | 5000 | +13.89 | +13.82 | +14.83 | +14.71 |
+| mirrored bricks, 16 | 5000 | +13.01 | +13.02 | +14.74 | +14.73 |
+
+**P8 is held on the free mesh and missed on mirrored bricks, as before.** The repair moves these speeds by 0.3 % at most. So this fault does not explain the miss of W2. The four pairs with 16 cells at Reynolds number 5000 still moved by 0.1 to 0.4 % over the last quarter of the run, with and without the repair; the small differences there say nothing.
