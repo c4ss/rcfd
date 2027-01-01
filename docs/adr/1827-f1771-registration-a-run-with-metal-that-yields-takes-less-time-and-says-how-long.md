@@ -191,3 +191,29 @@ The estimate on Linux is higher by 0.4 of the factor, as before this item. On Wi
 
 - **E2 with 10-node cells is missed, so step A is partial.** The number stays, as the decision rule says: for such cells 16 for each stage and 4 for each load step are told, and this ring took about a fifth of the least. The user is told a longer time than it takes. The test is kept as an ignored known miss. All the counts of this record together say that the number of factorisations depends more on how much yields and moves than on the kind of cell.
 - **E3 and E5, the test repaired.** The open contact now has `gap`, without `drawn_distance = "ignore"`, which does not go with it. Limits as they were. With the program, by hand, the same small mesh is told the same lower end of 55 427 609 bytes pressed and open.
+
+## Amendment 7 (2027-01-01, before its code): the last factor is used again, off by default
+
+After amendment 5, for the loose form alone. F-1780, with which it was to be measured together, is parked (ADR 1836), so it is measured by itself, on a case with friction that nobody has run.
+
+- **D13.** `[contact_solver] keep_factor = true`; the default is `false`, as today. In the library `ContactOptions::keep_factor(Some(KeepFactor { share: 0.03, most_steps: 60 }))`, which are the values of the case file. When the matrix of an iteration differs from the one that was factored last, the correction comes from conjugate gradients on the new matrix with the old factor as preconditioner. They end at 0.03 of the residual of the iteration, and at 0.0003 once that is below 1e-6 of its first value. The residual by which the contact solve is accepted is the true one, as today.
+- **D14, the way back.** After 60 steps without that, or when a direction has no positive energy, the old factor is dropped and a new one is made, in the same iteration, from the same right-hand side. What the steps had found is thrown away.
+- **D15, refused** beside `condense = "on"`, which keeps factors in its own way; beside `"auto"` it applies when the run does not condense. It changes nothing for a solve with the envelope factor.
+- **D16, told.** The log says at the end of a contact solve how many solves used the old factor, their steps, and how many gave up.
+- The estimate of time stays as it is and says nothing about the setting; it is then too high.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| B1 | a ring pressed into a ring with friction 0.1 and `[yielding]`, 4-node cells, 80 000 to 110 000 unknowns, two stages of two load steps; radii 25, 40 and 55 mm, height 20 mm, interference 0.15 mm; 4 threads, hosted. Time of the whole run without the setting over that with it; without it twice, and the shorter one counts | at least 1.5 | the lead's rule of amendment 1 | 1.6 | 1.07 | code verification (performance) |
+| B2 | the same runs, the settled results: displacement, normal and friction force of each stage, largest pressure, largest von Mises stress, largest plastic strain, each over its own value | 1e-6 | the lead, as in F-1780 | 1e-9 | 1e3 | code verification |
+| B3 | a block pressed on a plate and pushed until a part slides, friction 0.15, at most 3 steps allowed: at least one solve gives up and at least one does not, and after each load step displacement, normal and friction force as without the setting | both counts at least 1; 1e-6 of the largest value | D14 | met; 1e-9 | 1e3 | code verification (robustness) |
+| B4 | the same block with the values of the case file: at least one solve uses the old factor, and fewer factors than without the setting | met; 1e-6 for the results | D13 | met | exact | code verification |
+| B5 | the key not given, and given as `false`: the same bits; every older test of contact, friction and yielding, unedited | 0 failed | default output | 0 | exact | unchanged default output |
+| B6 | the key beside `condense = "on"` | refused at the key | D15 | met | exact | code verification |
+| B7 | B1: peak memory with and without | told, no limit | one factor at a time in both | equal | none | code verification (performance) |
+
+- The slip is not compared. Where a point sticks it is rounding beside the displacement, as F-1780 showed; the displacements of both sides are compared instead.
+- B1 is likely to be close. In the larger run without friction a solve took about 54 steps. With friction the middle was 39 on a small model with the tight limit; how many it takes here is not known.
+- **Planted faults.** (5) A solve that gives up returns what it has, and no factor is made: B3 must fail. (6) The conjugate gradients take the old matrix instead of the new one: B4 must fail.
+- **Before the hosted run** B3 and B4 are run by hand in a small form, so that it is known that the way back is taken. Only the limit of 3 steps may be lowered for that, and then it is said here.
+- **Decision rule.** Kept, off by default, if B1 to B6 hold. If B1 is missed, the code is not merged, whatever the other rows say, and the idea is closed for friction too.
