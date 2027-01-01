@@ -92,3 +92,20 @@ The lead's answer to the registration. Where it differs from the text above, thi
 ## Amendment 3 (2027-01-01, before any run)
 
 K11 is judged on the meshes of K3 and not of K1. In a developed channel the carried fluxes are balanced before the first pressure solve, so the share would be one rounding error over another. The limit stays. The pipe of K2 is printed.
+
+## Amendment 4 (2027-01-01, after a first run of K1 and K2, limits unchanged)
+
+The first run on the working machine, 8000 iterations each, with the map as designed above:
+
+| | Uniform | Carried | Share |
+| --- | --- | --- | --- |
+| K1 | 1390 | 66 | 0.05 |
+| K2 | 1017 | 2345 | 2.3, missed |
+
+In K2 176 cells (10.6 %) were still outside, so the points had not moved. The slope of the wall distance came from the least-squares gradient of the method `gradient`. Along a curved wall the two neighbours of a layer's cell around the circumference lie several layers further in at the same wall distance, and they outvote the one neighbour across the layer: the slope is near 0 where it is 1. Every field carried with this gradient has the same fault.
+
+- D2 and D3, turbulent runs only: in the gradient each neighbour has the weight one over the fourth power of its distance, and a point moves by the full missing distance, since a wall distance grows by 1 per metre.
+- Laminar transfers and `restart.method = "gradient"` keep the gradient they have, bit for bit.
+- K3's inlet has `turbulence_length = 0.07`, without which the case is refused.
+
+No limit, mesh or criterion changes.
