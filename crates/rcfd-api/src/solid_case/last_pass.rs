@@ -107,6 +107,8 @@ pub(super) struct Told {
     pub(super) entry: Value,
     /// The warning and the last change of a cycle that did not repeat.
     pub(super) failed: Option<(String, Option<f64>)>,
+    /// The warning of one that repeats while its estimate of what is missing is above the tolerance.
+    pub(super) creeps: Option<String>,
 }
 
 impl<'a> Passes<'a> {
@@ -204,7 +206,16 @@ impl<'a> Passes<'a> {
         entry["changes"] = json!(self.changes);
         let last = self.changes.last().copied();
         let failed = (!repeated).then(|| (self.warning(number, ended == "stopped"), last));
-        Told { entry, failed }
+        let rest = still_missing(&self.changes).filter(|rest| repeated && *rest > self.tolerance);
+        let creeps = rest.zip(last).map(|(rest, c)| {
+            format!(
+                "contact_solver.repeat_tolerance: the cycle counts as repeated, since its last change {c:.3e} is within {:e}, \
+                 but by the last changes about {rest:.1e} is still missing (an estimate): the states still creep. A smaller \
+                 repeat_tolerance goes on",
+                self.tolerance
+            )
+        });
+        Told { entry, failed, creeps }
     }
 
     /// The warning of a cycle that did not repeat after `number` passes.

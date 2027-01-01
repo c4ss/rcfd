@@ -75,3 +75,17 @@ Clippy is clean. The bar with 22 cells: at `max_passes` exit 5 with both files, 
 The ratio rises at first, so the estimate is too low early, by three times at pass 6. The sums take the largest change of each pass wherever it is, so they are an upper bound for one node. The rule of D9 stays as registered, and the docs give these numbers.
 
 **What a small change does not say.** This case repeats by the default `repeat_tolerance` of 1e-3 after pass 2, with a change of 2.1e-4. The changes after it add up to 1.2e-3, six times as much. So the tolerance holds for one pass and not for what is still to come. Nothing is changed for it here.
+
+## Amendment 1, 2027-01-01: a cycle that counts as repeated and still creeps; before its code and its run
+
+The lead asked for it after the results by hand.
+
+**D11.** When a cycle counts as repeated while the estimate of D9 is above `repeat_tolerance`, the report has one warning with the last change and the estimate. The verdict stays "repeated" and the exit 0. Whether such a cycle should go on is F-1816 (ADR 1872), behind a key.
+
+**What it can not see.** The estimate needs three changes, so a cycle that repeats in pass 2 or 3 has none. That is so for the bar with the default tolerance, which repeats in pass 2. A rule on the estimate has to ask for four passes at least.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| K the bar with `repeat_tolerance = 6e-5`, which repeats in pass 6 with 5.5e-5 by the table above: verdict "repeated", one warning with the change and the estimate of the report. With the default tolerance there is none (in C) | met | D11 | met | exact | code verification |
+
+The decision rule now names A to K.
