@@ -276,3 +276,28 @@ Without the key, mirrored, 8 cells: 23.626 (23.645). No verdict changes.
 - **With it:** every row of W2, W3, W12 and R1 on tetrahedra, except the R1 and R2 rows with the default gradient. **Without it:** the bricks that are the reference, which ran with the default gradient, and W13, W6 by hand and the cases with an inlet and outlet.
 - **With the key against without it** compares runs with the same fault. That covers W3 and the gain of the key in W2.
 - **Against bricks** does not: only one side has the fault. So the verdicts of W2, held on the free mesh and missed on mirrored bricks, may depend on it. On a channel of plain bricks with 8 cells it is +0.5 percent of the mean speed. On tetrahedra it was not measured. W2 has to run again after F-1777; until then both verdicts stand as measured.
+
+## Addendum 3, 2027-01-01: W2 again with the repair of F-1777
+
+The same case files, run by hand with this code and the repair of F-1777 (ADR 1833, on its own branch, its hosted tests still to come). Mean speed, in brackets against bricks at the same y+. Bricks as in addendum 1; where y+ is above their coarsest mesh, that mesh is taken, as there.
+
+| Mesh, cells | Reynolds number | `turbulence.convection` | before | with the repair |
+|---|---|---|---|---|
+| free, 8 | 1000 | `upwind` | 18.975 (-3.41 %) | 18.955 (-3.51 %) |
+| free, 8 | 1000 | `linear_upwind` | 19.086 (-2.84 %) | 19.039 (-3.08 %) |
+| mirrored, 8 | 1000 | `upwind` | 22.205 (+13.02 %) | 22.186 (+12.92 %) |
+| mirrored, 8 | 1000 | `linear_upwind` | 22.450 (+14.27 %) | 22.417 (+14.10 %) |
+| free, 8 | 5000 | `upwind` | 23.495 (-1.80 %) | 23.458 (-1.96 %) |
+| free, 8 | 5000 | `linear_upwind` | 23.594 (-1.39 %) | 23.520 (-1.70 %) |
+| mirrored, 8 | 5000 | `upwind` | 27.249 (+13.89 %) | 27.233 (+13.82 %) |
+| mirrored, 8 | 5000 | `linear_upwind` | 27.475 (+14.83 %) | 27.446 (+14.71 %) |
+| free, 16 | 1000 | `upwind` | 19.234 (-1.07 %) | 19.225 (-1.12 %) |
+| free, 16 | 1000 | `linear_upwind` | 19.382 (-0.31 %) | 19.361 (-0.41 %) |
+| mirrored, 16 | 1000 | `upwind` | 21.746 (+11.61 %) | 21.743 (+11.59 %) |
+| mirrored, 16 | 1000 | `linear_upwind` | 22.151 (+13.68 %) | 22.142 (+13.64 %) |
+| free, 16 | 5000 | `upwind` | 24.099 (+0.75 %) | 24.098 (+0.74 %) |
+| free, 16 | 5000 | `linear_upwind` | 24.328 (+1.70 %) | 24.309 (+1.63 %) |
+| mirrored, 16 | 5000 | `upwind` | 27.036 (+13.01 %) | 27.039 (+13.02 %) |
+| mirrored, 16 | 5000 | `linear_upwind` | 27.451 (+14.74 %) | 27.448 (+14.73 %) |
+
+**Both verdicts stay:** W2 holds on the free mesh, 3.5 percent off at most, and is missed on mirrored bricks, by 11.6 to 14.7 percent. The error of F-1777 is 0.31 points at most, and 0.1 or less with 16 cells. On the free mesh with 8 cells it hid a little of the real error. The rows with 16 cells at the Reynolds number 5000 still move by 0.1 to 0.4 percent over the last quarter of the run, before and after. Two of the old rows were repeated with this code without the repair and gave the same numbers.

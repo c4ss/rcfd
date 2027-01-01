@@ -149,3 +149,9 @@ By hand, 2000 iterations. The overshoot over the jump of 1; the first line repea
 | quarter, K3d and K3e | 0.230 | 0.133 | **0.188** |
 
 **K3e holds** (at least 0.20). **K3d is missed** (limit 0.15). The new value takes away 18 to 27 percent of the overshoot, `barth_jespersen` 42 to 48. So the new value is the weaker bound, as the registration expected, and by more than it expected. Without a limiter both cases settle in under 170 iterations; with either limiter the velocity residual stays at 1e-4 to 6e-4. So K9, where the new value settles, does not hold for every flow.
+
+## Addendum 2, 2027-01-01: K5 with the repair of F-1777, K1 at 16 cells, and the second hosted run
+
+- **K5** with the repair, converged to 1e-9: 19.79279692 with the new value, without a limiter and with `upwind`, the same in every printed digit. So the explanation in amendment 5 is right. On the code of this branch K5 stays missed.
+- **K1 at 16 cells**, 20000 iterations, settled: 19.189 with the new value, 19.190 without a limiter, 0.01 percent apart. **Holds** (limit 1 percent).
+- **Hosted run 53102604696** (ubuntu): the tests of this item, `baseline_hashes`, the gradient of F-1570 and the page of the case schema are green.
