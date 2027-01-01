@@ -1677,9 +1677,16 @@ interference = 2.0e-5          # m
     up to twice the closed form even with 24 cells round the quarter, and more where little of the fit is left.
 - **With irregular cells on a round surface the holding force by friction can be told too high.** The flat faces lean a little along the
   axis, and the part rides up on them. On the rings above a push of 1.1 times the friction still held with 12 irregular cells round
-  the quarter, and after 50 µm of slip the force was 25 to 39 % too high; 9 % with 24 cells that match. It is so with and without
-  `drawn_distance`. A regular mesh of the fit surface, with rows of nodes along the axis, avoids it. Else judge by `friction` times
-  `normal_force` against the push, with a reserve.
+  the quarter, and after 50 µm of slip the force was 25 to 39 % too high; 9 % with 24 cells that match.
+  - **`sliding = "small"` cures it** for four-node tetrahedra and hexahedra of eight nodes (F-1744,
+    [ADR 1800](adr/1800-f1744-registration-friction-on-a-round-surface-of-irregular-faces.md)): the same force was 2.2 to 2.7 % too high, as
+    with regular cells, and a push of 1.1 times slid. The normals then come from the nodes of the second surface, not from single
+    faces.
+  - Else a regular mesh of the fit surface, with rows of nodes along the axis, avoids it, or judge by `friction` times `normal_force`
+    against the push, with a reserve.
+  - **An edge inside a surface** keeps the normals of its faces where they meet under 30 degrees or more. A flatter edge is taken
+    as round: the direction of the pressure is then up to half the angle off beside it, and the pressure there 0.3 % at 10 degrees and
+    2.3 % at 29. Where such an edge is meant and matters, make each side of it a contact of its own.
 - **At the outline of a contact the pressure has no largest value.** Where a surface ends while the bodies beyond it still press on each
   other, or at a sharp edge, the pressure grows without end as the cells get smaller: 7 times the closed form with 12 cells round
   the quarter, 22 times with 24. Use `mean_pressure` and `largest_pressure_inside`. Draw a chamfer, or let the surface go up to the end of
@@ -1693,7 +1700,9 @@ interference = 2.0e-5          # m
   its status file. In a solve that goes well the residual falls to 1e-10 or less within some iterations, again after each augmentation.
 - **A contact without friction that does not settle** (F-1681, [ADR 1765](adr/1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md)).
   The usual cause is a first step that opens or closes too much at once. The solve then begins again from its start with steps that
-  end at the lowest energy. It says so in the log, and the report has `contact_out_of_circles`, one entry per load step of the
+  end at the lowest energy. When points open and close for some iterations while the residual does not fall, the log says after which
+  iteration at the latest (`max_iterations`, 30 by default) that second try begins, and again when it begins. So do not stop a run
+  before, and do not lower `max_iterations`: the second try has the same limit. The report has `contact_out_of_circles`, one entry per load step of the
   tightening or `under load`, with the number of `solves_begun_again`.
   - **Several answers near each other:** a point at the border of two faces of the other surface can rest on either, and each gives a
     state in balance. Which one a solve finds depends on its way, also on the number of load steps and also without this
@@ -1776,6 +1785,11 @@ deformed state in every iteration; near an outline or a border of two faces the 
 - **Sloped or stepped surfaces:** a surface that slides along its own slope or over a step is not followed, and the pressures then also
   depend on where the model is held along the joint; with flat surfaces they do not.
 - **Not for** surfaces that travel along each other by more than that fifth.
+- **Hold every body in every stage** (F-1763, [ADR 1819](adr/1819-f1763-registration-a-loose-body-that-slides-far-ends-the-run.md)).
+  Without `friction` nothing holds a ring in a bore along the axis, however large the interference. When such a body goes more than three mean edges of the faces opposite in a
+  direction that no constraint, tie, friction or closed contact stops, the run ends. The message names the body, the way and the stage.
+  The cure is `friction`, a small load in every stage that presses the body against another one, or one node held in that direction. A body that a
+  constraint moves over the same way is not stopped. Below three edges only the warning above comes, and `"finite"` does not look for loose bodies after the start.
 - With friction the way of the load matters by nature, so there the option does not promise a single answer.
 - **A quick check of an answer:** the same case with `steps = 10`. If single pressures differ, use this option.
 
@@ -1942,7 +1956,8 @@ hardening_rule = "kinematic"
   rest stress some per cent off (2.6 % on a sphere of the record of F-422).
 - **The time.** Each iteration factors the whole matrix, `condense` or not, so a large part takes long: with 86 000 unknowns in
   4-node cells 3 to 4 s for an iteration on 4 threads, 1.2 GB, and about 4 minutes for a fit pressed in, heated and cooled. A stage in which the
-  plastic zone grows much takes more iterations; more `steps` make each solve easier.
+  plastic zone grows much takes more iterations; more `steps` make each solve easier. Every solve without friction looks for the
+  lowest energy along each of its steps from the start (F-1758, [ADR 1814](adr/1814-f1758-registration-a-contact-solve-with-metal-that-yields-ends-at-the-first-try.md)).
 - **Not in the model:** creep, relaxation and ageing, softening over cycles, and growth cycle by cycle (ratchetting), which real metals
   show under a steady load with cycles on top. Aluminium alloys creep and age when they are hot for long, by a rule of thumb above
   about 150 C, and then lose more grip than this says. A verdict after a few cycles says nothing about hundreds of them.
