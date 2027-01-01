@@ -96,8 +96,7 @@ fn pressed(hold: &str, more: &str) -> String {
     let (left, node) = (cx - RADII[2], cy + RADII[0]);
     format!(
         "[mesh]\nsource = \"file\"\nfile = \"rings.msh\"\n\n\
-         [materials.steel]\nelement_set = \"all\"\nyoungs_modulus = 2.0e11\npoisson_ratio = 0.3\nexpansion = 1.2e-5\n\
-         fatigue_strength = 9.0e8\nultimate_strength = 1.2e9\n\n\
+         [materials.steel]\nelement_set = \"all\"\nyoungs_modulus = 2.0e11\npoisson_ratio = 0.3\nexpansion = 1.2e-5\n\n\
          [node_sets.foot]\nbox_min = [{:?}, {:?}, -1.0]\nbox_max = [{:?}, {:?}, 1.0]\n\n\
          [node_sets.one]\nbox_min = [{:?}, {:?}, -0.001]\nbox_max = [{:?}, {:?}, 0.001]\n\n\
          [constraints.foot]\nset = \"foot\"\ncomponents = [\"x\", \"y\", \"z\"]\n\n\
@@ -165,7 +164,8 @@ fn g_a_node_drags_a_ring_and_a_relative_hold_does_not() {
 fn h_the_passes_of_a_cycle_are_told() {
     let cycle = format!(
         "{SOLVER}state_path = \"cycle\"\ncycle = [\"warm\", \"cold\"]\nmax_passes = 40\n\n\
-         [fatigue]\nfrequency = 1.0\nfatigue_exponent = -0.09\ndesign_life = 1.0e6\n\n\
+         [fatigue]\nfrequency = 1.0\nfatigue_strength = 9.0e8\nfatigue_exponent = -0.09\nultimate_strength = 1.2e9\n\
+         design_life = 1.0e6\n\n\
          [fatigue.states]\nwarm = [\"temperature\"]\ncold = []\n"
     );
     for (tag, hold) in [("h_node", NODE), ("h_hold", TURN)] {
