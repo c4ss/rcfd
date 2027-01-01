@@ -185,3 +185,49 @@ A third trial build, not for main, otherwise as part B. The change of the visits
 | D-3 | seconds a step against D0 | 0.5 on L and 1.2 on N | the rule of amendment 2 | 0.5 and 0.95 | 1 | solution verification |
 
 **Reading, fixed now.** If D-2 holds, D1 is a repair that changes no result, and it is proposed whatever its gain, as long as N does not get slower. If D1 or D2 meets D-3, it is the candidate in place of B1. If neither does, B1 as a choice by mesh stays. If D-2 is missed, D1 is treated like every other change of results: behind a key.
+
+## Amendment 5, 2027-01-01, before its runs: every bit, every caller, steady runs
+
+Asked for by the lead. Part D (amendment 4) is queued and unread; nothing in it changes. No repair is written before part D has been looked at.
+
+**Who uses this multigrid** (read in the code). `build_level` serves `Amg::new` only, and these call it:
+
+| Caller | When | By default |
+|---|---|---|
+| pressure of the runs in time (`pressure.rs`, also on moving meshes and for a body in the mesh) | above 2000 cells | yes |
+| the same in the two-phase solver | above 2000 cells, `solver` key for it on, off or automatic | yes |
+| pressure with coupled rows (`pressure.rs`), steady runs as well | whenever the matrix has such rows | yes |
+| the non-symmetric pressure solve beside it (`gmres`) | where that branch is taken | yes |
+| steady pressure, SIMPLE and SIMPLEC | only by a call of the library; no key of a case does it | **no**, incomplete factorisation |
+| the coupled solver, its Schur matrix | always | yes |
+| the variable-density solver: start from a potential flow, and the symmetric pressure equation | above 2000 cells | yes |
+| start from a potential flow; the flux correction after a change of mesh | above 2000 cells | yes |
+| overset meshes | always | yes |
+
+The solids have their own routine (`amg_elastic.rs`). Its prolongator takes the product with the whole matrix and has no weak neighbours set to zero, so this finding does not apply there.
+
+**What could move a bit** (read, to be tested by E-1 and E-2):
+
+- Choice of the groups: the first pass asks for strong neighbours, the second for a value above zero, so a stored zero has no say. One exception: on a row whose own diagonal is zero the strength limit is zero as well, and a stored zero then counts as strong.
+- Sums over a row (filtered diagonal, matrix times vector, products) begin at +0. A term of either zero leaves them as they are.
+- The sweep begins with the right-hand side, not with +0. If that is -0, a term of -0 taken from it makes +0. A stored zero can therefore change the sign of a zero.
+- A stored zero times a value that is not finite is not a number. A run that fails can fail in another way.
+- A diagonal must be stored. Were an entry of the prolongator the only source of a coarse diagonal and exactly zero, the building would stop with a panic.
+- The product chooses between two ways by the number of terms, which falls. Both are meant to give the same bits.
+
+**Runs.** Trial builds, not for main.
+
+- *Twin.* Every hierarchy is built twice, without and with the stored zeros. The solver uses the one without. After the building the two are compared level by level; then every cycle is done with both and the results are compared, each bit, the sign of zero included. Differences go to a file, with the sizes and the share of zeros. This is run on the existing tests that compare bits or hashes and reach this multigrid: those of `rcfd-linalg`, `rcfd-fv` and `rcfd-api` that name it or use it by size, `baseline_hashes`, and those of the coupled solver. So every caller that a test reaches is covered, also where a test compares only within a tolerance.
+- *Steady.* On L and N, from rest, 100 iterations, 4 threads: SIMPLEC as today; SIMPLEC with the multigrid, with and without the zeros; the coupled solver, with and without them.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E-1 | entries of every level that are not zero, with and without the stored zeros, in all tests of the list | equal in every bit | a term of zero changes no sum | equal | none | unchanged default output |
+| E-2 | result of every cycle, the two hierarchies | equal in every bit | as E-1 | equal, perhaps but for the sign of a zero | none | unchanged default output |
+| E-3 | the tests of the list, unedited, with the hierarchy without zeros | pass, but for tests that fail on main as well or that measure time | rule 3 | pass | none | unchanged default output |
+| E-4 | callers of the table that at least one comparison of E-2 reached | named, with those not reached | a gap is to be known | all but one or two | none | code verification |
+| E-5 | share of zeros from level 1 on, in all cases above 2000 cells of the tests, none of which is this duct | reported | no limit | small without layers | none | solution verification |
+| E-6 | steady runs: seconds an iteration, without against with the zeros, and equal written velocity and pressure | reported; equal | no limit for the time; as E-2 | coupled on L 0.5 | none | solution verification |
+| E-7 | planted fault: entries below 1e-3 are dropped as well | E-1 and E-2 report differences | a comparison that cannot fail proves nothing | reported | none | code verification |
+
+**Reading, fixed now.** One differing bit in E-1 or E-2, the sign of a zero included, and the change goes behind a key that is off by default. A steady SIMPLEC run does not use the multigrid, so it gains nothing from this change unless the multigrid also became its default, which would change results and is not proposed here; E-6 only says what it would bring.
