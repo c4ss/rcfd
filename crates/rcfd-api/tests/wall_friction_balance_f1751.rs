@@ -163,7 +163,7 @@ fn sim_pressure_moment(sim: &Simulation) -> f64 {
 fn b6_the_hint_names_the_walls_and_the_reports() {
     let hint = |text: &str| {
         let all = dynamic_setup_diagnostics(&build(text));
-        all.into_iter().find(|d| d.id == "SV326").map(|d| d.to_json())
+        all.into_iter().find(|d| d.id == "SV327").map(|d| d.to_json())
     };
     let friction = [FRICTION];
     for mesh in ["split_bricks", "free_tetrahedra"] {

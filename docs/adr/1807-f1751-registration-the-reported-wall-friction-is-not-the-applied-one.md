@@ -46,7 +46,7 @@ These figures were made before this record. They are its cause and no test of it
 ## Design
 
 - **D1.** No new key and no changed default. Whether both keys become the default is the maintainer's decision; this record prepares the list of the existing tests that would move.
-- **D2.** A set-up hint, `SV326`, severity `info`: a report shows friction on a wall whose cells stand aside of their faces, and the two keys are not both set. "Aside" means that the way along the wall from face centre to cell centre, over the height of the cell centre, is at least 0.25 in the mean over the area of the patch. It is about 1 on tetrahedra and 0 on bricks and prisms that stand upright. The hint names the patch, the reports and the line to write. It says nothing for solvers that refuse the keys.
+- **D2.** A set-up hint, `SV327`, severity `info`: a report shows friction on a wall whose cells stand aside of their faces, and the two keys are not both set. "Aside" means that the way along the wall from face centre to cell centre, over the height of the cell centre, is at least 0.25 in the mean over the area of the patch. It is about 1 on tetrahedra and 0 on bricks and prisms that stand upright. The hint names the patch, the reports and the line to write. It says nothing for solvers that refuse the keys.
 - **D3.** The docs say what the report shows on tetrahedra, when to set the keys, and that a periodic case with a turbulence model needs `turbulence.periodic_seam = { diffusivity = "pair" }` before its friction can balance.
 
 ## Checks
@@ -72,3 +72,7 @@ These figures were made before this record. They are its cause and no test of it
 **Decision rule.** Done when every row holds and the list exists. A miss of B1, B2 or B4 leaves the item todo; any other miss makes it partial.
 
 **Not claimed:** that the flow itself is right on tetrahedra. Its errors are F-1746, F-1747 and F-1752. A friction that equals the driving force says nothing about the speed.
+
+## Amendment 1, 2027-01-01, before the first run: the number of the hint
+
+The hint was registered as SV326. That number belongs to F-1745 (ADR 1801), so it is SV327 here, changed above as well. Nothing else changed.

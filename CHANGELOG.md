@@ -38,7 +38,7 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
-* A hint, SV326, when a case reports friction on a wall of tetrahedra. Such a report is not the friction that the flow feels: in a
+* A hint, SV327, when a case reports friction on a wall of tetrahedra. Such a report is not the friction that the flow feels: in a
   straight channel it came out 1 percent too high in laminar flow and 14 to 16 percent with a wall function. The flow itself is not
   changed by what is reported. Write `wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }` under `[solver]` to
   report the friction that is applied; both keys exist already. Layers of prisms are not concerned. See "Friction on tetrahedra" in

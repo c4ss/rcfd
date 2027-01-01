@@ -1,4 +1,4 @@
-//! The set-up hint SV326 (F-1751, ADR 1807): a report shows friction on a wall whose cells stand aside of their faces, as tetrahedra
+//! The set-up hint SV327 (F-1751, ADR 1807): a report shows friction on a wall whose cells stand aside of their faces, as tetrahedra
 //! do, and by default it is then not the friction that the momentum equation applies.
 
 use crate::case::Case;
@@ -66,7 +66,7 @@ pub(crate) fn rule(case: &Case, mesh: &Mesh) -> Option<RuleDiagnostic> {
         }
     }
     (!reports.is_empty()).then(|| RuleDiagnostic {
-        id: "SV326".into(),
+        id: "SV327".into(),
         severity: Severity::Info,
         category: "output".into(),
         path: "solver.wall_loads".into(),
