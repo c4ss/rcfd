@@ -3,6 +3,9 @@
 use crate::held_back::TimeNotice;
 use serde_json::{json, Value};
 
+/// Above this many times the tolerance, the last change of a step is said also when the case left the tolerance alone (D6).
+const FAR: f64 = 1000.0;
+
 /// How the passes of one time step ended, for a solver that ends them by a tolerance.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Passes {
@@ -11,6 +14,8 @@ pub(crate) struct Passes {
     /// Last change, in the unit of the tolerance.
     pub change: f64,
     pub tolerance: f64,
+    /// Whether the case sets the tolerance, or leaves it at its default.
+    pub asked: bool,
     pub tolerance_key: &'static str,
     /// Greatest number of passes.
     pub most: usize,
@@ -38,10 +43,12 @@ pub(crate) struct UnsettledSteps {
     unsettled: usize,
     /// The first and the worst one, and how the passes of the worst one ended.
     found: Option<(Step, Step, Passes)>,
+    /// The step at which the run said so; none where only the count is kept.
+    said: Option<usize>,
 }
 
 impl UnsettledSteps {
-    /// Count `step`, which ended at `time`; whether it is the first that did not settle.
+    /// Count `step`, which ended at `time`; whether the run says so from now on.
     pub(crate) fn add(&mut self, step: usize, time: f64, passes: Passes) -> bool {
         self.steps += 1;
         if passes.settled {
@@ -51,21 +58,34 @@ impl UnsettledSteps {
         let change = passes.change;
         let this = Step { step, time, change };
         match &mut self.found {
-            None => {
-                self.found = Some((this, this, passes));
-                true
-            }
+            None => self.found = Some((this, this, passes)),
             Some((_, worst, how)) => {
                 if change > worst.change || worst.change.is_nan() {
                     (*worst, *how) = (this, passes);
                 }
-                false
             }
         }
+        // a last change that is no number is far off too
+        let near = change <= FAR * passes.tolerance;
+        let first = self.said.is_none() && (passes.asked || !near);
+        if first {
+            self.said = Some(step);
+        }
+        first
     }
 
-    /// The notice, once a step did not settle. What counts is in the first 300 characters, as in `held_back.rs`.
+    /// The count with the first and the worst step, once a step did not settle (D5).
+    pub(crate) fn count(&self) -> Option<Value> {
+        let (first, worst, p) = self.found.as_ref()?;
+        Some(json!({
+            "unsettled": self.unsettled, "steps": self.steps, "first": first.to_json(), "worst": worst.to_json(),
+            "tolerance": p.tolerance, "tolerance_key": p.tolerance_key, "passes": p.most, "passes_key": p.most_key,
+        }))
+    }
+
+    /// The notice, once the run says so (D6). What counts is in the first 300 characters, as in `held_back.rs`.
     pub(crate) fn notice(&self) -> Option<TimeNotice> {
+        let first_step = self.said?;
         let (first, worst, p) = self.found.as_ref()?;
         let message = format!(
             "{} of {} time steps did not settle: {} = {} passes were used up before {} = {:e} was reached. First: step {} at {:.6e} s, \
@@ -84,15 +104,13 @@ impl UnsettledSteps {
             worst.change,
             p.most_key
         );
+        let mut fields = self.count()?;
+        fields["message"] = json!(&message);
         Some(TimeNotice {
             key: "unsettled_steps",
-            first_step: first.step,
-            fields: json!({
-                "unsettled": self.unsettled, "steps": self.steps, "first": first.to_json(), "worst": worst.to_json(),
-                "tolerance": p.tolerance, "tolerance_key": p.tolerance_key, "passes": p.most, "passes_key": p.most_key,
-                "message": &message,
-            }),
+            first_step,
             message,
+            fields,
         })
     }
 }
@@ -101,6 +119,34 @@ impl UnsettledSteps {
 mod tests {
     use super::*;
 
+    fn passes(settled: bool, change: f64, asked: bool) -> Passes {
+        Passes {
+            settled,
+            change,
+            tolerance: 1e-8,
+            asked,
+            tolerance_key: "the.tolerance",
+            most: 30,
+            most_key: "the.passes",
+        }
+    }
+
+    /// U4: with the default tolerance every step is counted, and the first one far above it is said, once.
+    #[test]
+    fn u4_a_default_tolerance_is_said_from_far_above_it() {
+        for far in [1.1e-5, f64::NAN] {
+            let mut all = UnsettledSteps::default();
+            for (i, change) in [2e-8, 9e-6, far, 2e-5].into_iter().enumerate() {
+                assert_eq!(all.add(i + 1, 0.5, passes(false, change, false)), i == 2, "{change}");
+                assert_eq!(all.notice().is_some(), i >= 2);
+                assert_eq!(all.count().unwrap()["unsettled"], json!(i + 1));
+                assert!(all.count().unwrap().get("message").is_none());
+            }
+            let n = all.notice().unwrap();
+            assert_eq!((n.first_step, &n.fields["first"]["step"]), (3, &json!(1)));
+        }
+    }
+
     /// U4: the counts, the first and the worst step.
     #[test]
     fn u4_the_first_and_the_worst_step() {
@@ -108,15 +154,7 @@ mod tests {
         let steps = [(true, 1e-9), (false, 2e-8), (true, 1e-9), (false, 5e-6), (false, 3e-7)];
         let firsts = steps.iter().enumerate().filter(|(i, (settled, change))| {
             assert_eq!(all.notice().is_some(), *i > 1);
-            let passes = Passes {
-                settled: *settled,
-                change: *change,
-                tolerance: 1e-8,
-                tolerance_key: "the.tolerance",
-                most: 30,
-                most_key: "the.passes",
-            };
-            all.add(i + 1, 0.5 * (i + 1) as f64, passes)
+            all.add(i + 1, 0.5 * (i + 1) as f64, passes(*settled, *change, true))
         });
         assert_eq!(firsts.count(), 1);
         let n = all.notice().unwrap();

@@ -121,8 +121,8 @@ within one launch) and `wall_s`. Events:
   A run in time whose steps `fluid.convective_diagonal = "kept"` holds back (below) has `kind = "held_back"` and the fields of the
   `finish` event's `held_back`, as they are at its first such step. A gas run in time whose `fluid.inner_tolerance` is too loose for its
   steps (below) has `kind = "loose_tolerance"` and the fields of the `finish` event's `loose_tolerance`. One whose pressure solves
-  end too early (below) has `kind = "pressure_floor"` in the same way. One with a step that used up its passes (below) has
-  `kind = "unsettled_steps"` at the first such step. A steady run whose pressure
+  end too early (below) has `kind = "pressure_floor"` in the same way. One with steps that used up their passes (below) has
+  `kind = "unsettled_steps"`. A steady run whose pressure
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`.
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
@@ -219,12 +219,13 @@ iterations with over a tenth of their first residual left on average, `reason` s
 
 Two solvers repeat a time step in passes until its values stop changing: `pimple` with `fluid.density = "ideal_gas"`, up to `fluid.inner_iterations` passes or until
 `fluid.inner_tolerance` is reached, and `pimple` with constant density and `solver.outer_tolerance`, up to `solver.n_outer`. A step whose passes run out first is taken as it is,
-and the run goes on. rcfd counts those steps and says so, whatever is left.
+and the run goes on. rcfd counts those steps, and says so when the case sets the tolerance itself (for the gas: to another value than the default 1e-8), or when the last change of a
+step is more than 1000 times the tolerance. With the default tolerance about one sound run in six of the tests had such a step (ADR 1812, amendment 1).
 
-* During the run: one `warning` event, `kind = "unsettled_steps"`, at the first such step.
-* At the end: `reason` of the `finish` event ends with the sentence, and the event has `unsettled_steps`: `unsettled` of `steps`, `first` and `worst` (each `step`, `time` and
-  `change`, the last change in the unit of the tolerance), `tolerance` and `passes` with the names of their keys (`tolerance_key`, `passes_key`), and `message`. The report page,
-  the last line of `rcfd run`, the status of a session, `run_status` and `read_metrics` have it too.
+* Every run with such a step: the `finish` event, the status of a session, `run_status` and `read_metrics` have `unsettled_steps`: `unsettled` of `steps`, `first` and `worst` (each `step`, `time` and
+  `change`, the last change in the unit of the tolerance), `tolerance` and `passes` with the names of their keys (`tolerance_key`, `passes_key`).
+* A run that says so: one `warning` event, `kind = "unsettled_steps"`, at the step where it first holds. At the end `reason` ends with the sentence, `unsettled_steps` has it as
+  `message`, and the report page and the last line of `rcfd run` have it too.
 
 State, exit code and results stay those of the run. What to do: shorten the time step or allow more passes. A `change` just above the tolerance does little harm, one far above it
 does. The monitor `inner_iterations` of a gas run and `outer_iterations` in the `iteration` events show every step. Nothing is said where the number of passes is fixed: `piso`, `pimple`

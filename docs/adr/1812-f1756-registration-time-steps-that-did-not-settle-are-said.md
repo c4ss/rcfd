@@ -103,3 +103,7 @@ The decision rule reads U1 to U7.
 ## Left for later
 
 Whether a run should end as `failed` when too many of its steps did not settle. This item does not propose a limit.
+
+## For the lead: roadmap entries
+
+- F-1756 (ADR 1812): a run in time says how many of its steps used up their passes before they had settled; the count is in the record of every such run, the warning only where the case sets the tolerance or the last change is more than 1000 times the tolerance.

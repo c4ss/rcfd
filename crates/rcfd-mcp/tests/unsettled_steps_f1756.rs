@@ -1,5 +1,5 @@
 //! F-1756, ADR 1812, check U6: the replies about a project run in time whose steps used up their passes say so. It needs `rcfd` and
-//! `rcfd-runner` next to `rcfd-mcp`. The case is that of `loose_tolerance_f1644` with two passes for a step.
+//! `rcfd-runner` next to `rcfd-mcp`. The case is that of `loose_tolerance_f1644` with two passes for a step and a tolerance of its own.
 
 mod common;
 
@@ -20,6 +20,7 @@ gas_constant = 287.0
 viscosity = 1.8e-5
 conductivity = 0.026
 inner_iterations = 2
+inner_tolerance = 1e-9
 [energy]
 enabled = true
 viscous_heating = true

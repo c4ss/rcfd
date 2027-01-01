@@ -1,4 +1,4 @@
-//! F-1756 (ADR 1812): a run in time whose steps used up their passes before they had settled says so, once. U1 to U3 and U5; U4 is
+//! F-1756 (ADR 1812): a run in time whose steps used up their passes before they had settled says so, once. U1 to U3, U5 and U7; U4 is
 //! beside the source, U6 in `rcfd-mcp`.
 
 use rcfd_api::case::Case;
@@ -171,8 +171,24 @@ impl Run {
 
 #[test]
 fn u1_a_gas_whose_passes_run_out_says_so() {
-    let r = Run::new(&gas(3, 1e-8, LID));
+    let r = Run::new(&gas(3, 1e-9, LID));
     r.says("lid", r.took(3));
+}
+
+#[test]
+fn u7_with_the_default_tolerance_a_small_rest_is_counted_and_not_said() {
+    let r = Run::new(&gas(3, 1e-8, LID));
+    assert_eq!((r.out.state, r.out.exit_code), ("finished", 0));
+    let field = &r.of("finish").next().unwrap()[KIND];
+    println!("U7 {field}");
+    assert!(r.took(3) > 0);
+    assert_eq!(field["unsettled"], json!(r.took(3)), "{field}");
+    assert_eq!(field["steps"], json!(r.out.iterations), "{field}");
+    assert!(field["worst"]["change"].as_f64() > Some(1e-8), "{field}");
+    assert!(field.get("message").is_none(), "{field}");
+    assert_eq!(r.sim.status_json()[KIND], *field);
+    assert!(r.said().is_empty());
+    assert!(!r.out.reason.contains(TELLS), "{}", r.out.reason);
 }
 
 #[test]
@@ -211,7 +227,7 @@ fn u5_a_session_says_it_too() {
         svc.call(method, &p)
             .unwrap_or_else(|e| panic!("{method}: {}", e.message))
     };
-    let id = call("session.create", json!({"toml": gas(3, 1e-8, LID)}))["session"].clone();
+    let id = call("session.create", json!({"toml": gas(3, 1e-9, LID)}))["session"].clone();
     let status = call("run.step", json!({"session": id, "count": 5}));
     let field = &status["simulation"][KIND];
     assert_eq!(

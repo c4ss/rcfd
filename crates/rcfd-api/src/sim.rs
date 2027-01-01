@@ -5284,6 +5284,7 @@ impl Simulation {
                             settled: si.converged,
                             change: si.change,
                             tolerance: tr.tol,
+                            asked: tr.tol != crate::vd::INNER_TOLERANCE,
                             tolerance_key: "fluid.inner_tolerance",
                             most: tr.max_inner,
                             most_key: "fluid.inner_iterations",
@@ -5834,6 +5835,7 @@ impl Simulation {
                         settled: r.met,
                         change: r.ratio,
                         tolerance,
+                        asked: true,
                         tolerance_key: "solver.outer_tolerance",
                         most: s.settings.n_outer,
                         most_key: "solver.n_outer",
@@ -6120,6 +6122,11 @@ impl Simulation {
             steady,
         ];
         others.into_iter().flatten().collect()
+    }
+
+    /// How many steps of this run in time used up their passes, also where no notice says so (F-1756, ADR 1812 D5).
+    pub fn unsettled_steps(&self) -> Option<Value> {
+        self.unsettled.count()
     }
 
     /// ADR 1728 D1: `solver.flow_abs_tol` of the flow before this step or iteration as the floors of its linear solves.
@@ -7146,6 +7153,9 @@ impl Simulation {
         }
         if let Some(r) = self.turbulence_runaway() {
             v["turbulence_runaway"] = r.to_json();
+        }
+        if let Some(n) = self.unsettled_steps() {
+            v["unsettled_steps"] = n;
         }
         for l in self.time_notices() {
             v[l.key] = l.fields;
