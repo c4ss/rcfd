@@ -92,4 +92,8 @@ Both planted faults are caught. Without the swaps a case of N1 ends with no mesh
 
 The limit of N3 stays and its last part is **missed**. The test now has it in two pieces. `n1` asserts it for the widths 0.08 and 0.15. `n3_known_miss_steep_faces_at_thin_needles` holds all 160 cases and is ignored. N1 and N2 print the number.
 
-What this leaves open for a user: such a mesh does not pass unnoticed. `check_mesh` calls it an error, and `build_mesh` refuses it with the place. By the decision rule the item is **partial**, and it goes to main only if the lead agrees to leave this out.
+What this leaves open for a user: such a mesh does not pass unnoticed. `check_mesh` calls it an error, and `build_mesh` refuses it with the place. The item is **partial**.
+
+**A departure from the decision rule.** It said "not merged as it is" for a miss of N3. The lead departs from it on 2027-01-01, for three reasons: the option is off for everything but the wall layers; without it these surfaces get no mesh at all; and the bad meshes are refused with their place, never silent. The limit is unchanged.
+
+**Follow-up, no number yet:** the flat cells beside needles thinner than a twentieth of their length.
