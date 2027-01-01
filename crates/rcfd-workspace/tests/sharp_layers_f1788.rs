@@ -367,8 +367,8 @@ fn judge(name: &str, m: &Mesh, l: &Value) -> Vec<String> {
     }
     if highest.0 > 1.05 * FIRST {
         let miss = format!("S2 {name}: {}", highest.0 / FIRST);
-        if S2_MISSED.contains(&name) {
-            println!("known miss: {miss}");
+        if S2_MISSED.contains(&name) && highest.0 <= 1.10 * FIRST {
+            println!("known miss within S15: {miss}");
         } else {
             bad.push(miss);
         }
