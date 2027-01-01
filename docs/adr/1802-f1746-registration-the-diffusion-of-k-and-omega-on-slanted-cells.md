@@ -127,3 +127,29 @@ Same mesh, same case, same number of iterations; `T` = 6.427 today, `S` = 6.696 
 | F4 | the guess that the two errors cancel today: `O` is at least 0.1 from `T`, and `d(B)` is at least 0.1 below `d(S)` | **decides**: both = the guess holds here; else it does not | half the limit of F2 | no estimate | decides, no margin | validation (diagnosis) |
 
 If F4 holds, the two keys belong together and the documentation says so. If it does not, 6.696 stays as harm of this key on this case, with no excuse. One flow on one mesh with one model is no proof either way: the mesh has not been refined.
+
+## Amendment 3 (2027-01-01): the rows after the first runs
+
+Hosted runs 53062549787 (tests) and 53066768433 (channel, step). No limit has changed.
+
+| Row | Found | Limit | Result |
+| --- | --- | --- | --- |
+| M1, M1c, M2 k-epsilon and Wilcox | every quantity within the limits | as registered | met |
+| M1 SST `k` | order 1.79, error over that of today 0.018 | 1.5; 0.2 | met |
+| M1, M2 SST `omega` | order -0.10, ratio 0.748 | 1.5; 0.2 | **missed** |
+| M1, M1c, M2 Spalart-Allmaras | order -0.03, control 0.67, ratio 0.784 | 1.5; at most 0.5; 0.2 | **missed** |
+| M3 | met | 1e-10 | met |
+| B3 | k-epsilon from a start a thousand times too small: 1020 hits of the floor | 0 | **missed**; the cause is open |
+| R1 | no result: the case text of the test was not valid | same bits | to be run again |
+| H1 | split bricks 16: mean speed 20.732 with the part, 20.826 today, bricks 19.411: distance over that of today 0.93 | 0.5 | **not met** |
+| H2 | `linear_upwind`: 19.450, 0.03. `tvd_van_leer`: `omega` runs away at step 42 | 0.5 | met with `linear_upwind`, no value with `tvd_van_leer` |
+| H3 | free mesh 16: H1 0.99, H2 with `linear_upwind` 0.25, but today's run there had not settled | 0.5 | reported |
+| F2 | amendment 2 | 0.2 | **missed** |
+
+**The misses of M1 are as amendment 1 expected.** The Green-Gauss gradient of the exact values is 0.70 off on each of the three meshes, relative to the gradient itself; the least-squares gradient is 0.010 off for `omega` and 0.003 for `nuTilda` on the finest and halves with the cells. The cross diffusion of SST and the term `cb2 |grad nuTilda|^2` use the first. That this alone explains the misses has not been shown: nobody has run the models with the other gradient. It is an item of its own.
+
+**The channel.** By the decision rule the convection scheme is the error there, and the part of the diffusion is not. Leaving out the part is a true error, as M1 shows for k-epsilon, Wilcox and the `k` of SST, but it moves this channel by 0.5 percent only.
+
+**A limit to the advice.** The record meant to name the scheme for tetrahedra. `linear_upwind` was nearest here, but it is no safe default: between two plates with an inlet, on a coarse free mesh (the case of R1), `omega` ran away in the second iteration with SST, and Wilcox failed there too, with and without this key. In the periodic channel it settled on all four meshes. `tvd_van_leer` ran away on both meshes of 16 cells. The documentation says both. F-1760 works on the cause.
+
+**B3** now prints the hits without the key beside those with it, so that the next run tells whether the model reaches the floor by itself. The limit stays at 0 with the key. **R1**: the text of the case is corrected. With `linear_upwind` the test compares after one iteration, for the reason above, and it compares the eddy viscosity too.

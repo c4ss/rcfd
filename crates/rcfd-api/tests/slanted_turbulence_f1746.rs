@@ -12,14 +12,19 @@ const MODELS: [&str; 4] = ["k_epsilon", "k_omega_sst", "k_omega_wilcox", "spalar
 /// Flow between two plates on free tetrahedra; `more` goes into the turbulence table, `solver` into the solver table.
 fn plates(model: &str, more: &str, solver: &str) -> String {
     let file = format!("{}/tests/data/f1747_free_tetrahedra.msh", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
+    let start = match model {
+        "k_epsilon" => "k_initial = 0.01\nepsilon_initial = 0.01\n",
+        "k_omega_sst" | "k_omega_wilcox" => "k_initial = 0.01\nomega_initial = 10.0\n",
+        _ => "",
+    };
     format!(
         "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n[physics]\nnu = 1e-3\nrho = 1.0\n\
          [boundaries.zmin]\nvelocity = \"symmetry\"\n[boundaries.zmax]\nvelocity = \"symmetry\"\n\
          [boundaries.ymin]\nvelocity = \"fixed\"\n[boundaries.ymax]\nvelocity = \"fixed\"\n\
-         [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
+         [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\nturbulence_length = 0.07\n\
          [boundaries.xmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n\
          [solver]\nalgorithm = \"simplec\"\n{solver}\
-         [turbulence]\nmodel = \"{model}\"\nk_initial = 0.01\nomega_initial = 10.0\nepsilon_initial = 0.01\n{more}"
+         [turbulence]\nmodel = \"{model}\"\n{start}{more}"
     )
 }
 
@@ -27,11 +32,12 @@ fn parse(text: &str) -> Case {
     Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}\n{text}"))
 }
 
-fn bits(text: &str) -> Vec<u64> {
+/// The fields after `iterations`.
+fn bits(text: &str, iterations: usize) -> Vec<u64> {
     let mut sim = Simulation::new(&parse(text)).unwrap_or_else(|e| panic!("{e:?}"));
-    sim.run(20);
+    sim.run(iterations);
     assert!(sim.failure().is_none(), "{:?}", sim.failure());
-    let all = ["ux", "p"].map(|f| sim.field(f).unwrap().iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+    let all = ["ux", "p", "nut"].map(|f| sim.field(f).unwrap().iter().map(|v| v.to_bits()).collect::<Vec<_>>());
     all.concat()
 }
 
@@ -44,15 +50,16 @@ fn r1_the_default_written_out_changes_nothing() {
     assert!(!a.to_toml().contains("slanted_diffusion"));
     assert_ne!(a.tree.content_hash(), c.tree.content_hash());
     assert!(c.to_toml().contains("slanted_diffusion"));
-    assert_eq!(bits(&plain), bits(&written));
+    assert_eq!(bits(&plain, 20), bits(&written, 20));
 }
 
 #[test]
 fn r1_it_acts_where_the_scheme_has_no_gradient_and_only_there() {
     for model in MODELS {
-        let [off, on] = ["", ALWAYS].map(|k| bits(&plates(model, k, "")));
+        let [off, on] = ["", ALWAYS].map(|k| bits(&plates(model, k, ""), 20));
         assert_ne!(off, on, "{model}: the key does nothing with upwind");
-        let [off, on] = ["", ALWAYS].map(|k| bits(&plates(model, &format!("{SECOND_ORDER}{k}"), "")));
+        // one iteration: with `linear_upwind` `omega` runs away in the second on this coarse mesh, with and without the key
+        let [off, on] = ["", ALWAYS].map(|k| bits(&plates(model, &format!("{SECOND_ORDER}{k}"), ""), 1));
         assert_eq!(off, on, "{model}: linear_upwind has the part already");
     }
 }
