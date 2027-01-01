@@ -19,7 +19,14 @@ const ALLOWED: [(&str, &[&str]); 15] = [
     ("constraints", &["*.set", "*.components", "*.value"]),
     (
         "contact_solver",
-        &["steps", "stages", "tolerance", "search_distance", "max_iterations"],
+        &[
+            "steps",
+            "stages",
+            "tolerance",
+            "search_distance",
+            "max_iterations",
+            "sliding",
+        ],
     ),
     (
         "contacts",
