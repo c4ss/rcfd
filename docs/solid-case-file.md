@@ -1433,9 +1433,9 @@ cut_out = true
   Every node is then looked up in its own body alone, at the closest cell if none holds it, so a gap, a sliding or a step of the
   temperature at the contact stays. The names are those in the `.vtu`; a file from before rcfd wrote them, or of a run with one
   material and no `[bodies]`, has none: give a place. A node of a cut face may lie outside its body by 0.1 of the longest edge of the
-  cell there, or by `distance`. A pair is refused as wrong when more than half of the cells at the cut lie outside the named body,
-  whatever `distance` says. The report has for each entry `largest_distance` with its place, the `limit` there, and how many nodes
-  and cells lie outside.
+  cell there, or by `distance`. A pair is refused as wrong when more than half of the volume of the cells at the cut lies outside the named
+  body, whatever `distance` says. The report has for each entry `largest_distance` with its place, the `limit` there, how many nodes
+  and cells lie outside, and `volume_outside`, the share of the volume of those cells.
 - **A node that is also in `[constraints]`**, as on a plane of symmetry, keeps the value there if the finished run agrees.
 - **The report** has `cut_out`: the nodes on the cut faces, how many lay outside and how far, and for each surface its `force` (N; with
   that of a constraint at the nodes they share), `stress_difference`, and the largest difference in Pa with its place.

@@ -87,6 +87,8 @@ pub(super) struct Named {
     of: BTreeMap<usize, usize>,
     /// For each entry the cells that were looked at, and how many of them have their centre outside.
     cells: Vec<(usize, usize)>,
+    /// The volume of those cells, and of those outside.
+    volumes: Vec<(f64, f64)>,
 }
 
 fn key(name: &str, k: &str) -> String {
@@ -158,6 +160,11 @@ impl Named {
             cut[i].add_to(&mut v);
             v.insert("cells".into(), json!(self.cells[i].0));
             v.insert("cells_outside".into(), json!(self.cells[i].1));
+            let (all, outside) = self.volumes[i];
+            v.insert(
+                "volume_outside".into(),
+                json!(if all > 0.0 { outside / all } else { 0.0 }),
+            );
             if let Some(h) = heat {
                 let mut own = Map::new();
                 h[i].add_to(&mut own);
@@ -286,6 +293,7 @@ impl SolidCase {
             });
         }
         named.cells = vec![(0, 0); named.entries.len()];
+        named.volumes = vec![(0.0, 0.0); named.entries.len()];
         Ok(named)
     }
 
@@ -298,18 +306,22 @@ impl SolidCase {
         cells: &[(usize, usize)],
         named: &mut Named,
     ) -> Result<BTreeMap<usize, usize>, Vec<Diagnostic>> {
-        let mut by_body: BTreeMap<usize, Vec<Vec3>> = BTreeMap::new();
+        let mut by_body: BTreeMap<usize, Vec<(Vec3, f64)>> = BTreeMap::new();
         for &(e, root) in cells.iter().filter(|(_, root)| named.of.contains_key(root)) {
-            by_body.entry(root).or_default().push(centre(mesh, e));
+            by_body
+                .entry(root)
+                .or_default()
+                .push((centre(mesh, e), mesh.element_volume(e)));
         }
         let mut out = BTreeMap::new();
-        for (root, centres) in by_body {
+        for (root, cells) in by_body {
             let i = named.of[&root];
             let entry = &named.entries[i];
-            // for each centre the allowed bodies that hold it, and if there is none the closest one
-            let mut count: BTreeMap<usize, usize> = BTreeMap::new();
+            // the cells and the volume that each allowed body holds, and if there is none the closest one; by volume, since a
+            // fine mesh has most of its cells where the two meshes differ (D8)
+            let mut held: BTreeMap<usize, (usize, f64)> = BTreeMap::new();
             let mut first: Option<(f64, usize)> = None;
-            for (k, &x) in centres.iter().enumerate() {
+            for (k, &(x, volume)) in cells.iter().enumerate() {
                 step(k);
                 for &b in &entry.allowed {
                     let reach = first.map_or(f64::INFINITY, |f| f.0);
@@ -317,31 +329,41 @@ impl SolidCase {
                         continue;
                     };
                     if p.distance == 0.0 {
-                        *count.entry(b).or_default() += 1;
+                        let h = held.entry(b).or_default();
+                        *h = (h.0 + 1, h.1 + volume);
                     }
                     if first.is_none_or(|f| p.distance < f.0) {
                         first = Some((p.distance, b));
                     }
                 }
             }
-            let most = count.iter().max_by_key(|(b, n)| (**n, std::cmp::Reverse(**b)));
+            let most = held.iter().max_by(|a, b| a.1 .1.total_cmp(&b.1 .1).then(b.0.cmp(a.0)));
             let Some(body) = most.map(|(b, _)| *b).or(first.map(|f| f.1)) else {
                 continue;
             };
-            let inside = count.get(&body).copied().unwrap_or(0);
-            if 2 * inside < centres.len() {
-                let off = centres.iter().find(|x| sampler.find(**x, Some(body), 0.0).is_none());
+            let (inside, volume) = held.get(&body).copied().unwrap_or_default();
+            let all: f64 = cells.iter().map(|c| c.1).sum();
+            // written so that no number counts as outside
+            let fits = 2.0 * volume >= all;
+            if !fits {
+                let off = cells
+                    .iter()
+                    .map(|c| c.0)
+                    .find(|x| sampler.find(*x, Some(body), 0.0).is_none());
                 let m = format!(
-                    "{} of {} cells of this body, as at {:?}, lie outside the body of the finished run that it is given: is it \
-                     the right one?",
-                    centres.len() - inside,
-                    centres.len(),
-                    off.copied().unwrap_or_default()
+                    "{} of {} cells of this body, {:.0} % of their volume, as at {:?}, lie outside the body of the finished run \
+                     that it is given: is it the right one?",
+                    cells.len() - inside,
+                    cells.len(),
+                    100.0 * (1.0 - volume / all),
+                    off.unwrap_or_default()
                 );
                 return Err(vec![diag(&self.text, &format!("{TABLE}.{KEY}.{}", entry.name), m)]);
             }
-            named.cells[i].0 += centres.len();
-            named.cells[i].1 += centres.len() - inside;
+            named.cells[i].0 += cells.len();
+            named.cells[i].1 += cells.len() - inside;
+            named.volumes[i].0 += all;
+            named.volumes[i].1 += (all - volume).max(0.0);
             out.insert(root, body);
         }
         Ok(out)

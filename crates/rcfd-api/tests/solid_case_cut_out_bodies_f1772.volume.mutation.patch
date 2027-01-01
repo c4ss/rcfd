@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cut_out_bodies_f1772 k_a_fillet_with_cells_of_a_tenth
+diff --git a/crates/rcfd-api/src/solid_case/cut_out_bodies.rs b/crates/rcfd-api/src/solid_case/cut_out_bodies.rs
+index 949e35296..ff2731a22 100644
+--- a/crates/rcfd-api/src/solid_case/cut_out_bodies.rs
++++ b/crates/rcfd-api/src/solid_case/cut_out_bodies.rs
+@@ -311,7 +311,7 @@ impl SolidCase {
+             by_body
+                 .entry(root)
+                 .or_default()
+-                .push((centre(mesh, e), mesh.element_volume(e)));
++                .push((centre(mesh, e), 1.0));
+         }
+         let mut out = BTreeMap::new();
+         for (root, cells) in by_body {

@@ -1,12 +1,13 @@
-//! ADR 1828 (F-1772), checks A to I: the bodies of a cut-out named by the user. "The fit" is a quarter of a shaft in a ring
+//! ADR 1828 (F-1772), checks A to I, and K and L of amendment 3: the bodies of a cut-out named by the user. "The fit" is a quarter of a shaft in a ring
 //! on a coarse mesh; the piece is its lower half with both bodies, 1, 2 or 3 times as fine.
 
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidRun, SolidSetup};
+use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase, SolidOutcome, SolidRun, SolidSetup};
 use rcfd_fem::builders::tet_box;
 use rcfd_fem::tie::assemble_parts;
 use rcfd_fem::{Load, SolidMesh};
 use rcfd_io::vtk::{fe_vtu_string, with_cell_labels, CellLabels, FeArray, FeCellBlock};
 use rcfd_io::vtu_read::{read_cell_labels, read_fe_vtu};
+use rcfd_post::solid_output::solid_fields;
 use serde_json::Value;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
@@ -568,4 +569,175 @@ fn i_the_ways_to_name_a_body_and_what_is_refused() {
     );
     let now = taken(&built(&dir, &with(&named(places[0], places[1]))).unwrap());
     assert!(first.unwrap() == now);
+}
+
+/// The corner of amendment 3: half the width of the insert, and the radius of its fillet.
+const HALF: f64 = 0.04;
+const FILLET: f64 = 0.004;
+
+/// The distances from a fillet along the straight faces, and from the contact into both bodies, of the coarse mesh.
+const COARSE: [&[f64]; 2] = [&[0.0, 0.018, 0.036], &[0.0, 0.01, 0.02]];
+/// The same of the fine mesh; each cut of check L is one of them.
+const FINE: [&[f64]; 2] = [
+    &[
+        0.0, 0.0006, 0.0013, 0.0023, 0.0037, 0.0055, 0.008, 0.012, 0.016, 0.024, 0.036,
+    ],
+    &[0.0, 0.00057, 0.0012, 0.0021, 0.0034, 0.0053, 0.008, 0.012, 0.016, 0.02],
+];
+/// Cells on the fillet of the fine mesh: each 1/10 of the one flat face that the coarse mesh has there.
+const ROUND: usize = 10;
+
+/// Insert and outer part as far as `to` from the fillet and from the contact, with `round` cells on the fillet.
+fn corner([along, into]: [&[f64]; 2], round: usize, to: f64, high: f64, layers: usize) -> [SolidMesh; 2] {
+    let within = |v: &[f64]| -> Vec<f64> { v.iter().copied().filter(|x| *x <= to + 1e-12).collect() };
+    let (along, into) = (within(along), within(into));
+    let straight = HALF - FILLET;
+    let first = along.iter().rev().map(|d| [HALF, straight - d]);
+    let arc = (1..round).map(|k| {
+        let (s, c) = (PI / 2.0 * k as f64 / round as f64).sin_cos();
+        [straight + FILLET * c, straight + FILLET * s]
+    });
+    let last = along.iter().map(|d| [straight - d, HALF]);
+    let edge: Vec<[f64; 2]> = first.chain(arc).chain(last).collect();
+    let inner: Vec<f64> = into.iter().rev().map(|d| 1.0 - d / HALF).collect();
+    let outer: Vec<f64> = into.iter().map(|d| 1.0 + d / HALF).collect();
+    [inner, outer].map(|scale| {
+        mapped([scale.len() - 1, edge.len() - 1, layers], |i, j, k| {
+            let [x, y] = edge[j];
+            // a straight face ends in the plane of symmetry itself
+            let flat = |v: f64| if v.abs() < 1e-12 { 0.0 } else { v };
+            [scale[i] * flat(x), scale[i] * flat(y), high * k as f64 / layers as f64]
+        })
+    })
+}
+
+#[test]
+fn k_a_fillet_with_cells_of_a_tenth() {
+    let dir = scratch("k");
+    let [shaft, ring] = corner(COARSE, 1, 1.0, HIGH, 2);
+    write_finished(&dir, [&shaft, &ring], turned, &[("element_set", NAMES)]);
+    // 30 layers of 0.02 mm at the contact, and two cells beyond them
+    let packed: Vec<f64> = (0..=30).map(|k| 0.00002 * f64::from(k)).chain([0.0012, 0.02]).collect();
+    let many: [&[f64]; 2] = [&[0.0, 0.036], &packed];
+    for (name, lines, round) in [("a tenth", FINE, ROUND), ("packed", many, 60)] {
+        let [shaft, ring] = corner(lines, round, 1.0, HIGH / 2.0, 1);
+        let with = |names: &str| base(&dir, "piece", [&shaft, &ring]) + WARM + &cut(names);
+        let setup = built(&dir, &with(&named(RIGHT[0], RIGHT[1]))).unwrap();
+        let (mut worst, mut on_cut) = ([0.0f64; 2], 0);
+        for (body, x, u, t) in taken(&setup) {
+            let (own, warm) = turned(body, x);
+            worst[1] = worst[1].max((t - warm).abs() / 400.0);
+            if let Some(u) = u {
+                on_cut += 1;
+                worst[0] = worst[0].max(apart(u, own) / (1e-3 * HALF));
+            }
+        }
+        println!(
+            "K {name}: {on_cut} nodes, displacement {:.1e}, temperature {:.1e}",
+            worst[0], worst[1]
+        );
+        assert!(on_cut > 400 && worst[0] <= 1e-9 && worst[1] <= 1e-9, "{worst:?}");
+        refused(
+            &dir,
+            &with(&named(RIGHT[1], RIGHT[0])),
+            &["cut_out.bodies.", "is it the right one?"],
+        );
+        if name == "packed" {
+            // the cells of the insert at the cut with their centre beyond the flat face of the coarse mesh
+            let top = shaft.surface_set("zmax").unwrap().iter().map(|f| f.element);
+            let (mut n, mut beyond, mut all, mut outside) = (0, 0, 0.0, 0.0);
+            for e in top {
+                let nodes = shaft.element_nodes(e).iter().map(|&n| shaft.nodes()[n]);
+                let (v, sum) = (shaft.element_volume(e), nodes.map(|p| p[0] + p[1]).sum::<f64>() / 4.0);
+                let out = sum > 2.0 * HALF - FILLET;
+                (n, all) = (n + 1, all + v);
+                if out {
+                    (beyond, outside) = (beyond + 1, outside + v);
+                }
+            }
+            println!(
+                "K2 {beyond} of {n} cells lie outside, {:.2e} of their volume",
+                outside / all
+            );
+            assert!(
+                2 * beyond > n && outside < 0.05 * all,
+                "{beyond} of {n}, {outside} of {all}"
+            );
+        }
+    }
+}
+
+/// The largest von Mises stress of the outer part on the fillet.
+fn at_fillet(r: &SolidRun) -> f64 {
+    let SolidOutcome::Static { result, .. } = &r.outcome else {
+        panic!("not static")
+    };
+    let model = &r.setup.model;
+    let (mesh, stress) = (model.mesh(), solid_fields(model, result).unwrap().von_mises);
+    let straight = HALF - FILLET;
+    let on = |p: Point| {
+        let d = [p[0] - straight, p[1] - straight];
+        d[0] > -1e-9 && d[1] > -1e-9 && (d[0].hypot(d[1]) - FILLET).abs() < 1e-9
+    };
+    let ring = mesh.element_set("ring").unwrap().iter();
+    let nodes = ring
+        .flat_map(|&e| mesh.element_nodes(e))
+        .filter(|&&n| on(mesh.nodes()[n]));
+    nodes.map(|&n| stress[n]).fold(0.0, f64::max)
+}
+
+#[test]
+fn l_how_far_from_a_fillet_to_cut() {
+    const THICK: f64 = 0.004;
+    let dir = scratch("l");
+    let contact = "[contacts.fit]\nsurfaces = [\"ring_xmin\", \"shaft_xmax\"]\ninterference = 2e-5\n\n";
+    let held = |sets: &[(&str, &str)]| {
+        let of = |part: &str, (set, k): &(&str, &str)| {
+            format!("[constraints.{part}_{set}]\nset = \"{part}_{set}\"\ncomponents = [\"{k}\"]\n\n")
+        };
+        let each = NAMES.iter().flat_map(|part| sets.iter().map(move |s| of(part, s)));
+        each.collect::<String>()
+    };
+    let slice = [("zmin", "z"), ("zmax", "z")];
+    let load = "[loads.bore]\nkind = \"pressure\"\nset = \"shaft_xmin\"\npressure = 5.0e7\n\n";
+    let of_all = held(&slice) + &held(&[("ymin", "y"), ("ymax", "x")]) + load + contact;
+    let [shaft, ring] = corner(COARSE, 1, 1.0, THICK, 1);
+    let coarse = run(&dir, "whole", &(base(&dir, "whole", [&shaft, &ring]) + &of_all));
+    drop(coarse);
+    let [shaft, ring] = corner(FINE, ROUND, 1.0, THICK, 1);
+    let exact = at_fillet(&run(&dir, "fine", &(base(&dir, "fine", [&shaft, &ring]) + &of_all)));
+    let peaks = [2.0, 3.0, 4.0].map(|k| {
+        let name = format!("piece{k}");
+        let [shaft, ring] = corner(FINE, ROUND, k * FILLET, THICK, 1);
+        let sides = [
+            "shaft_xmin",
+            "shaft_ymin",
+            "shaft_ymax",
+            "ring_xmax",
+            "ring_ymin",
+            "ring_ymax",
+        ];
+        let cut = format!(
+            "[cut_out]\nresult = \"whole.vtu\"\nsurfaces = {sides:?}\n\n{}",
+            named(RIGHT[0], RIGHT[1])
+        );
+        let r = run(
+            &dir,
+            &name,
+            &(base(&dir, &name, [&shaft, &ring]) + &held(&slice) + contact + &cut),
+        );
+        for part in NAMES {
+            let outside = r.report["cut_out"]["bodies"][part]["volume_outside"].as_f64().unwrap();
+            assert!((0.0..0.05).contains(&outside), "{part}: {outside}");
+        }
+        at_fillet(&r)
+    });
+    let off = peaks.map(|p| p / exact - 1.0);
+    let moved = peaks[1] / peaks[2] - 1.0;
+    let said = format!(
+        "L peak {exact:.4e} Pa; cut at 2, 3, 4 radii off by {off:.4?}; from 4 to 3 radii it moves by {moved:.4}"
+    );
+    println!("{said}");
+    assert!(moved.abs() <= 0.05, "L: {said}");
+    assert!(off[2].abs() <= 0.10, "L2: {said}");
 }
