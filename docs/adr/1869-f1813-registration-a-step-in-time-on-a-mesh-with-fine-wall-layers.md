@@ -231,3 +231,36 @@ The solids have their own routine (`amg_elastic.rs`). Its prolongator takes the 
 | E-7 | planted fault: entries below 1e-3 are dropped as well | E-1 and E-2 report differences | a comparison that cannot fail proves nothing | reported | none | code verification |
 
 **Reading, fixed now.** One differing bit in E-1 or E-2, the sign of a zero included, and the change goes behind a key that is off by default. A steady SIMPLEC run does not use the multigrid, so it gains nothing from this change unless the multigrid also became its default, which would change results and is not proposed here; E-6 only says what it would bring.
+
+## Results of part D, 2027-01-01
+
+[Run 53195205857](https://github.com/c4ss/rcfd/actions/runs/53195205857) (Linux, 4 threads, branch `gate/f1813-d`), 5 steps, without the estimate of stability. One run each; D0 was run a second time at the end: 2.876 and 0.512 s.
+
+| Run | Changed | L: seconds a step | against D0 | N: seconds a step | against D0 | iterations of the pressure, L / N |
+|---|---|---|---|---|---|---|
+| D0 | nothing | 2.870 | 1 | 0.510 | 1 | 14 / 9 |
+| D1 | no stored zeros | **0.773** | **0.27** | **0.501** | **0.98** | 14 / 9 |
+| D2 | no stored zeros, each level visited once | 0.556 | 0.19 | 0.481 | 0.94 | 17 / 10 |
+| D3 | each level visited once | 1.527 | 0.53 | 0.486 | 0.95 | 17 / 10 |
+
+**Share of exact zeros and entries a row, L:**
+
+| Level | cells | entries a row, D0 | of them zeros | entries a row, D1 | own seconds, D0 and D1 |
+|---|---|---|---|---|---|
+| 1 | 14,190 | 45 | 63 % | 17 | 0.95, 0.41 |
+| 2 | 3,681 | 283 | 90 % | 29 | 3.88, 0.42 |
+| 3 | 835 | 824 | 84 % | 131 | 3.69, 0.71 |
+| 4 | 87 | 87 | 31 % | 60 | 0.05, 0.04 |
+| all from 1 on | | | **81 %** | | |
+
+On N the share is 3.5 percent, none of it on level 1. The operator complexity on L falls from 8.2 to 2.4. Building the hierarchies of the 5 steps takes 0.4 s in place of 3.1 s.
+
+| Id | Measured | Limit | Verdict |
+|---|---|---|---|
+| D-1 | 81 percent on L, 3.5 percent on N | reported | above the estimate of half |
+| D-2 | D1 and D0 need the same iterations in every pressure solve, and the written velocity and pressure are equal, L and N | equal | **passed**, in these two cases; amendment 5 tests it on the existing tests |
+| D-3 | D1: 0.27 and 0.98. D2: 0.19 and 0.94. D3: 0.53 and 0.95 | 0.5 on L, 1.2 on N | D1 and D2 **passed**, D3 missed on L |
+
+**Reading, by amendment 4.** D1 is proposed as a repair that changes no result, if amendment 5 finds no bit that differs. It is also faster than the incomplete factorisation B1 was on N, and close to it on L (0.27 against 0.25 of today's step), so the choice by mesh is not needed. D2 gains another 28 percent on L and changes the results within the tolerance of the solve; it would be a key, and is not proposed now.
+
+With D1 a step on L still takes 1.5 times as long as on N, which has 6 percent more cells. It was 5.6 times.
