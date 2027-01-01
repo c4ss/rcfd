@@ -21,8 +21,9 @@ use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section};
-use rcfd_fem::tie::{add_tie, assemble_parts, TieMethod, TieOptions};
+use rcfd_fem::tie::{add_tie, assemble_parts, tie_pressure, TieMethod, TieOptions};
 use rcfd_io::vtk::FeArray;
+use std::collections::BTreeMap;
 
 /// The tables of this module.
 const TABLES: [&str; 5] = ["bodies", "contact_solver", "contacts", "preloads", "ties"];
@@ -51,6 +52,9 @@ pub struct BodiesSetup {
     pub options: ContactOptions,
     /// What the report says of the ties; empty without one.
     ties: Map<String, Value>,
+    /// The ties with an interference, and the pressure in them at each node once the case is solved.
+    pressed: Vec<PressedTie>,
+    tie_pressure: Vec<f64>,
     /// The preloads by name, in ascending order of the names (ADR 1697).
     pub preloads: Vec<PreloadSetup>,
     /// What each contact has of a gap by the place, in the order of `contacts` (ADR 1742); `None` for a length.
@@ -68,6 +72,23 @@ pub struct BodiesSetup {
     /// The result of the contact solve; `None` before it and without a contact.
     pub(super) solved: Option<ContactFields>,
 }
+
+/// A tie with an interference (F-1737, ADR 1793).
+#[derive(Debug, Clone, PartialEq)]
+struct PressedTie {
+    name: String,
+    /// The first surface set.
+    first: String,
+    /// The direction of the interference at each node of it.
+    normals: BTreeMap<usize, [f64; 3]>,
+}
+
+/// The share of the area of a tie under tension above which the report warns that the joint would open (ADR 1793 D6).
+const TENSION_SHARE: f64 = 0.02;
+
+/// A node of a tie whose area is below this share of that of its neighbours is left out of the extremes of the pressure
+/// (ADR 1815 D5).
+const LEAST_AREA: f64 = 0.05;
 
 /// The result of a contact solve at the nodes, and what the report says of it.
 #[derive(Debug, Clone, PartialEq)]
@@ -134,6 +155,12 @@ pub fn bodies_schema() -> Schema {
             "tolerance",
             metres()
                 .doc("The largest distance between the surfaces; absent = 0.05 of the mean face size of the second"),
+        )
+        .field(
+            "interference",
+            super::opt_in(metres().doc(
+                "Overlap of the two parts along the normal, as in a press fit that stays closed; the drawn distance does not count",
+            )),
         );
     let contact = Schema::object()
         .doc("Two surfaces that may touch")
@@ -472,6 +499,13 @@ impl SolidCase {
             }
         }
         out.extend(self.place_errors(v));
+        for name in sorted_names(&v["ties"]) {
+            let x = f64_at(&v["ties"][&name], "interference");
+            if !(x >= 0.0 && x.is_finite()) {
+                let m = format!("{x}: must not be negative");
+                out.push(diag(t, &format!("ties.{name}.interference"), m));
+            }
+        }
         if self.given("contacts") {
             out.extend(self.not_with("contacts"));
             out.extend(self.stage_errors(&v["contact_solver"]));
@@ -526,6 +560,7 @@ impl SolidCase {
             return Err(errs);
         }
         let mut ties = Map::new();
+        let mut pressed = Vec::new();
         for name in sorted_names(&v["ties"]) {
             let tie = &v["ties"][&name];
             let sets = strings(tie, "surfaces");
@@ -536,9 +571,19 @@ impl SolidCase {
             if self.given(&format!("ties.{name}.tolerance")) {
                 options = options.tolerance(f64_at(tie, "tolerance"));
             }
+            let overlap = f64_at(tie, "interference");
+            options = options.interference(overlap);
             match add_tie(model, &sets[0], &sets[1], &options) {
                 Ok(r) => {
-                    let said = json!({"rows": r.constraints.len(), "largest_distance": r.max_distance()});
+                    let mut said = json!({"rows": r.constraints.len(), "largest_distance": r.max_distance()});
+                    if overlap > 0.0 {
+                        said["interference"] = json!(overlap);
+                        pressed.push(PressedTie {
+                            name: name.clone(),
+                            first: sets[0].clone(),
+                            normals: r.normals,
+                        });
+                    }
                     ties.insert(name, said);
                 }
                 Err(e) => errs.push(diag(t, &format!("ties.{name}"), e.to_string())),
@@ -552,6 +597,8 @@ impl SolidCase {
             contacts,
             options,
             ties,
+            pressed,
+            tie_pressure: Vec::new(),
             preloads: Vec::new(),
             given_gaps: Vec::new(),
             open_start: v["contact_solver"]["open_start"] == true,
@@ -709,7 +756,7 @@ impl SolidCase {
 
 /// The name of the body whose smallest node is `root`: that of its table in `[bodies]`, else of the smallest element set
 /// that holds all of it; `None` where only the set `all` does.
-fn body_name(mesh: &SolidMesh, part_of: &[Option<usize>], root: usize) -> Option<String> {
+pub(super) fn body_name(mesh: &SolidMesh, part_of: &[Option<usize>], root: usize) -> Option<String> {
     let inside = |e: usize| part_of[mesh.element_nodes(e)[0]] == Some(root);
     let size = (0..mesh.n_elements()).filter(|&e| inside(e)).count();
     let holds = |set: &&str| {
@@ -801,21 +848,25 @@ impl BodiesSetup {
         }
     }
 
-    /// The point arrays of the contact solve; none before it.
+    /// The point arrays of the contact solve and of the ties with an interference; none before the solve.
     pub(super) fn arrays(&self) -> Vec<FeArray<'_>> {
-        let Some(s) = &self.solved else {
-            return Vec::new();
-        };
         let one = |name, values| FeArray {
             name,
             components: 1,
             values,
         };
-        let mut arrays = vec![
+        let mut arrays = Vec::new();
+        if !self.tie_pressure.is_empty() {
+            arrays.push(one("tie_pressure", &self.tie_pressure));
+        }
+        let Some(s) = &self.solved else {
+            return arrays;
+        };
+        arrays.extend([
             one("contact_pressure", &s.pressure),
             one("contact_gap", &s.gap),
             one("contact_status", &s.status),
-        ];
+        ]);
         arrays.extend(s.covered.iter().map(|c| one("contact_covered", c)));
         arrays.extend(s.friction.iter().flat_map(FrictionFields::arrays));
         arrays
@@ -906,6 +957,62 @@ fn open_start_report(model: &SolidModel, way: &Approach, until: Until) -> Value 
         said["while"] = json!("tightening");
     }
     said
+}
+
+/// The pressure in the ties with an interference, from the static `result` (ADR 1793 D5, D6); nothing without one.
+pub(super) fn press_ties(setup: &mut SolidSetup, result: &SolidResult) -> Result<(), Vec<Diagnostic>> {
+    let Some(bodies) = setup.bodies.as_mut() else {
+        return Ok(());
+    };
+    for tie in &bodies.pressed {
+        let p = tie_pressure(&setup.model, result, &tie.first, &tie.normals)
+            .map_err(|e| vec![diag(&setup.text, &format!("ties.{}", tie.name), e.to_string())])?;
+        bodies.tie_pressure.resize(setup.model.mesh().nodes().len(), 0.0);
+        for &(node, x) in &p.nodes {
+            // a node on two such ties keeps the larger pull or push
+            if x.abs() > bodies.tie_pressure[node].abs() {
+                bodies.tie_pressure[node] = x;
+            }
+        }
+        // a node with almost no area has no pressure to go by, but its force counts (ADR 1815 D5)
+        let (kept, left): (Vec<usize>, Vec<usize>) = (0..p.nodes.len()).partition(|&i| p.area_shares[i] >= LEAST_AREA);
+        let outline = outline_nodes(setup.model.mesh(), &tie.first);
+        let inside: Vec<usize> = kept
+            .iter()
+            .copied()
+            .filter(|&i| !outline.contains(&p.nodes[i].0))
+            .collect();
+        let extreme = |of: &[usize], sign: f64| {
+            let (x, at) = max_by_index(of.iter().map(|&i| sign * p.nodes[i].1));
+            (at.map(|_| sign * x), at.map(|i| p.nodes[of[i]].0))
+        };
+        let ((largest, at), (smallest, low)) = (extreme(&kept, 1.0), extreme(&kept, -1.0));
+        let (_, strongest) = max_by_index(left.iter().map(|&i| p.forces[i].abs()));
+        let strongest = strongest.map(|i| left[i]);
+        let said = [
+            ("normal_force", json!(p.force)),
+            ("mean_pressure", json!(p.force / p.area)),
+            ("largest_pressure", json!(largest)),
+            ("largest_pressure_node", json!(at)),
+            ("smallest_pressure", json!(smallest)),
+            ("smallest_pressure_node", json!(low)),
+            ("largest_pressure_inside", json!(extreme(&inside, 1.0).0)),
+            ("smallest_pressure_inside", json!(extreme(&inside, -1.0).0)),
+            (
+                "left_out",
+                json!({
+                    "nodes": left.len(),
+                    "largest_force": strongest.map(|i| p.forces[i]),
+                    "largest_force_node": strongest.map(|i| p.nodes[i].0),
+                }),
+            ),
+            ("tension_share", json!(p.tension_share)),
+        ];
+        for (key, value) in said {
+            bodies.ties[&tie.name][key] = value;
+        }
+    }
+    Ok(())
 }
 
 /// What the report says of a contact solve.
@@ -1260,6 +1367,19 @@ pub(super) fn circles(
 pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     let Some(b) = &setup.bodies else { return };
     b.add_ties(r);
+    for tie in &b.pressed {
+        let share = f64_at(&b.ties[&tie.name], "tension_share");
+        if share > TENSION_SHARE {
+            let m = format!(
+                "ties.{}: {:.3} of its area is under tension: the joint would open there, which a tie does not show; use \
+                 [contacts.<name>] with the same interference. This share can be wrong where the cells of the two surfaces do not \
+                 match, most of all on round surfaces with heat, and with node_to_surface: the pressure at single nodes is not \
+                 reliable there, judge mean_pressure",
+                tie.name, share
+            );
+            super::shell_sections::warn(r, m);
+        }
+    }
     if !b.preloads.is_empty() {
         let states: Vec<_> = b.preloads.iter().filter_map(|p| p.state).collect();
         r.insert("preloads".into(), super::preloads::report(&b.preloads, &states));

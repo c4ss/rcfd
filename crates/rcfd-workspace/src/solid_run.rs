@@ -399,9 +399,14 @@ fn solve(a: &Args) -> Result<Done, (i32, String)> {
 /// (ADR 1713 D6). What the mesh of the case leaves out of its file (F-1651, ADR 1732 D4) and how the surfaces of its joints lie
 /// to each other (ADR 1779), the second after the refusal, is said here and returned; the report has it too.
 fn ask_memory(a: &Args, case: &SolidCase, setup: &mut SolidSetup) -> Result<Vec<String>, (i32, String)> {
-    let of_file = setup.mesh_warnings.len();
-    let tell = |texts: &[String]| texts.iter().for_each(|w| eprintln!("warning: {w}"));
-    tell(&setup.mesh_warning_texts());
+    let first = setup.mesh_warning_texts();
+    for w in &first {
+        eprintln!("warning: {w}");
+    }
+    // ADR 1799 D4
+    for n in setup.flat_face_notes() {
+        eprintln!("note: {n}");
+    }
     let cost = Cost::of(setup);
     if let Some(m) = over(a, cost.as_ref()) {
         return Err((MEMORY_LIMIT.into(), m));
@@ -409,7 +414,9 @@ fn ask_memory(a: &Args, case: &SolidCase, setup: &mut SolidSetup) -> Result<Vec<
     counting(false);
     case.joint_fits(setup);
     let said = setup.mesh_warning_texts();
-    tell(&said[of_file..]);
+    for w in said.iter().filter(|w| !first.contains(w)) {
+        eprintln!("warning: {w}");
+    }
     if let Some(w) = close(a, cost.as_ref()) {
         eprintln!("warning: {w}");
     }

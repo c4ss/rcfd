@@ -10,6 +10,25 @@ const REACH: f64 = 1e-2;
 /// How far from an edge of a face, in face coordinates, a point still counts as on it.
 const ON_EDGE: f64 = 1e-9;
 
+/// A node inside its own outline that lies beyond the other one by up to this part of the mean edge of the face there is a
+/// little beside it, as in the report of a run (ADR 1765 D13).
+const LITTLE: f64 = 0.05;
+
+/// The nodes a little beside another surface: most of the area around them lies on it, but they have no partner there (ADR
+/// 1779 amendments 2 and 3).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
+pub struct Beside {
+    /// How many.
+    pub nodes: usize,
+    /// How far the farthest of them lies beyond, along the other surface, m.
+    pub length: f64,
+    /// The same in mean edges of the face there.
+    pub edges: f64,
+    /// Its place; the origin without one.
+    pub place: Vec3,
+}
+
 /// The nodes of one surface against the outline of another.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[non_exhaustive]
@@ -28,6 +47,8 @@ pub struct Overhang {
     pub edges: f64,
     /// Its place; the origin when none lies beyond.
     pub place: Vec3,
+    /// Those of the nodes beyond that lie there by less than half a face. The rest is an overhang of the shape.
+    pub beside: Beside,
 }
 
 /// How two surfaces lie to each other.
@@ -116,16 +137,8 @@ impl Surface {
             }
         }
         let outline: BTreeSet<_> = count.into_iter().filter(|&(_, n)| n == 1).map(|(e, _)| e).collect();
-        // a curved face is the one through its corners plus, for each edge, the offset of its middle node from the middle of
-        // the edge times a function; those functions are not below 0 and add up to 2 at most
         let around = |f: &Face| {
-            let (lo, hi) = f.bbox();
-            let c = f.corners();
-            let off = |a: usize| {
-                let (p, q) = (f.x[a - c], f.x[(a - c + 1) % c]);
-                distance(f.x[a], [0, 1, 2].map(|i| 0.5 * (p[i] + q[i])))
-            };
-            let more = 2.0 * (c..f.n()).map(off).fold(0.0, f64::max);
+            let ((lo, hi), more) = (f.bbox(), f.bulge());
             (lo.map(|x| x - more), hi.map(|x| x + more))
         };
         let mut s = Surface {
@@ -227,10 +240,34 @@ impl Surface {
         out
     }
 
+    /// The nodes on the outline each of whose outline edges has `other` opposite at half the depth of its face.
+    fn half_on(&self, other: &Surface) -> Result<BTreeSet<usize>> {
+        let (mut on, mut off) = (BTreeSet::new(), BTreeSet::new());
+        for f in &self.faces {
+            let c = f.corners();
+            for k in (0..c).filter(|&k| self.outline.contains(&edge(f, k))) {
+                let (p, q) = (f.x[k], f.x[(k + 1) % c]);
+                let middle = [0, 1, 2].map(|i| 0.5 * (p[i] + q[i]));
+                let centre = [0, 1, 2].map(|i| f.x[..c].iter().map(|x| x[i]).sum::<f64>() / c as f64);
+                let (along, inward) = (unit(sub(q, p)), sub(centre, middle));
+                let part = dot(inward, along);
+                // the centre of a triangle lies at a third of its depth
+                let half = if f.is_triangle() { 1.5 } else { 1.0 };
+                let foot = other.foot([0, 1, 2].map(|i| middle[i] + half * (inward[i] - part * along[i])))?;
+                let beyond = foot.outline && foot.split().1 > REACH * mean_edge(&other.faces[foot.face]);
+                let to = if beyond { &mut off } else { &mut on };
+                to.extend([f.nodes[k], f.nodes[(k + 1) % c]]);
+                to.extend(f.nodes.get(c + k));
+            }
+        }
+        Ok(&on - &off)
+    }
+
     /// The nodes of this surface over the outline of `other`; `opposite` gets the gap and the place of each of the rest.
     fn over(&self, other: &Surface, mut opposite: impl FnMut(f64, Vec3)) -> Result<Overhang> {
         let mut o = Overhang::default();
-        for (x, edge) in self.nodes().into_values() {
+        let half_on = self.half_on(other)?;
+        for (n, (x, edge)) in self.nodes() {
             let foot = other.foot(x)?;
             let (gap, beyond) = foot.split();
             let size = mean_edge(&other.faces[foot.face]);
@@ -244,6 +281,13 @@ impl Surface {
             o.edge_beyond += usize::from(edge);
             if beyond > o.length {
                 (o.length, o.edges, o.place) = (beyond, beyond / size, x);
+            }
+            if half_on.contains(&n) || beyond <= LITTLE * size {
+                let b = &mut o.beside;
+                b.nodes += 1;
+                if beyond > b.length {
+                    (b.length, b.edges, b.place) = (beyond, beyond / size, x);
+                }
             }
         }
         Ok(o)

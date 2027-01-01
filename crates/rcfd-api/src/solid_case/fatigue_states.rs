@@ -338,6 +338,11 @@ pub(super) fn report(
         v
     };
     r.insert("states".into(), states.iter().map(entry).collect());
+    let moved: Vec<_> = states
+        .iter()
+        .map(|s| (Some(&s.name[..]), model, &s.displacement[..]))
+        .collect();
+    flat_faces::add_steps(r, faces, &moved);
     r.insert("assumptions".into(), json!(ASSUMPTIONS));
     if let Some(p) = field.largest_damage() {
         let mut worst = damage_entry(mesh, field, p);

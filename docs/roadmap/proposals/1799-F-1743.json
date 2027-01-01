@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1799",
+  "item": "F-1743",
+  "base": "544aefc435b1d6af50c3ed3d093a99b61e15d8c5",
+  "status": "partial",
+  "note": "ADR 1799, 2026-12-31, partial: body in [node_sets.<name>] takes the nodes of one body or of a list; two flat faces on one plane that hold nodes of the same body are warned of before the run and, with their distance, after it; one face over several bodies is a note.",
+  "gap": "The pull request has not yet run the whole list. Two flat faces on two bodies that a tie joins are not warned of, and validate_case does not have the hint.",
+  "follow_ups": []
+}

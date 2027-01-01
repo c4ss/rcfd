@@ -1000,6 +1000,25 @@ struct FaceGeo {
     reach: f64,
     lo: [f64; 3],
     hi: [f64; 3],
+    /// How far the face may lie outside the box of its nodes where the search still finds it.
+    margin: f64,
+}
+
+impl FaceGeo {
+    /// A length that the distance from `x` to the face is not below, with room for rounding.
+    fn at_least(&self, x: Vec3) -> f64 {
+        let less = self.reach - self.margin;
+        let out = [0, 1, 2].map(|i| (self.lo[i] + less - x[i]).max(x[i] - self.hi[i] + less).max(0.0));
+        let size = x.iter().fold(self.reach, |a, c| a.max(c.abs()));
+        (norm(out) * (1.0 - 1e-9) - 1e-12 * size).max(0.0)
+    }
+}
+
+/// A face that a point has opposite: its place in the set, the gap, and the foot of the point on it.
+struct Opposite {
+    index: usize,
+    gap: f64,
+    foot: Foot,
 }
 
 /// The grid of buckets of one pair's target faces at one state (ADR 0540 D1).
@@ -1195,10 +1214,106 @@ fn expand(p: &GaussPoint, grad: &[f64], hess: Option<&[f64]>) -> (Vec<f64>, Opti
     (g, h)
 }
 
-/// The closest point of `xs` on a face of any shape (ADR 0540 D3): `(xi, gap, normal, gradient, second derivative)` over
-/// the coordinates `xs, x_1 .. x_k`, or `None` when the projection does not converge inside the face grown by `tol`.
+/// The closest point of a point on a face, with what its derivatives are made from.
+struct Foot {
+    xi: [f64; 2],
+    /// The gap of the projection.
+    gap: f64,
+    normal: Vec3,
+    /// The shape functions, their derivatives and the tangents at `xi`.
+    n: Vec<f64>,
+    d: Vec<[f64; 2]>,
+    a: [Vec3; 2],
+    /// The matrices `C` and `A^-1` of the second derivative.
+    c: [[f64; 2]; 2],
+    ai: [[f64; 2]; 2],
+}
+
+impl Foot {
+    /// The foot with the normal curvature `h` (ADR 0540 D3); `None` where the face or the foot is degenerate.
+    fn of(
+        xi: [f64; 2],
+        from: Vec3,
+        n: Vec<f64>,
+        d: Vec<[f64; 2]>,
+        a: [Vec3; 2],
+        h: impl Fn(Vec3) -> [[f64; 2]; 2],
+    ) -> Option<Foot> {
+        let nr = cross(a[0], a[1]);
+        let len = norm(nr);
+        if len <= 0.0 || !len.is_finite() {
+            return None;
+        }
+        let normal = [nr[0] / len, nr[1] / len, nr[2] / len];
+        let gap = dot(from, normal);
+        let m = [[dot(a[0], a[0]), dot(a[0], a[1])], [dot(a[1], a[0]), dot(a[1], a[1])]];
+        let h = h(normal);
+        let am = [
+            [m[0][0] - gap * h[0][0], m[0][1] - gap * h[0][1]],
+            [m[1][0] - gap * h[1][0], m[1][1] - gap * h[1][1]],
+        ];
+        let mi = inv2(m)?;
+        let ai = inv2(am)?;
+        let c = mul2(mul2(mi, h), ai);
+        Some(Foot {
+            xi,
+            gap,
+            normal,
+            n,
+            d,
+            a,
+            c,
+            ai,
+        })
+    }
+
+    /// The gradient of the gap over the point and the nodes of the face: the normal, then `-N_b` times the normal.
+    fn gradient(&self) -> Vec<f64> {
+        let mut grad = self.normal.to_vec();
+        for n in &self.n {
+            grad.extend(self.normal.map(|c| -n * c));
+        }
+        grad
+    }
+
+    /// The second derivative over the same coordinates.
+    fn hessian(&self) -> Vec<f64> {
+        let (k, g, c, ai) = (self.n.len(), self.gap, &self.c, &self.ai);
+        let q = 3 * (k + 1);
+        // T_alpha (blocks a_alpha, -N_b a_alpha) and P_alpha (blocks 0, N_{b,alpha} n)
+        let mut t = [vec![0.0; q], vec![0.0; q]];
+        let mut pv = [vec![0.0; q], vec![0.0; q]];
+        for al in 0..2 {
+            for i in 0..3 {
+                t[al][i] = self.a[al][i];
+                for b in 0..k {
+                    t[al][3 + 3 * b + i] = -self.n[b] * self.a[al][i];
+                    pv[al][3 + 3 * b + i] = self.d[b][al] * self.normal[i];
+                }
+            }
+        }
+        // d2g = - T^T C T - T^T A^-1 P - P^T A^-1 T - g P^T A^-1 P (ADR 0540 D3).
+        let mut hess = vec![0.0; q * q];
+        for al in 0..2 {
+            for be in 0..2 {
+                let (cab, aab) = (c[al][be], ai[al][be]);
+                for r in 0..q {
+                    let (tr, pr) = (t[al][r], pv[al][r]);
+                    for s in 0..q {
+                        hess[q * r + s] -=
+                            cab * tr * t[be][s] + aab * (tr * pv[be][s] + pr * t[be][s]) + g * aab * pr * pv[be][s];
+                    }
+                }
+            }
+        }
+        hess
+    }
+}
+
+/// The closest point of `xs` on a face of any shape (ADR 0540 D3), or `None` when the projection does not converge inside
+/// the face grown by `tol`.
 #[allow(clippy::type_complexity)]
-fn project_general(xs: Vec3, x: &[Vec3], shape: Shape, tol: f64) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
+fn project_general(xs: Vec3, x: &[Vec3], shape: Shape, tol: f64) -> Option<Foot> {
     let k = x.len();
     let tri = shape.corners() == 3;
     let mut xi = if tri { [1.0 / 3.0, 1.0 / 3.0] } else { [0.0; 2] };
@@ -1262,59 +1377,13 @@ fn project_general(xs: Vec3, x: &[Vec3], shape: Shape, tol: f64) -> Option<([f64
         return None;
     }
     let (nn, d, p, a, s) = geom(xi)?;
-    let nr = cross(a[0], a[1]);
-    let len = norm(nr);
-    if len <= 0.0 || !len.is_finite() {
-        return None;
-    }
-    let normal = [nr[0] / len, nr[1] / len, nr[2] / len];
-    let g = dot(sub(xs, p), normal);
-    let q = 3 * (k + 1);
-    let mut grad = vec![0.0; q];
-    for i in 0..3 {
-        grad[i] = normal[i];
-        for b in 0..k {
-            grad[3 + 3 * b + i] = -nn[b] * normal[i];
-        }
-    }
-    let mut t = [vec![0.0; q], vec![0.0; q]];
-    let mut pv = [vec![0.0; q], vec![0.0; q]];
-    for al in 0..2 {
-        for i in 0..3 {
-            t[al][i] = a[al][i];
-            for b in 0..k {
-                t[al][3 + 3 * b + i] = -nn[b] * a[al][i];
-                pv[al][3 + 3 * b + i] = d[b][al] * normal[i];
-            }
-        }
-    }
-    let m = [[dot(a[0], a[0]), dot(a[0], a[1])], [dot(a[1], a[0]), dot(a[1], a[1])]];
-    let h = [
-        [dot(normal, s[0]), dot(normal, s[1])],
-        [dot(normal, s[1]), dot(normal, s[2])],
-    ];
-    let am = [
-        [m[0][0] - g * h[0][0], m[0][1] - g * h[0][1]],
-        [m[1][0] - g * h[1][0], m[1][1] - g * h[1][1]],
-    ];
-    let mi = inv2(m)?;
-    let ai = inv2(am)?;
-    let c = mul2(mul2(mi, h), ai);
-    // d2g = - T^T C T - T^T A^-1 P - P^T A^-1 T - g P^T A^-1 P (ADR 0540 D3).
-    let mut hess = vec![0.0; q * q];
-    for al in 0..2 {
-        for be in 0..2 {
-            let (cab, aab) = (c[al][be], ai[al][be]);
-            for r in 0..q {
-                let (tr, pr) = (t[al][r], pv[al][r]);
-                for s2 in 0..q {
-                    hess[q * r + s2] -=
-                        cab * tr * t[be][s2] + aab * (tr * pv[be][s2] + pr * t[be][s2]) + g * aab * pr * pv[be][s2];
-                }
-            }
-        }
-    }
-    Some((xi, g, normal, grad, hess))
+    let curvature = |normal| {
+        [
+            [dot(normal, s[0]), dot(normal, s[1])],
+            [dot(normal, s[1]), dot(normal, s[2])],
+        ]
+    };
+    Foot::of(xi, sub(xs, p), nn, d, a, curvature)
 }
 
 /// The bilinear shape functions and their derivatives at `xi`.
@@ -1357,10 +1426,9 @@ fn mul2(a: [[f64; 2]; 2], b: [[f64; 2]; 2]) -> [[f64; 2]; 2] {
     c
 }
 
-/// The closest point of `xs` on the bilinear face `x` (ADR 0507 D1): `(xi, gap, normal, gradient, second derivative)` over
-/// the 15 coordinates `xs, x_0 .. x_3`, or `None` when the projection does not converge inside the face grown by `tol`.
-#[allow(clippy::type_complexity)]
-fn project(xs: Vec3, x: &[Vec3; 4], tol: f64) -> Option<([f64; 2], f64, Vec3, Vec<f64>, Vec<f64>)> {
+/// The closest point of `xs` on the bilinear face `x` (ADR 0507 D1), or `None` when the projection does not converge inside
+/// the face grown by `tol`.
+fn project(xs: Vec3, x: &[Vec3; 4], tol: f64) -> Option<Foot> {
     let twist = [0.25, -0.25, 0.25, -0.25];
     let x12 = comb(&twist, x);
     let mut xi = [0.0f64; 2];
@@ -1410,58 +1478,11 @@ fn project(xs: Vec3, x: &[Vec3; 4], tol: f64) -> Option<([f64; 2], f64, Vec3, Ve
         comb(&[d[0][0], d[1][0], d[2][0], d[3][0]], x),
         comb(&[d[0][1], d[1][1], d[2][1], d[3][1]], x),
     ];
-    let nr = cross(a[0], a[1]);
-    let len = norm(nr);
-    if len <= 0.0 || !len.is_finite() {
-        return None;
-    }
-    let normal = [nr[0] / len, nr[1] / len, nr[2] / len];
-    let g = dot(sub(xs, p), normal);
-    // Gradient: blocks n (contactor) and -N_a n.
-    let mut grad = vec![0.0; 15];
-    for i in 0..3 {
-        grad[i] = normal[i];
-        for b in 0..4 {
-            grad[3 + 3 * b + i] = -nn[b] * normal[i];
-        }
-    }
-    // T_alpha (blocks a_alpha, -N_a a_alpha) and P_alpha (blocks 0, N_{a,alpha} n).
-    let mut t = [vec![0.0; 15], vec![0.0; 15]];
-    let mut pv = [vec![0.0; 15], vec![0.0; 15]];
-    for al in 0..2 {
-        for i in 0..3 {
-            t[al][i] = a[al][i];
-            for b in 0..4 {
-                t[al][3 + 3 * b + i] = -nn[b] * a[al][i];
-                pv[al][3 + 3 * b + i] = d[b][al] * normal[i];
-            }
-        }
-    }
-    let m = [[dot(a[0], a[0]), dot(a[0], a[1])], [dot(a[1], a[0]), dot(a[1], a[1])]];
-    let h12 = dot(normal, x12);
-    let h = [[0.0, h12], [h12, 0.0]];
-    let am = [
-        [m[0][0] - g * h[0][0], m[0][1] - g * h[0][1]],
-        [m[1][0] - g * h[1][0], m[1][1] - g * h[1][1]],
-    ];
-    let mi = inv2(m)?;
-    let ai = inv2(am)?;
-    let c = mul2(mul2(mi, h), ai);
-    // d2g = - T^T C T - T^T A^-1 P - P^T A^-1 T - g P^T A^-1 P.
-    let mut hess = vec![0.0; 225];
-    for al in 0..2 {
-        for be in 0..2 {
-            let (cab, aab) = (c[al][be], ai[al][be]);
-            for r in 0..15 {
-                let (tr, pr) = (t[al][r], pv[al][r]);
-                for s in 0..15 {
-                    hess[15 * r + s] -=
-                        cab * tr * t[be][s] + aab * (tr * pv[be][s] + pr * t[be][s]) + g * aab * pr * pv[be][s];
-                }
-            }
-        }
-    }
-    Some((xi, g, normal, grad, hess))
+    let curvature = |normal| {
+        let h12 = dot(normal, x12);
+        [[0.0, h12], [h12, 0.0]]
+    };
+    Foot::of(xi, sub(xs, p), nn.to_vec(), d.to_vec(), a, curvature)
 }
 
 impl ContactSet {
@@ -1794,7 +1815,10 @@ impl ContactSet {
             return;
         };
         let grid = self.grid(p, unmoved);
-        let found = |g: &GaussPoint| self.kin_at(p, unmoved, At::Point(g), grid.as_ref(), None).is_some();
+        let found = |g: &GaussPoint| {
+            self.kin_at(p, unmoved, At::Point(g), grid.as_ref(), None, false)
+                .is_some()
+        };
         let kept: Vec<(GaussPoint, f64)> = points
             .iter()
             .zip(&cover.pieces)
@@ -1832,7 +1856,7 @@ impl ContactSet {
         self.fixed.get_or_init(|| {
             let of = |p: &PairData| {
                 let grid = self.grid(p, unmoved);
-                let at = |at: At| self.kin(p, unmoved, at, grid.as_ref(), None);
+                let at = |at: At| self.kin(p, unmoved, at, grid.as_ref(), None, false);
                 let index = |kins: &[Option<Kin>]| kins.iter().map(|k| k.as_ref().and_then(|k| k.index)).collect();
                 let kins: Vec<Option<Kin>> = match &p.points {
                     Some(points) => points.iter().map(|g| at(At::Point(g))).collect(),
@@ -2023,11 +2047,27 @@ impl ContactSet {
             lo[i] = x.iter().map(|p| p[i]).fold(f64::INFINITY, f64::min) - reach;
             hi[i] = x.iter().map(|p| p[i]).fold(f64::NEG_INFINITY, f64::max) + reach;
         }
-        FaceGeo { x, reach, lo, hi }
+        // beyond the box of its nodes a curved face goes by at most twice the largest offset of a middle node, and the part
+        // of a face beyond its edge that the search takes by that part of its size; both with room to spare
+        let middle = |a: usize| {
+            norm(std::array::from_fn(|i| {
+                x[a][i] - 0.5 * (x[a - k][i] + x[(a - k + 1) % k][i])
+            }))
+        };
+        let offset = (k..x.len()).map(middle).fold(0.0, f64::max);
+        let size: f64 = (0..3).map(|i| hi[i] - lo[i] - 2.0 * reach).sum();
+        let margin = 4.0 * (offset + self.searched * size);
+        FaceGeo {
+            x,
+            reach,
+            lo,
+            hi,
+            margin,
+        }
     }
 
     /// The per-face tests of the search (ADR 0507 D1): the box, the projection, the gap within the reach and the smallest
-    /// `|g|` (ties to the face visited first).
+    /// `|g|` (ties to the face that comes first in the set).
     #[allow(clippy::too_many_arguments)]
     fn try_face(
         &self,
@@ -2037,60 +2077,58 @@ impl ContactSet {
         (index, tf): (usize, &TargetFace),
         geo: &FaceGeo,
         tol: f64,
-        best: &mut Option<Kin>,
+        best: &mut Option<Opposite>,
     ) {
         let inside = (0..3).all(|i| xs[i] >= geo.lo[i] && xs[i] <= geo.hi[i]);
         if !inside {
             return;
         }
-        let reach = geo.reach;
-        let projected = if tf.shape == Shape::Quad4 {
-            let x = [geo.x[0], geo.x[1], geo.x[2], geo.x[3]];
-            project(xs, &x, tol).map(|(xi, _, n, grad, hess)| {
-                let g = match at {
-                    At::Node(node) => {
-                        self.face_gap(u, node, &[tf.nodes[0], tf.nodes[1], tf.nodes[2], tf.nodes[3]], xi, n)
-                    }
-                    At::Point(_) => self.general_face_gap(u, at, tf, xi, n),
-                };
-                (xi, g, n, grad, hess)
-            })
+        let foot = if tf.shape == Shape::Quad4 {
+            project(xs, &[geo.x[0], geo.x[1], geo.x[2], geo.x[3]], tol)
         } else {
-            project_general(xs, &geo.x, tf.shape, tol).map(|(xi, _, n, grad, hess)| {
-                let g = self.general_face_gap(u, at, tf, xi, n);
-                (xi, g, n, grad, hess)
-            })
+            project_general(xs, &geo.x, tf.shape, tol)
         };
-        let Some((xi, g, n, grad, hess)) = projected else {
+        let Some(foot) = foot else {
             return;
         };
-        if g.abs() > reach {
+        let gap = match at {
+            At::Node(node) if tf.shape == Shape::Quad4 => {
+                let nodes = [tf.nodes[0], tf.nodes[1], tf.nodes[2], tf.nodes[3]];
+                self.face_gap(u, node, &nodes, foot.xi, foot.normal)
+            }
+            _ => self.general_face_gap(u, at, tf, foot.xi, foot.normal),
+        };
+        if gap.abs() > geo.reach {
             return;
         }
-        if best.as_ref().map_or(true, |b| g.abs() < b.gap.abs()) {
-            let (nodes, grad, hess) = match at {
-                At::Node(node) => {
-                    let mut nodes = vec![node];
-                    nodes.extend_from_slice(&tf.nodes);
-                    (nodes, grad, hess)
-                }
-                At::Point(p) => {
-                    let mut nodes = p.nodes.clone();
-                    nodes.extend_from_slice(&tf.nodes);
-                    let (g2, h2) = expand(p, &grad, Some(&hess));
-                    (nodes, g2, h2.expect("given"))
-                }
-            };
-            *best = Some(Kin {
-                nodes,
-                gap: g,
-                normal: n,
-                grad,
-                hess: Some(hess),
-                face: Some(tf.face),
-                index: Some(index),
-                local: xi,
-            });
+        let nearer = |b: &Opposite| gap.abs() < b.gap.abs() || (gap.abs() == b.gap.abs() && index < b.index);
+        if best.as_ref().map_or(true, nearer) {
+            *best = Some(Opposite { index, gap, foot });
+        }
+    }
+
+    /// The kinematics of `at` on the face found; the second derivative with `curved` alone.
+    fn opposite(at: At, faces: &[TargetFace], found: Opposite, curved: bool) -> Kin {
+        let Opposite { index, gap, foot } = found;
+        let tf = &faces[index];
+        let (grad, hess) = (foot.gradient(), curved.then(|| foot.hessian()));
+        let (mut nodes, grad, hess) = match at {
+            At::Node(node) => (vec![node], grad, hess),
+            At::Point(p) => {
+                let (grad, hess) = expand(p, &grad, hess.as_deref());
+                (p.nodes.clone(), grad, hess)
+            }
+        };
+        nodes.extend_from_slice(&tf.nodes);
+        Kin {
+            nodes,
+            gap,
+            normal: foot.normal,
+            grad,
+            hess,
+            face: Some(tf.face),
+            index: Some(index),
+            local: foot.xi,
         }
     }
 
@@ -2108,11 +2146,20 @@ impl ContactSet {
 
     /// The kinematics of `at` at `u`. With small sliding the face, the place on it and the normal are those of the undeformed
     /// model, so the gap is linear in `u`.
-    fn kin(&self, pair: &PairData, u: &[f64], at: At, grid: Option<&Grid>, held: Option<usize>) -> Option<Kin> {
+    /// `curved` asks for the second derivative of the gap too.
+    fn kin(
+        &self,
+        pair: &PairData,
+        u: &[f64],
+        at: At,
+        grid: Option<&Grid>,
+        held: Option<usize>,
+        curved: bool,
+    ) -> Option<Kin> {
         let Some(unmoved) = &self.unmoved else {
-            return self.kin_at(pair, u, at, grid, held);
+            return self.kin_at(pair, u, at, grid, held, curved);
         };
-        let mut kin = self.kin_at(pair, unmoved, at, grid, None)?;
+        let mut kin = self.kin_at(pair, unmoved, at, grid, None, false)?;
         if let Some(n) = &pair.normals {
             kin = normals::turned(kin, n);
         }
@@ -2195,7 +2242,15 @@ impl ContactSet {
     }
 
     /// The face opposite, the place on it and the gap of `at` at `u`.
-    fn kin_at(&self, pair: &PairData, u: &[f64], at: At, grid: Option<&Grid>, held: Option<usize>) -> Option<Kin> {
+    fn kin_at(
+        &self,
+        pair: &PairData,
+        u: &[f64],
+        at: At,
+        grid: Option<&Grid>,
+        held: Option<usize>,
+        curved: bool,
+    ) -> Option<Kin> {
         match (&pair.target, at) {
             (TargetData::Plane { point, normal }, At::Node(node)) => Some(Kin {
                 nodes: vec![node],
@@ -2227,7 +2282,7 @@ impl ContactSet {
             }
             (TargetData::Curved { point, axis, radius }, _) => {
                 let xs = self.at_position(u, at);
-                let (gap, n, h) = curved(xs, *point, *axis, *radius)?;
+                let (gap, n, h) = self::curved(xs, *point, *axis, *radius)?;
                 let (nodes, grad, hess) = match at {
                     At::Node(node) => (vec![node], n.to_vec(), h),
                     At::Point(p) => {
@@ -2240,7 +2295,7 @@ impl ContactSet {
                     gap,
                     normal: n,
                     grad,
-                    hess: Some(hess),
+                    hess: curved.then_some(hess),
                     face: None,
                     index: None,
                     local: [0.0; 2],
@@ -2248,18 +2303,25 @@ impl ContactSet {
             }
             (TargetData::Faces(faces), _) => {
                 let xs = self.at_position(u, at);
-                let mut best: Option<Kin> = None;
+                let mut best: Option<Opposite> = None;
                 // ADR 1720 D2: the face held, while the point stays on it.
                 if let Some(f) = held {
                     let geo = self.face_geo(u, &faces[f]);
                     self.try_face(u, at, xs, (f, &faces[f]), &geo, HELD, &mut best);
-                    if best.is_some() {
-                        return best;
+                    if let Some(found) = best {
+                        return Some(Self::opposite(at, faces, found, curved));
                     }
                 }
                 match grid {
                     Some(gr) => {
-                        for &f in gr.candidates(xs) {
+                        // ADR 1788: the nearest boxes first; a face that is farther than the gap found cannot win
+                        let mut near: Vec<(f64, usize)> =
+                            gr.candidates(xs).iter().map(|&f| (gr.geo[f].at_least(xs), f)).collect();
+                        near.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                        for (least, f) in near {
+                            if best.as_ref().is_some_and(|b| least > b.gap.abs()) {
+                                break;
+                            }
                             let tf = &faces[f];
                             if Self::excluded(at, &tf.nodes) {
                                 continue;
@@ -2277,7 +2339,7 @@ impl ContactSet {
                         }
                     }
                 }
-                best
+                best.map(|found| Self::opposite(at, faces, found, curved))
             }
         }
     }
@@ -2290,12 +2352,29 @@ impl ContactSet {
         Ok(())
     }
 
+    /// The state of every entry at `u`, without the second derivatives of the gaps.
     fn evaluate_all(&self, u: &[f64]) -> Result<Vec<Vec<Eval>>> {
         self.evaluate_faces(u).map(|(all, _)| all)
     }
 
     /// [`ContactSet::evaluate_all`] and the target face of every contactor point.
     fn evaluate_faces(&self, u: &[f64]) -> Result<(Vec<Vec<Eval>>, Choice)> {
+        self.evaluate_each(u, false, |_, _| {})
+    }
+
+    /// [`ContactSet::evaluate_faces`] with the second derivatives, which only the exact tangent needs.
+    fn evaluate_curved(&self, u: &[f64]) -> Result<(Vec<Vec<Eval>>, Choice)> {
+        self.evaluate_each(u, true, |_, _| {})
+    }
+
+    /// The states, `curved` with the second derivatives. `see` gets the penalty and the state of each entry once it is made
+    /// and may take from the state what is not to be kept.
+    fn evaluate_each(
+        &self,
+        u: &[f64],
+        curved: bool,
+        mut see: impl FnMut(f64, &mut Eval),
+    ) -> Result<(Vec<Vec<Eval>>, Choice)> {
         if u.len() != self.dofs.n_equations() {
             return Err(FemError::FieldLength {
                 key: "displacement",
@@ -2317,7 +2396,7 @@ impl ContactSet {
                 (Some(_), Some(pts)) => Some(
                     pts.iter()
                         .enumerate()
-                        .map(|(i, g)| self.kin(p, u, At::Point(g), grid.as_ref(), hold(k, i)))
+                        .map(|(i, g)| self.kin(p, u, At::Point(g), grid.as_ref(), hold(k, i), curved))
                         .collect(),
                 ),
                 _ => None,
@@ -2335,7 +2414,7 @@ impl ContactSet {
                             Some(pts) => At::Point(&pts[i]),
                             None => At::Node(node),
                         };
-                        self.kin(p, u, at, grid.as_ref(), hold(k, i))
+                        self.kin(p, u, at, grid.as_ref(), hold(k, i), curved)
                     }
                 };
                 let (gap, force, active) = match &kin {
@@ -2356,13 +2435,15 @@ impl ContactSet {
                     }
                 };
                 let slide = self.slide(k, i, u, active, force);
-                v.push(Eval {
+                let mut entry = Eval {
                     kin,
                     gap,
                     force,
                     active,
                     slide,
-                });
+                };
+                see(p.eps[i], &mut entry);
+                v.push(entry);
             }
             let face = |kn: &Option<Kin>| kn.as_ref().and_then(|kn| kn.index);
             choice.push(match (&point_kin, fixed) {
@@ -2836,7 +2917,7 @@ impl Contribution for ContactSet {
         force: &mut [f64],
         tangent: &mut Vec<(usize, usize, f64)>,
     ) -> Result<()> {
-        let (all, choice) = self.evaluate_faces(u)?;
+        let (all, choice) = self.evaluate_curved(u)?;
         self.record(&all)?;
         self.changed(&all, &choice);
         self.follow(&all);
@@ -2849,7 +2930,7 @@ impl Contribution for ContactSet {
     }
     /// ADR 0570 D3: `eps G G^T` at `u` on the index set of the exact triplets; nothing recorded but the count.
     fn add_fallback_tangent(&self, u: &[f64], _load_factor: f64, tangent: &mut Vec<(usize, usize, f64)>) -> Result<()> {
-        let all = self.evaluate_all(u)?;
+        let (all, _) = self.evaluate_curved(u)?;
         let mut scratch = vec![0.0; u.len()];
         self.force_and_tangent(&all, &mut scratch, Some(tangent), false, true);
         self.history.borrow_mut().fallbacks += 1;

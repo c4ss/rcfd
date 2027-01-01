@@ -242,3 +242,46 @@ fn e_the_limit_beside_the_estimate() {
     assert_eq!(o.status.code(), Some(0), "{}{}", said(&o.stdout), said(&o.stderr));
     assert!(!said(&o.stderr).contains("it may fit"));
 }
+
+/// Check I of ADR 1764: the refusal names the range and a limit, and with that limit the case may start.
+#[test]
+fn i_the_refusal_names_a_limit_that_is_enough() {
+    let file = file("i", &(boxes("tet10", [8, 4, 5]) + CONTACT + PUSH + CONDENSE));
+    let told = check(&file)["estimate"].clone();
+    let least = told["memory_range_bytes"][0].as_u64().unwrap();
+    let below = format!("{}MB", least / 1_000_000 - 1);
+    let o = solid(&file, &["--check", "--max-memory", &below]);
+    let m = said(&o.stderr);
+    println!("I {below}: {m}");
+    assert_eq!(o.status.code(), Some(9), "{m}");
+    assert!(m.contains("measured runs of this kind"), "{m}");
+    let (_, after) = m.split_once("a memory limit of ").unwrap();
+    let limit = after.split(" or more").next().unwrap().replace(' ', "");
+    let o = solid(&file, &["--check", "--max-memory", &limit]);
+    println!("I {limit}: {}", said(&o.stderr));
+    assert_eq!(o.status.code(), Some(0), "{limit}: {}", said(&o.stderr));
+}
+
+/// Check J of ADR 1764: the told range over the estimate, by the cells and `condense`.
+#[test]
+fn j_the_range_by_the_kind_of_cell() {
+    let mut missed = Vec::new();
+    for (cells, condense, want) in [
+        ("tet4", "", [1.0, 1.5]),
+        ("tet4", CONDENSE, [0.6, 1.0]),
+        ("hex8", CONDENSE, [0.6, 1.0]),
+        ("tet10", "", [1.0, 1.5]),
+        ("tet10", CONDENSE, [0.5, 1.0]),
+    ] {
+        let file = file("j", &(boxes(cells, [4, 2, 3]) + CONTACT + PUSH + condense));
+        let told = check(&file)["estimate"].clone();
+        let estimate = told["memory_bytes"].as_u64().unwrap() as f64;
+        let range = [0, 1].map(|k| told["memory_range_bytes"][k].as_u64().unwrap() as f64 / estimate);
+        println!("J {cells} {condense:?}: {range:?}, {want:?} expected");
+        // whole bytes
+        if (0..2).any(|k| (range[k] - want[k]).abs() > 1e-5) {
+            missed.push((cells, condense));
+        }
+    }
+    assert!(missed.is_empty(), "{missed:?}");
+}

@@ -108,7 +108,7 @@ impl ContactSet {
         let p = &self.pairs[pair];
         let unmoved = self.unmoved.as_deref().filter(|_| p.ignore_drawn)?;
         let grid = self.grid(p, unmoved);
-        let gap = |at: At| self.kin_at(p, unmoved, at, grid.as_ref(), None).map(|k| k.gap);
+        let gap = |at: At| self.kin_at(p, unmoved, at, grid.as_ref(), None, false).map(|k| k.gap);
         // of a pair that cuts its faces the nodes: its points stand where the faces happen to cross
         let (gaps, places): (Vec<Option<f64>>, _) = match &p.points {
             Some(points) if p.cover.is_none() => {
