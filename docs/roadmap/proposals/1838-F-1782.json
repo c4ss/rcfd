@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1838",
+  "item": "F-1782",
+  "base": "3fea4f6cc28bbea96f2b94eea0e25b485a4b6fac",
+  "status": "todo",
+  "note": "ADR 1838, 2027-01-01, registered: the distance to the nearest wall ignores walls behind a periodic side, in all turbulence models but the sliding k-omega SST. A fault, small in the one flow measured (lift 0.6 %, drag 0.1 % with the side through the bodies, nothing with the side between them); the distance itself can be wrong by a large factor beside strongly staggered bodies.",
+  "follow_ups": []
+}
