@@ -7,7 +7,7 @@
 
 Size (agent): medium, one pull request
 
-Brief: [f1746-slanted-turbulence-diffusion.md](briefs/f1746-slanted-turbulence-diffusion.md)
+Brief: [docs/adr/briefs/f1746-slanted-turbulence-diffusion.md](briefs/f1746-slanted-turbulence-diffusion.md)
 
 ## The fault
 
