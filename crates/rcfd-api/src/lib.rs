@@ -102,6 +102,7 @@ mod sponge_opts;
 pub mod stats;
 pub mod steep_faces;
 pub mod study;
+mod symmetry_face_opt;
 mod symmetry_opt;
 pub mod timectl;
 pub mod turb;

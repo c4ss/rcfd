@@ -3193,6 +3193,7 @@ impl Simulation {
         if !post_diags.is_empty() {
             return Err(post_diags);
         }
+        sim.take_planes_at_face_centres();
         if let Engine::Steady(s) = &sim.engine {
             let walls = s.u.boundary_values(&sim.geom);
             sim.start_speed =
@@ -3203,6 +3204,29 @@ impl Simulation {
                     .fold(0.0, f64::max);
         }
         Ok(sim)
+    }
+
+    /// `solver.symmetry_face_value = "face_centre"` (F-1762, ADR 1818), for the fields the run has now.
+    fn take_planes_at_face_centres(&mut self) {
+        let Engine::Steady(s) = &mut self.engine else { return };
+        if !crate::symmetry_face_opt::on(&self.case) {
+            return;
+        }
+        let (g, names) = (&self.geom, crate::symmetry_face_opt::planes(&self.geom, &s.u));
+        let known = "the names are those of patches of this mesh";
+        s.u.value_at_face_centre(g, &names).expect(known);
+        if let Some(t) = &mut self.turb {
+            let fields: Vec<&str> = t.model.scalars().iter().map(|(n, _)| *n).collect();
+            for f in fields {
+                if let Some(f) = t.model.scalar_mut(f) {
+                    f.value_at_face_centre(g, &names).expect(known);
+                }
+            }
+        }
+        let scalars = self.scalars.iter_mut().flat_map(ScalarState::fields_mut);
+        for f in scalars.chain(self.energy.iter_mut().map(|e| &mut e.solver.t)) {
+            f.value_at_face_centre(g, &names).expect(known);
+        }
     }
 
     /// The refusals of a steady run whose temperature or scalars have no level and no steady solution (F-1330, ADR 1401).
@@ -4418,7 +4442,14 @@ impl Simulation {
     /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730).
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
         match &self.engine {
-            Engine::Steady(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
+            Engine::Steady(s) => {
+                let mut slips = crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p);
+                // SV331 (ADR 1818)
+                let sums: Vec<f64> = s.u.planes().iter().flat_map(|p| p.sums()).map(|(_, sum)| sum).collect();
+                let bounded = sums.iter().filter(|s| **s > 1.0).count();
+                slips.extend((bounded > 0).then(|| crate::symmetry_face_opt::rule(bounded, sums.len())));
+                slips
+            }
             Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
             // SV323 (ADR 1730)
             Engine::VarDensity(_) => {
@@ -4623,6 +4654,7 @@ impl Simulation {
         st.model.initialize_from_nut(old.model.nut());
         self.turb = Some(st);
         self.case = new_case.clone();
+        self.take_planes_at_face_centres();
         if std::mem::take(&mut self.range_stop) {
             // F-1349, ADR 1425 D7: the session goes on with a new watch
             self.range = Default::default();
@@ -5958,6 +5990,7 @@ impl Simulation {
         self.watch_values(&mut summary);
         self.say_time_fallback(summary.index);
         self.watch_pressure_mode(&summary);
+        self.watch_squeeze(&summary);
         if summary.done {
             if let Some(w) = self.means.as_ref().and_then(|m| m.empty_warning()) {
                 self.landing_warnings.push(w);
@@ -5965,6 +5998,21 @@ impl Simulation {
         }
         self.last = Some(summary);
         summary
+    }
+
+    /// F-1686, ADR 1770: warns once of a squeezed cell of a moving mesh, and adds it to the message of a run that broke down or
+    /// whose mesh failed.
+    fn watch_squeeze(&mut self, step: &StepSummary) {
+        let broke = self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
+        let Some(dm) = &mut self.dynmesh else { return };
+        self.landing_warnings.extend(dm.look(&self.geom.mesh, step.time));
+        let Some(why) = self.failure.as_mut() else { return };
+        if broke || why.starts_with(crate::dynmesh::FAILURE) {
+            if let Some(note) = dm.squeeze_note() {
+                *why = format!("{why}; {note}");
+                self.stop_reason = Some(why.clone());
+            }
+        }
     }
 
     /// F-1315, ADR 1387: looks at the residuals of a steady iteration and hands out one warning when they have grown; with

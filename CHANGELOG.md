@@ -35,9 +35,20 @@ the Python functions, output formats or default numerical results; a patch versi
   * To get the old result, remove the key or write `method = "direct"`; every number stays the same.
   * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
     `[solver]`.
+* **Results change for flows beside a tilted or curved symmetry plane.** No fluid passes such a plane any more. Before, a boundary of
+  `velocity = "symmetry"`, `"shear"`, `"partial_slip"` or `"marangoni"` was tight only where it lay along a coordinate axis; through
+  any other part of it fluid could leave or enter, and the run could still finish as converged. A channel turned by 45 degrees lost
+  1.9 percent of its flow. `solver.oblique_symmetry` is now `"closed"` when a case does not write it; it was `"open"`. This concerns
+  `simple`, `simplec`, `piso`, `pimple` and the variable-density solver. Cases whose symmetry planes all lie along the axes keep every bit.
+  * To repeat an old result, write `oblique_symmetry = "open"` under `[solver]`. The run then warns (SV308) and names the open planes.
+  * The settings hash of a case that does not write the key stays the same although its result can change. Run cases with a tilted
+    plane anew, and do not continue a study that was begun before this change.
+  * `algorithm = "coupled"` refuses a tilted plane, as before; the message now names `solver.oblique_symmetry`.
 
 ### Added
 
+* `solver.symmetry_face_value = "face_centre"` for `simple` and `simplec`: on tetrahedra a symmetry plane takes the speed, the turbulence
+  quantities, the temperature and scalars at the centre of its face, not in front of the cell centre. The default is unchanged (F-1762, ADR 1818).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
@@ -87,6 +98,11 @@ cases and its roadmap note states the gap.
 
 ### Fixed
 
+* **Results change for a start from a run on another mesh of tetrahedra.** Where the neighbours of a tetrahedron lie nearly in one
+  plane with it, as at an edge of a body, the slope of the field was wrong without bound and the value put on the new mesh was
+  clipped to the highest or lowest one near by. It now takes the slope from more cells. This concerns a restart on another mesh
+  (`gradient` and `conservative`), `--interpolate-case` and the coarse start. A steady run converges to the same result from
+  either start. In the Rust library `rcfd_post::surfaces::cell_gradients` and what is built on it had errors of any size there.
 * A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
   temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
   `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,
