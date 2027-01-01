@@ -151,6 +151,15 @@ impl Hold {
         sum / total
     }
 
+    /// The mean once a sweep has taken it, for a restart file (ADR 1854 D3).
+    pub(crate) fn mean(&self) -> Option<f64> {
+        self.mean
+    }
+
+    pub(crate) fn set_mean(&mut self, mean: f64) {
+        self.mean = Some(mean);
+    }
+
     /// Before a sweep: take the mean of the start once, and take the rounding of the sources out.
     pub(crate) fn before(
         &mut self,

@@ -1410,6 +1410,7 @@
     {"id":"case:reports.*.type","kind":"case_key","source":"settings.schema","type":"string","enum":["force","moment","force_coefficient","volume_average","volume_integral","area_average","area_integral","mass_flow","heat_flow","probe","minimum","maximum","expression","y_plus","scalar_flux","scalar_average","volume_std","area_std","mass_weighted_average","area_min","area_max","vector_flux","discharge_coefficient","flow_coefficient","angular_momentum","mass_average","swirl_max"]},
     {"id":"case:reports.*.u_ref","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:restart.from","kind":"case_key","source":"settings.schema","type":"string"},
+    {"id":"case:restart.hold_scalars","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:restart.method","kind":"case_key","source":"settings.schema","type":"string","enum":["gradient","nearest","inverse_distance","least_squares","conservative","conservative_overlap"]},
     {"id":"case:restart.source_case","kind":"case_key","source":"settings.schema","type":"string"},
     {"id":"case:rheology.activation_temperature","kind":"case_key","source":"settings.schema","type":"number"},

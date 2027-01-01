@@ -1141,6 +1141,10 @@ advanced = "A discretisation detail of the solver kernel; the default is the tes
 [keys."solver.oblique_symmetry"]
 see = "case-schema.md#symmetry-planes-at-any-angle-solveroblique_symmetry-f-1333-adr-1406"
 
+[keys."restart.hold_scalars"]
+see = "case-schema.md#restart-files-that-hold-the-scalars-restarthold_scalars-f-1798-adr-1854"
+advanced = "For a run with scalars or species that is to be stopped and continued; the default keeps earlier files."
+
 [keys."solver.transport_mass_error"]
 see = "case-schema.md#mass-error-in-transport-solvertransport_mass_error-f-1803-adr-1859"
 advanced = "For a flow that does not settle and carries a temperature or a scalar; the default keeps earlier results."

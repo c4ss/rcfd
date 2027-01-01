@@ -396,6 +396,10 @@ struct Entry {
     balance_key: Option<String>,
 }
 
+/// Sections of a restart file: the cell values of a scalar or species, and the mean of its start (ADR 1854 D3).
+pub(crate) const SECTION: &str = "scalar.";
+const SECTION_MEAN: &str = "scalar_mean.";
+
 /// Configured scalars and species.
 pub struct ScalarState {
     passive: Vec<Entry>,
@@ -1072,6 +1076,35 @@ impl ScalarState {
             .chain(&self.species)
             .map(|e| (e.name.clone(), e.transport.field.values.clone()))
             .collect()
+    }
+
+    /// What a restart file holds of the scalars and species (ADR 1854 D3): section, values and their number. Empty for a mean that no
+    /// sweep has taken yet.
+    pub(crate) fn restart_state(&self) -> Vec<(String, Vec<f64>, usize)> {
+        let mut out = Vec::new();
+        for e in self.passive.iter().chain(&self.species) {
+            let v = &e.transport.field.values;
+            out.push((format!("{SECTION}{}", e.name), v.clone(), v.len()));
+            if let Some(h) = &e.hold {
+                out.push((format!("{SECTION_MEAN}{}", e.name), h.mean().into_iter().collect(), 1));
+            }
+        }
+        out
+    }
+
+    /// Take back a section of [`restart_state`](Self::restart_state); `false` for any other.
+    pub(crate) fn restore_section(&mut self, section: &str, v: &[f64]) -> bool {
+        if let Some(name) = section.strip_prefix(SECTION) {
+            self.restore(name, v);
+        } else if let Some(name) = section.strip_prefix(SECTION_MEAN) {
+            let mut all = self.passive.iter_mut().chain(&mut self.species);
+            if let Some(h) = all.find(|e| e.name == name).and_then(|e| e.hold.as_mut()) {
+                h.set_mean(v[0]);
+            }
+        } else {
+            return false;
+        }
+        true
     }
 
     /// Clip every transported scalar and species to `[lo, hi]`; returns the number of cells changed.

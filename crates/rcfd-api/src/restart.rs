@@ -35,6 +35,20 @@ pub fn schema() -> Schema {
             "method",
             Schema::enumeration("gradient", METHODS).doc("Transfer method used when the restart file is on another mesh: gradient (nearest cell plus limited gradient), nearest, inverse_distance, least_squares (linear fit over neighbours), conservative (gradient plus a uniform shift matching the volume average) or conservative_overlap (cell-overlap remap with a linear reconstruction; axis-aligned box cells only)"),
         )
+        .field(
+            "hold_scalars",
+            Schema::boolean(false)
+                .doc("The restart file of a steady simple or simplec run holds the scalars and species too, and a continued run takes them from it (F-1798, ADR 1854). false (default) = as before: a laminar run starts them anew from their initial values, or writes no file if only its start sets their level, and a run with a turbulence model and scalars writes no file. Set it in the case before the run that is to be continued. A file without them still starts the run, with a warning")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+}
+
+pub(crate) const HOLD_SCALARS: &str = "restart.hold_scalars";
+
+/// Whether the files of this case hold the scalars (ADR 1854 D1).
+pub(crate) fn holds_scalars(case: &Case) -> bool {
+    crate::sim::get_b(case, HOLD_SCALARS)
 }
 
 fn diag(path: &str, message: String) -> Diagnostic {

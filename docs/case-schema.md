@@ -3192,6 +3192,7 @@ keys have an explicit unset sentinel, so a case without them behaves exactly as 
 | `from` | `""` | restart file (relative to the case file); `""` = fresh start |
 | `source_case` | `""` | case that built the mesh of a restart file that does not embed its mesh (files written before ADR 0031); `""` = unset |
 | `method` | `gradient` | transfer method when the file is on another mesh: `gradient`, `nearest`, `inverse_distance`, `least_squares`, `conservative` (gradient plus a uniform shift matching the volume average), `conservative_overlap` (axis-aligned box cells only) |
+| `hold_scalars` | `false` | the restart file of a steady run holds the scalars and species, see [below](#restart-files-that-hold-the-scalars-restarthold_scalars-f-1798-adr-1854) |
 
 Behaviour of a restart:
 
@@ -3199,8 +3200,8 @@ Behaviour of a restart:
   (F-1317; [run control](run-control.md#checkpoints)). A mesh whose points differ by rounding only, as between Windows and
   Linux, counts as the same mesh, with a warning (F-1353).
 * A steady file starts a transient run on the same mesh at time 0; the first step is Euler. Velocity, pressure, flux, the
-  temperature and the state of the turbulence model are taken over; scalars and species are not in a steady file and start from
-  their initial values, with a warning (F-1620; [run control](run-control.md#a-run-in-time-from-a-steady-one)).
+  temperature and the state of the turbulence model are taken over; scalars and species are in a steady file only with
+  `restart.hold_scalars`; else they start from their initial values, with a warning (F-1620; [run control](run-control.md#a-run-in-time-from-a-steady-one)).
 * A restart on another mesh transfers velocity and pressure with `method` and rebuilds the flux from the transferred
   velocity. The report gives `max_flux_imbalance`, which is not zero (a divergence-free projection is not implemented).
 * A run with `turbulence.model = "k_epsilon"`, `"k_omega_sst"` or `"k_omega_wilcox"` starts from a file of the same model on the same mesh only
@@ -3213,6 +3214,24 @@ Command line:
 
 `rcfd run` and the chain honour `restart.from`; the service method `run.headless` does not (use `continue_from` or
 `interpolate_*`).
+
+#### Restart files that hold the scalars (`restart.hold_scalars`, F-1798, ADR 1854)
+
+By default the file of a steady run does not hold its scalars and species. A laminar run starts them anew, or writes no file if only their
+start sets their level; a run with a turbulence model and scalars cannot be restarted at all. With
+
+```toml
+[restart]
+hold_scalars = true
+```
+
+a steady `simple` or `simplec` run, laminar or with `k_epsilon`, `k_omega_sst` or `k_omega_wilcox`, puts them in its file, and the continued
+run gives the bits of a run that was never stopped. **Set the key before the run that you may want to continue**, and keep it in the case
+that continues. The temperature of a run with `k_omega_sst` is in the file without the key.
+
+A file without scalars starts a case that has them: they start from their initial values, with a warning. So a dye can be added to a flow that
+has settled. A run in time on the same mesh and a laminar run on another mesh take the scalars of the file too. A turbulent run with chemistry
+and a run in time with scalars still write no file. See [ADR 1854](adr/1854-f1798-registration-restart-files-that-hold-scalars.md).
 
 ### `chain` (F-241)
 

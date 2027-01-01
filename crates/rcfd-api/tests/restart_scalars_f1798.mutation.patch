@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test restart_scalars_f1798 b1_b2_turbulent_runs_continue_with_their_scalars
+diff --git a/crates/rcfd-api/src/scalars.rs b/crates/rcfd-api/src/scalars.rs
+--- a/crates/rcfd-api/src/scalars.rs
++++ b/crates/rcfd-api/src/scalars.rs
+@@ -1095,7 +1095,7 @@
+     /// Take back a section of [`restart_state`](Self::restart_state); `false` for any other.
+     pub(crate) fn restore_section(&mut self, section: &str, v: &[f64]) -> bool {
+         if let Some(name) = section.strip_prefix(SECTION) {
+-            self.restore(name, v);
++            let _ = (name, v);
+         } else if let Some(name) = section.strip_prefix(SECTION_MEAN) {
+             let mut all = self.passive.iter_mut().chain(&mut self.species);
+             if let Some(h) = all.find(|e| e.name == name).and_then(|e| e.hold.as_mut()) {

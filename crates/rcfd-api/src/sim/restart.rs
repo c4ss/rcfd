@@ -112,6 +112,7 @@ const MIXING: Missing = (
 /// What a scalar starts from whose level may be set by the source of the chemistry or of a user function.
 const OPEN_LEVEL: &str = "their initial values; one without a fixed value keeps its level only if the source of the chemistry or user function sets it";
 const TEMPERATURE: Missing = ("the temperature", "its initial value");
+const SCALARS: Missing = ("the scalars or species", "their initial values");
 const COMPONENTS: Missing = ("the relaxed values of the components", "their first evaluation");
 
 /// The way from a steady file into a run in time (F-1620, ADR 1701 D3).
@@ -256,12 +257,18 @@ impl Simulation {
         }
         let why = if self.dynmesh.is_some() {
             "the mesh has moved, and a continued run starts on the mesh of the case (dynamic mesh)"
-        } else if steady && self.scalars.is_some() && weakest_level(&self.case) == Level::Start {
+        } else if steady && self.scalars.is_some() && !self.holds_scalars() && weakest_level(&self.case) == Level::Start
+        {
             "it would lack a scalar or species without a fixed value or a linear sink anywhere, whose level only its start sets"
         } else {
             return None;
         };
         Some((why.into(), true))
+    }
+
+    /// Whether the file of this run holds its scalars (ADR 1854 D1).
+    fn holds_scalars(&self) -> bool {
+        matches!(self.engine, Engine::Steady(_)) && crate::restart::holds_scalars(&self.case)
     }
 
     /// The states of further equations that the file of this laminar run does not hold; a continued run reaches the same solution
@@ -280,7 +287,7 @@ impl Simulation {
             "their initial values"
         };
         [
-            (self.scalars.is_some(), ("the scalars or species", species)),
+            (self.scalars.is_some() && !self.holds_scalars(), (SCALARS.0, species)),
             (
                 self.radiation.as_ref().is_some_and(|r| r.incident().is_some()),
                 ("the incident radiation of the P1 model", "its initial value"),
@@ -362,6 +369,11 @@ impl Simulation {
                 }
                 if let Some(c) = &s.pseudo_control {
                     add("pseudo.control".into(), PSEUDO, c.to_f64s(), 2);
+                }
+                if let (true, Some(sc)) = (self.holds_scalars(), &self.scalars) {
+                    for (section, values, len) in sc.restart_state() {
+                        add(section, SCALARS, values, len);
+                    }
                 }
                 let porous = self.sources.as_ref().is_some_and(|x| x.has_porous());
                 if porous && crate::porous_inlet::on(&self.case) {
@@ -631,6 +643,9 @@ impl Simulation {
     /// Take what [`read_lagged`](Self::read_lagged) found; what is missing starts anew, with one warning.
     pub(super) fn set_lagged(&mut self, file: LaggedOfFile) {
         for (section, v) in file.found {
+            if self.scalars.as_mut().is_some_and(|sc| sc.restore_section(&section, &v)) {
+                continue;
+            }
             if let (Some(name), Some(c)) = (section.strip_prefix("lumped."), &mut self.components) {
                 c.restore_state(name, v[0]);
                 continue;
@@ -742,13 +757,18 @@ impl Simulation {
                 t.model.key()
             ));
         };
+        let scalars = if matches!(self.engine, Engine::Steady(_)) {
+            "scalars or species (restart.hold_scalars = true puts it in the file)"
+        } else {
+            "scalars or species"
+        };
         let more: &[(bool, &str)] = &[
             (
                 self.energy.as_ref().is_some_and(|e| e.turbulent.is_none()),
                 "the energy equation",
             ),
-            (self.scalars.is_some(), "scalars or species"),
             (self.chem.is_some(), "chemistry"),
+            (self.scalars.is_some() && !self.holds_scalars(), scalars),
             (self.cht.is_some(), "conjugate heat transfer"),
             (self.radiation.is_some(), "radiation"),
             (self.electric.is_some(), "an electric potential"),
@@ -1218,6 +1238,7 @@ impl Simulation {
         let t_src = (meta["energy"].as_bool().unwrap_or(false) && self.energy.is_some())
             .then(|| c.get_f64s("T"))
             .transpose()?;
+        let mut scalars = self.scalars_of_file(&c)?;
         let time_in = if file_engine == "transient" {
             c.get_f64s("time")?.first().copied().unwrap_or(0.0)
         } else {
@@ -1268,6 +1289,10 @@ impl Simulation {
             let u = remap.vector(&u_src)?;
             let p = remap.scalar(&p_src)?;
             let t = t_src.as_ref().map(|t| remap.scalar(t)).transpose()?;
+            for (section, v) in &mut scalars {
+                check_length(section, v, src_mesh.n_cells())?;
+                *v = remap.scalar(v)?;
+            }
             (
                 u,
                 p,
@@ -1283,6 +1308,11 @@ impl Simulation {
         let mut report = report;
         if let Some(says) = motion {
             report["motion"] = json!(says);
+        }
+        if same_mesh {
+            for (section, v) in &scalars {
+                check_length(section, v, self.geom.n_cells())?;
+            }
         }
         let outlets = if same_mesh && target_transient {
             self.outlets_of_steady_file(&c, &meta)?
@@ -1329,10 +1359,7 @@ impl Simulation {
         // F-1620, ADR 1701 D2: what the run solves for and the file lacks
         let anew: Vec<Missing> = [
             (self.energy.is_some() && t.is_none(), TEMPERATURE),
-            (
-                self.scalars.is_some(),
-                ("the scalars or species", "their initial values"),
-            ),
+            (self.lacks_scalars(&scalars), SCALARS),
         ]
         .into_iter()
         .filter_map(|(is, what)| is.then_some(what))
@@ -1353,10 +1380,33 @@ impl Simulation {
         if let Some(d) = rounding {
             report["mesh_rounding"] = json!(d);
         }
+        if let Some(sc) = &mut self.scalars {
+            for (section, v) in &scalars {
+                sc.restore_section(section, v);
+            }
+        }
         self.note_rounding(rounding);
         self.reset_run_state();
         self.note_settings(&meta, &mut report);
         Ok(report)
+    }
+
+    /// The cell values of this run's scalars and species in a file, by section, with `restart.hold_scalars` (ADR 1854 D6).
+    fn scalars_of_file(&self, c: &Container) -> Result<Vec<(String, Vec<f64>)>> {
+        let (true, Some(sc)) = (crate::restart::holds_scalars(&self.case), &self.scalars) else {
+            return Ok(Vec::new());
+        };
+        let own = sc.restart_state().into_iter().map(|x| x.0);
+        own.filter(|n| n.starts_with(crate::scalars::SECTION) && c.get(n).is_some())
+            .map(|n| c.get_f64s(&n).map(|v| (n, v)))
+            .collect()
+    }
+
+    /// Whether one of this run's scalars is not among `found`.
+    fn lacks_scalars(&self, found: &[(String, Vec<f64>)]) -> bool {
+        let own = self.scalars.iter().flat_map(|sc| sc.restart_state());
+        own.filter(|x| x.0.starts_with(crate::scalars::SECTION))
+            .any(|x| found.iter().all(|f| f.0 != x.0))
     }
 
     /// `solver.component_diagonal` of this run.
@@ -1381,6 +1431,13 @@ impl Simulation {
             report[NUMBERING] = json!({"file": file, "run": run});
         }
     }
+}
+
+fn check_length(section: &str, v: &[f64], n: usize) -> Result<()> {
+    if v.len() == n {
+        return Ok(());
+    }
+    Err(io(format!("checkpoint: '{section}' has {} values, not {n}", v.len())))
 }
 
 /// The arrays of the turbulence model in a file (without the prefix `turb.`), and the last change of its eddy viscosity.
