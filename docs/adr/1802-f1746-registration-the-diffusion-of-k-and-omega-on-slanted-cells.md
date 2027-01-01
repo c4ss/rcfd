@@ -179,3 +179,10 @@ The agent of F-1752 found (ADR 1808, amendment 10) that split bricks cut alike g
 F-1760 depends much on how the gradient is fitted: its agent found the channel at -3.4 percent with `solver.linear_upwind_gradient = "point_neighbours"` and at +9.1 percent without. **Every row of the step and the plate in this record has had that wider fit from the start**, today's too, and so F-1760 in F3 and F4 is the set that users would get. To show what the fit does here, one setting is added on both meshes: F-1760 with the default fit. It is reported and judges nothing (F7). "Both keys" stays, since F3 and F4 need it.
 
 The runs use the program of `f1760-convection-of-omega` at 3766a9d82, ten in all: five settings on two meshes.
+
+## Amendment 6 (2027-01-01): B3 and R1
+
+Hosted run 53073173752.
+
+- **R1 is met**: hash, text and fields of the written default; `"always"` with `linear_upwind`; every refusal.
+- **B3 is missed for one case of eight**: k-epsilon from a start a thousand times too small touches the floor 1020 times on the way, counted over all cells and iterations; without the key 38 times. So the model does it by itself, and the key makes it much worse. The other seven cases never touch it. The run settles, and the settled solution is that of M1. The cause has not been looked for. The case is an ignored known-miss test; the other seven are still judged.
