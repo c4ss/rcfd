@@ -4,7 +4,7 @@ Status: **REGISTERED 2027-01-01, before any code and any run of this item.**
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1818-driving-force-as-a-monitor-value.md` ([the brief](briefs/f1818-driving-force-as-a-monitor-value.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): done; 1; 1; 1; 334239
+Size (agent): done; 1; 1; 1; 141000
 
 ## What is there today
 

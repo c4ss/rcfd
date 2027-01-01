@@ -6,7 +6,7 @@ ADR: 1874
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2027-01-01
-Size (lead): done; 1; 1; 1; 334239
+Size (lead): done; 1; 1; 1; 141000
 
 The lead gave this work in a message; the agent filed it here, because no brief file was issued. The message gave no size: the Size (lead) line is the agent's.
 
@@ -15,7 +15,6 @@ The lead gave this work in a message; the agent filed it here, because no brief 
 - docs/process/agent-rules.md 16513
 - docs/process/tolerances.md 2978
 - crates/rcfd-fv/src/simple.rs 106411
-- crates/rcfd-api/src/schema.rs 193239
 - docs/adr/1811-f1755-registration-a-channel-driven-at-a-fixed-mean-speed-does-not-settle.md 15098
 
 ## Task (the lead's message, shortened)
