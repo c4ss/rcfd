@@ -1267,8 +1267,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "oblique_symmetry",
-            Schema::enumeration("open", &["open", "closed"])
-                .doc("Symmetry and slip planes (velocity = symmetry, shear, partial_slip, marangoni) that do not lie along an axis (F-1333, ADR 1406): open = the pressure equation treats them as open, so fluid can leave or enter through them (default, kept so that earlier results do not change; the warning SV308 names such planes); closed = no fluid passes at any angle, face by face, as for a plane along an axis. Use closed wherever such a plane is tilted, a curved patch included. Nothing changes for planes along the axes. Not available with the coupled solver when a plane is oblique")
+            Schema::enumeration("closed", &["open", "closed"])
+                .doc("Symmetry and slip planes (velocity = symmetry, shear, partial_slip, marangoni) that do not lie along an axis (F-1333, ADR 1406): closed (default) = no fluid passes at any angle, face by face, as for a plane along an axis; open = the pressure equation treats them as open, so fluid can leave or enter through them, as versions before did (the warning SV308 names such planes). Nothing changes for planes along the axes. Not available with the coupled solver when a plane is oblique")
                 .hash_omit_default()
                 .write_omit_default(),
         )

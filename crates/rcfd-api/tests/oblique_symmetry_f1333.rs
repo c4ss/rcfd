@@ -1,5 +1,5 @@
 //! F-1333 (ADR 1406): `solver.oblique_symmetry = "closed"` closes symmetry and slip planes at any angle to the axes; the
-//! default leaves them open, as ever, and SV308 says so. The set-up is a channel under such a plane, turned as a whole.
+//! value "open" leaves them open, as versions before did, and SV308 says so. The set-up is a channel under such a plane, turned as a whole.
 
 use rcfd_api::case::Case;
 use rcfd_api::rules::dynamic_setup_diagnostics;
@@ -7,10 +7,12 @@ use rcfd_api::runctl;
 use rcfd_api::sim::Simulation;
 use rcfd_api::validate_case::{validate, Input};
 use rcfd_core::vec3;
+use serde_json::json;
 use std::path::{Path, PathBuf};
 
 const CLOSED: &str = "oblique_symmetry = \"closed\"";
 const CORRECTED: &str = "component_diagonal = \"corrected\"";
+const OPEN: &str = "oblique_symmetry = \"open\"";
 const AVERAGED: &str = "component_diagonal = \"averaged\"";
 
 /// One arm: its name, the keys of `[solver]`, the kind of the plane, further tables, and the fields that belong to it.
@@ -292,8 +294,8 @@ fn z1_pimple() {
 }
 
 #[test]
-fn z3_the_default_loses_flow_through_the_plane() {
-    let mut s = sim(&channel(arm("simplec"), 45.0, CORRECTED));
+fn z3_an_open_plane_loses_flow() {
+    let mut s = sim(&channel(arm("simplec"), 45.0, OPEN));
     settle(&mut s);
     let (_, lost, _) = balance(&s);
     println!("Z3 lost {lost:.3e}");
@@ -349,7 +351,7 @@ fn hash(s: &Simulation) -> u64 {
 }
 
 #[test]
-fn k1_the_default_is_open_and_leaves_no_trace() {
+fn k1_the_default_is_closed_and_leaves_no_trace() {
     for name in ["simplec", "piso"] {
         let text = channel(arm(name), 45.0, "");
         let run = |t: &str| {
@@ -357,15 +359,15 @@ fn k1_the_default_is_open_and_leaves_no_trace() {
             s.run(40);
             s
         };
-        let open = channel(arm(name), 45.0, "oblique_symmetry = \"open\"");
-        let (a, b) = (run(&text), run(&open));
+        let (closed, open) = (channel(arm(name), 45.0, CLOSED), channel(arm(name), 45.0, OPEN));
+        let (a, b) = (run(&text), run(&closed));
         println!("K1 {name} {:016x}", hash(&a));
         assert_eq!(bits(&a), bits(&b));
-        assert_ne!(bits(&a), bits(&run(&channel(arm(name), 45.0, CLOSED))));
-        let (ca, cb) = (Case::parse_toml(&text).unwrap(), Case::parse_toml(&open).unwrap());
+        assert_ne!(bits(&a), bits(&run(&open)));
+        let (ca, cb) = (Case::parse_toml(&text).unwrap(), Case::parse_toml(&closed).unwrap());
         assert_eq!(ca.tree.content_hash(), cb.tree.content_hash());
         assert!(!cb.to_toml().contains("oblique_symmetry"));
-        let cc = Case::parse_toml(&channel(arm(name), 45.0, CLOSED)).unwrap();
+        let cc = Case::parse_toml(&open).unwrap();
         assert!(cc.tree.content_hash() != ca.tree.content_hash() && cc.to_toml().contains("oblique_symmetry"));
     }
 }
@@ -379,7 +381,7 @@ fn k3_planes_along_the_axes_keep_every_bit() {
                 s.run(20);
                 bits(&s)
             };
-            assert_eq!(run(""), run(CLOSED), "{} {turn}", a.name);
+            assert_eq!(run(OPEN), run(""), "{} {turn}", a.name);
         }
     }
 }
@@ -393,12 +395,12 @@ fn p1_coupled_refuses_an_oblique_plane_by_name() {
             .map_err(|e| format!("{e:?}"))
     };
     assert!(coupled(0.0, CLOSED).is_ok());
-    let open = coupled(45.0, "").unwrap_err();
+    let open = coupled(45.0, OPEN).unwrap_err();
     assert!(
         open.contains("boundaries.ymax.pressure") && open.contains("open boundary"),
         "{open}"
     );
-    let closed = coupled(45.0, CLOSED).unwrap_err();
+    let closed = coupled(45.0, "").unwrap_err();
     assert!(
         closed.contains("boundaries.ymax.velocity") && closed.contains("solver.oblique_symmetry"),
         "{closed}"
@@ -446,19 +448,19 @@ fn s1_an_open_plane_is_named_before_the_run() {
         ("shear", "shear"),
         ("partial_slip", "partial_slip"),
     ] {
-        let m = sv308(&channel(arm(name), 30.0, "")).expect(name);
+        let m = sv308(&channel(arm(name), 30.0, OPEN)).expect(name);
         assert!(
             m.contains(&format!(
                 "'ymax' ({kind}: 20 of 20 faces, up to 30.00 degrees off an axis)"
             )),
             "{m}"
         );
-        for (turn, more) in [(30.0, CLOSED), (0.0, ""), (90.0, "")] {
+        for (turn, more) in [(30.0, ""), (0.0, OPEN), (90.0, OPEN)] {
             assert_eq!(sv308(&channel(arm(name), turn, more)), None, "{name} {turn}");
         }
     }
     // `piso`: SV316 names the plane and its remedy closes it, so SV308 speaks only where that remedy is refused (amendment 1)
-    let text = channel(arm("piso"), 30.0, "");
+    let text = channel(arm("piso"), 30.0, OPEN);
     let ds = dynamic_setup_diagnostics(&Simulation::new(&Case::parse_toml(&text).unwrap()).unwrap());
     let d = ds.iter().find(|d| d.id == "SV316").expect("SV316");
     assert!(
@@ -467,24 +469,27 @@ fn s1_an_open_plane_is_named_before_the_run() {
         d.message
     );
     assert_eq!(sv308(&text), None);
-    let implicit = "symmetry_coupling = \"implicit\"\n";
-    assert_eq!(sv308(&channel(arm("piso"), 30.0, implicit)), None);
-    assert!(sv308(&channel(arm("piso"), 30.0, AVERAGED)).is_some());
+    let implicit = format!("symmetry_coupling = \"implicit\"\n{OPEN}");
+    assert_eq!(sv308(&channel(arm("piso"), 30.0, &implicit)), None);
+    let averaged = format!("{AVERAGED}\n{OPEN}");
+    assert!(sv308(&channel(arm("piso"), 30.0, &averaged)).is_some());
     let hot = Arm {
         plane: "velocity = \"marangoni\"\nmarangoni_coefficient = 0.0",
         ..arm("energy")
     };
-    assert!(sv308(&channel(hot, 30.0, "")).unwrap().contains("(marangoni: 20 of 20"));
+    assert!(sv308(&channel(hot, 30.0, OPEN))
+        .unwrap()
+        .contains("(marangoni: 20 of 20"));
     // the variable-density solver closes a symmetry plane by itself, a slip wall not
     let vd = arm("variable_density");
-    assert_eq!(sv308(&channel(vd, 30.0, "")), None);
+    assert_eq!(sv308(&channel(vd, 30.0, OPEN)), None);
     let slip = Arm {
         plane: arm("partial_slip").plane,
         ..vd
     };
-    assert!(sv308(&channel(slip, 30.0, "")).is_some());
+    assert!(sv308(&channel(slip, 30.0, OPEN)).is_some());
     // a tilt that no one sees in a mesh from a file
-    assert!(sv308(&channel(arm("simplec"), 1e-3, ""))
+    assert!(sv308(&channel(arm("simplec"), 1e-3, OPEN))
         .unwrap()
         .contains("up to 1.0e-3 degrees"));
 }
@@ -509,11 +514,69 @@ fn s2_no_shipped_case_has_an_open_plane() {
     }
     let mut seen = 0;
     for f in files {
-        let Ok(case) = Case::load(&f) else { continue };
+        let Ok(mut case) = Case::load(&f) else { continue };
+        case.set("solver.oblique_symmetry", json!("open")).unwrap();
         let s = Simulation::new(&case).unwrap_or_else(|e| panic!("{}: {e:?}", f.display()));
         assert_eq!(s.oblique_open_planes(), Vec::new(), "{}", f.display());
         seen += 1;
     }
     println!("S2 {seen} cases");
     assert!(seen >= 24, "{seen}");
+}
+
+/// V1: gas of variable density between slip walls, pushed together by an end that moves 2 % of the length in 10 steps.
+fn moving_gas(turn: f64, more: &str) -> String {
+    let (s, c) = turn.to_radians().sin_cos();
+    let slip = "velocity = \"partial_slip\"\nslip_length = 0.1\n";
+    format!(
+        "[mesh]\ngenerator = \"wedge_2d\"\nnx = 20\nny = 5\nlx = 0.4\nly = 0.1\nramp_angle = 0.0\nramp_start = 0.05\n\
+         [mesh.transform]\nrotate_z_deg = {turn:?}\n\
+         [fluid]\ndensity = \"ideal_gas\"\ngas_constant = 287.0\ngamma = 1.4\nmode = \"compressible\"\nreference_pressure = 1e5\n\
+         inner_iterations = 100\ninner_tolerance = 1e-9\n[energy]\nenabled = true\nrelax = 1.0\n\
+         [initial]\ntemperature = 300.0\npressure = 1e5\n\
+         [boundaries.xmin]\nvelocity = \"fixed\"\n[boundaries.xmax]\nvelocity = \"fixed\"\n\
+         [boundaries.ymin]\n{slip}[boundaries.ymax]\n{slip}\
+         [solver]\nalgorithm = \"pimple\"\ntime_scheme = \"euler\"\ndt = 1e-3\nend_time = 1e-2\nalpha_u = 0.9\nalpha_p = 1.0\n\
+         momentum_rel_tol = 1e-10\nmomentum_max_iter = 2000\npressure_rel_tol = 1e-10\npressure_max_iter = 20000\n{more}\n\
+         [dynamic_mesh]\nenabled = true\ndeformation = \"smoothing\"\nmoving_patches = [\"xmax\"]\nfixed_patches = [\"xmin\"]\n\
+         displacement_expression_x = \"-{:?} [m] * t / 0.01 [s]\"\ndisplacement_expression_y = \"-{:?} [m] * t / 0.01 [s]\"\n\
+         [reports.mass]\ntype = \"volume_integral\"\nfield = \"rho\"\n",
+        0.008 * c,
+        0.008 * s,
+    )
+}
+
+#[test]
+fn v1_gas_between_slip_walls_on_a_moving_mesh_stays_in() {
+    let run = |turn: f64, more: &str| {
+        let mut s = sim(&moving_gas(turn, more));
+        let mass = |s: &Simulation| {
+            let (_, v) = s.report_values().into_iter().find(|(n, _)| n == "mass").unwrap();
+            v.unwrap().value
+        };
+        let start = mass(&s);
+        let mut worst = 0.0_f64;
+        for n in 1..=10 {
+            s.step();
+            assert_eq!(s.failure(), None, "{turn} {more}: step {n}");
+            for name in ["ymin", "ymax"] {
+                let faces = s.geom.mesh.patch(name).unwrap().faces();
+                worst = faces.map(|f| s.flux()[f].abs()).fold(worst, f64::max);
+            }
+        }
+        let change = mass(&s) / start - 1.0;
+        println!("V1 {turn} [{more}]: mass {change:.2e}, largest flux through a slip wall {worst:.2e} kg/s");
+        (change, worst, s.field("p_abs").unwrap())
+    };
+    let (_, _, right) = run(0.0, "");
+    let (change, worst, p) = run(30.0, "");
+    let off = p
+        .iter()
+        .zip(&right)
+        .map(|(a, b)| (a / b - 1.0).abs())
+        .fold(0.0, f64::max);
+    println!("V1 pressure, turned against aligned: {off:.2e}");
+    assert_eq!(worst, 0.0);
+    assert!(change.abs() <= 1e-11, "{change:e}");
+    assert!(off <= 1e-6, "{off:e}");
 }
