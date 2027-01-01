@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_section_on_flat_face_f1692 g_a_direction_that_opens_with_the_section
+diff --git a/crates/rcfd-fem/src/preload.rs b/crates/rcfd-fem/src/preload.rs
+--- a/crates/rcfd-fem/src/preload.rs
++++ b/crates/rcfd-fem/src/preload.rs
+@@ -253,7 +253,7 @@
+         bound.into_iter().find_map(|(node, a)| {
+             let along = dot(a, self.normal).abs();
+             let share = along / norm(a);
+-            (along > ALIGNED * norm(a)).then(|| (node, share.min(1.0).asin().to_degrees()))
++            (along > 2.0 * norm(a)).then(|| (node, share.min(1.0).asin().to_degrees()))
+         })
+     }
+ 

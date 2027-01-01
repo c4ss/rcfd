@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_tie_interference_f1737 c1_a_joint_that_would_open_is_told
+diff --git a/crates/rcfd-fem/src/tie/interference.rs b/crates/rcfd-fem/src/tie/interference.rs
+index ddf32c3ec..3ae190389 100644
+--- a/crates/rcfd-fem/src/tie/interference.rs
++++ b/crates/rcfd-fem/src/tie/interference.rs
+@@ -142,7 +142,7 @@ pub fn tie_pressure(
+             let p: f64 = ids.iter().zip(&n).map(|(&i, n)| pressure[i] * n).sum();
+             force += w * p;
+             area += w;
+-            if p < -TENSION_NOISE * largest {
++            if p.abs() > TENSION_NOISE * largest {
+                 pulled += w;
+             }
+         }

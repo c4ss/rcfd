@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1793",
+  "item": "F-1737",
+  "base": "b4656dda6495cf175bb69a25140db741b4f6de90",
+  "status": "partial",
+  "note": "ADR 1793, 2026-12-31, partial: [ties.<name>] takes interference, as [contacts.<name>] does: two surfaces joined but pushed apart by the overlap, in one linear solve, with both methods. The report gives the pressure in the joint and the share of its area under tension, and warns above 0.02. Two thick rings: mean pressure and hoop stress within 1 percent of the closed form on every mesh tried.",
+  "gap": "Known miss: on straight ten-node cells the pressure at single nodes is up to 14 percent off (limit 10). With heat on facets that do not match the pressure at the nodes scatters more. Not run yet: the whole test list. Not covered: large rotations, other analyses than static.",
+  "follow_ups": []
+}

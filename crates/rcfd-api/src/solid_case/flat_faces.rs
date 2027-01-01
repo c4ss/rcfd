@@ -5,9 +5,10 @@
 //! `build` adds one linear row for each node but the first; the force acts on that one alone, since all of them share the
 //! motion that it works on.
 
-use super::bodies::at_table;
+use super::bodies::{at_table, body_name};
 use super::*;
-use rcfd_fem::DofMap;
+use rcfd_fem::constraint::parts;
+use rcfd_fem::mpc::transformation;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const TABLE: &str = "flat_faces";
@@ -34,6 +35,11 @@ pub struct FlatFace {
     /// A motion of 1 along the direction at the nodes of the face on which no other constraint does work, by node; `None`
     /// where there is none (D10).
     motion: Option<BTreeMap<usize, Vec3>>,
+    /// The names of the bodies with nodes on the face (ADR 1799 D5).
+    pub bodies: Vec<String>,
+    /// The later faces on the same plane that share a body with this one: their place in the list, and the names of the
+    /// bodies (ADR 1799 D2).
+    beside: Vec<(usize, Vec<String>)>,
 }
 
 /// The schema of `[flat_faces]`, as the table `flat_faces` of an object.
@@ -202,6 +208,8 @@ impl SolidCase {
                 nodes: nodes.to_vec(),
                 first: nodes[0],
                 motion: None,
+                bodies: Vec::new(),
+                beside: Vec::new(),
             });
         }
         if !errs.is_empty() {
@@ -215,6 +223,11 @@ impl SolidCase {
                 }
             }
         }
+        // ADR 1777 D3: a section takes no node with a force. What is wrong with a section `bodies_setup` says.
+        let preloads = self.bodies.as_ref().map(|b| &b["preloads"]).filter(|p| p.is_object());
+        let sections = preloads.and_then(|p| self.preload_sections(p, model.mesh()).ok());
+        let nodes = sections.iter().flatten().flat_map(|p| p.preload.section.nodes());
+        let cut: BTreeSet<usize> = nodes.copied().collect();
         let held = held_directions(model);
         let on: Vec<BTreeSet<usize>> = faces.iter().map(|f| f.nodes.iter().copied().collect()).collect();
         let directions: Vec<Vec3> = faces.iter().map(|f| f.direction).collect();
@@ -224,7 +237,7 @@ impl SolidCase {
                     .filter(|&j| j != i && on[j].contains(n))
                     .collect::<Vec<_>>()
             };
-            let alone = |n: &&usize| !tied.contains(*n) && others(n).is_empty();
+            let alone = |n: &&usize| !tied.contains(*n) && !cut.contains(*n) && others(n).is_empty();
             f.first = f.nodes.iter().find(alone).copied().unwrap_or(f.nodes[0]);
             let mut motion = BTreeMap::new();
             for n in &f.nodes {
@@ -408,30 +421,217 @@ pub(super) fn analysis(analysis: SolidAnalysis, faces: &[FlatFace]) -> SolidAnal
     }
 }
 
-/// The unknowns, and at each its displacement and the force of the constraints.
-pub(super) type Solved<'a> = (&'a DofMap, &'a [f64], Option<&'a [f64]>);
+/// The solved model, and at each of its unknowns the displacement and the force of the constraints.
+pub(super) type Solved<'a> = (&'a SolidModel, &'a [f64], Option<&'a [f64]>);
 
-/// The entry `flat_faces` of the report (D9) for the displacement and the reactions at the unknowns of `dofs`, or for modes
-/// without them; `None` without a face.
+/// Why the force of a face is not told apart (ADR 1777 D5).
+const WITH_TIES: &str =
+    "a tie makes nodes of the face follow nodes off it, so the force on the face can not be told from what \
+                         the tie hands over; force_with_ties has both";
+const NO_MOTION: &str = "the constraints together leave the face no motion along its direction";
+const NO_FORCES: &str = "the solve gives no forces of the constraints";
+
+/// A motion of 1 along the direction of `f` that all constraints of `model` allow; `None` without one.
+fn allowed(f: &FlatFace, model: &SolidModel) -> Option<Vec<f64>> {
+    let t = transformation(model, &[]).ok()?;
+    let (rows, dofs) = (t.t(), model.dof_map());
+    let first = |c: usize| dofs.equation(f.first, c);
+    let of = (0..3).filter(|&c| f.direction[c] != 0.0).filter_map(first);
+    let mut free: Vec<usize> = of
+        .flat_map(|e| &rows.col[rows.row_ptr[e]..rows.row_ptr[e + 1]])
+        .copied()
+        .collect();
+    free.sort_unstable();
+    free.dedup();
+    free.into_iter().find_map(|j| {
+        let mut q = vec![0.0; t.independent().len()];
+        q[j] = 1.0;
+        let mut v = vec![0.0; t.n_unknowns()];
+        rows.matvec(&q, &mut v);
+        let along = (0..3)
+            .map(|c| first(c).map_or(0.0, |e| f.direction[c] * v[e]))
+            .sum::<f64>();
+        (along.abs() > HELD).then(|| v.iter().map(|x| x / along).collect())
+    })
+}
+
+/// The entry `flat_faces` of the report (D9) for a solved model, or for modes
+/// without it; `None` without a face.
 pub(super) fn report(faces: &[FlatFace], solved: Option<Solved>) -> Option<Value> {
     if faces.is_empty() {
         return None;
     }
     let of = |f: &FlatFace| {
         let mut v = json!({"direction": f.direction, "nodes": f.nodes.len()});
-        if let Some((dofs, u, reactions)) = solved {
+        if let Some(note) = note(f) {
+            v["bodies"] = json!(f.bodies);
+            v["note"] = json!(note);
+        }
+        if let Some((model, u, reactions)) = solved {
+            let dofs = model.dof_map();
             let at = |values: &[f64], n: usize| -> Vec3 {
                 std::array::from_fn(|c| dofs.equation(n, c).map_or(0.0, |e| values[e]))
             };
-            let found = f.motion.as_ref().zip(reactions).map(|(motion, r)| {
+            // ADR 1777 D4: the second nodes of a section follow the first ones
+            let motion = f.motion.clone().and_then(|m| carried(m, model));
+            let found = motion.as_ref().zip(reactions).map(|(motion, r)| {
                 let work = motion.iter().map(|(&n, m)| dot(at(r, n), *m));
                 f.force + work.sum::<f64>()
             });
             v["displacement"] = json!(dot(at(u, f.first), f.direction));
             v["given_force"] = json!(f.force);
             v["force"] = json!(found);
+            if found.is_none() {
+                let all = reactions.map(|r| {
+                    let work = |m: Vec<f64>| r.iter().zip(&m).map(|(a, b)| a * b).sum::<f64>();
+                    allowed(f, model).map(|m| f.force + work(m))
+                });
+                v["force_with_ties"] = json!(all.flatten());
+                v["force_why"] = json!(match all {
+                    None => NO_FORCES,
+                    Some(None) => NO_MOTION,
+                    Some(Some(_)) => WITH_TIES,
+                });
+            }
         }
         (f.name.clone(), v)
     };
     Some(Value::Object(faces.iter().map(of).collect()))
+}
+
+/// How near the places of two faces must be to lie on one plane, of the size of the mesh (ADR 1799 D2).
+const ONE_PLANE: f64 = 1.0e-6;
+/// The part of the displacement below which the distance between two faces is none (ADR 1799 D3).
+const NO_STEP: f64 = 1.0e-6;
+
+/// Finds the bodies on each face, and the faces on one plane that share a body (ADR 1799 D2, D5).
+pub(super) fn neighbours(faces: &mut [FlatFace], model: &SolidModel) {
+    if faces.is_empty() {
+        return;
+    }
+    let mesh = model.mesh();
+    let part_of = parts(model);
+    let on: Vec<BTreeSet<usize>> = faces
+        .iter()
+        .map(|f| f.nodes.iter().filter_map(|&n| part_of[n]).collect())
+        .collect();
+    let one = part_of.iter().flatten().collect::<BTreeSet<_>>().len() == 1;
+    let mut names = BTreeMap::new();
+    for &root in on.iter().flatten() {
+        let name = || {
+            body_name(mesh, &part_of, root).unwrap_or_else(|| match one {
+                true => "the only body".into(),
+                false => format!("the body of node {root}"),
+            })
+        };
+        names.entry(root).or_insert_with(name);
+    }
+    let named = |roots: &mut dyn Iterator<Item = &usize>| roots.map(|r| names[r].clone()).collect::<Vec<_>>();
+    // the least and the greatest place of `nodes` along `d`
+    let span = |nodes: &mut dyn Iterator<Item = usize>, d: Vec3| {
+        nodes.fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], n| {
+            let at = dot(mesh.nodes()[n], d);
+            [lo.min(at), hi.max(at)]
+        })
+    };
+    let size = (0..3).fold(0.0f64, |a, c| {
+        let mut axis = [0.0; 3];
+        axis[c] = 1.0;
+        let [lo, hi] = span(&mut (0..mesh.nodes().len()), axis);
+        a.max(hi - lo)
+    });
+    for i in 0..faces.len() {
+        faces[i].bodies = named(&mut on[i].iter());
+        let d = faces[i].direction;
+        let [lo, hi] = span(&mut faces[i].nodes.iter().copied(), d);
+        for j in i + 1..faces.len() {
+            let left = across(faces[j].direction, &[d]);
+            let [low, high] = span(&mut faces[j].nodes.iter().copied(), d);
+            let near = low <= hi + ONE_PLANE * size && lo <= high + ONE_PLANE * size;
+            let shared = named(&mut on[i].intersection(&on[j]));
+            if dot(left, left).sqrt() <= HELD && near && !shared.is_empty() {
+                faces[i].beside.push((j, shared));
+            }
+        }
+    }
+}
+
+/// What a face says that holds several bodies (ADR 1799 D4).
+fn note(f: &FlatFace) -> Option<String> {
+    (f.bodies.len() > 1).then(|| {
+        format!(
+            "{TABLE}.{} holds nodes of several bodies ({}): they are forced to the same movement along its direction. If each \
+             is to move by itself, give each a face of its own on a node set with `{}`",
+            f.name,
+            f.bodies.join(", "),
+            node_set_body::KEY
+        )
+    })
+}
+
+/// The pairs of faces on one plane that share a body: both, and the names of the bodies.
+fn pairs(faces: &[FlatFace]) -> impl Iterator<Item = (&FlatFace, &FlatFace, String)> {
+    let of = move |f| -> Vec<_> {
+        let f: &FlatFace = f;
+        let pair = |(j, shared): &(usize, Vec<String>)| (f, &faces[*j], shared.join(", "));
+        f.beside.iter().map(pair).collect()
+    };
+    faces.iter().flat_map(of)
+}
+
+impl SolidSetup {
+    /// One line for each two flat faces between which a body can get a step (ADR 1799 D2); empty without one.
+    pub fn flat_face_hints(&self) -> Vec<String> {
+        let line = |(a, b, shared): (&FlatFace, &FlatFace, String)| {
+            format!(
+                "{TABLE}.{}: it lies on one plane with {TABLE}.{} and both hold nodes of {shared}: each face has a displacement \
+                 of its own, so this body can get a step between them. One face for the whole body does not: a node set with \
+                 `{}` takes the nodes of one body only",
+                a.name,
+                b.name,
+                node_set_body::KEY
+            )
+        };
+        pairs(&self.flat_faces).map(line).collect()
+    }
+
+    /// One line for each flat face that holds several bodies, which may be wanted (ADR 1799 D4); empty without one.
+    pub fn flat_face_notes(&self) -> Vec<String> {
+        self.flat_faces.iter().filter_map(note).collect()
+    }
+}
+
+/// The name of a state, `None` for a static case; its model; and the displacement at each unknown.
+pub(super) type Moved<'a> = (Option<&'a str>, &'a SolidModel, &'a [f64]);
+
+/// Adds to the `warnings` of a report how far two faces that share a body have moved apart, in the state with the largest
+/// distance (ADR 1799 D3).
+pub(super) fn add_steps(report: &mut Map<String, Value>, faces: &[FlatFace], states: &[Moved]) {
+    for (a, b, shared) in pairs(faces) {
+        let step = |(k, &(_, model, u)): (usize, &Moved)| {
+            let dofs = model.dof_map();
+            let along = |f: &FlatFace| {
+                let part = |c: usize| dofs.equation(f.first, c).map_or(0.0, |e| a.direction[c] * u[e]);
+                (0..3).map(part).sum::<f64>()
+            };
+            let (x, y) = (along(a), along(b));
+            let far = (x - y).abs();
+            (far > NO_STEP * x.abs().max(y.abs())).then_some((far, k))
+        };
+        let Some((far, k)) = states
+            .iter()
+            .enumerate()
+            .filter_map(step)
+            .max_by(|x, y| x.0.total_cmp(&y.0))
+        else {
+            continue;
+        };
+        let state = states[k].0.map(|n| format!(" in the state {n}")).unwrap_or_default();
+        let m = format!(
+            "{TABLE}.{} and {TABLE}.{} lie on one plane and have moved {far:.3e} m apart{state}: {shared} has a step there, and the \
+             stress near it is not that of a flat face",
+            a.name, b.name
+        );
+        shell_sections::warn(report, m);
+    }
 }
