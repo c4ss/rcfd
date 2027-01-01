@@ -434,3 +434,7 @@ and still 672 up to 6 s: once the flow has settled no more are counted.
 
 H1 to H9 are green, H6 at 3.06e-3 (limit 1e-2) as measured before, H7 with the whole sentence in the notice, and so are W1 to W5, W7 to W14, S1 to S5, M1 and the hash of
 `varden_ideal_hash`. W6 stays the known miss (0.0957, limit 0.05), so F-1623 stays partial. No mutation patch has run; they run with the pull request.
+
+## Addendum: the two keys and every other case (2026-12-31)
+
+`fluid.convective_diagonal` and `fluid.pressure_upwind` ([ADR 1705](1705-f1624-registration-the-old-upwind-pressure-of-the-variable-density-solver.md)) were first added without `hash_omit_default` and `write_omit_default`. So the settings hash and the written text of every case changed, also of cases that do not use them. The hosted runs of batch 43 did not include the tests that would have shown it; run 52986924180 found it by chance, run 52992762614 the second half. Both keys now stay out of hash and text at their defaults, and the recorded values hold again unedited. `crates/rcfd-api/tests/default_hash_f1623.rs` holds hash and text of a case that says nothing, so that the next such key is caught at once.
