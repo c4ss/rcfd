@@ -134,3 +134,7 @@ C1 is made sharper: with `faster`, D6 as well must agree to 1e-6, with all corne
 The limit is 1e-6. Without the setting, turning the corners moved k-omega SST by 4.8e-3.
 
 **Implementation.** `crates/rcfd-turb/src/corner.rs` lists the cells with equally near walls once, and again when a sliding mesh moves; the models choose at the start of every update from the speed of that moment. Nothing new goes into a restart file. Models that do not choose a wall refuse the key. The ADR's sentence on the C1 table "each model" means the four models above; `smagorinsky` shares the code of `mixing_length` and is not run on its own. The sliding mesh is not run on its own either.
+
+## First hosted run (53089398457, Linux, 2027-01-01)
+
+C1 and C3 are met by all four models, and the two checks of the choice itself pass. **C2, C4 and C5 did not run:** the case text of the duct was refused, because `box_3d` cannot be periodic. That was a mistake in the test, not in the program. The duct is now a mesh file written by the test, as in the hand runs. C2 takes 6000 iterations as registered for D1; 300 would compare a flow that is still starting.

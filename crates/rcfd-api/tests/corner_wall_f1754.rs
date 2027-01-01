@@ -38,65 +38,93 @@ const PLAIN: Layout = Layout {
     size: 1.0,
 };
 
-/// The box of D5: 32 x 32 square cells, flow in through the left side and out through the right one; a gmsh 2.2 file.
-fn box_mesh(at: Layout) -> String {
-    let id = |i: usize, j: usize, k: usize| 1 + i + (N + 1) * (j + (N + 1) * k);
-    let names = ["xmin", "xmax", "ymin", "ymax", "in", "out", "zmin", "zmax"];
-    let mut quads: Vec<(usize, [usize; 4])> = Vec::new();
-    for a in 0..N {
-        let (left, right) = (
-            if (12..20).contains(&a) { 5 } else { 1 },
-            if (4..12).contains(&a) { 6 } else { 2 },
-        );
-        for (side, i) in [(left, 0), (right, N)] {
-            quads.push((side, [id(i, a, 0), id(i, a + 1, 0), id(i, a + 1, 1), id(i, a, 1)]));
-        }
-        for (side, j) in [(3, 0), (4, N)] {
-            quads.push((side, [id(a, j, 0), id(a + 1, j, 0), id(a + 1, j, 1), id(a, j, 1)]));
-        }
-        for b in 0..N {
-            for (side, k) in [(7, 0), (8, 1)] {
-                quads.push((
-                    side,
-                    [id(a, b, k), id(a + 1, b, k), id(a + 1, b + 1, k), id(a, b + 1, k)],
-                ));
-            }
-        }
-    }
-    let mut text = String::from("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$PhysicalNames\n9\n");
-    for (t, name) in names.iter().enumerate() {
-        text += &format!("2 {} \"{name}\"\n", t + 1);
-    }
-    text += &format!("3 19 \"fluid\"\n$EndPhysicalNames\n$Nodes\n{}\n", 2 * (N + 1) * (N + 1));
-    let h = at.size / N as f64;
-    for k in 0..2 {
-        for j in 0..=N {
-            for i in 0..=N {
-                let x = i as f64 * h * at.wide + at.shift[0] * at.size;
-                let y = j as f64 * h + at.shift[1] * at.size;
-                text += &format!("{} {x:?} {y:?} {:?}\n", id(i, j, k), k as f64 * h);
-            }
-        }
-    }
-    text += &format!("$EndNodes\n$Elements\n{}\n", quads.len() + N * N);
-    let mut e = 0;
-    for (side, q) in &quads {
-        e += 1;
-        text += &format!("{e} 3 2 {side} {side} {} {} {} {}\n", q[0], q[1], q[2], q[3]);
-    }
-    for j in 0..N {
-        for i in 0..N {
-            e += 1;
-            text += &format!("{e} 5 2 19 19");
-            for k in 0..2 {
-                for (a, b) in [(0, 0), (1, 0), (1, 1), (0, 1)] {
-                    text += &format!(" {}", id(i + a, j + b, k));
+/// Bricks as a gmsh 2.2 file: `n` of them, the corners at `point`; `side` names the patch of the outer face at the end `end` of the
+/// axis `axis`, whose brick has the index `b`.
+fn bricks(
+    n: [usize; 3],
+    point: impl Fn([usize; 3]) -> [f64; 3],
+    side: impl Fn(usize, usize, [usize; 3]) -> usize,
+) -> String {
+    let id = |p: [usize; 3]| 1 + p[0] + (n[0] + 1) * (p[1] + (n[1] + 1) * p[2]);
+    let grid = |m: [usize; 3]| (0..m[0] * m[1] * m[2]).map(move |c| [c % m[0], c / m[0] % m[1], c / m[0] / m[1]]);
+    let mut elements: Vec<String> = Vec::new();
+    for b in grid(n) {
+        for axis in 0..3 {
+            for (end, last) in [(0, 0), (1, n[axis] - 1)] {
+                if b[axis] != last {
+                    continue;
                 }
+                let corners = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(u, v)| {
+                    let mut p = b;
+                    p[axis] += end;
+                    p[(axis + 1) % 3] += u;
+                    p[(axis + 2) % 3] += v;
+                    id(p).to_string()
+                });
+                let s = side(axis, end, b);
+                elements.push(format!("3 2 {s} {s} {}", corners.join(" ")));
             }
-            text += "\n";
         }
+    }
+    for b in grid(n) {
+        let corners: Vec<String> = [
+            [0, 0, 0],
+            [1, 0, 0],
+            [1, 1, 0],
+            [0, 1, 0],
+            [0, 0, 1],
+            [1, 0, 1],
+            [1, 1, 1],
+            [0, 1, 1],
+        ]
+        .iter()
+        .map(|o| id([b[0] + o[0], b[1] + o[1], b[2] + o[2]]).to_string())
+        .collect();
+        elements.push(format!("5 2 19 19 {}", corners.join(" ")));
+    }
+    let used: Vec<usize> = (1..=8)
+        .filter(|s| elements.iter().any(|e| e.starts_with(&format!("3 2 {s} "))))
+        .collect();
+    let mut text = format!(
+        "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$PhysicalNames\n{}\n",
+        used.len() + 1
+    );
+    for &s in &used {
+        text += &format!("2 {s} \"{}\"\n", NAMES[s - 1]);
+    }
+    let corners: Vec<[usize; 3]> = grid(n.map(|m| m + 1)).collect();
+    text += &format!("3 19 \"fluid\"\n$EndPhysicalNames\n$Nodes\n{}\n", corners.len());
+    for &p in &corners {
+        let x = point(p);
+        text += &format!("{} {:?} {:?} {:?}\n", id(p), x[0], x[1], x[2]);
+    }
+    text += &format!("$EndNodes\n$Elements\n{}\n", elements.len());
+    for (e, line) in elements.iter().enumerate() {
+        text += &format!("{} {line}\n", e + 1);
     }
     text + "$EndElements\n"
+}
+
+const NAMES: [&str; 8] = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax", "in", "out"];
+
+/// The box of D5: 32 x 32 square cells, flow in through the left side and out through the right one.
+fn box_mesh(at: Layout) -> String {
+    let h = at.size / N as f64;
+    bricks(
+        [N, N, 1],
+        |p| {
+            [
+                p[0] as f64 * h * at.wide + at.shift[0] * at.size,
+                p[1] as f64 * h + at.shift[1] * at.size,
+                p[2] as f64 * h,
+            ]
+        },
+        |axis, end, b| match (axis, end) {
+            (0, 0) if (12..20).contains(&b[1]) => 7,
+            (0, 1) if (4..12).contains(&b[1]) => 8,
+            _ => 1 + 2 * axis + end,
+        },
+    )
 }
 
 /// The lines of `[turbulence]`, the convection of the flow and whether the inlet takes turbulence values.
@@ -233,17 +261,24 @@ fn c1_c3_mixing_length() {
 }
 
 /// A duct of 12 x 12 square cells, or with `walls_z = false` a channel, driven along x.
-fn duct(name: &str, key: &str, walls_z: bool) -> String {
+fn duct(folder: &Folder, name: &str, key: &str, walls_z: bool) -> String {
+    let file = folder.0.join("duct.msh");
+    let mesh = bricks(
+        [2, 12, 12],
+        |p| p.map(|a| a as f64 / 12.0),
+        |axis, end, _| 1 + 2 * axis + end,
+    );
+    std::fs::write(&file, mesh).unwrap();
+    let file = file.to_string_lossy().replace('\\', "/");
     let (lines, _, _) = model(name, 1.0);
     let lines = lines.replace("k_initial = 0.01", "k_initial = 1.0");
     let x = [1.0, 0.0, 0.0];
     let mut text = format!(
-        "[mesh]\ngenerator = \"box_3d\"\nnx = 2\nny = 12\nnz = 12\nlx = {:?}\nly = 1.0\nlz = 1.0\n\
+        "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n\
          [mesh.periodic_pairs.x]\na = \"xmin\"\nb = \"xmax\"\ntype = \"translational\"\noffset = [{:?}, 0.0, 0.0]\n\
          [physics]\nnu = 5e-4\nrho = 1.0\nbody_force = [4.0, 0.0, 0.0]\n[initial]\nvelocity = [18.0, 0.0, 0.0]\n\
-         [solver]\nalgorithm = \"simplec\"\nconvection = \"linear_upwind\"\nmax_iterations = 300\n\
+         [solver]\nalgorithm = \"simplec\"\nconvection = \"linear_upwind\"\nmax_iterations = 6000\n\
          tolerance_u = 1e-8\ntolerance_p = 1e-8\n[turbulence]\n{lines}{key}",
-        1.0 / 6.0,
         1.0 / 6.0
     );
     walls(&mut text, [("ymin", x), ("ymax", x), ("zmin", x), ("zmax", x)]);
@@ -260,9 +295,10 @@ const MODELS: [&str; 4] = ["k_epsilon", "k_omega_sst", "spalart_allmaras", "mixi
 
 #[test]
 fn c2_the_four_walls_of_a_duct_agree() {
+    let folder = Folder::new("c2");
     for name in MODELS {
-        let mut sim = start(&duct(name, FASTER, true));
-        sim.run(300);
+        let mut sim = start(&duct(&folder, name, FASTER, true));
+        sim.run(6000);
         let f = friction(&sim, ["ymin", "ymax", "zmin", "zmax"]);
         let off = change(f, [f[0]; 4]) / f[0].abs();
         println!("C2 {name}: {off:.1e}");
@@ -272,6 +308,7 @@ fn c2_the_four_walls_of_a_duct_agree() {
 
 #[test]
 fn c4_c5_the_default_and_a_channel_keep_every_bit() {
+    let folder = Folder::new("c4");
     let bits = |text: &str| {
         let mut sim = start(text);
         sim.run(30);
@@ -280,13 +317,16 @@ fn c4_c5_the_default_and_a_channel_keep_every_bit() {
     };
     let hash = |text: &str| Case::parse_toml(text).unwrap().tree.content_hash();
     for name in MODELS {
-        let (absent, first) = (duct(name, "", true), duct(name, "corner_wall = \"first\"\n", true));
+        let (absent, first) = (
+            duct(&folder, name, "", true),
+            duct(&folder, name, "corner_wall = \"first\"\n", true),
+        );
         assert_eq!(bits(&absent), bits(&first), "C4 {name}");
         assert_eq!(hash(&absent), hash(&first), "C4 {name}");
         // halfway between the walls of the channel the damping meets two walls with the same friction
         assert_eq!(
-            bits(&duct(name, "", false)),
-            bits(&duct(name, FASTER, false)),
+            bits(&duct(&folder, name, "", false)),
+            bits(&duct(&folder, name, FASTER, false)),
             "C5 {name}"
         );
     }
@@ -294,12 +334,13 @@ fn c4_c5_the_default_and_a_channel_keep_every_bit() {
 
 #[test]
 fn models_that_do_not_choose_a_wall_refuse_the_key() {
+    let folder = Folder::new("refuse");
     for lines in [
         "model = \"k_omega_wilcox\"\n",
         "model = \"smagorinsky\"\n",
         "model = \"wale\"\n",
     ] {
-        let text = duct("k_omega_sst", FASTER, true).replace("model = \"k_omega_sst\"\n", lines);
+        let text = duct(&folder, "k_omega_sst", FASTER, true).replace("model = \"k_omega_sst\"\n", lines);
         let refused = match Case::parse_toml(&text) {
             Err(e) => format!("{e:?}"),
             Ok(case) => match Simulation::new(&case) {
