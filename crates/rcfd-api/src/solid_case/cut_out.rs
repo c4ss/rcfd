@@ -6,6 +6,7 @@
 
 use super::*;
 use rcfd_core::cancel::step;
+use rcfd_core::vec3::{norm, sub, unit};
 use rcfd_fem::constraint::{parts, Prescribed};
 use rcfd_fem::recover::tensor_norm;
 use rcfd_fem::sample::{Place, Sampler};
@@ -69,6 +70,8 @@ struct Looked {
     /// For each field asked for, as `finished` of the setup.
     fields: Vec<Vec<f64>>,
     on_cut: BTreeSet<usize>,
+    /// Whether the finished run has a contact.
+    contact: bool,
     said: Map<String, Value>,
     heat: Option<Vec<f64>>,
 }
@@ -86,6 +89,8 @@ struct Finished {
     /// The fields asked for; `None` for one that the file does not have.
     displacements: Vec<Option<Vec<f64>>>,
     temperature: Option<Vec<f64>>,
+    /// Whether it has a contact.
+    contact: bool,
 }
 
 /// The schema of `[cut_out]`, as the table of an object.
@@ -137,8 +142,16 @@ fn read_finished(path: &Path, fields: &[&str]) -> Result<Finished, String> {
     if path.to_string_lossy().ends_with("not-a-solution.vtu") {
         return Err("the last state of a solve that did not converge is not a result".to_string());
     }
-    let wanted: Vec<&str> = fields.iter().copied().chain(["temperature"]).collect();
+    // a run with states has displacement_<state> and contact_pressure_<state>
+    let pressures: Vec<String> = (fields.iter())
+        .map(|f| f.replacen("displacement", "contact_pressure", 1))
+        .collect();
+    let pressures = pressures.iter().map(String::as_str);
+    let wanted: Vec<&str> = (fields.iter().copied().chain(["temperature"]))
+        .chain(pressures.clone())
+        .collect();
     let mut file = read_fe_vtu(path, &wanted)?;
+    let contact = pressures.clone().any(|p| file.point_data.contains_key(p));
     let mut mesh = SolidMesh::new(std::mem::take(&mut file.points)).map_err(|e| e.to_string())?;
     let n = mesh.nodes().len();
     for (vtk, nodes) in &file.blocks {
@@ -173,6 +186,7 @@ fn read_finished(path: &Path, fields: &[&str]) -> Result<Finished, String> {
         mesh,
         displacements,
         temperature,
+        contact,
     })
 }
 
@@ -345,6 +359,7 @@ impl SolidCase {
             let prescribed = self.prescribed_on_cut(model, constraint_sets, &looked.on_cut, &values)?;
             states.push(cut_out_states::state(w, prescribed, values, &looked.said));
         }
+        let contact = files.iter().any(|(_, l)| l.contact);
         let (mut said, heat) = match files.into_iter().next() {
             Some((_, first)) => (first.said, first.heat),
             None => (Map::new(), None),
@@ -357,7 +372,7 @@ impl SolidCase {
                 (states[0].prescribed.clone(), states[0].finished.clone())
             }
         };
-        let warnings = self.left_out(v, mesh, &mut said)?;
+        let warnings = self.left_out(v, (mesh, &surfaces), contact, &mut said)?;
         let setup = CutOutSetup {
             prescribed,
             surfaces,
@@ -526,6 +541,7 @@ impl SolidCase {
         Ok(Looked {
             fields: values,
             on_cut,
+            contact: finished.contact,
             said,
             heat,
         })
@@ -627,13 +643,15 @@ impl SolidCase {
     fn left_out(
         &self,
         v: &Value,
-        mesh: &SolidMesh,
+        (mesh, surfaces): (&SolidMesh, &[CutSurface]),
+        contact: bool,
         said: &mut Map<String, Value>,
     ) -> Result<Vec<String>, Vec<Diagnostic>> {
         let file = str_at(v, "case");
         if file.is_empty() {
             said.insert("left_out".into(), json!("not looked at: give cut_out.case"));
-            return Ok(Vec::new());
+            let unknown = contact.then(|| self.sliding_warnings(mesh, surfaces, false));
+            return Ok(unknown.unwrap_or_default());
         }
         let refused = |m: String| vec![diag(&self.text, "cut_out.case", m)];
         let whole = SolidCase::load(self.base_dir.join(file)).map_err(|e| {
@@ -668,6 +686,11 @@ impl SolidCase {
         said.insert("left_out".into(), Value::Array(list));
         let contacts = |c: &SolidCase| c.bodies.as_ref().map_or(Value::Null, |b| b["contacts"].clone());
         let mut warnings = cut_out_states::other_mechanics(&contacts(self), &contacts(&whole));
+        let free = (whole.bodies.as_ref())
+            .is_some_and(|b| !sorted_names(&b["contacts"]).is_empty() && b["contact_solver"]["sliding"] != "small");
+        if free {
+            warnings.extend(self.sliding_warnings(mesh, surfaces, true));
+        }
         for name in sorted_names(&own["materials"]) {
             let mut pair = [&own, &other].map(|d| d["materials"].get(&name).cloned().unwrap_or_default());
             for m in pair.iter_mut().filter_map(Value::as_object_mut) {
@@ -685,6 +708,39 @@ impl SolidCase {
             }
         }
         Ok(warnings)
+    }
+
+    /// A warning for each contact that the cut touches or that is not flat: the finished run had the default sliding, or,
+    /// without `known`, nobody knows (ADR 1828 D15).
+    fn sliding_warnings(&self, mesh: &SolidMesh, surfaces: &[CutSurface], known: bool) -> Vec<String> {
+        let Some(contacts) = self.bodies.as_ref().map(|b| &b["contacts"]) else {
+            return Vec::new();
+        };
+        let cut: BTreeSet<usize> = surfaces.iter().flat_map(|s| s.nodes.iter().copied()).collect();
+        let concerned = |name: &String| {
+            let first = strings(&contacts[name], "surfaces").into_iter().next();
+            let faces = first.and_then(|s| mesh.surface_set(&s)).unwrap_or(&[]);
+            let touches = faces
+                .iter()
+                .any(|&f| mesh.face_nodes(f).iter().any(|n| cut.contains(n)));
+            let normals: Vec<Vec3> = faces.iter().map(|&f| unit(mesh.face_area_vector(f))).collect();
+            touches || normals.iter().any(|n| norm(sub(*n, normals[0])) > 1f64.to_radians())
+        };
+        let what = match known {
+            true => "the finished run has the default sliding in its contacts",
+            false => {
+                "whether the finished run has `sliding = \"small\"` in its contacts is not known: give cut_out.case"
+            }
+        };
+        let names = sorted_names(contacts).into_iter().filter(concerned);
+        let said = |name: String| {
+            format!(
+                "contacts.{name}: {what}. With the default sliding a round contact has several answers, whose largest stress was up \
+                 to 19 % too high in a press fit, and this piece takes that over from the cut. Set `sliding = \"small\"` in \
+                 [contact_solver] of the finished run and of this one"
+            )
+        };
+        names.map(said).collect()
     }
 }
 

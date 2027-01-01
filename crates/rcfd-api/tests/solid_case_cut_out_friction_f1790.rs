@@ -397,6 +397,11 @@ fn j_heat_load_and_friction_in_a_piece_of_bricks() {
                     &format!("conditions left out, {state}"),
                     f64::from(u8::from(fit["nodes_with_given_gap"]["number"].as_u64().is_none())),
                 );
+                // J4
+                check(
+                    &format!("warning at the cut, {state}"),
+                    f64::from(u8::from(fit["pressure_at_cut"].is_object())),
+                );
             }
             let largest = b.swing.values().fold(0.0f64, |m, x| m.max(*x));
             let rows = a.swing.iter().filter(|((_, z), _)| *z <= deep);

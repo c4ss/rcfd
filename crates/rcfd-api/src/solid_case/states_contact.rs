@@ -3,7 +3,7 @@
 //! on its own loads only. With friction the way counts, and `[contact_solver] state_path` says which one is meant: from the
 //! tightened bodies to each state, or from state to state in a cycle until it repeats.
 
-use super::bodies::{at_table, circles, contact_fields, name_bodies, BodiesSetup, ContactFields};
+use super::bodies::{at_table, circles, contact_fields, name_bodies, warn_at_cut, BodiesSetup, ContactFields};
 use super::damage::heats;
 use super::*;
 use rcfd_fem::contact::approach::{self, Until};
@@ -506,6 +506,19 @@ pub(super) fn add_to_report(r: &mut Map<String, Value>, setup: &SolidSetup) {
     }
     if let Some((number, change)) = found.passes {
         r.insert("passes".into(), json!({"number": number, "change": change}));
+    }
+    let of_entry = |e: &Value| e["name"].as_str().map(str::to_string);
+    let names: Vec<_> = r
+        .get("states")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(of_entry)
+        .collect();
+    for (name, f) in names.iter().zip(&found.states) {
+        if let Some(c) = &f.contact {
+            warn_at_cut(r, name.as_deref(), &c.contacts);
+        }
     }
     let entries = r.get_mut("states").and_then(Value::as_array_mut);
     for (entry, f) in entries.into_iter().flatten().zip(&found.states) {

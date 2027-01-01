@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1820",
+  "item": "F-1764",
+  "base": "144527190bb14cda0d8024c66401868ecb4beca1",
+  "status": "partial",
+  "note": "ADR 1820, 2027-01-01, part A: SV309 and the message of a run that ran away no longer send meshes with tetrahedra to tvd_van_leer, which runs away there, but to upwind. Cause found: the value further upstream that the limiter needs comes from the slope in the cell and can lie below everything that flows in. Part B, the cure behind turbulence.limited_upstream, is written and has not run yet.",
+  "follow_ups": []
+}

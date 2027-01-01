@@ -220,3 +220,61 @@ The branch now has request D of the solid line in it (F-1744, F-1758, F-1763). W
 With `sliding = "small"` a condition of linear cells is a mean too, over the part of the faces that lies opposite (ADR 1784). D11 told the two kinds apart by "at a node" and "a mean over faces", so as written it left these conditions out never. A local run of the program showed it: pieces of P failed, or had 1265 MPa on the cut. The trial runs behind D11 had one limit for all conditions, so they did not show it.
 
 D11 is meant by cells: **linear cells have the limit 0.45, quadratic cells 1e-6.** The mean of linear cells is taken with weights that leave the node of the condition alone on its own side, so the reason given there holds for both kinds of sliding. That of quadratic cells takes in other nodes of its own body. The numbers found and all limits of P stay.
+
+## Amendment 9, 2027-01-01: a pressure on the cut that is far too high is said; before its code and before any hosted run of P
+
+The rule of D11 leaves out what it recognises. Another cause gives the same wrong pressure without a word: a piece that differs from the finished run, for example in the interference, or quadratic cells, whose conditions stay. In a local run a piece with an interference of 30 um beside a finished run with 20 um ended well with 597 MPa on the cut and 19 further in.
+
+**D14.** With `[cut_out]`, for each contact: the mean pressure of the nodes of the first surface that the cut holds and that bear, against the mean of the second row inside. Held is a node with all three displacements prescribed. The first row is the other nodes of the faces with a held node, the second the other nodes of the faces that touch the first; where there is no second row, the first is taken. Means are by area. Above **2** the run says it in one line, the report warns, and the entry of the contact has `pressure_at_cut` (`mean` and `inside`, Pa). Otherwise nothing is added. The second row and not the first, since the first is disturbed as well. A contact whose pressure really rises towards the cut can give the warning too; the text says what to look at.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| Q1 both means on a strip of faces with given pressures and areas; no second row; no held node that bears | 1e-12 relative; first row; none | by hand | 1e-16 | 1e4 | code verification |
+| Q2 no warning in the 8 pieces of P with cut displacements from 6 facets | none | the cut row bears next to nothing | none | exact | code verification |
+| Q3 the fit with quadratic cells, 2 times finer, 30 um in the piece and 20 um in the finished run: warning, one line, `pressure_at_cut`; 20 um in both: none | there; not there | D14 | 30 times; 1.3 times | 15; 1.5 | code verification |
+
+Not covered: linear cells in the case of Q3 lose the conditions at the cut by D11, and the run says how large the overlap there is.
+
+### Addendum to amendments 8 and 9, 2027-01-01: local runs
+
+The press fit of P with "small" sliding and 6 facets, 4 and 6 layers and the surfaces both ways round: all four runs end, with 4 MPa on the cut, 12 to 13 in the next row and 13 further in (whole model 13). Deep in the piece the pressure is off by at most 0.3 % and the von Mises stress by 2 %; 1 or 2 nodes are left out. With 3 facets in the finished run: 7 to 12 on the cut, 19 to 30 in the next row, 14 further in; off by at most 9 % and 13 %. None of them gives the warning of D14.
+
+**The second half of Q3 misses.** With quadratic cells and the same interference in both runs the nodes on the cut that bear have 33 MPa and the second row 13: 2.5 times, so the warning comes. The estimate of 1.3 took all nodes of the cut and not only those that bear. The pressure there is wrong, so the measure and the limit stay and the check is an ignored known miss. With 30 um it is 1193 MPa against 17.
+
+Also seen: where the second row bears nothing, any pressure on the cut gives the warning. Of 8 pieces with two contacts one did, with 3 MPa on the cut.
+
+### Addendum 2 to amendment 8, 2027-01-01: single peaks where the two bodies have other facets; local runs
+
+A piece with two contacts and bricks, its cut displacements from a coarse whole run; the first body has 6 cells on the quarter circle of a fillet. Largest pressure of the fit in MPa, by the cells of the other body there, for the default sliding, `small`, and both again with the surfaces the other way round. All cells of the two bodies alike: 111, 77, 99, 78.
+
+| Cells on the other side | default | small | turned | turned, small |
+| --- | --- | --- | --- | --- |
+| 3 | 3879 | 2583 | 63 | 547 |
+| 4 | 2011 | 748 | 72 | 267 |
+| 6, other cells on the straight parts | 115 | 74 | 75 | 76 |
+| 12 | 133 | 135 | 90 | 88 |
+
+So the peaks come from the different facets in the fillet, not from the cut: they lie in the fillet, and cells that differ only on the straight parts do no harm.
+
+### Addendum 3 to amendment 8, 2027-01-01: the remedy that exists
+
+`drawn_distance = "ignore"` (F-1736, ADR 1792) with `small` takes these peaks away: 80, 70, 74 and 89 MPa for 3, 4, 6 and 12 cells on the other side, turned 64, 70, 76 and 87. The warning of that record comes for 3 and 4 cells, and turned for 4 and 12. It does not come for 12, nor for 3 turned (547 MPa with `small`): there every node of the first surface lies on a node of the second, and only the nodes of the first are measured.
+
+## Amendment 10, 2027-01-01: the finished run needs `small` sliding too; before its code and before its hosted run
+
+**What was found.** Hosted run 53155925919 missed P2 for the von Mises stress: 12.7 to 13.7 % against 5 %, where the same cases had 2 % on a desktop. The piece is not the cause. With default sliding the finished run has several answers on one mesh: with matching bricks and 6 facets its largest von Mises stress at the contact is 92 to 107 MPa, by the number of rows and by the machine, and 90 with `small`; the mean pressure is right in all. The piece takes that over from the cut. So the 8 % and 13 % that addendum 1 and the docs laid to 3 facets come for the most part from the sliding: with `small` in the finished run 3 facets give 0.3 % and 2.7 %.
+
+**N4 misses too.** With equal linear tetrahedra the rule of amendment 8 leaves 2 nodes out of 4 on the cut, where none was registered. In the finished run such a node takes the mean gap of the faces on both sides of the cut, in the piece that of one side, so its given gap is not zero: 2.1 um, or 0.5 um with `small`. The effect on the displacement inside, over the largest: 5.1 % against the finished run, or 1.1 % with `small` in both. The piece is one cell high there, so no row is 3 cells away from the cut. The program before this item ends such a run with an error.
+
+Both checks stay as they are, as ignored known misses.
+
+**D15.** The piece says it. For each of its contacts that the cut touches, or whose first surface is not flat (a face turned by more than 1 degree against another), the report warns where the finished run has a contact and did not use `small`. That is read from `cut_out.case`. Where no case is given and the result has a contact pressure, the warning says that the sliding is not known. A `.vtu` does not name its sliding, and no array is added to it.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R1 P1 to P6 and Q2 with the finished runs in `small` | as in P and Q | as P | P2 0.2 %, 0.02 %; P3 23 %, 5 %; P4 0.3 %, 3 %; P5 1.0; P6 0.7 | 1.4 and more | solution verification |
+| R2 the piece of a finished run with 3 facets in `small`: pressure and von Mises deep in the piece | 5 %; 5 % | as P2 | 0.3 %; 2.7 % | 1.8 | solution verification |
+| R3 N1, N3 with the finished run in `small` | as in N | as N | N3 2.7 % to 3.7 % | 1.3 | solution verification |
+| R4 the warning of D15: with the case, default and `small`; without the case; a finished run without contact; a flat contact away from the cut | there, not; there; not; not | D15 | as said | exact | code verification |
+
+The estimates are runs of the program on a desktop with cases of the same shapes.

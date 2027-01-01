@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test symmetry_face_value_f1762 f2_a_face
+diff --git a/crates/rcfd-fv/src/plane_fit.rs b/crates/rcfd-fv/src/plane_fit.rs
+--- a/crates/rcfd-fv/src/plane_fit.rs
++++ b/crates/rcfd-fv/src/plane_fit.rs
+@@ -112,7 +112,7 @@ impl PlaneFit {
+             let sum: f64 = terms.iter().map(|t| t.w.abs()).sum();
+             if !sum.is_finite() {
+                 terms.clear();
+-            } else if sum > 1.0 {
++            } else if sum > f64::MAX {
+                 terms.iter_mut().for_each(|t| t.w /= sum);
+             }
+             PlaneFace {

@@ -15,7 +15,8 @@ In a project, `start_run` (or the Studio) runs any solid case file as a project 
 run's `output` folder, with the bytes `rcfd solid` gives but for the paths in the report. Only a static case also stores its
 displacement and stress as fields for the canvas. A cancel ends the solve; the run then has no file, or all of them whole when
 the writing had begun. `new_case` writes a solid case into `cases/`, from its text or as a copy, and `start_run` with `new_case` also
-runs it (F-1608, [ADR 1695](adr/1695-f1608-registration-new-case-makes-a-solid-case.md)). A file name that leads out of `output` is refused, for a static or modal case it is still taken as given.
+runs it (F-1608, [ADR 1695](adr/1695-f1608-registration-new-case-makes-a-solid-case.md)). `edit_case` changes
+its settings in the file's own lines (F-1613, [ADR 1696](adr/1696-f1613-registration-edit-case-takes-solid-cases.md)). A file name that leads out of `output` is refused, for a static or modal case it is still taken as given.
 
 Values are SI numbers or unit strings (`"200 GPa"`, `"1 MPa"`, `"7850 kg/m^3"`) checked against the dimension of the key. Named
 tables (`[constraints.<name>]` and the like) are processed in ascending order of their names. Every problem (an unknown key, a
@@ -1221,7 +1222,10 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   instead of an eighth of the pull at another.
 - **It repeats** when the stress of no state changes from one pass to the next by more than `repeat_tolerance` (default 1e-3) of the
   largest difference between two states. Without that after `max_passes` (default 20) the run ends with an error: friction can carry a
-  part a little further in every pass, and there is no cycle then.
+  part a little further in every pass, and there is no cycle then. The message says by how much the states still change: in a press
+  fit of ten-node tetrahedra with a `repeat_tolerance` of 1e-5 it was 1.4e-4 after 40 passes, where bricks repeated after 2. If such
+  a change does not matter to you, set `repeat_tolerance` above it; if it does, look at the slip in `contacts`: the parts may
+  really creep along each other, and then they have no cycle.
 - **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
   refused, since the states are the stages.
 - **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
@@ -1425,9 +1429,17 @@ cut_out = true
   cells than those of that run it is not zero, and no fair force can close it. Such nodes are left out of the contact. The run says
   how many, their area and the largest gap or overlap among them, and so does `nodes_with_given_gap` (`number`, `area` in m2,
   `largest` in m) in the entry of the contact. One that is large against the interference shows a cut in a bad place or a finished
-  mesh that is too coarse there. Their pressure is given as 0. `sliding = "small"` gives the smoother pressure. A round face with
-  few facets in the finished run raises pressure and stress in the whole piece: with 3 on a quarter circle by 8 % and 13 % in a
-  press fit, with 6 by 2 %.
+  mesh that is too coarse there. Their pressure is given as 0. With bricks take `sliding = "small"`, and give
+  both bodies the same number of cells along a round contact: with 6 and 4 on a quarter circle single nodes had up to 2011 MPa in a
+  press fit, with 6 and 6 at most 115, as where all cells matched. The cells may differ elsewhere. Or set `drawn_distance = "ignore"`
+  for the contact, which took the peaks away for 3, 4 and 12 cells against 6 too. Set
+  `sliding = "small"` in the finished run as well: with the default a round contact has several answers, and the piece takes the
+  stress of the one that came over from the cut. In a press fit of bricks it was up to 19 % too high. With `small` in both runs the
+  piece was within 1 %, and within 3 % with only 3 facets on the quarter circle of the finished run. The report warns where
+  `case` names a finished run with the default, and where no `case` is given.
+  A mean pressure on the cut of more than twice that of the second row inside gives a warning, and `pressure_at_cut` (`mean`,
+  `inside`, Pa) in the entry of the contact: the piece then differs from the finished run, as in its interference, unless the
+  pressure really rises there.
 - **Bodies that touch, on a finer mesh.** At a round face or a corner two meshes of one shape differ a little, so that small cells of
   one body lie inside the other body of the finished run. The case is then refused, and you say which body belongs to which (F-1772,
   [ADR 1828](adr/1828-f1772-registration-the-bodies-of-a-cut-out-named-by-the-user.md)):

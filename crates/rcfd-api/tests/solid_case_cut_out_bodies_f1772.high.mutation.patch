@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cut_out_bodies_f1772 q3_a_piece_with_another_interference_than_the_finished_run
+diff --git a/crates/rcfd-api/src/solid_case/bodies.rs b/crates/rcfd-api/src/solid_case/bodies.rs
+index 38538e4e3..acb11dc31 100644
+--- a/crates/rcfd-api/src/solid_case/bodies.rs
++++ b/crates/rcfd-api/src/solid_case/bodies.rs
+@@ -1116,7 +1116,7 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport),
+ }
+ 
+ /// The pressure of a contact on the cut over that of the second row inside from which on it is told (F-1772, ADR 1828 D14).
+-const HIGH_AT_CUT: f64 = 2.0;
++const HIGH_AT_CUT: f64 = 200.0;
+ 
+ fn high_at_cut(name: &str, mean: f64, inside: f64) -> String {
+     format!(

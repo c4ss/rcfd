@@ -126,3 +126,7 @@ The users need it: on a round part with a press fit, friction changes the swing 
 | J3 the conditions left out are named in every state, and no point left out has friction | there | D10 | as said | exact | code verification |
 
 The heat of J is one temperature for all, 80 K above the reference, with different expansion of the two bodies. Third planted fault: conditions within the tolerance keep their friction. What it changes is not known yet, so it is made only if a run shows a difference above the limit of a check; otherwise the record says that the rule is not proven by a fault.
+
+## Amendment 4, 2027-01-01: the warning at the cut, in states; before any run
+
+The warning of ADR 1828, D14, holds for each state by itself: the report names the state, and `pressure_at_cut` stands in the contact of that state. Check J4: in the runs of J no state has it (limit none; the cut row bears next to nothing where its conditions are left out).
