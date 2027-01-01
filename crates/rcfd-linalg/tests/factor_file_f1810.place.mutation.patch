@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --test factor_file_f1810 b1_the_numbers_of_a_file_are_those_of_memory
 diff --git a/crates/rcfd-linalg/src/sparse_chol.rs b/crates/rcfd-linalg/src/sparse_chol.rs
-index 77670b4ad..c2ba349b4 100644
+index 019bd9a2b..615d674d4 100644
 --- a/crates/rcfd-linalg/src/sparse_chol.rs
 +++ b/crates/rcfd-linalg/src/sparse_chol.rs
-@@ -2246,7 +2246,7 @@ impl CondensedLdlt {
-         let v = &self.f.values;
-         match &self.file {
-             None => Ok(Cow::Borrowed(&v[s])),
--            Some(file) => file.read(v.start[s], v.start[s + 1] - v.start[s]).map(Cow::Owned),
-+            Some(file) => file.read(v.start[s].saturating_sub(1), v.start[s + 1] - v.start[s]).map(Cow::Owned),
-         }
+@@ -2117,7 +2117,7 @@ impl Filed {
+     /// What `work` makes of the columns `from..to` of supernode `s`, whose front has the order `m`.
+     fn read(&self, s: usize, m: usize, [from, to]: [usize; 2], work: impl FnOnce(&[f64])) -> Result<(), SkylineError> {
+         let first = off(from, m);
+-        self.file.with(self.at[s] + first, off(to, m) - first, work)
++        self.file.with((self.at[s] + first).saturating_sub(1), off(to, m) - first, work)
      }
+ }
  
