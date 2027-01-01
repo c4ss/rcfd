@@ -7,6 +7,8 @@ pub(crate) struct FieldGrowth {
     sweeps: usize,
     /// Largest change of the first [`FieldGrowth::FIRST`] sweeps.
     first: f64,
+    /// The changes of the last sweeps in a row that were large beside the measure without the present range.
+    creep: Vec<f64>,
 }
 
 /// The place and the size of the largest change of a field that grows.
@@ -21,9 +23,17 @@ impl FieldGrowth {
     pub(crate) const FIRST: usize = 10;
     /// A change this many times the measure is growth.
     pub(crate) const FACTOR: f64 = 100.0;
+    /// Slow growth, with the numbers of ADR 1853: so many sweeps in a row, a rise from the first to the last of them, a range of the
+    /// field over the measure, and the part of the largest value that is rounding.
+    const CREEP_SWEEPS: usize = 50;
+    const CREEP_RISE: f64 = 1.1;
+    const CREEP_RANGE: f64 = 1e4;
+    const CREEP_FLOOR: f64 = 1e-6;
 
     /// Takes the values before and after a sweep. The field grows when its largest change is more than [`FieldGrowth::FACTOR`]
-    /// times the larger of two measures: the largest change of the first sweeps, and a thousandth of the range of `before`.
+    /// times the larger of two measures: the largest change of the first sweeps, and a thousandth of the range of `before`. That range
+    /// grows with the field and hides a growth of less than about 10 % to a sweep, so the field also grows when its change stays
+    /// that large beside the first measure alone for [`FieldGrowth::CREEP_SWEEPS`] sweeps, rises, and has made a large range.
     pub(crate) fn check(&mut self, before: &[f64], after: &[f64]) -> Option<Grown> {
         let mut most = Grown { cell: 0, change: 0.0 };
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -39,7 +49,20 @@ impl FieldGrowth {
             self.first = self.first.max(most.change);
             return None;
         }
-        (most.change > Self::FACTOR * self.first.max(1e-3 * (hi - lo))).then_some(most)
+        let own = self.first.max(Self::CREEP_FLOOR * lo.abs().max(hi.abs()));
+        if most.change > Self::FACTOR * own {
+            self.creep.push(most.change);
+            if self.creep.len() > Self::CREEP_SWEEPS {
+                self.creep.remove(0);
+            }
+        } else {
+            self.creep.clear();
+        }
+        let fast = most.change > Self::FACTOR * self.first.max(1e-3 * (hi - lo));
+        let slow = self.creep.len() == Self::CREEP_SWEEPS
+            && most.change >= Self::CREEP_RISE * self.creep[0]
+            && hi - lo > Self::CREEP_RANGE * own;
+        (fast || slow).then_some(most)
     }
 }
 
@@ -72,6 +95,20 @@ mod tests {
         println!("L2 a growing series is seen at sweep {grows:?}");
         assert!(grows.is_some_and(|n| n < 100));
         assert_eq!(seen(|n| 0.9_f64.powi(n as i32)), None);
+        // amendment 6: slow growth of a one-sided change, 1.9 % to a sweep; the same size without a rise is left alone
+        let one_sided = |rate: f64| {
+            let mut g = FieldGrowth::default();
+            let mut now = [0.0, 100.0];
+            (1..=2000).find(|&n| {
+                let before = now;
+                now[1] += if n <= 10 { 1e-3 } else { rate.powi(n) };
+                g.check(&before, &now).is_some()
+            })
+        };
+        let slow = one_sided(1.019);
+        println!("L2 a growth of 1.9 % is seen at sweep {slow:?}");
+        assert!(slow.is_some_and(|n| n < 300));
+        assert_eq!(one_sided(1.0), None);
         assert_eq!(seen(|n| if n % 2 == 0 { 1e-15 } else { 3e-13 }), None);
     }
 }

@@ -136,3 +136,9 @@ In L2, a case that does not end may be at most 1000 inlet temperatures away from
 A pipe wedge of one cell in angle, with `velocity = "symmetry"` on its two sides, diverges within 15 to 120 iterations at angles of 0.05 to 0.35 rad and settles at 0.5 and 0.8 rad; this is the flow alone, without temperature, in a steady `k_omega_sst` run with the first cell at y+ 30, whether with `simplec` or `simple`, `linear_upwind` or `upwind`, `alpha_u` 0.8 or 0.5. The sides oblique to the axes are needed for it: a slab of the same thickness and the same cells across, with both sides along an axis, settles to a continuity residual of 2e-13, while a wedge with only one side along an axis still diverges.
 
 Laminar runs of the 0.0873 rad wedge did not diverge in 600 iterations but did not settle either. This is the wedge that users draw for a pipe, so it gets an item of its own; nothing here changes it.
+
+## Amendment 6, 2027-01-01: slow growth, before the first judged run
+
+F-1797 found a gap in the rule of D8. A thousandth of the range of the temperature grows with the temperature, so growth of less than about 10 % to a sweep is never seen; in one of its cases 1.9 % to a sweep reached values of 5e18 without a stop. Its rule for slow growth (ADR 1853, amendment 1) is taken with the same numbers: the run also ends when the largest change has been above 100 times the measure without the present range for 50 sweeps in a row, the last of them at least 1.1 times the first, and the range is above 10,000 times that measure. The measure is at least a millionth of the largest value.
+
+L2 and L3 hold for this rule too, with their limits as they are. The made-up series get one that grows by 1.9 % to a sweep, which must be seen, and one of the same size that does not rise, which must not. Hosted run 53161453144 was queued before this and tests the rule without it; L2 and L3 are judged on a run with it.
