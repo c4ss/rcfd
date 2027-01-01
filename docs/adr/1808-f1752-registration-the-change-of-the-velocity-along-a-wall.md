@@ -234,3 +234,28 @@ Settings as in the rows with all keys: `linear_upwind` with the gradient over th
 | diffusion | the lead expects this term to be the cause. On bricks the same straight line gives only 4 to 5 % too much from the second cell on (T2) |
 | convection | my own expectation: the largest imbalance, because the speed times the slope of `omega` is large against the other terms: about `u+ / (kappa y+)` times the cell's own share of slant |
 | T4b with all terms as in the code | 1.3 to 1.8 in E and just above. If it stays below 1.15, the surplus comes from the coupling with `k` or the speed and not from this equation |
+
+## Amendment 8, 2027-01-01: T4 and the first half of T1; a question about the cure, registered before it is computed
+
+**T4b.** The `omega` equation solved alone, `u`, `k` and `nu_t` held. Mean of `omega` over the exact value, 8 cells. Cells above E are split at 300 wall units (0.15 of the height):
+
+| | free mesh: E, above, 300 to 600 | split bricks: the same |
+|---|---|---|
+| all keys, as in the code | **1.65, 1.70, 1.29** | 1.33, 1.41, 1.17 |
+| shear exact | 1.64, 1.67, 1.26 | 1.31, 1.36, 1.12 |
+| diffusion exact | 1.68, 1.71, 1.23 | 1.31, 1.35, 1.08 |
+| **convection left out** | **1.02, 1.09, 1.06** | 1.02, 1.15, 1.09 |
+| shear exact and convection left out | 1.00, 1.02, 1.01 | 1.01, 1.05, 1.03 |
+| shipped (`upwind`, no slanted part) | **1.87, 2.04, 1.72** | 1.49, 1.47, 1.28 |
+| shipped, convection left out | 1.07, 1.12, 1.08 | 1.09, 1.14, 1.10 |
+
+**The convection of `omega` is the cause.** Nothing changes along the channel, so it should be zero. In the single cells it is 11 to 24 times the destruction (T4a, rms over each class), with either sign. The flow is fast, it crosses slanted faces, and `omega` falls so steeply from one cell to the next that the value rebuilt at the face is wrong. The sizes 1.65 and 1.70 fit T2, which found 1.49 and 1.75 in the solver. Both guesses of the lead are answered: the shear explains 1 to 5 percent, the diffusion nothing to speak of. T4b as a whole came out as expected (1.3 to 1.8), and the order of the causes as in the third row of the table of amendment 7.
+
+**T1 at 8 cells.** One layer of prisms: all keys 20.243, none 21.709; without the layer 20.237 and 21.637. **It does not help at all.** That fits T4: the error sits in the slanted cells above. The rows at 16 cells decide, as registered.
+
+**T5, the same script.** Near the wall `1/omega` is a straight line in y. If the face value for the convection is rebuilt from `1/omega` with its gradient, in place of `omega`, a linear fit is exact there. In the layer next to the wall, where the flow is resolved, `omega` goes like `1/y^2`; a fit of the logarithm is the middle way, and solving for `ln omega` is known in print. Only the rebuilt face value changes, not the equation.
+
+| | Expected, all keys otherwise, T4b on the free mesh and split bricks at 8 cells |
+|---|---|
+| rebuilt from `1/omega` | E and above within 1.15, like convection left out |
+| rebuilt from `ln omega` | between that and today |
