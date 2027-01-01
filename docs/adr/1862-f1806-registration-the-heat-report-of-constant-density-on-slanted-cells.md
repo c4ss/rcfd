@@ -1,0 +1,55 @@
+# ADR 1862: F-1806 registration: the heat report of constant density on slanted cells
+
+- Status: registered 2027-01-01, before any code of this item
+- Item: F-1806
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
+
+Size (agent): one function, one test file; 0; 0; 0; 20000
+
+Brief: [docs/adr/briefs/f1806-the-heat-report-of-constant-density-on-slanted-cells.md](briefs/f1806-the-heat-report-of-constant-density-on-slanted-cells.md)
+
+## The fault
+
+`reports.<name>.type = "heat_flow"` with constant density and without solid zones reads `EnergySolver::heat_flow_out` or `heat_flow_out_var`: `-k dT/dn |S|` with the slope from the cell centre to the face. On a face with a given temperature and a cell slanted to it, the equation has the further part `k_cond K . g` of [ADR 1861](1861-f1805-registration-the-flux-report-of-a-scalar-on-slanted-cells.md) there (`K` the part of the area along the face, `g` the gradient in the cell). The report leaves it out. The heat with solid zones (`cht::conductive_face_flows_opt`) and the heat of a gas (ADR 1797) have it already.
+
+## What a repair would move (by reading, before any code)
+
+Nothing moves on cells that stand square on the wall, with `upwind`, `central` and `blended`, or where the temperature does not change along the wall. Every reader of today's functions in the repository:
+
+| Reader | Mesh | Moves |
+|---|---|---|
+| `rcfd-fv/tests`: `coupled_open`, `diag_cavity_ra1e6`, `natural_convection`, `transient_buoyancy`, `validation_natural_convection`, `varden_limits` (`wall_gradient`) | boxes | no; `wall_gradient` itself is not changed either |
+| `rcfd-api/tests`: `properties`, `radiation`, `report_conductivity`, `tabulated_properties`, `thermal_extras_case`, `transient_energy`, `zone_sources`, `f249_warm`, `f249_default_bits` | `box_2d`, `channel_2d` | no |
+| `rcfd-cli/tests`: `study_w20c`, `map_warm_f329`; `python/tests/test_rcfd.py` | `box_2d`, `channel_2d`, `cavity_2d` | no |
+| `rcfd-cli/tests/wiring.rs` `w3` | `nozzle_2d` (slanted) | no: the case is only validated, not run, and it is a gas |
+| `rcfd-api/tests`: `cht_case`, `cht_flows_f289`, `coupled_cht`, `coupled_solids_f1275` | solid zones | no: the other function |
+| example cases `heated-cavity-ra1e3`, `-ra1e4` | `box_2d` | no |
+| `radiation.rs`, Rosseland wall flow (`wall_gradient`) | its tests are on `channel_2d` | no, but it has the same gap |
+
+So no test, example or golden is expected to move. What moves is the printed heat of users' cases on tetrahedra, or on other slanted cells, at a wall whose temperature is given and changes along the wall. Row H5 gives sizes.
+
+## Design
+
+- **D1.** `EnergySolver::solved_heat_flow_out(patch, k_of_t)` stands beside today's functions: today's sum plus the part along the face from `scalar::slanted_boundary_slopes`, with the conductivity the report takes. Today's functions keep their bodies.
+- **D2.** No caller changes in this item. Which printed values may change is the maintainer's decision; the change of the callers is given to the lead as a patch.
+- **D3.** Only where the convection scheme has a gradient, and not on faces with a slant below 1e-12, as in ADR 1861.
+
+## Checks
+
+Box of tetrahedra of ADR 1670, 4 bricks a side; the layers of wedges of ADR 1861.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| H1 | a temperature linear in all three directions put in: heat through each side against the exact one | 1e-10 of the largest | as F1 of ADR 1861 | not stated | code verification |
+| H2 | solved, temperatures on all sides not linear along them, a source, no flow: heat through all sides minus the source | 1e-9 of the sum of the heats | as F2 | not stated | code verification (conservation) |
+| H2c | H2 with today's function | at least 1e-4 | shows that H2 can fail | unknown | code verification (control) |
+| H3 | H2 with a conductivity that depends on the temperature | as H2 | D1 | not stated | code verification (conservation) |
+| H4 | wedges square on the wall, a box, and the tetrahedra with `upwind`: today's function | the same bits | D3 | exact | unchanged default output |
+| H5 | change of the wall heat on the tetrahedra of H2 and on wedges leaning by 20 degrees, with a uniform wall and with a wall whose temperature changes along it | reported | | not stated | code verification |
+| H6 | all tests and goldens that exist | unedited, green | D2 | not stated | unchanged default output |
+
+**Planted fault.** The part left out (H1 and H2 must fail).
+
+**Decision rule.** The function is done when H1 to H4 and H6 hold. The item stays partial until the maintainer has decided on the callers.
+
+**Not covered.** The Rosseland wall flow. Walls with a wall function for the temperature, where the diffusivity at the face is not `k`; that is for F-1796.
