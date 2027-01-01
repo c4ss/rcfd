@@ -40,7 +40,8 @@ use crate::restart::{self, Levels, Reader, RestartState};
 use crate::wall::{wall_distance, Roughness, SpaldingLaw};
 use rcfd_core::vec3;
 use rcfd_core::Result;
-use rcfd_fv::convection::{convection, ConvScheme};
+use rcfd_fv::convection::ConvScheme;
+use rcfd_fv::convection_positive::convection_positive;
 use rcfd_fv::ddt::{add_ddt, History, TimeScheme};
 use rcfd_fv::diffusion::{laplacian_opt, GradientOptions};
 use rcfd_fv::gradient::{green_gauss, least_squares, point_neighbour_gradient};
@@ -531,7 +532,7 @@ impl KOmegaSst {
             None
         };
         let wide = point_neighbour_gradient(g, self.convection, &cells, &bvals, &[]);
-        let mut m = convection(
+        let mut m = convection_positive(
             g,
             phi,
             &cells,
