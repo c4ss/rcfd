@@ -174,3 +174,20 @@ A wedge of 5 degrees gave no comparison: it diverged with and without the key, a
 ## What follows, 2027-01-01
 
 The key stays off by default. The run with the key as if it were the default is held back on the lead's word: so far there is no gain that would speak for it. `linear_upwind` had about a fifth of the scatter in the uniform stream, but ran away at iteration 4 between the plates on the same mesh, so the page of the case schema gives both numbers and names `upwind` as the safe choice.
+
+## The held log layer of ADR 1816, 2027-01-01
+
+Reported, not judged. Run 53085042145 (Linux), a run-only build with the key of F-1760 (`turbulence.omega_face_value = "omega_times_distance"`) and this one. Row W1 of ADR 1816: `omega` over its exact value, in cells that touch the wall with an edge or a corner, and in those above up to 300 wall units. 1 is exact.
+
+| `turbulence.convection` | F-1760 | free tetrahedra | bricks cut into tetrahedra |
+|---|---|---|---|
+| `upwind` | off | 1.89, 2.22 | 1.52, 1.60 |
+| `linear_upwind` | off | 1.67, 1.75 | 1.36, 1.90 |
+| `tvd_van_leer`, `gradient` | off | 1.35, 1.34 | 1.25, 1.41 |
+| `tvd_van_leer`, `bounded` | off | 1.75, 1.99 | 1.39, 1.53 |
+| `upwind` | on | 1.05, 1.06 | 1.09, 1.14 |
+| `linear_upwind` | on | 1.06, 1.09 | 1.07, 1.09 |
+| `tvd_van_leer`, `gradient` | on | 1.01, 1.02 | 1.05, 1.11 |
+| `tvd_van_leer`, `bounded` | on | 1.04, 1.04 | 1.05, 1.11 (not settled in 3000 iterations) |
+
+**Near a wall `bounded` loses most of what the limited scheme gains over `upwind`** unless the key of F-1760 is set; with it the two values are within 3 percent of each other. This layer is held, with speed and eddy viscosity given, and there `gradient` does not run away. One run with both keys did not settle to 1e-7.
