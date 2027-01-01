@@ -326,3 +326,11 @@ The numbers of amendment 9 came from split bricks whose inner points were not mo
 It falls with the viscosity, so it belongs to the convection. My explanation: each face carries the product of two speeds, both taken at its centre. Both are linear in y and exact there, but their product is a square, and the centre of a face gives its mean only to second order. On points that are not moved these errors cancel. So the profile is no exact solution of the scheme on moved points, and the expectation of 1e-8 in the registration was wrong for the mesh it named. That this error shrinks with the cells was not checked.
 
 V5 now uses the points as they stand. The limit of 1e-6 stays. This is the second change of this set-up after a result.
+
+## Sources read (2027-01-01)
+
+Written by Claude, the background agent of F-1752; nothing above this heading was changed.
+
+| citation | status | where | finding |
+| --- | --- | --- | --- |
+| That solving for `ln omega` is known in print (amendment 8, written from memory) | `read` | Hartmann, Held and Leicht, "Adjoint-based error estimation and adaptive mesh refinement for the RANS and k-omega turbulence model equations", section 2, the text below equation 1, at `elib.dlr.de/67469/1/HHL11.pdf` (the author's file, first 6 of 21 pages read) | agrees: the equations are written for `ln omega` "for a more moderate near-wall behaviour of the variable", and this keeps `omega` positive. The paper does this for a discontinuous Galerkin scheme and says nothing about tetrahedra or wall functions. |
