@@ -210,7 +210,11 @@ fn r8_the_laminar_force() {
 fn r9_a_continued_run_keeps_every_bit() {
     let solver = format!("{SIMPLEC}{DAMPED}bulk_velocity = 19.6\nmomentum_rel_tol = 1e-8\npressure_rel_tol = 1e-8\n");
     let text = channel(Mesh::Bricks, false, "", &solver, 19.6);
-    let steps = |sim: &mut Simulation| (0..20).for_each(|_| drop(sim.step()));
+    let steps = |sim: &mut Simulation| {
+        (0..20).for_each(|_| {
+            let _ = sim.step();
+        })
+    };
     let file = std::env::temp_dir().join(format!("rcfd_f1755_{}.rcfd", std::process::id()));
     let (mut whole, mut second) = (start(&text), start(&text));
     steps(&mut whole);

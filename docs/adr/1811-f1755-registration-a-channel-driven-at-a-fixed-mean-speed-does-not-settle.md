@@ -168,3 +168,7 @@ Every `damped` run settles, and the mean speed stands still to 1e-9 or better. I
 - Added here, before the hosted run: **R9**, a run continued from a restart file keeps every bit with `damped` (limit: exact; source: the claim of amendment 2 that no new state is needed; kind: code verification).
 
 A turbulent channel can now be driven either way. Whether `damped` becomes the default is the maintainer's decision: it would change the path and the last digits of every run with `bulk_velocity`, and take half or less of the iterations.
+
+## First hosted run (53100857750, Linux, 2027-01-01): no test ran
+
+The test file did not pass clippy, which the run treats as an error: R9 dropped a value that is only copied. I had reported clippy as clean before; that run most likely took older build output for up to date. The line is changed, nothing else in the test.
