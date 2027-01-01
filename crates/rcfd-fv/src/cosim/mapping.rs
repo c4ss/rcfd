@@ -505,7 +505,7 @@ fn directions(pts: &[Vec3]) -> (Vec3, Vec<(f64, Vec3)>) {
 }
 
 /// Eigenvalues and eigenvectors (columns) of a symmetric 3 x 3 matrix by the cyclic Jacobi method.
-fn symmetric_eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
+pub fn symmetric_eigen(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
     let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for _ in 0..64 {
         let off = a[0][1] * a[0][1] + a[0][2] * a[0][2] + a[1][2] * a[1][2];

@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1806",
+  "item": "F-1750",
+  "base": "bde202011424c9fd40bfb43cab8b00ec79f07fea",
+  "status": "todo",
+  "note": "ADR 1806, 2026-12-31, registered: the pin and the switch Follow readings of a window show what the person asked at once and send one request after the other, so that a second click before the engine has answered the first is not lost. No run yet.",
+  "follow_ups": []
+}

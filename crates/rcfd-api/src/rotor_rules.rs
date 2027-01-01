@@ -120,6 +120,14 @@ fn length(input: &Input, settings: &Value, raw: &Value, mesh: Option<&Mesh>) -> 
     Some(v)
 }
 
+/// Whether RP101 would fire for want of a unit (F-1685, ADR 1769 D4): the mesh file's import sidecar states none, and the
+/// case does not write `mesh.scale`.
+pub fn unit_not_stated(input: &Input, settings: &Value) -> bool {
+    let raw = raw_of(input.text, input.is_json);
+    length(input, settings, &raw, None)
+        .is_some_and(|l| l["explicit_scale"] == false && !UNITS.contains(&text_of(l.get("unit")).as_str()))
+}
+
 /// The facts of one rotor (ADR 1083 D3, D4, D6).
 fn rotor(omega: f64, raw_omega: Option<&Value>, axis_written: bool, r: Option<f64>, transient: Option<f64>) -> Value {
     let mut v = json!({"axis_written": axis_written, "omega_written": raw_omega.is_some(),
