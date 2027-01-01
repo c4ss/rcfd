@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cut_out_bodies_f1772 p_bricks_with_other_cells_on_the_two_sides_of_a_contact_that_is_cut
 diff --git a/crates/rcfd-fem/src/contact/given.rs b/crates/rcfd-fem/src/contact/given.rs
-index c81d31759..047add4eb 100644
+index e9e9509d8..41990ce19 100644
 --- a/crates/rcfd-fem/src/contact/given.rs
 +++ b/crates/rcfd-fem/src/contact/given.rs
-@@ -36,7 +36,7 @@ impl ContactSet {
-         let mut marks = self.given.borrow_mut();
-         let mut found = false;
+@@ -39,7 +39,7 @@ impl ContactSet {
          for (k, (p, entries)) in self.pairs.iter().zip(all).enumerate() {
--            let most = if p.points.is_none() { FREE_AT_NODE } else { FREE };
-+            let most = if p.nodes.is_empty() { FREE_AT_NODE } else { FREE };
+             // the faces of linear cells have points only where the covered part of them counts
+             let linear = p.points.is_none() || p.cover.is_some();
+-            let most = if linear { FREE_LINEAR } else { FREE };
++            let most = if linear { FREE } else { FREE };
              for (i, e) in entries.iter().enumerate().filter(|(_, e)| misses(e)) {
                  if e.kin.as_ref().is_some_and(|kin| given(kin, most)) {
                      if marks.is_empty() {
