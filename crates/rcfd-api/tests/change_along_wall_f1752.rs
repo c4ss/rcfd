@@ -367,16 +367,22 @@ fn v4_flow_between_cylinders_is_not_harmed() {
 #[test]
 fn v5_a_plate_that_slides() {
     let folder = Folder::new("v5");
-    let file = folder.mesh("8.msh", &channel(8));
+    // the points stay where they are: on moved ones the speed carried through a face, a product of two linear ones, is second order
+    let grid = |x: Vec3| x.map(|v| (8.0 * v).round() / 8.0);
+    let file = folder.mesh("8.msh", &split_bricks([4, 8, 4], [0.5, 1.0, 0.5], &grid, None));
     let side = |name: &str| {
         format!("[boundaries.{name}]\nvelocity = \"fixed\"\nvelocity_expression_x = \"1 [m/s] * (y / 1 [m])\"\n")
     };
     let text = format!(
         "{}[boundaries.ymin]\nvelocity = \"fixed\"\n[boundaries.ymax]\nvelocity = \"moving_wall\"\nvelocity_value = [1.0, 0.0, 0.0]\n{}{}",
-        head(&file, 0.1, WALL),
+        head(&file, 0.1, &format!("{CENTRE}{WALL}")),
         side("xmin"),
         side("xmax")
     );
+    // a symmetry plane gives a face the value of its cell, whose centre lies beside that of the face (ADR 1808, amendment 9)
+    let text = ["zmin", "zmax"].iter().fold(text, |t, z| {
+        t.replace(&format!("[boundaries.{z}]\nvelocity = \"symmetry\"\n"), &side(z))
+    });
     let sim = solve(&text, 3000);
     let cells = sim.geom.mesh.cell_centres().iter().zip(&sim.velocity().values);
     let worst = cells

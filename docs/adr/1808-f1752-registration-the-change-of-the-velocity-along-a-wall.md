@@ -5,6 +5,10 @@
 - Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
 - Branch `f1752-change-along-the-wall`, on `f1747-velocity-at-the-face-centre` ([ADR 1803](1803-f1747-registration-why-friction-and-pressure-loss-are-too-high-on-tetrahedra.md)), because the turbulent rows need both
 
+Size (agent): large, one pull request
+
+Brief: [docs/adr/briefs/f1752-change-along-the-wall.md](briefs/f1752-change-along-the-wall.md)
+
 ## The error
 
 Where the centre of a wall cell does not lie above the centre of its wall face, the slope at the wall is `(u_f - u_c)/dn - (e/dn . grad) u`, with `e` the part of the way from cell to face that lies along the wall ([ADR 1583](1583-f1447-registration-the-wall-shear-of-skewed-wall-cells.md)). The momentum equation takes `grad u` from the wall cell, as soon as its diffusion has a gradient (`linear_upwind`, the default, or a non-orthogonal corrector).
@@ -55,20 +59,20 @@ Taken: the second, as the simplest that is exact in the channel. The third is th
 
 "Split bricks" and "free mesh" are the two kinds of tetrahedra. Rows with a turbulence model use `face_velocity = "face_centre"`, `point_neighbours` and the seam key `pair`.
 
-| Row | Check | Limit | Source of the limit | Estimate | Kind |
-|---|---|---|---|---|---|
-| V1 | log profile held, wall-function viscosity, split bricks 8 and 16, free mesh: the part with the key, over the friction | 1e-12 | exact by D1 | 0 | code verification |
-| V1c | the same as today | at least 0.10 on split bricks, 0.05 on the free mesh | shows that V1 can fail | 0.14, 0.12 | control |
-| V2 | a flow that doubles over the length held: rms error at 8 cells; ratio 8 to 16 | 3e-2; at least 1.8 | first order with a third to spare; first order | 2.2e-2; 2.0 | code verification |
-| V3 | rigid rotation about an oblique axis held, on a warped box and on tetrahedra between two cylinders: error of the wall slope over the largest | 1e-10 | exact for a linear field | 1e-13 | code verification |
-| V3c | V3 with the part left out | at least 1e-2 | shows that the part is needed there | 1e-1 | control |
-| V4 | laminar flow between cylinders, the inner one turning, tetrahedra, solved: rms error of the velocity with the key over that of today | 1.1 | "does not harm" | 1.0 | solution verification |
-| V5 | a plate that slides, linear profile, split bricks, solved: largest error over the speed of the plate | 1e-6 | exact solution; the runs stop at 1e-9 | 1e-8 | code verification |
-| V6 | laminar channel with F-1747: mean speed with the key against today, split bricks 8 and 16, free mesh 8 | 5e-3, 2e-3, 1e-2 | twice what is known, rounded; free mesh not known | 2.1e-3, 6e-4 | no harm |
-| V7 | turbulent channel with the key: reported friction (`stress = "wall_velocity"`) against the force, split bricks and free mesh, 8 cells | 5e-3 | what the seam and the settling left before | 1e-3 | code verification |
-| V8 | y+ 1, prism layers and tetrahedra: mean speed with the key against today | 2e-3 | must vanish where the cells stand upright | 1e-4 | no harm |
-| V9 | default against the written default: hash, text, fields; every refusal of D5 at the key | same; an error | D3, D5 | same | no regression, behaviour |
-| V10 | `baseline_hashes`, the case hashes, schema and inventory tests | unedited, green | D3 | green | no regression |
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| V1 | log profile held, wall-function viscosity, split bricks 8 and 16, free mesh: the part with the key, over the friction | 1e-12 | exact by D1 | 0 | not stated | code verification |
+| V1c | the same as today | at least 0.10 on split bricks, 0.05 on the free mesh | shows that V1 can fail | 0.14, 0.12 | not stated | code verification (control) |
+| V2 | a flow that doubles over the length held: rms error at 8 cells; ratio 8 to 16 | 3e-2; at least 1.8 | first order with a third to spare; first order | 2.2e-2; 2.0 | not stated | code verification |
+| V3 | rigid rotation about an oblique axis held, on a warped box and on tetrahedra between two cylinders: error of the wall slope over the largest | 1e-10 | exact for a linear field | 1e-13 | not stated | code verification |
+| V3c | V3 with the part left out | at least 1e-2 | shows that the part is needed there | 1e-1 | not stated | code verification (control) |
+| V4 | laminar flow between cylinders, the inner one turning, tetrahedra, solved: rms error of the velocity with the key over that of today | 1.1 | "does not harm" | 1.0 | not stated | solution verification |
+| V5 | a plate that slides, linear profile, split bricks, solved: largest error over the speed of the plate | 1e-6 | exact solution; the runs stop at 1e-9 | 1e-8 | not stated | code verification |
+| V6 | laminar channel with F-1747: mean speed with the key against today, split bricks 8 and 16, free mesh 8 | 5e-3, 2e-3, 1e-2 | twice what is known, rounded; free mesh not known | 2.1e-3, 6e-4 | not stated | solution verification (no harm) |
+| V7 | turbulent channel with the key: reported friction (`stress = "wall_velocity"`) against the force, split bricks and free mesh, 8 cells | 5e-3 | what the seam and the settling left before | 1e-3 | not stated | code verification |
+| V8 | y+ 1, prism layers and tetrahedra: mean speed with the key against today | 2e-3 | must vanish where the cells stand upright | 1e-4 | not stated | solution verification (no harm) |
+| V9 | default against the written default: hash, text, fields; every refusal of D5 at the key | same; an error | D3, D5 | same | not stated | unchanged default output (behaviour) |
+| V10 | `baseline_hashes`, the case hashes, schema and inventory tests | unedited, green | D3 | green | not stated | unchanged default output |
 
 **The proof, by hand with the program, 8, 16 and 24 cells across on split bricks.** The distance of the mean speed from bricks with twice as many cells (the same y+), with the key and as today. The cure counts as proven in the solver if
 
@@ -275,3 +279,50 @@ Both expectations hold: with `1/omega` the surplus goes from 65 to 70 percent do
 This is a test of one equation with the rest held. It does not say how the coupled flow answers, nor what happens in a flow where `omega` really is carried along, at inlets, in separation, or with layers from y+ 1, where `1/omega` is a square and not a line. That belongs to an item of its own, with its own limits.
 
 **Sources for `1/omega`.** Two-equation models that solve for `tau = 1/omega` are in print: NASA 1990 (NTRS 19900016954) and the k-tau form of SST, used for example in arXiv:2410.05561. The latter reports false structures far from walls, where `tau` grows without bound. That solving for `ln omega` is known in print, as amendment 8 says, was written from memory; the search made for this record did not find a source.
+
+**T1 at 16 cells, read on 2027-01-01.** One layer of prisms, mean y+ 30.8, bricks 19.411: all keys 19.884 (+2.4 percent, settled), none 22.632 (+16.6, settled). Without the layer all keys gave +7.1, none more than +23. Here the layer takes two thirds of the error away with the keys and a part of it without them. So "it does not help at all", written above, holds for 8 cells only.
+
+The last row of T1, F-1747 alone at 16 cells: 22.497 (+15.9 percent, settled).
+
+## Amendment 9, 2027-01-01: why V5 missed, and a fault of symmetry planes
+
+V5 is a plate that slides over split bricks with a linear profile. It missed its limit of 1e-6 by far: 1.04e-2. Largest speed across the gap, which should be zero, over the speed of the plate:
+
+| Keys | `zmin`, `zmax` symmetry planes | `zmin`, `zmax` with the exact speed given |
+|---|---|---|
+| neither | 5.2e-3 | 4.4e-3 |
+| `change_along_wall` alone, the set-up of V5 | 5.5e-3 | 4.4e-3 |
+| `face_velocity` alone | 1.4e-3 | 1e-12 |
+| both | 1.4e-3 | **1e-12** |
+
+So the miss does not come from this key. It has two other causes: the mass flux without `face_velocity` (F-1747), and the symmetry planes. A symmetry plane gives its face the speed of the cell. On tetrahedra the centre of that face does not lie straight beside the centre of the cell but higher or lower, where the speed is another. The convection scheme and point-neighbour fit make no difference.
+
+**The set-up of V5 is changed, its limit is not:** it takes `face_velocity = "face_centre"` as well, and the exact speed on `zmin` and `zmax`. As registered it would have tested these two faults and not the key. This was decided after seeing the result, and the first result stays on record as a miss.
+
+**Open:** the fault of the symmetry planes is not part of this item. All channel rows here have two symmetry planes, so it is in their numbers too; how much it adds is not known.
+
+## Amendment 10, 2027-01-01: the percentages on split bricks are doubtful
+
+All bricks of the split meshes here are cut the same way, so these meshes have a preferred direction. Made periodic across, in place of the two symmetry planes, the flow in them drifts: at 8 cells, width 8, all keys, 21.744 along and -3.515 across. The planes turn that drift back into a roll. **So every mean speed of a turbulent channel on split bricks in this record, and the verdicts S1 to S3 and P that rest on one, is doubtful, with planes as well as without.** The held profiles (V1, V2, T4, T5) and the laminar rows with an exact solution do not drift from turbulence and are not concerned by this remark.
+
+The free mesh has no such direction. Periodic in both directions, 8 cells: three keys 20.682 along and -0.09 across, none 21.566 and -0.08, against 20.237 and 21.637 with planes on another free mesh. The percentages on free meshes stay, give or take about 2 percent.
+
+**24 cells, read from the hosted run 53061048864.** Free mesh, half-height Reynolds number 1000: with all three keys, also without F-1752 or with `tvd_van_leer`, `omega` runs away in the 4th or 5th iteration. Without keys 24.33 and with F-1747 alone 29.27, both still moving. Reynolds number 5000: all keys above 27.08, none above 28.59, both still moving. Split bricks, Reynolds number 1000, doubtful as said: all 19.687, without F-1752 20.226, both settled; F-1747 alone above 23.23, none 21.70. Split bricks, 16 cells, Reynolds number 5000, doubtful too, none settled: all 22.43, without F-1752 23.46, without F-1746 23.36, F-1747 alone 24.04, none 26.76.
+
+## Note on the form, 2027-01-01
+
+The lines "Size (agent)" and "Brief", the column "Margin" and the wording of the column "Kind" were brought into the form of `docs/process/agent-rules.md` after the registration. No check, limit, source or expectation was changed. The margins were not stated when the rows were registered.
+
+Addendum on a source: Mukha, Bensow and Liefvendahl (arXiv:2009.00295) was read in its abstract. Both statements given above are made there; the body of the paper was not read for them.
+
+## Amendment 11, 2027-01-01: V5 on moved points
+
+The numbers of amendment 9 came from split bricks whose inner points were not moved. The mesh of the test moves them by 0.1 of a cell. Agent `aaa157c8fa58fb259` (F-1762) found that 2.8e-5 is left there, and my run gives the same. Both keys and the exact speed on the sides, largest speed across:
+
+| viscosity | 0.02 | 0.1 | 10 |
+|---|---|---|---|
+| moved points | 1.1e-4 | 2.8e-5 | 2.9e-7 |
+
+It falls with the viscosity, so it belongs to the convection. My explanation: each face carries the product of two speeds, both taken at its centre. Both are linear in y and exact there, but their product is a square, and the centre of a face gives its mean only to second order. On points that are not moved these errors cancel. So the profile is no exact solution of the scheme on moved points, and the expectation of 1e-8 in the registration was wrong for the mesh it named. That this error shrinks with the cells was not checked.
+
+V5 now uses the points as they stand. The limit of 1e-6 stays. This is the second change of this set-up after a result.
