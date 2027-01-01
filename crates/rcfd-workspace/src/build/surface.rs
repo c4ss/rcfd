@@ -501,6 +501,22 @@ fn told(r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
     if let Some(why) = &r.inside {
         v["inside"] = json!(why);
     }
+    let bent: BTreeSet<u32> = r
+        .walls
+        .iter()
+        .flat_map(|(_, g)| &g.limits)
+        .flat_map(|l| l.beside.clone())
+        .collect();
+    if !bent.is_empty() {
+        let note = |t| {
+            format!(
+                "the layers stop at the edge of '{}', because that group is not plane; if it is made of several plane faces, one group \
+                 for each of them gives the full stack there",
+                name(t)
+            )
+        };
+        v["notes"] = json!(bent.iter().map(note).collect::<Vec<_>>());
+    }
     v
 }
 

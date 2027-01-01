@@ -686,7 +686,8 @@ the number of triangles; the checked meshes have a few thousand cells.
 - **The inside of a finished mesh is made anew,** with tetrahedra about as large as those that the mesh had at each place. A refinement inside
   survives roughly; the cells themselves do not. `surface.cells_brought` is the number of cells before.
 - A mirror plane, an inlet or an outlet beside a wall stays in its plane; the points on the common edge move within it. `surface.layers.planes` gives the
-  largest distance from each plane. **Where such a group is not plane, the layers stop at its edge,** and the report names it. `import_mesh` and
+  largest distance from each plane. **Where such a group is not plane, the layers stop at its edge,** and the report names it. Several plane
+  faces in one group, such as the roof and both sides of a duct, are not plane together: give each face a group of its own. `surface.layers.notes` says so. `import_mesh` and
   `check_case_mesh` warn of a group that is nearly plane, with the point that is off.
 - For each wall `surface.layers.walls` has its area, the area with the full stack, the smallest and largest first and total height, and under `limits` every
   reason for less, with the number of points and the place. Reasons are a sharp edge, a narrow place, a group beside it that is not plane, too little room in
