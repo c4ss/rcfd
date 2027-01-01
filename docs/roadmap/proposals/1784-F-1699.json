@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "adr": "1784",
+  "item": "F-1699",
+  "base": "2bb18f9e3bd2a934d472e08626d4fb6e15ee91cd",
+  "status": "partial",
+  "note": "ADR 1784, 2027-01-01, partial: with sliding = \"small\" and first surfaces of 3- and 4-node faces a contact node beyond the outline of the other surface carries the part of its faces that lies opposite. A rigid block over an elastic one gives the right pressure within 0.1 % at every node for any overhang and for cells that do not match. Single nodes of a press fit scatter less, since the pressure is a mean over the faces round a node. The report has the covered area, the nodes covered in part and those that take the pressure of their neighbours; the .vtu has the covered share.",
+  "gap": "Open: a first surface of ten-node cells is not treated. The report and a warning say so; a rigid block that hung over gave 0.82 of the force and 2.8 times the largest pressure. The whole gate has not run with it.",
+  "follow_ups": [
+    {
+      "key": "outline-ten-node",
+      "title": "A contact node of ten-node cells beyond the outline carries the part of its faces that lies opposite",
+      "deps": [
+        "F-1699"
+      ],
+      "acceptance": "The blocks O1, O2, O4 and O6 of ADR 1784 with ten-node tetrahedra as the first surface, straight and curved edges: the force within 0.1 % and the pressure at each node within a registered limit for every overhang, and the solve ends. Cases without an overhang keep their registered results. A planted fault is caught."
+    }
+  ]
+}

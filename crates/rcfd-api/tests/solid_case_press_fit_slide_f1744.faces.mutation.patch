@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_press_fit_slide_f1744 n2
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -2104,7 +2104,7 @@
+             return self.kin_at(pair, u, at, grid, held);
+         };
+         let mut kin = self.kin_at(pair, unmoved, at, grid, None)?;
+-        if let Some(n) = &pair.normals {
++        if let (Some(n), false) = (&pair.normals, true) {
+             kin = normals::turned(kin, n);
+         }
+         if pair.ignore_drawn {
