@@ -787,7 +787,8 @@ fn m1_a_uniform_temperature_stays_uniform_in_an_unsettled_flow() {
                type = \"fixed\"\nvalue = 300.0\n";
     let text = case(&mesh, 0.9, "temperature = \"zero_gradient\"", 12, dye)
         .replace("temperature = 1\n", "temperature = 300.0\n")
-        .replace("temperature_value = 1\n", "temperature_value = 300.0\n");
+        .replace("temperature_value = 1\n", "temperature_value = 300.0\n")
+        .replace("[solver]\n", "[solver]\npressure_rel_tol = 0.2\n");
     let sim = run(&text);
     let off = |name: &str| {
         let v = sim.field(name).unwrap();
