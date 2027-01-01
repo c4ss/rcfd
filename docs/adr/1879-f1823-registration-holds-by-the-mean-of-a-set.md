@@ -1,0 +1,53 @@
+# ADR 1879: F-1823 registration: a hold by the mean of a set, and what each fixed set bears
+
+Status: **REGISTERED 2027-01-01, before any code.** Results go in addenda at the end.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: `docs/process/agent-rules.md`, version 10. Base: the head of the branch `solid-stack`, 210adaea8.
+
+## The problem
+
+From the complaint of a user. A round ring is pressed into a round seat with friction and goes through several load states in a cycle. Nothing holds it exactly against a turn about its own axis, so one of its nodes was fixed in space. The warm body around it grows and moves, the ring may not follow at that node, and the node drags it round against the friction. That loads the whole fit, and the largest change from pass to pass sits beside the node. Nothing in the report said how much the node bore.
+
+**What there is today.** `[linear_constraints]` is an equation at each node of a set, so it holds the shape of the set too. `[rigid_sets]` makes the set rigid and `[supports]` are springs to ground; the contact solve refuses both. The reactions of each `[constraints.<name>]` are in the report, summed over its set, but for the end of a static run alone: not for the earlier stages, and not for the states of `[fatigue.states]`.
+
+## Part 1: what each fixed set bears
+
+- **D1.** Each entry of `contact_steps` gets `reactions`: per constraint the sum over its set at the end of that load step, N. Each entry of `states` gets `reactions` of the same form, also without contacts.
+- **D2, the warning.** A constraint whose set has at most 8 nodes, on a body with friction contacts: the report warns when its force is more than 1 % of what the friction of these contacts can bear in the same load step, the sum of the coefficient times the normal force. It names the constraint, the force, the share and the step or state where it is largest, and says that such a set drags the body when it grows or moves. The limit of 8 nodes is the count of one face of a quadratic brick.
+
+## Part 2: a hold by the mean
+
+- **D3, the keys.** `[holds.<name>]`: `surface` (weighted by area) or `element_set` (by volume); `direction` (3 numbers: the mean displacement along it) or `axis` (3 numbers: the mean rotation about that direction). With `to_surface` or `to_element_set` the mean of the first set equals that of the second; without, it is zero in space. A node set has no measure of its own and is refused, with advice to name the surface or the body.
+- **D4, the displacement.** `d . (sum_i w_i u_i) / (sum_i w_i)` with `w_i` the integral of the shape function of node i.
+- **D5, the rotation.** With `r = x - c`, `c` the centroid of the set by the same weights, and `I = integral (|r|^2 1 - r r^T)`, the rotation is `omega = I^-1 integral r x u`, and the hold takes `n . omega`. No point of the axis is needed. A shift gives 0 since the integral of `r` is 0. Growth about ANY point gives 0, since it is a shift plus `a r`, and `r x r = 0`. A rigid rotation gives its own angle, and one about a direction across `n` gives 0. What is not covered: a growth that differs by direction gives a rotation on a set whose `I` differs by direction too; on a round set it gives none.
+- **D6, what it bears.** The multiplier of D4 is a force along `d`. That of D5 is a moment about `n`, spread as `w_i (I^-1 n) x r_i`, which has no resultant force. A relative hold puts the opposite on the second set.
+- **D7, the solve.** An equation over a whole set is never put in by eliminating an unknown, as ties are: that would join every node of the set with every other. The system is `A x + a l = r`, `a . x = 0`, with `A` the tangent of the iteration. Factored is `B = A + s g g^T`, where `g` is the part of the row at one node, and `s` is taken from the stiffness of the body there. From `x = B^-1 r - l B^-1 a + s m B^-1 g` with `m = g . x`, a small system in `l` and `m` of all holds follows, two unknowns per hold. It uses solves with `B` itself and the rows `a` and `g`, no transposed solve, so `A` need not be symmetric. The `2 h` extra solves are kept as long as the factor is, and made anew with it.
+- **D8, condensed bodies.** The eliminated unknowns take part: `B^-1` of the condensed form is a full solve, forward through the bodies, dense at the contact nodes, and back. The extra right-hand sides go the same way, so a mean over a whole body needs no special place. The helper spring is put at a node that the contact keeps, so that it is an entry of the dense part. If a hold's set has no such node, the bodies are not condensed and the report says so.
+- **D9.** The start satisfies the rows, and so does each iterate. The residual counts the force of the hold, and the saved state carries `l`.
+- **D10, the report.** `holds.<name>` at each load step and state: `force` or `moment`, and `share`: for a force over the sum of the sizes of the nodal forces of loads and contacts on the body, for a moment over the sum of these sizes times the distance from the axis through the centroid. Above 1e-3 the report warns that the hold bears load, so it is a support and not a hold.
+- **D11, loose bodies.** The check at the start counts a hold as holding its motion.
+- **D12, refused by name:** every analysis but a static one and the states of `[fatigue.states]`, `cg`, `[cut_out]`, `[nonlinear]`, shells and beams in the set. Small rotations only: the row is linear in the displacement.
+
+## Checks
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R1 a block with friction on a held floor, pressed in stage 1 and pushed in stage 2: `reactions` of the floor in each stage against the loads | 1e-6 of the load | statics | 1e-9 | 1000 | code verification |
+| R2 the same, pushed with twice what friction bears, one node of the block fixed along the push: node and floor together against the load; the warning names the constraint, and its share is above 0.5 | 1e-6; said | statics | 1e-9; 1 | 1000 | code verification, message |
+| R3 R2 without the push: no warning | said | symmetry | met | exact | negative control |
+| R4 two states of `[fatigue.states]`, with and without contacts: `reactions` of each against its loads | 1e-6 | statics | 1e-9 | 1000 | code verification |
+| A free ring, six holds, one pressure on all its faces: stress against `-p 1`; each hold over pressure times area, and times the radius for a moment | 1e-8 | exact | 1e-11 | 1000 | code verification |
+| B a moment M on a free ring, and a force F: the hold against `-M` and `-F` | 1e-8 | statics | 1e-11 | 1000 | code verification |
+| C the helper spring: two nodes, two stiffnesses 100 times apart, for A, B and F: displacements, of the largest | 1e-9 | D7 | 1e-11 | 100 | independence |
+| D `condense` on against off, for E and F: displacements, contact forces, hold | 1e-7 | ADR 1724 | 1e-9 | 100 | consistency |
+| E the row alone, on a set with uneven cells, off the origin: a rotation about `n`; about a direction across; a shift; growth about a far point | 1e-12 of the displacement over the radius | D5 | 1e-15 | 1000 | code verification |
+| F a ring in a seat off the origin, the seat held elsewhere, both heated evenly by the same and the seat shifted, friction: moment of the relative hold over friction limit times radius | 1e-6 | D5 | 1e-9 | 1000 | code verification |
+| G the same, both warming unevenly, one node of the ring fixed against the relative hold: the moment of the node over friction limit times radius, and that of the hold | the hold at most 1 % of the node's | D5 | 1e-3 | 10 | comparison |
+| H G in a cycle of states: where the largest change sits with the node and with the hold, and the passes each needs | told | measured | none | none | measurement |
+| K every refusal by its key; L without `[holds]` every number as before, every existing test unedited | all; 0 failed | rule 3 | exact | exact | message, unchanged output |
+
+Planted faults: the reactions of the last load step in every step (R1 fails); equal weights at all nodes (E fails); the helper spring left in (C fails).
+
+## Order
+
+Part 1 first, as a request of its own if it is ready earlier. Then part 2. Cut-outs may follow later.
