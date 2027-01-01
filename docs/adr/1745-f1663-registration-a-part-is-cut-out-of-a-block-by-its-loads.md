@@ -490,3 +490,20 @@ Size (actual): partial; 1 further registration (amendment 8); 0 heavy runs on th
 D19 had put the key into the settings of the solid case file, as a field of `[output]` that is always there. That changes the settings text, the hash and the schema of every solid case, which `solid_keys_in_schema_f1074` (G1 and D1) holds. No run of the second part is recorded with the file of that test. Found by reading at the merge of batch 54, before a run.
 
 The key is now read from the case file itself, as `mesh.element_order` is, and the settings of a solid case are those of main again. What the key does, its two refusals and all limits stay. A value that is no text is refused at the key. The checks of S8 and X1 and `solid_keys_in_schema_f1074` have not run on this form yet; the pull request runs them.
+
+## Amendment 10, 2027-01-01, before its code and any run of its checks: the block from a file
+
+The pull request check 53186850159 is red in an existing test: `build_mesh_solid_f1097` (ADR 1012, S2) writes the mesh of every solid case of the repository to a file and builds the case from that file. D15 refuses `[layout]` with every mesh from a file, so `solid_cases_si/layout_block.toml` and the example of the guide fail there. The test is right: a project keeps its meshes as files, and `[layout]` had no use in it.
+
+- **D33.** With `source = "file"` in `[mesh]`, `[layout]` takes the mesh if it is a box of `hex8` as the generator makes it: one block of cells, the same numbers of nodes and cells, the same places bit for bit. Any other mesh is refused at `mesh` with the words of D15. The file is not turned or numbered anew.
+- **D34.** The number of cells along each axis is counted from the nodes. The length of a side is the shortest decimal number that gives every node of that side its bits. From the origin 0 that is the length itself. From another origin more than one length can give the same nodes, and the result can then differ in the last digits from that of the generator.
+- Cases on the generator keep their way and their bits.
+
+| Check | Limit | Source | Estimate | Kind |
+| --- | --- | --- | --- | --- |
+| F1 the bracket of C1 on the generator and on the file of the same mesh, from the origin 0 and from another: every file of the run, the report without the names of the files | the same bytes | D33, D34 | the same | code verification |
+| F2 refused at `mesh` with the words of D15: one node moved by the last bit; two cells in the other order; one cell left out; a box of `tet4` | all four | D33 | all | code verification |
+| F3 boxes with sides of 1/3, 0.1 and 2/7 m from the origins 0, 0.1 and -7.3: taken | all 27 | D34 | all | code verification |
+| S2 of ADR 1012, unedited | pass | the red test | pass | unchanged test |
+
+Planted fault MF1: the nodes are not compared with the box. F2 must fail.
