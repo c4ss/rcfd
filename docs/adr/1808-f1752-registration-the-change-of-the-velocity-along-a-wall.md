@@ -122,3 +122,156 @@ Same channel, same keys as P3, with the real keys. Reference: bricks at the same
 - **P6**, half-height Reynolds number 5000, split bricks and free mesh, 16 cells: the same.
 
 The limit is twice what split bricks showed at 8 cells (-1.4 percent), rounded up, since the free mesh is less regular. A miss is written down as such and makes the item partial.
+
+## Amendment 4, 2027-01-01: P5 is missed at 16 cells; four rows that separate the possible causes, before their runs
+
+**P5, free mesh, as far as it has run** (half-height Reynolds number 1000, all three keys, given force, settled, friction within 0.03 percent of the force):
+
+| Cells | Mean y+ | Mean speed | Bricks at that y+ | Off |
+|---|---|---|---|---|
+| 8 | 60.75 | 20.237 | 19.64 | +3.0 % |
+| 16 | 30.85 | 20.793 | 19.41 | +7.1 % |
+
+The limit was 3 percent, so **P5 is missed at 16 cells**. The distance grows when the mesh gets finer. On split bricks with the same keys it was -1.6 percent at 8 cells (19.325). The three keys together do not cure the free mesh, and the item is partial at best.
+
+**A correction to amendment 2.** It said that a better convection of `k` and `omega` counts for nothing in this flow. That is wrong on tetrahedra: the flow along the channel crosses slanted faces. The work on F-1746 separated the two at 8 cells on split bricks. With `upwind` the slanted part changes the mean speed from 19.182 to 19.185, with `linear_upwind` from 19.311 to 19.325. So the gain of `linear_upwind` there comes from the convection, not from the slanted diffusion. From here on the switch is called "convection scheme and slanted part together". "The third error is F-1746", as amendment 2 puts it, no longer follows from P3 and P4.
+
+**What could be the cause.** At 16 cells the mean y+ is about 31, and the cells of a free mesh differ in height. Part of them then lie below y+ 30, where a wall law is weak on every mesh. Bricks of even height may hide that. Before looking for another error in the equations, these rows are run:
+
+| Row | Case | Limit | What it says |
+|---|---|---|---|
+| S1 | turbulent, half-height Reynolds number 5000, free mesh, 8 and 16 cells, all keys | within 3 % of bricks at the same y+ at both, and at 16 no further off than at 8 | if it holds and every first cell lies above y+ 30: the cause at 1000 is the wall law at low y+, not the slanted cells. If it fails: it is not |
+| S2 | no turbulence model: the viscosity is given as a + 0.4 y (1 - y), with a = 0.05 and 0.02, force 2, free mesh, 8 and 16 cells, all keys | error against the exact mean speed (2.01911 and 3.45949) at 16 cells at most twice that of bricks with 16 cells plus 5e-3, and smaller than at 8 | tests the momentum equation alone, without `k`, `omega` and the wall law |
+| S3 | laminar, free mesh, 8 and 16 cells: mean speed with all keys against none | 1e-2, 5e-3 | as V6 |
+| S3e | the same against the exact value 1, with all keys | 3e-2, 2e-2 | twice what split bricks showed, rounded |
+| S4 | lowest, mean and highest y+ of the first cells beside every turbulent row | none | shows whether S1 may be read as above |
+
+"Against none" in S3 also holds the change that F-1747 makes, which is wanted; if S3 is missed, the row with `change_along_wall` alone left out decides which key it was.
+
+The rows run on GitHub with the program of this branch (run 53061048864, queued when this was written).
+
+## Amendment 5, 2027-01-01: results of amendment 4 on 8 and 16 cells, and three rows about the cells beside the wall, before they are looked at
+
+**Results (run 53061048864, part "small").**
+
+| Row | Result | Verdict |
+|---|---|---|
+| S1 | 24.914 (+4.1 %) at 8 cells; above 26.26 (+9.8 %) at 16, still rising, friction 0.8 % below the force. Lowest first cell at y+ 194 and 90 | **missed**. The wall law at low y+ is not the cause |
+| S2 | a = 0.05: +2.9 % at 8, +0.9 % at 16 (bricks +14.1 %, +3.8 %). a = 0.02: +7.0 %, +3.0 % (bricks +33.7 %, +10.1 %) | holds. The momentum equation alone converges on the free mesh |
+| S3 | all keys against none: +4.8 %, +5.6 % | **missed** as written. It is the gain from F-1747; `change_along_wall` alone makes 0.2 % and 0.05 % |
+| S3e | 1.0 % and 0.5 % below the exact value | holds |
+| S4 | half-height Reynolds number 1000: lowest, mean, highest y+ 40, 61, 105 at 8 cells and about 20, 32, 51 at 16 | recorded |
+
+What is left is `k`, `omega` and the wall function on slanted cells. Without any key the free mesh is 10.1 % too fast at 8 cells. With F-1747 alone it is 17.1 % too fast: two errors cancel in part today.
+
+**A suspicion from reading `sst.rs`.** The law of the wall gives shear, production and `omega` only to cells with a face on the wall. On tetrahedra other cells touch the wall with an edge or a corner. They lie nearly as close to it and get none of that. Their shear comes from a Green-Gauss gradient with plain interpolation, which is not exact on slanted cells even for a linear field.
+
+Classes: **F** has a face on the wall, **E** touches it with an edge or a corner only, **I** is the rest.
+
+| Row | What is done | Expected | How it is read |
+|---|---|---|---|
+| T1 | the free mesh inside, one layer of prisms on each wall, its cell centre at the mean y+ of the free mesh's first cells. 8 and 16 cells, half-height Reynolds number 1000, with all keys, with none, and with F-1747 alone. Against bricks at that y+ | with all keys the distance falls to half or less | at 16 cells a third or less of +7.1 % left: the error sits in the cells at the wall. Two thirds or more left: it sits in `k` and `omega` in the slanted inside. Between: both |
+| T2 | the settled runs with all keys on the free mesh, 8 and 16 cells: `k`, `omega` and the eddy viscosity against the distance from the wall, by class, over those of bricks at the same distance | E: `omega` at least 10 % too high, eddy viscosity at least 10 % too low. F and I within 10 % | the class that is off most carries the error |
+| T3 | no solver: the log profile held at the cell centres, production `nu_t S^2` summed by class, with the gradient of the code and with least squares, over the exact sum | E: the gradient of the code is off by 20 % or more, least squares by less | says whether the gradient can be the cause in E |
+
+T1 also takes the slant away from the cells that have a wall face, so it cannot tell E from F. T2 does that.
+
+## Amendment 6, 2027-01-01: T2 and T3, and what was found in print
+
+**T2**, all keys, given force, settled. Geometric mean over the cells of each class, over bricks with 64 cells at the same distance (interpolated in log-log, the velocity against the logarithm). The last block shows what coarse bricks do by themselves.
+
+| Mesh, class, distance in wall units | `k` | `omega` | eddy viscosity |
+|---|---|---|---|
+| free 8, F | 0.86 | 0.79 | 0.97 |
+| free 8, E | 0.94 | **1.49** | **0.61** |
+| free 8, I, 150 to 300 | 1.06 | **1.75** | **0.58** |
+| free 8, I, 300 to 600 | 1.32 | 1.38 | 0.82 |
+| free 8, I, 600 to 1000 | **1.93** | 0.72 | **2.49** |
+| free 16, F | 0.91 | 0.83 | 1.01 |
+| free 16, E | 1.02 | **1.41** | **0.70** |
+| free 16, I, below 150 | 1.19 | **1.64** | **0.62** |
+| free 16, I, 150 to 300 | 1.38 | 1.44 | 0.78 |
+| free 16, I, 300 to 600 | 1.61 | 0.83 | 1.70 |
+| free 16, I, 600 to 1000 | **1.89** | 0.87 | **2.17** |
+| bricks 16, first cell | 1.10 | 0.79 | 1.25 |
+| bricks 16, second cell | 1.12 | 1.05 | 1.07 |
+| bricks 16, above | 1.02 to 1.05 | 1.03 to 1.04 | 1.00 |
+
+- **E is as expected**: `omega` 41 to 49 % too high, eddy viscosity 30 to 39 % too low. F agrees with what bricks of this size do themselves.
+- **I is not as expected.** The same fault goes on above E, with no smaller size, up to about 300 wall units. So it is not a matter of the cells with an edge on the wall alone. Too little eddy viscosity there makes the profile steeper, and the channel too fast.
+- Further in, `k` is up to 1.9 times and the eddy viscosity more than twice that of bricks. That slows the channel down. Two errors cancel in part here too.
+
+**T3**, log profile held, production over the exact one:
+
+| Mesh | E: gradient of the code | E: least squares | I: gradient of the code | I: least squares |
+|---|---|---|---|---|
+| free 8 | 1.08 | 1.24 | **1.27** | 1.05 |
+| free 16 | 1.12 | 1.22 | **1.28** | 1.04 |
+| free 24 | 1.10 | 1.21 | **1.27** | 1.04 |
+| split bricks 8 | 1.01 | 1.15 | **1.31** | 1.06 |
+
+- **The expectation for E is missed**: the gradient of the code is off by 1 to 12 %, less than the 20 % registered, and least squares is worse there. The gradient is not the cause in E.
+- **In the inside it is off by 27 to 31 %, and a finer mesh does not help.** That is the plain interpolation in the Green-Gauss sum, which is not exact on slanted cells. It produces too much `k` and fits the surplus of `k` in the middle. T3 was computed by a separate script that follows the formula of the code, not by the code itself.
+
+**Reading so far.** Two faults, neither of them in the momentum equation: `omega` too high near the wall, in E and in the cells above, and the shear of slanted cells too large everywhere else. Curing only the second would take away `k` in the middle and make the channel faster still. The cause of the first is open. T1 is queued.
+
+**In print.** No publication was found that treats cells touching the wall with an edge only. The general rule found is that `omega` is not solved but set in the cells at the wall, without a word on which cells these are on tetrahedra. Mukha, Bensow and Liefvendahl (arXiv:2009.00295, wall-modelled large-eddy simulation) call prisms at the wall the standard practice and find the shape of their base of secondary importance. One report of NASA on a cell-centred solver for tetrahedra and mixed meshes (NTRS 20140000342) could not be reached.
+
+## Amendment 7, 2027-01-01: the omega equation term by term, registered before it is computed
+
+T2 leaves open why `omega` comes out 1.4 to 1.75 times too high near the wall. The lead named two candidates: the shear (T3), because the source of `omega` is `gamma S^2` in the code too, and the diffusion, because `omega` falls like 1/y and a straight line between two cell centres lies above such a curve. The third is the convection: the flow crosses slanted faces, and what goes in and out of a cell must cancel there exactly.
+
+**T4, no solver, by a separate script after the formulas of the code.** Held are the exact fields of the layer where the law of the wall is logarithmic: `u = ln(E y+)/kappa`, `k = 1/sqrt(beta*)`, `omega = 1/(sqrt(beta*) kappa y)`, `nu_t = kappa y`, inner constants of SST. They satisfy the `omega` equation within 0.3 percent: source 3.31, diffusion 1.67, destruction 4.96, in units of `1/y^2`. Convection is zero.
+
+- **T4a:** each term of the discrete equation, by class of cell, over the destruction. Only cells below 0.3 of the channel height count, where the other wall plays no part. Beside it, bricks of 8 and 16 cells.
+- **T4b:** the discrete `omega` equation solved alone with `u`, `k` and `nu_t` held, the cells with a wall face fixed as the code does, cells above 0.3 held. Then again with one term at a time put to its exact value. The term whose exchange takes away most of the surplus is the cause.
+
+Settings as in the rows with all keys: `linear_upwind` with the gradient over the point neighbours, diffusion with its slanted part; and the shipped ones, `upwind` without the slanted part.
+
+| | Expected |
+|---|---|
+| shear | raises `omega` by 4 to 6 % in E and about 13 % above, by T3. Not enough for what T2 shows |
+| diffusion | the lead expects this term to be the cause. On bricks the same straight line gives only 4 to 5 % too much from the second cell on (T2) |
+| convection | my own expectation: the largest imbalance, because the speed times the slope of `omega` is large against the other terms: about `u+ / (kappa y+)` times the cell's own share of slant |
+| T4b with all terms as in the code | 1.3 to 1.8 in E and just above. If it stays below 1.15, the surplus comes from the coupling with `k` or the speed and not from this equation |
+
+## Amendment 8, 2027-01-01: T4 and the first half of T1; a question about the cure, registered before it is computed
+
+**T4b.** The `omega` equation solved alone, `u`, `k` and `nu_t` held. Mean of `omega` over the exact value, 8 cells. Cells above E are split at 300 wall units (0.15 of the height):
+
+| | free mesh: E, above, 300 to 600 | split bricks: the same |
+|---|---|---|
+| all keys, as in the code | **1.65, 1.70, 1.29** | 1.33, 1.41, 1.17 |
+| shear exact | 1.64, 1.67, 1.26 | 1.31, 1.36, 1.12 |
+| diffusion exact | 1.68, 1.71, 1.23 | 1.31, 1.35, 1.08 |
+| **convection left out** | **1.02, 1.09, 1.06** | 1.02, 1.15, 1.09 |
+| shear exact and convection left out | 1.00, 1.02, 1.01 | 1.01, 1.05, 1.03 |
+| shipped (`upwind`, no slanted part) | **1.87, 2.04, 1.72** | 1.49, 1.47, 1.28 |
+| shipped, convection left out | 1.07, 1.12, 1.08 | 1.09, 1.14, 1.10 |
+
+**The convection of `omega` is the cause.** Nothing changes along the channel, so it should be zero. In the single cells it is 11 to 24 times the destruction (T4a, rms over each class), with either sign. The flow is fast, it crosses slanted faces, and `omega` falls so steeply from one cell to the next that the value rebuilt at the face is wrong. The sizes 1.65 and 1.70 fit T2, which found 1.49 and 1.75 in the solver. Both guesses of the lead are answered: the shear explains 1 to 5 percent, the diffusion nothing to speak of. T4b as a whole came out as expected (1.3 to 1.8), and the order of the causes as in the third row of the table of amendment 7.
+
+**T1 at 8 cells.** One layer of prisms: all keys 20.243, none 21.709; without the layer 20.237 and 21.637. **It does not help at all.** That fits T4: the error sits in the slanted cells above. The rows at 16 cells decide, as registered.
+
+**T5, the same script.** Near the wall `1/omega` is a straight line in y. If the face value for the convection is rebuilt from `1/omega` with its gradient, in place of `omega`, a linear fit is exact there. In the layer next to the wall, where the flow is resolved, `omega` goes like `1/y^2`; a fit of the logarithm is the middle way, and solving for `ln omega` is known in print. Only the rebuilt face value changes, not the equation.
+
+| | Expected, all keys otherwise, T4b on the free mesh and split bricks at 8 cells |
+|---|---|
+| rebuilt from `1/omega` | E and above within 1.15, like convection left out |
+| rebuilt from `ln omega` | between that and today |
+
+**T5, result.** Mean of `omega` over the exact value, 8 cells, as in T4b:
+
+| Face value of the convection rebuilt from | free mesh: E, above, 300 to 600 | split bricks: the same |
+|---|---|---|
+| `omega` (all keys, today) | 1.65, 1.70, 1.29 | 1.33, 1.41, 1.17 |
+| `ln omega` | 1.45, 1.41, 1.18 | 1.22, 1.25, 1.13 |
+| **`1/omega`** | **1.06, 1.06, 1.03** | **1.06, 1.11, 1.07** |
+| `1/omega`, gradient over the face neighbours only | 1.24, 1.20, 1.11 | 1.17, 1.12, 1.11 |
+| `1/omega`, shear exact as well | 1.04, 1.02, 1.01 | 1.02, 1.04, 1.02 |
+
+Both expectations hold: with `1/omega` the surplus goes from 65 to 70 percent down to 6 on the free mesh, about as far as without any convection. What is left is mostly the shear.
+
+This is a test of one equation with the rest held. It does not say how the coupled flow answers, nor what happens in a flow where `omega` really is carried along, at inlets, in separation, or with layers from y+ 1, where `1/omega` is a square and not a line. That belongs to an item of its own, with its own limits.
+
+**Sources for `1/omega`.** Two-equation models that solve for `tau = 1/omega` are in print: NASA 1990 (NTRS 19900016954) and the k-tau form of SST, used for example in arXiv:2410.05561. The latter reports false structures far from walls, where `tau` grows without bound. That solving for `ln omega` is known in print, as amendment 8 says, was written from memory; the search made for this record did not find a source.
