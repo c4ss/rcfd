@@ -214,3 +214,24 @@ The plate was then run by hand on the mirrored mesh, today's setting, one key le
 So on this small general mesh F-1747 makes a run fail that settles without it, as on the large mesh for which it was parked. And the default fit of `linear_upwind` fails here with or without F-1747; the wider fit is needed.
 
 **The rows have to be run without F-1747**, which `main` does not have either. Before that run: F3 to F7 keep their limits, and every setting of them leaves out `face_velocity` and `change_along_wall`.
+
+## Amendment 9 (2027-01-01): the last runs of the step, before they start
+
+Program: `main` with F-1746 and with F-1760 (branch `f1760-omega-times-distance` at 047702467), without F-1747 and F-1752. Case: that of F2 without `face_velocity` and `change_along_wall`. Meshes:
+
+- **Free tetrahedra** from a mesher, 0.5 step heights deep, cells at the walls and behind the step of 0.12, 0.08 and 0.055 step heights: 60 048, 154 566 and about 415 000 cells. Cells grow away from there.
+- **The mirrored mesh** of amendment 4, one size.
+
+Settings: `T` = today with the wider fit (`point_neighbours`); `D` = today with the default fit, on the two coarser free meshes only; `O` = `T` and F-1760, the set its users would get; `S` = `T` and this key; `B` = `T` and both. On the mirrored mesh `T`, `O` and `B`.
+
+A run counts only if it ends with a residual of the velocity of at most 1e-5 and one point of reattachment. A run that does not is written down as such.
+
+| Row | Check | Limit | Estimate | Kind |
+| --- | --- | --- | --- | --- |
+| F8 | `d(S) - d(T)`, free mesh 0.055 (F2 again, on a mesh without a preferred direction) | 0.2, as F2 | unknown | validation (no harm) |
+| F3 | `d(B) - d(O)`, free mesh 0.055 | 0.2 | unknown | validation (no harm) |
+| F4 | `O` at least 0.1 from `T`, and `d(B)` at least 0.1 below `d(S)`, free mesh 0.055 | decides | unknown | validation (diagnosis) |
+| F9 | does this key improve what F-1760 alone does not reach: `d(O) - d(B)`, free mesh 0.055 and mirrored mesh | **decides the item**: at least 0.1 on both, else the key is parked | not met | validation |
+| F10 | reattachment of every setting on the three free meshes; change from 0.08 to 0.055 | reported. Above 0.2 the mesh is too coarse for F3, F4, F8 and F9, and they are then open | unknown | solution verification |
+
+Row W5 of ADR 1816, `d(O) - d(T)` at most 0.2, is read from the same runs on the free mesh 0.055 and belongs to that record. F5 is dropped: F8 takes its place. F2 stays missed. **There are no further runs for this item**; if F9 is not met or is open, the key does not go to `main`, and this record does.
