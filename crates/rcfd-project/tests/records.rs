@@ -72,6 +72,7 @@ fn r1_every_record_round_trips() {
             updated: "x".into(),
             reason: None,
             exit_code: None,
+            end_kind: None,
         });
     }
     for kind in [
@@ -324,6 +325,7 @@ fn q1_query_api_sorts_filters_and_finds_latest_finished() {
                 updated: rcfd_project::time::now(),
                 reason: None,
                 exit_code: None,
+                end_kind: None,
             },
         )
         .unwrap();
