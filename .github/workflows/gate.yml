@@ -1,6 +1,6 @@
 # Run-only branch, never for main: F-1794 (ADR 1850), the omega solve with scaled and with exact wall rows.
 name: Full gate
-run-name: F-1794 omega rows of wall cells, scaled and exact
+run-name: F-1794 amendment 2, R11 and R12
 on:
   workflow_dispatch:
 permissions:
@@ -18,22 +18,14 @@ jobs:
       - run: cargo build --release -p rcfd-cli
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: prog94
+          name: prog94b
           path: target/release/rcfd
           retention-days: 14
-      - run: mkdir -p work && cp run-only/*.py target/release/rcfd work/ && cd work && python puls.py ./rcfd
-      - if: always()
-        run: cd work && python study.py ./rcfd
-      - name: planted fault of R1, the cut of the neighbours and the start vector left out
-        if: always()
-        run: |
-          sed -i 's/if rows == WallEpsilonRows::Exact {/if false \&\& rows == WallEpsilonRows::Exact {/' crates/rcfd-turb/src/kepsilon.rs
-          if cargo test --release -p rcfd-turb --lib exact_omega_rows > mut.log 2>&1; then echo "RESULT the planted fault was NOT caught"; else echo "RESULT planted fault:"; fi
-          grep -E "R1|R2|error|test result" mut.log | head -8 | sed 's/^/RESULT /'
+      - run: mkdir -p work && cp run-only/*.py target/release/rcfd work/ && cd work && python study2.py ./rcfd
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: rows
+          name: rows2
           path: |
             work/*.log
             work/*/monitors.json

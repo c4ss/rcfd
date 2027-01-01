@@ -275,7 +275,7 @@ impl KOmegaSst {
             relax_nut: 0.5,
             solver: SolveControl {
                 tol_abs: 1e-14,
-                tol_rel: 1e-6,
+                tol_rel: std::env::var("R94TOL").ok().and_then(|t| t.parse().ok()).unwrap_or(1e-6),
                 max_iter: 500,
             },
             variant: SstVariant::Sst,
