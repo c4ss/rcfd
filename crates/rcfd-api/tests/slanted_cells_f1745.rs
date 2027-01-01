@@ -187,18 +187,28 @@ fn s4_in_time_and_with_radiation_and_no_bit_where_the_scheme_has_it() {
 
 #[test]
 fn s5_the_key_is_refused_where_nothing_reads_it() {
-    let refused = |text: &str| {
-        let found = start(text).err().unwrap_or_default();
+    // every case starts without the key, so a refusal is that of the key
+    let refused = |key: &str, tables: &str| {
+        let walls = ["xmin", "xmax", "ymin", "ymax"].map(|w| format!("[boundaries.{w}]\nvelocity = \"fixed\"\n"));
+        let text = |key: &str| {
+            let walls = walls.concat();
+            format!("[mesh]\ngenerator = \"box_2d\"\n[energy]\n{key}{walls}{tables}")
+        };
+        let plain = key.replace(ALWAYS, "");
+        assert!(plain != key, "S5: the key is missing in {key}");
+        sim(&text(&plain));
+        let found = start(&text(key)).err().unwrap_or_default();
         found.iter().any(|d| d.path == "energy.slanted_diffusion")
     };
-    let plain = "[mesh]\ngenerator = \"box_2d\"\n";
-    let on = format!("[energy]\nenabled = true\n{ALWAYS}");
-    assert!(!refused(&format!("{plain}{on}")), "S5: refused where it belongs");
-    assert!(refused(&format!("{plain}[energy]\n{ALWAYS}")), "S5: no energy equation");
-    let fused = "[phase_change]\nenabled = true\n[solver]\nfrozen_flow = true\n";
-    assert!(refused(&format!("{plain}{on}{fused}")), "S5: phase change");
-    let free = "[multiphase]\nmodel = \"vof\"\n[solver]\nalgorithm = \"pimple\"\n";
-    assert!(refused(&format!("{plain}[energy]\n{ALWAYS}{free}")), "S5: free surface");
+    let on = format!("enabled = true\n{ALWAYS}");
+    assert!(!refused(&on, ""), "S5: refused where it belongs");
+    assert!(refused(ALWAYS, ""), "S5: no energy equation");
+    let melting = "[phase_change]\nenabled = true\nsolidus = 290.0\nliquidus = 300.0\nlatent_heat = 1000.0\n\
+                   [solver]\nalgorithm = \"pimple\"\nfrozen_flow = true\n";
+    assert!(refused(&on, melting), "S5: phase change");
+    let free = "[multiphase]\nenabled = true\ndensity_1 = 1000.0\ndensity_2 = 1.0\nviscosity_1 = 1e-3\nviscosity_2 = 1e-5\n\
+                initial = { shape = \"half_space\" }\n[solver]\nalgorithm = \"pimple\"\n";
+    assert!(refused(ALWAYS, free), "S5: free surface");
 }
 
 #[test]

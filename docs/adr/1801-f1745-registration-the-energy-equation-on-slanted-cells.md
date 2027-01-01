@@ -80,3 +80,22 @@ Yes, by reading, so the repair needs a key. Tests that run the energy equation w
 
 - **S1, S1c and S2** give the exact linear temperature on all six sides, not on two with four adiabatic ones. On an adiabatic side the gradient of a cell takes the value of the cell for that of the face, which is not exact where the two lie at different places along the wall. So a linear field is not exact there with any scheme. That is a second reason for the small error of `linear_upwind` in the conduction row of the diagnosis; how it divides between this and the report was not measured, and the sentence "the temperatures there are right" is withdrawn.
 - **S3** keeps its adiabatic sides, as its limits allow for them.
+
+## Results, first hosted run, 2027-01-01
+
+Run 53082902344 (Windows, the rows alone); clippy of `rcfd-fv` and `rcfd-api` was clean in run 53080362740.
+
+| Row | Result | Limit | Verdict |
+|---|---|---|---|
+| S1 | temperatures 2.7e-15, heat 3.0e-15, with `upwind`, `central` and `blended` | 1e-7 | passed |
+| S1c | without the key the heat is off by 18 percent | at least 3 percent | passed |
+| S2 | 1.0e-12 and 9.7e-13 | 1e-6 | passed |
+| S3 | 1.73 percent with 8 cells, 0.72 percent with 16 | 2 and 1 percent | passed |
+| S4 | in time and with P1 radiation the key acts; with `linear_upwind` no bit moves | all | passed |
+| S5 | the test stopped at "no energy equation" | all | **open, see below** |
+| S6 | SV326 comes and goes as registered | all | passed |
+| S7 | not run yet | pass | open |
+
+The planted fault is caught: S1 reads 3.0e-2.
+
+**S5.** The cases of the test had no boundary conditions, so they were refused for that before the key was looked at. Its first check, that the key is not refused where it belongs, could therefore not fail. The cases are now complete, and each one has to start without the key. The refusals themselves and the limit are unchanged. Written before the corrected test ran.
