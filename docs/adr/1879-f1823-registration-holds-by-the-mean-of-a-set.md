@@ -2,7 +2,9 @@
 
 Status: **REGISTERED 2027-01-01, before any code.** Results go in addenda at the end.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: `docs/process/agent-rules.md`, version 10. Base: the head of the branch `solid-stack`, 210adaea8.
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1823-mean-holds.md` ([the brief](briefs/f1823-mean-holds.md)). Rules: `docs/process/agent-rules.md`, version 10. Base: the head of the branch `solid-stack`, 210adaea8.
+
+Size (agent): estimate; 2; 0; 0; 600000
 
 ## The problem
 
@@ -33,30 +35,31 @@ From the complaint of a user. A round ring is pressed into a round seat with fri
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | R1 a block with friction on a held floor, pressed in stage 1 and pushed in stage 2: `reactions` of the floor in each stage against the loads | 1e-6 of the load | statics | 1e-9 | 1000 | code verification |
-| R2 the same, pushed with twice what friction bears, one node of the block fixed along the push: node and floor together against the load; the warning names the constraint, and its share is above 0.5 | 1e-6; said | statics | 1e-9; 1 | 1000 | code verification, message |
-| R3 R2 without the push: no warning | said | symmetry | met | exact | negative control |
+| R2 the same, pushed with twice what friction bears, one node of the block fixed along the push: node and floor together against the load; the warning names the constraint, and its share is above 0.5 | 1e-6; said | statics | 1e-9; 1 | 1000 | code verification (message) |
+| R3 R2 without the push: no warning | said | symmetry | met | exact | code verification (negative control) |
 | R4 two states of `[fatigue.states]`, with and without contacts: `reactions` of each against its loads | 1e-6 | statics | 1e-9 | 1000 | code verification |
 | A free ring, six holds, one pressure on all its faces: stress against `-p 1`; each hold over pressure times area, and times the radius for a moment | 1e-8 | exact | 1e-11 | 1000 | code verification |
 | B a moment M on a free ring, and a force F: the hold against `-M` and `-F` | 1e-8 | statics | 1e-11 | 1000 | code verification |
-| C the helper spring: two nodes, two stiffnesses 100 times apart, for A, B and F: displacements, of the largest | 1e-9 | D7 | 1e-11 | 100 | independence |
-| D `condense` on against off, for E and F: displacements, contact forces, hold | 1e-7 | ADR 1724 | 1e-9 | 100 | consistency |
+| C the helper spring: two nodes, two stiffnesses 100 times apart, for A, B and F: displacements, of the largest | 1e-9 | D7 | 1e-11 | 100 | code verification (independence) |
+| D `condense` on against off, for E and F: displacements, contact forces, hold | 1e-7 | ADR 1724 | 1e-9 | 100 | code verification (consistency) |
 | E the row alone, on a set with uneven cells, off the origin: a rotation about `n`; about a direction across; a shift; growth about a far point | 1e-12 of the displacement over the radius | D5 | 1e-15 | 1000 | code verification |
 | F a ring in a seat off the origin, the seat held elsewhere, both heated evenly by the same and the seat shifted, friction: moment of the relative hold over friction limit times radius | 1e-6 | D5 | 1e-9 | 1000 | code verification |
-| G the same, both warming unevenly, one node of the ring fixed against the relative hold: the moment of the node over friction limit times radius, and that of the hold | the hold at most 1 % of the node's | D5 | 1e-3 | 10 | comparison |
-| H G in a cycle of states: where the largest change sits with the node and with the hold, and the passes each needs | told | measured | none | none | measurement |
-| K every refusal by its key; L without `[holds]` every number as before, every existing test unedited | all; 0 failed | rule 3 | exact | exact | message, unchanged output |
+| G the same, both warming unevenly, one node of the ring fixed against the relative hold: the moment of the node over friction limit times radius, and that of the hold | the hold at most 1 % of the node's | D5 | 1e-3 | 10 | solution verification (comparison) |
+| H G in a cycle of states: where the largest change sits with the node and with the hold, and the passes each needs | told | measured | none | none | solution verification (measurement) |
+| K every refusal by its key; L without `[holds]` every number as before, every existing test unedited | all; 0 failed | rule 3 | exact | exact | unchanged default output (and messages) |
 
 Planted faults: the reactions of the last load step in every step (R1 fails); equal weights at all nodes (E fails); the helper spring left in (C fails).
 
 ## Amendment 1 (2027-01-01, before any run of a check)
 
 - D1: in a cycle each entry of `states` also has `reactions_pass`, the pass that its forces belong to, and the warning names it. It is the last pass, also where the cycle did not repeat and its last pass is reported.
+- The header got its brief and size, and the column Kind its four words, before the first push. Checks, limits and sources are as registered.
 - D2: without friction there is nothing to compare with. Then the forces are in the report and no warning comes.
 
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
-| R5 R2 without friction: the node against the push; no warning | 1e-6 of the pressure load; said | statics | 1e-9 | 1000 | code verification, message |
-| R6 R2 as a cycle of two states: node and floor against the loads of each; the pass in each state and in the warning | 1e-6; said | statics | 1e-9 | 1000 | code verification, message |
+| R5 R2 without friction: the node against the push; no warning | 1e-6 of the pressure load; said | statics | 1e-9 | 1000 | code verification (message) |
+| R6 R2 as a cycle of two states: node and floor against the loads of each; the pass in each state and in the warning | 1e-6; said | statics | 1e-9 | 1000 | code verification (message) |
 
 ## Amendment 2 (2027-01-01, while part 2 was written, before any run of a check)
 
