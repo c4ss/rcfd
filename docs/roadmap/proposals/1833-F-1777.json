@@ -3,7 +3,7 @@
   "adr": "1833",
   "item": "F-1777",
   "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
-  "status": "todo",
-  "note": "ADR 1833, 2027-01-01, registered: with solver.linear_upwind_gradient = point_neighbours a cell at a periodic side misses the cells it touches across an edge or a point of that side, so a curved profile gives a false slope along the flow (+0.5 % mean speed in a channel of bricks). The search is to go through periodic faces, with the place shifted or turned and vectors turned with it. Results change for cases with the key and a periodic pair.",
+  "status": "done",
+  "note": "ADR 1833, 2027-01-01: with solver.linear_upwind_gradient = point_neighbours a cell at a periodic side now takes the cells it touches across an edge or a point of that side, at the place of their images, shifted or turned, and turns their velocity. Before, a curved profile gave a false slope along the flow there: a coarse turbulent channel ran 0.9 % too fast, now it equals upwind to 1e-12; the place of the seam changed a row of cylinders by 1.3 %, now 0.03 %. Results change for cases with the key and a periodic pair; no default and no existing test moves. It does not explain the miss of W2 in ADR 1816 on mirrored bricks.",
   "follow_ups": []
 }

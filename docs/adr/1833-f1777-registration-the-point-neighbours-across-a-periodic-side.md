@@ -125,3 +125,15 @@ Run by the agent of F-1760 with its branch and this repair. Mean speed in percen
 | mirrored bricks, 16 | 5000 | +13.01 | +13.02 | +14.74 | +14.73 |
 
 **P8 is held on the free mesh and missed on mirrored bricks, as before.** The repair moves these speeds by 0.3 % at most. So this fault does not explain the miss of W2. The four pairs with 16 cells at Reynolds number 5000 still moved by 0.1 to 0.4 % over the last quarter of the run, with and without the repair; the small differences there say nothing.
+
+## Hosted run 53105795303 (Linux, 2027-01-01)
+
+Everything passes: P1 to P5 and P7, the three test files of F-1570, and `baseline_hashes`. The two planted faults run with the checks of the pull request.
+
+| Row | State |
+|---|---|
+| P1 to P5, P7 | held |
+| P6 | held (by hand one case with the key, in the hosted run `baseline_hashes`) |
+| P8 | held on the free mesh, missed on mirrored bricks, as without the repair |
+
+**State:** done, once the maintainer has agreed that results change. P8 was added to learn whether this fault explains the miss of W2; it does not, and that miss stays with F-1760.
