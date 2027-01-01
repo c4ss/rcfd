@@ -1192,7 +1192,11 @@ pub(super) fn contact_fields(
             None => of_pair().map(|(s, _)| s.area).sum(),
         };
         let area = whole * area;
-        let closed: f64 = whole * of_pair().filter(|(s, _)| s.force > 0.0).map(|(s, _)| s.area).sum();
+        let closed: f64 = whole
+            * of_pair()
+                .filter(|(s, _)| s.force > 0.0)
+                .map(|(s, _)| s.area)
+                .sum::<f64>();
         let outline = outline_nodes(model.mesh(), &pair.contactor);
         let inside = of_pair().filter(|(s, _)| own(s.node) && !outline.contains(&s.node));
         let inside = inside.map(|(_, p)| *p).fold(f64::NEG_INFINITY, f64::max);
