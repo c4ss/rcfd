@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test carried_limiter_f1824 l1_l2_l3_each_quantity_takes_its_own_limiter_in_a_turbulent_flow
+diff --git a/crates/rcfd-api/src/carried_limiter_opt.rs b/crates/rcfd-api/src/carried_limiter_opt.rs
+index ba6325c71..bb4bbace2 100644
+--- a/crates/rcfd-api/src/carried_limiter_opt.rs
++++ b/crates/rcfd-api/src/carried_limiter_opt.rs
+@@ -51,7 +51,7 @@ impl Carried {
+ 
+     /// The limiter of the sweeps (D1). The caller knows that the density is constant.
+     pub(crate) fn limiter(self, case: &Case) -> Option<Limiter> {
+-        let own = get_s(case, self.key());
++        let own = if self == Carried::Temperature { String::new() } else { get_s(case, self.key()) };
+         let as_flow = match own.as_str() {
+             "as_flow" => true,
+             "none" | "barth_jespersen" => false,
