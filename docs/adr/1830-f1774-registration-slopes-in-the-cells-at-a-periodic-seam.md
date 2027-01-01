@@ -86,3 +86,29 @@ Therefore:
 - **S5 is added**, for a turbulent case with a reference that counts: the ellipse turned by 10 degrees instead of 30, everything else as in S3.
 
 The limit of 1 % and the rule stay, and S3 is reported, not dropped.
+
+## Result, 2027-01-01: small, parked
+
+Largest difference of the forces, the pressure loss and the heat flow against the row of three pitches, in percent. "Key" is the largest change that `partner_cell` makes in the same run.
+
+| Row, cells | Fit | Side between | Side through | Key | Does the case count? |
+|---|---|---|---|---|---|
+| S1, 8 | `face_neighbours` | 0.02 | 0.02 | 0.01 | yes |
+| S1, 8 | `point_neighbours` | 0.02 | 0.03 | 0.00 | yes |
+| S1, 16 | both | | | 0.02 | no: forces still move by 1 % |
+| S2, 8 | `face_neighbours` | 0.25 | 0.06 | 0.03 | yes |
+| S2, 8 | `point_neighbours` | 0.29 | 0.07 | 0.01 | yes |
+| S2, 16 | `face_neighbours` | 0.03 | 0.01 | 0.01 | yes |
+| S2, 16 | `point_neighbours` | 0.04 | 0.02 | 0.00 | yes |
+| S3, 8 | both | | | 0.3 | no: separated, the three bodies of the reference differ by 8 % |
+| S5, 8 | `face_neighbours` | 0.02 | **34** | 0.8 | yes |
+| S5, 16 | `face_neighbours` | 0.28 | **46** | 2.5 | yes |
+| S5, 16 | `point_neighbours` | 0.13 | not run | | yes |
+
+- **Laminar:** the place of the side changes results by less than 0.3 % on 8 cells and less than 0.05 % on 16.
+- **Turbulent, side between the bodies:** below 0.3 %.
+- **Turbulent, side through the bodies:** large, but not through this fault. `partner_cell`, which makes the slope exact there, leaves the difference as it is. The cause is the value that convection takes on a periodic face; that is F-1784, ADR 1840. The key itself moves the lift by up to 2.5 % there, on top of an error of 46 %.
+
+**Read strictly, the rule of this ADR asks for a setting for all solvers,** since a 16-cell row is more than 1 % off. The rule assumed that such a difference would come from the slope. It does not, so the setting would not cure it. The lead has decided to park the item: `solver.periodic_gradient = "partner_cell"` exists for `simple` and `simplec`.
+
+**Still open:** the friction report does not follow that key (T1 and T2 not done). With `partner_cell` and `wall_loads.cell_offset = "corrected"` it is 1.35 to 2.6 % above the driving force on free meshes of 16 and 8 cells.
