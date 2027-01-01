@@ -17,12 +17,14 @@
 use crate::assemble::element_dofs;
 use crate::element::element_for;
 use crate::error::{FemError, Result, SetKind};
+use crate::half_section::HalfSection;
 use crate::material::PointContext;
 use crate::mesh::{ElementKind, SolidMesh};
 use crate::model::{SolidModel, SolidResult};
 use crate::thermal;
 use rcfd_core::cancel::step;
 use rcfd_core::vec3::{cross, dot, norm, Vec3};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use std::sync::OnceLock;
 
@@ -413,43 +415,8 @@ fn check_field(model: &SolidModel, field: &IntegrationPointField, values: &[[f64
     Ok(())
 }
 
-/// The matrix of [`extrapolation_matrix`] for the wedges of a half section (ADR 1843 D7): the field in the axes of the
-/// section does not change round the axis, and across the triangle it is the plane of the least squares over the points.
-fn section_wedge_matrix(kind: ElementKind) -> &'static [Vec<f64>] {
-    static WEDGE6: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
-    static WEDGE15: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
-    let cell = if kind == ElementKind::Wedge6 { &WEDGE6 } else { &WEDGE15 };
-    cell.get_or_init(|| {
-        let plane = |p: &[f64; 3]| [1.0, p[0], p[1]];
-        let points = element_for(kind).stiffness_rule().points();
-        let mut normal = vec![vec![0.0; 3]; 3];
-        for p in points.iter().map(plane) {
-            for (row, a) in normal.iter_mut().zip(p) {
-                row.iter_mut().zip(p).for_each(|(n, b)| *n += a * b);
-            }
-        }
-        let inverse = invert(normal);
-        let weight = |node: &[f64; 3], q: &[f64; 3]| -> f64 {
-            let (a, b) = (plane(node), plane(q));
-            (0..3)
-                .map(|i| (0..3).map(|j| a[i] * inverse[i][j] * b[j]).sum::<f64>())
-                .sum()
-        };
-        let nodes = kind.reference_nodes().iter();
-        nodes
-            .map(|node| points.iter().map(|q| weight(node, q)).collect())
-            .collect()
-    })
-}
-
-fn extrapolate(mesh: &SolidMesh, kind: ElementKind, values: &[[f64; 6]]) -> Vec<[f64; 6]> {
-    let wedge = matches!(kind, ElementKind::Wedge6 | ElementKind::Wedge15);
-    let matrix = if wedge && mesh.half_section().is_some() {
-        section_wedge_matrix(kind)
-    } else {
-        extrapolation_matrix(kind)
-    };
-    matrix
+fn extrapolate(kind: ElementKind, values: &[[f64; 6]]) -> Vec<[f64; 6]> {
+    extrapolation_matrix(kind)
         .iter()
         .map(|row| {
             let mut s = [0.0; 6];
@@ -471,15 +438,104 @@ pub fn element_nodal_values(
 ) -> Result<Vec<Vec<[f64; 6]>>> {
     check_field(model, field, values)?;
     Ok((0..field.n_elements())
-        .map(|e| extrapolate(model.mesh(), model.mesh().element_kind(e), &values[field.points_of(e)]))
+        .map(|e| extrapolate(model.mesh().element_kind(e), &values[field.points_of(e)]))
         .collect())
 }
 
-/// Clears the entry of every node of a half section's layer that is a copy: the section has the values (ADR 1843 D7).
-fn only_in_section<T>(mesh: &SolidMesh, of_nodes: &mut [T], clear: impl Fn(&mut T)) {
-    if let Some(half) = mesh.half_section() {
-        of_nodes[half.nodes()..].iter_mut().for_each(clear);
+/// The values at the nodes of a half section from those at the points of `elements` (ADR 1843, D7 and amendment 4): at each
+/// node the value there of the polynomial that fits the points of the elements around it best, of degree 1 for linear and
+/// 2 for quadratic elements. Where too few elements meet, as at the edge of a body, the next ones are taken too. `None` at
+/// a node of none of the elements, and at every copy.
+fn section_fit(
+    mesh: &SolidMesh,
+    half: &HalfSection,
+    field: &IntegrationPointField,
+    values: &[[f64; 6]],
+    elements: &[usize],
+) -> Vec<Option<[f64; 6]>> {
+    let in_section = half.nodes();
+    let own = |e: usize| mesh.element_nodes(e).iter().copied().filter(move |&n| n < in_section);
+    let place = |x: &Vec3| [x[0].hypot(x[half.across()]), x[half.axis()]];
+    let quadratic = |e: usize| !matches!(mesh.element_kind(e), ElementKind::Hex8 | ElementKind::Wedge6);
+    // the samples: all points of a quadratic element, and the mean of those of a linear one, where its stress is best
+    let mut samples: BTreeMap<usize, Vec<([f64; 2], [f64; 6])>> = BTreeMap::new();
+    let mut around: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for &e in elements {
+        let points = field.points_of(e);
+        let all = points.clone().map(|p| (place(&field.positions[p]), values[p]));
+        let list = if quadratic(e) {
+            all.collect()
+        } else {
+            let share = 1.0 / points.len() as f64;
+            let mean = all.fold(([0.0; 2], [0.0; 6]), |(mut x, mut v), (y, w)| {
+                x.iter_mut().zip(y).for_each(|(a, b)| *a += share * b);
+                v.iter_mut().zip(w).for_each(|(a, b)| *a += share * b);
+                (x, v)
+            });
+            vec![mean]
+        };
+        samples.insert(e, list);
+        for n in own(e) {
+            around.entry(n).or_default().push(e);
+        }
     }
+    let mut out = vec![None; mesh.nodes().len()];
+    for (&node, first) in &around {
+        step(node);
+        let (terms, enough) = if quadratic(first[0]) { (6, 3) } else { (3, 4) };
+        let mut patch: BTreeSet<usize> = first.iter().copied().collect();
+        while patch.len() < enough {
+            let nodes = patch.iter().flat_map(|&e| own(e));
+            let more: BTreeSet<usize> = nodes.flat_map(|n| around[&n].iter().copied()).collect();
+            if more.len() == patch.len() {
+                break;
+            }
+            patch = more;
+        }
+        let list: Vec<&([f64; 2], [f64; 6])> = patch.iter().flat_map(|e| &samples[e]).collect();
+        let x = mesh.nodes()[node];
+        let at = [x[0], x[half.axis()]];
+        let size = list
+            .iter()
+            .map(|s| (s.0[0] - at[0]).hypot(s.0[1] - at[1]))
+            .fold(0.0, f64::max);
+        out[node] = Some(fitted(&list, at, size, terms));
+    }
+    out
+}
+
+/// The value at `at` of the polynomial of the first `terms` of 1, x, y, x^2, xy, y^2 that fits `samples` in the least
+/// squares. A term that the samples do not tell from those before it is left out.
+#[allow(clippy::needless_range_loop)]
+fn fitted(samples: &[&([f64; 2], [f64; 6])], at: [f64; 2], size: f64, terms: usize) -> [f64; 6] {
+    let (mut a, mut b) = ([[0.0; 6]; 6], [[0.0; 6]; 6]);
+    for (p, v) in samples {
+        let (x, y) = ((p[0] - at[0]) / size, (p[1] - at[1]) / size);
+        let row = [1.0, x, y, x * x, x * y, y * y];
+        for i in 0..terms {
+            (0..terms).for_each(|j| a[i][j] += row[i] * row[j]);
+            (0..6).for_each(|c| b[i][c] += row[i] * v[c]);
+        }
+    }
+    let told = |pivot: f64| pivot > 1e-9 * samples.len() as f64;
+    for k in 0..terms {
+        if !told(a[k][k]) {
+            continue;
+        }
+        for i in k + 1..terms {
+            let w = a[i][k] / a[k][k];
+            (k..terms).for_each(|j| a[i][j] -= w * a[k][j]);
+            (0..6).for_each(|c| b[i][c] -= w * b[k][c]);
+        }
+    }
+    let mut x = [[0.0; 6]; 6];
+    for k in (0..terms).rev().filter(|&k| told(a[k][k])) {
+        x[k] = [0, 1, 2, 3, 4, 5].map(|c| {
+            let rest: f64 = (k + 1..terms).map(|j| a[k][j] * x[j][c]).sum();
+            (b[k][c] - rest) / a[k][k]
+        });
+    }
+    x[0]
 }
 
 /// Nodal averages of per-point values over the elements of `region` (an element set; `None`: every element), each
@@ -533,8 +589,11 @@ pub fn nodal_average(
                 Some(_) => {}
             }
         }
+        if mesh.half_section().is_some() {
+            continue;
+        }
         let w = field.element_volume(e);
-        let local = extrapolate(mesh, mesh.element_kind(e), &values[field.points_of(e)]);
+        let local = extrapolate(mesh.element_kind(e), &values[field.points_of(e)]);
         for (&node, v) in mesh.element_nodes(e).iter().zip(&local) {
             weight[node] += w;
             for (sc, x) in sum[node].iter_mut().zip(v) {
@@ -542,7 +601,9 @@ pub fn nodal_average(
             }
         }
     }
-    only_in_section(mesh, &mut weight, |w| *w = 0.0);
+    if let Some(half) = mesh.half_section() {
+        return Ok(section_fit(mesh, half, field, values, &elements));
+    }
     Ok(sum
         .into_iter()
         .zip(weight)
@@ -568,13 +629,24 @@ pub fn nodal_average_per_material(
         .map(|(k, (_, m))| all.iter().position(|(_, o)| o == m).unwrap_or(k))
         .collect();
     let materials = model.material_indices()?;
+    if let Some(half) = mesh.half_section() {
+        let mut out = vec![Vec::new(); mesh.nodes().len()];
+        for m in (0..all.len()).filter(|&m| first[m] == m) {
+            let own: Vec<usize> = (0..materials.len()).filter(|&e| first[materials[e]] == m).collect();
+            let fit = section_fit(mesh, half, field, values, &own);
+            for (list, v) in out.iter_mut().zip(fit) {
+                list.extend(v);
+            }
+        }
+        return Ok(out);
+    }
     // per node: (material, sum of w v, sum of w)
     let mut sums: Vec<Vec<(usize, [f64; 6], f64)>> = vec![Vec::new(); mesh.nodes().len()];
     for (e, &material) in materials.iter().enumerate() {
         step(e);
         let m = first[material];
         let w = field.element_volume(e);
-        let local = extrapolate(mesh, mesh.element_kind(e), &values[field.points_of(e)]);
+        let local = extrapolate(mesh.element_kind(e), &values[field.points_of(e)]);
         for (&node, v) in mesh.element_nodes(e).iter().zip(&local) {
             let at = &mut sums[node];
             let k = at.iter().position(|s| s.0 == m).unwrap_or_else(|| {
@@ -588,7 +660,6 @@ pub fn nodal_average_per_material(
             }
         }
     }
-    only_in_section(mesh, &mut sums, Vec::clear);
     Ok(sums
         .into_iter()
         .map(|mut at| {

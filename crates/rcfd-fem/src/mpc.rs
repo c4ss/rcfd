@@ -1490,7 +1490,11 @@ pub(crate) fn static_mpc(
     }
     let mut k = crate::assemble::stiffness_with_materials(model, options.threads)?;
     add_supports(&mut k, model)?;
-    let (kr, fr) = tr.reduce(&k, &f)?;
+    let (mut kr, fr) = tr.reduce(&k, &f)?;
+    if model.mesh().half_section().is_some() {
+        // ADR 1843: the large stiffnesses across the thin layer cancel here and leave their rounding
+        kr = crate::buckling::symmetrised(kr);
+    }
     let nq = kr.n;
     let (solver, q, iterations) = if nq == 0 {
         (solver_name(&options.solver), Vec::new(), 0)

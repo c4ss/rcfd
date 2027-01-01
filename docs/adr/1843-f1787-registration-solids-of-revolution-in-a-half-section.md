@@ -115,3 +115,11 @@ Asked for by the lead, written before any run. It is a reported row without a li
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | Q a block of 40 mm radius with a pocket of 20 mm radius and 10 mm depth whose corner has a fillet of 2 mm; a ring with a bore of 12 mm and a chamfer of 3 mm, 0.02 mm too large, pressed down with 10 kN; quadrilaterals of 8 nodes of 1/2, 1/4 and 1/8 of the fillet's radius: largest von Mises and largest first principal stress on the fillet, normal force at the side and at the floor | none; each a number above 0 | measured | the last two within 2 % | none | measurement |
+
+## Amendment 4, 2027-01-01: how D7 fits, and a tangent made symmetric
+
+Written before the registered run. Trials of the built program on small tubes, a bar and the pocket of row Q led to it. No limit changes.
+
+- **D7.** The first form carried each element's stress to its nodes and averaged. In the tube of B with the cells of a quick trial that left 6 % in the radial stress at the nodes of linear quadrilaterals. D7 is now done as it says, over the section: at a node, the polynomial in r and z that fits the points of the elements around the node best, of degree 1 for linear elements (one value per element, the mean of its points) and degree 2 for quadratic ones. Where fewer than four linear or three quadratic elements meet, the next ring of elements is taken too. A material's own elements only, where the stress is told per material.
+- **Symmetry.** Eliminating the copies cancels large stiffnesses across the thin layer and leaves their rounding, and the direct solver refused the bar of E and the pocket of Q as not symmetric. In a half section the reduced matrix is therefore replaced by the mean of itself and its transpose; not where friction is coupled to the normal force, whose tangent is not symmetric. A model without a half section takes the same path as before.
+- **C.** In the same trials the pressure at single nodes of the joint was off by up to 6 % for linear and 1.3 % for quadratic elements, while the force was right to 1e-4. The cells of the two tubes do not match there. This is above the limits of C, which stay: if the run shows the same, C is missed at the nodes and the docs say so.

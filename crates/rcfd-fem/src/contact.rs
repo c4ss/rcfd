@@ -2626,7 +2626,14 @@ fn linear_solve(
             add_triplets(&mut kt, &trip_x);
             match ties {
                 None => reduce(&kt, &rfull, &zero).map(|s| (s.matrix, s.rhs)),
-                Some(tr) => Ok((tr.reduce(&kt, &rfull)?.0, tr.transpose_times(&rfull))),
+                Some(tr) => {
+                    let mut reduced = tr.reduce(&kt, &rfull)?.0;
+                    if set.across.is_some() && set.symmetric() {
+                        // ADR 1843: the large stiffnesses across the thin layer cancel here and leave their rounding
+                        reduced = crate::buckling::symmetrised(reduced);
+                    }
+                    Ok((reduced, tr.transpose_times(&rfull)))
+                }
             }
         };
         let (matrix, rhs) = build(&trip)?;

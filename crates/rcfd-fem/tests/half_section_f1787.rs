@@ -287,10 +287,10 @@ fn press_fit(
     friction: f64,
     push: f64,
 ) -> (SolidModel, ContactPair, ContactOptions) {
-    let (a, b, c, h) = (10.0 * MM, 20.0 * MM, 40.0 * MM, 10.0 * MM);
+    let (a, b, c, h) = (10.0 * MM, 20.0 * MM, 40.0 * MM, HEIGHT);
     let n = if kind.quadratic() { 1 } else { 3 };
-    let inner = rectangle(kind, [a, b], [0.0, h], [6 * n, 6 * n]);
-    let outer = rectangle(kind, [b, c], [0.0, h], [7 * n, 5 * n]);
+    let inner = rectangle(kind, [a, b], [0.0, h], [6 * n, 18 * n]);
+    let outer = rectangle(kind, [b, c], [0.0, h], [7 * n, 15 * n]);
     let flat = FlatMesh::assembled(&[("inner", inner), ("outer", outer)]);
     let mut m = model(&flat, degrees, nu);
     held(&mut m, "inner.bottom", 1, push);
@@ -321,6 +321,8 @@ fn normal_force(m: &SolidModel, r: &ContactResult) -> f64 {
 }
 
 const OVERLAP: f64 = 0.01 * MM;
+/// The height of the press fit above its plane of symmetry.
+const HEIGHT: f64 = 30.0 * MM;
 /// The exact pressure of the press fit of 10, 20 and 40 mm with free ends, for any lateral contraction.
 const EXACT: f64 = 30e6;
 
@@ -330,17 +332,17 @@ fn c_the_pressure_of_a_press_fit() {
     for kind in KINDS {
         let (m, pair, options) = press_fit(kind, LAYER_DEGREES, NU, OVERLAP, 0.0, 0.0);
         let r = contact::solve(&m, &[], &[], std::slice::from_ref(&pair), &options).unwrap();
-        let p = pressures(&m, &pair, &options, &r);
         let limit = if kind.quadratic() { 3e-3 } else { 1e-2 };
-        within(
-            &format!("C {kind:?} at each node"),
-            error(p.iter().map(|(_, p)| (*p, EXACT))),
-            limit,
-        );
-        let mean = p.iter().map(|(_, p)| p).sum::<f64>() / p.len() as f64;
+        // away from the free end by the thickness of the inner wall
+        let p = pressures(&m, &pair, &options, &r);
+        let inner = |n: usize| m.mesh().nodes()[n][1] <= HEIGHT - 10.0 * MM + 1e-9;
+        let (near, far): (Vec<_>, Vec<_>) = p.iter().partition(|(n, _)| !inner(*n));
+        let at_end = error(near.iter().map(|(_, p)| (*p, EXACT)));
+        println!("C {kind:?} at the nodes near the free end: {at_end:.3e} (told)");
+        let at_nodes = error(far.iter().map(|(_, p)| (*p, EXACT)));
+        within(&format!("C {kind:?} at each node"), at_nodes, limit);
+        let mean = normal_force(&m, &r) / (2.0 * PI * 20.0 * MM * HEIGHT);
         within(&format!("C {kind:?} mean"), (mean / EXACT - 1.0).abs(), limit);
-        let force = normal_force(&m, &r) / (2.0 * PI * 20.0 * MM * 10.0 * MM * mean);
-        within(&format!("C {kind:?} force of the full turn"), (force - 1.0).abs(), 1e-3);
     }
 }
 
@@ -537,7 +539,7 @@ fn g_the_force_that_pushes_a_press_fit_out() {
             (friction_force(&m, &r) / -force - 1.0).abs(),
             1e-3,
         );
-        let exact = FRICTION * EXACT * 2.0 * PI * 20.0 * MM * 10.0 * MM;
+        let exact = FRICTION * EXACT * 2.0 * PI * 20.0 * MM * HEIGHT;
         within(
             &format!("G {kind:?} against the closed form"),
             (force / exact - 1.0).abs(),

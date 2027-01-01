@@ -277,7 +277,7 @@ fn eigen_options(options: &BucklingOptions) -> BucklingEigenOptions {
 
 /// `a`, symmetric up to rounding, as the mean of itself and its transpose. An entry without a stored counterpart is
 /// left as it is.
-fn symmetrised(mut a: CsrMatrix) -> CsrMatrix {
+pub(crate) fn symmetrised(mut a: CsrMatrix) -> CsrMatrix {
     for r in 0..a.n {
         for k in a.row_ptr[r]..a.row_ptr[r + 1] {
             let c = a.col[k];

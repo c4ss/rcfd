@@ -324,6 +324,11 @@ pub(super) fn check_pair(k: usize, pair: &ContactPair, options: &ContactOptions)
 }
 
 impl ContactSet {
+    /// Whether the tangent is symmetric: no friction, or a bound that is held during the Newton solve.
+    pub(super) fn symmetric(&self) -> bool {
+        !self.friction.as_ref().is_some_and(|t| t.borrow().coupled)
+    }
+
     /// Whether a pair has friction and its Newton steps have an energy to search along.
     pub(super) fn searches(&self) -> bool {
         self.friction.as_ref().is_some_and(|t| !t.borrow().coupled)
