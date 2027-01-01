@@ -58,6 +58,9 @@ the Python functions, output formats or default numerical results; a patch versi
   temperature, over the stages of a loading with press fits, preloads and heat, and over cycles of them. The report says how much
   yielded and where, what is left of the force of each contact after each stage, and whether the part settles or goes on yielding.
   Each iteration factors the whole matrix, so it suits parts of moderate size. Creep and ageing are not in it (F-1738, ADR 1794).
+- A contact solve with metal that yields (`[yielding]`) and without friction ends at its first try. Before, a try of up to 30 iterations
+  was lost in many load steps, mostly when a part gets hot. And the log of a contact solve without friction says early that a second try lies
+  ahead, and when it begins (F-1758, ADR 1814).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in

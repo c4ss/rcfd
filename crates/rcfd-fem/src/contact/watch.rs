@@ -101,6 +101,25 @@ pub(super) fn note(text: &str) {
     }
 }
 
+/// Whether a solve goes round (F-1758, ADR 1814): contact points open and close while the residual does not fall.
+#[derive(Default)]
+pub(super) struct Turns(usize);
+
+impl Turns {
+    /// So many iterations in a row make a round.
+    const ROUND: usize = 5;
+
+    /// Takes in the last of the `residuals`, with whether points `changed` in that iteration. True once, when the round is full.
+    pub(super) fn rounds(&mut self, residuals: &[f64], changed: bool) -> bool {
+        let Some((last, before)) = residuals.split_last() else {
+            return false;
+        };
+        let best = before.iter().copied().fold(f64::INFINITY, f64::min);
+        self.0 = if changed && *last > 0.5 * best { self.0 + 1 } else { 0 };
+        self.0 == Turns::ROUND
+    }
+}
+
 /// The most nodes that a message lists.
 pub(super) const SHOWN: usize = 20;
 
@@ -133,4 +152,30 @@ pub(super) fn told(changes: &[Change]) -> String {
         );
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    //! F-1758 (ADR 1814), T: when the log speaks of the second try.
+    use super::Turns;
+
+    /// The iterations at which it speaks, for residuals with or without a change of the contact.
+    fn said(residuals: &[f64], changed: impl Fn(usize) -> bool) -> Vec<usize> {
+        let mut t = Turns::default();
+        let at = |k: &usize| t.rounds(&residuals[..=*k], changed(*k));
+        (0..residuals.len()).filter(at).collect()
+    }
+
+    #[test]
+    fn t_a_solve_that_goes_round_says_so_once() {
+        let round = [1.0, 0.56, 0.085, 0.91, 0.86, 0.97, 0.52, 0.96, 0.52, 0.98, 0.77, 0.98];
+        assert_eq!(said(&round, |k| k > 0), [7]);
+        let falls: Vec<f64> = (0..12).map(|k| 0.4f64.powi(k)).collect();
+        assert!(said(&falls, |k| k > 0).is_empty(), "the residual falls");
+        assert!(said(&round, |_| false).is_empty(), "no point changes");
+        assert!(
+            said(&round, |k| k % 4 != 0).is_empty(),
+            "the contact comes to rest in between"
+        );
+    }
 }
