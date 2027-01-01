@@ -138,3 +138,9 @@ The limit is 1e-6. Without the setting, turning the corners moved k-omega SST by
 ## First hosted run (53089398457, Linux, 2027-01-01)
 
 C1 and C3 are met by all four models, and the two checks of the choice itself pass. **C2, C4 and C5 did not run:** the case text of the duct was refused, because `box_3d` cannot be periodic. That was a mistake in the test, not in the program. The duct is now a mesh file written by the test, as in the hand runs. C2 takes 6000 iterations as registered for D1; 300 would compare a flow that is still starting.
+
+## Second hosted run (53099633243, Linux, 2027-01-01)
+
+Everything passes: C1 and C3 for the four models, C2 on the duct, C4 and C5 (the default and a channel keep every bit), the refusal by models that do not choose a wall, and the unit tests of `rcfd-turb` with the two checks of the choice. The planted faults have not run yet; the checks of the pull request run them.
+
+**State:** partial. Results are repeatable with `turbulence.corner_wall = "faster"`, but the default is still `"first"`, with which rounding chooses. Whether the default changes is the maintainer's decision. The variable-density solver gets its own choice with F-1585.
