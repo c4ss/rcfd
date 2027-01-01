@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test vd_sst_unsettled_f1585 s1_most_steps_of_a_moving_turbulent_gas_did_not_settle
+diff --git a/crates/rcfd-api/src/unsettled_steps.rs b/crates/rcfd-api/src/unsettled_steps.rs
+index 9e2804260..3c643f72a 100644
+--- a/crates/rcfd-api/src/unsettled_steps.rs
++++ b/crates/rcfd-api/src/unsettled_steps.rs
+@@ -117,7 +117,7 @@ impl UnsettledSteps {
+     /// ADR 1774 amendment 9). It takes the place of [`Self::notice`]; `last` is the step at which the run ended, if it has.
+     pub(crate) fn most(&self, last: Option<usize>) -> Option<TimeNotice> {
+         let (first, worst, p) = self.found.as_ref()?;
+-        if 2 * self.unsettled <= self.steps {
++        if 2 * self.unsettled <= self.steps || self.steps > 0 {
+             return None;
+         }
+         // the key takes at most 1000 passes
