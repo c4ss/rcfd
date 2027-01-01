@@ -539,6 +539,10 @@ impl Workspace {
             }
             return Ok((json!({"window": of, "probes": probes}), None));
         }
+        // F-1733 (ADR 1789): from the run's result file, not from its stored fields
+        if given("line").is_some_and(|l| l["mean"] == "flow") {
+            return Ok((self.along_line(args)?, None));
+        }
         let mut out = Issues::new();
         let run = given("run")
             .cloned()

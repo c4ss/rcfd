@@ -159,3 +159,23 @@ The estimate of S1 was 0.05 %; it is 0.15 %, three times that, and within the li
 The six failures of D1 are tests of the digests of the schemas. Their constants are moved by F-1628, by ADR 1709, which is on the branch that ran; this item puts its table in a schema of its own. That they pass without F-1628 has not been shown by a run here. `solid_case_temperature_more_f1575.rs` has not run on Linux.
 
 Decision: **partial** until D1 has passed.
+
+## Addendum 3, 2026-12-31: D1 from the whole list
+
+The check of pull request 1561 (run 52886436351, Windows, commit d88a3c4f6), whose merge brought this work to main, ran the whole list: 9680 tests passed, 0 failed.
+
+| Check | Limit | Measured | Met |
+| --- | --- | --- | --- |
+| D1 the existing tests of solid cases with their digests | 0 failed | 400 tests in the files `solid*`: 355 passed, 45 ignored as before, 0 failed; no such file is missing from the list | yes |
+
+The digests of the schemas are those that F-1628 moved (ADR 1709). This item has edited none of them. In that run they pass together, which closes what addendum 2 left open. The second test file and all other files of this item passed in it again, and the check of the planted faults is green.
+
+Not shown: `solid_case_temperature_more_f1575.rs` has not run on Linux. No limit names a system for it.
+
+By the registered rule (D1, the planted fault and the new test file have passed): **done**.
+
+Size (actual): done; 0 further registrations; 0 heavy runs on the shared machine; 0 questions.
+
+**For the lead: roadmap entries**
+
+> F-1575: done, ADR 1669. A solid case takes a temperature field, uniform, from a file or from its own steady heat solution, as a load of the static analysis. All registered limits are met. The proposal is `docs/roadmap/proposals/1669-F-1575.json`.

@@ -1,20 +1,27 @@
 //! `rcfd shape`: the shape of a closed surface in numbers (F-1571, ADR 1675): wall thickness, ratio, distance, draft,
-//! undercut, area and volume, by `rcfd_mesh::shape_report`, as a table or as JSON (docs/shape-report.md).
+//! undercut, inner radius, roundness, area and volume, by `rcfd_mesh::shape_report`, as a table or as JSON
+//! (docs/shape-report.md).
 
 use super::{FAIL, INVALID, OK, USAGE_ERR};
-use rcfd_io::common::{length_factor, SurfaceImport};
+use rcfd_api::solid_case::SolidCase;
+use rcfd_io::common::SurfaceImport;
 use rcfd_io::named_surface;
-use rcfd_mesh::shape_report::{check_closed, shape_report, ShapeEntry, ShapeOptions, ShapeReport};
-use serde_json::{json, Value};
+use rcfd_mesh::shape_report::{ShapeEntry, ShapeReport};
+use rcfd_runner::mesh::solid_case;
+use rcfd_workspace::shape::{NoShape, ShapeRequest};
 use std::fmt::Write as _;
+use std::path::Path;
 
-const VALUE_OPTS: [&str; 7] = [
+const VALUE_OPTS: [&str; 10] = [
     "--unit",
     "--within",
     "--pull",
     "--between",
     "--spacing",
     "--weld",
+    "--round",
+    "--sections",
+    "--result",
     "--out",
 ];
 
@@ -70,22 +77,20 @@ impl<'a> Args<'a> {
 
 /// The direction of `--pull`.
 fn direction(s: &str) -> Result<[f64; 3], Stop> {
-    let v: Vec<f64> = s.split(',').filter_map(|p| p.trim().parse().ok()).collect();
-    match v[..] {
-        [x, y, z] if s.split(',').count() == 3 && [x, y, z].iter().all(|c| c.is_finite()) && [x, y, z] != [0.0; 3] => {
-            Ok([x, y, z])
-        }
+    let v: Option<Vec<f64>> = s.split(',').map(|p| p.trim().parse().ok()).collect();
+    match v.and_then(|v| <[f64; 3]>::try_from(v).ok()) {
+        Some(d) if d != [0.0; 3] && d.iter().all(|c| c.is_finite()) => Ok(d),
         _ => usage(format!("--pull '{s}': expected x,y,z, not all zero")),
     }
 }
 
 /// The two regions of `--between`; a name may hold a comma as long as only one reading fits.
-fn pair(s: &str, names: &[String]) -> Result<(u32, u32), Stop> {
-    let find = |n: &str| names.iter().position(|x| x == n.trim()).map(|k| k as u32);
+fn pair(s: &str, names: &[String]) -> Result<(String, String), Stop> {
+    let known = |n: &str| names.iter().find(|x| *x == n.trim()).cloned();
     let cuts = s.match_indices(',').map(|(i, _)| (&s[..i], &s[i + 1..]));
-    let fits: Vec<(u32, u32)> = cuts.filter_map(|(a, b)| find(a).zip(find(b))).collect();
-    match fits[..] {
-        [(a, b)] if a != b => Ok((a, b)),
+    let mut fits = cuts.filter_map(|(a, b)| known(a).zip(known(b)));
+    match (fits.next(), fits.next()) {
+        (Some((a, b)), None) if a != b => Ok((a, b)),
         _ => usage(format!(
             "--between '{s}': expected two different regions a,b of: {}",
             names.join(", ")
@@ -93,18 +98,45 @@ fn pair(s: &str, names: &[String]) -> Result<(u32, u32), Stop> {
     }
 }
 
+/// The solid mesh of a solid case file.
+fn solid_mesh(file: &str) -> Option<Result<rcfd_fem::SolidMesh, Stop>> {
+    let path = Path::new(file);
+    let is_toml = path.extension().is_some_and(|e| e == "toml");
+    if !(is_toml && std::fs::read(path).is_ok_and(|b| solid_case(&b, path))) {
+        return None;
+    }
+    let mesh = SolidCase::load(path).and_then(|c| c.mesh_with_sets());
+    Some(mesh.map_err(|d| {
+        let all: Vec<String> = d.iter().map(ToString::to_string).collect();
+        (INVALID, format!("{file}: {}", all.join("; ")))
+    }))
+}
+
 fn read(a: &Args) -> Result<SurfaceImport, Stop> {
     let fail = |e: rcfd_core::Error| (FAIL, e.to_string());
-    let read = match named_surface::read_file(a.file) {
-        Some(s) => s.map_err(fail)?,
+    let result = a.get("--result");
+    if let Some(mesh) = solid_mesh(a.file) {
+        let moved = match result {
+            Some(f) => {
+                let text = std::fs::read_to_string(f).map_err(|e| (FAIL, format!("cannot read {f}: {e}")))?;
+                Some(named_surface::displacement(&text).map_err(|e| (FAIL, format!("{f}: {e}")))?)
+            }
+            None => None,
+        };
+        return named_surface::of_solid(&mesh?, moved.as_deref()).map_err(fail);
+    }
+    if result.is_some() {
+        return usage(format!(
+            "--result needs the solid case it is a result of; {} is none",
+            a.file
+        ));
+    }
+    match named_surface::read_file(a.file) {
+        Some(s) => s.map_err(fail),
         None => {
             let mesh = super::read_mesh(a.file, &[]).map_err(|e| (FAIL, e))?;
-            named_surface::of_mesh(&mesh).map_err(fail)?
+            named_surface::of_mesh(&mesh).map_err(fail)
         }
-    };
-    match a.length("--weld")? {
-        Some(l) => named_surface::weld(&read, l).map_err(fail),
-        None => Ok(read),
     }
 }
 
@@ -160,6 +192,17 @@ fn rows(e: &ShapeEntry, unit: &str) -> String {
         );
         row("thickness ratio", text);
     }
+    let inner = e.inner_radius;
+    if let Some(r) = inner.least {
+        let mut text = format!("{} {unit} at {}", number(r.value), place(r.at));
+        if inner.sharp_edge_length > 0.0 {
+            let _ = write!(text, ", sharp for {} {unit}", number(inner.sharp_edge_length));
+        }
+        if let Some(r) = inner.least_round.filter(|_| r.value == 0.0) {
+            let _ = write!(text, "; least round one {} {unit} at {}", number(r.value), place(r.at));
+        }
+        row("least inner radius", text);
+    }
     if let Some(d) = e.draft {
         row(
             "least draft",
@@ -194,6 +237,30 @@ fn table(r: &ShapeReport, unit: &str) -> String {
             number(b.distance)
         );
     }
+    for q in &r.round {
+        let _ = writeln!(
+            text,
+            "round {}: diameter {} {unit}, roundness {} {unit}, taper {} degrees, axis {} through {}",
+            q.name,
+            number(q.diameter),
+            number(q.roundness),
+            number(q.taper_deg),
+            place(q.axis),
+            place(q.axis_at)
+        );
+        for s in &q.sections {
+            let [low, high] = s.heights.map(number);
+            let _ = writeln!(
+                text,
+                "  height {low} to {high}: diameter {} {unit}, roundness {} {unit}, high at {}, low at {}, {} points",
+                number(s.diameter),
+                number(s.roundness),
+                place(s.high_at),
+                place(s.low_at),
+                s.points
+            );
+        }
+    }
     let _ = writeln!(
         text,
         "{} surface points, spacing {} {unit}",
@@ -208,31 +275,34 @@ fn table(r: &ShapeReport, unit: &str) -> String {
 
 fn run(args: &[String]) -> Result<(), Stop> {
     let a = Args::parse(args)?;
-    let Some(unit) = a.get("--unit") else {
-        return usage("shape needs --unit, the length the file is in (for example mm); it is never guessed");
-    };
-    let metres = length_factor(unit).or_else(|e| usage(format!("--unit: {e}")))?;
-    let mut opt = ShapeOptions {
-        spacing: a.length("--spacing")?,
+    let many = |name: &'static str| a.values.iter().filter(move |(n, _)| *n == name).map(|(_, v)| *v);
+    let mut q = ShapeRequest {
+        unit: a.get("--unit").map(String::from),
         within: a.length("--within")?,
+        spacing: a.length("--spacing")?,
+        weld: a.length("--weld")?,
         pull: a.get("--pull").map(direction).transpose()?,
+        round: many("--round").map(String::from).collect(),
         ..Default::default()
     };
-    let s = read(&a)?;
-    for (_, v) in a.values.iter().filter(|(n, _)| *n == "--between") {
-        opt.between.push(pair(v, &s.patches)?);
+    if let Some(n) = a.get("--sections") {
+        q.sections = Some(
+            n.parse()
+                .or_else(|_| usage(format!("--sections '{n}': not a whole number")))?,
+        );
     }
-    check_closed(&s.surface, &s.patches).map_err(|e| (INVALID, format!("{}: {e}", a.file)))?;
-    let mut r = shape_report(&s.surface, &s.patches, &opt).map_err(|e| (FAIL, format!("{}: {e}", a.file)))?;
-    r.notes.splice(0..0, s.notes);
-    let mut doc: Value = serde_json::to_value(&r).map_err(|e| (FAIL, e.to_string()))?;
-    doc["format"] = json!("rcfd-shape-report");
-    doc["version"] = json!(1);
-    doc["file"] = json!(a.file);
-    doc["unit"] = json!(unit.trim());
-    doc["metres_per_unit"] = json!(metres);
-    doc["pull"] = json!(opt.pull);
-    doc["within"] = json!(opt.within);
+    let stop = |e: NoShape| match e {
+        NoShape::Asked(key, why) => (USAGE_ERR, format!("--{key}: {why}")),
+        NoShape::Open(m) => (INVALID, m),
+        NoShape::Failed(m) => (FAIL, m),
+    };
+    q.check().map_err(stop)?;
+    let s = read(&a)?;
+    for v in many("--between") {
+        q.between.push(pair(v, &s.patches)?);
+    }
+    let unit = q.unit.as_deref().unwrap_or("").trim().to_string();
+    let (r, doc) = q.report(s, a.file).map_err(stop)?;
     let text = format!("{doc:#}\n");
     if let Some(out) = a.get("--out") {
         std::fs::write(out, &text).map_err(|e| (FAIL, format!("cannot write {out}: {e}")))?;
@@ -240,7 +310,7 @@ fn run(args: &[String]) -> Result<(), Stop> {
     if a.json {
         print!("{text}");
     } else {
-        print!("{}", table(&r, unit.trim()));
+        print!("{}", table(&r, &unit));
     }
     Ok(())
 }

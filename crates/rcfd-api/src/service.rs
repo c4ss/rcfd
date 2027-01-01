@@ -540,7 +540,15 @@ impl Service {
         if self.cfg.root.is_none() {
             return Ok(());
         }
-        if let Some(f) = case.get("mesh.file").ok().and_then(|v| v.as_str().map(String::from)) {
+        // F-1509, ADR 1673: with the meshes that the run changes to
+        let later = crate::dynmesh::later_meshes(case);
+        let later = later
+            .iter()
+            .map(|(n, _)| format!("{}.{n}.file", crate::dynmesh::MESHES));
+        for key in std::iter::once("mesh.file".to_string()).chain(later) {
+            let Some(f) = case.get(&key).ok().and_then(|v| v.as_str().map(String::from)) else {
+                continue;
+            };
             if !f.is_empty() {
                 let full = if Path::new(&f).is_absolute() {
                     f
@@ -1929,6 +1937,7 @@ impl Service {
             taken += 1;
             self.record(s, &step);
             self.say_time_fallback(s, sim, step.index);
+            self.say_lagging(s, sim, step.index);
             let grown = lock(sim)
                 .residual_growth()
                 .filter(|g| g.found_at == step.index)
@@ -1951,6 +1960,14 @@ impl Service {
                 lock(&s.inner).log.push_back(format!("warning: {m}"));
                 self.events
                     .emit(&s.id, "warning", json!({"kind": "turbulence_range", "message": m}));
+            }
+            let off = lock(sim).take_wall_warnings();
+            for w in off {
+                // F-1593, ADR 1678: as `runctl::drive` does
+                lock(&s.inner)
+                    .log
+                    .push_back(format!("warning: {}", w["message"].as_str().unwrap_or_default()));
+                self.events.emit(&s.id, "warning", w);
             }
             let out = lock(sim).take_value_warning();
             if let Some(m) = out {
@@ -2006,6 +2023,15 @@ impl Service {
         }
     }
 
+    /// F-1623, ADR 1704 D7 and F-1644, ADR 1725 D4, F-1646, ADR 1727 D4: said once, as `runctl::drive` does.
+    fn say_lagging(&self, s: &Session, sim: &Mutex<Simulation>, step: usize) {
+        let all = lock(sim).time_notices();
+        for l in all.into_iter().filter(|l| l.first_step == step) {
+            lock(&s.inner).log.push_back(format!("warning: {}", l.message));
+            self.events.emit(&s.id, "warning", l.warning());
+        }
+    }
+
     fn run_step(&self, p: &Value) -> Rpc {
         let s = self.session(p)?;
         self.require_idle(&s)?;
@@ -2035,6 +2061,7 @@ impl Service {
             };
             self.record(&s, &step);
             self.say_time_fallback(&s, &sim, step.index);
+            self.say_lagging(&s, &sim, step.index);
         }
         let (done, ended, converged, runaway) = {
             let g = lock(&sim);

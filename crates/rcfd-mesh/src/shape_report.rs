@@ -1,14 +1,16 @@
 //! The shape of a closed surface in numbers (F-1571, ADR 1675): least and greatest wall thickness, their ratio within a
-//! distance, the least distance of two regions, draft and undercut against a direction, area and volume, for the whole
-//! and for each region, with the place of each extreme.
+//! distance, the least distance of two regions, draft and undercut against a direction, inner radius, area and volume, for
+//! the whole and for each region, with the place of each extreme; and the roundness of a round region.
 //!
 //! Lengths go in and come out in the unit of the surface; nothing here knows which one it is. The definitions are those
 //! of ADR 1675:
 //! * the **least thickness** is the way from a surface point along the inward normal to an opposite wall (D4);
 //! * the **greatest thickness** is the diameter of the largest ball inside that touches at a surface point (D5);
-//! * a point is **undercut** when the half of the mould that makes it cannot leave along the direction (D8).
+//! * a point is **undercut** when the half of the mould that makes it cannot leave along the direction (D8);
+//! * **inner radius** (D11) and **roundness** (D12) are in [`crate::shape_round`].
 
 use crate::box_tree::BoxTree;
+use crate::shape_round::{inner_radii, round_region, InnerRadius, RoundRegion, MIN_SECTION_POINTS};
 use crate::surface::{edge_groups, TriSurface};
 use crate::surface_remesh::closest_on_triangle;
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, unit, Vec3};
@@ -19,6 +21,8 @@ use serde::Serialize;
 pub const MAX_POINTS: usize = 5_000_000;
 /// The default spacing is the diagonal of the bounding box divided by this.
 pub const SPACINGS_IN_DIAGONAL: f64 = 150.0;
+/// The most sections of a round region.
+pub const MAX_SECTIONS: usize = 50;
 /// A wall is opposite when its outward normal is within this angle of the way to it, degrees.
 pub const OPPOSITE_DEG: f64 = 45.0;
 /// A wall nearer than this to the direction counts as along it, degrees.
@@ -42,6 +46,10 @@ pub struct ShapeOptions {
     pub pull: Option<Vec3>,
     /// Give the least distance of these pairs of region tags.
     pub between: Vec<(u32, u32)>,
+    /// Give axis, size and roundness of these region tags.
+    pub round: Vec<u32>,
+    /// The number of bands of height for them, 1 to [`MAX_SECTIONS`].
+    pub sections: usize,
     /// See [`OPPOSITE_DEG`].
     pub opposite_deg: f64,
 }
@@ -53,6 +61,8 @@ impl Default for ShapeOptions {
             within: None,
             pull: None,
             between: Vec::new(),
+            round: Vec::new(),
+            sections: 5,
             opposite_deg: OPPOSITE_DEG,
         }
     }
@@ -129,6 +139,8 @@ pub struct ShapeEntry {
     pub area_without_opposite_wall: f64,
     /// The largest ratio, if a distance was given.
     pub ratio: Option<Ratio>,
+    /// The inner radii.
+    pub inner_radius: InnerRadius,
     /// Draft and undercut, if a direction was given.
     pub draft: Option<Draft>,
 }
@@ -161,6 +173,8 @@ pub struct ShapeReport {
     pub regions: Vec<ShapeEntry>,
     /// The distances asked for.
     pub between: Vec<Between>,
+    /// The round regions asked for.
+    pub round: Vec<RoundRegion>,
     /// What the reader has to know.
     pub notes: Vec<String>,
 }
@@ -527,7 +541,7 @@ impl Part<'_> {
 
     fn entry(
         &self,
-        name: Option<String>,
+        (name, inner_radius): (Option<String>, InnerRadius),
         tris: &[usize],
         (points, m, set): (&[Point], &[Measured], &[usize]),
         opt: &ShapeOptions,
@@ -591,6 +605,7 @@ impl Part<'_> {
             greatest_thickness: greatest,
             area_without_opposite_wall: area_of(&|m| !m.opposite),
             ratio: opt.within.and_then(|w| self.ratio(points, m, set, w)),
+            inner_radius,
             draft,
         }
     }
@@ -618,6 +633,9 @@ fn positive(what: &str, v: Option<f64>) -> Result<()> {
 pub fn shape_report(s: &TriSurface, names: &[String], opt: &ShapeOptions) -> Result<ShapeReport> {
     positive("spacing", opt.spacing)?;
     positive("within", opt.within)?;
+    if !(1..=MAX_SECTIONS).contains(&opt.sections) {
+        return Err(Error::Mesh(format!("sections: a number from 1 to {MAX_SECTIONS}")));
+    }
     if s.tris.is_empty() {
         return Err(Error::Mesh("the surface has no triangles".into()));
     }
@@ -664,7 +682,7 @@ pub fn shape_report(s: &TriSurface, names: &[String], opt: &ShapeOptions) -> Res
     let part = Part {
         s,
         normals: areas.iter().map(|&a| if norm(a) > 0.0 { unit(a) } else { a }).collect(),
-        tree: tri_tree(s, solid.clone(), 1e-9 * size),
+        tree: tri_tree(s, solid.clone(), 1e-9 * size).with_slabs(|i| s.tri_points(i), 1e-9 * size),
         size,
     };
     let mut wrong = 0usize;
@@ -683,7 +701,8 @@ pub fn shape_report(s: &TriSurface, names: &[String], opt: &ShapeOptions) -> Res
         ));
     }
     let everywhere: Vec<usize> = (0..points.len()).collect();
-    let total = part.entry(None, &all, (&points, &measured, &everywhere), opt, pull);
+    let inner = inner_radii(s, &part.normals, names.len());
+    let total = part.entry((None, inner[0]), &all, (&points, &measured, &everywhere), opt, pull);
     let mut tris_of = vec![Vec::new(); names.len()];
     for &i in &all {
         tris_of[s.tags[i] as usize].push(i);
@@ -696,7 +715,7 @@ pub fn shape_report(s: &TriSurface, names: &[String], opt: &ShapeOptions) -> Res
         .filter(|&k| !tris_of[k].is_empty())
         .map(|k| {
             let set = (&points[..], &measured[..], &points_of[k][..]);
-            part.entry(Some(names[k].clone()), &tris_of[k], set, opt, pull)
+            part.entry((Some(names[k].clone()), inner[k + 1]), &tris_of[k], set, opt, pull)
         })
         .collect();
     let mut between = Vec::new();
@@ -717,12 +736,28 @@ pub fn shape_report(s: &TriSurface, names: &[String], opt: &ShapeOptions) -> Res
             at_b,
         });
     }
+    let mut round = Vec::new();
+    for &k in &opt.round {
+        let own = tris_of.get(k as usize).filter(|t| !t.is_empty());
+        let Some(own) = own else {
+            return Err(Error::Mesh(format!("round {k}: the region has no triangles")));
+        };
+        let r = round_region(s, own, &names[k as usize], opt.sections)?;
+        if r.sections_without_points > 0 {
+            notes.push(format!(
+                "region '{}': {} of {} sections have fewer than {MIN_SECTION_POINTS} points and were left out",
+                r.name, r.sections_without_points, opt.sections
+            ));
+        }
+        round.push(r);
+    }
     Ok(ShapeReport {
         spacing,
         points: points.len(),
         total,
         regions,
         between,
+        round,
         notes,
     })
 }

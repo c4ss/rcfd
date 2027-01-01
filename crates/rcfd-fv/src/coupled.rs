@@ -44,6 +44,17 @@ use rcfd_linalg::{gmres, Amg, AmgSettings, CsrMatrix, Ilu0, LinearOperator, Prec
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+/// What stands for the momentum matrix `M_k` in the Schur matrix of the preconditioner (F-1607, ADR 1692). It changes the way to the
+/// solution of the linear system and where the solve stops, not the solution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SchurDiagonal {
+    /// The diagonal of `M_k` (SIMPLE).
+    #[default]
+    Diagonal,
+    /// Its row sum, the diagonal minus the sizes of the other entries (SIMPLEC). Needs `alpha_u < 1`, which keeps it positive.
+    RowSum,
+}
+
 /// Settings of the coupled solver.
 #[derive(Debug, Clone)]
 pub struct CoupledSettings {
@@ -57,6 +68,8 @@ pub struct CoupledSettings {
     pub p_ref: (usize, f64),
     /// GMRES controls of the coupled linear system.
     pub linear: SolveControl,
+    /// The Schur matrix of the preconditioner; with [`CoupledSolver::segregated`] only if `compact_schur` is off.
+    pub schur: SchurDiagonal,
     /// GMRES restart length.
     pub restart: usize,
     /// Use the AMG V-cycle for the pressure Schur complement (otherwise the Jacobi-scaled identity).
@@ -76,6 +89,7 @@ impl CoupledSettings {
                 tol_rel: 1e-3,
                 max_iter: 400,
             },
+            schur: SchurDiagonal::default(),
             restart: 40,
             amg: true,
         }
@@ -305,8 +319,9 @@ struct PrecondParts {
 }
 
 impl PrecondParts {
-    /// ILU(0) of each `M_k`, and the Schur complement approximation `S = C - sum_k D_k diag(M_k)^-1 G_k` with its AMG.
-    fn new(blocks: &Blocks, amg: bool) -> Self {
+    /// ILU(0) of each `M_k`, and the Schur complement approximation `S = C - sum_k D_k diag(M_k)^-1 G_k` with its AMG; with
+    /// [`SchurDiagonal::RowSum`] the row sums of `M_k` take the place of `diag(M_k)`.
+    fn new(blocks: &Blocks, amg: bool, schur: SchurDiagonal) -> Self {
         let n = blocks.n;
         let mut s_t: Vec<(usize, usize, f64)> = Vec::new();
         for r in 0..n {
@@ -315,7 +330,15 @@ impl PrecondParts {
             }
         }
         for k in 0..blocks.nk {
-            let diag = blocks.m[k].diag();
+            let mut diag = blocks.m[k].diag();
+            if schur == SchurDiagonal::RowSum {
+                let m = &blocks.m[k];
+                for (r, d) in diag.iter_mut().enumerate() {
+                    let row = m.row_ptr[r]..m.row_ptr[r + 1];
+                    let others = row.filter(|&j| m.col[j] != r).map(|j| m.val[j].abs());
+                    *d -= others.sum::<f64>();
+                }
+            }
             let mut gs = blocks.g[k].clone();
             for r in 0..n {
                 for j in gs.row_ptr[r]..gs.row_ptr[r + 1] {
@@ -576,6 +599,12 @@ impl CoupledSolver {
         settings: CoupledSettings,
         solid: Option<Vec<bool>>,
     ) -> Result<Self> {
+        if settings.schur == SchurDiagonal::RowSum && settings.alpha_u >= 1.0 {
+            return Err(Error::InvalidValue {
+                path: "solver.coupled_schur".into(),
+                reason: "\"row_sum\" needs solver.alpha_u below 1: without relaxation the row sums of the momentum matrix can be 0".into(),
+            });
+        }
         let mut u = u;
         let mut p = p;
         let n = geom.n_cells();
@@ -1156,7 +1185,7 @@ impl CoupledSolver {
                 let a_c = compact_schur(&g, &class, &r, r_open, use_ref.then_some(s.p_ref.0));
                 PrecondParts::of(&blocks, s.amg, a_c)
             } else {
-                PrecondParts::new(&blocks, s.amg)
+                PrecondParts::new(&blocks, s.amg, s.schur)
             }
         });
         let parts = match (&fresh, &self.kept) {

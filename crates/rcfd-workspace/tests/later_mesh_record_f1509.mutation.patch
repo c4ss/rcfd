@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-workspace --target-dir target/mutation --test later_mesh_record_f1509 w6_another_second_mesh_is_another_run
+diff --git a/crates/rcfd-runner/src/mesh.rs b/crates/rcfd-runner/src/mesh.rs
+--- a/crates/rcfd-runner/src/mesh.rs
++++ b/crates/rcfd-runner/src/mesh.rs
+@@ -118,7 +118,6 @@ pub fn same_meshes(rec: &rcfd_project::RunRecord, text: &[u8], name: &Path, case
+     }
+     let same = |path: &Path, was: Option<&str>| was.is_some() && mesh_hash(path).as_deref() == was;
+     was.as_object().is_some_and(|w| w.len() == now.len())
+-        && now.iter().all(|(n, p)| same(p, was[n.as_str()]["hash"].as_str()))
+         && case_mesh(text, name, case_dir, set).map_or(true, |m| same(&m, rec.mesh_hash.as_deref()))
+ }
+ 

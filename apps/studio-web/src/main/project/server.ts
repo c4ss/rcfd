@@ -46,6 +46,8 @@ export interface StartOptions {
   readonly canvas?: boolean;
   /** F-1521 (ADR 1625 D6): with `canvas`, that of a Studio that shows the project's windows only; refused beside another Studio. */
   readonly screens?: boolean;
+  /** The limit of a call (default CALL_TIMEOUT_MS). */
+  readonly callTimeoutMs?: number;
 }
 
 export interface ServerInfo {
@@ -56,6 +58,11 @@ export interface ServerInfo {
 export interface ProjectServerLike {
   readonly info: ServerInfo;
   readonly exited: boolean;
+  /**
+   * F-1689 (ADR 1773 D3): while it is set, a call waits for its answer as long as the server runs. The session sets it
+   * while it opens a project: the first reading of a large one can take minutes, and a slow engine is not a failed one.
+   */
+  patient?: boolean;
   call(tool: ProjectTool | RunControlTool | BudgetsWriteTool | TrashWriteTool, args?: Record<string, unknown>): Promise<unknown>;
   /** Called once when the server process ends (with its exit code and the end of its standard error). */
   onExit(listener: (why: string) => void): void;
@@ -79,6 +86,7 @@ export class ProjectServer implements ProjectServerLike {
   private stderr = '';
   private exitListeners: ((why: string) => void)[] = [];
   private exitWhy: string | null = null;
+  patient = false;
 
   private constructor(
     private readonly child: ChildProcess,
@@ -92,7 +100,8 @@ export class ProjectServer implements ProjectServerLike {
 
   /**
    * Starts the server for `folder` and completes the MCP handshake. Rejects with a StartFailure: `not_a_project` when
-   * the engine refuses the folder (no rcfd-project.json, or one it cannot read), `engine` for anything else.
+   * the engine refuses the folder (no rcfd-project.json, or one it cannot read), `engine` for anything else. With
+   * `timeoutMs` Infinity it waits as long as the process runs.
    */
   static start(exe: string, folder: string, timeoutMs = START_TIMEOUT_MS, options: StartOptions = {}): Promise<ProjectServer> {
     return new Promise((resolve, reject) => {
@@ -126,11 +135,9 @@ export class ProjectServer implements ProjectServerLike {
         if (/is not an rcfd project folder/.test(text)) fail(new StartFailure('not_a_project', 'not an rcfd project', text));
         else fail(new StartFailure('engine', `The engine's project server ended at start (exit code ${code ?? 'none'}).`, text || null));
       });
-      const rpc = new RpcConnection(child.stdout!, child.stdin!, { timeoutMs: CALL_TIMEOUT_MS }, () => undefined);
-      const timer = setTimeout(
-        () => fail(new StartFailure('engine', `The engine's project server did not answer within ${timeoutMs / 1000} s.`, tail(stderr) || null)),
-        timeoutMs,
-      );
+      const rpc = new RpcConnection(child.stdout!, child.stdin!, { timeoutMs: options.callTimeoutMs ?? CALL_TIMEOUT_MS }, () => undefined);
+      const late = (): void => fail(new StartFailure('engine', `The engine's project server did not answer within ${timeoutMs / 1000} s.`, tail(stderr) || null));
+      const timer = timeoutMs === Infinity ? undefined : setTimeout(late, timeoutMs);
       rpc
         .request('initialize', { protocolVersion: MCP_PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: 'rcfd-studio', version: '0' } }, timeoutMs)
         .then((r) => {
@@ -180,7 +187,7 @@ export class ProjectServer implements ProjectServerLike {
   }
 
   /** Any tool by name; the caller's allow-list decides which (the case editor's, src/main/case/server.ts). */
-  async callTool(tool: string, args: Record<string, unknown> = {}, timeoutMs?: number): Promise<unknown> {
+  async callTool(tool: string, args: Record<string, unknown> = {}, timeoutMs: number | undefined = this.patient ? Infinity : undefined): Promise<unknown> {
     const r = await this.rpc.request('tools/call', { name: tool, arguments: args }, timeoutMs);
     return toolResult(tool, r);
   }

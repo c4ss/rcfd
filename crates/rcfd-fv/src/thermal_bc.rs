@@ -92,6 +92,12 @@ impl Bc for ConvectiveWall {
         }
     }
 
+    fn on_faces(&self, from: &[usize]) -> Option<Box<dyn Bc>> {
+        let mut wall = self.clone();
+        wall.k = from.iter().map(|&i| self.k[i]).collect();
+        Some(Box::new(wall))
+    }
+
     fn clone_box(&self) -> Box<dyn Bc> {
         Box::new(self.clone())
     }

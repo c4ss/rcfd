@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release --locked --target-dir target/mutation -p rcfd-api --test solid_case_loose_body_f1763
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -3954,7 +3954,7 @@ fn drive_with(
+             // F-1763 (ADR 1819): only a way that nothing resists ends the run, not one that the case prescribes
+             let end = set.state(u.clone(), fstep.clone());
+             let drifted = fields::drifted(stage.model, pairs, options, &end)?;
+-            if let Some((root, way)) = drifted.filter(|(_, way)| *way > FAR_SLIDE * slid.edge) {
++            if let Some((root, way)) = drifted.filter(|(_, way)| *way > 1e9 * slid.edge) {
+                 return Err(FemError::Solver {
+                     solver: SOLVER_NAME,
+                     reason: format!(

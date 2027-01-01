@@ -398,7 +398,8 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "axis": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "axis of the radial extent and the revolution measure (default [0, 0, 1])"},
                         "origin": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "a point on that axis (default [0, 0, 0])"},
                         "offset": {"type": "integer", "minimum": 0},
-                        "limit": {"type": "integer", "minimum": 1, "maximum": rcfd_workspace::inventory::MAX_LIMIT, "description": "regions per page (default 100); a page also stops under the size budget"}
+                        "limit": {"type": "integer", "minimum": 1, "maximum": rcfd_workspace::inventory::MAX_LIMIT, "description": "regions per page (default 100); a page also stops under the size budget"},
+                        "shape": {"type": "object", "description": "walls, draft, volume of a closed surface instead (docs/mcp-tools.md)"}
                     }),
                     &[],
                 )
@@ -1051,7 +1052,13 @@ impl ProjectTools {
             return Some(self.ws.build_mesh(args).map(ok_result));
         }
         Some(self.ws.call(name, args)?.map(|a| match a {
-            Answer::Value(v) => ok_result(v),
+            Answer::Value(mut v) => {
+                // F-1685 (ADR 1769 D4): the unit is asked for here, not first at the start
+                if name == "import_mesh" && v["length_unit"] == "unknown" {
+                    v["hint"] = json!(rcfd_workspace::import_report::UNIT_HINT);
+                }
+                ok_result(v)
+            }
             Answer::Image { png_base64, meta } => json!({
                 "content": [
                     {"type": "image", "data": png_base64, "mimeType": "image/png"},

@@ -1203,6 +1203,8 @@ impl CavIter {
 
 /// Transient VOF solver state.
 pub struct VofSolver {
+    /// How the pressure solves of the present step ended, in their order (F-1646, ADR 1727 D1).
+    pub pressure_ends: Vec<crate::pressure::PressureEnd>,
     /// Geometry.
     pub geom: Arc<FvGeometry>,
     /// Settings.
@@ -1278,6 +1280,7 @@ impl VofSolver {
             }
         };
         let mut s = VofSolver {
+            pressure_ends: Vec::new(),
             geom,
             settings,
             u,
@@ -1957,6 +1960,7 @@ impl VofSolver {
 
     /// Advance one time step of size `dt`.
     pub fn step(&mut self, dt: f64) -> Result<VofStepInfo> {
+        self.pressure_ends.clear();
         if let Some(v) = self.settings.open_inflow_alpha.filter(|v| !(0.0..=1.0).contains(v)) {
             return Err(Error::InvalidValue {
                 path: "multiphase.open_inflow_alpha".into(),
@@ -2310,6 +2314,9 @@ impl VofSolver {
                     (r0, it)
                 };
                 p_iters += it;
+                if cav.is_none() {
+                    self.pressure_ends.extend(crate::pressure::last_end());
+                }
                 if corr == 0 {
                     res_p = r0;
                 }

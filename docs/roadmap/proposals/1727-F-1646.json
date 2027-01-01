@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1727",
+  "item": "F-1646",
+  "base": "1533e37b8dc7eac63848c8311cb7f505a0a31d2e",
+  "status": "partial",
+  "note": "ADR 1727, 2026-12-28, partial: a run in time says when solver.pressure_abs_tol, set or built in, ended its pressure solves too early (runs 1.1 to 9.5 percent off), and names one key to set, with which it is right. No result changes.",
+  "gap": "Every check holds, but amendment 1 corrected the reference of the small boxes after the first run, so the lead decides on done. The committed mutation has not run yet. With VOF 2.5 percent can go unsaid; overset meshes are not looked at.",
+  "follow_ups": []
+}
