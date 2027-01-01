@@ -71,4 +71,4 @@ Planted faults: the limiter takes the interpolated value (S1 with the limiter mu
 
 ## Amendment 2, 2027-01-01: the row on 32 cells
 
-The reference of three pitches on 32 cells (101 103 cells) did not finish in the 25 minutes that one job may take on this machine, so it gives no number. Instead, before it runs: one pitch on 32 cells, side between the bodies, `"central"` against `"internal"` with one diffusivity per pair in both. That is the effect of the key itself where people place the side, and needs no third mesh.
+The reference of three pitches on 32 cells (101 103 cells) did not finish in the 25 minutes that one job may take on this machine, so it gives no number. Instead, before it runs: one pitch on 32 cells, side between the bodies, `"central"` against `"internal"` with one diffusivity per pair in both. That is the effect of the key itself where people place the side, and needs no third mesh. **This is not the registered comparison** against three pitches; that one stays without a number.
