@@ -14,14 +14,6 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Changed
 
-* **The memory told for `condense`** counts the working arrays of the contact iterations in full, and so is somewhat higher where the
-  contact surfaces are large.
-* **The memory told for `condense`** is that of the factor the run makes, no longer that of the whole stiffness with the dense matrices on
-  top, which was much too high for large models. Every run of `rcfd solid` now says what it expects of memory and time before the
-  solve, and at the end what it took; `--json` has both in `cost`.
-* **The estimate of a case with `[yielding]`** counts friction and cells with nodes on their edges, and its time range is 7 times wide
-  instead of 16. Its memory now includes the state of the metal and all copies of the matrix, and has a range from open to closed
-  contacts. `yielding.factorisations` in the report and a line in the log say how many factorisations the run made.
 * **Results change for flows beside a symmetry plane.** `solver.component_diagonal` is now `"corrected"` when a case does not
   write it; it was `"averaged"`. This concerns the segregated solvers (`simple`, `simplec`, `piso`, `pimple`, also with variable
   density, sliding, moving, adapted or overset meshes) in cases with a boundary of `velocity = "symmetry"`, `"partial_slip"`,
@@ -55,9 +47,6 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
-* **`condensed_factor = "file"` in `[contact_solver]`** keeps the largest part of the memory of a run with `condense` in a file on the
-  disk. The results are the same in every digit, and the run takes longer. The file goes when the run ends, also after an error or when
-  the run is stopped. The check says the memory with it and without it.
 * `solver.symmetry_face_value = "face_centre"` for `simple` and `simplec`: on tetrahedra a symmetry plane takes the speed, the turbulence
   quantities, the temperature and scalars at the centre of its face, not in front of the cell centre. The default is unchanged (F-1762, ADR 1818).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
