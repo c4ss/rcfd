@@ -90,3 +90,18 @@ With and without the limiter the sizes are the same. They did not change with th
 Both repairs act only with the key. **The limits stay.** S1, S2 and the "internal" runs of S3 and S4 are run again with the repaired program.
 
 **One more check, written down before it runs:** `simplec` with the key at `alpha_u` 0.7 and 0.5. The flow of `simplec` depends a little on `alpha_u` on every mesh, also far from a side. So the two flows need not be equal. The check is that S1 and S2 hold at both values.
+
+## Result, 2027-01-01, S1 and S2 by hand with the repaired program
+
+Largest difference of the velocity over the largest speed, the sides at two places, without and with the limiter. Limit 1e-9.
+
+| Case | `simple` | `simplec` | `simplec`, `alpha_u` 0.5 |
+|---|---|---|---|
+| S1, row of blocks | 6.6e-14, 3.4e-14 | 2.4e-14, 4.1e-14 | 1.8e-14, 5.5e-14 |
+| S2, 90 degree sector | 5.4e-14, 8.2e-14 | 7.9e-14, 1.1e-12 | 3.7e-12, 7.0e-12 |
+
+**S1 and S2 hold**, at both values of `alpha_u`. With `"central"` the differences are 1e-2 to 4e-2.
+
+**The flow itself is not the same at the two values of `alpha_u`**: 2.2e-2 (row) and 2.7e-2 (sector) between 0.7 and 0.5 on the same coarse mesh, without the limiter. With `"central"` it is 2.1e-2 and 2.3e-2, and with both compensation keys of `simplec` on still 1.5e-2 to 1.6e-2 in either case. So this comes from the face flux of the solver on every mesh and not from the key.
+
+**Two more planted faults** go with the repairs: the partner left out of the sum for `simplec` (`no_partner_in_h1`, S2 must fail) and out of the relaxation (`no_partner_in_relaxation`, S1 must fail).

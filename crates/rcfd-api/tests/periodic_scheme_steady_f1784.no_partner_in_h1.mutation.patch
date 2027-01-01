@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test periodic_scheme_steady_f1784 s2_a_sector_simplec
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1292,7 +1292,7 @@ impl SimpleSolver {
+             each_entry(&mut a_p, |c, a| *a += m.a.diag[c]);
+             each_entry(&mut h1, |c, h| *h += off[c]);
+             let mut own_h1 = own_rau.is_some().then(|| copied(&off));
+-            if self.coupled_offdiag_in_h1 || seam.is_some() {
++            if self.coupled_offdiag_in_h1 {
+                 // ADR 0113 F1: a cyclic face keeps its partner coefficient in the lagged source; count it in h1 as an
+                 // internal face counts its neighbour (upwind convection part and the Laplacian partner coefficient)
+                 for (i, &cpl) in g.coupled_face.iter().enumerate() {

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test periodic_scheme_steady_f1784 s1_a_row_of_blocks_simple
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1273,7 +1273,7 @@ impl SimpleSolver {
+                 let mut row = m.a.off_diag_abs_sum();
+                 for (i, &cpl) in g.coupled_face.iter().enumerate() {
+                     if cpl && !g.empty[n_int + i] {
+-                        row[mesh.owner()[n_int + i]] += link(n_int + i);
++                        row[mesh.owner()[n_int + i]] += 0.0 * link(n_int + i);
+                     }
+                 }
+                 for (c, row) in row.iter().enumerate() {
