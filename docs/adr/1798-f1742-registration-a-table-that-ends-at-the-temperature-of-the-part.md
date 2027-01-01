@@ -58,3 +58,7 @@ For the lead: roadmap entries
 ## Amendment 2 (2026-12-31, the hosted run)
 
 Hosted run 53037158908 (Windows, f5db3c1b9, 17 test files by name) is green: 92 tests passed, with T1 to T5 and U1 to U3 among them. The run keeps no values of tests that pass, so only "within the limit" is known from it. The planted faults and Linux are not in this run.
+
+## Amendment 3 (2026-12-31, Linux and the planted faults)
+
+Hosted run 53048090295 (Linux, tree of e19f312e0, the tests of F-1742 and F-1738): all pass. U1 and U2: 0 of 20 cases refused, stress off by at most 1.1e-13 (limit 1e-10). Both planted faults are caught, 2 of 2; with the fault in the case-file test 6 of 20 are refused again.
