@@ -44,6 +44,9 @@ const A_START: &str =
     "This is the start of a design and not a finished part. Stress, buckling, fatigue and contact were \
                        not looked at.";
 
+/// The refusal of every other mesh.
+const NEEDS_A_BOX: &str = "[layout] needs a box of hex8: a part of another shape is a box with empty places";
+
 /// The shape of a place of `[layout.full]` or `[layout.empty]`.
 #[derive(Debug, Clone)]
 enum Shape {
@@ -336,6 +339,48 @@ fn mould_of(v: &Value) -> Option<Mould> {
     })
 }
 
+/// Origin, lengths and divisions of a mesh that is the box of [`hex_box`], bit for bit (ADR 1745 D33); `None` for any other.
+fn box_of(mesh: &SolidMesh) -> Option<(Vec3, Vec3, [usize; 3])> {
+    let nodes = mesh.nodes();
+    let origin = *nodes.first()?;
+    // the nodes of a side stand at equal steps of their numbers and end where another axis begins to move
+    let side = |axis: usize, step: usize| -> Vec<f64> {
+        let on = |p: &&Vec3| (0..3).all(|a| a == axis || p[a] == origin[a]);
+        nodes.iter().step_by(step).take_while(on).map(|p| p[axis]).collect()
+    };
+    let x = side(0, 1);
+    let y = side(1, x.len());
+    let z = side(2, x.len() * y.len());
+    let n = [x.len() - 1, y.len() - 1, z.len() - 1];
+    if x.len() * y.len() * z.len() != nodes.len() || n.iter().product::<usize>() != mesh.n_elements() {
+        return None;
+    }
+    let lengths = [length_of(&x)?, length_of(&y)?, length_of(&z)?];
+    let same = hex_box(origin, lengths, n).ok()?;
+    let [block] = mesh.blocks() else {
+        return None;
+    };
+    let equal = block.kind() == ElementKind::Hex8
+        && block.connectivity() == same.blocks()[0].connectivity()
+        && nodes == same.nodes();
+    equal.then_some((origin, lengths, n))
+}
+
+/// The shortest decimal length that gives the nodes `x` of a side of [`hex_box`] their bits (D34).
+fn length_of(x: &[f64]) -> Option<f64> {
+    let (first, n) = (x[0], x.len() - 1);
+    let about = x[n] - first;
+    if !(about > 0.0 && about.is_finite()) {
+        return None;
+    }
+    let short = (0..17).filter_map(|digits| format!("{about:.digits$e}").parse().ok());
+    // away from 0 the difference of the ends has lost digits: its neighbours too
+    let near = (0..=256u64).flat_map(|k| [about.to_bits() + k, about.to_bits().saturating_sub(k)].map(f64::from_bits));
+    short
+        .chain(near)
+        .find(|l| (0..=n).all(|i| first + l * (i as f64 / n as f64) == x[i]))
+}
+
 impl SolidCase {
     /// The files `[layout]` names, `(key, file)`, for a caller that confines them before the build.
     pub(super) fn layout_files(&self) -> Vec<(String, String)> {
@@ -381,15 +426,10 @@ impl SolidCase {
             out.push(diag(t, k, "does not apply with [layout]"));
         }
         let mesh = &d["mesh"];
-        if str_at(mesh, "source") != "generator"
-            || str_at(mesh, "generator") != "box"
-            || str_at(mesh, "element") != "hex8"
+        // a mesh from a file is looked at when it is read (D33)
+        if str_at(mesh, "source") != "file" && (str_at(mesh, "generator") != "box" || str_at(mesh, "element") != "hex8")
         {
-            out.push(diag(
-                t,
-                "mesh",
-                "[layout] needs a box of hex8: a part of another shape is a box with empty places",
-            ));
+            out.push(diag(t, "mesh", NEEDS_A_BOX));
         }
         for k in ["excluded_sets", "prisms"] {
             if self.given(&format!("mesh.{k}")) {
@@ -648,12 +688,18 @@ impl SolidCase {
         let one = |key: &str, m: String| vec![diag(t, key, m)];
         let d = self.data();
         let mesh = model.mesh();
-        let n: Vec<usize> = floats(&d["mesh"], "divisions").iter().map(|&n| n as usize).collect();
-        let lengths = three(&d["mesh"], "lengths");
+        let from_file = str_at(&d["mesh"], "source") == "file";
+        let (origin, lengths, n) = if from_file {
+            box_of(mesh).ok_or_else(|| one("mesh", NEEDS_A_BOX.to_string()))?
+        } else {
+            let n = floats(&d["mesh"], "divisions");
+            let lengths = three(&d["mesh"], "lengths");
+            (three(&d["mesh"], "origin"), lengths, [0, 1, 2].map(|a| n[a] as usize))
+        };
         let grid = Grid {
-            n: [n[0], n[1], n[2]],
+            n,
             cell: [0, 1, 2].map(|a| lengths[a] / n[a] as f64),
-            origin: three(&d["mesh"], "origin"),
+            origin,
         };
         let longest = grid.cell.iter().fold(0.0f64, |m, &h| m.max(h));
         let shortest = grid.cell.iter().fold(f64::INFINITY, |m, &h| m.min(h));
@@ -662,7 +708,7 @@ impl SolidCase {
                 "the cells are {:?} m: the longest edge may be at most twice the shortest",
                 grid.cell
             );
-            return Err(one("mesh.divisions", m));
+            return Err(one(if from_file { "mesh" } else { "mesh.divisions" }, m));
         }
         let wall = f64_at(v, "smallest_wall");
         // an axis with one cell is a slab, whose thickness is no wall

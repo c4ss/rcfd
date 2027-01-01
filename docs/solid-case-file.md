@@ -1547,6 +1547,9 @@ radius = "8 mm"
   warning, and the compliance means nothing. A small `volume_share` with a large `smallest_wall` can cause it.
 - **Near a load, a bolt hole or a support that covers a part of a side**, a wall along the edge of the block can be thinner than
   `smallest_wall`, down to half of it.
+- **A mesh from a file**, `source = "file"`, is taken if it is a box of `hex8` as `build_mesh` with the family `box` writes it, with the
+  nodes and cells in that order. From another origin than 0 the result can differ in the last digits from that of the same box in
+  `[mesh]`.
 - **Refused:** other meshes than a box of `hex8`, more than one material or one that is not elastic, prescribed displacements other
   than 0, gravity and centrifugal loads, and every table but `[mesh]`, `[node_sets]`, `[materials]`, `[constraints]`, `[loads]`,
   `[temperature]` and `[output]`.
