@@ -1,6 +1,7 @@
 //! Deterministic parallel vector kernels.
 
 use rayon::prelude::*;
+use std::cell::Cell;
 
 /// Fixed chunk length for reductions and parallel loops.
 pub const CHUNK: usize = 4096;
@@ -11,11 +12,29 @@ pub const CHUNK: usize = 4096;
 /// the cost of handing a short loop to the thread pool, which is larger than the loop's arithmetic for small meshes.
 pub const SERIAL_LEN: usize = 8 * CHUNK;
 
-/// Whether a loop over `n` items runs on the calling thread: `n <= SERIAL_LEN`, or a pool of one thread (ADR 0943 D2a).
+thread_local! {
+    static ALONE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs `f` with the loops of [`run_serial`] on the calling thread whatever their length, for a solve whose products run there
+/// anyway: loops that use the pool between them slow the whole solve down (F-1722, ADR 1787). The bits are the same.
+pub fn alone<R>(f: impl FnOnce() -> R) -> R {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            ALONE.set(self.0);
+        }
+    }
+    let _back = Back(ALONE.replace(true));
+    f()
+}
+
+/// Whether a loop over `n` items runs on the calling thread: `n <= SERIAL_LEN`, a pool of one thread (ADR 0943 D2a), or inside
+/// [`alone`].
 /// Only for loops whose result does not depend on how the items are split over threads.
 #[inline]
 pub fn run_serial(n: usize) -> bool {
-    n <= SERIAL_LEN || rayon::current_num_threads() <= 1
+    n <= SERIAL_LEN || ALONE.get() || rayon::current_num_threads() <= 1
 }
 
 /// Terms of a sparse kernel that the calling thread computes alone (F-1185, ADR 1473 D3): the rows of a coarse level are few,
