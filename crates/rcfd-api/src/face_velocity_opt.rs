@@ -1,7 +1,9 @@
 //! `solver.face_velocity` (F-1747, ADR 1803): the point of a face whose velocity gives the mass flux.
 
 use crate::case::{Case, Diagnostic};
+use crate::rules::{RuleDiagnostic, Severity};
 use crate::sim::get_s;
+use rcfd_mesh::mesh::Mesh;
 
 pub(crate) const KEY: &str = "solver.face_velocity";
 
@@ -56,4 +58,57 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
         ),
     };
     refused.map(diagnostic).into_iter().collect()
+}
+
+/// The set-up rule SV329 (ADR 1803 K7): at `faces` of the `all` inner faces the way to the centre is bounded, `lever` is the largest.
+pub(crate) fn rule(faces: usize, all: usize, lever: f64) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV329".into(),
+        severity: Severity::Info,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "at {faces} of {all} inner faces the line between the two cell centres passes the centre of the face by more than the \
+             distance from a cell centre to a face of the cell, by up to {lever:.1} times as much. This comes from thin layers that turn a \
+             corner. There face_centre goes that distance only (ADR 1803). If the largest speed looks wrong near such a corner, \
+             compare with a run without the key"
+        ),
+        fix: None,
+    }
+}
+
+/// Share of tetrahedra among the cells at walls, by area, from which SV328 warns.
+const SHARE: f64 = 0.5;
+
+/// The set-up rule SV328 (ADR 1803, amendment 5): `face_centre` with a wall function on tetrahedra that stand at the walls.
+pub(crate) fn turbulent_rule(case: &Case, mesh: &Mesh) -> Option<RuleDiagnostic> {
+    let model = get_s(case, "turbulence.model");
+    let modelled = matches!(model.as_str(), "k_epsilon" | "k_omega_sst" | "k_omega_wilcox");
+    if !on(case) || !modelled || refusal(case).is_some() {
+        return None;
+    }
+    let (mut tetrahedra, mut all) = (0.0, 0.0);
+    for patch in mesh.patches().iter().filter(|p| crate::rules::is_wall_patch(case, p)) {
+        for f in patch.faces() {
+            let area = rcfd_core::vec3::norm(mesh.face_area_vectors()[f]);
+            all += area;
+            if mesh.cell_faces(mesh.owner()[f]).len() == 4 {
+                tetrahedra += area;
+            }
+        }
+    }
+    (all > 0.0 && tetrahedra >= SHARE * all).then(|| RuleDiagnostic {
+        id: "SV328".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        path: KEY.into(),
+        message: format!(
+            "{:.0} % of the wall area has tetrahedra on it, and {model} runs. If its wall function works there, face_centre can make \
+             the result worse: in a channel with a free mesh of tetrahedra the mean speed was 10 % too high without the key and 17 % \
+             with it, so the pressure loss too low (ADR 1803). Another error on such meshes, not cured yet, partly cancels the one \
+             that the key takes away. Use layers of prisms on the walls, or leave the key out",
+            100.0 * tetrahedra / all
+        ),
+        fix: Some(serde_json::json!({"path": KEY, "value": "centre_line"})),
+    })
 }

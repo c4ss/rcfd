@@ -1,5 +1,5 @@
-//! F-1747, ADR 1803: `solver.face_velocity`. The rows V1 to V5, V7 and V8 and their limits are those of the registration; the meshes are two
-//! kinds of tetrahedra and bricks between two plates, 8 cells across. Every case text is a `format!` template, so `rules_w19c` E2
+//! F-1747, ADR 1803: `solver.face_velocity`. The rows V1 to V5 and V7 to V12 and their limits are those of the registration; the meshes
+//! are two kinds of tetrahedra and bricks between two plates, and a kinked duct with prism layers, 8 cells across. Every case text is a `format!` template, so `rules_w19c` E2
 //! does not evaluate it.
 
 use rcfd_api::case::Case;
@@ -145,4 +145,82 @@ fn v8_the_keys_that_are_used_on_tetrahedra_together() {
     let [loss, friction] = run("free_tetrahedra", &format!("{CENTRE}{keys}")).1;
     assert!(loss.abs() <= 2e-2, "V8: loss {loss:.2e}");
     assert!(friction.abs() <= 3e-2, "V8: friction {friction:.2e}");
+}
+
+/// The kinked duct of V9: 60 degrees, 22 layers of prisms on both walls with shifted triangles, tetrahedra inside, k-omega SST.
+fn kinked(solver: &str) -> Case {
+    let file = format!("{}/tests/data/f1747_kinked_duct.msh", env!("CARGO_MANIFEST_DIR")).replace('\\', "/");
+    parse(&format!(
+        "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n[physics]\nnu = 1e-5\nrho = 1.0\n[initial]\nvelocity = [0.5, 0.0, 0.0]\n\
+         [turbulence]\nmodel = \"k_omega_sst\"\n\
+         [solver]\nalgorithm = \"simplec\"\nmax_iterations = 1500\ntolerance_u = 1e-7\ntolerance_p = 1e-7\n\
+         linear_upwind_gradient = \"point_neighbours\"\nlinear_upwind_limiter = \"barth_jespersen\"\n\
+         velocity_correction = \"face_flux\"\nalpha_u = 0.8\n{solver}\
+         [boundaries.inlet]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\nturbulence_spec = \"intensity_length\"\n\
+         turbulence_intensity = 0.05\nturbulence_length = 0.07\n\
+         [boundaries.outlet]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n\
+         [boundaries.zmin]\nvelocity = \"symmetry\"\n[boundaries.zmax]\nvelocity = \"symmetry\"\n\
+         [boundaries.w1]\nvelocity = \"fixed\"\n[boundaries.w2]\nvelocity = \"fixed\"\n\
+         [reports.p]\ntype = \"area_average\"\nfield = \"p\"\npatch = \"inlet\"\n"
+    ))
+}
+
+/// The loss over that of bricks with the same layers and 16 cells across (ADR 1803, amendment 4).
+#[test]
+fn v9_layers_that_turn_a_corner() {
+    let mut sim = Simulation::new(&kinked(CENTRE)).unwrap_or_else(|e| panic!("{e:?}"));
+    sim.run(1500);
+    assert!(sim.failure().is_none(), "{:?}", sim.failure());
+    let all = sim.report_values();
+    let p = all.iter().find(|r| r.0 == "p").unwrap();
+    let off = 2.0 * p.1.as_ref().unwrap().value / 1.219 - 1.0;
+    println!("V9: {off:+.3e} (0.15)");
+    assert!(off.abs() <= 0.15, "V9: {off:.3e}");
+}
+
+#[test]
+fn v10_no_face_of_the_tetrahedra_is_bounded() {
+    for mesh in ["free_tetrahedra", "split_bricks"] {
+        let sim = Simulation::new(&parse(&plates(mesh, CENTRE))).unwrap();
+        let levers = rcfd_fv::simple::face_centre_levers(&sim.geom);
+        let largest = levers.iter().copied().fold(0.0, f64::max);
+        println!("V10 {mesh}: largest {largest:.3} of {} faces", levers.len());
+        assert!(levers.iter().all(|l| *l < 1.0), "V10 {mesh}: {largest}");
+    }
+}
+
+#[test]
+fn v11_the_note_names_the_bounded_faces() {
+    let note = |case: &Case| {
+        let sim = Simulation::new(case).unwrap();
+        sim.setup_slips()
+            .into_iter()
+            .find(|d| d.id == "SV329")
+            .map(|d| d.to_json())
+    };
+    let found = note(&kinked(CENTRE)).expect("SV329");
+    println!("V11: {found}");
+    assert_eq!(found["path"], KEY);
+    assert_eq!(note(&kinked("")), None);
+    assert_eq!(note(&parse(&plates("free_tetrahedra", CENTRE))), None);
+}
+
+/// SV328 comes with a wall function on tetrahedra only: not in laminar flow, not without the key, not on layers.
+#[test]
+fn v12_the_warning_for_turbulence_on_tetrahedra_at_the_wall() {
+    let warns = |case: &Case| {
+        let sim = Simulation::new(case).unwrap_or_else(|e| panic!("{e:?}"));
+        let all = rcfd_api::rules::dynamic_setup_diagnostics(&sim);
+        all.into_iter().find(|d| d.id == "SV328").map(|d| d.to_json())
+    };
+    let turbulent = |solver: &str| {
+        let text = plates("free_tetrahedra", solver);
+        parse(&format!("{text}[turbulence]\nmodel = \"k_omega_sst\"\n"))
+    };
+    let found = warns(&turbulent(CENTRE)).expect("SV328");
+    println!("V12: {found}");
+    assert_eq!(found["path"], KEY);
+    for without in [turbulent(""), parse(&plates("free_tetrahedra", CENTRE)), kinked(CENTRE)] {
+        assert_eq!(warns(&without), None);
+    }
 }

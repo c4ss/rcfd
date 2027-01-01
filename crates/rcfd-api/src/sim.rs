@@ -4313,7 +4313,13 @@ impl Simulation {
     /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730).
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
         match &self.engine {
-            Engine::Steady(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
+            Engine::Steady(s) => {
+                let mut slips = crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p);
+                // SV329 (ADR 1803)
+                let bounded = s.bounded_face_centres();
+                slips.extend(bounded.map(|(n, l)| crate::face_velocity_opt::rule(n, self.geom.n_internal, l)));
+                slips
+            }
             Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
             // SV323 (ADR 1730)
             Engine::VarDensity(_) => {

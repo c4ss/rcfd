@@ -158,3 +158,24 @@ V1 to V8 keep their limits. The first planted fault stays.
 **Not claimed:** that the bound is enough on every mesh. Before the key is handed out it is tried on the large mesh that showed the fault; that result is reported and is no row here. If it is not enough, a bound of the value to the cells round the face is registered next.
 
 **Added the same day, before the first run with the bound:** on the mesh of V9 the default gives 1.029 (1500 iterations, residual 1e-3), 15.6 percent below the bricks and not 11, which was the mesh with even wall triangles; `face_centre` as it is gives 0.642. So V9 can miss by the coarseness of the mesh alone. Its limit stays at 15 percent, and a miss is recorded as one.
+
+## Amendment 5, 2027-01-01: where the key does harm, and two notes
+
+**Measured under F-1752** ([hosted run 53061048864](https://github.com/c4ss/rcfd/actions/runs/53061048864), not by this record): a channel with k-omega SST and its wall function on a free mesh of tetrahedra without layers, 8 cells across, this key as the only change (commit fe8191bb6 or its trial build, without the bound, which such a mesh does not need). Mean speed at a given force against bricks:
+
+| half-height Reynolds number | default | `face_centre` |
+|---|---|---|
+| 1000 | +10.1 percent | +17.1 percent |
+| 5000 | +8.5 percent | +14.8 percent |
+
+In laminar flow and with a given viscosity the key helps. So two errors partly cancel there, and the other one sits in the turbulence part. On bricks split into tetrahedra the key moves the mean speed towards bricks, by other runs of F-1752; so the direction depends on the mesh.
+
+With layers from y+ 1 (17 layers of prisms, friction Reynolds number 395, `periodic_seam.diffusivity = "pair"`) the mean speed against bricks with the same layers is +0.60 percent by default and +0.67 with the key at 8 cells, +0.84 and +0.85 at 16: no harm and hardly any use.
+
+- **K8.** The docs name the use: laminar flow, and meshes with layers on the walls.
+- **K9.** The warning **SV328**: `face_centre` with `k_epsilon`, `k_omega_sst` or `k_omega_wilcox`, and tetrahedra on at least half of the wall area. It does not know y+.
+- The note of K7 is **SV329**.
+
+| Row | Check | Limit | Kind |
+|---|---|---|---|
+| V12 | SV328 comes on the free mesh of V1 with `k_omega_sst`; not without the key, not in laminar flow, not on the layers of V9 | all | behaviour |
