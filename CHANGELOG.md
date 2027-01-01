@@ -75,6 +75,12 @@ the Python functions, output formats or default numerical results; a patch versi
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
   [docs/meshing.md](docs/meshing.md).
+* `build_mesh` with the family `surface` makes a coarse surface finer where it crosses itself, in place of an error about Steiner points
+  after a minute. The reply says so in `surface.refined`; if there is still no mesh, the message names the place. An input that
+  crosses itself is refused with the place. Surfaces that gave a mesh before give the same one.
+* **The coupled solver on meshes one cell deep.** With `solver.algorithm = "coupled"`, `solver.coupled_schur = "row_sum"` lets a flow
+  settle that diverges today in cells taller than about 1.34 times their length at a large viscosity. The converged flow is the
+  same, the number of iterations changes. The default, `"diagonal"`, keeps every bit.
 * A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
   `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
   and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in
@@ -134,6 +140,10 @@ the Python functions, output formats or default numerical results; a patch versi
   memory than is free warns before it solves. With `cg` the preconditioner is counted, and a heat conduction before the solve too.
   A conduction and a solve with `cg` now write lines while they run. See "Memory and time" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
+* A design study can vary the numbers of a Gmsh script, and can keep limits on the shape: a constraint may be the extent, the area,
+  the volume or the thickness of a candidate's surface. A shape that breaks such a limit is recorded with the measured value and
+  costs no run. The script is a `.geo` file of the mesh family `surface`. A Gmsh script can start any program, so none runs until
+  you allow its folder in `RCFD_GMSH_SCRIPTS`. See [docs/meshing.md](docs/meshing.md) and [docs/design-loop.md](docs/design-loop.md).
 
 ## 0.1.0 - not yet released
 
