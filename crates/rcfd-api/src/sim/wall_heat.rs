@@ -55,6 +55,23 @@ impl TurbulentHeat {
         en.alpha_face = Some(a);
     }
 
+    /// The heat in W that `div(phi T)` would have made out of the mass error of the flow: `rho cp` times the sum over the cells of the
+    /// temperature above its mean, times the net outflow. The equation leaves it out (D9), so the balance is open by this much.
+    pub(super) fn mass_error(en: &EnergySolver, phi: &[f64], rho_cp: f64) -> f64 {
+        let (g, t) = (&en.geom, &en.t.values);
+        let vol = g.mesh.cell_volumes();
+        let mean = t.iter().zip(vol).map(|(t, v)| t * v).sum::<f64>() / vol.iter().sum::<f64>();
+        let (own, nei) = (g.mesh.owner(), g.mesh.neighbour());
+        let mut sum = 0.0;
+        for (f, q) in phi.iter().enumerate() {
+            sum += q * (t[own[f]] - mean);
+            if f < g.n_internal {
+                sum -= q * (t[nei[f]] - mean);
+            }
+        }
+        rho_cp * sum
+    }
+
     /// Why the run ends after a sweep that started from the temperatures `before`, if it does (D8).
     pub(super) fn grown(&mut self, before: &[f64], en: &EnergySolver) -> Option<String> {
         self.growth.check(before, &en.t.values).map(|m| {

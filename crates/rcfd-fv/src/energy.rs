@@ -55,6 +55,8 @@ pub struct EnergySolver {
     pub coupled: bool,
     /// Limiter of the linear-upwind gradient, see [`SweepExtras::limiter`]; `None` from [`EnergySolver::new`].
     pub limiter: Option<crate::gradient::Limiter>,
+    /// Without the mass error of the flow, see [`SweepExtras::advective`]; `false` from [`EnergySolver::new`].
+    pub advective: bool,
 }
 
 impl EnergySolver {
@@ -81,6 +83,7 @@ impl EnergySolver {
             gradient: None,
             coupled: false,
             limiter: None,
+            advective: false,
         }
     }
 
@@ -112,6 +115,7 @@ impl EnergySolver {
                 gradient: self.gradient,
                 coupled: self.coupled,
                 limiter: self.limiter,
+                advective: self.advective,
             },
         )
     }
@@ -144,6 +148,7 @@ impl EnergySolver {
                 gradient: self.gradient,
                 coupled: self.coupled,
                 limiter: self.limiter,
+                advective: self.advective,
             },
         );
         self.history.push(self.t.values.clone(), dt);

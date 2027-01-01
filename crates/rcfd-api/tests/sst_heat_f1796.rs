@@ -17,7 +17,7 @@ const NU: f64 = 2e-5;
 const T_IN: f64 = 1.0;
 const FLUX: f64 = 0.01;
 /// The wedge: its angle, and the radius at which a slip wall stands for the axis.
-const ANGLE: f64 = 0.1;
+const ANGLE: f64 = 0.5;
 const CORE: f64 = 0.01;
 
 /// A directory of its own, deleted at the end of the test.
@@ -246,7 +246,10 @@ fn balance(tag: &str, sim: &Simulation) {
     let b1 = ((conducted + carried) / given).abs();
     let b2 = (report(sim, "ymin") / given + 1.0).abs();
     println!("{tag}: B1 balance off by {b1:.2e}, limit 1e-8; B2 given flux off by {b2:.2e}, limit 1e-10");
+    let b3 = (sim.monitors.last("mass_error_heat").unwrap() / given).abs();
+    println!("{tag}: B3 heat of the mass error {b3:.2e}, limit 1e-8");
     assert!(b1 <= 1e-8, "{b1}");
+    assert!(b3 <= 1e-8, "{b3}");
     assert!(b2 <= 1e-10, "{b2}");
 }
 
@@ -776,6 +779,29 @@ fn s2_temperature_joins_a_settled_flow() {
     assert!(off <= 1e-6, "{off}");
 }
 
+#[test]
+fn m1_a_uniform_temperature_stays_uniform_in_an_unsettled_flow() {
+    let dir = Dir::new("M1");
+    let mesh = dir.mesh(wedge(20.0, 50, Wall::Function, 1));
+    let dye = "[scalars.dye]\nschmidt = 0.9\nrelax = 1.0\ninitial = 300.0\n[scalars.dye.boundaries.xmin]\n\
+               type = \"fixed\"\nvalue = 300.0\n";
+    let text = case(&mesh, 0.9, "temperature = \"zero_gradient\"", 12, dye)
+        .replace("temperature = 1\n", "temperature = 300.0\n")
+        .replace("temperature_value = 1\n", "temperature_value = 300.0\n");
+    let sim = run(&text);
+    let off = |name: &str| {
+        let v = sim.field(name).unwrap();
+        v.iter().map(|v| (v / 300.0 - 1.0).abs()).fold(0.0, f64::max)
+    };
+    let (t, dye) = (off("T"), off("dye"));
+    let open = sim.monitors.last("continuity").unwrap();
+    println!(
+        "M1 continuity {open:.2e}: temperature off by {t:.2e}, limit 1e-10; carried scalar, as before, by {dye:.2e}"
+    );
+    assert!(open > 1e-6, "the flow is settled: {open}");
+    assert!(t <= 1e-10, "{t}");
+}
+
 /// The wedge with its layers sheared along the wall, so that the lines between the cells there are `slope` times as far along the wall
 /// as across it.
 fn slanted(slope: f64) -> Mesh {
@@ -924,6 +950,9 @@ fn l2_a_temperature_that_grows_ends_the_run() {
                 "{said}"
             );
             ended += 1;
+        } else {
+            // a temperature that keeps within the order of the heated pipe has not grown
+            assert!(far <= 1e3, "{tag}: grew to {far:.3e} without a message");
         }
     }
     println!("L2 {ended} of 2 cases grow");

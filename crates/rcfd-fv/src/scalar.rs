@@ -65,6 +65,11 @@ pub struct SweepExtras<'a> {
     /// Limiter of the gradient that [`ConvScheme::LinearUpwind`] extrapolates with (F-1796, ADR 1852 D5); `None`: unlimited. The
     /// diffusion keeps the unlimited gradient, as the momentum equation does.
     pub limiter: Option<Limiter>,
+    /// Take the mass error of the flow out of the equation (F-1803): `div(phi s) - s div(phi)` in place of `div(phi s)`. The sum of
+    /// the fluxes of a cell that is not settled then makes no source, and a uniform field stays uniform. Both are the same where the
+    /// fluxes of every cell add up to zero; before that the balance over the domain closes to the mass error only. Implicit: with the
+    /// upwind part the diagonal is the sum of the inflows. `false`: `div(phi s)`.
+    pub advective: bool,
 }
 
 /// One implicit sweep of the transport equation for `field`; returns the normalised residual
@@ -116,6 +121,15 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
             )
         }
     };
+    if ext.advective {
+        let (own, nei) = (geom.mesh.owner(), geom.mesh.neighbour());
+        for (f, phi) in inp.phi.iter().enumerate() {
+            m.a.diag[own[f]] -= phi;
+            if f < geom.n_internal {
+                m.a.diag[nei[f]] += phi;
+            }
+        }
+    }
     m.add(&laplacian_opt(
         geom,
         inp.gamma,

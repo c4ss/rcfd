@@ -211,6 +211,9 @@ box_max = [0.1, 1.0, 1.0]
 ```
 
 - In the flow the heat diffuses with `physics.conductivity / (rho cp) + nu_t / prandtl_turbulent`.
+- The equation is solved without the mass error of the flow: a flow that is not settled yet does not heat or cool the fluid, and a
+  uniform temperature stays uniform. The price is that the heat balance over the domain closes to the mass error only. The monitor
+  `mass_error_heat` (W) is the heat that is missing in it, counted from the mean temperature; compare it with the heat of the walls.
 - At a wall the heat flux is that of the law of the wall for heat of [ADR 1646](adr/1646-f1503-registration-sst-in-the-variable-density-solver.md).
   It follows the y+ of the cell, as the friction does: conduction at y+ 1, a wall function at y+ 30. With `turbulence.wall_omega = "low_re"`
   there is conduction only, so the wall has to be resolved.

@@ -113,3 +113,20 @@ F-1797 found the cause: the slanted part of the diffusion is taken from the last
 | L2b | first cell near y+ 1, so flatter still, `energy.relax = 1`: as L2 | as L2 | as L2 | grows | not stated | code verification (behaviour) |
 
 L2 is met if L2 or L2b grows and ends with the message, and neither grows without one.
+
+## Amendment 4, 2027-01-01: the mass error of the flow, before the first judged run
+
+**Why.** The shared sweep solves `div(phi T) - div(D grad T) = S`. Where the fluxes of a cell do not add up to zero, `T div(phi)` is a source. With absolute temperatures of hundreds of kelvin a small mass error is then a large error of the temperature. A user's run that hovered showed a carried scalar above its largest inlet value, which fits. F-1803 asks for the cure; nothing exists yet for the turbulent temperature, so it starts with the cure.
+
+**Design, D9.** The turbulent temperature is solved as `div(phi T) - T div(phi)`, implicitly: with the upwind part the diagonal becomes the sum of the inflows. It is the only form here and has no key. Carried scalars and laminar temperature keep `div(phi s)`; their key is F-1803. The price: the balance over the domain closes to the mass error only. The monitor `mass_error_heat` (W) gives that heat, counted from the mean temperature.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| M1 | 300 K at the inlet, at the start and no heat through the walls, flow stopped after 12 iterations with a continuity residual above 1e-6: largest departure from 300 K over 300 K; the same of a carried scalar is reported | 1e-10 | a uniform field solves the equation exactly; tolerance of the linear solver | 1e-13 | 1000 | code verification |
+| B3 | `mass_error_heat` over the heat of the wall, on the settled pipes of B1 | 1e-8 | as B1 | 1e-10 | 100 | code verification |
+
+A miss of M1 or B3 leaves the refusal in place. Planted fault (4): D9 switched off; M1 must fail.
+
+**Looked at before this amendment.** Runs by hand with the program without D9, to see whether the cases work at all. A wedge of 5 degrees, near the 0.1 rad of the tests, diverges in the flow itself or trips the rule of D8 while the flow diverges. At 0.5 rad it settles; why was not studied, and the sides, symmetry planes oblique to the axes, are the likely cause. The tests therefore use 0.5 rad. Nusselt number over that of the correlation in these runs, for a pipe of 40 diameters with 3000 iterations: 1.098 (C2), 1.071 (C4), 0.965 (C1), 0.946 (C3). No limit was changed, and no check is judged by these runs.
+
+In L2, a case that does not end may be at most 1000 inlet temperatures away from the inlet; before, the test printed this number only.
