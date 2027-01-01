@@ -26,8 +26,13 @@ go(){ n=$1; t=$2; shift 2; u=""; case "$*" in *BOUND=0*) u="-u BOUND"; set -- "$
   go v04 g_bench FIRST=6e-3 VORTEX=20 RMT=0.4
   go u04 t1_ RHOUP=1 RMT=0.4
   go w04 t1_ BJ=1 RMT=0.4
-  go z_nobound g_bench COMP=1 FIRST=1e-5 RMT=0.6 BOUND=0
-  go v2 g_bench FIRST=2e-2 VORTEX=20
+  go s_bj same_ COMP=1 FIRST=6e-3 BJ=1
+  go s_up same_ COMP=1 FIRST=6e-3 UP=1
+  go s_wall same_ COMP=1 FIRST=1e-5
+  for p in 1 0.8 0.6; do for r in RHOUP BJ; do
+    echo "env $r=1 RMT=$p WATCH=1 timeout 2400 $E --nocapture t1_ 2>&1 | awk '/^TOP/{t=\$0} /^FLOW pass (398|399|400)/{print t; print}' | head -60 > out/top_${r}_$p.txt"
+  done; done
 } > jobs.txt
 xargs -P 4 -I{} bash -c '{}' < jobs.txt
-for f in out/*.txt; do echo "== $f unsettled $(grep -acE 'resting step|  step:' $f)"; grep -aE "resting step|  step:|^G|passes|y\+ tenth|T1 |T2 |panick|called|result" $f | cut -c1-260 | awk '/step/{if(k++<4)print;next}{print}'; done
+tail -n 12 out/top_*.txt
+for f in $(ls out/*.txt | grep -v top_); do echo "== $f unsettled $(grep -acE 'resting step|  step:' $f)"; grep -aE "resting step|  step:|^G|^SAME|passes|y\+ tenth|T1 |T2 |panick|called|result" $f | cut -c1-260 | awk '/step/{if(k++<4)print;next}{print}'; done

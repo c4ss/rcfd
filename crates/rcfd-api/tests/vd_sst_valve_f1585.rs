@@ -416,6 +416,11 @@ fn run_valve(
     } else {
         text
     };
+    let var = |n: &str, d: &str| std::env::var(n).unwrap_or(d.into());
+    let text = text
+        .replace("inner_tolerance = 1e-8", &format!("inner_tolerance = {}", var("V_IN", "1e-8")))
+        .replace("pressure_rel_tol = 1e-6", &format!("pressure_rel_tol = {}", var("V_P", "1e-6")))
+        .replace("inner_iterations = 100", &format!("inner_iterations = {}", var("V_MAX", "100")));
     let mut sim = start(&text, &dir.0).unwrap_or_else(|e| panic!("{name}: {e:?}"));
     let mut balance = MassBalance::new(&sim);
     let (mut history, mut time, mut passes) = (Vec::new(), 0.0, 0.0);
@@ -425,6 +430,9 @@ fn run_valve(
         balance.step(&sim, sim.time() - time);
         time = sim.time();
         history.push([time, first + lift(time), -report(&sim, "flow_in")]);
+        if std::env::var("V_SAY").is_ok() {
+            println!("V2STEP {} passes {} worst so far {:.2e}", history.len(), sim.monitors.get("inner_iterations").unwrap().y.last().unwrap(), balance.worst);
+        }
         if history.len() % 25 == 0 {
             let [t, l, q] = history[history.len() - 1];
             println!(
@@ -898,4 +906,18 @@ fn r1_other_models_and_species_stay_refused() {
     let species = format!("{good}[scalars.c]\ndiffusivity = 1e-5\ninitial = 0.5\n");
     refused("a species", &species, "scalars");
     assert!(missed.is_empty(), "{missed:#?}");
+}
+
+/// Run only: the mass balance of the first 5 ms, the disc on its way from 3 to 8 mm or still at 8 mm.
+#[test]
+fn v2_trial() {
+    let scheme = if std::env::var("V_UP").is_ok() { UPWIND } else { LIMITED };
+    let v = if std::env::var("V_STILL").is_ok() {
+        run_valve("v2_still", scheme, round_valve(8e-3, 1.0), 8e-3, None, 0.005)
+    } else {
+        let f = |t: f64| 2.5e-3 * (1.0 - (PI * t / 5e-3).cos());
+        let text = format!("2.5e-3 [m] * (1 - cos({} [1/s] * t))", PI / 5e-3);
+        run_valve("v2_moving", scheme, round_valve(FIRST, 1.0), FIRST, Some((text, &f)), 0.005)
+    };
+    println!("V2TRIAL worst {:.2e}", v.mass_off);
 }

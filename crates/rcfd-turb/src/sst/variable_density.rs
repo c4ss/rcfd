@@ -595,7 +595,7 @@ impl VarDensitySst {
             if d > top.1 { top = (c, d, format!("cell {c} mu_t {:.4e} -> {new:.4e} k {:.4e} w {:.4e} S {:.4e} F2 {:.4} a1w {:.4e} SF2 {:.4e} U {:?} wallcell {} at {:?}", self.mu_t[c], self.k.field.values[c], self.omega.field.values[c], strain[c], f2[c], A1 * self.omega.field.values[c], strain[c] * f2[c], gas.u.values[c], wall_production[c].is_some(), g.mesh.cell_centres()[c])); }
             let step = alpha * (new - self.mu_t[c]);
             self.mu_t[c] += step;
-            change = change.max(step.abs());
+            change = change.max(if self.k.levels.is_some() { d } else { step.abs() });
             largest = largest.max(self.mu_t[c] + gas.mu[c]);
         }
         for (w, (ut, speed)) in self.walls.iter_mut().zip(friction) {
@@ -612,7 +612,7 @@ impl VarDensitySst {
             w.mu = mu;
             w.y_plus = rho * ut * y / mu;
             w.u_plus = if ut > 0.0 { speed / ut } else { 0.0 };
-            change = change.max(step.abs());
+            change = change.max(if self.k.levels.is_some() { (step / alpha).abs() } else { step.abs() });
         }
         if std::env::var("WATCH").is_ok() {
             eprintln!("TOP {}", top.2);

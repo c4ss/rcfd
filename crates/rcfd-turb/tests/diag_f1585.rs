@@ -578,3 +578,25 @@ fn z1_a_mesh_that_does_not_move_keeps_every_bit() {
         assert_eq!(differ, 0, "{mode:?}");
     }
 }
+
+/// The settled answer with part steps of the eddy viscosity against that with full steps.
+#[test]
+fn same_answer() {
+    let mode = if env("COMP") { DensityMode::Compressible } else { DensityMode::LowMach };
+    let first = num("FIRST", 6e-3);
+    for moving in [false, true] {
+        let run = |part: &str, seed: f64| {
+            std::env::set_var("RMT", part);
+            let before = PASSES.load(std::sync::atomic::Ordering::Relaxed);
+            let r = gas_past_box(seed, moving, mode, first, false).0;
+            (r, PASSES.load(std::sync::atomic::Ordering::Relaxed) - before)
+        };
+        let (full, n) = run("1", 0.0);
+        let apart = |a: &[Vec<f64>; 2]| [0, 1].map(|i| largest(a[i].iter().zip(&full[i]).map(|(a, b)| a - b)) / largest(full[i].iter().cloned()));
+        println!("SAME moving {moving} full: passes {n}; disturbed by 1e-13 {:?}", apart(&run("1", 1e-13).0));
+        for part in ["0.8", "0.6", "0.4"] {
+            let (r, n) = run(part, 0.0);
+            println!("SAME moving {moving} part {part}: passes {n}; friction and heat off by {:?}", apart(&r));
+        }
+    }
+}
