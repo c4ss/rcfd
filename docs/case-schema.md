@@ -3289,6 +3289,9 @@ however much the gas changes. The fix sets a power of ten that passes. Most flow
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
 `pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
+**SV331** (info, `solver`, at `solver.symmetry_face_value`; [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md)) needs a built simulation: with
+`face_centre`, the number of faces on symmetry planes where the change from the cell to the face is bounded. See [the key](#value-at-symmetry-planes-solversymmetry_face_value-f-1762-adr-1818).
+
 **SV323** (warning, `solver`, at `solver.linear_upwind_limiter`; [ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)) needs the mesh: a gas of variable density with `convection = "linear_upwind"` and
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
@@ -4642,6 +4645,27 @@ Measured (ADR 0081):
 * Second order is kept on the Kovasznay flow (L2 order 2.17 on the finest pair, error within 1 % of the unlimited scheme).
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
+
+## Value at symmetry planes (`solver.symmetry_face_value`, F-1762, ADR 1818)
+
+A symmetry plane has no value of its own: the solver takes it from the cell.
+
+- `cell` (default): the value of the cell. It holds straight in front of the cell centre. On tetrahedra the centre of the face lies
+  aside of that point, so where the speed changes along the plane the face is wrong, and small flows across it follow.
+- `face_centre`: the value at the centre of the face, with the gradient of the cell along the plane. It acts on the velocity, k, omega,
+  epsilon, nu tilde, temperature and transported scalars. The pressure keeps the value of the cell.
+
+Nothing changes on bricks. Where thin or uneven cells would carry the value too far, the face differs from its cell by no more than a
+neighbour of the cell does; the note SV331 says at how many faces this is so.
+
+What was shown with this key alone: in a laminar channel of free tetrahedra half and whole model agree to 0.02 percent instead of 0.2.
+In the turbulent channel of [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md) there
+was no clear gain, and it was not tried on a large mesh with thin layers.
+
+The key is for the steady solver of constant density (`simple`, `simplec`), with or without turbulence, temperature and scalars. It is an
+error with `coupled`, `piso`, `pimple`, `compressible`, variable density, VOF, `mesh.overset`, `mesh.adapt`, `mesh.sliding`, solids, the
+Reynolds stress model and plugin models, because it was not tried there. Slip walls (`shear`, `partial_slip`, `marangoni`) and outlets
+keep the value of the cell.
 
 ## Neighbours of the linear-upwind gradient (`solver.linear_upwind_gradient`, F-1570, ADR 1670)
 

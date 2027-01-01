@@ -47,6 +47,8 @@ the Python functions, output formats or default numerical results; a patch versi
 
 ### Added
 
+* `solver.symmetry_face_value = "face_centre"` for `simple` and `simplec`: on tetrahedra a symmetry plane takes the speed, the turbulence
+  quantities, the temperature and scalars at the centre of its face, not in front of the cell centre. The default is unchanged (F-1762, ADR 1818).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
   flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
