@@ -4668,6 +4668,10 @@ Set it together with `solver.linear_upwind_gradient = "point_neighbours"`. Each 
 The channel is driven by a given force, and its Reynolds number is 1000 with the half height and the friction velocity
 ([ADR 1816](adr/1816-f1760-registration-the-convection-of-omega-near-walls.md)).
 
+What it does not do: it cures no loss by separation at edges that a mesh without layers does not resolve. And where `omega` is still
+uniform beside a wall, as just behind an inlet, the product is not smooth: in a uniform stream along a wall that moves with it, `omega` was
+off by 14 percent with `turbulence.convection = "upwind"` and by 0.9 percent with `"linear_upwind"` (0.6 and 0.5 percent without the key).
+
 The key acts with every scheme. It is for `simple` and `simplec` with constant density and the
 model `k_omega_sst`. It is refused elsewhere, also with `solver.periodic_scheme = "internal"`, because it was not tried there.
 
