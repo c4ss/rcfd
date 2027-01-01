@@ -108,3 +108,9 @@ Run 53092266751, `ubuntu-24.04`, on a branch for runs only.
 The existing tests of `rcfd shape` (4) and of the family `surface` (9) passed in the same run; clippy of the three crates is clean.
 
 After this run the words of a place changed from "a ledge of 0.05 m wide" to "a ledge, 0.05 m wide", and N9 asks for the new ones. The jobs of the pull request run all rows again.
+
+## Addendum 2 (2027-01-01): all rows with the corrected N8
+
+Run 53098085920, `ubuntu-24.04`, on a branch for runs only, with the words changed after the first one. N1 to N10 are met. **Planted faults:** M1 caught by N2, M2 by N6 and N7, M3 by N1, N3, N5 and N8. The existing tests beside them passed again (4 and 9) and clippy is clean. So the item is done by its rule.
+
+Not covered: a finished mesh that `build_mesh` takes for layers (F-1749) is not searched there; `inspect_mesh` does it.
