@@ -7,9 +7,10 @@ use super::*;
 /// The free part of a gap is the sum of the sizes of its gradient at free unknowns over that at all unknowns. Up to this one
 /// the gap counts as given. A mesh in single precision misses a plane by about 1e-7.
 const FREE: f64 = 1e-6;
-/// The same for a condition at a node, which has half of the gradient alone: the node is held, and so is at least a tenth of
-/// the place opposite. A mean over faces takes in free nodes of its own body and closes at a fair force.
-const FREE_AT_NODE: f64 = 0.45;
+/// The same for linear cells, where the node of the condition is alone on its side and has half of the gradient: it is held,
+/// and so is at least a tenth of the place opposite. With quadratic cells the condition is a mean that takes in free nodes of
+/// its own body and closes at a fair force.
+const FREE_LINEAR: f64 = 0.45;
 
 impl ContactSet {
     /// Leaves out from here on the closed conditions of `all` whose gap misses `tolerance` and that the prescribed
@@ -36,7 +37,9 @@ impl ContactSet {
         let mut marks = self.given.borrow_mut();
         let mut found = false;
         for (k, (p, entries)) in self.pairs.iter().zip(all).enumerate() {
-            let most = if p.points.is_none() { FREE_AT_NODE } else { FREE };
+            // the faces of linear cells have points only where the covered part of them counts
+            let linear = p.points.is_none() || p.cover.is_some();
+            let most = if linear { FREE_LINEAR } else { FREE };
             for (i, e) in entries.iter().enumerate().filter(|(_, e)| misses(e)) {
                 if e.kin.as_ref().is_some_and(|kin| given(kin, most)) {
                     if marks.is_empty() {
