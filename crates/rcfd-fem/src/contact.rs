@@ -2886,9 +2886,9 @@ impl ContactSet {
             if !closed && along {
                 out += &format!(
                     "; pair {k}: it opened everywhere, so without friction nothing may hold the body along the axis {axis}. If its \
-                     load presses it into this contact, take more load steps (`steps = 10`), \
-                     try `sliding = \"small\"`, or give the body `friction` or a hold along {axis}; if \
-                     not, look for a load that is missing or sits on another surface"
+                     load presses it into this contact, take more load steps (`steps = 10`) or hold the body along {axis}; if \
+                     not, look for a load that is missing or sits on another surface. `sliding = \"small\"` or `friction` can \
+                     help too"
                 );
             }
         }

@@ -1938,10 +1938,10 @@ interference = 1.0e-5
   linear cells; 5, 10 and 20 gave the same pressure to 0.03 %. With
   `sliding = "small"` one step was enough with every kind of cell. If more steps do not help, look for a load that is missing or sits
   on another surface.
-- **The largest pressure at the edge of a seat is a peak that depends on the mesh and on `sliding`,** so it is no value for a proof. In the same
-  cone it was 318 MPa with quadrilaterals of 4 nodes and 398 MPa with quadrilaterals of 8, under the same force; `sliding = "small"`
-  changed it by 9 % and 2 %. Use the
-  `normal_force` over the area, or the mean over neighbouring nodes away from the edge.
+- **The largest pressure at the edge of a seat is a peak that depends on the mesh and on `sliding`,** so it is no value for a
+  proof. In the same cone it was 318 MPa with quadrilaterals of 4 nodes and 398 MPa with quadrilaterals of 8, under the same
+  force; `sliding = "small"` changed it by 9 % and 2 %. Use the `normal_force` over the area, or the mean over neighbouring
+  nodes away from the edge.
 - **Pressure at single nodes of a contact.** Where the cells of the two sides do not match, it was off by up to 6 % with linear
   and 1.3 % with quadratic cells in a press fit whose pressure is known; the force and the mean pressure were right to 3e-4 and
   3e-6. With linear cells it is the nodes that lie opposite a node of the other side that read 6 % too low, and the others 1 to
