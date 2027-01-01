@@ -2,7 +2,7 @@
 
 Status: **REGISTERED 2027-01-01, written before any code of F-1756 and before any run of its checks.** Results go in addenda at the end.
 
-Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1756-unsettled-steps](briefs/f1756-unsettled-steps.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the branch of F-1748 ([ADR 1804](1804-f1748-registration-a-run-whose-time-stands-still-ends.md)).
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1756-unsettled-steps](briefs/f1756-unsettled-steps.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the main branch.
 
 Size (agent): partial; 0; 0; 0; 70000
 
@@ -51,7 +51,7 @@ New files `crates/rcfd-api/tests/unsettled_steps_f1756.rs` and `crates/rcfd-mcp/
 | U5 a session says it once in its events and has it in its status | met | D2 | met | exact | code verification |
 | U6 a project run: `run_status` and `read_metrics` have the field, and the value states have the notice | met | D2 | met | exact | code verification |
 
-C1: every existing test passes unedited, `baseline_hashes` among them, in the pull request (apart from the lines that ADR 1795 asks for). If one would have to change because of the further warning, the item stops there.
+C1: every existing test passes unedited, `baseline_hashes` among them, in the pull request. If one would have to change because of the further warning, the item stops there.
 
 Planted fault `unsettled_steps_f1756.mutation.patch`: nothing is counted. U1 must fail.
 

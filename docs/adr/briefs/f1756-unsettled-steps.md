@@ -1,12 +1,12 @@
 # Brief: F-1756, time steps that did not settle are said
 
-Branch: f1756-unsettled-steps
+Branch: f1756-steps-not-settled
 Items: F-1756
 ADR: 1812
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2027-01-01
-Size (lead): not given; -; -; -; 14314
+Size (lead): not given; -; -; -; 8351
 
 Given by the lead on 2027-01-01. When a time step of the variable-density solver uses up its passes without reaching the tolerance, the program gives no message, and the run ends as finished.
 
@@ -18,6 +18,5 @@ Given by the lead on 2027-01-01. When a time step of the variable-density solver
 
 ## Reading list
 
-- crates/rcfd-api/src/held_back.rs 3492
+- crates/rcfd-api/src/held_back.rs 3553
 - crates/rcfd-api/src/loose_tolerance.rs 4798
-- docs/adr/1804-f1748-registration-a-run-whose-time-stands-still-ends.md 6024
