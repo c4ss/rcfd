@@ -247,7 +247,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if !case.tree.names("udf").unwrap_or_default().is_empty() {
         out.push(refused("udf", "a user function"));
     }
-    let options: [(bool, &str, &str); 11] = [
+    let options: [(bool, &str, &str); 12] = [
         (
             vec3::norm(get_v(case, "physics.body_force", [0.0; 3])) > 0.0,
             "physics.body_force",
