@@ -36,9 +36,9 @@ The mean pressure by row is the same in all to 2 %. The case 6, 6, 4 seems to en
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | A the eight cases above with `small`, against the closed solution of two thick rings with the plain strain or stress that fits the ends, von Mises at the contact | 5 % for 6 cells through the wall | Lame | 3 % | 1.7 | code verification |
-| B the same with the default sliding: how far each is off | none, told | as A | up to 19 % | none | measurement |
-| C each case of B with the numbering of the nodes and of the faces turned round, with 1, 3 and 10 load steps, on Linux and Windows: which of them moves the answer by more than 1 % | none, told | question 1 | the numbering | none | measurement |
-| D the share of the runs of B and C that are off by more than 5 % and have the warning | none, told | question 2 | all | none | measurement |
-| E the same fit with linear and quadratic tetrahedra | none, told | | less, since their faces do not match | none | measurement |
+| B the same with the default sliding: how far each is off | none, told | as A | up to 19 % | none | solution verification |
+| C each case of B with the numbering of the nodes and of the faces turned round, with 1, 3 and 10 load steps, on Linux and Windows: which of them moves the answer by more than 1 % | none, told | question 1 | the numbering | none | solution verification |
+| D the share of the runs of B and C that are off by more than 5 % and have the warning | none, told | question 2 | all | none | solution verification |
+| E the same fit with linear and quadratic tetrahedra | none, told | | less, since their faces do not match | none | solution verification |
 
 Then, for the recommendation: a fit that is pushed along its axis by one cell, where `small` is off by its nature, and by how much.
