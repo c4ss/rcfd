@@ -70,3 +70,17 @@ The assumption may be wrong by a factor of 2 either way, and a lengthening for T
 ## Not covered
 
 One bend, one Reynolds number, one turbulence model. A run in time with `k_omega_sst` resolves no turbulence: it is the same set of equations without the steady shortcut, and no measurement. Tetrahedra. A developed inflow: the round pipe of F-1781 with 40 diameters before the bend came to rest as a full model in its first run (53114409169, radius 1.0, `upwind`), so a full model need not swing.
+
+## Amendment 1, 2027-01-01, before any run: the rows in the form of rule 14
+
+`scripts/process_report.py --check` found the table above without the columns of rule 14, no brief, and a size line without its five values. Limits and plan are unchanged. The brief is filed as `docs/adr/briefs/f1789-full-bend-steady-mean-against-a-run-in-time.md` ([the brief](briefs/f1789-full-bend-steady-mean-against-a-run-in-time.md)). Size in the form of rule 17: partial; 0; 1; 1; 86135.
+
+The estimates are guesses: no run in time of this bend exists.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| T1 | error of the mean in time | 0.5 percent | a sixth of the 3 percent between full and half model, run 53096843117 | 0.3 percent | 1.7 | solution verification |
+| T2 | mean with half the step | 0.5 percent plus both errors | as T1 | 0.3 percent | 1.7 | solution verification |
+| T3 | steady mean against the mean in time | 1 percent plus the error | a third of the same 3 percent | 0.5 percent | 2 | solution verification |
+| T4 | mean in time above the half model | at least 1 percent plus the error | a third of the same 3 percent | 3 percent | 3 | solution verification |
+| T5 | changes of sign of the lean | none, reported | no limit | 0 | none | solution verification |
