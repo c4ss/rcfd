@@ -1,0 +1,72 @@
+# ADR 1845: F-1789 registration: a full bend, the mean of a steady run against a run in time
+
+Status: **REGISTERED 2027-01-01, before any case or run of this item.** No run is started before the lead has decided on the cost below.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Branch `f1789-bend-in-time`, on `main` 4e8d1b769. Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): medium, one pull request. Nothing in the program changes.
+
+## Question
+
+A steady run that does not come to rest swings around a mean. May a user trust that mean?
+
+## What was seen
+
+A square duct (side 1, mean speed 1, Reynolds 1e5) with a bend of 90 degrees of radius 1.0 on the centre line, 1 before it and 3 behind it, uniform inflow. `k_omega_sst`, `simplec`, `linear_upwind` with `barth_jespersen`, 22 layers from 2e-4 on the walls, 20 cells over the height. "Half" has a plane of symmetry in the middle, "full" has four walls. Runs [53064297505](https://github.com/c4ss/rcfd/actions/runs/53064297505) (half) and [53096843117](https://github.com/c4ss/rcfd/actions/runs/53096843117) (full), made for F-1747; that item is parked and its record is not on `main`.
+
+| | bricks, half | bricks, full | tetrahedra, half | tetrahedra, full |
+|---|---|---|---|---|
+| loss coefficient, mean of the last 300 iterations | 0.4192 | 0.4320 | 0.4229 | 0.4394 |
+| velocity residual at the end | 1.4e-7 | 5.0e-3 | 1.3e-4 | 5.6e-3 |
+| loss in the last 1000 iterations, lowest to highest | converged after 857 | 1.3 percent | below 0.01 percent | 2.8 percent |
+| strongest period, iterations | | 29 | | 20 |
+
+- **The full model leans.** Its flow is not its own mirror image across the middle plane: rms distance 0.25 (bricks) and 0.27 (tetrahedra) of the mean speed. It is as large in the mean of 15 states as in each of them, so the flow stays on one side. In bricks the loss stands at the half model's value for 600 iterations before it leaves it.
+- **It swings and does not drift.** The residual stays at its height from about iteration 1500 on. Means over 250 iterations agree within 0.05 percent over the last 2000.
+- **Where** (tetrahedra, iteration 4000 against 4300; for bricks only one state is stored): the velocity changes most on the inner side from the second half of the bend to two widths behind it. Rms in the core 0.010 in the second half of the bend, 0.030 within half a width behind it, then 0.016, 0.005 and 0.001 up to the outlet; 0.0001 or less before the bend and in its first half.
+
+Iterations of a steady solver are not times, so neither the period nor the swing says anything about the real flow. Whether the lean is chosen by the start or pushed by the program is the subject of run 53112368938, which was still going when this was written. Should the program push it, this item waits for that repair.
+
+## Plan
+
+**A. The coarsest mesh that swings.** The same bend, full, in bricks, steady, 4000 iterations, with 10 and 14 cells over the height; the layers stay. A mesh counts as swinging when the median velocity residual of the last 1000 iterations is above 1e-3 and the loss in them differs by at least 0.3 percent from lowest to highest. The coarsest such mesh is taken, otherwise 20 cells. The half model runs on the same mesh. **The steady mean and the half model's loss are then those of that mesh;** 0.4319 and 0.4192 belong to 20 cells.
+
+**B. In time.** `pimple`, `bdf2`, two outer iterations, same schemes, started from the steady state by `--restart-from`. Step 0.4 of a cell length at mean speed: 0.04, 0.028 or 0.02 with 10, 14 or 20 cells. One passage is the length of the centre line over the mean speed, 5.57. The first 3 passages are dropped, the next 20 are averaged.
+
+**C. Half the step,** continued from the end of B, 1 passage dropped and 10 averaged.
+
+**The error of the mean.** The 20 passages are cut into 10 blocks of 2. The error is 2.26 times the standard deviation of the block means over the root of 10 (Student, 95 percent, 9 degrees of freedom). If neighbouring blocks correlate by more than 0.5, the blocks are made twice as long and the factor is 2.78 (5 blocks).
+
+## Rows
+
+| Id | What | Limit | Basis | Type |
+|---|---|---|---|---|
+| T1 | error of the mean in time | 0.5 percent of it | a third of what T3 has to tell apart | precondition |
+| T2 | mean with half the step against B | 0.5 percent plus both errors | as T1 | solution verification |
+| T3 | steady mean against the mean in time | 1 percent plus the error | the full and half model differ by 3 percent at 20 cells; 1 percent leaves that visible | the question |
+| T4 | mean in time above the half model's loss | at least 1 percent plus the error | half of the smallest gain seen, rounded down | whether the lean is there in time |
+| T5 | the lean, speed at `z > 0.5` less that at `z < 0.5` behind the bend: how often it changes sign in the 20 passages | reported | | diagnosis |
+
+If T1 is missed, B is lengthened once by 20 passages; if it is missed again, the item ends as "not decided". A row that is missed is recorded as missed.
+
+**How it is read**
+
+- T3 holds: on this bend the steady mean gives the loss within 1 percent of a run in time. The docs say that, with the swing as the sign to look for and the mean over at least 10 periods as the way.
+- T3 is missed: the steady mean is not to be trusted for such a flow, and the docs say by how much it was off.
+- T4 is missed: the lean is a thing of the steady solver, and a half model is as good as a full one here.
+
+## Cost
+
+Measured: bricks of 399,600 cells took 76 minutes for 4000 steady iterations on a hosted Linux machine with 4 threads, 1.15 s an iteration. **Assumed, not measured:** one step in time with two outer iterations costs as much as 3 steady iterations, and the cost goes with the number of cells.
+
+| Mesh | Cells, about | Steps in B | A and half model | B | C | In all, hours |
+|---|---|---|---|---|---|---|
+| 10 cells | 150,000 | 3200 | 0.6 | 1.2 | 1.1 | 3 |
+| 14 cells | 240,000 | 4600 | 1.5 | 2.6 | 2.5 | 7 |
+| 20 cells | 400,000 | 6400 | 1.5 | 6.1 | 5.8 | 13 |
+
+The assumption may be wrong by a factor of 2 either way, and a lengthening for T1 adds B once more. A job may last 5.75 hours, so the last line needs at least three jobs, continued from checkpoints. Each step ends before the next one is started, and the first 50 steps of B give the true price.
+
+## Not covered
+
+One bend, one Reynolds number, one turbulence model. A run in time with `k_omega_sst` resolves no turbulence: it is the same set of equations without the steady shortcut, and no measurement. Tetrahedra. A developed inflow: the round pipe of F-1781 with 40 diameters before the bend came to rest as a full model in its first run (53114409169, radius 1.0, `upwind`), so a full model need not swing.
