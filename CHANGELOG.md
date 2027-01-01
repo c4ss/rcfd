@@ -41,6 +41,7 @@ the Python functions, output formats or default numerical results; a patch versi
 * `turbulence.omega_face_value = "omega_times_distance"` takes the value of `omega` that the flow carries through a face from `omega`
   times the distance to the wall. On tetrahedra at walls with a wall function the false change of `omega` along the wall goes away,
   which makes `omega` up to twice too high there. Off by default; for `k_omega_sst` with `simple` and `simplec` and constant density.
+  Set it together with `solver.linear_upwind_gradient = "point_neighbours"`: each alone leaves about 9 percent in a channel.
   See "Convection of omega near walls" in [docs/case-schema.md](docs/case-schema.md).
 * `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
   the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the

@@ -4655,6 +4655,19 @@ too high near the wall and the eddy viscosity too low.
   product is nearly the same in neighbouring cells. Far from walls there is hardly a difference. On bricks along a straight wall
   nothing changes.
 
+Set it together with `solver.linear_upwind_gradient = "point_neighbours"`. Each of the two alone leaves about 9 percent:
+
+| channel of tetrahedra without layers, wall functions, `simplec`, `linear_upwind` | mean speed against bricks |
+|---|---|
+| 8 cells across, neither | +14.5 percent |
+| 8 cells, `point_neighbours` alone | +9.8 percent |
+| 8 cells, `omega_times_distance` alone | +9.1 percent |
+| 8 cells, both | -3.4 percent |
+| 16 cells, both | -1.1 percent |
+
+The channel is driven by a given force, and its Reynolds number is 1000 with the half height and the friction velocity
+([ADR 1816](adr/1816-f1760-registration-the-convection-of-omega-near-walls.md)).
+
 The key acts with every scheme. It is for `simple` and `simplec` with constant density and the
 model `k_omega_sst`. It is refused elsewhere, also with `solver.periodic_scheme = "internal"`, because it was not tried there.
 

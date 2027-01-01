@@ -1996,7 +1996,7 @@ pub fn case_schema() -> Schema {
         .field(
             "omega_face_value",
             Schema::enumeration("omega", &["omega", "omega_times_distance"])
-                .doc("What the value of omega that the flow carries through a face is taken from (F-1760, ADR 1816): omega (default, every earlier result) = omega of the cells upstream; omega_times_distance = omega times the distance to the wall, which is nearly the same in neighbouring cells near a wall, so that the false change of omega along a wall on tetrahedra goes away. For simple and simplec with constant density and k_omega_sst; refused elsewhere")
+                .doc("What the value of omega that the flow carries through a face is taken from (F-1760, ADR 1816): omega (default, every earlier result) = omega of the cells upstream; omega_times_distance = omega times the distance to the wall, which is nearly the same in neighbouring cells near a wall, so that the false change of omega along a wall on tetrahedra goes away. Set it together with solver.linear_upwind_gradient = point_neighbours; each alone leaves about 9 percent in a channel with 8 cells across. For simple and simplec with constant density and k_omega_sst; refused elsewhere")
                 .hash_omit_default()
                 .write_omit_default(),
         )
