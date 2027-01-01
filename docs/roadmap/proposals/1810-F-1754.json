@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1810",
+  "item": "F-1754",
+  "base": "144527190bb14cda0d8024c66401868ecb4beca1",
+  "status": "todo",
+  "note": "ADR 1810, 2027-01-01, registered, no repair: in a corner cell with two equally near walls k_epsilon, spalart_allmaras and k_omega_sst (and the van Driest damping halfway between walls) let rounding or the numbering of the mesh choose the wall whose law of the wall they use. Rows D1 to D4 measure by how much on a square duct before the setting turbulence.corner_wall is written; the default stays as it is.",
+  "follow_ups": []
+}

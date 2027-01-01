@@ -1,0 +1,73 @@
+# ADR 1810: F-1754 registration: two walls equally near a cell
+
+- Status: registered 2027-01-01, before any measurement and any code of this item
+- Item: F-1754
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
+
+Size (agent): a diagnosis and one setting in four models; 0; 0; 0; 160892
+
+Brief: [docs/adr/briefs/f1754-two-equally-near-walls.md](briefs/f1754-two-equally-near-walls.md)
+
+## The fault
+
+A cell in a corner touches two walls. The turbulence models take one of them, the nearer one, for the law of the wall in that cell. In a corner of square cells both are equally near, and the last digit of the distance decides. Shifting the mesh, or renumbering it, can change the choice and with it the result.
+
+It was found in F-1585, in the k-omega SST model of the solver with variable density: a closed box of 32 x 32 square cells that moves through gas at rest, against the same box at rest in moving gas. The friction of the two differed by 20 % and the heat by 6 %. With a choice that does not depend on rounding they agreed to 2e-11. Those are numbers of a run by hand.
+
+## Which models, on which cells (read in the code)
+
+| Model | Chosen where | What the chosen wall decides |
+|---|---|---|
+| `k_epsilon`, all variants | once, at the start | production and epsilon of the wall cell |
+| `spalart_allmaras`, wall modes `auto` and `auto_sa_law` | once | vorticity and the fixed `nuTilda` of the wall cell |
+| `k_omega_sst` | once | strain, production and omega of the wall cell |
+| `k_omega_sst` on a sliding mesh | again at every move | the same; the choice can change during a run |
+| van Driest damping (`smagorinsky`, `mixing_length`) | once, by the distance to the centre of the wall face | the friction velocity in the damping, in every cell halfway between two walls, not in corners alone |
+
+The comparison is `<` in all of them. In an exact tie the wall that comes first in the mesh wins, so the numbering decides.
+
+**Cells:** each cell with two or more wall faces whose distances agree to about 1e-10 of themselves. Square cells in a corner have that; cells stretched towards one wall do not.
+
+**Not affected:** the eddy viscosity on wall faces, `y+`, and the wall omega of `k_omega_wilcox`, which are formed for each wall face on its own; models that are integrated to the wall without a law there. The solver with variable density has the fault but is not part of this item: F-1585 brings the choice there.
+
+## To be measured before a repair
+
+Periodic square duct, side 1, walls on all four sides, 12 x 12 square cells across, 2 along the flow, force 4 (friction velocity 1 on average), `nu` 5e-4, `simplec` to 1e-8. The exact flow is the same at all four walls and mirrored at the diagonals. Each model with its default wall treatment; the SST model with `low_re` as a case that must not react.
+
+| Row | Against the duct at the origin | Measures |
+|---|---|---|
+| D1 | the duct itself | friction of the four walls: largest less smallest, over the mean |
+| D2 | the same mesh shifted across the flow by (0.1, 0.3), (1/3, 1/7) and (10.1, 20.7) | largest difference of a wall's friction, of the mean speed, and of `nut` in the corner cells |
+| D3 | the cells and the wall patches numbered the other way round | the same |
+| D4 | the duct 1000 times as large, with the same Reynolds number | the same, without dimension |
+
+A difference above 1e-6 that the 1e-8 of the solver does not explain counts as the fault. **Expected:** all four rows react for `k_epsilon`, `spalart_allmaras` and `k_omega_sst`, and only in the corner cells' surroundings. I expect a few per cent there and less than 1 % in the mean speed.
+
+## Which wall should be taken
+
+The rule, if the measurement calls for a repair:
+
+1. Two walls count as equally near when their distances agree to 1e-6 of the smaller one. Rounding is far below that; a ratio has no unit of length.
+2. Among them the cell takes **the wall along which it moves faster**, relative to that wall.
+
+Why this one: at equal distance and equal `k` the faster wall has the greater friction, and the corner cell's turbulence comes mostly from there. The speeds belong to the flow, so neither the numbering nor the rounding of the mesh nor the direction of the axes enters. When the two speeds are equal the law gives the same numbers for both, so a change from one wall to the other makes no jump. Taking the first wall in the list would be repeatable too, but would depend on the numbering. The mean over both walls is another fair rule; it changes more of each model, and the exact corner gives no reason to prefer it.
+
+For the damping by distance, the friction velocity is the larger one of the equally near faces.
+
+One gap stays: `non_equilibrium` walls of `k_epsilon` also use the pressure gradient along the wall, which can differ between two walls with the same speed.
+
+## The setting and its checks
+
+`turbulence.corner_wall` = `first` (default, today's bits) | `faster`.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| C1 | D2 and D3 with `faster`, each model of the table | 1e-6 | a hundred times the tolerance of the solver | not stated | code verification |
+| C2 | D1 with `faster`: the four walls | 1e-6 | symmetry of the exact flow | not stated | code verification |
+| C3 | D4 with `faster` | 1e-6 | the rule has no unit | not stated | code verification |
+| C4 | `first` written out against the key absent | same bits, same case hash | the default does not change | exact | unchanged default output |
+| C5 | `faster` on a channel with two walls and no corner | the same bits as `first` | no cell has two walls | exact | code verification |
+
+**Planted faults,** as patches: P1, the slower wall instead of the faster one (a check of the value in one corner cell must fail); P2, the tolerance set to 0 (C1 must fail).
+
+**Done** if C1 to C5 are met for all models and both faults are caught; **partial** if a model is left out by name. Whether `faster` becomes the default is the maintainer's decision. If D1 to D4 show no difference above 1e-6 in a model, it gets no setting.
