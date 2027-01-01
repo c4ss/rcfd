@@ -86,3 +86,9 @@ For the lead: roadmap entries
 ## Results 2 (2026-12-31, Windows, hosted run 52863181332, the two new test files)
 
 All 8 tests passed, H with its part on the report too: a body of two materials without a shared node, and one of a single material, have no new entry. So A to I hold on Windows. Linux and the whole test list (J) are left to the pull request.
+
+## Amendment 1, 2027-01-01, after the run joined with F-1687, before the next one: a name that another item gives
+
+E and H ask that the report has no new entry where no two different materials share a node. F-1687 ([ADR 1771](1771-f1687-registration-a-solid-result-names-the-material-and-the-body-of-a-cell.md)) is on main since, and names the material of the largest damage and of the smallest safety factors in every case with more than one material. Run 53114428025 had both items, and E and H failed on that name.
+
+The test now asks for what this item adds: no `material_interface`, no name in a case of one material, and the name of one of the two materials in a case of two. The limit of E for the arrays was met and stays. No code of the program changed.
