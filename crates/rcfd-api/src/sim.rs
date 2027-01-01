@@ -6632,7 +6632,7 @@ impl Simulation {
         if self.geom.mesh.patch(patch).is_none() {
             return Err(Error::PathNotFound(format!("patch '{patch}'")));
         }
-        Ok(r.wall_flow_out(patch, &en.solver))
+        Ok(r.solved_wall_flow_out(patch, &en.solver))
     }
 
     /// Net radiative absorption `integral a (G - 4 sigma n^2 T^4) dV` (W) of the P1 model.
@@ -6886,10 +6886,13 @@ impl Simulation {
                 }
                 // conductive heat flow out of the domain; a report-level conductivity overrides physics.conductivity
                 match &self.props {
-                    Some(pr) if pr.has_conductivity() => en.solver.heat_flow_out_var(&r.patch, &|t| pr.conductivity(t)),
-                    _ => en
-                        .solver
-                        .heat_flow_out(&r.patch, if r.conductivity > 0.0 { r.conductivity } else { en.k }),
+                    Some(pr) if pr.has_conductivity() => {
+                        en.solver.solved_heat_flow_out(&r.patch, &|t| pr.conductivity(t))
+                    }
+                    _ => {
+                        let k = if r.conductivity > 0.0 { r.conductivity } else { en.k };
+                        en.solver.solved_heat_flow_out(&r.patch, &|_| k)
+                    }
                 }
             }
             ReportKind::ScalarFlux => {
