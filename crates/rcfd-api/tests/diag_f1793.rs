@@ -58,7 +58,10 @@ fn largest(v: impl IntoIterator<Item = f64>) -> f64 {
 fn speed_apart(a: &[Vec3], b: &[Vec3]) -> [f64; 2] {
     let d: Vec<f64> = a.iter().zip(b).map(|(x, y)| vec3::norm(vec3::sub(*x, *y))).collect();
     let n = d.len() as f64;
-    [largest(d.iter().cloned()), (d.iter().map(|v| v * v).sum::<f64>() / n).sqrt()]
+    [
+        largest(d.iter().cloned()),
+        (d.iter().map(|v| v * v).sum::<f64>() / n).sqrt(),
+    ]
 }
 
 // ---- F-1793 -------------------------------------------------------------------------------------------------------------
@@ -181,7 +184,11 @@ fn numbers_apart(a: &Run, b: &Run) -> [f64; 3] {
 
 fn compare(row: &str, what: &str, a: &Run, b: &Run) {
     if a.speed.is_empty() || a.speed.len() != b.speed.len() {
-        println!("{row} {what}: NO COMPARISON, {} and {} moments", a.speed.len(), b.speed.len());
+        println!(
+            "{row} {what}: NO COMPARISON, {} and {} moments",
+            a.speed.len(),
+            b.speed.len()
+        );
         return;
     }
     let d: Vec<[f64; 2]> = a.speed.iter().zip(&b.speed).map(|(x, y)| speed_apart(x, y)).collect();
@@ -197,9 +204,11 @@ fn compare(row: &str, what: &str, a: &Run, b: &Run) {
 }
 
 fn say(s: Set, r: &Run) {
-    let big = [0, 1, 2].map(|k| largest(r.numbers.iter().map(|v| v[k])));
+    let big = [0, 1, 2]
+        .map(|k| format!("{:.5e}", largest(r.numbers.iter().map(|v| v[k]))))
+        .join(" ");
     println!(
-        "A7 {}: {:.1} passes a step, at most {}, not settled {} of {}; largest friction, pressure, heat {big:.5e?}",
+        "A7 {}: {:.1} passes a step, at most {}, not settled {} of {}; largest friction, pressure, heat {big}",
         name(s),
         r.passes,
         r.worst,
@@ -224,8 +233,16 @@ fn family(flow_name: &'static str) {
                 say(Set { alpha, ..s }, r);
             }
             for i in [1, 2] {
-                let of = name(Set { alpha: [1.0, 0.9, 0.7][i], ..s });
-                compare(if i == 1 { "A1" } else { "A3" }, &format!("{of} against 1.0"), &runs[0], &runs[i]);
+                let of = name(Set {
+                    alpha: [1.0, 0.9, 0.7][i],
+                    ..s
+                });
+                compare(
+                    if i == 1 { "A1" } else { "A3" },
+                    &format!("{of} against 1.0"),
+                    &runs[0],
+                    &runs[i],
+                );
             }
             runs
         };
@@ -243,8 +260,18 @@ fn family(flow_name: &'static str) {
         let fine = three(Set { n, per: 200, ..base });
         for (i, alpha) in [1.0, 0.9, 0.7].into_iter().enumerate() {
             let s = Set { n, alpha, ..base };
-            compare("A5", &format!("{} against 50 per period", name(s)), &middle[i], &coarse[i]);
-            compare("A5", &format!("{} against 200 per period", name(s)), &fine[i], &middle[i]);
+            compare(
+                "A5",
+                &format!("{} against 50 per period", name(s)),
+                &middle[i],
+                &coarse[i],
+            );
+            compare(
+                "A5",
+                &format!("{} against 200 per period", name(s)),
+                &fine[i],
+                &middle[i],
+            );
             let user = Set { user: true, ..s };
             let r = flow(user);
             say(user, &r);
@@ -353,7 +380,9 @@ fn gas(sim: &Simulation, open: f64, passes: f64, unsettled: usize, walls: bool) 
     let u = sim.velocity().values.clone();
     let rho = sim.field("rho").unwrap();
     let numbers = if walls {
-        let total: Vec<f64> = (0..p.len()).map(|c| p[c] + 0.5 * rho[c] * vec3::dot(u[c], u[c])).collect();
+        let total: Vec<f64> = (0..p.len())
+            .map(|c| p[c] + 0.5 * rho[c] * vec3::dot(u[c], u[c]))
+            .collect();
         vec![beside(sim, "xmin", &total) - beside(sim, "xmax", &total), heat(sim)]
     } else {
         vec![]

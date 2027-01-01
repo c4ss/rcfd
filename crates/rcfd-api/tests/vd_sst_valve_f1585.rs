@@ -403,11 +403,20 @@ fn run_valve(
     let patches = walls(&["body", "disc"]) + &planes(&["side_a", "side_b"]);
     let text = case_text(
         scheme,
-        [1e-4, end],
+        [trial("TRIAL_DT", 1e-4), end],
         [FLOW_K, FLOW_OMEGA],
         ["inlet", "outlet"],
         &patches,
         &more,
+    )
+    .replace("alpha_u = 0.9", &format!("alpha_u = {:?}", trial("TRIAL_ALPHA", 0.9)))
+    .replace(
+        "inner_iterations = 100",
+        &format!(
+            "inner_iterations = {}\n{}",
+            trial("TRIAL_PASSES", 100.0),
+            std::env::var("TRIAL_FLUID").unwrap_or_default()
+        ),
     );
     // a valve that starts at its full lift gets the pressure over 5 ms: the finer mesh does not bear it at once
     let ramp = "total_pressure_expression = \"100000 [Pa] + 2500 [Pa] * min(t / 5e-3 [s], 1)\"";
@@ -898,4 +907,29 @@ fn r1_other_models_and_species_stay_refused() {
     let species = format!("{good}[scalars.c]\ndiffusivity = 1e-5\ninitial = 0.5\n");
     refused("a species", &species, "scalars");
     assert!(missed.is_empty(), "{missed:#?}");
+}
+
+// ---- Trial of ADR 1849 (F-1793), rows A8 and A9; run only ------------------------------------------------------------------
+
+fn trial(name: &str, otherwise: f64) -> f64 {
+    std::env::var(name).map_or(otherwise, |v| v.parse().unwrap())
+}
+
+/// The disc goes from 3 to 4 mm in 5 ms and stays, `TRIAL_END` s in all; prints every step.
+#[test]
+#[ignore = "trial"]
+fn f1793_valve() {
+    let way = 1e-3;
+    let text = format!("0.5 * {way} [m] * (1 - cos({} [1/s] * min(t, 5e-3 [s])))", PI / 5e-3);
+    let f = move |t: f64| 0.5 * way * (1.0 - (PI * t.min(5e-3) / 5e-3).cos());
+    let scheme = match std::env::var("TRIAL_SCHEME").as_deref() {
+        Ok("upwind") => UPWIND,
+        Ok("van_albada") => "convection = \"tvd_van_albada\"\n",
+        _ => LIMITED,
+    };
+    let end = trial("TRIAL_END", 0.012);
+    let v = run_valve("trial", scheme, round_valve(FIRST, 1.0), FIRST, Some((text, &f)), end);
+    for [t, lift, flow] in &v.history {
+        println!("VALVE {t:.6e} {lift:.6e} {flow:.10e} {:.6}", discharge(*flow, *lift)[0]);
+    }
 }

@@ -600,12 +600,24 @@ impl VarDensitySst {
         };
         self.started = true;
         let (mut change, mut largest): (f64, f64) = (0.0, 1e-300);
+        let trial_old = self.mu_t.clone();
         for c in 0..n {
             let new = nut(self.k.field.values[c], self.omega.field.values[c], c).min(1e5 * nu(c)) * gas.rho[c];
             let step = alpha * (new - self.mu_t[c]);
             self.mu_t[c] += step;
             change = change.max(step.abs());
             largest = largest.max(self.mu_t[c] + gas.mu[c]);
+        }
+        {
+            let of = |new: &[f64], old: &[f64]| {
+                let by = new.iter().cloned().fold(1e-300, f64::max);
+                rcfd_fv::varden::trial_largest(new.iter().zip(old).map(|(a, b)| (a - b).abs() / by))
+            };
+            *rcfd_fv::varden::TRIAL_EDDY.lock().unwrap() = [
+                of(&self.k.field.values, &kv),
+                of(&self.omega.field.values, &wv),
+                of(&self.mu_t, &trial_old),
+            ];
         }
         for (w, (ut, speed)) in self.walls.iter_mut().zip(friction) {
             let f = w.face;

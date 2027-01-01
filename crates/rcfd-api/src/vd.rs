@@ -558,6 +558,9 @@ impl VdState {
         };
         if get_s(case, crate::flat_cells::KEY) == "barth_jespersen" {
             s.linear_upwind_limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersenPoints);
+            if std::env::var_os("TRIAL_SMOOTH").is_some() {
+                s.linear_upwind_limiter = Some(rcfd_fv::gradient::Limiter::VenkatakrishnanRange(0.1));
+            }
         }
         s.viscous_heating = get_b(case, "energy.viscous_heating");
         s.heat_source = get_f(case, "energy.heat_source");

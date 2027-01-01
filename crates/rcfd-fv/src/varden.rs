@@ -256,6 +256,15 @@ struct Level {
     mass: Vec<f64>,
 }
 
+/// Trial of F-1793: change of k, omega and eddy viscosity in the last pass over the largest value, and the cell of each.
+pub static TRIAL_EDDY: Mutex<[(f64, usize); 3]> = Mutex::new([(0.0, 0); 3]);
+
+/// Largest `v` and its cell.
+pub fn trial_largest(v: impl Iterator<Item = f64>) -> (f64, usize) {
+    v.enumerate()
+        .fold((0.0, 0), |a, (c, x)| if x > a.0 || x.is_nan() { (x, c) } else { a })
+}
+
 /// Solver settings.
 #[derive(Debug, Clone)]
 pub struct VdSettings {
@@ -1539,6 +1548,8 @@ impl VarDensitySolver {
         let mut changes: Vec<[f64; 2]> = Vec::new();
         let mut reference = [0.0; 2];
         let mut held_back = None;
+        let trial = std::env::var_os("PASS_LOG").is_some();
+        let mut trial_log: Vec<[(f64, usize); 6]> = Vec::new();
         while inner < tr.max_inner {
             let (pa0, t0, u0) = (self.absolute_pressure(), self.t.values.clone(), self.u.values.clone());
             let info = self.iterate();
@@ -1565,6 +1576,19 @@ impl VarDensitySolver {
                 .fold(0.0, f64::max)
                 / a_max;
             change = dp.max(dtemp).max(du);
+            if trial {
+                let n = self.geom.n_cells();
+                let of = |by: f64, f: &dyn Fn(usize) -> f64| trial_largest((0..n).map(|c| f(c) / by));
+                let [k, w, m] = *TRIAL_EDDY.lock().unwrap();
+                trial_log.push([
+                    of(max_of(&pa), &|c| (pa[c] - pa0[c]).abs()),
+                    of(max_of(&self.t.values), &|c| (self.t.values[c] - t0[c]).abs()),
+                    of(a_max, &|c| vec3::norm(vec3::sub(self.u.values[c], u0[c]))),
+                    k,
+                    w,
+                    m,
+                ]);
+            }
             changes.push([du * a_max, dtemp * max_of(&self.t.values)]);
             reference = [a_max, max_of(&self.t.values)];
             if keep {
@@ -1600,6 +1624,23 @@ impl VarDensitySolver {
             if !change.is_finite() || (change < tr.tol && held_back.is_none()) {
                 break;
             }
+        }
+        if trial {
+            let end = &trial_log[trial_log.len().saturating_sub(20)..];
+            let of = |k: usize| end.iter().map(|l| l[k]).fold((0.0, 0), |a, b| if b.0 > a.0 { b } else { a });
+            let say = |k: usize| {
+                let ((most, c), last) = (of(k), end.last().unwrap()[k].0);
+                let x = self.geom.mesh.cell_centres()[c];
+                let name = ["p", "T", "u", "k", "omega", "mu_t"][k];
+                format!("{name} {most:.1e} {last:.1e} r {:.2} z {:.2}", 1e3 * x[0].hypot(x[1]), 1e3 * x[2])
+            };
+            let rows: Vec<String> = (0..6).map(say).collect();
+            println!(
+                "PASS t {:.6} passes {inner} change {change:.1e} settled {}; {}",
+                self.time + dt,
+                change < tr.tol && held_back.is_none(),
+                rows.join("; ")
+            );
         }
         let rest = (!keep && change < tr.tol).then(|| {
             let (us, ts) = &start;
