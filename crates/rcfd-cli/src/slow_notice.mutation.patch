@@ -1,5 +1,6 @@
+# expect-fail: cargo test --release -p rcfd-cli --bin rcfd slow_notice::tests::l1_only_work_that_outlasts_the_wait_is_announced_and_once
 diff --git a/crates/rcfd-cli/src/slow_notice.rs b/crates/rcfd-cli/src/slow_notice.rs
-index 0aed5105a..2aca48cb1 100644
+index 0aed5105a..29e869c31 100644
 --- a/crates/rcfd-cli/src/slow_notice.rs
 +++ b/crates/rcfd-cli/src/slow_notice.rs
 @@ -11,7 +11,7 @@ pub fn tell_if_slow<R>(wait: Duration, tell: impl FnOnce() + Send, work: impl Fn
@@ -7,7 +8,7 @@ index 0aed5105a..2aca48cb1 100644
          let (done, waiting) = channel::<()>();
          s.spawn(move || {
 -            if waiting.recv_timeout(wait) == Err(RecvTimeoutError::Timeout) {
-+            if waiting.recv_timeout(wait * 0) == Err(RecvTimeoutError::Timeout) {
++            if waiting.recv_timeout(Duration::ZERO) != Err(RecvTimeoutError::Timeout) || wait > Duration::ZERO {
                  tell();
              }
          });
