@@ -973,7 +973,11 @@ fn q3(name: &str, interference: f64) -> (serde_json::Value, usize, bool) {
         move |l: &SolveLine| kept.borrow_mut().extend(l.value["note"].as_str().map(str::to_string)),
         || run(&dir, name, &text),
     );
-    let lines = notes.take().iter().filter(|n| n.contains("mean pressure on the cut")).count();
+    let lines = notes
+        .take()
+        .iter()
+        .filter(|n| n.contains("mean pressure on the cut"))
+        .count();
     let warned = r.report["warnings"].to_string().contains("mean pressure on the cut");
     let at = r.report["contacts"]["fit"]["pressure_at_cut"].clone();
     println!("Q3 {name}: {at}, {lines} lines, warned {warned}");
