@@ -105,3 +105,7 @@ Existing tests that go through the changed code: in `rcfd-post` `w26c_catalogue`
 H holds as far as run: hosted run 53039082920 (Linux, at 03e20583e), 19 test files by name, 122 tests passed, 0 failed, 14 ignored; no existing test is edited. A to G passed there too. The planted fault was run as a program on a desktop: A fails, and so do B to G. The rest of the suite, the ignored tests and Windows have not run, among them most of the fan tests that restart on another mesh. F-1740 is **done** by the decision rule.
 
 Size, actual: done; 0; 0; 0; about 200000.
+
+### Addendum, 2027-01-01: the maintainer's answer
+
+The maintainer approved on 2027-01-01 that the slopes of this record stay the default everywhere, also where a run starts from a field on another mesh.
