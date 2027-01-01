@@ -69,21 +69,21 @@ fn departure(sim: &Simulation) -> [f64; 3] {
     off
 }
 
-/// `text(key)` with both settings: `removed` within `limit`, `kept` beyond 1e-6.
-fn uniform_stays(row: &str, limit: f64, text: impl Fn(&str) -> String) {
+/// `text(key)` with both settings: `removed` within `limit`, `kept` beyond `shows`.
+fn uniform_stays(row: &str, limit: f64, shows: f64, text: impl Fn(&str) -> String) {
     let (removed, kept) = (run(&text(REMOVED)), run(&text("")));
     let (on, off) = (departure(&removed), departure(&kept));
     println!(
-        "{row} continuity {:.1e}; T, dye, a: removed {on:.1e?}, limit {limit:.0e}; kept {off:.1e?}, above 1e-6",
+        "{row} continuity {:.1e}; T, dye, a: removed {on:.1e?}, limit {limit:.0e}; kept {off:.1e?}, above {shows:.0e}",
         removed.monitors.last("continuity").unwrap()
     );
-    assert!(off.iter().all(|v| *v > 1e-6), "{row}: the fault is not there: {off:?}");
+    assert!(off.iter().all(|v| *v > shows), "{row}: the fault is not there: {off:?}");
     assert!(on.iter().all(|v| *v <= limit), "{row}: {on:?}");
 }
 
 #[test]
 fn m1_m2_uniform_values_in_a_steady_flow_that_has_not_settled() {
-    uniform_stays("M1/M2", 1e-10, |key| {
+    uniform_stays("M1/M2", 1e-10, 1e-6, |key| {
         uniform(&format!(
             "algorithm = \"simplec\"\nconvection = \"linear_upwind\"\nmax_iterations = 6\npressure_rel_tol = 1e-2\n{key}"
         ))
@@ -96,12 +96,12 @@ const LOOSE: &str =
 
 #[test]
 fn m3_uniform_values_in_time() {
-    uniform_stays("M3", 1e-8, |key| uniform(&format!("{LOOSE}{key}")));
+    uniform_stays("M3", 1e-8, 1e-6, |key| uniform(&format!("{LOOSE}{key}")));
 }
 
 #[test]
 fn m4_uniform_values_across_a_periodic_side() {
-    uniform_stays("M4", 1e-8, |key| {
+    uniform_stays("M4", 1e-8, 1e-2, |key| {
         format!(
             "[mesh]\ngenerator = \"box_2d\"\nnx = 20\nny = 10\nperiodic_x = true\n\
              [physics]\nnu = 0.01\nrho = 1.0\ncp = 1.0\nconductivity = 0.01\n\

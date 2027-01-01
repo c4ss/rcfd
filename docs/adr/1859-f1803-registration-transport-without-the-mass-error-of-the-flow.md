@@ -49,3 +49,15 @@ A channel, 40 by 10 cells, laminar, Reynolds number 100 on its height, uniform i
 ## Sources
 
 The form follows from the product rule, `div(phi s) = phi . grad s + s div(phi)`, summed over a cell.
+
+## Amendment 1, 2027-01-01: how large the fault is in time, before the first judged run
+
+The cases were run by hand with the program without the key, so in the form `kept`, to see whether the control rows have a fault to show. All start and enter at 300 K and have no heat through their walls.
+
+| Case | Lowest and highest temperature | Continuity residual at the end |
+|---|---|---|
+| M2, `simplec`, 6 iterations | 299.94 and 300.07 K | 1e-4 |
+| M3, `pimple`, 5 steps | 299.998 and 300.002 K | 3e-6 |
+| M4, periodic box, `pimple`, 5 steps, start velocity that does not conserve mass | 269.4 and 333.7 K | 3e-6 |
+
+So runs in time have the fault as well, and it is largest where the start does not conserve mass: the temperature then keeps an error of a tenth of its value although the residual at the end looks small. M4 is the row in time that matters most. It gets no new limit; its `kept` side must in addition be above 1e-2, so that the row keeps showing a fault of this size.
