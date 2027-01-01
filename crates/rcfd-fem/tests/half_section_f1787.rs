@@ -217,10 +217,23 @@ fn press_fit(
     friction: f64,
     push: f64,
 ) -> (SolidModel, ContactPair, ContactOptions) {
+    press_fit_rows(kind, degrees, nu, overlap, friction, push, 15)
+}
+
+/// [`press_fit`] with `rows` rows of quadratic cells in the outer tube, three times as many linear ones; the inner has 18.
+fn press_fit_rows(
+    kind: FlatKind,
+    degrees: f64,
+    nu: f64,
+    overlap: f64,
+    friction: f64,
+    push: f64,
+    rows: usize,
+) -> (SolidModel, ContactPair, ContactOptions) {
     let (a, b, c, h) = (10.0 * MM, 20.0 * MM, 40.0 * MM, HEIGHT);
     let n = if kind.quadratic() { 1 } else { 3 };
     let inner = rectangle(kind, [a, b], [0.0, h], [6 * n, 18 * n]);
-    let outer = rectangle(kind, [b, c], [0.0, h], [7 * n, 15 * n]);
+    let outer = rectangle(kind, [b, c], [0.0, h], [7 * n, rows * n]);
     let flat = FlatMesh::assembled(&[("inner", inner), ("outer", outer)]);
     let mut m = model(&flat, degrees, nu);
     held(&mut m, "inner.bottom", 1, push);
@@ -273,6 +286,22 @@ fn c_the_pressure_of_a_press_fit() {
         within(&format!("C {kind:?} at each node"), at_nodes, limit);
         let mean = normal_force(&m, &r) / (2.0 * PI * 20.0 * MM * HEIGHT);
         within(&format!("C {kind:?} mean"), (mean / EXACT - 1.0).abs(), limit);
+    }
+}
+
+/// C again with cells that match at the joint, told without a limit (ADR 1843, amendment 6).
+#[test]
+fn c_the_pressure_with_matching_cells() {
+    for kind in KINDS {
+        let (m, pair, options) = press_fit_rows(kind, LAYER_DEGREES, NU, OVERLAP, 0.0, 0.0, 18);
+        let r = contact::solve(&m, &[], &[], std::slice::from_ref(&pair), &options).unwrap();
+        let p = pressures(&m, &pair, &options, &r);
+        let inner = |n: usize| m.mesh().nodes()[n][1] <= HEIGHT - 10.0 * MM + 1e-9;
+        let (near, far): (Vec<_>, Vec<_>) = p.iter().partition(|(n, _)| !inner(*n));
+        let off = |of: &[&(usize, f64)]| error(of.iter().map(|(_, p)| (*p, EXACT)));
+        let (near, far) = (off(&near), off(&far));
+        println!("C {kind:?} matching cells: at each node {far:.3e}, near the free end {near:.3e} (told)");
+        assert!(near.is_finite() && far.is_finite());
     }
 }
 
@@ -627,11 +656,11 @@ fn p_radial_and_round_stress_are_equal_on_the_axis() {
     }
 }
 
-/// Q: the stress in the fillet of a pocket with a ring pressed in, at three sizes of the cells. Told, without a limit.
+/// Q: the stress in the fillet of a pocket with a ring pressed in, at four sizes of the cells. Told, without a limit.
 #[test]
 fn q_a_ring_in_a_pocket_with_a_fillet() {
     let force = 10e3;
-    for cells in [2, 4, 8] {
+    for cells in [2, 4, 8, 16] {
         let flat = ring_and_pocket(cells, 0.0);
         let mut m = model(&flat, LAYER_DEGREES, NU);
         held(&mut m, "body.foot", 1, 0.0);
