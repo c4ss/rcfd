@@ -69,3 +69,46 @@ Nothing in the checks or limits changes.
 **No warning for it yet.** The angle alone does not tell an edge from a round surface: 12 cells round the quarter have 7.5 degrees between their faces, and 6 cells have 15. A warning for surfaces with many angles between 5 and 30 degrees would come with every coarse round surface. What tells an edge is a row of angles far above those of the faces next to it. That needs its own measure and cases without an edge, so it is proposed as an item.
 
 **Off by default.** The new normals come only with `sliding = "small"`, which is off unless a case asks for it. To see what a new default would move, one more hosted run looks at the tests of contact as F-1698 did. Its branch is never merged. It counts a test as touched when a contact of linear first faces against a surface without `sliding = "small"` has a normal that would turn by more than 1e-9, or a node whose area would change by more than 1e-9 of it (F-1699). No result of a test is changed by it.
+
+## Results, 2027-01-01
+
+Status: **DONE.** Code of f9de2305b; later commits change only the layout of the code, this text and the context of patches.
+
+**Linux** (run 53060179969): all new tests and those of F-1699, F-1681 and F-1736 pass, and each of the ten planted faults is caught by a check that misses its limit.
+
+**Windows** (run 53060211766, 73 groups of tests of the solid cases, the contact of the solver, the program and the projects): 316 tests pass, none fails, those with recorded bits among them. The values of N1, N2, E1 and E2 are the same as on Linux to the figures given.
+
+| Check | Worst value, Linux | Limit |
+| --- | --- | --- |
+| N1, lean along the axis, 12; 24; 48 cells | 5.0e-4; 5.3e-5; 4.8e-6 | 1e-3; 1e-4; 1e-5 |
+| N2, friction over the closed form, 12 cells; 24 | 2.7 %; 0.67 % | 5 %; 2 % |
+| N2, of it by faces that lean | 7.2e-5 | 5e-3 |
+| N3, a push of 0.9 holds, of 1.1 is refused with its reason | yes | yes |
+| E1, a true edge of 31, 45, 90, 120 degrees | 5.3e-5 | 1e-3 |
+| E2, roofs of 0; 5; 10; 20; 29 degrees | 2.5e-5; 6.9e-4; 2.7e-3; 1.1e-2; 2.3e-2 | 1e-3; 2e-3; 5e-3; 2e-2; 4e-2 |
+
+**The tests that a new default would touch** (amendment 1; run 53067793994, 71 test files, Linux). 22 files have a contact that the new normals or the part of F-1699 would change. A test is named here when one of its contacts would change, whatever its limits would say then.
+
+- By the normals:
+  - `solid_case_contact_circle_f1681`: m1, m2, m3, w1
+  - `solid_case_press_fit_f1736`: p1, p2, p3, k1, k2, w1, w2
+  - `solid_case_press_fit_friction_f1736`: f1, f3
+  - `sa_contact_fit_f599`: dg1 to dg7, i3pe
+  - `sa_contact_hub_f604`: all three that run
+  - `sa_contact_friction_f1615`: t1
+  - `sa_contact_search_f601`: eq1, eq2, bt_ns
+  - `sa_contact_supernodal_f615`, `sa_newton_supernodal_f618`: two each
+  - `sa_contact_line_search_f684`, `sa_contact_tl_fallback_f639`, `sa_contact_unamended_f427`: one each
+  - recorded bits: `sa_contact_f601_default_bits`, `sa_contact_f615_default_bits`, `sa_contact_project_f604_default_bits`, `sa_newton_f618_default_bits`
+- Only by the nodes past the outline (F-1699):
+  - `solid_case_contact_sliding_f1681`: u2, u3, u4, u6
+  - `solid_case_contact_outline_f1699`: a1, a2, a3
+  - `solid_contact_fit_f1694`: one case of the program
+  - `sa_contact`, `sa_contact_faces_f601`: the test of the tangents in each
+  - `sa_contact_covered_f1699`: o5
+
+27 of the other files have no contact of linear first faces. The tests that are ignored were not looked at. In this run four files with recorded bits failed, all four on the list of tests whose bits were recorded on Windows; and one test of `solid_cost_joint_f1680`, which ADR 1779 found failing on Linux before.
+
+So a new default would change four records of bits and most tests of a fit on a round surface. It stays off.
+
+Size (actual): six commits of the agent; three hosted runs; not measured.
