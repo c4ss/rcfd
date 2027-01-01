@@ -152,3 +152,27 @@ So no case that runs today changes its numbers; only the warning is new. The las
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | U a case with a node set `inflow` of its own, with and without `prisms`, against the same case on a file without the group: displacements, names of sets, report; the same with the name of a set that the mesh has without D15 | equal to the last bit but for one warning; refused | D18 | exact | exact | unchanged result |
+
+## Amendment 6, 2027-01-01: a cut through a curved outside
+
+Asked for by the lead after a trial on a user's mesh, which the command refused at every radius; written before checks V and W were run. In all cases above the surface crosses only flat outsides, whose nodes slide (D5). A node on a curved outside, such as the wall of a channel, cannot move at all. Where the surface passes close by it, the edge is cut close to the node, and the cell there is flat.
+
+- **D19.** A split that leaves a changed cell below 0.1 is done again from the start. The cut then goes through those nodes of such cells that it left beside the surface and that are at most 0.25 of their shortest edge in the given mesh away from it: if such a node cannot move onto the surface it counts as on it. In such a try an edge may also collapse into a node within 0.05 of its length of the surface. There are up to eight more tries, and the one with the best worst cell counts. A split without a cell below 0.1 is as before, to the last bit.
+- The new face is then off its surface at such a node, the same on both bodies. It keeps its name there, also where it is steeper than D8 allows, since a face without the name would be a hole in a contact. A face beside such nodes that lies on no surface in whole goes to the nearest one of which no node is farther than 0.25 of the shortest edge of the face. The outside and the sum of the volumes do not change. The answer tells the largest distance and the root of the mean square for each new face.
+- Ten-node cells: a new edge that ends at such a node stays straight.
+- **The name `edge`.** If the mesh has a face `edge`, the faces on no surface are called `edge_2`.
+
+Not taken: nodes that slide along a curved outside. That would change the outside, and was not needed.
+
+The two parts 0.1 and 0.25 were chosen by trials of the command on that mesh: 0.15 in place of 0.1 gives better cells and larger distances.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| V a slab 4 x 4 x 2 with two cross holes of radius 0.5 whose nodes are irregular; a cylinder and a floor at 12 radii from 0.9 to 1.68 for each of 4 axes, two of them leaning; the holes are called `edge` | all 48 split; worst cell 0.05; slivers in 5 at most; nodes at most 0.06 off; sum of the volumes 1e-12; the ring against the integral within 4 %; C; every new face on `fit` or `floor` | D19 | met; 0.1; 2; 0.03; 1e-15; 2 % | 2 | code verification |
+| W the shrink fit of O on a mesh that follows the cylinder, and the same with every eighth node of the joint moved in or out in turn by 0.25 of the shortest edge, on both bodies: normal force; largest pressure; largest stress of von Mises on the joint | 2 %; 30 %; 15 % | the faces tilt by up to 14 degrees, so the overlap along the radius changes by some per cent between neighbours | 0.5 %; 15 %; 8 % | 2 | what it does to a result |
+
+A miss of V or W is told here and in the page for users; W is there so that the user knows the price.
+
+Planted fault: without the further tries V must fail.
+
+**Where the checks count.** Everything said above of a first, second and third run was run on the machine of the lead and is a preview. The proof is the hosted runs; their numbers come in the results.
