@@ -1,7 +1,7 @@
 //! F-1830, ADR 1886: `solver.linear_upwind_gradient` and `solver.velocity_correction` for a gas of variable density from a case
 //! file. G2 the turbulence model takes the gradient, G3 a gas of almost one temperature against constant density, G4 the key left
-//! out, G7 what is served and refused and SV320, G8 a flow with the limiter and both keys settles, F3 the refusals of
-//! `face_flux`. Every case text is a `format!` template, so `rules_w19c` E2 does not evaluate it.
+//! out, G7 what is served and refused and SV320, G8 a flow with the limiter and both keys settles, G9 the heat through a wall, F3
+//! the refusals of `face_flux`. Every case text is a `format!` template, so `rules_w19c` E2 does not evaluate it.
 
 #[path = "../../rcfd-fv/tests/tetrahedra_box/mod.rs"]
 mod tetrahedra_box;
@@ -9,6 +9,9 @@ mod tetrahedra_box;
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::rules::dynamic_setup_diagnostics;
 use rcfd_api::sim::Simulation;
+use rcfd_core::vec3::Vec3;
+use rcfd_mesh::mesh::{BoundarySpec, Mesh, PatchKind};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 /// The box of tetrahedra on disk, removed at the end of the test.
@@ -16,8 +19,12 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
+        Self::of(name, &tetrahedra_box::tetrahedra(6))
+    }
+
+    fn of(name: &str, mesh: &Mesh) -> Self {
         let dir = std::env::temp_dir().join(format!("rcfd_f1830_{name}_{}", std::process::id()));
-        rcfd_io::openfoam::write_dir(&tetrahedra_box::tetrahedra(6), &dir).unwrap();
+        rcfd_io::openfoam::write_dir(mesh, &dir).unwrap();
         Folder(dir)
     }
 }
@@ -278,4 +285,109 @@ fn g8_a_gas_flow_with_the_limiter_and_both_keys_settles() {
         run(&flow.text(&f)).iteration() < 2000,
         "G8: the residuals stay above 1e-6"
     );
+}
+
+/// A box 4 by 0.5 by `depth` of `n` bricks a side, or the same with every brick cut into six tetrahedra and the inner points shifted.
+fn slab(n: [usize; 3], depth: f64, cut: bool) -> Mesh {
+    let size = [4.0, 0.5, depth];
+    let id = |p: [usize; 3]| p[0] + (n[0] + 1) * (p[1] + (n[1] + 1) * p[2]);
+    let of = |q: usize| {
+        [
+            q % (n[0] + 1),
+            q / (n[0] + 1) % (n[1] + 1),
+            q / ((n[0] + 1) * (n[1] + 1)),
+        ]
+    };
+    let points: Vec<Vec3> = (0..(n[0] + 1) * (n[1] + 1) * (n[2] + 1))
+        .map(|q| {
+            let at = of(q);
+            let inner = cut && (0..3).all(|d| at[d] > 0 && at[d] < n[d]);
+            [0, 1, 2].map(|d| {
+                let shift = if inner {
+                    0.12 * ((7 * q + 13 * d) as f64).sin()
+                } else {
+                    0.0
+                };
+                size[d] / n[d] as f64 * (at[d] as f64 + shift)
+            })
+        })
+        .collect();
+    let mut cells: Vec<Vec<Vec<usize>>> = Vec::new();
+    for q in 0..n[0] * n[1] * n[2] {
+        let at = [q % n[0], q / n[0] % n[1], q / (n[0] * n[1])];
+        if cut {
+            for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+                let (mut p, mut v) = (at, vec![id(at)]);
+                for d in order {
+                    p[d] += 1;
+                    v.push(id(p));
+                }
+                let side = |out: usize| (0..4).filter(|&i| i != out).map(|i| v[i]).collect();
+                cells.push((0..4).map(side).collect());
+            }
+        } else {
+            let corner = |k: usize| id([at[0] + (k & 1), at[1] + (k >> 1 & 1), at[2] + (k >> 2)]);
+            let quads = [
+                [0, 2, 6, 4],
+                [1, 3, 7, 5],
+                [0, 1, 5, 4],
+                [2, 3, 7, 6],
+                [0, 1, 3, 2],
+                [4, 5, 7, 6],
+            ];
+            cells.push(quads.iter().map(|f| f.map(corner).to_vec()).collect());
+        }
+    }
+    let names = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
+    let on = |side: usize, p: usize| of(p)[side / 2] == if side % 2 == 0 { 0 } else { n[side / 2] };
+    let sides: Vec<BoundarySpec> = (0..6)
+        .map(|side| {
+            let faces: BTreeSet<Vec<usize>> = (cells.iter().flatten())
+                .filter(|f| f.iter().all(|&p| on(side, p)))
+                .cloned()
+                .collect();
+            BoundarySpec {
+                name: names[side].into(),
+                kind: PatchKind::Wall,
+                faces: faces.into_iter().collect(),
+            }
+        })
+        .collect();
+    Mesh::from_cell_faces(points, &cells, &sides).unwrap()
+}
+
+/// G9: turbulent gas along a wall half as warm again, Reynolds number 50000 with the hydraulic diameter.
+#[test]
+fn g9_the_heat_through_a_wall_comes_nearer_to_that_of_fine_bricks() {
+    let heat = |name: &str, n: [usize; 3], depth: f64, cut: bool, keys: &str| {
+        let f = Folder::of(name, &slab(n, depth, cut));
+        let sides: String = ["ymax", "zmin", "zmax"]
+            .iter()
+            .map(|s| format!("[boundaries.{s}]\nvelocity = \"symmetry\"\n"))
+            .collect();
+        let text = format!(
+            "[mesh]\nsource = \"file\"\nfile = {:?}\n[energy]\nenabled = true\n\
+             [fluid]\ndensity = \"ideal_gas\"\nmode = \"low_mach\"\ngas_constant = 1.0\nviscosity = 6e-5\nreference_pressure = 3.0\n\
+             [initial]\nvelocity = [1.0, 0.0, 0.0]\ntemperature = 2.0\n[turbulence]\nmodel = \"k_omega_sst\"\nrelax = 0.6\n\
+             [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\ntemperature = \"fixed\"\n\
+             temperature_value = 2.0\nturbulence_spec = \"intensity_viscosity_ratio\"\nturbulence_intensity = 0.05\n\
+             turbulence_viscosity_ratio = 10.0\n[boundaries.xmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n\
+             [boundaries.ymin]\nvelocity = \"fixed\"\ntemperature = \"fixed\"\ntemperature_value = 3.0\n{sides}\
+             [solver]\nalpha_u = 0.8\n{}[reports.heat]\ntype = \"heat_flow\"\npatch = \"ymin\"\n",
+            f.0.to_string_lossy(),
+            steady(keys, 1500).replace("1e-8", "1e-7"),
+        );
+        let s = run(&text);
+        assert!(s.iteration() < 1500, "{name}: not settled");
+        let (_, value) = s.report_values().into_iter().find(|(n, _)| n == "heat").unwrap();
+        let heat = value.unwrap().value / depth;
+        println!("G9 {name}: {heat:.5}");
+        heat
+    };
+    let fine = heat("g9_fine", [128, 16, 1], 0.03125, false, "");
+    let old = heat("g9_old", [32, 4, 2], 0.25, true, "");
+    let new = heat("g9_new", [32, 4, 2], 0.25, true, &format!("{WIDE}{FLUX}"));
+    let off = [old, new].map(|q| (q / fine - 1.0).abs());
+    println!("G9: off by {:.3} with the old keys, {:.3} with the new", off[0], off[1]);
+    assert!(off[1] <= 0.5 * off[0], "{off:?}");
 }
