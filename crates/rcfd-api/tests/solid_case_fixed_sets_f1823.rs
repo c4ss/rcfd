@@ -60,7 +60,7 @@ fn force(v: &Value) -> [f64; 3] {
 /// The largest component of `a - b` over `of`, within `limit`.
 fn close(what: &str, a: [f64; 3], b: [f64; 3], of: f64, limit: f64) {
     let off = a.iter().zip(b).map(|(x, y)| (x - y).abs() / of);
-    let off = off.fold(0.0, |m: f64, d| if d <= m { m } else { d });
+    let off = off.fold(0.0, |m: f64, d| if m.is_nan() || d <= m { m } else { d });
     println!("{what}: {off:.3e} (limit {limit:.0e})");
     assert!(off <= limit, "{what}: {a:?} against {b:?}");
 }
