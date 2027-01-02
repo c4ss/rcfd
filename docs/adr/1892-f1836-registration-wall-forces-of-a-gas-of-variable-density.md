@@ -56,3 +56,19 @@ The integral of constant density adds the transposed gradient `grad(u)^T n` to t
 - **D4 goes further.** The gas takes that part from the velocity of the wall itself ([ADR 1313](1313-f1271-registration-the-wall-velocity-stress-in-loads-reports-and-wall-files.md)) always. Its force is the one that constant density gives with `solver.wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }`. The constant-density default can differ where the flow develops, turns or meets slanted cells.
 - **C1** sets these two values in the run of constant density. Its limit stays.
 - At an inlet of uniform velocity the report holds the normal part twice (`dn + n (n . dn)`), the momentum equation once. B1 to B4 therefore take half of the viscous force reported there.
+
+## Amendment 2, 2027-01-02: with a free surface a warning in place of a refusal, before any run
+
+D7 would have refused eight report types with `multiphase.enabled`. Such a case ran until now, with the reports missing and no word about it, and would stop. That is a change of behaviour that only the maintainer can allow, so:
+
+- **D7 for a free surface.** The check does not refuse them. **SV337** (warning, `output`, at `reports.<name>.type`) names each report that will stay empty. The run tells it once more, as for every other report it cannot work out, and `report.html` lists it. What the check refused before stays refused: the coefficients of an opening, and `y_plus`, the eighth of the types, since it needs a turbulence model and a free surface has none. So SV337 is for seven types.
+- **R1** keeps the refusals of the gas (D5). New rows in its place:
+
+| ID | What is measured | Limit |
+|---|---|---|
+| R2 | a case with a free surface and all seven types: the check accepts it and gives SV337 once at each; without the reports no SV337 | exact |
+| N2 | the same case runs to its end; each of the seven is told once, in step 1, and stands in `report.html` | exact |
+
+**Cases of the repository with a free surface and one of the eight types: none that runs.** Searched: every Rust, TOML, JSON, Markdown, Python and JavaScript file that names `multiphase`. Two tests put `[multiphase]` into a case with such a report, `periodic_ddt_key_f1397` (K3, `moment`) and the one of `opening_reports_f1499` (whose type is a coefficient, refused before). Both only ask for the refusal of another key and start no run.
+
+The documentation already called the types refused. For these seven it was wrong: only the evaluation during the run refused them. It now says what happens.

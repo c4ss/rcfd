@@ -1,15 +1,16 @@
-//! Which report types a solver can work out (F-1836, ADR 1892): what it never can is refused by the check, not left out of the
-//! results. The explicit compressible solver has its own list (`comp::check`), the coefficients of an opening theirs.
+//! Which report types a solver can work out (F-1836, ADR 1892). What the gas of variable density never can is refused by the check;
+//! with a free surface SV337 warns. The explicit compressible solver has its own list (`comp::check`), the coefficients of an opening
+//! theirs.
 
 use crate::case::{Case, Diagnostic};
+use crate::rules::{RuleDiagnostic, Severity};
 use crate::sim::get_s;
 
-/// The types that assume one density.
-const ONE_DENSITY: [&str; 8] = [
+/// The types that assume one density, less `y_plus`, which the check of the turbulence model refuses there.
+const ONE_DENSITY: [&str; 7] = [
     "force",
     "moment",
     "force_coefficient",
-    "y_plus",
     "heat_flow",
     "mass_flow",
     "mass_weighted_average",
@@ -34,33 +35,46 @@ pub(crate) fn no_gas_force(kind: &str, component: &str) -> Option<(&'static str,
     }
 }
 
-/// The reports that the solver of this case cannot work out.
+/// The reports that the gas solver of this case cannot work out.
 pub fn check(case: &Case) -> Vec<Diagnostic> {
-    // the solver itself is refused or another one is on: `comp::check` speaks for it
-    if crate::comp::enabled(case) {
+    // with the compressible solver `comp::check` speaks
+    if crate::comp::enabled(case) || crate::vof::enabled(case) || !crate::vd::enabled(case) {
         return Vec::new();
     }
-    let (gas, vof) = (crate::vd::enabled(case), crate::vof::enabled(case));
     let mut out = Vec::new();
     for n in case.tree.names("reports").unwrap_or_default() {
         let of = |k: &str| get_s(case, &format!("reports.{n}.{k}"));
-        let kind = of("type");
-        let found = if vof {
-            ONE_DENSITY.contains(&kind.as_str()).then(|| {
-                let why =
-                    format!("report type '{kind}' is not available with multiphase.enabled (it assumes one density)");
-                ("type", why)
-            })
-        } else if gas {
-            no_gas_force(&kind, &of("component")).map(|(key, why)| (key, why.to_string()))
-        } else {
-            None
-        };
-        out.extend(found.map(|(key, message)| Diagnostic {
+        let found = no_gas_force(&of("type"), &of("component"));
+        out.extend(found.map(|(key, why)| Diagnostic {
             path: format!("reports.{n}.{key}"),
             line: None,
-            message,
+            message: why.into(),
         }));
+    }
+    out
+}
+
+/// SV337, from the case alone: a report that stays empty beside a free surface. A warning, since such a case runs.
+pub(crate) fn rule(case: &Case) -> Vec<RuleDiagnostic> {
+    if !crate::vof::enabled(case) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for n in case.tree.names("reports").unwrap_or_default() {
+        let path = format!("reports.{n}.type");
+        let kind = get_s(case, &path);
+        if ONE_DENSITY.contains(&kind.as_str()) {
+            out.push(RuleDiagnostic {
+                id: "SV337".into(),
+                severity: Severity::Warning,
+                category: "output".into(),
+                path,
+                message: format!(
+                    "report '{n}' will stay empty: the type {kind} assumes one density and is not available with multiphase.enabled"
+                ),
+                fix: None,
+            });
+        }
     }
     out
 }

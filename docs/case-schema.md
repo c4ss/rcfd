@@ -558,7 +558,7 @@ component = "viscous"        # or "total" (the default), "pressure", "viscous_mo
 - `force_coefficient` is refused: its reference pressure needs a density, and a gas has more than one. Divide the `force` by your own
   `0.5 rho u^2 A` in an `expression` report.
 
-A report that a run cannot work out is refused by the check where this is known before. Otherwise the run warns once, with the name of the
+A report of a gas that can never be worked out is refused by the check. Any other one that a run cannot work out does not stop it: the run warns once, with the name of the
 report and the reason, and `report.html` lists it.
 
 ### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
@@ -3982,8 +3982,10 @@ Beside a plane oblique to the axes, a start out of balance leaves a small lastin
 kept 8e-5 m/s in a box 1 m high. Put `multiphase.reference_point` on the still surface, or use `pimple` with `solver.n_outer`
 of 2 or more (3e-9 m/s) and `alpha_u = alpha_p = 1`.
 
-Reports that assume one density (force, moment, y_plus, heat_flow, mass_flow, mass_weighted_average, vector_flux) are
-refused.
+Reports that assume one density (`force`, `moment`, `force_coefficient`, `heat_flow`, `mass_flow`, `mass_weighted_average`, `vector_flux`)
+stay empty. The run goes on without them. **SV337** (warning, `output`, at `reports.<name>.type`;
+[ADR 1892](adr/1892-f1836-registration-wall-forces-of-a-gas-of-variable-density.md)) names each one before the run, the run warns once when
+it cannot work it out, and `report.html` lists it.
 
 The pressure solve is preconditioned CG, with smoothed-aggregation AMG as the preconditioner above 2000 cells (wave 28A:
 the earlier breakdown on the 1000:1 density jump was a zero filtered diagonal in the AMG setup, fixed in `rcfd-linalg`;

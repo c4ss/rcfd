@@ -1,7 +1,8 @@
-//! F-1836 (ADR 1892): forces on the walls of a gas of variable density, and reports that do not vanish. Rows B1 to B5, C1, C2, M1, R1
-//! and N1, limits as registered; every test prints its numbers before its assertion.
+//! F-1836 (ADR 1892): forces on the walls of a gas of variable density, and reports that do not vanish. Rows B1 to B5, C1, C2, M1, R1,
+//! R2, N1 and N2, limits as registered; every test prints its numbers before its assertion.
 
 use rcfd_api::case::{Case, Diagnostic};
+use rcfd_api::rules::{check_case, RuleDiagnostic, Severity};
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
 use rcfd_mesh::gen::box_2d;
@@ -262,14 +263,25 @@ fn r1_what_the_solver_cannot_give_is_refused_at_its_key() {
         "the density in its reference pressure is not one number",
     );
     has(&found, "reports.b.component", "assumes one viscosity");
-    let mut two = "[mesh]\ngenerator = \"box_2d\"\nnx = 4\nny = 4\nlx = 1.0\nly = 1.0\n[multiphase]\nenabled = true\n\
-                   [solver]\nalgorithm = \"piso\"\ndt = 1e-3\nend_time = 2e-3\n"
+}
+
+/// R2 and N2 (amendment 2): with a free surface such a report stays empty; the check warns, the run starts and says it again.
+#[test]
+fn r2_n2_an_empty_report_beside_a_free_surface_is_told() {
+    let mut two = "[mesh]\ngenerator = \"box_2d\"\nnx = 4\nny = 4\nlx = 1.0\nly = 1.0\n\
+                   [multiphase]\nenabled = true\ndensity_1 = 1000.0\ndensity_2 = 1.0\nviscosity_1 = 1e-3\nviscosity_2 = 1.8e-5\n\
+                   [multiphase.initial]\nshape = \"half_space\"\nnormal = [0.0, 1.0, 0.0]\npoint = [0.0, 0.5, 0.0]\n\
+                   [solver]\nalgorithm = \"piso\"\nconvection = \"upwind\"\ndt = 1e-3\nend_time = 2e-3\n"
         .to_string();
+    for side in ["xmin", "xmax", "ymin", "ymax"] {
+        two += &format!("[boundaries.{side}]\nvelocity = \"fixed\"\n");
+    }
+    let case = Case::parse_toml(&two).unwrap_or_else(|e| panic!("{e:#?}"));
+    assert!(check_case(&case, None).iter().all(|d| d.id != "SV337"));
     let kinds = [
         "force",
         "moment",
         "force_coefficient",
-        "y_plus",
         "heat_flow",
         "mass_flow",
         "mass_weighted_average",
@@ -278,10 +290,35 @@ fn r1_what_the_solver_cannot_give_is_refused_at_its_key() {
     for kind in kinds {
         two += &format!("[reports.{kind}]\ntype = \"{kind}\"\npatch = \"ymin\"\n");
     }
-    let found = said(&two);
+    assert!(said(&two).is_empty(), "{:#?}", said(&two));
+    let case = Case::parse_toml(&two).unwrap_or_else(|e| panic!("{e:#?}"));
+    let found = check_case(&case, None);
+    let (end, told, sim) = drive(&two);
+    println!("N2 {end:?} {told:#?}");
+    assert_eq!(end.0, "finished");
+    assert_eq!(told.len(), kinds.len());
+    let page = sim.html_report();
     for kind in kinds {
-        has(&found, &format!("reports.{kind}.type"), "assumes one density");
+        let path = format!("reports.{kind}.type");
+        let hit = |d: &&RuleDiagnostic| d.id == "SV337" && d.path == path && d.severity == Severity::Warning;
+        assert_eq!(found.iter().filter(hit).count(), 1, "{path}: {found:#?}");
+        assert!(told.iter().any(|w| w["report"] == kind && w["step"] == 1), "{kind}");
+        assert!(page.contains(&format!("Report {kind}")), "{kind}");
     }
+}
+
+/// Runs a case as the command line does: its end, the warnings about reports and the simulation.
+fn drive(text: &str) -> ((String, String), Vec<serde_json::Value>, Simulation) {
+    let case = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:#?}"));
+    let sim = Mutex::new(Simulation::new(&case).unwrap_or_else(|e| panic!("{e:#?}")));
+    let mut told = Vec::new();
+    let out = runctl::drive(&sim, &RunOptions::default(), &|| false, &mut |e| {
+        if e["kind"] == "report_without_value" {
+            told.push(e.clone());
+        }
+    });
+    let end = (out.state.to_string(), out.reason.clone());
+    (end, told, sim.into_inner().unwrap())
 }
 
 #[test]
@@ -292,18 +329,6 @@ fn n1_a_report_that_fails_is_told_once() {
              [boundaries.ymax]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
              [solver]\nmax_iterations = 5\ntolerance_u = 1e-14\ntolerance_p = 1e-14\n{more}"
         )
-    };
-    let drive = |text: &str| {
-        let case = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:#?}"));
-        let sim = Mutex::new(Simulation::new(&case).unwrap_or_else(|e| panic!("{e:#?}")));
-        let mut told = Vec::new();
-        let out = runctl::drive(&sim, &RunOptions::default(), &|| false, &mut |e| {
-            if e["kind"] == "report_without_value" {
-                told.push(e.clone());
-            }
-        });
-        let end = (out.state.to_string(), out.reason.clone());
-        (end, told, sim.into_inner().unwrap())
     };
     // constant density has no field `rho`
     let broken = "[reports.lightest]\ntype = \"minimum\"\nfield = \"rho\"\n\
