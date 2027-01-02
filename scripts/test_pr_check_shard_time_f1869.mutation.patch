@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_pr_check_shard_time_f1869.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+index e1dd2ba50..74a60b04b 100644
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -64,7 +64,7 @@ PATCH_SECONDS = {"rcfd-runner": 301, "rcfd-cli": 201, "rcfd-workspace": 193, "rc
+                  "rcfd-linalg": 21, "rcfd-project": 18, "rcfd-core": 11}
+ OTHER_CRATE_SECONDS, STUDIO_SECONDS, SCRIPT_SECONDS = 82, 28, 11
+ SHARD_SECONDS = 6000  # of counted time in one shard of the mutations
+-MUTATION_SHARDS_MAX = 12  # with ci.yml's 8 jobs, the tests' 4 and the one on Ubuntu 25; 40 at once were counted (ADR 1925)
++MUTATION_SHARDS_MAX = 8  # with ci.yml's 8 jobs, the tests' 4 and the one on Ubuntu 25; 40 at once were counted (ADR 1925)
+ STUDIO = "apps/studio-web/"
+ WINDOWS, UBUNTU = "windows-latest", "ubuntu-24.04"
+ # Patches that a Windows runner cannot judge, each with the reason; verified in a shard of their own on UBUNTU (ADR 1527, F-1418).

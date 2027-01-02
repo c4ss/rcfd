@@ -1,0 +1,14 @@
+# expect-fail: python -m unittest scripts/test_pr_check_shard_time_f1869.py
+diff --git a/scripts/pr_check.py b/scripts/pr_check.py
+index e1dd2ba50..ea6cd27a2 100644
+--- a/scripts/pr_check.py
++++ b/scripts/pr_check.py
+@@ -59,7 +59,7 @@ HOOKS = "rcfd-project/edit_lock_f755"
+ SHARDS_ALL = 4  # the scheduled gate's shards (ADR 0653 Amendment 4)
+ LIST_SHARD = 500  # names of a list in one shard of the tests; a shard of everything has about 350 (ADR 1511 amendment 1)
+ # Seconds counted per patch, by the crate its command tests: measured, ADR 1925. The new times stand in the result lines.
+-PATCH_SECONDS = {"rcfd-runner": 301, "rcfd-cli": 201, "rcfd-workspace": 193, "rcfd-api": 174, "rcfd-mcp": 164, "rcfd-fem": 82,
++PATCH_SECONDS = {"rcfd-runner": 32, "rcfd-cli": 84, "rcfd-workspace": 146, "rcfd-api": 152, "rcfd-mcp": 92, "rcfd-fem": 70,
+                  "rcfd-fv": 76, "rcfd-post": 68, "rcfd-mesh": 48, "rcfd-turb": 47, "rcfd-io": 45, "rcfd-particles": 35,
+                  "rcfd-linalg": 21, "rcfd-project": 18, "rcfd-core": 11}
+ OTHER_CRATE_SECONDS, STUDIO_SECONDS, SCRIPT_SECONDS = 82, 28, 11
