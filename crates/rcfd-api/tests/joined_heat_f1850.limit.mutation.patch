@@ -1,3 +1,4 @@
+# expect-fail: cargo test --release -p rcfd-api --lib joined_heat::tests::w3_one_percent
 diff --git a/crates/rcfd-api/src/joined_heat.rs b/crates/rcfd-api/src/joined_heat.rs
 index fc692107e..c6748d836 100644
 --- a/crates/rcfd-api/src/joined_heat.rs

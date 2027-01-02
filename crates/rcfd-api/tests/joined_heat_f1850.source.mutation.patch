@@ -1,3 +1,4 @@
+# expect-fail: cargo test --release -p rcfd-api --test joined_heat_f1850 w1_w5_a_converged_run_that_lacks_heat_says_so
 diff --git a/crates/rcfd-fv/src/energy.rs b/crates/rcfd-fv/src/energy.rs
 index 573786d8c..16314ca56 100644
 --- a/crates/rcfd-fv/src/energy.rs
