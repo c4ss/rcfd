@@ -113,7 +113,13 @@ fn rows(mesh: Mesh, laminar: bool, solver: &str) {
     let most = if solver == SIMPLEC { 8000 } else { 24000 };
     let (force, guess) = if laminar { (1.2, 1.0) } else { (2.0, 18.0) };
     let drive = format!("body_force = [{force:?}, 0.0, 0.0]\n");
-    let given = run(&channel(mesh, laminar, &drive, solver, guess), most);
+    // the cross-flow of the turbulent bricks falls to round-off, and the default residual divides by its size (ADR 1811, amendment 4)
+    let norm = match mesh {
+        Mesh::Bricks if !laminar => "residual_norm = \"balance\"\n",
+        _ => "",
+    };
+    let solver = format!("{solver}{norm}");
+    let given = run(&channel(mesh, laminar, &drive, &solver, guess), most);
     assert!(given.settled, "the run with a given force");
     let at_speed = format!("{solver}{DAMPED}bulk_velocity = {:?}\n", given.speed);
     let driven = run(&channel(mesh, laminar, "", &at_speed, given.speed), most);

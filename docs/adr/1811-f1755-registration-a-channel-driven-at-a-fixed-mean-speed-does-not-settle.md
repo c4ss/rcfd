@@ -184,3 +184,19 @@ The test file did not pass clippy, which the run treats as an error: R9 dropped 
 | R9 | held: a continued run keeps every bit |
 
 Nine test files were selected; this was no full gate. **Open:** whether `damped` becomes the default, for the maintainer.
+
+## Amendment 4 (2027-01-02, before the run): the turbulent bricks are judged by another residual
+
+On the join with `main` the row of the turbulent bricks failed on Windows ([run 53185158762](https://github.com/c4ss/rcfd/actions/runs/53185158762)): its first run, with a given force and without the drive of this ADR, kept a residual of 0.55 for 8000 iterations, while mean speed and friction stood still. The same channel with programs of `main`, one thread:
+
+| Program | Iterations | `res_u` at the end | continuity | force on the two walls (exact: 0.25) |
+|---|---|---|---|---|
+| 144527190 | 4075, converged | 1.0e-8 | 1.5e-3 | 0.24989 and 0.24966 |
+| 44160f1e2 and 04f537b22 | 8000, not converged | 0.547 | 2e-12 | 0.2500000000 both |
+| 04f537b22 with `solver.residual_norm = "balance"` | 5005, converged | 5.6e-10 | 7e-13 | 0.2500000000 both |
+
+So the flow has become better: the changes at periodic sides that came in between (not separated here) made this channel exact. Its cross-flow is then only round-off, and the default residual divides by the size of each component.
+
+**Change.** Both runs of `r1_r2_r3_turbulent_bricks` take `solver.residual_norm = "balance"` (ADR 1565). R1 to R3 and their limits stay. The drive with this norm has not been run before.
+
+**The other rows stay.** With 04f537b22 and a given force `res_u` ends at 4.6e-16 (laminar bricks), 9.8e-9 (laminar split bricks), 3.0e-8 (turbulent split bricks) and 8.7e-7 (free tetrahedra), where the rows ask for 1e-5. On the laminar bricks `res_p` stands at 0.075 for the same reason; the row does not read it. The other new tests of this join that run a channel run a fixed number of iterations and read no residual.
