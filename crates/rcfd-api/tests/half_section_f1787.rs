@@ -199,7 +199,6 @@ fn largest_pressure_error(joint: &serde_json::Value) -> f64 {
 
 /// C: the largest pressure of the joint.
 #[test]
-#[ignore = "known miss of ADR 1843: C, pressure at single nodes where the cells do not match, largest 1.03e-2 against 3e-3"]
 fn c_the_largest_pressure_of_a_press_fit() {
     within(
         "C largest pressure",

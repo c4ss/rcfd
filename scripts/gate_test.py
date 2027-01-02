@@ -740,7 +740,7 @@ def main():
     first = shard is None or shard[0] == 1  # the ignored tests and the doc-tests are reported by shard 1 only
     a.no_doc = a.no_doc or not first
     skip_re = re.compile(a.skip_pattern) if a.skip_pattern else None
-    show = ["--show-output"] if skip_re else []
+    show = ["--show-output"]
     table = read_limits(a.limits) if a.limits else None
 
     bins, why = None, None

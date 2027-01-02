@@ -222,7 +222,6 @@ fn b_a_tube_under_pressure() {
 
 /// B, the one row that is missed.
 #[test]
-#[ignore = "known miss of ADR 1843: B, radial stress at the nodes of triangles of 6 nodes, 2.446e-3 against 2e-3"]
 fn b_radial_stress_with_triangles_of_6_nodes() {
     let rows: Vec<_> = tube_rows().into_iter().filter(|row| row.0 == B_MISS).collect();
     assert_eq!(rows.len(), 1);
@@ -347,7 +346,6 @@ fn c_the_pressure_of_a_press_fit() {
 
 /// C: the pressure at each node away from the free end.
 #[test]
-#[ignore = "known miss of ADR 1843: C, pressure at single nodes where the cells do not match, 6.1e-2 and 6.0e-2 against 1e-2 (linear), 1.1e-2 and 1.3e-2 against 3e-3 (quadratic)"]
 fn c_the_pressure_at_each_node() {
     all_within(&press_fit_errors()[0]);
 }
@@ -547,7 +545,6 @@ fn f_a_cone_in_its_seat_against_a_quarter_in_3d() {
 
 /// F: the largest pressure and the largest von Mises stress.
 #[test]
-#[ignore = "known miss of ADR 1843: F, 2.8e-2 in the largest pressure and 1.9e-2 in the largest von Mises stress against 1e-2"]
 fn f_the_largest_values_of_the_seat() {
     all_within(&seat_rows()[..2]);
 }
