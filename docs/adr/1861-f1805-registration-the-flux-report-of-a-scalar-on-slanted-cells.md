@@ -44,3 +44,20 @@ Box of tetrahedra of ADR 1670 (`tests/tetrahedra_box`), 4 bricks a side.
 **Decision rule.** Done when F1 to F4 and F6 hold.
 
 **Not covered.** The heat through a wall with constant density (`heat_flow`, `EnergySolver::heat_flow_out`, `heat_flow_out_var`) has the same gap by reading. Many tests read it, so that is for the lead to decide. Whether the flux that was solved is a good one on steep cells is F-1802.
+
+## Amendment 1 (2027-01-02): results
+
+Hosted run 53240808197 (Ubuntu), a branch for measuring only, with the callers changed. Each row is a solved field whose exact flux is known; both fields have given values on all sides. "Straight" rises evenly in two directions, "curved" is `sin(pi x) sinh(pi z) / sinh(pi)`. The report of a scalar and the heat report have the same numbers.
+
+| Mesh | Field | Wall | Today's report | With the part along the face |
+|---|---|---|---|---|
+| tetrahedra, 384 / 3072 / 10368 cells | straight | bottom | +19.6 / +19.3 / +19.9 % | 0 |
+| | straight | top | +19.6 / +19.4 / +20.0 % | 0 |
+| | curved | bottom | +1.0 / +0.4 / +0.1 % | +3.4 / +1.4 / +0.4 % |
+| | curved | top | +1.9 / +5.2 / +2.5 % | -6.1 / -1.9 / -1.0 % |
+| wedges leaning by 20 degrees, 512 / 2048 cells | straight | bottom and top | +14.6 / +14.6 % | 0 |
+| | curved | bottom | +0.3 / -0.0 % | +0.4 / +0.1 % |
+| | curved | top | -3.2 / -3.7 % | +0.3 / -0.1 % |
+
+- Today's error on the straight field does not get smaller with finer cells. The repaired report has none there, and its error on the curved field falls with every finer mesh.
+- **The repaired value is not nearer in every row.** On the curved field it is further off at the bottom on every mesh, and at the top on the coarsest tetrahedra. What is reported then is the flux that was solved, with the error of the solution on that mesh; today two errors cancel in part.

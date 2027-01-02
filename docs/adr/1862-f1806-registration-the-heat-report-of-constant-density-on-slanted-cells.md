@@ -68,3 +68,22 @@ Order of the lead, before any run of this item. The radiative wall flow of the R
 | H8 | the tests that read a printed wall heat, unedited, with the patch of the callers on, hosted | green | the table above, which was only read | exact | unchanged default output |
 
 Decision rule: H7 is asked for as well. H8 goes to the maintainer with the sizes of H5; a red test there is named, not repaired.
+
+## Amendment 2 (2027-01-02): results
+
+Hosted run 53240808197 (Ubuntu), a branch for measuring only, with the callers changed. Each row is a solved field whose exact flux is known; both fields have given values on all sides. "Straight" rises evenly in two directions, "curved" is `sin(pi x) sinh(pi z) / sinh(pi)`. The report of a scalar and the heat report have the same numbers.
+
+| Mesh | Field | Wall | Today's report | With the part along the face |
+|---|---|---|---|---|
+| tetrahedra, 384 / 3072 / 10368 cells | straight | bottom | +19.6 / +19.3 / +19.9 % | 0 |
+| | straight | top | +19.6 / +19.4 / +20.0 % | 0 |
+| | curved | bottom | +1.0 / +0.4 / +0.1 % | +3.4 / +1.4 / +0.4 % |
+| | curved | top | +1.9 / +5.2 / +2.5 % | -6.1 / -1.9 / -1.0 % |
+| wedges leaning by 20 degrees, 512 / 2048 cells | straight | bottom and top | +14.6 / +14.6 % | 0 |
+| | curved | bottom | +0.3 / -0.0 % | +0.4 / +0.1 % |
+| | curved | top | -3.2 / -3.7 % | +0.3 / -0.1 % |
+
+- Today's error on the straight field does not get smaller with finer cells. The repaired report has none there, and its error on the curved field falls with every finer mesh.
+- **The repaired value is not nearer in every row.** On the curved field it is further off at the bottom on every mesh, and at the top on the coarsest tetrahedra. What is reported then is the flux that was solved, with the error of the solution on that mesh; today two errors cancel in part.
+
+**H8.** Twenty test files that read a printed wall heat, or run cases that do, ran unedited with the callers changed, with the new tests of this item: 129 of 132 tests passed. `numbers_f1806` fails on purpose. `h7_...` failed on its own case text, which did not switch the temperature on; H7 and H7c are not judged yet. `f249_default_bits::v0b_default_maps` failed too: it compares recorded bits, and ADR 1143 lists it among the tests whose bits differ on Linux without any change. One of its two values comes from a case without temperature, so the callers cannot be the cause there. In the other the cells are square and the scheme is `upwind`, where the new function returns today's bits (H4); its wall heat is -0.0599458236053065 W there and -0.0599458236053065 W by hand with today's report on Windows, equal to 15 digits. The test on Windows has not run with the callers changed.
