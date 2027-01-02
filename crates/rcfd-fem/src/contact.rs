@@ -285,6 +285,8 @@ pub struct ContactOptions {
     pub condense: condense::Condense,
     /// Where the factor of the condensed bodies lies (F-1810, ADR 1866); in memory by default.
     pub condensed_factor: FactorStore,
+    /// When the steps at the contact unknowns of condensed bodies end (F-1855, ADR 1911 D3); at 1e-12 by default.
+    pub dense_steps: condense::DenseSteps,
     /// The condensed bodies of the last solve with these options or a clone of them.
     pub kept_bodies: condense::KeptBodies,
     /// The states of the solves with these options or a clone of them, to go on from (F-1661, ADR 1743); off by default.
@@ -312,6 +314,7 @@ impl ContactOptions {
             coupled_friction: false,
             condense: condense::Condense::Off,
             condensed_factor: FactorStore::Memory,
+            dense_steps: condense::DenseSteps::Exact,
             kept_bodies: condense::KeptBodies::default(),
             keep: keep::Keep::default(),
         }

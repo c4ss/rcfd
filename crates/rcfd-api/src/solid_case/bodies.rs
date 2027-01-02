@@ -16,7 +16,7 @@ use super::states_contact::{self, FoundStates, StatePath};
 use super::*;
 use rcfd_fem::constraint::{parts, Prescribed};
 use rcfd_fem::contact::approach::{self, Approach, Until};
-use rcfd_fem::contact::condense::Condense;
+use rcfd_fem::contact::condense::{Condense, DenseSteps};
 use rcfd_fem::contact::fields::loose_bodies;
 use rcfd_fem::contact::{self, ContactOptions, ContactPair, ContactSet, QuadraticContactor, Target};
 use rcfd_fem::loads::NodalForceAt;
@@ -275,6 +275,15 @@ pub fn bodies_schema() -> Schema {
                 )
                 .hash_omit_default()
                 .write_omit_default(),
+        )
+        .field(
+            "dense_steps",
+            Schema::enumeration("exact", &["exact", "enough"])
+                .doc(
+                    "enough ends the steps at the contact unknowns of condensed bodies as soon as they do for the iteration: less                      time where much changes at the contacts, and results that are as good but not the same in the last digits;                      needs condense",
+                )
+                .hash_omit_default()
+                .write_omit_default(),
         );
     let solver = states_contact::fields(solver);
     Schema::object()
@@ -491,6 +500,10 @@ impl SolidCase {
         if v["contact_solver"]["condensed_factor"] == "file" && v["contact_solver"]["condense"] == "off" {
             let m = "\"file\" needs `condense = \"on\"` or \"auto\": without it there is no such factor";
             out.push(diag(t, "contact_solver.condensed_factor", m));
+        }
+        if v["contact_solver"]["dense_steps"] == "enough" && v["contact_solver"]["condense"] == "off" {
+            let m = "\"enough\" needs `condense = \"on\"` or \"auto\": without it there are no such steps";
+            out.push(diag(t, "contact_solver.dense_steps", m));
         }
         for name in sorted_names(&v["contacts"]) {
             let at = |k: &str| format!("contacts.{name}.{k}");
@@ -756,6 +769,9 @@ impl SolidCase {
                 path: std::env::temp_dir(),
                 free: memory::free_disk,
             });
+        }
+        if solver["dense_steps"] == "enough" {
+            options.dense_steps = DenseSteps::Enough;
         }
         if self.given("contact_solver.search_distance") {
             options = options.search_distance(f64_at(solver, "search_distance"));

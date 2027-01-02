@@ -1,6 +1,6 @@
 //! F-1855 (ADR 1911): where the time of each pass of a load cycle with friction and condensed bodies goes. C1 to C3: the
-//! counts of a small ring against its log and its report. A1, A2, M1, M2: shares and memory of a large one, hosted. Every
-//! value is printed.
+//! counts of a small ring against its log and its report. A1, A2, M1, M2: shares and memory of a large one, hosted. E1 to
+//! E7: `dense_steps = "enough"`, its time in the large ring, and its results. Every value is printed.
 
 #[path = "../../rcfd-api/tests/curved_ring/corners.rs"]
 mod corners;
@@ -9,6 +9,7 @@ mod curved_ring;
 
 use corners::corners;
 use curved_ring::{rings, Ring};
+use rcfd_io::vtk::read_point_array;
 use serde_json::Value;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -16,6 +17,11 @@ use std::process::{Command, Stdio};
 
 /// The ring of the ADR in a folder of its own; `cells`: of each ring through the wall, round the quarter and along the axis.
 fn case(tag: &str, cells: [usize; 3], keys: &str) -> PathBuf {
+    pressed(tag, cells, [0.1, 3.0e7], keys)
+}
+
+/// The same with another coefficient of friction and another pressure.
+fn pressed(tag: &str, cells: [usize; 3], [friction, pressure]: [f64; 2], keys: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("f1855").join(tag);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -35,8 +41,8 @@ fn case(tag: &str, cells: [usize; 3], keys: &str) -> PathBuf {
     };
     let text = format!(
         "[mesh]\nsource = \"file\"\nfile = \"m.msh\"\nelement_order = \"file\"\n{}{}[contacts.fit]\n\
-         surfaces = [\"o_bore\", \"i_rim\"]\ninterference = 1.5e-4\ndrawn_distance = \"ignore\"\nfriction = 0.1\n\
-         [loads.top]\nkind = \"pressure\"\nset = \"i_high\"\npressure = 3.0e7\n\
+         surfaces = [\"o_bore\", \"i_rim\"]\ninterference = 1.5e-4\ndrawn_distance = \"ignore\"\nfriction = {friction:?}\n\
+         [loads.top]\nkind = \"pressure\"\nset = \"i_high\"\npressure = {pressure:?}\n\
          [contact_solver]\nsliding = \"small\"\nsteps = 1\ncondense = \"on\"\nstate_path = \"cycle\"\n\
          cycle = [\"pressed\", \"rest\"]\n{keys}\
          [fatigue]\nfrequency = 1.0\nfatigue_strength = 9.0e8\nfatigue_exponent = -0.09\nultimate_strength = 1.2e9\n\
@@ -61,12 +67,18 @@ fn memory(id: u32) -> Option<[f64; 2]> {
 
 /// The reply of `rcfd solid --json` and the log of the run. At each step of its work the memory is printed.
 fn run(file: &Path) -> (Value, Vec<String>) {
+    run_to(file, 0, &[])
+}
+
+/// The same with the code of its end and `more` arguments.
+fn run_to(file: &Path, code: i32, more: &[&str]) -> (Value, Vec<String>) {
     let dir = file.parent().unwrap();
     let mut run = Command::new(env!("CARGO_BIN_EXE_rcfd"))
         .arg("solid")
         .arg(file)
         .args(["--json", "--checkpoint"])
         .arg(dir.join("state"))
+        .args(more)
         .stdout(std::fs::File::create(dir.join("reply.json")).unwrap())
         .stderr(Stdio::piped())
         .spawn()
@@ -86,10 +98,10 @@ fn run(file: &Path) -> (Value, Vec<String>) {
         }
         log.push(line);
     }
-    let code = run.wait().unwrap().code();
+    let ended = run.wait().unwrap().code();
     let reply = std::fs::read(dir.join("reply.json")).unwrap();
-    let reply: Value = serde_json::from_slice(&reply).unwrap_or_else(|e| panic!("{e}, {code:?}: {log:#?}"));
-    assert_eq!(code, Some(0), "{reply:#}");
+    let reply: Value = serde_json::from_slice(&reply).unwrap_or_else(|e| panic!("{e}, {ended:?}: {log:#?}"));
+    assert_eq!(ended, Some(code), "{reply:#}");
     (reply, log)
 }
 
@@ -208,4 +220,173 @@ fn a1_a2_m1_m2_a_large_cycle() {
         "M2 a pass with the file over one in memory: {:.3}",
         seconds[1] / seconds[0].min(seconds[2])
     );
+}
+
+const ENOUGH: &str = "dense_steps = \"enough\"\n";
+
+fn vtu(file: &Path) -> String {
+    std::fs::read_to_string(file.parent().unwrap().join("r.vtu")).unwrap()
+}
+
+/// The numbers under `key` of the contact in each state.
+fn of_contact(reply: &Value, key: &str) -> Vec<f64> {
+    let states = reply["report"]["states"].as_array().unwrap();
+    let mut out = Vec::new();
+    for s in states {
+        match &s["contacts"]["fit"][key] {
+            Value::Array(v) => out.extend(v.iter().map(|x| x.as_f64().unwrap())),
+            v => out.push(v.as_f64().unwrap_or_else(|| panic!("no {key} in {s:#}"))),
+        }
+    }
+    out
+}
+
+/// Row E2: the largest difference of each result of `a` from that of `b`, over the largest value of `b`.
+fn apart(name: &str, a: (&Value, &str), b: (&Value, &str)) -> Vec<String> {
+    let mut missed = Vec::new();
+    let mut hold = |what: &str, x: &[f64], y: &[f64]| {
+        assert_eq!(x.len(), y.len(), "{what}");
+        let largest = y.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        let off = x.iter().zip(y).map(|(p, q)| (p - q).abs());
+        // also when one is not a number
+        let off = off.fold(0.0f64, |m, d| if d.is_nan() { f64::NAN } else { m.max(d) }) / largest;
+        println!("{name} {what}: off by {off:.2e} of {largest:.4e} (limit 1e-6)");
+        if largest == 0.0 || off.is_nan() || off > 1e-6 {
+            missed.push(format!("{name} {what}: {off:e}"));
+        }
+    };
+    for key in ["normal_force", "friction_force", "largest_pressure"] {
+        hold(key, &of_contact(a.0, key), &of_contact(b.0, key));
+    }
+    let points =
+        b.1.split_once("<PointData")
+            .unwrap()
+            .1
+            .split_once("</PointData")
+            .unwrap()
+            .0;
+    let names = points.split("Name=\"").skip(1).map(|s| s.split_once('"').unwrap().0);
+    let mut fields = Vec::new();
+    for field in names.filter(|n| !["life", "damage", "status"].iter().any(|w| n.contains(w))) {
+        // refused: an array with a place without a number
+        let [x, y] = match [a.1, b.1].map(|t| read_point_array(t, field)) {
+            [Ok(x), Ok(y)] => [x.1, y.1],
+            other => {
+                println!("{name} {field}: not compared, {:?}", other.map(|r| r.err()));
+                continue;
+            }
+        };
+        if x.iter().chain(&y).all(|v| *v == 0.0) {
+            println!("{name} {field}: nothing in it");
+            continue;
+        }
+        hold(field, &x, &y);
+        fields.push(field);
+    }
+    println!("{name}: {} fields compared", fields.len());
+    let both = fields.iter().filter(|f| f.starts_with("contact_pressure")).count();
+    assert!(both == 2 && fields.len() > 2, "{fields:?}");
+    missed
+}
+
+/// Of the passes after the first.
+fn later(reply: &Value, key: &str) -> f64 {
+    passes(reply)[1..].iter().map(|p| number(p, key)).sum()
+}
+
+#[test]
+fn e3_e4_e6_the_steps_of_a_small_cycle_end_when_they_do() {
+    let small = [2, 8, 4];
+    let one = |tag: &str, keys: &str| {
+        let file = case(tag, small, keys);
+        let (mut reply, _) = run(&file);
+        // the paths of the files written name the folder of each case
+        reply["report"].as_object_mut().unwrap().remove("outputs");
+        (reply, vtu(&file))
+    };
+    let (none, exact) = (one("none", ""), one("exact", "dense_steps = \"exact\"\n"));
+    assert_eq!(none.0["report"], exact.0["report"]);
+    assert!(none.1 == exact.1, "other bytes");
+    // without the key the steps go on beyond the share that would do
+    let beyond = later(&none.0, "beyond_enough_seconds") / later(&none.0, "dense_seconds");
+    println!("E3 {beyond:.3} of the dense part lies beyond the share that would do");
+    assert!(beyond > 0.1);
+
+    let enough = one("enough", ENOUGH);
+    for key in ["linear_solves", "dense_steps", "dense_factors"] {
+        println!(
+            "E4 {key}: {} with the key, {} without",
+            later(&enough.0, key),
+            later(&none.0, key)
+        );
+    }
+    assert!(later(&enough.0, "dense_steps") < later(&none.0, "dense_steps"));
+    assert_eq!(passes(&enough.0).len(), passes(&none.0).len());
+    let missed = apart("E4", (&enough.0, &enough.1), (&none.0, &none.1));
+    assert!(missed.is_empty(), "{missed:#?}");
+
+    let file = one("enough, file", &format!("{ENOUGH}condensed_factor = \"file\"\n"));
+    assert!(file.1 == enough.1, "E6: other bytes with the factor in a file");
+    // two passes, then on from their file
+    let first = case("enough, two", small, &format!("{ENOUGH}max_passes = 2\n"));
+    run_to(&first, 5, &[]);
+    let state = first.parent().unwrap().join("state");
+    let more = case("enough, on", small, ENOUGH);
+    run_to(&more, 0, &["--continue-from", state.to_str().unwrap()]);
+    assert!(vtu(&more) == enough.1, "E6: other bytes after a break");
+}
+
+#[test]
+fn e5_where_there_is_little_to_gain() {
+    let one = |tag: &str, keys: &str| run(&pressed(tag, [2, 8, 4], [1.0, 1.0e5], keys)).0;
+    let (none, enough) = (one("still", ""), one("still, enough", ENOUGH));
+    for key in ["linear_solves", "dense_steps"] {
+        let (a, b) = (later(&enough, key), later(&none, key));
+        println!("E5 {key}: {a} with the key, {b} without, limit 1.1 times");
+        assert!(a <= 1.1 * b);
+    }
+}
+
+#[test]
+fn e7_the_key_is_refused_without_condense() {
+    let file = case("refused", [1, 2, 1], ENOUGH);
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("condense = \"on\"", "condense = \"off\"")).unwrap();
+    let o = Command::new(env!("CARGO_BIN_EXE_rcfd"))
+        .arg("solid")
+        .arg(&file)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&o.stderr).into_owned() + &String::from_utf8_lossy(&o.stdout);
+    println!("E7 {said}");
+    assert!(!o.status.success() && said.contains("contact_solver.dense_steps"));
+}
+
+#[test]
+#[ignore = "an hour; rows E1 and E2 of ADR 1911"]
+fn e1_e2_a_large_cycle_takes_less_time() {
+    let cells = [14, 36, 22];
+    let one = |tag: &str, keys: &str| {
+        let file = case(tag, cells, keys);
+        let (reply, _) = run(&file);
+        println!("== {tag}: {} s in all", reply["cost"]["took"]["seconds"]);
+        for p in passes(&reply) {
+            println!("{p}");
+        }
+        (reply, vtu(&file))
+    };
+    let (first, enough, second) = (one("exact", ""), one("enough", ENOUGH), one("exact again", ""));
+    let mut missed = apart("E2", (&enough.0, &enough.1), (&first.0, &first.1));
+    let [a, b] = [&enough.0, &first.0].map(|r| passes(r).len());
+    println!("E2 passes: {a} with the key, {b} without");
+    if a != b {
+        missed.push(format!("E2: {a} passes for {b}"));
+    }
+    let without = later(&first.0, "seconds").min(later(&second.0, "seconds"));
+    let share = later(&enough.0, "seconds") / without;
+    println!("E1 time of the passes after the first, with the key over without: {share:.3} (limit 0.85)");
+    if share > 0.85 {
+        missed.push(format!("E1: {share:.3}"));
+    }
+    assert!(missed.is_empty(), "missed: {missed:#?}");
 }

@@ -27,6 +27,16 @@ pub enum Condense {
     Auto,
 }
 
+/// When the conjugate gradients at the contact unknowns end (F-1855, ADR 1911 D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DenseSteps {
+    /// At 1e-12 of the right-hand side.
+    #[default]
+    Exact,
+    /// At 0.03 of it, and at 0.0003 near the end of a contact solve.
+    Enough,
+}
+
 /// What became of the choice, for the result and the report.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Condensation {
@@ -388,6 +398,7 @@ pub(super) struct Condensed {
     /// The factor of `S + C` of an earlier iteration, or of the solve before.
     earlier: Option<Factored>,
     home: KeptBodies,
+    steps: DenseSteps,
     pub(super) told: Condensation,
 }
 
@@ -648,6 +659,7 @@ pub(super) fn condensed(
         places,
         earlier,
         home: options.kept_bodies.clone(),
+        steps: options.dense_steps,
         told,
     }))
 }
@@ -751,6 +763,7 @@ impl Condensed {
         let condensed = Instant::now();
         let mut enough = Enough {
             share: enough,
+            ends: self.steps == DenseSteps::Enough,
             at: None,
         };
         let schur = self.bodies.factor.schur();
@@ -862,9 +875,11 @@ fn changed(then: &Entries, now: &Entries, m: usize) -> (Vec<usize>, Vec<f64>) {
     (rows, dense)
 }
 
-/// When conjugate gradients first had a residual of at most `share` of the right-hand side (ADR 1911 D1). Only counted.
+/// When conjugate gradients first had a residual of at most `share` of the right-hand side (ADR 1911 D1). Only counted,
+/// unless they end there.
 struct Enough {
     share: f64,
+    ends: bool,
     at: Option<Instant>,
 }
 
@@ -880,7 +895,8 @@ fn gradients(
 ) -> (usize, Option<Vec<f64>>) {
     let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f64>();
     let first = dot(b, b).sqrt();
-    let goal = SETTLED * first;
+    let settled = if enough.ends { enough.share } else { SETTLED };
+    let goal = settled * first;
     let mut x = vec![0.0; b.len()];
     let mut r = b.to_vec();
     let mut z = near(&r);
@@ -895,7 +911,7 @@ fn gradients(
             return (step, Some(x));
         }
         let fallen = (left / first).ln() * most as f64 / JUDGED as f64;
-        if step == most || (most == TRIED && step == JUDGED && fallen > SETTLED.ln()) {
+        if step == most || (most == TRIED && step == JUDGED && fallen > settled.ln()) {
             return (step, None);
         }
         let q = times(&p);

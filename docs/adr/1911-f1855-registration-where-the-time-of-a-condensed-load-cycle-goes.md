@@ -74,13 +74,13 @@ From the passes after the first, `T` being their seconds together:
 | --- | --- | --- | --- |
 | **A1, saving of A** | 0.324 and 0.324 | 0.333 and 0.339 | limit 0.15: **A is built** |
 | **A2, saving of B** | 0.025 and 0.026 | 0.028 and 0.028 | limit 0.15: **B is not built** |
-| C1, C3 | equal in 6 passes; the parts are 73 to 77 % of a pass of 0.2 s | the same; 75 to 79 % | met |
+| C1, C3 | equal in 6 passes; the parts are 73 to 76 % of a pass of 0.2 s | the same; 76 to 78 % | met |
 | C4 | report and `.vtu` byte for byte | the same | met |
 | C2 | not run: the test asked the report for a key that is called otherwise | the same | open |
 | M2, a pass with the file over one in memory | 1.014 | 1.074 | told |
 | planted fault | caught by C1 | caught by C1 | |
 
-- **The dense part is 86 % of a pass after the first,** 85 % on Windows. In the large ring the parts that are counted make 97 %. I had expected B to be the larger of the two; it is not, since a solve that begins below the limit is one of the cheap ones.
+- **The dense part is 86 % of a pass after the first,** 85 % on Windows. In the large ring the parts that are counted make 96 %. I had expected B to be the larger of the two; it is not, since a solve that begins below the limit is one of the cheap ones.
 - **How the dense part goes with the threads** is not known: every run had 4.
 - **M1, the peak is not at the condensation, as I had estimated, but in the first solve after it** and grows a little in each pass. Most memory in GB, Linux:
 
@@ -90,7 +90,7 @@ From the passes after the first, `T` being their seconds together:
 | factor in a file | 0.41 | 0.41 | 0.72 | 0.75 | 0.59 |
 
 - **What holds it.** Counted from the arrays: the factor of the bodies 0.34 GB, the matrix seen from the contacts 0.10 GB, its dense factor 0.10 GB. The model and the program held 0.32 GB before the condensing. The rest of the rise in the first solve, about 0.15 GB, was not taken apart; the columns for changes of a dense factor (ADR 1866 D6) are of that size.
-- **The file** takes 0.34 GB off the peak, which is the factor whole: 31 % on Linux, 36 % on Windows. Nothing else of a cycle grows with it.
+- **The file** takes 0.34 GB off the peak, which is the factor whole: 31 % on Linux, 36 % on Windows.
 - **Older tests** of cycles, condensed bodies and the told cost: green, but for seven that do not fail by this code. Four have hashes that are known to differ on Linux. `solid_case_together_f1660` G1 waits for an edit that is with the maintainer (ADR 1866). `solid_case_sides_f1827` check I failed by its own test, which is repaired since (ADR 1883 amendment 5). `solid_continue_f1661` of `rcfd-workspace` did not find the runner, which the workflow had not built.
 
 ## Amendment 2 (2027-01-02, before its code): idea A, the dense steps end when they have done enough
@@ -113,3 +113,7 @@ From the passes after the first, `T` being their seconds together:
 
 - **Planted faults.** (2) The key is read and not handed on: E4 must fail. (3) The steps end early without the key too: E3 must fail, by a check that without the key some time is spent beyond the share that would do.
 - **Decision rule.** E1 at most 0.85 and E2 to E7 met: the key stays, off by default. E1 above 0.85 on Linux: the code is not merged, and the count of part 1 stays. If E5 is missed alone, the key stays and its guide says when it does harm.
+
+### Addendum 1 to amendment 2 (2027-01-02, with its code, before any run)
+
+- **E2 compares whole fields** and not the largest values of the displacement and of the stress alone: of every point array in the `.vtu` the largest difference over the largest value. Left out are the life and the damage, which are powers of the stress, and the status of the contact points, which is a number of a kind. The normal and the friction force and the largest pressure come from the report. Same limit, 1e-6.
