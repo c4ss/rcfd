@@ -155,6 +155,17 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     out
 }
 
+/// The refusal of an active phase change whose fluid has no thermal diffusivity.
+pub(crate) fn material(case: &Case) -> Option<Diagnostic> {
+    let given = ["physics.cp", "physics.rho", "physics.conductivity"];
+    (enabled(case) && !given.iter().all(|k| gf(case, k) > 0.0)).then(|| {
+        d(
+            "phase_change.enabled",
+            "needs physics.rho, physics.cp and physics.conductivity > 0 (the thermal diffusivity k/(rho cp))",
+        )
+    })
+}
+
 /// The phase-change state of a simulation.
 pub struct PhaseState {
     law: PhaseLaw,
@@ -174,13 +185,7 @@ impl PhaseState {
         let cp = gf(case, "physics.cp");
         let rho = gf(case, "physics.rho");
         let k = gf(case, "physics.conductivity");
-        let mut errs = Vec::new();
-        if !(cp > 0.0 && rho > 0.0 && k > 0.0) {
-            errs.push(d(
-                "phase_change.enabled",
-                "needs physics.rho, physics.cp and physics.conductivity > 0 (the thermal diffusivity k/(rho cp))",
-            ));
-        }
+        let mut errs: Vec<Diagnostic> = material(case).into_iter().collect();
         if let Some(flux) = cht.and_then(|m| m.frozen_flux.as_ref()) {
             let big = flux.iter().fold(0.0_f64, |m, x| m.max(x.abs()));
             if big > 0.0 {

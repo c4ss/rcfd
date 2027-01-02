@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1888",
+  "item": "F-1832",
+  "base": "b671304be33a2c900d6a55c129f3d9fb4c6794d2",
+  "status": "done",
+  "note": "ADR 1888, 2027-01-02, done: a refused case names every refused setting that the case alone shows, in one list, whichever stage of the checks ended: a gas with two settings refused by the checks and three by the set-up names all five. What only follows from another refusal is left out. A single refusal keeps its key and words. Refusals that need the mesh or the built solver still come after; rcfd check, run and validate say so in a last line, and the JSON of check and validate_case has more_may_follow.",
+  "follow_ups": []
+}

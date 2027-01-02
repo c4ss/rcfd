@@ -161,7 +161,7 @@ fn diag(message: String) -> Diagnostic {
 }
 
 /// Check a case without running it (`--check-only`): settings, simulation set-up and mesh quality.
-/// Returns the exit code and a `check` status event.
+/// Returns the exit code and a `check` status event; after refusals it holds `more_may_follow: true` (ADR 1888).
 pub fn check_only(case: &Case) -> (u8, Value) {
     let mut seq = 0;
     let mut diags: Vec<Diagnostic> = case.semantic_errors();
@@ -173,6 +173,8 @@ pub fn check_only(case: &Case) -> (u8, Value) {
             Ok(s) => facts = Some(crate::rules::SimFacts::of(&s)),
             Err(d) => diags = d,
         }
+    } else {
+        diags = crate::setup_refusals::with_rest(case, diags);
     }
     let mesh = if diags.is_empty() {
         match crate::sim::build_mesh(case) {
@@ -190,7 +192,7 @@ pub fn check_only(case: &Case) -> (u8, Value) {
             "check",
             &mut seq,
             0.0,
-            json!({"ok": false, "exit_code": exit::INVALID, "diagnostics": diags, "rules": [], "mesh": null}),
+            json!({"ok": false, "exit_code": exit::INVALID, "diagnostics": diags, "rules": [], "mesh": null, "more_may_follow": true}),
         );
         return (exit::INVALID, v);
     };

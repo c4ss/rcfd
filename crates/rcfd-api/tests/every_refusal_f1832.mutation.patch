@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test every_refusal_f1832 q1_a_gas_names_all_five
+diff --git a/crates/rcfd-api/src/setup_refusals.rs b/crates/rcfd-api/src/setup_refusals.rs
+index d48607f31..9054516d5 100644
+--- a/crates/rcfd-api/src/setup_refusals.rs
++++ b/crates/rcfd-api/src/setup_refusals.rs
+@@ -135,7 +135,7 @@ pub(crate) fn of_set_up(case: &Case, udfs: &[String], found: Vec<Diagnostic>) ->
+ pub fn with_rest(case: &Case, found: Vec<Diagnostic>) -> Vec<Diagnostic> {
+     let elsewhere =
+         crate::solid_coupled::present(case) || crate::cosim_case::present(case) || crate::sim::has_mesh_overset(case);
+-    if found.is_empty() || elsewhere {
++    if !found.is_empty() || elsewhere {
+         return found;
+     }
+     let mut udfs = case.tree.names("udf").unwrap_or_default();

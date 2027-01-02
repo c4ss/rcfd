@@ -755,7 +755,14 @@ impl Service {
                         line: None,
                         message,
                     }),
-                    None => diags.extend(Simulation::new(&inner.case).err().unwrap_or_default()),
+                    None => {
+                        let set_up = Simulation::new(&inner.case).err().unwrap_or_default();
+                        for d in set_up {
+                            if !diags.iter().any(|x| (&x.path, &x.message) == (&d.path, &d.message)) {
+                                diags.push(d);
+                            }
+                        }
+                    }
                 }
                 Ok(json!({"ok": diags.is_empty(), "diagnostics": diags}))
             }

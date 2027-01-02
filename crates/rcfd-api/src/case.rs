@@ -241,7 +241,8 @@ impl Case {
         if sem.is_empty() {
             Ok(case)
         } else {
-            Err(sem)
+            // F-1832, ADR 1888: the set-up refuses more, and does not start now
+            Err(crate::setup_refusals::with_rest(&case, sem))
         }
     }
 

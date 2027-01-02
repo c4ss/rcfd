@@ -95,6 +95,7 @@ pub mod scalars;
 pub mod schema;
 pub mod service;
 pub mod session_journal;
+pub mod setup_refusals;
 mod setup_slips;
 pub mod sim;
 pub mod solid_case;

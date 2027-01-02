@@ -80,9 +80,7 @@ pub fn apply_overrides(case: &mut Case, args: &[String], label: &str) -> Result<
     if changed {
         let diags = case.semantic_errors();
         if !diags.is_empty() {
-            for d in diags {
-                eprintln!("{label}: {d}");
-            }
+            super::print_refusals(label, &rcfd_api::setup_refusals::with_rest(case, diags));
             return Err(INVALID);
         }
     }
@@ -231,12 +229,7 @@ fn input_files(path: &Path) -> Result<Vec<Value>, String> {
 fn check_inputs(path: &str, args: &[String]) -> u8 {
     let loaded = match opt(args, "--case-dir") {
         Some(dir) => super::load_case_in(path, Path::new(dir)),
-        None => Case::load(path).map_err(|d| {
-            for x in &d {
-                eprintln!("{path}: {x}");
-            }
-            INVALID
-        }),
+        None => super::load_case(path),
     };
     let mut case = match loaded {
         Ok(c) => c,
@@ -302,30 +295,29 @@ pub fn cmd_check(args: &[String]) -> u8 {
         return check_motion(path, args);
     }
     let json_out = flag(args, "--json");
-    let report = |code: u8, diags: Value, rules_v: Value, mesh: Value| {
+    let report = |code: u8, diags: Value, rules_v: Value, mesh: Value, more: bool| {
         if json_out {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&json!({
-                    "ok": code == 0, "exit_code": code, "diagnostics": diags,
-                    "rules": rules_v, "mesh": mesh,
-                }))
-                .unwrap_or_default()
-            );
+            let mut out = json!({
+                "ok": code == 0, "exit_code": code, "diagnostics": diags,
+                "rules": rules_v, "mesh": mesh,
+            });
+            if more {
+                out["more_may_follow"] = json!(true); // ADR 1888
+            }
+            println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
         }
         code
     };
     let mut case = match Case::load(path) {
         Ok(c) => c,
         Err(d) => {
-            for x in &d {
-                eprintln!("{path}: {x}");
-            }
+            super::print_refusals(path, &d);
             return report(
                 INVALID,
                 serde_json::to_value(&d).unwrap_or(Value::Null),
                 json!([]),
                 Value::Null,
+                true,
             );
         }
     };
@@ -342,6 +334,10 @@ pub fn cmd_check(args: &[String]) -> u8 {
             );
         }
     }
+    let more = ev["more_may_follow"] == true;
+    if more {
+        super::print_more(path);
+    }
     let rules_v = ev["rules"].clone();
     if !json_out {
         print_rule_lines(path, &rules_v);
@@ -354,7 +350,7 @@ pub fn cmd_check(args: &[String]) -> u8 {
             }
         );
     }
-    report(code, ev["diagnostics"].clone(), rules_v, ev["mesh"].clone())
+    report(code, ev["diagnostics"].clone(), rules_v, ev["mesh"].clone(), more)
 }
 
 /// `rcfd check <case> --motion [--poses <n>] [--json]` (F-1690, ADR 1775): the mesh of the case moved through its prescribed
@@ -367,9 +363,7 @@ fn check_motion(path: &str, args: &[String]) -> u8 {
         _ => return usage_error("--poses takes a number of times, at least 1"),
     };
     let told = |ds: &[rcfd_api::case::Diagnostic]| {
-        for x in ds {
-            eprintln!("{path}: {x}");
-        }
+        super::print_refusals(path, ds);
         INVALID
     };
     let mut case = match Case::load(path) {
