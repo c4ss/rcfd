@@ -4772,6 +4772,9 @@ the fit follows the cells. It is refused with `multiphase`, `mesh.overset`, `sol
 With a gas of variable density ([ADR 1886](adr/1886-f1830-registration-the-gradient-over-point-neighbours-for-gases.md)) it acts on
 the velocity, the energy and the density at the faces (`fluid.density_scheme`, `linear_upwind` by default), and on k and omega with
 `turbulence.convection = "linear_upwind"`.
+With `linear_upwind_limiter = "none"` a gas of one temperature then gives the result of constant density. `"barth_jespersen"` is not
+the same limiter in both: a gas takes its bounds from all cells that share a point, constant density from the cells across the faces.
+On a pipe of tetrahedra that alone moved the pressure drop by 0.6 percent.
 
 The set-up rule SV320 names this key before a run with `convection = "linear_upwind"` when at least half of the cells are
 tetrahedra.

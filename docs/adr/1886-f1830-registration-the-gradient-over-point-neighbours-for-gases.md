@@ -79,3 +79,13 @@ No limit changed.
 4. With `turbulence.convection = "linear_upwind"` omega ran away on the box of tetrahedra at the third iteration, with and without the limiter of the velocity. F-1617 describes the same at constant density. G2 looks at k and omega after two iterations, before that happens.
 5. A case of `mode = "compressible"` needs the absolute pressure in `initial.pressure` and at the outlet. Left at 0, as at constant density, the run ends in its first iterations.
 6. The columns for source, expectation and margin of the table of rows were added with this amendment, after the trials; rows and limits are as registered.
+
+## Amendment 2, 2027-01-02: a row for the gain at a heated wall, and the two forms of the limiter
+
+Written before any run of the new row. Known from the lead's trial of a turbulent pipe of about 11,000 tetrahedra with a hot wall: heat 0.319 with both keys, 0.167 with the old ones, by hand 0.35 to 0.4. So the direction is not blind.
+
+| Row | Measured | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| G9 | turbulent gas (`low_mach`, SST, Reynolds number 50000) between a wall half as warm again and a symmetry plane, a box 4 long and 0.5 high: heat through the wall on tetrahedra with both keys and with neither, each against bricks of a quarter of the cell size | the distance from the bricks with the keys at most half of that without | this record: less would not be a gain worth the keys | a quarter | 2 | solution verification |
+
+The word `barth_jespersen` of `solver.linear_upwind_limiter` takes its range around points for a gas and across faces at constant density. The lead's pipe shows it: with `none` the pressure drop of a gas of one temperature equals that of constant density to 1e-8, with `barth_jespersen` the two are 0.6 percent apart (laminar 0.2). Request 1843 (F-1766) brings `barth_jespersen_points`, which means the range around points in both. So one recipe for both reads `barth_jespersen_points`. The docs of the limiter say so with that request; here the docs of the gradient key name the difference.
