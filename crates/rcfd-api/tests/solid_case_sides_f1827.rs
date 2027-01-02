@@ -3,6 +3,7 @@
 
 use rcfd_api::solid_case::{run_solid_case_any, watching, with_checkpoint, CaseRun, Checkpoint};
 use rcfd_api::solid_case::{Part2Outcome, Part2Run, SolveLine};
+use rcfd_core::cancel;
 use rcfd_fem::contact::keep::cycle::Cycle;
 use serde_json::Value;
 use std::cell::RefCell;
@@ -71,28 +72,38 @@ struct Run {
     lines: Vec<Value>,
 }
 
-/// The run of the carrier to the pass `passes`, from the file `from` if there is one.
+/// The run of the carrier to the pass `passes`, from the file `from` if there is one. It ends after one pass by a stop, since a
+/// case has two at least.
 fn run(tag: &str, passes: usize, from: Option<PathBuf>) -> Run {
     let dir = place(tag);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("case.toml"), carrier(passes)).unwrap();
+    std::fs::write(dir.join("case.toml"), carrier(passes.max(2))).unwrap();
     let keep = Checkpoint {
         from,
         ..Checkpoint::default()
     };
     let lines: Rc<RefCell<Vec<Value>>> = Rc::default();
     let kept = lines.clone();
+    let token = cancel::Token::new();
+    let stop = token.clone();
     let note = move |l: &SolveLine| {
+        if passes == 1 && l.value.get("iteration").is_some() {
+            stop.cancel();
+        }
         if l.value.get("pass").is_some() {
             kept.borrow_mut().push(l.value.clone());
         }
     };
     let go = || with_checkpoint(&keep, || run_solid_case_any(dir.join("case.toml"), None)).and_then(|r| r);
-    let run = match watching(note, go) {
-        Ok(CaseRun::Part2(run)) => run,
-        Ok(_) => panic!("{tag}: no result of [fatigue.states]"),
-        Err(e) => panic!("{tag}: {e:?}"),
+    // a request that was stopped gets no answer, so the result is taken from inside
+    let mut ended = None;
+    cancel::run(&token, || ended = Some(watching(note, go)));
+    let run = match ended {
+        Some(Ok(CaseRun::Part2(run))) => run,
+        Some(Ok(_)) => panic!("{tag}: no result of [fatigue.states]"),
+        Some(Err(e)) => panic!("{tag}: {e:?}"),
+        None => panic!("{tag}: stopped without a result"),
     };
     println!("{tag} {}", run.report["passes"]["contacts"]);
     let vtu = std::fs::read_to_string(dir.join("r.vtu")).unwrap();
@@ -249,6 +260,7 @@ fn i_the_last_pass_tells_it_too() {
     for passes in [1, 3] {
         let r = run(&format!("i_{passes}"), passes, None);
         assert_eq!(r.run.report["passes"]["verdict"], "not repeated");
+        assert_eq!(r.run.report["passes"]["number"], passes);
         for name in ["on_wall", "on_bar"] {
             let c = r.contact(name);
             assert!(number(&c["area"]) > 0.99 && c["left_out"] == 0);
