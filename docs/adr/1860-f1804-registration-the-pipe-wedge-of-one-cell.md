@@ -98,3 +98,28 @@ Decision (lead): the hint and the passage in the docs are built although W3 miss
 **The friction that rises with the angle.** With one cell across, every face and volume of the wedge with a flat outer face equals that of a round pipe of radius `R cos(angle/2)`, times one common factor. Table W3 already divides by the hydraulic diameter of the flat face, so what is left should be the lower Reynolds number alone: by the formula of the smooth pipe +0.72 % from 0.05 to 0.5 rad. Measured: +1.36 %. By that estimate about half stays open.
 
 Run `0.0873+pc+eq`: the wedge of 0.0873 rad with all radii times `cos(0.25)/cos(0.04365)`, the same inner radius to the flat face as at 0.5 rad. Limit: 0.02164 within 0.1 %. If met, the rise is explained by the flat face; if not, the docs give the numbers and no cause.
+
+## Amendment 3, 2027-01-02 01:04 UTC: the flat face, the periodic pair with the key, and SV335, registered before its code
+
+**The flat face explains the rise of the friction.** `0.0873+pc+eq` gives 0.02164 (five digits), against a limit of 0.02164 within 0.1 %: met. A wedge of 0.5 rad has the friction of a round pipe whose radius is the distance from the axis to the flat face, 3.1 % smaller. The estimate from the formula of the smooth pipe alone, +0.72 % for the lower Reynolds number, was only half of it; the run replaces it. The other part, such as the fewer diameters at the same length, was not separated.
+
+**The periodic pair does not need the key.** One run more than registered, `0.0873+per` with `per_component`: the same as without it (growth 0.984, moved 8.0e-4, friction 0.02139). So nothing here speaks for naming the key at periodic sides, and today's form does not run away there.
+
+**SV335**, a warning before the run, `solver`, path `solver.component_diagonal`, fix `per_component`. It speaks if all of these hold:
+
+* `solver.algorithm` is `simple` or `simplec`, and the flow is solved (`solver.frozen_flow` off);
+* `solver.component_diagonal` is not `per_component`, and nothing in the case refuses that value (the list of ADR 1506);
+* some cell lies between two faces with `velocity = "symmetry"` whose planes meet at 0.01 to 0.35 rad. 0.35 rad is the largest angle that ran away (W1); 0.5 settled, and nothing between was run. Below 0.01 rad the two count as parallel: a slab settled in F-1796. Between 0.01 and 0.05 rad nothing was run, but the growth does not fall towards small angles.
+
+It is silent for periodic sides, for `piso` and `pimple`, for `coupled` (which refuses such planes by default), and for a wedge with more than one cell across, of which nothing was measured. A wedge that starts away from the axis can settle without the key (W4, 0.2 rad); the text says "can".
+
+Search before the code, over all cases, examples and tests on main with `velocity = "symmetry"` and `simple` or `simplec`: the sectors there have 30 degrees or more, the ramps under a symmetry plane have a wall on the other side, and the rest are parallel or at right angles. No case was found that the warning would reach.
+
+| Id | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| H1 | SV335 at 0.05, 0.0873, 0.2, 0.35 rad, `simplec`, and at 0.0873 `simple` | given, with path and fix, the same from `validate_case` and from the start of a run | this amendment | given | none | code verification |
+| H2 | 0.5 rad; 0.0873 with the key, with periodic sides, with `piso`, with `solver.frozen_flow`, as a gas of variable density with gravity (which refuses the key), or with two cells across; parallel planes | silent, each | this amendment | silent | none | code verification |
+| H3 | the wedge of 0.0873 rad from the table, 20 cells across and 100 along: as it is, and with the fix of the warning applied | the first stops as diverged within 100 iterations; the second runs 300 with the axial velocity below 2 | 17 iterations; 1.00 mean speed | 17; 1.2 | 5 | code verification |
+| H4 | existing tests of `rcfd-api`, `rcfd-cli`, `rcfd-mcp` that build a case with `velocity = "symmetry"` | none turns red | no default changes | none | none | code verification |
+
+Planted fault: the upper angle set to 0.3 rad; H1 must fail.
