@@ -140,3 +140,17 @@ Where a group with `"count"` meets one without it, the points on the common edge
 P1 compares with the state before by the `content_hash` that a hosted run prints for both states.
 
 **Planted fault M4:** a triangle has as many layers as its corner with the most (P3 must fail).
+
+## Amendment 5 (2027-01-02, after run 53274902335, the first of part 2)
+
+That run was red in four places. No limit changes.
+
+**D7 only with `"count"`.** The test `l_bend` of F-1749 failed: beside a group of half the first height the next row had 0.75 of the height asked, where the test wants 0.99 to 1.01. The decision rule says that the code changes then, not the test. The first height passes over only at points of groups with `"narrow": "count"`. Without the key every group keeps its step, as before this item. P6 uses the key for both groups, and it also checks that without it the step is the whole factor of 2 and of 4.
+
+**P2, P3, P5, P6, the surface of the test.** All side faces were one group, which is not plane, so the build refused it, rightly. Each side is a group of its own now. P3 looks only at triangles whose corners are points of the given surface: a point that the filling puts on the wall lies between two counts, and D5 does not say which it has.
+
+**P4, the volume.** I had compared with the surface file (off by 4.3e-3 and 7.2e-3, the same with both words). The remesher gives the curved wall new triangles, and that surface is filled. The volume is now compared with that of the mesh with `"growth"`, which fills the same surface; the difference to the file is reported.
+
+**Planted faults.** None of the three counted in that run, since the test failed without them too. M4 is replaced, because a triangle with the layers of its highest corner gives cells without volume, which the build refuses: now a triangle has one layer less than its corner with the fewest (P3 must fail). A fault counts as caught only if the message names P2, P3 or P6.
+
+**The comparison of P1 with the state before** did not run, for a fault in the script of that run.

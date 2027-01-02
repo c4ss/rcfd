@@ -950,15 +950,15 @@ impl<'a> Columns<'a> {
         Ok(bad)
     }
 
-    /// Lets the first height pass over from one stack to the next by [`FIRST_STEP`] at most; the total and the count of each
-    /// point stay (ADR 1902 D7).
+    /// Lets the first height pass over from one stack to the next by [`FIRST_STEP`] at most, at the points where the count may
+    /// give way; the total and the count that were asked stay (ADR 1902 D7 and amendment 5).
     fn pass_over(&mut self) {
         let mut first: Vec<f64> = self.asked.iter().map(|w| w.first).collect();
         loop {
             let mut changed = false;
             for &(a, b, _) in &self.edges {
                 for (v, w) in [(a, b), (b, a)] {
-                    if first[v] > FIRST_STEP * first[w] * (1.0 + 1e-12) {
+                    if self.fewer[v] && first[v] > FIRST_STEP * first[w] * (1.0 + 1e-12) {
                         first[v] = FIRST_STEP * first[w];
                         changed = true;
                     }
@@ -1982,7 +1982,6 @@ pub fn layers_on_whole_groups(
     check_crossings(surface)?;
     let over: Vec<Option<WallLayers>> = surface.tags.iter().map(|t| wanted.get(t).copied()).collect();
     let mut c = Columns::new(surface, &over, true);
-    c.pass_over();
     // where groups of both kinds meet, the count stays
     c.fewer = vec![!rules.fewer.is_empty(); surface.points.len()];
     for (t, tag) in surface.tris.iter().zip(&surface.tags) {
@@ -1990,6 +1989,7 @@ pub fn layers_on_whole_groups(
             t.iter().for_each(|&v| c.fewer[v] = false);
         }
     }
+    c.pass_over();
     // the room between layers has needles even where the wall has none, and the usual recovery runs away there (ADR 1851,
     // ADR 1844 D10 and amendment 7)
     let opt = &TetOptions {

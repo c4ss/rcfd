@@ -93,9 +93,11 @@ fn p1_p4_p7_the_three_shapes() {
         }
         for (what, m, r) in [("growth", &growth, &reached), ("count", &count, &fewer)] {
             let angle = compute_metrics(m).non_orthogonality.iter().copied().fold(0.0, f64::max);
-            let (q, v) = (check_mesh(m), m.total_volume() / volume(&soup) - 1.0);
+            // the surface that is filled is that of the file with new triangles, the same for both
+            let (q, v) = (check_mesh(m), m.total_volume() / growth.total_volume() - 1.0);
+            let file = m.total_volume() / volume(&soup) - 1.0;
             println!(
-                "{name}, {what}: {} cells, {angle:.1} degrees, volume off by {v:.1e}, {r}",
+                "{name}, {what}: {} cells, {angle:.1} degrees, volume off by {v:.1e}, from that of the file by {file:.1e}, {r}",
                 m.n_cells()
             );
             if what == "count" && (!q.is_ok() || angle > 85.0 || v.abs() > 1e-9) {

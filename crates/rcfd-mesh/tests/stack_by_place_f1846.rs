@@ -16,13 +16,14 @@ const STACK: WallLayers = WallLayers {
 };
 const WALL: u32 = 0;
 const STRIP: u32 = 1;
-const REST: u32 = 2;
+/// The four other faces of the block, each a group of its own, so that each is plane.
+const SIDES: [u32; 4] = [2, 3, 4, 5];
 
 fn far(a: Vec3, b: Vec3) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt()
 }
 
-/// The surface of a block of `n` cells, moved by `at`; the tags of floor and roof by the centre of the cell, `REST` elsewhere.
+/// The surface of a block of `n` cells, moved by `at`; the tags of floor and roof by the centre of the cell, `SIDES` elsewhere.
 fn block(n: [usize; 3], at: impl Fn(Vec3) -> Vec3, tag: impl Fn(Vec3) -> u32) -> TriSurface {
     let (mut points, mut tris, mut tags) = (Vec::new(), Vec::new(), Vec::new());
     let mut ids: HashMap<[usize; 3], usize> = HashMap::new();
@@ -46,7 +47,13 @@ fn block(n: [usize; 3], at: impl Fn(Vec3) -> Vec3, tag: impl Fn(Vec3) -> u32) ->
                         [[a, b, c], [a, c, e]]
                     });
                     let centre = [0, 1, 2].map(|x| quad.iter().map(|&q| points[q][x]).sum::<f64>() / 4.0);
-                    tags.extend([if d == 2 { tag(centre) } else { REST }; 2]);
+                    tags.extend(
+                        [if d == 2 {
+                            tag(centre)
+                        } else {
+                            SIDES[2 * d + usize::from(side > 0)]
+                        }; 2],
+                    );
                 }
             }
         }
@@ -60,7 +67,7 @@ fn closing() -> TriSurface {
 
 fn mesh(s: &TriSurface, wanted: &[(u32, WallLayers)], fewer: &[u32]) -> Mesh {
     let wanted: BTreeMap<u32, WallLayers> = wanted.iter().copied().collect();
-    let names = BTreeMap::from([(WALL, "wall"), (STRIP, "strip"), (REST, "rest")]);
+    let names = BTreeMap::from([(WALL, "wall"), (STRIP, "strip"), (2, "a"), (3, "b"), (4, "c"), (5, "d")]);
     let names = names.into_iter().map(|(t, n)| (t, n.to_string())).collect();
     let rules = LayerRules {
         whole: wanted.keys().copied().collect(),
@@ -130,6 +137,14 @@ fn p2_p3_p5_fewer_layers_in_closing_walls() {
         let all = floor(&m, &["wall"]);
         let steepest = slopes(&m, &all);
         let (mut low, mut counts, mut bad) = (f64::INFINITY, BTreeSet::new(), Vec::new());
+        // a point that the filling put on the wall lies between two counts
+        let given: BTreeSet<[u64; 3]> = s.points.iter().map(|p| p.map(f64::to_bits)).collect();
+        let own = |t: &[usize; 3]| t.iter().all(|&v| given.contains(&m.points()[v].map(f64::to_bits)));
+        println!(
+            "{} of {} triangles are of the surface as given",
+            all.iter().filter(|a| own(&a.0)).count(),
+            all.len()
+        );
         for (t, z) in &all {
             let n = z[0].len();
             counts.insert(n);
@@ -145,7 +160,7 @@ fn p2_p3_p5_fewer_layers_in_closing_walls() {
             } else {
                 STACK.count
             };
-            if n != hand {
+            if own(t) && n != hand {
                 bad.push(format!(
                     "P3: {n} layers and not {hand} at {:?}, tops {tops:?}",
                     m.points()[t[0]]
@@ -171,6 +186,17 @@ fn p2_p3_p5_fewer_layers_in_closing_walls() {
     }
 }
 
+/// The largest ratio of the first heights of two neighbouring points of the floor.
+fn ratio(all: &[([usize; 3], [Vec<f64>; 3])]) -> f64 {
+    let mut most: f64 = 0.0;
+    for (_, z) in all {
+        for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+            most = most.max(z[a][0] / z[b][0]).max(z[b][0] / z[a][0]);
+        }
+    }
+    most
+}
+
 #[test]
 fn p5_p6_from_one_stack_to_the_next() {
     let strip = |c: Vec3| {
@@ -186,14 +212,15 @@ fn p5_p6_from_one_stack_to_the_next() {
             first: STACK.first / part,
             ..STACK
         };
-        let m = mesh(&s, &[(WALL, STACK), (STRIP, thin)], &[]);
+        let m = mesh(&s, &[(WALL, STACK), (STRIP, thin)], &[WALL, STRIP]);
         let all = floor(&m, &["wall", "strip"]);
-        let mut most: f64 = 0.0;
-        for (_, z) in &all {
-            for (a, b) in [(0, 1), (1, 2), (2, 0)] {
-                most = most.max(z[a][0] / z[b][0]).max(z[b][0] / z[a][0]);
-            }
-        }
+        let most = ratio(&all);
+        // without the setting the step stays as it was
+        let plain = ratio(&floor(
+            &mesh(&s, &[(WALL, STACK), (STRIP, thin)], &[]),
+            &["wall", "strip"],
+        ));
+        assert!((plain / part - 1.0).abs() < 1e-9, "P6 without the setting: {plain}");
         let firsts = || all.iter().flat_map(|(_, z)| z.iter().map(|l| l[0]));
         let (least, largest) = (firsts().fold(f64::INFINITY, f64::min), firsts().fold(0.0, f64::max));
         println!(

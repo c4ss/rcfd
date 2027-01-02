@@ -730,8 +730,10 @@ the same with both. `surface.layers.narrowed` tells that layers are lower in a n
   planned. Only a stack below 1.6 times the first height has a thinner first layer. A triangle of the wall has as many layers as its corner with the fewest.
   With `"count"` the middle ratio of the free cell falls, so a place can begin to stand out and get a warning although it is unchanged: compare
   `free_over_last.largest`, not the number of warnings.
-- **Between two groups of different first heights** the first height grows by at most a factor of 1.5 from one point of the wall to the next, from the common
-  edge on.
+  **Fewer layers resolve a narrow passage less.** In laminar flow through walls that close to a tenth, ten layers gave 4 percent less pressure loss with
+  `"count"` than with `"growth"`, and both were below the value of a finer mesh. Use `"growth"` or more layers where the loss of a narrow passage matters.
+- **Between two groups of different first heights** the first height jumps at the common edge. In a group with `"count"` it grows from there by at most a factor
+  of 1.5 from one point of the wall to the next.
 - **Sharp edges and corners** (F-1788, ADR 1844) have the full count where one direction is within 80 degrees of every face: an edge with 20 to 340
   degrees on the side of the flow, and most corners. The heights go down step by step towards an inner edge, and the count stays; `area_count` is the area
   with the full count. At a corner whose faces turn far no first cell is higher than asked, and some are lower ("one direction for faces that turn far").
