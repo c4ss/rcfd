@@ -80,6 +80,26 @@ Run 1, Windows, commit 8046a2f2b. Met: B1 to B5, N2, W1, W3, O1, P1, P2 (the fil
 - **N1, `body_ratio`: no case reads it.** The table above is wrong there. The ratio goes into the wall pressure of the next iteration and from there only into the gradient of the velocity correction without a body force. With gravity, the one case that has the ratio, that correction takes another path. So no number of a steady `low_mach` run follows from it. It stays in the file, since the solver keeps it between iterations and a later change may read it. N1 no longer names it; the other 14 entries were each read by at least one case.
 - **W2, the text of the warning.** The test looked for "7e-5, in the file 6e-5", the warning says "0.00007, in the file 0.00006". The values, the count and the entry of the report were right. The test takes the words of the program.
 
+## Addendum 1, 2027-01-02: results
+
+Run 1 was on Windows (commit 8046a2f2b), run 2 on Linux (e6de0b437, the same program; only the two tests of amendment 2 differ).
+
+| Row | Windows | Linux |
+| --- | --- | --- |
+| B1, B2, B3, B4 | 0 bits differ | 0 bits differ |
+| B5 | equal bytes | equal bytes |
+| N1 | missed: `body_ratio` is read by no case (amendment 2) | met, 14 entries each read by a case |
+| N2, W1, W3 | met | met |
+| W2 | missed: the test looked for other digits (amendment 2) | met |
+| O1 | equal, files of both programs carried on by the other | equal, the same |
+| O2 | 0 failed | 1 failed, see below |
+| P1, P2 | caught; the test passes without the fault | the same |
+
+- **The corrected tests of N1 and W2 ran on Linux only.** Their program code is that of run 1.
+- **O2 on Linux: `h1_default_o1_points_hash` of `f733_restart_second_function` failed.** Its hash was recorded on Windows, and the test is on the list of those that a gate on Linux leaves out, [skip-list.tsv](../investigations/f1311-linux-gate/skip-list.tsv), since before this item. It passed in run 1. It tests a proposal of design points and runs no flow. The run should have left it out.
+
+`compressible` mode, a real gas and runs in time with a gas still write no file, and the run says so. `compressible` is the next step of this item, in a request of its own.
+
 ## For the lead: roadmap entries
 
 - F-1843, "A steady run with a gas is saved and carried on": new; done if all rows hold.
