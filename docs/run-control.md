@@ -121,7 +121,8 @@ within one launch) and `wall_s`. Events:
   A run in time whose steps `fluid.convective_diagonal = "kept"` holds back (below) has `kind = "held_back"` and the fields of the
   `finish` event's `held_back`, as they are at its first such step. A gas run in time whose `fluid.inner_tolerance` is too loose for its
   steps (below) has `kind = "loose_tolerance"` and the fields of the `finish` event's `loose_tolerance`. One whose pressure solves
-  end too early (below) has `kind = "pressure_floor"` in the same way. A steady run whose pressure
+  end too early (below) has `kind = "pressure_floor"` in the same way. One with steps that used up their passes (below) has
+  `kind = "unsettled_steps"`. A steady run whose pressure
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`.
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
@@ -214,6 +215,22 @@ have a floor of their own there, which `pressure_abs_tol` does not reach (1.3 pe
 iterations with over a tenth of their first residual left on average, `reason` says so and the `finish` event has `steady_floor` (ADR 1728): `at_floor` (how many of the `window` of 20), `residual_left`,
 `tolerance`, `set_key` and `set_value` (what to set) and `message`. It is shown in the same places.
 
+### A run in time whose steps did not settle (ADR 1812)
+
+Two solvers repeat a time step in passes until its values stop changing: `pimple` with `fluid.density = "ideal_gas"`, up to `fluid.inner_iterations` passes or until
+`fluid.inner_tolerance` is reached, and `pimple` with constant density and `solver.outer_tolerance`, up to `solver.n_outer`. A step whose passes run out first is taken as it is,
+and the run goes on. rcfd counts those steps, and says so when the case sets the tolerance itself (for the gas: to another value than the default 1e-8), or when the last change of a
+step is more than 1000 times the tolerance. With the default tolerance about one sound run in six of the tests had such a step (ADR 1812, amendment 1).
+
+* Every run with such a step: the `finish` event, the status of a session, `run_status` and `read_metrics` have `unsettled_steps`: `unsettled` of `steps`, `first` and `worst` (each `step`, `time` and
+  `change`, the last change in the unit of the tolerance), `tolerance` and `passes` with the names of their keys (`tolerance_key`, `passes_key`).
+* A run that says so: one `warning` event, `kind = "unsettled_steps"`, at the step where it first holds. At the end `reason` ends with the sentence, `unsettled_steps` has it as
+  `message`, and the report page and the last line of `rcfd run` have it too.
+
+State, exit code and results stay those of the run. Mass and values may be wrong in the steps that did not settle, and `change` says how far they were from it.
+rcfd names no cure, because none has been shown to help in general. The monitor `inner_iterations` of a gas run and `outer_iterations` in the `iteration` events show every step. Nothing is said where the number of passes is fixed: `piso`, `pimple`
+without `solver.outer_tolerance`, two phases, and the `compressible` solver, which has none.
+
 ### A run whose turbulence quantities ran away (ADR 1415)
 
 k, omega, epsilon or nuTilda can grow without bound while velocity and pressure stay finite, so the run ends as if nothing had
@@ -229,7 +246,8 @@ a sentence as its `reason` that names the quantity, its value, the limit, the st
 The results up to there are written, but they are not a solution. A session of the service and a project run end as `failed` with the
 sentence, a study point is `failed`, a map point `diverged`, a candidate of a design study is rejected, and a chain stops at that stage.
 A run in range gives the same results as before. What to do: when the sentence names `turbulence.convection`, the case uses a scheme
-without a limiter there (rule [SV309](case-schema.md)); set `"tvd_van_leer"` or `"upwind"`.
+without a limiter there (rule [SV309](case-schema.md)); set `"tvd_van_leer"` or `"upwind"`, on a mesh with tetrahedra
+always `"upwind"` (ADR 1820).
 
 **To switch it off**, write `stop_on_runaway = false` under `[turbulence]`, or start with `--set turbulence.stop_on_runaway=false`.
 The run then goes on to its end, as it did before:
@@ -640,9 +658,17 @@ is a little oblique there, and a note says so. `--format` is `text`, `json` (als
 | `lost` | the first cut's `p_total` less this one's |
 | `mass_flow`, `out`, `back` | net mass flow along the line (kg/s), and the flow with and against it |
 | `back_share` | the smaller of `out` and `back` over the larger |
+| `face_flow` | net mass flow along the line (kg/s) by the solver's own fluxes through the faces, where they are known, see below |
 
 - **How far to trust it.** In a steady run the same flow goes through every cut of a duct without branches. `flow.spread`, the
   greatest less the least over the mean, is therefore the measure of error. It holds the error of the cut and that of the run.
+- **The solver's own flow.** `mass_flow` sums the velocities of the cells, which is not exactly the flow that the solver balanced.
+  `restart.rcfd`, which `rcfd run` leaves beside `solution.vtu`, holds the fluxes through the faces. With that file each cut also
+  has `face_flow` (F-1768, ADR 1824), and `face_flow` of the run has its spread. That spread is the error of the run alone:
+  nearly nothing once the run has settled. If `flow.spread` is large and this one small, only the cut is inexact. `used: true` says
+  that the file was used, in the table the column `by faces`. `used: false` comes with the reason, as when the file is of another
+  state or mesh, or the mesh has a sliding interface. An answer without `face_flow` had no such file beside it; a gas with variable
+  density writes none. `p_total` is weighted with the velocities of the cells in every case.
 - **Flow that goes back.** Above 1 percent a note says so. The mean then stands for the net flow only and can lie outside the
   values in the cut. Judge a loss between two cuts without such flow.
 - **Only the duct with the line counts.** Of the plane's cut the connected part that holds the place on the line is taken. If the

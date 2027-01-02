@@ -1150,7 +1150,8 @@ impl SimpleSolver {
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let pk: Vec<(usize, Vec3, f64)> = partners.iter().map(|&(i, d, v)| (i, d, v[k])).collect();
             // ADR 1670 amendment 3 (opt-in): the convection's gradient over the point neighbours
-            let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &pk);
+            let turned = crate::gradient::turned_component(&g, |c| u_old[c], k);
+            let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned);
             let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
                 match &seam {
                     Some((_, grads, _)) => grads[k].clone(),

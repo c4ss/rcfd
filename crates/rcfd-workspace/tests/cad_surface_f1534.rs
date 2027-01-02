@@ -303,7 +303,6 @@ fn g2_a_pipe_becomes_a_mesh() {
 
 /// G2 as it was registered, with `size` 0.02: the mesher of the volume gives up (amendment 1).
 #[test]
-#[ignore = "known miss of ADR 1639: the mesher ends in 'Steiner point budget exhausted' after about 60 s"]
 fn g2_as_registered_known_miss() {
     let _alone = alone();
     let (root, ws) = setup("g2-miss");

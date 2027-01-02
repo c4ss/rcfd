@@ -1648,6 +1648,8 @@ pub struct Simulation {
     lagging: Option<crate::held_back::Lagging>,
     /// What the steps left because `fluid.inner_tolerance` ended their inner iterations (F-1644, ADR 1725 D2).
     loose: crate::loose_tolerance::LooseTolerance,
+    /// The steps that used up their passes (F-1756, ADR 1812).
+    unsettled: crate::unsettled_steps::UnsettledSteps,
     /// How the pressure solves of a run in time ended (F-1646, ADR 1727 D2).
     pressure_floor: crate::pressure_floor::PressureFloor,
     /// The same of a steady run, and `solver.flow_abs_tol` (F-1647, ADR 1728).
@@ -2255,8 +2257,8 @@ impl Simulation {
                 format!("cell {p_ref_cell} does not exist (the mesh has {n_cells} cells)"),
             ));
         }
-        let turb = if turb::enabled(case) {
-            let mut speeds: Vec<(String, Vec<f64>)> = Vec::new();
+        let mut speeds: Vec<(String, Vec<f64>)> = Vec::new();
+        if turb::enabled(case) {
             for n in case.tree.names("boundaries").unwrap_or_default() {
                 if turb::role(case, &n) == turb::Role::Inlet {
                     if let Some(patch) = geom.mesh.patch(&n) {
@@ -2281,6 +2283,9 @@ impl Simulation {
                     }
                 }
             }
+        }
+        // F-1503, ADR 1646: the variable-density solver holds its model itself
+        let turb = if turb::enabled(case) && !vdens {
             Some(TurbState::new(case, &geom, &speeds)?)
         } else {
             None
@@ -2320,7 +2325,7 @@ impl Simulation {
         let engine = if compressible {
             Engine::Compressible(Box::new(CompState::new(case, &geom)?))
         } else if vdens {
-            Engine::VarDensity(Box::new(VdState::new(case, &geom, u, p, temp.clone())?))
+            Engine::VarDensity(Box::new(VdState::new(case, &geom, u, p, temp.clone(), &speeds)?))
         } else if vof_on {
             Engine::Vof(Box::new(VofState::new(case, &geom, u, p)?))
         } else if coupled_alg {
@@ -3119,6 +3124,7 @@ impl Simulation {
             fallback_said: None,
             lagging: None,
             loose: Default::default(),
+            unsettled: Default::default(),
             pressure_floor: crate::pressure_floor::PressureFloor::new(get_f(case, "solver.pressure_abs_tol") > 0.0),
             steady_floor: Default::default(),
             flow_tol: crate::flow_tol_opt::settings(case),
@@ -3333,6 +3339,31 @@ impl Simulation {
                 );
                 continue;
             }
+            // F-1503, ADR 1646: the model of the variable-density solver
+            let mut gas = match &self.engine {
+                Engine::VarDensity(v) => v.sst(),
+                _ => None,
+            };
+            if let Some(m) = gas.as_mut() {
+                let q = match var.as_str() {
+                    "k" => &mut m.k,
+                    "omega" => &mut m.omega,
+                    _ => {
+                        let why = format!("the turbulence model 'k_omega_sst' has no field '{var}' (fields: k, omega)");
+                        errs.extend(diag(&path("variable"), why));
+                        continue;
+                    }
+                };
+                match crate::registers::zone_from_setting(case, &path("register"), &self.geom.mesh, None) {
+                    Ok(mask) => {
+                        let cells = q.field.values.iter_mut().zip(&mask);
+                        cells.filter(|(_, m)| **m).for_each(|(x, _)| *x = vals[0]);
+                    }
+                    Err(e) => errs.push(e),
+                }
+                continue;
+            }
+            drop(gas);
             let Some(t) = self.turb.as_mut() else {
                 errs.push(
                     diag(
@@ -4599,6 +4630,9 @@ impl Simulation {
 
     /// Registry key and label of the active turbulence model (`None` for laminar runs).
     pub fn turbulence_model(&self) -> Option<(String, String)> {
+        if vd::takes_sst(&self.case) {
+            return Some(("k_omega_sst".into(), turb::model_label(&self.case)));
+        }
         self.turb
             .as_ref()
             .map(|t| (t.model.key().to_string(), turb::model_label(&self.case)))
@@ -4606,6 +4640,10 @@ impl Simulation {
 
     /// Coefficients (name, value) of the active turbulence model.
     pub fn turbulence_coefficients(&self) -> Vec<(String, f64)> {
+        if vd::takes_sst(&self.case) {
+            let table = rcfd_turb::sst_coefficient_table().into_iter();
+            return table.map(|c| (c.name.to_string(), c.value)).collect();
+        }
         self.turb.as_ref().map_or_else(Vec::new, |t| {
             t.model
                 .coefficients()
@@ -4620,6 +4658,12 @@ impl Simulation {
     /// the current eddy viscosity. Only RANS-to-RANS changes are possible (the laminar and RANS engines differ), and the
     /// rest of `new_case` must equal the case the simulation was built from. Errors leave the simulation unchanged.
     pub fn reconfigure_turbulence(&mut self, new_case: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
+        if vd::takes_sst(&self.case) {
+            return Err(diag(
+                "turbulence.model",
+                "the turbulence settings of a running variable-density simulation cannot be changed: rebuild it",
+            ));
+        }
         let Some(old) = self.turb.as_ref() else {
             return Err(diag(
                 "turbulence.model",
@@ -4770,11 +4814,19 @@ impl Simulation {
         if let Some(t) = &self.turb {
             self.range.start(&self.geom, &t.wall_faces, &t.model.scalars());
         }
+        if let Engine::VarDensity(v) = &self.engine {
+            if let Some(m) = v.sst() {
+                let walls: Vec<usize> = m.y_plus().iter().map(|w| w.0).collect();
+                let fields = [("k", &m.k.field), ("omega", &m.omega.field)];
+                self.range.start(&self.geom, &walls, &fields);
+            }
+        }
         // ADR 0160 D1: the step is one of `fixed_step`'s (fixed solver.dt or the legacy Courant controller)
         let mut fixed_end = false;
         self.update_marangoni();
         let mut reason_override: Option<String> = None;
         let mut udf_error: Option<String> = None;
+        let mut passes = None;
         if let Some(mut tw) = self.two_way.take() {
             // steady two-way coupling (ADR 0059 D4): re-track on the current field when due
             if tw.due(self.iteration()) {
@@ -5308,6 +5360,17 @@ impl Simulation {
                                     .extend(self.lagging.as_ref().map(|l| l.notice().warning()));
                             }
                         }
+                        // F-1756, ADR 1812 D1, D4: a step that is held back has its own notice
+                        let tr = v.solver.settings.transient.filter(|_| finite && si.held_back.is_none());
+                        passes = tr.map(|tr| crate::unsettled_steps::Passes {
+                            settled: si.converged,
+                            change: si.change,
+                            tolerance: tr.tol,
+                            asked: tr.tol != crate::vd::INNER_TOLERANCE,
+                            tolerance_key: "fluid.inner_tolerance",
+                            most: tr.max_inner,
+                            most_key: "fluid.inner_iterations",
+                        });
                         if let (true, Some(rest), Some(tr)) = (finite, &si.rest, &v.solver.settings.transient) {
                             if self.loose.add(v.steps, tr.tol, rest) {
                                 self.landing_warnings.extend(self.loose.notice().map(|n| n.warning()));
@@ -5365,7 +5428,11 @@ impl Simulation {
                         )
                     ));
                 }
-                let converged = finite && i.res_u < self.tol_u && i.res_p < self.tol_p && i.res_h < self.tol_u;
+                let converged = finite
+                    && i.res_u < self.tol_u
+                    && i.res_p < self.tol_p
+                    && i.res_h < self.tol_u
+                    && (v.solver.closure.is_none() || v.solver.closure_change() < self.tol_u);
                 self.monitors.push("res_T", "", i.iteration as f64, i.res_h);
                 StepSummary {
                     index: i.iteration,
@@ -5846,6 +5913,19 @@ impl Simulation {
                     self.landing_warnings
                         .extend(short_step_before_change(i.step, i.time, before_change, wanted));
                 }
+                // F-1756, ADR 1812 D1: only solver.outer_tolerance gives the passes of a step something to reach
+                let tolerance = s.settings.outer_pressure_tolerance.filter(|_| udf_error.is_none());
+                passes = tolerance
+                    .zip(s.outer_record.last())
+                    .map(|(tolerance, r)| crate::unsettled_steps::Passes {
+                        settled: r.met,
+                        change: r.ratio,
+                        tolerance,
+                        asked: true,
+                        tolerance_key: "solver.outer_tolerance",
+                        most: s.settings.n_outer,
+                        most_key: "solver.n_outer",
+                    });
                 self.monitors.push("courant", "", i.time, i.courant);
                 self.monitors.push("dt", "s", i.time, i.dt);
                 StepSummary {
@@ -5860,6 +5940,12 @@ impl Simulation {
             }
         };
         self.note_pressure_ends(summary.index);
+        if let Some(p) = passes {
+            if self.unsettled.add(summary.index, summary.time, p) {
+                self.landing_warnings
+                    .extend(self.unsettled.notice().map(|n| n.warning()));
+            }
+        }
         let x = if self.is_steady() {
             summary.index as f64
         } else {
@@ -5873,6 +5959,11 @@ impl Simulation {
         }
         if let Some(t) = &self.turb {
             self.monitors.push("res_nut", "", x, t.change);
+        }
+        if let Engine::VarDensity(v) = &self.engine {
+            if v.solver.closure.is_some() {
+                self.monitors.push("res_nut", "", x, v.solver.closure_change());
+            }
         }
         if let Some(t) = &self.two_way {
             self.monitors.push("res_particles", "", x, t.change());
@@ -6062,21 +6153,28 @@ impl Simulation {
     /// a step that already ends with a message of its own keeps it.
     fn watch_range(&mut self, step: &mut StepSummary) {
         let mut range = std::mem::take(&mut self.range);
-        if let Some(t) = &self.turb {
-            if range.observe(&self.geom, self.velocity(), &t.model.scalars(), step.index) {
-                range.advise(&self.case);
-                let own =
-                    self.failure.is_some() || self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
-                if let (Some(r), true) = (range.found(), !own && get_b(&self.case, "turbulence.stop_on_runaway")) {
-                    (step.done, step.converged) = (true, false);
-                    (self.done, self.converged, self.range_stop) = (true, false, true);
-                    self.stop_reason = Some(r.message());
-                    self.failure = Some(r.message());
-                } else if let Some(r) = range.found() {
-                    let mut w = r.to_json();
-                    w["kind"] = json!("turbulence_range");
-                    self.landing_warnings.push(w);
-                }
+        let left = if let Some(t) = &self.turb {
+            range.observe(&self.geom, self.velocity(), &t.model.scalars(), step.index)
+        } else if let Engine::VarDensity(v) = &self.engine {
+            v.sst().is_some_and(|m| {
+                let fields = [("k", &m.k.field), ("omega", &m.omega.field)];
+                range.observe(&self.geom, &v.solver.u, &fields, step.index)
+            })
+        } else {
+            false
+        };
+        if left {
+            range.advise(&self.case);
+            let own = self.failure.is_some() || self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
+            if let (Some(r), true) = (range.found(), !own && get_b(&self.case, "turbulence.stop_on_runaway")) {
+                (step.done, step.converged) = (true, false);
+                (self.done, self.converged, self.range_stop) = (true, false, true);
+                self.stop_reason = Some(r.message());
+                self.failure = Some(r.message());
+            } else if let Some(r) = range.found() {
+                let mut w = r.to_json();
+                w["kind"] = json!("turbulence_range");
+                self.landing_warnings.push(w);
             }
         }
         self.range = range;
@@ -6108,14 +6206,25 @@ impl Simulation {
 
     /// What makes the values of this run in time not right in time: steps that `fluid.convective_diagonal = "kept"` held back
     /// (F-1623, ADR 1704 D7) or that `fluid.inner_tolerance` ended too early (F-1644, ADR 1725 D4), or pressure solves that
-    /// `solver.pressure_abs_tol` did (F-1646, ADR 1727 D4). And that this floor kept a steady run from converging, once it has
-    /// ended (F-1647, ADR 1728 D5).
+    /// `solver.pressure_abs_tol` did (F-1646, ADR 1727 D4), or steps that used up their passes (F-1756, ADR 1812 D2). And that
+    /// this floor kept a steady run from converging, once it has ended (F-1647, ADR 1728 D5).
     pub fn time_notices(&self) -> Vec<crate::held_back::TimeNotice> {
         let held = self.lagging.as_ref().map(|l| l.notice());
         let unsolved = self.is_steady() && self.is_done() && !self.is_converged();
         let steady = unsolved.then(|| self.steady_floor.notice(self.iteration())).flatten();
-        let others = [held, self.loose.notice(), self.pressure_floor.notice(), steady];
+        let others = [
+            held,
+            self.loose.notice(),
+            self.pressure_floor.notice(),
+            self.unsettled.notice(),
+            steady,
+        ];
         others.into_iter().flatten().collect()
+    }
+
+    /// How many steps of this run in time used up their passes, also where no notice says so (F-1756, ADR 1812 D5).
+    pub fn unsettled_steps(&self) -> Option<Value> {
+        self.unsettled.count()
     }
 
     /// ADR 1728 D1: `solver.flow_abs_tol` of the flow before this step or iteration as the floors of its linear solves.
@@ -6486,6 +6595,16 @@ impl Simulation {
             if name == "T" {
                 return Ok(v.solver.t.boundary_values(g));
             }
+            if let Some(m) = v.sst() {
+                match name {
+                    "k" => return Ok(m.k.field.boundary_values(g)),
+                    "omega" => return Ok(m.omega.field.boundary_values(g)),
+                    _ => {}
+                }
+            }
+            if let (Some(y), "y_plus") = (v.y_plus_boundary(), name) {
+                return Ok(y);
+            }
         }
         if matches!(
             self.engine,
@@ -6718,9 +6837,9 @@ impl Simulation {
         }
         if let Engine::VarDensity(v) = &self.engine {
             match r.kind {
-                ReportKind::Force | ReportKind::Moment | ReportKind::ForceCoefficient | ReportKind::YPlus => {
+                ReportKind::Force | ReportKind::Moment | ReportKind::ForceCoefficient => {
                     return Err(Error::Other(
-                        "force, moment and y_plus reports are not available with the variable-density solver".into(),
+                        "force and moment reports are not available with the variable-density solver".into(),
                     ))
                 }
                 ReportKind::MassFlow => return v.solver.mass_flow(&r.patch),
@@ -6914,14 +7033,17 @@ impl Simulation {
             ReportKind::Minimum => self.field(&r.field)?.into_iter().fold(f64::INFINITY, f64::min),
             ReportKind::Maximum => self.field(&r.field)?.into_iter().fold(f64::NEG_INFINITY, f64::max),
             ReportKind::YPlus => {
-                let t = self.turb.as_ref().ok_or_else(|| {
+                let faces = match &self.engine {
+                    Engine::VarDensity(v) => v.y_plus_boundary(),
+                    _ => self.turb.as_ref().map(TurbState::y_plus_boundary),
+                };
+                let all = faces.ok_or_else(|| {
                     Error::Other("y_plus needs a RANS turbulence model (turbulence.model other than laminar)".into())
                 })?;
                 let patch = g
                     .mesh
                     .patch(&r.patch)
                     .ok_or_else(|| Error::PathNotFound(format!("patch '{}'", r.patch)))?;
-                let all = t.y_plus_boundary();
                 let vals: Vec<f64> = patch.faces().map(|f| all[f - g.n_internal]).collect();
                 if vals.is_empty() {
                     return Err(Error::Other(format!("patch '{}' has no faces", r.patch)));
@@ -7081,10 +7203,10 @@ impl Simulation {
             summary.push(("Turbulence ran away".to_string(), r.message()));
         }
         for l in self.time_notices() {
-            let what = if l.key == "steady_floor" {
-                "Not converged"
-            } else {
-                "Wrong in time"
+            let what = match l.key {
+                "steady_floor" => "Not converged",
+                "unsettled_steps" => "Steps not settled",
+                _ => "Wrong in time",
             };
             summary.push((what.to_string(), l.message));
         }
@@ -7142,6 +7264,9 @@ impl Simulation {
         }
         if let Some(r) = self.turbulence_runaway() {
             v["turbulence_runaway"] = r.to_json();
+        }
+        if let Some(n) = self.unsettled_steps() {
+            v["unsettled_steps"] = n;
         }
         for l in self.time_notices() {
             v[l.key] = l.fields;
@@ -7414,7 +7539,7 @@ impl Simulation {
         }
         if let Engine::VarDensity(v) = &self.engine {
             extra.push(("T", v.solver.t.values.clone()));
-            for n in ["rho", "mach", "p_abs"] {
+            for n in ["rho", "mach", "p_abs", "k", "omega", "nut", "wall_distance", "y_plus"] {
                 if let Some(f) = v.field(n) {
                     extra.push((n, f));
                 }
