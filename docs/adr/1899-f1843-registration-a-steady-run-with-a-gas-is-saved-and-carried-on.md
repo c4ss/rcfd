@@ -118,9 +118,9 @@ Both planted faults stand for this mode too: B6 is in the same test as B1. An in
 ## Addendum 2, 2027-01-02: `compressible`, what was run and what was not
 
 - **Run on a local machine, through the program, as a trial and not as the judging run:** the channel of B6 with each of an inlet of total values and one of given speed, `simple` and `simplec`, laminar and `k_omega_sst`, stopped after 12 of 24 iterations and carried on by both options: `restart.rcfd` and `solution.vtu` have equal bytes, 16 of 16. The channel of 120 by 60 cells, total values, `simplec`, `k_omega_sst`, 1 and 2 threads: equal, 4 of 4. The eight runs without any file end in the bytes of the program before this step.
-- **Not run yet: the tests of amendment 3** (B6, B7, N1 with `h`, N2 with 24 arrays, W1 with the new pair), and both planted faults with them. They are compiled and run first in the checks of the request, which judge them. The results of `low_mach` above are those of the program before this step; its tests run there again.
+- **Not run yet: the tests of amendment 3** (B6, B7, N1 with `h`, N2 with 24 arrays, W1 with the new pair), and both planted faults with them. They have passed clippy. They run first in the checks of the request, which judge them. The results of `low_mach` above are those of the program before this step; its tests run there again.
 
 ## For the lead: roadmap entries
 
 - F-1843, "A steady run with a gas is saved and carried on": new; done if all rows hold.
-- Runs in time with a gas: an item of its own; the cost is in the results.
+- Runs in time with a gas: an item of its own.
