@@ -33,19 +33,19 @@ SV320 speaks for gases as well.
 
 ## Rows
 
-| Row | Measured | Limit | Kind |
-|---|---|---|---|
-| G1 | a linear density, velocity and temperature on tetrahedra: the slope, and the density at the inner faces | 1e-10 of the size | acceptance |
-| G2 | with one scheme at a time on `linear_upwind` (velocity, energy, density, k and omega): the key changes the result | above 1e-7 of the size, each | acceptance |
-| G3 | gas of almost one temperature and low Mach number against constant density, same mesh of tetrahedra, both settled, both with the key: distance of the velocities | 1e-3 of the largest speed, and a tenth of what the key changes at constant density | acceptance |
-| G4 | the key left out against `face_neighbours`; a mesh without the fit | same bits | acceptance |
-| G5 | a run stopped, written and read again against one without the stop, with the key | the same difference as without the key allows: same bits if the run without the key has them, else 1e-9 | acceptance |
-| G6 | moving mesh: uniform gas stays uniform; the fit equals one formed from the moved mesh | 1e-9; 1e-10 | acceptance |
-| G7 | SV320 for a gas on tetrahedra; the refusals above | as written | acceptance |
-| G8 | a small gas flow on tetrahedra with the limiter and both keys settles | residuals below 1e-6 | acceptance |
-| F1 | `face_flux` against `gradient`, both settled, on a mesh where both settle | 1e-6 of the largest speed, pressure and temperature range | acceptance |
-| F2 | sheared channel, `simplec`, `alpha_p = 1`: an angle at which `gradient` runs away and `face_flux` settles | as at constant density, looked for at 60 and 70 degrees | acceptance |
-| F3 | `face_flux` in time and with gravity | located errors | acceptance |
+| Row | Measured | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| G1 | a linear density, velocity and temperature on tetrahedra: the slope, and the density at the inner faces | 1e-10 of the size | K1 of ADR 1670 | 1e-14 | 10000 | code verification |
+| G2 | with one scheme at a time on `linear_upwind` (velocity, energy, density, k and omega): the key changes the result | above 1e-7 of the size, each | far above round-off | 1e-3 | 10000 | code verification |
+| G3 | gas of almost one temperature and low Mach number against constant density, same mesh of tetrahedra, both settled, both with the key: distance of the velocities | 1e-3 of the largest speed, and a tenth of what the key changes at constant density | the two solvers share the scheme, the density differs by 3e-5 | 1e-4 | 10 | code verification |
+| G4 | the key left out against `face_neighbours`; a mesh without the fit | same bits | defaults stay | 0 | exact | unchanged default output |
+| G5 | a run stopped, written and read again against one without the stop, with the key | the same difference as without the key allows: same bits if the run without the key has them, else 1e-9 | as for other runs | 0 | exact | code verification |
+| G6 | moving mesh: uniform gas stays uniform; the fit equals one formed from the moved mesh | 1e-9; 1e-10 | U2 of ADR 1663, K6 of ADR 1670 | 1e-12 | 1000 | code verification |
+| G7 | SV320 for a gas on tetrahedra; the refusals above | as written | this record | as written | exact | code verification |
+| G8 | a small gas flow on tetrahedra with the limiter and both keys settles | residuals below 1e-6 | the residual of a usual run | settles | exact | code verification |
+| F1 | `face_flux` against `gradient`, both settled, on a mesh where both settle | 1e-6 of the largest speed, pressure and temperature range | one fixed point | 1e-8 | 100 | code verification |
+| F2 | sheared channel, `simplec`, `alpha_p = 1`: an angle at which `gradient` runs away and `face_flux` settles | as at constant density, looked for at 60 and 70 degrees | A2 of ADR 0084 | as written | exact | code verification |
+| F3 | `face_flux` in time and with gravity | located errors | this record | as written | exact | code verification |
 
 Planted faults: the old gradient put back at the velocity, at the energy, at the density and at k and omega, each found by G2; `dq_f` with the wrong sign, found by F1 or F2.
 
@@ -78,3 +78,4 @@ No limit changed.
 3. **F2 uses the channel of ADR 0084** (Reynolds number 100, from rest). A first channel of mine at Reynolds number 10, started with the flow moving, did not settle with either correction, at constant density neither. It is no row.
 4. With `turbulence.convection = "linear_upwind"` omega ran away on the box of tetrahedra at the third iteration, with and without the limiter of the velocity. F-1617 describes the same at constant density. G2 looks at k and omega after two iterations, before that happens.
 5. A case of `mode = "compressible"` needs the absolute pressure in `initial.pressure` and at the outlet. Left at 0, as at constant density, the run ends in its first iterations.
+6. The columns for source, expectation and margin of the table of rows were added with this amendment, after the trials; rows and limits are as registered.
