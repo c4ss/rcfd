@@ -114,3 +114,28 @@ Silent: with `removed`; where the key is refused; once a step has been taken; wi
 | W3 | the cylinder with its far field at 15 and at 30 m, same cells at the wall to the grading: both warn | present | D8: the part is local | present | exact | code verification (behaviour) |
 
 An existing test that lists the warnings of such a case exactly would fail. It is not edited; it is reported.
+
+## Amendment 4, 2027-01-02, after the first judged run: B1 and M4 missed
+
+Run 53254158436 (Ubuntu, 97cfb4acb), the test file of this record and nine files that list warnings. All nine and ten of the twelve tests here are green; no existing test met SV339 with a changed list. Two rows missed:
+
+| Row | Limit | Measured |
+|---|---|---|
+| B1, `removed` | 1e-10 beyond 0 and 1 | **MISSED**: 3.160e-4 (`kept`: 1.2e-4) |
+| M4, `removed` | 1e-8 | held: 7e-16 |
+| M4, control `kept` | above 1e-2 | temperature 0.11; **MISSED** by scalar and species: 1.1e-4 |
+
+**B1: the equation is right, it was not solved.** The case has first-order upwind, straight equal cells and no time step, so nothing in the scheme may leave the range. The equation of D1 was built a second time outside the program, from the face fluxes of iterations 1 to 10 and 40 (written by the program without the key), and solved twice:
+
+| Iteration 1 | `kept` | `removed` |
+|---|---|---|
+| solved exactly: beyond 0 and 1 | 1.0e-4 | 1.3e-15 |
+| solved to a relative residual of 1e-4 | 3.2e-4 | 3.160e-4 |
+
+No other iteration leaves the range by more than 1.6e-15 with `removed` when solved exactly. A steady run solves the temperature only to 1e-4 in every iteration, but scalars and species to 1e-13. The miss is the number of that loose solve to all four digits. D1 promised "no new extreme" and did not say that this needs the solve.
+
+**Design, D9.** With `removed` a steady run solves the temperature as it solves the scalars: to 1e-13. `kept` stays at 1e-4, every bit as before (A1). Runs in time solve to 1e-10 at least already. The row B1 and its limit stay; its test now prints the three quantities apart.
+
+**M4: the case was too weak for its control.** The 1e-2 of amendment 1 was measured on the temperature. Scalar and species are carried by the flux after the pressure solve, so they see only what that solve leaves. The case now has `pressure_rel_tol = 0.5` in place of 1e-2, and the start velocity varies along the flow by 4 in place of 0.5 of its mean. By hand with the program without the key, `kept` then gives 0.81 for the temperature and 0.13 for scalar and species. **This case was changed after a run.** Its limits, 1e-8 and above 1e-2, were not.
+
+F-1803 stays open until both rows have run again.

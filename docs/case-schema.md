@@ -4839,7 +4839,9 @@ hovers and never settles they stay.
 
 `transport_mass_error = "removed"` leaves that source out of the equations of the temperature, the scalars and the species, in steady runs
 and in time. A uniform value then stays uniform, and a settled result is the same as with `kept`. The price is that the balance over the
-domain closes to the mass error only. Two monitors give what is missing in it, counted from the mean value: `mass_error_heat` (W) for the
+domain closes to the mass error only. With the
+key a steady run also solves the temperature to 1e-13 in every iteration, as it does the scalars; with `kept` it stops at 1e-4, which
+alone can carry a value a few 1e-4 of the range beyond its bounds. Two monitors give what is missing in it, counted from the mean value: `mass_error_heat` (W) for the
 temperature and `mass_error_<name>` for a scalar or species. Compare them with the heat or the flow that you read from the run.
 
 Runs in time with a temperature gain most. There the temperature is carried by the flux at the start of the step, so in the first step by

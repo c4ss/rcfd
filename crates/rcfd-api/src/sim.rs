@@ -2625,7 +2625,13 @@ impl Simulation {
                 solver.limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
                 // ADR 1852 D5
             }
-            solver.advective |= crate::mass_error_opt::removed(case); // ADR 1859
+            if crate::mass_error_opt::removed(case) {
+                // ADR 1859 D1 and D9: no new extreme needs the equation solved, as for the scalars
+                solver.advective = true;
+                solver.solver.tol_rel = 1e-13;
+                solver.solver.tol_abs = 1e-300;
+                solver.solver.max_iter = 2000;
+            }
             if transient_alg {
                 // linear for the frozen flux, solved tightly every step
                 solver.solver.tol_rel = 1e-10;

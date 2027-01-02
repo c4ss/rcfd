@@ -104,15 +104,17 @@ fn m3_uniform_values_in_time() {
 
 #[test]
 fn m4_uniform_values_across_a_periodic_side() {
+    // amendment 4: a looser pressure and a more uneven start, so that scalar and species show the fault too
+    let loose = LOOSE.replace("pressure_rel_tol = 1e-2", "pressure_rel_tol = 0.5");
     uniform_stays("M4", 1e-8, 1e-2, |key| {
         format!(
             "[mesh]\ngenerator = \"box_2d\"\nnx = 20\nny = 10\nperiodic_x = true\n\
              [physics]\nnu = 0.01\nrho = 1.0\ncp = 1.0\nconductivity = 0.01\n\
              [initial]\ntemperature = 300.0\n\
-             velocity_expression_x = \"4.0 [1/m/s] * y * (1.0 [m] - y) * (1.0 + 0.5 * sin(6.283185307179586 [1/m] * x))\"\n\
+             velocity_expression_x = \"4.0 [1/m/s] * y * (1.0 [m] - y) * (1.0 + 4.0 * sin(6.283185307179586 [1/m] * x))\"\n\
              [energy]\nenabled = true\nbuoyancy = false\n\
              [boundaries.ymin]\nvelocity = \"fixed\"\n[boundaries.ymax]\nvelocity = \"fixed\"\n\
-             [solver]\n{LOOSE}periodic_scheme = \"internal\"\n{key}\
+             [solver]\n{loose}periodic_scheme = \"internal\"\n{key}\
              [scalars.dye]\ndiffusivity = 0.01\ninitial = 2.0\n\
              [species.a]\ndiffusivity = 0.01\ninitial = 0.25\n[species.b]\ninitial = 0.75\nremainder = true\n"
         )
@@ -125,19 +127,21 @@ fn b1_a_scalar_stays_between_its_bounds() {
     let beyond = |key: &str| {
         let solver = format!("algorithm = \"simplec\"\nconvection = \"upwind\"\nmax_iterations = 40\n{key}");
         let mut sim = build(&channel(&solver, inlet, [0.0; 3]));
-        let mut beyond: f64 = 0.0;
+        let mut beyond = [0.0_f64; 3];
         for _ in 0..40 {
             sim.step();
-            for x in CARRIED.iter().flat_map(|n| sim.field(n).unwrap()) {
-                assert!(x.is_finite());
-                beyond = beyond.max(-x).max(x - 1.0);
+            for (name, beyond) in CARRIED.iter().zip(&mut beyond) {
+                for x in sim.field(name).unwrap() {
+                    assert!(x.is_finite());
+                    *beyond = beyond.max(-x).max(x - 1.0);
+                }
             }
         }
         beyond
     };
     let (removed, kept) = (beyond(REMOVED), beyond(""));
-    println!("B1 beyond 0 and 1: removed {removed:.1e}, limit 1e-10; kept {kept:.1e}");
-    assert!(removed <= 1e-10, "{removed}");
+    println!("B1 T, dye, a beyond 0 and 1: removed {removed:?}, limit 1e-10; kept {kept:?}");
+    assert!(removed.iter().all(|x| *x <= 1e-10), "{removed:?}");
 }
 
 /// The cylinder of `example-projects/wind-tunnel/cases/cylinder-re100.toml` from a uniform velocity: same mesh, step and solver settings,
