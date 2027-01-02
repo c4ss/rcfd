@@ -102,3 +102,16 @@ That run was stopped before its Windows half began, since the faults below would
 | M on from that file with one length, or one force, changed by 1e-5 of itself: refused, and the message names the tightening. Changed by 1e-8: goes on, with the bits of the run without a stop | met | D12 | met | 10 and 100 to the limit of 1e-6 | code verification |
 
 **A planted fault more:** (4) the numbers are not compared: M must fail. The decision rule above holds with L and M in it.
+
+## Amendment 4, 2027-01-02: check M after a small change, and a row that stays strict; before any run of L and M
+
+**This loosens a part of check M that is registered above, before its first result.** M asks for the bits of the run without a stop after a number in the file was changed by 1e-8. That holds only as long as a run that goes on tightens again and uses its own numbers. With F-1849 (ADR 1905) it uses the length in the file, and another length gives other last digits. The test is in no `main`, and the lead agreed to the change.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| M, the part with 1e-8: the run goes on, and the largest difference of a displacement and of a stress from the run without a stop, each over the largest of them | 1e-6 | the tolerance of D12 | 0 now, about 1e-8 with F-1849 | 100 | code verification |
+| N on from the **unchanged** file: the displacements and stresses against those of the run without a stop | the same bits | B1 of ADR 1873 | equal | exact | code verification |
+
+- **The refusal at 1e-5 stays** as in amendment 3.
+- **N is never loosened:** it holds now and after F-1849.
+- The decision rule holds with N in it. The test is named `l_m_n_the_numbers_of_the_tightening`.
