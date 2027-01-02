@@ -314,9 +314,9 @@ With a wall at a fixed temperature, what is missing falls by a factor of e (2.7)
 
 `N = D / (4 St L) * (1 + c n (1 - a) / a)`
 
-iterations: D the hydraulic diameter, L the length of the piece, n the cells along it, St the Stanton number, a = `energy.relax`, c about 1.4, larger with very thin cells at the wall. In air at a Reynolds number of 50,000, D / (4 St) is about 80 diameters. So a piece of one diameter with 20 cells along it takes about 80 iterations per factor with `energy.relax = 1` and 340 with 0.9. Five factors leave 0.7 percent. In a laminar flow St is small and N can reach tens of thousands. The rule was checked on half a channel of 7 cells along the flow, with `energy.relax` 1, 0.9 and 0.7: it met the measured number within 5 percent.
+iterations: D the hydraulic diameter, L the length of the piece, n the cells along it, St the Stanton number, a = `energy.relax`, c about 1.4, larger with very thin cells at the wall. In air at a Reynolds number of 50,000, D / (4 St) is about 80 diameters. So a piece of one diameter with 20 cells along it takes about 80 iterations per factor with `energy.relax = 1` and 340 with 0.9. Five factors leave 0.7 percent. In a laminar flow St is small and N can reach tens of thousands. The rule was checked on half a channel of 7 cells along the flow, with `energy.relax` 1, 0.9 and 0.7: it met the measured number within 6 percent.
 
-* `energy.relax = 1` is the quickest help. It was stable and never slower than 0.9 in the seven laminar runs of ADR 1906, on bricks and on slanted cells. Other kinds of runs were not tried.
+* `energy.relax = 1` is the quickest help. It was stable in the five laminar runs of ADR 1906 that used it, and no slower than 0.9 in the two that were run with both, on bricks and on slanted cells. Other kinds of runs were not tried.
 * A longer piece needs fewer iterations.
 * The rule does not hold for walls with a given heat flow.
 
