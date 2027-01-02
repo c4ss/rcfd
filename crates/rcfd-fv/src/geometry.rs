@@ -200,6 +200,35 @@ impl FvGeometry {
             .filter(|&(_, f)| !self.empty[f])
     }
 
+    /// The flow through every periodic pair of patches by the face flux `phi` (F-1850, ADR 1906), in the order of its first patch.
+    pub fn joined_flows(&self, phi: &[f64]) -> Vec<JoinedFlow> {
+        let patches = self.mesh.patches();
+        let mut out = Vec::new();
+        for (i, p) in patches.iter().enumerate() {
+            let Some(&across) = self.periodic_partner[i].as_ref().and_then(|map| map.first()) else {
+                continue;
+            };
+            let Some(j) = patches.iter().position(|q| q.faces().contains(&across)) else {
+                continue;
+            };
+            if j < i {
+                continue;
+            }
+            let both = p.faces().chain(patches[j].faces().filter(|_| j != i));
+            let (mut net, mut through) = (0.0, 0.0);
+            for f in both.filter(|&f| !self.empty[f]) {
+                net += phi[f];
+                through += 0.5 * phi[f].abs();
+            }
+            out.push(JoinedFlow {
+                patches: [i, j],
+                net,
+                through,
+            });
+        }
+        out
+    }
+
     /// The periodic face pairs (F-295, ADR 0205 D5): every face of every periodic patch in exactly one pair `f < g`, each the
     /// other's partner, with the weight `w = dn_g / (dn_f + dn_g)` of the owner of `f`. An error when the partner maps are not
     /// a pairing: a face whose partner lies on a patch without a map, or whose partner's partner is not the face.
@@ -247,6 +276,17 @@ impl FvGeometry {
         }
         Ok(pairs)
     }
+}
+
+/// The flow through one periodic pair of patches ([`FvGeometry::joined_flows`]), in the unit of the flux.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JoinedFlow {
+    /// Indices of the two patches, the lower one first.
+    pub patches: [usize; 2],
+    /// Sum of the flux out of both patches; zero where what leaves by one comes in by the other.
+    pub net: f64,
+    /// Half the sum of its size over the faces of both.
+    pub through: f64,
 }
 
 /// One pair of periodic faces (F-295, ADR 0205): `f < g`, each the other's partner; `w = dn_g / (dn_f + dn_g)` is the linear

@@ -77,17 +77,18 @@ impl EnergySolver {
     pub fn joined_heat(&self, phi: &[f64]) -> Option<JoinedHeat> {
         let g = &self.geom;
         let (n_int, own) = (g.n_internal, g.mesh.owner());
-        let (mut through, mut open, mut net, mut by_flow) = (0.0, 0.0, 0.0, 0.0);
+        let (mut open, mut by_flow) = (0.0, 0.0);
         let at_face = self.t.boundary_values(g);
         for f in (n_int..g.mesh.n_faces()).filter(|&f| !g.empty[f]) {
             if g.coupled_face[f - n_int] {
-                through += 0.5 * phi[f].abs();
-                net += phi[f];
                 by_flow += phi[f] * at_face[f - n_int];
             } else {
                 open += phi[f].abs();
             }
         }
+        let flows = g.joined_flows(phi);
+        let through: f64 = flows.iter().map(|j| j.through).sum();
+        let net: f64 = flows.iter().map(|j| j.net).sum();
         if self.fixed.is_some() || through <= 0.0 || open > 1e-9 * through {
             return None;
         }
