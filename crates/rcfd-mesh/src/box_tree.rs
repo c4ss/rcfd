@@ -105,6 +105,29 @@ impl BoxTree {
         found
     }
 
+    /// Every item of a leaf whose box is at most `reach` from `p`, the nearer boxes first. `visit` gives the reach from there on.
+    pub fn each_near(&self, p: Vec3, mut reach: f64, mut visit: impl FnMut(usize) -> f64) {
+        let mut stack = vec![0usize];
+        while let Some(i) = stack.pop() {
+            let Some(n) = self.nodes.get(i) else { break };
+            if point_box2(p, n) > reach * reach {
+                continue;
+            }
+            if n.count > 0 {
+                for &item in &self.items[n.first..n.first + n.count] {
+                    reach = visit(item);
+                }
+                continue;
+            }
+            let (a, b) = (i + 1, n.first);
+            if point_box2(p, &self.nodes[a]) <= point_box2(p, &self.nodes[b]) {
+                stack.extend([b, a]);
+            } else {
+                stack.extend([a, b]);
+            }
+        }
+    }
+
     /// The first item that the ray `o + t d` meets, with its `t`. `hit` gives the `t` of an item, if it is met at all.
     pub fn first_hit(&self, o: Vec3, d: Vec3, mut hit: impl FnMut(usize) -> Option<f64>) -> Option<(f64, usize)> {
         let mut best: Option<(f64, usize)> = None;
