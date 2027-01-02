@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test simplec_correctors_f1853 s1_s3_the_rule_names_the_key_and_the_key_is_the_cure
+diff --git a/crates/rcfd-api/src/steep_faces.rs b/crates/rcfd-api/src/steep_faces.rs
+index f6a84e2c3..a94cc890e 100644
+--- a/crates/rcfd-api/src/steep_faces.rs
++++ b/crates/rcfd-api/src/steep_faces.rs
+@@ -54,7 +54,7 @@ impl SteepFaces {
+             position: [0.0; 3],
+         };
+         let cc = mesh.cell_centres();
+-        for f in 0..n {
++        for f in 0..0 {
+             let d = vec3::sub(cc[mesh.neighbour()[f]], cc[mesh.owner()[f]]);
+             let s = mesh.face_area_vectors()[f];
+             let cos = vec3::dot(s, d) / (vec3::norm(s) * vec3::norm(d));

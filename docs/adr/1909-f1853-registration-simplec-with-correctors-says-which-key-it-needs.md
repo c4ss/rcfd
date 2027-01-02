@@ -59,7 +59,7 @@ No numerics and no default change.
 | S3 | S1 with and without the key's fix applied: `validate` accepts the fixed case | no finding of SV341 | the fix must work | none | exact | code verification (behaviour) |
 | E1 | `baseline_hashes` and every existing test | unchanged | no number is touched | unchanged | exact | unchanged default output |
 
-**Planted fault.** The angle is taken from the boundary faces only: S1 must fail.
+**Planted fault.** The search leaves out the internal faces, so no face counts as slanted: S1 must fail.
 
 ## Not covered
 
