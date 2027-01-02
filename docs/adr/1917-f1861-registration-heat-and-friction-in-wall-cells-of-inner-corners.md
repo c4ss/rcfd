@@ -103,3 +103,27 @@ In every case the item is partial after this stage, as momentum and turbulence a
 ## Where this comes from
 
 This case takes the place of one planned in ADR 1862 (F-1806, not on main) and never run. That one had cells of 0.05 along a wall where the temperature changed over 0.02, so the wall heat would have been about 10 % off even with a perfect gradient. It also had most of its resistance outside the layers, where a fault in the layers can hardly be seen in the heat.
+
+## Amendment 1 (2027-01-02): the balance layer by layer, before any run
+
+Asked for by the lead, to tell "the heat is too low" from "the slope is too high and the heat is right".
+
+For every face between two layers and for the wall face, the test prints the heat towards the wall as the equation has it, in its two parts: the *straight* one from the difference of the two values, and the *slanted* one from the gradients. All are over the exact heat. It also prints what comes into each cell through its other faces. If the heat is right and only the slope is off, the sum is 1 and the straight part is above 1. If the heat is too low, the sum is below 1.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| S5 | solved (S1 to S3): the printed heats of all faces of a cell add up to zero, over the heat at the wall | 1e-6 | they are the heats of the equation that was solved; the runs stop at 1e-9 | 1e-3 | code verification |
+
+"Solved" now also asks for a residual below 1e-10. "The heat" in the rule for stopping is that of the corner cell.
+
+**Can the same balance be read from a saved state?** Read from the code: yes, from a restart file together with its case file, for a steady run with k-omega SST and the energy equation (ADR 1852, not on main).
+
+| Needed | Where |
+|---|---|
+| mesh with the names of the patches, temperature, mass flux of every face, eddy viscosity, y+ of every wall face | restart file |
+| temperature or heat given at the walls, viscosity, conductivity, density, heat capacity, turbulent Prandtl number, convection scheme, gradient keys | case file |
+| conductivity at the wall faces | not stored, but it follows from y+ and the law of the wall |
+
+Two limits. The state must be settled, or the balance is open by what still changes. And a file of results (`.vtu`) is not enough by itself: it has no patches and no mass flux. A reader has a check of its own: its heat through each patch must be the value of the report `heat_flow`.
+
+Test: `crates/rcfd-fv/tests/inner_corner_f1861.rs`, with the planted fault beside it.

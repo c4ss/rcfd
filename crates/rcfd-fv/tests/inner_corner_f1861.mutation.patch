@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test inner_corner_f1861 f1_flat_wall_of_uneven_temperature
+diff --git a/crates/rcfd-fv/src/cht.rs b/crates/rcfd-fv/src/cht.rs
+index 7d270e8de..72db757c9 100644
+--- a/crates/rcfd-fv/src/cht.rs
++++ b/crates/rcfd-fv/src/cht.rs
+@@ -174,7 +174,7 @@ pub fn conductive_face_flows_opt(
+             let d = geom.delta[f];
+             let kv = vec3::sub(sf[f], vec3::scale(d, a * a / vec3::dot(sf[f], d)));
+             match o.boundary {
+-                BoundaryGradient::Owner => flow -= k[f] * vec3::dot(kv, gr[own[f]]),
++                BoundaryGradient::Owner => {}
+                 BoundaryGradient::Dropped => {}
+                 BoundaryGradient::Corrected => {
+                     let len = vec3::norm(d);
