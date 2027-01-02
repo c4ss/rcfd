@@ -1659,6 +1659,8 @@ pub struct Simulation {
     pressure_floor: crate::pressure_floor::PressureFloor,
     /// The same of a steady run, and `solver.flow_abs_tol` (F-1647, ADR 1728).
     steady_floor: crate::pressure_floor::SteadyFloor,
+    /// Whether only a velocity component that is zero keeps a steady run from converging (F-1819, ADR 1875).
+    at_rest: crate::at_rest::RestWatch,
     flow_tol: Option<(f64, f64)>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
@@ -3132,6 +3134,7 @@ impl Simulation {
             unsettled: Default::default(),
             pressure_floor: crate::pressure_floor::PressureFloor::new(get_f(case, "solver.pressure_abs_tol") > 0.0),
             steady_floor: Default::default(),
+            at_rest: Default::default(),
             flow_tol: crate::flow_tol_opt::settings(case),
             mode: Default::default(),
             start_speed: 0.0,
@@ -6160,9 +6163,18 @@ impl Simulation {
             // the first iteration, also after a restart or a warm start
             self.growth = Default::default();
             self.standing = Default::default();
+            self.at_rest = Default::default();
         }
         self.standing.push(step.res_u, step.res_p);
-        if !self.growth.observe(step.index, step.res_u, step.res_p) {
+        // ADR 1875 D3: the residual of a component that is zero in the whole flow tells nothing
+        let split = match &self.engine {
+            Engine::Steady(s) => crate::at_rest::split(&s.component_residuals, &s.u.values),
+            Engine::Coupled(s) => crate::at_rest::split(&s.component_residuals, &s.u.values),
+            _ => None,
+        };
+        self.at_rest.add(split, step.res_u, self.tol_u);
+        let res_u = split.map_or(step.res_u, |s| s.moving);
+        if !self.growth.observe(step.index, res_u, step.res_p) {
             return;
         }
         let advice = crate::residual_growth::advice(
@@ -6253,13 +6265,19 @@ impl Simulation {
     pub fn time_notices(&self) -> Vec<crate::held_back::TimeNotice> {
         let held = self.lagging.as_ref().map(|l| l.notice());
         let unsolved = self.is_steady() && self.is_done() && !self.is_converged();
-        let steady = unsolved.then(|| self.steady_floor.notice(self.iteration())).flatten();
+        let norm = matches!(self.engine, Engine::Steady(_));
+        let rest = unsolved.then(|| self.at_rest.notice(self.iteration(), norm)).flatten();
+        // ADR 1875 D4: another floor does not help such a run
+        let steady = (unsolved && rest.is_none())
+            .then(|| self.steady_floor.notice(self.iteration()))
+            .flatten();
         let others = [
             held,
             self.loose.notice(),
             self.pressure_floor.notice(),
             self.unsettled.notice(),
             steady,
+            rest,
         ];
         others.into_iter().flatten().collect()
     }
@@ -7242,7 +7260,7 @@ impl Simulation {
         }
         for l in self.time_notices() {
             let what = match l.key {
-                "steady_floor" => "Not converged",
+                "steady_floor" | "component_at_rest" => "Not converged",
                 "unsettled_steps" => "Steps not settled",
                 _ => "Wrong in time",
             };

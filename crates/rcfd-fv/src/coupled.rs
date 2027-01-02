@@ -525,6 +525,8 @@ pub struct CoupledSolver {
     pub phi: Vec<f64>,
     /// Diagnostics of every outer iteration (`p_iters` holds the GMRES iterations).
     pub history: Vec<IterationInfo>,
+    /// The residual of each momentum component of the last iteration; `None` for one that is not solved for (F-1819, ADR 1875).
+    pub component_residuals: [Option<f64>; 3],
     /// Effective kinematic viscosity at every face; `None` uses `settings.nu`.
     pub nu_face: Option<Vec<f64>>,
     /// Total GMRES iterations so far.
@@ -812,6 +814,7 @@ impl CoupledSolver {
             p,
             phi,
             history: Vec::new(),
+            component_residuals: [None; 3],
             wall_cell_offset: false,
             nu_face: None,
             linear_iterations: 0,
@@ -994,7 +997,9 @@ impl CoupledSolver {
             let mut gp = vec![0.0; n];
             self.g[ci].matvec(&p_old, &mut gp);
             let rhs: Vec<f64> = (0..n).map(|c| m.b[c] - gp[c]).collect();
-            res_u = crate::simple::nan_max(res_u, normalised_residual_csr(&csr, &rhs, &cells));
+            let r_k = normalised_residual_csr(&csr, &rhs, &cells);
+            self.component_residuals[k] = Some(r_k);
+            res_u = crate::simple::nan_max(res_u, r_k);
             m_csr.push(csr);
             b_vec.push(m.b);
         }

@@ -560,6 +560,9 @@ pub struct SimpleSolver {
     pub amg_pressure: bool,
     /// Residual parts per iteration and active component (filled when `record_parts` is on).
     pub parts_history: Vec<Vec<ResidualParts>>,
+    /// The residual of each momentum component of the last iteration; `None` for one that is not solved for, and with the norms
+    /// that judge the components together (F-1819, ADR 1875).
+    pub component_residuals: [Option<f64>; 3],
     /// Parts of the initial pressure-equation residual per iteration (filled when `record_parts` is on).
     pub pressure_parts_history: Vec<Option<ResidualParts>>,
     /// Bulk-velocity driver for periodic flows.
@@ -865,6 +868,7 @@ impl SimpleSolver {
             record_parts: false,
             amg_pressure: false,
             parts_history: Vec::new(),
+            component_residuals: [None; 3],
             pressure_parts_history: Vec::new(),
             driver: None,
             wall_pressure_trapezoid: false,
@@ -1286,6 +1290,8 @@ impl SimpleSolver {
                 normalised_residual(&sys, &cells)
             };
             res_u = nan_max(res_u, r_k);
+            self.component_residuals[k] =
+                (!matches!(norm, ResidualNorm::Scaled | ResidualNorm::Balance)).then_some(r_k);
             let mut x = cells;
             let a = if sys.a.is_symmetric() {
                 overflow |= sys.solve(&mut x, &s.momentum_solver).initial_residual.is_infinite();

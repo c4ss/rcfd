@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test component_at_rest_f1819 g1_g2_a_settled_flow_is_not_called_grown
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index d407e3252..24cc71de8 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -6072,7 +6072,7 @@ impl Simulation {
+             _ => None,
+         };
+         self.at_rest.add(split, step.res_u, self.tol_u);
+-        let res_u = split.map_or(step.res_u, |s| s.moving);
++        let res_u = step.res_u;
+         if !self.growth.observe(step.index, res_u, step.res_p) {
+             return;
+         }
