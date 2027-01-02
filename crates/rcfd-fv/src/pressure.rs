@@ -954,7 +954,7 @@ pub fn solve_pressure_implicit_non_orth(
     let mut ax = vec![0.0; x0.len()];
     m0.a.matvec(&x0, &mut ax);
     let r0: Vec<f64> = m0.b.iter().zip(&ax).map(|(b, a)| b - a).collect();
-    let amg = Amg::new(&m0.a.to_csr(), ctl.linear.amg_settings());
+    let amg = crate::fvmatrix::hierarchy(&m0.a.to_csr(), ctl.linear.amg_settings());
     let mut d = vec![0.0; x0.len()];
     let st = rcfd_linalg::gmres(&op, &r0, &mut d, &amg, 30, &ctl.solver);
     for (pi, di) in p.iter_mut().zip(&d) {
@@ -1467,4 +1467,56 @@ pub fn corrected_flux_coupled(
     let mut phi = corrected_flux_with(geom, gamma_p, bc, phi_hby_a, p, ub, Some(&grad));
     cn.fix_flux(&mut phi, &coupled_gamma(geom, bc, gamma_p), &grad);
     phi
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fvmatrix::twin;
+
+    /// G-10 of ADR 1869 (F-1813): the non-symmetric solve takes the same path whether the coarse levels store exact zeros or not.
+    #[test]
+    fn g10_stored_zeros_do_not_change_the_implicit_non_orthogonal_solve() {
+        let xs: Vec<f64> = (0..=24).map(|i| i as f64 / 24.0).collect();
+        let mesh = rcfd_mesh::gen::box_2d_coords(&xs, &twin::layers(20, 1.5), 1.0).unwrap();
+        let sheared = mesh.points().iter().map(|p| [p[0] + 0.3 * p[1], p[1], p[2]]).collect();
+        let geom = FvGeometry::new(Arc::new(mesh.with_points(sheared).unwrap())).unwrap();
+        let (n_faces, inside) = (geom.mesh.n_faces(), geom.n_internal);
+        let wall = FaceCoeffs {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 0.0,
+        };
+        let bc = PressureBc {
+            coeffs: vec![wall; n_faces - inside],
+            fixed_u: vec![true; n_faces - inside],
+            coupled: vec![None; n_faces - inside],
+        };
+        let flux: Vec<f64> = (0..n_faces)
+            .map(|f| if f < inside { (0.7 * f as f64).sin() } else { 0.0 })
+            .collect();
+        let ctl = PressureControls {
+            p_ref: (0, 0.0),
+            non_orth_correctors: 0,
+            solver: SolveControl {
+                tol_abs: 1e-300,
+                tol_rel: 1e-10,
+                max_iter: 60,
+            },
+            amg: true,
+            linear: LinearOptions::default(),
+        };
+        let [now, before] = twin::both("G-10", || {
+            let mut p = vec![0.0; geom.n_cells()];
+            let gamma = vec![1.0; n_faces];
+            let (res, its) = solve_pressure_implicit_non_orth(&geom, &gamma, &bc, &flux, &mut p, &ctl, None);
+            (its, res.to_bits(), p.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), p)
+        });
+        println!("G-10 {} iterations", now.0);
+        assert!(now.0 > 3, "the linear solver did no work");
+        assert!(now.3.iter().all(|v| v.is_finite()));
+        assert_eq!((now.0, now.1), (before.0, before.1), "G-10: iterations, residual");
+        assert!(now.2 == before.2, "G-10: pressure");
+    }
 }
