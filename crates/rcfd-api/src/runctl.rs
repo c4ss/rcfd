@@ -510,6 +510,7 @@ pub fn drive(
     };
     let mut steps = 0usize;
     let mut pending: Option<Value> = None;
+    let mut live = LiveMonitors::default();
     let mut outcome = loop {
         if should_stop() {
             break finish("interrupted", exit::INTERRUPTED, "stop requested".into());
@@ -652,6 +653,7 @@ pub fn drive(
             body["outer_iterations"] = json!(n);
             body["outer_cap"] = json!(capped);
         }
+        lock_sim(sim).add_carried(&mut body); // F-1797: res_<name>, range_<name>
         if opts.status_monitors {
             // opt-in (ADR 0130 D5): the report values this step appended to the monitor store
             let sim = lock_sim(sim);
@@ -669,7 +671,11 @@ pub fn drive(
             drop(sim);
             body["monitors"] = Value::Object(m);
         }
-        if step.index <= 5 || step.index % every == 0 || step.done {
+        let due = step.index <= 5 || step.index % every == 0;
+        if let (Some(dir), false, true) = (&opts.out_dir, step.done, due || step.index % 10 == 0) {
+            live.write(&lock_sim(sim).monitors, dir);
+        }
+        if due || step.done {
             pending = None;
             sink(&event("iteration", &mut seq, t0.elapsed().as_secs_f64(), body));
         } else {
@@ -871,6 +877,57 @@ fn prune_numbered(path: &Path, keep: usize) {
     let excess = files.len().saturating_sub(keep);
     for (_, f) in files.into_iter().take(excess) {
         let _ = std::fs::remove_file(f);
+    }
+}
+
+/// Residual and smallest and largest value of every carried quantity, for the line of an iteration (F-1797). The residual alone does
+/// not show that a quantity grows.
+pub fn carried_text(ev: &Value) -> String {
+    let short = |v: f64| {
+        if v.abs() < 1e5 {
+            format!("{v:.4}")
+        } else {
+            format!("{v:.3e}")
+        }
+    };
+    let fields = ev.as_object().into_iter().flatten();
+    fields
+        .filter_map(|(k, range)| {
+            let name = k.strip_prefix("range_")?;
+            let num = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+            Some(format!(
+                "  res_{name} {:.3e} ({} to {})",
+                num(&ev[format!("res_{name}")]),
+                short(num(&range[0])),
+                short(num(&range[1]))
+            ))
+        })
+        .collect()
+}
+
+/// `monitors.csv` of a run that goes on (F-1797, ADR 1853 D7). The file at the end is that of [`write_results`].
+#[derive(Default)]
+struct LiveMonitors {
+    /// End and duration of the last writing.
+    last: Option<(Instant, std::time::Duration)>,
+}
+
+impl LiveMonitors {
+    /// Writes the file as a whole: a reader sees the old or the new one. It takes at most a hundredth of the run; a file that
+    /// cannot be replaced now, for example because it is open, is left for the next time.
+    fn write(&mut self, monitors: &rcfd_post::monitors::MonitorStore, dir: &Path) {
+        if self.last.is_some_and(|(end, took)| end.elapsed() < 100 * took) {
+            return;
+        }
+        let start = Instant::now();
+        let part = dir.join("monitors.csv.part");
+        let written = std::fs::create_dir_all(dir)
+            .and_then(|()| std::fs::write(&part, monitors.to_csv()))
+            .and_then(|()| std::fs::rename(&part, dir.join("monitors.csv")));
+        if written.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        self.last = Some((Instant::now(), start.elapsed()));
     }
 }
 

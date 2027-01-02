@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test nearest_place_f1786 b4_the_nearest_place_is_that_of_the_loop_over_all
+diff --git a/crates/rcfd-mesh/src/surface_remesh.rs b/crates/rcfd-mesh/src/surface_remesh.rs
+index ac3dae1d5..660c1d8c4 100644
+--- a/crates/rcfd-mesh/src/surface_remesh.rs
++++ b/crates/rcfd-mesh/src/surface_remesh.rs
+@@ -185,7 +185,7 @@ impl<'a> SurfaceQuery<'a> {
+                 best = (d2, q, i, bc);
+             }
+             // a distance as computed may be a little less than that to the box (ADR 1842 D2)
+-            best.0.sqrt() + 1e-6 * size
++            0.5 * best.0.sqrt() + 1e-6 * size
+         };
+         if (0..3).all(|k| p[k] >= self.lo[k] - size && p[k] <= self.hi[k] + size) {
+             for &i in &self.thin {
