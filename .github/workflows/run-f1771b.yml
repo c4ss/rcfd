@@ -1,0 +1,36 @@
+name: "Run only: F-1771 amendment 7, two corrected tests and the large row"
+on:
+  push:
+    branches: [gate/f1771b]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  small:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: "1.99.0", components: clippy }
+      - shell: bash
+        run: |
+          set +e; bad=0
+          cargo clippy --locked -p rcfd-cli --test solid_case_keep_factor_f1771 -- -D warnings > c.log 2>&1 && echo "RESULT clippy ok" || { bad=1; tail -40 c.log; echo "RESULT clippy FAILED"; }
+          cargo test --release --locked -p rcfd-cli --test solid_case_keep_factor_f1771 -- --nocapture --test-threads=1 > s.log 2>&1 && echo "RESULT small ok" || { bad=1; echo "RESULT small FAILED"; }
+          tail -60 s.log | cut -c1-3000; exit $bad
+  large:
+    needs: small
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: "1.99.0" }
+      - shell: bash
+        run: |
+          nproc
+          RAYON_NUM_THREADS=4 cargo test --release --locked -p rcfd-cli --test solid_case_keep_factor_f1771 b1_b2_b7 -- --ignored --nocapture 2>&1 | cut -c1-1000
+          echo "RESULT large ok"
