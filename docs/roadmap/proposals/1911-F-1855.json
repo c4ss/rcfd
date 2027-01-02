@@ -4,7 +4,7 @@
   "item": "F-1855",
   "base": "d60c7edcec3b5d3143fc28a9cf9511efe1f21538",
   "status": "in_progress",
-  "note": "ADR 1911, registered 2027-01-02: count first where the time and the memory of a condensed load cycle go; two ideas are built only if the count shows a saving of at least 15 %.",
-  "gap": "Nothing is counted yet.",
+  "note": "ADR 1911, 2027-01-02, in progress: the log and cost.took.passes say where the time of each pass of a load cycle went. In the measured ring the solve at the contact unknowns is 86 % of a pass; ending its steps early could save about 32 %, leaving out solves that begin below the limit 3 %, so only the first is built, as contact_solver.dense_steps = \"enough\", off by default.",
+  "gap": "The gain and the results of dense_steps are not measured yet.",
   "follow_ups": []
 }
