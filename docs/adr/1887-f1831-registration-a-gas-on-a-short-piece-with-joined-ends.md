@@ -1,0 +1,65 @@
+# ADR 1887: F-1831 registration: a developed flow of a gas on a short piece with joined ends
+
+Status: **REGISTERED 2027-01-02, written before any code of F-1831 and before any run of its checks.** Results go in addenda at the end.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1831-gas-joined-ends](briefs/f1831-gas-joined-ends.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the main branch.
+
+Size (agent): partial; 0; 0; 0; 110000
+
+## What happens today
+
+With `fluid.density = "ideal_gas"` three things are refused: `physics.body_force`, `zone_sources`, and periodic patches (`mesh.periodic_x`, `mesh.periodic_y`, and any periodic patch of a mesh that is brought). So a developed pipe with a gas needs an inlet and a long mesh, and cannot be compared line by line with the same case at constant density. Reported by a user.
+
+Read in the source, not run: gravity is there and can stand in for the force only in `compressible` mode. In `low_mach` mode the solver takes the mean density off it, since there it is meant for buoyancy, and a driving force would lose nearly all of itself.
+
+## Design
+
+- **D1, the force is per mass.** `physics.body_force` is an acceleration in m/s2 and stays one: a cell gets `rho a`, with its own density and with nothing taken off in either mode. At small density differences both solvers then give the same wall force. It is added to gravity where both are set. The documentation says so.
+- **D2, the power of the force.** The force times the velocity enters the energy equation of `compressible` mode together with the friction heat (`energy.viscous_heating`), and neither without it. In a developed flow the two make up the friction heat exactly; one without the other would heat or cool a flow that is in balance. `low_mach` mode takes the friction heat itself and needs no term.
+- **D3, the source is in W/m3.** `zone_sources` with `target = "temperature"`, `value` and `value_expression`, goes into the energy equation as it is. `physics.rho` and `physics.cp` play no part; the gas brings its own. At constant density the key has the same unit. `linear_coefficient` and `kind = "fixed_value"` stay refused with a gas, each with words of its own at its key. It adds to `energy.heat_source`.
+- **D4, a balance is told.** The result has `energy_balance`: what the sources bring, what leaves through the walls and the openings, the friction heat where it is on, and the rest, in W. Only for runs with D1, D3 or D5, so every earlier result keeps its bytes.
+- **D5, joined ends.** Translational periodic pairs, in steady runs. The two faces of a pair are one inner face cut in two: same density, diffusivity and pressure part from the two cells, and mass fluxes that are equal and opposite to rounding. The pressure equation couples them inside the matrix, as at constant density. Momentum, energy, `k` and `omega` take the partner's value of the pass before, as at constant density.
+- **D6, the mass.** A piece without an opening keeps its **starting mass**: `fluid.reference_pressure` with the starting temperatures. The pressure follows the temperatures. That is what a closed cavity does today, in both modes. The result names the mass and the settled pressure level. Whoever wants a certain pressure sets the starting temperature near the settled one, or scales `reference_pressure` once; the documentation shows it.
+- **D7, no settled state.** With a source and no wall of fixed temperature and no opening the temperature grows for ever. The check warns of it at the source's key.
+- **D8, refused with words:** `solver.bulk_velocity`; turned pairs (sectors); moving meshes; runs in time (`pimple`) on joined ends; species and a temperature that falls along the pipe have no key with a gas today and get none. Runs in time are left out because the correction of the old face flux needs the seam of two levels, which a developed steady flow does not.
+
+Two requests: first D1 to D4 and D7, then D5, D6 and D8.
+
+## Checks
+
+N is the number of uniform cells across the height H. For a parabola between two walls these cells give the exact value plus the same offset everywhere, `1/N^2` of the largest value, by hand. So the estimates of F1, S1 and J1 are derived.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| F1 | laminar channel with two openings of equal pressure, a force, one temperature, N = 64, both modes: largest error of `u` in the middle over the largest `u` | 1e-3 | closed form of the continuum | 2.4e-4 | 4 | code verification |
+| F2 | closed column of a gas at rest with one temperature, force 1000 m/s2, `compressible`: pressure against `p0 exp(a x / (R T))` with the mass kept | 1e-3 | as F1 | 1e-5 | 100 | code verification |
+| F3 | F1: friction of both walls against the force on the mass inside | 1e-6 | closed form, exact for the discrete problem | 1e-8 | 100 | code verification |
+| F4 | F1 with `energy.viscous_heating`, walls of fixed temperature, on joined ends, both modes: rise in the middle against `mu U^2 / (3 k)` | 1e-3 | as F1 | 3e-4 | 3 | code verification |
+| S1 | gas at rest between two walls of fixed temperature, source over all cells, constant conductivity, N = 64, both modes: temperature against the parabola | 1e-3 | as F1 | 2.4e-4 | 4 | code verification |
+| S2 | S1 with the source in half of the cells, once by box and once by expression: `energy_balance` rest over the source, and its source against value times volume | 1e-6 | as F3 | 1e-8 | 100 | code verification |
+| J1 | F1 and S1 together on joined ends, 4 cells long, both modes: `u` and temperature | 1e-3 | as F1 | 3e-4 | 3 | code verification |
+| J2 | joined ends, walls of 300 K and 600 K: `u` against the integral of `rho(y) a` with `rho` from the linear temperature and the starting mass, and the settled pressure against `M R / integral(dV / T)` | 1e-3 | as F1 | 3e-4 | 3 | code verification |
+| J3 | joined ends, walls 0.01 K apart, laminar: mass flow and friction against the same case at constant density | 1e-4 | the density varies by 3e-5 over the height | 3e-5 | 3 | code verification |
+| J4 | joined ends, one temperature, SST, `low_mach`: `u`, `k`, `omega` against the same case at constant density | 1e-8 | same discrete problem by two routes | 1e-9 | 10 | code verification |
+| J5 | joined ends with a source that varies along the piece, its length 16 cells, and the same piece cut at another place, both modes, laminar; and on slanted cells: `u`, `p`, temperature of the same cells | 1e-8 | as J4 | 1e-9 | 10 | code verification |
+| J6 | J1 to J5: mass against the starting mass; sum of the two mass fluxes of every pair over the mass flow; rest of `energy_balance` over the heat that passes | 1e-10; 1e-12; 1e-6 | rounding; rounding; as F3 | 1e-13; 1e-16; 1e-8 | 1000; 1e4; 100 | code verification |
+| B1 | `baseline_hashes` untouched; a case with a gas and none of the keys | same bits | rule 3 | equal | exact | unchanged default output |
+| R1 | every refusal of D3 and D8 and the warning of D7 | as written | this record | - | - | code verification |
+| P1 | planted fault: the force takes the mean density off in `low_mach`; F1 | above 0.5 | negative control of F1 | 1 | 2 | negative control |
+| P2 | planted fault: the source divided by `physics.rho physics.cp`; S1 | above 0.5 | negative control of S1 | 1 | 2 | negative control |
+| P3 | planted fault: the density at the seam from one side only; J5 | above 1e-6 | negative control of J5 | 1e-4 | 100 | negative control |
+
+Reported without a limit: cells and seconds of a developed pipe with an inlet against the same on joined ends; iterations of both.
+
+**Decision.** Done when all rows are met. A missed row is recorded and the item is partial. If J4 fails only through the lagged partner, the run is continued to a tighter residual before it is judged; the limit stays.
+
+**What could go wrong.** J5 is the row that judges the seam, since a developed flow hides most faults there: nothing varies along it. P3 shows that it sees them. The estimate of J4 is taken from a channel with an inlet ([ADR 1646](1646-f1503-registration-sst-in-the-variable-density-solver.md), 2.6e-10 to 1.0e-9) and may be worse here, since a periodic flow settles slowly.
+
+## Existing tests
+
+Three rows of `crates/rcfd-api/tests/feature_registry_f1109.rs` expect today's refusals: `vd_body_force`, `vd_periodic_x`, `vd_periodic_y`. They cannot stay as they are. Nothing is changed in them before the lead has the maintainer's answer. Proposed: the first row goes; the other two get `solver.algorithm = "pimple"`, where the refusal stays.
+
+## For the lead: roadmap entries
+
+- F-1831, "A developed flow of a gas on a short piece with joined ends": new; partial or done by the rule above.
+- Runs in time of a gas on joined ends: an item of its own, if somebody asks.
