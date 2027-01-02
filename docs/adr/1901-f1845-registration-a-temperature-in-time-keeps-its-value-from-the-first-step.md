@@ -35,7 +35,7 @@ The cylinder of ADR 1859 amendment 2: mesh, step of 0.0625 s and settings of the
 | C2 | hot cylinder, every one of 20 steps, (a) and (b): temperature beyond 300 and 310 K | 1e-7 K | ADR 1859 B2 | 1e-9 K | 100 | code verification |
 | C3 | heat of the cylinder against the flux of the scalar after 1, 20, 80 and 640 steps, (a), (b) and today: the sign in step 1 | that of the scalar, with (a) and (b) | a cylinder hotter than the flow gives heat | right | exact | code verification (behaviour) |
 | C4 | C3: the difference at 1, 20 and 80 steps with (a) and (b) | below today's | a cure may not make it worse; today is -385 %, 12 % and 1.9 % | a tenth | not stated | code verification (comparison) |
-| C5 | flow of C1 with (b) against today: velocity, pressure, flux, scalar | equal bits | D of (b): the flow is not touched | equal | exact | unchanged output |
+| C5 | flow of C1 with (b) against today: velocity, pressure, flux, scalar | equal bits | D of (b): the flow is not touched | equal | exact | code verification (equal bits) |
 
 **The start or the lag?** After 80 steps 1.9 % are left today. With (b) the start flux closes, so what is then left is the lag of the flux by one step. The share of the start is today's difference minus that of (b). As a second look the three runs are repeated with half and a quarter of the step at the same time of 5 s. This alone would not tell the two apart: the lag falls with the step, and so does what one wrong first step leaves. Both numbers are reported, without a limit. If the lag holds more than half of the 1.9 %, a follow-up is proposed: to solve the temperature after the flow where no buoyancy and no property needs it before.
 
@@ -53,7 +53,7 @@ It solves `dT/dt + U dT/dx = alpha d2T/dx2` exactly. Its error in time is the di
 | Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
 |---|---|---|---|---|---|---|
 | T1 | O1, `euler`, and O1, `bdf2`: order with (a) and with (b) against today's | not lower by more than 0.1 | a cure that costs the order is none; 0.1 is the scatter of an order from two steps | equal | not stated | solution verification |
-| T2 | O1 with (b) against today | equal bits | (b) does nothing where the start closes | equal | exact | unchanged output |
+| T2 | O1 with (b) against today | equal bits | (b) does nothing where the start closes | equal | exact | code verification (equal bits) |
 | T3 | O2, `euler`: order with (a) and with (b) | 0.9 | first order of `euler`, less 0.1 | 1.0 | 0.1 | solution verification |
 | T4 | O2, `euler`: error at a step of 1/160 with (a) and with (b) | below today's | the cure must be one here too | a tenth | not stated | code verification (comparison) |
 | T5 | O2, `bdf2`: order with (a), (b), today and of the scalar | reported | the flux lags by a step, which alone gives first order | 1 for the temperature, 2 for the scalar | not stated | solution verification |
