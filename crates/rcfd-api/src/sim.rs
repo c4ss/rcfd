@@ -1630,6 +1630,8 @@ pub struct Simulation {
     steady_guard: Option<rcfd_fv::simple::SteadyGuard>,
     /// The first trip of the steady divergence guard (the run-control driver ends the run on it).
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
+    /// The watch of the time of a run in time (F-1748, ADR 1804).
+    pace: crate::time_watch::TimeWatch,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
     /// Whether a steady run stands without having settled (F-1350, ADR 1426).
@@ -3113,6 +3115,7 @@ impl Simulation {
             failure: None,
             steady_guard,
             steady_diverged: None,
+            pace: Default::default(),
             growth: Default::default(),
             standing: Default::default(),
             range: Default::default(),
@@ -3970,6 +3973,17 @@ impl Simulation {
     /// Set when the run stopped because a user function failed (trap, fuel, bad value).
     pub fn failure(&self) -> Option<&str> {
         self.failure.as_deref()
+    }
+
+    /// Whether the run ended because its moving mesh was pressed flat (F-1739, ADR 1795 D1).
+    pub fn mesh_squeezed(&self) -> bool {
+        let why = self.failure.as_deref().unwrap_or_default();
+        self.dynmesh.as_ref().is_some_and(|dm| dm.pressed_flat(why))
+    }
+
+    /// Whether the run was ended because its time stood still or its step had collapsed (F-1748, ADR 1804).
+    pub fn time_step_collapsed(&self) -> bool {
+        self.pace.tripped
     }
 
     /// Whether the PIMPLE/PISO divergence guard (ADR 0067), the steady divergence guard (ADR 0077) or
@@ -6064,6 +6078,7 @@ impl Simulation {
                 summary.time = t;
             }
         }
+        self.watch_time(&mut summary);
         self.done = summary.done;
         self.converged = summary.converged;
         // F-1593, ADR 1678: how far the points are off the walls they slide along, with [dynamic_mesh.slide]
@@ -6099,11 +6114,34 @@ impl Simulation {
         self.landing_warnings.extend(dm.look(&self.geom.mesh, step.time));
         let Some(why) = self.failure.as_mut() else { return };
         if broke || why.starts_with(crate::dynmesh::FAILURE) {
-            if let Some(note) = dm.squeeze_note() {
+            if let Some(note) = dm.squeeze_note(dm.pressed_flat(why)) {
                 *why = format!("{why}; {note}");
                 self.stop_reason = Some(why.clone());
             }
         }
+    }
+
+    /// F-1748, ADR 1804: ends a run in time that cannot reach its end any more.
+    fn watch_time(&mut self, step: &mut StepSummary) {
+        if step.done || self.is_steady() {
+            return;
+        }
+        let Some(why) = self.pace.step(step.time, self.end_time) else {
+            return;
+        };
+        let volumes = self.geom.mesh.cell_volumes();
+        let least = (0..volumes.len()).min_by(|a, b| volumes[*a].total_cmp(&volumes[*b]));
+        let cell = least.map(|c| {
+            let [x, y, z] = self.geom.mesh.cell_centres()[c];
+            format!(
+                "; the smallest cell of the mesh is cell {c} at ({x:.4e}, {y:.4e}, {z:.4e}) m with {:.3e} m^3",
+                volumes[c]
+            )
+        });
+        let why = format!("step {}: {why}{}", step.index, cell.unwrap_or_default());
+        step.done = true;
+        self.stop_reason = Some(why.clone());
+        self.failure = Some(why);
     }
 
     /// F-1315, ADR 1387: looks at the residuals of a steady iteration and hands out one warning when they have grown; with
