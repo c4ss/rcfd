@@ -1533,7 +1533,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   **Thin layers: `per_component`** (F-1234, ADR 1506). Between two symmetry planes that are close together (a thin wedge, a
   slice or an annulus one cell high) `averaged` and `corrected` can both run away or never converge, because the pressure acts
   on every velocity component through the mean of the diagonals. `per_component` couples each component with its own. An
-  annulus of radii 1 and 2 and height 0.1 converges with it in `simplec`, where the other two values do not converge. Where all
+  annulus of radii 1 and 2 and height 0.1 converges with it in `simplec`, where the other two values do not converge. For a pipe
+  drawn as a wedge see [below](#a-pipe-as-a-wedge-of-one-cell-f-1804-adr-1860). Where all
   diagonals are equal the result is that of the default to rounding. For `simple`, `simplec`, `piso`, `pimple` and variable
   density, on fixed and sliding meshes. Located errors: `coupled`, `compressible`, `time_advance = "fractional_step"`, VOF,
   `[mesh.overset]`, `[mesh.adapt]`, `[cosim]`, `[components]`, `consistent_correctors`, `rhie_chow.step_consistent`, and
@@ -3374,6 +3375,10 @@ cells do not stand upright on it, as tetrahedra do, without both keys of `solver
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
 silent for a frozen flow, with pseudo-time, with variable density, and where the start is already the flow (air at rest, or a uniform stream that every patch repeats). A lower `alpha_u` with `alpha_p` 1 was not measured, and the rule does not speak there.
 
+**SV335** (warning, `solver`, at `solver.component_diagonal`, fix `per_component`; [ADR 1860](adr/1860-f1804-registration-the-pipe-wedge-of-one-cell.md)) needs the mesh: `simple` or `simplec` on a mesh with a
+wedge of one cell between two `velocity = "symmetry"` planes that meet at 0.01 to 0.35 rad. Such a run can diverge within a few iterations. Silent where the case refuses `per_component`. See
+[a pipe as a wedge](#a-pipe-as-a-wedge-of-one-cell-f-1804-adr-1860).
+
 #### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
 
 **SV305** (warning, `solver`, path `solver.component_diagonal`, fix `corrected`) says that the flow along some patches is slowed
@@ -4258,6 +4263,37 @@ get thin. A repeated estimate costs a few steps; there are at most five, and one
 
 A second corrector removes the lag of smooth pressure errors, not of short pressure waves across thin cells (ADR 0214): in thin
 gaps and fine wall layers two or more correctors can still be unstable, which the consistent correctors below remove.
+
+## A pipe as a wedge of one cell (F-1804, ADR 1860)
+
+A round pipe can be drawn as a wedge with one cell in the angle and `velocity = "symmetry"` on both sides. In `simple` and `simplec`
+set `solver.component_diagonal = "per_component"` for it. With the default a thin wedge runs away: the two sides brake the
+velocity across the wedge very strongly, and the default gives the pressure the mean of the three diagonals. The warning SV335
+says so before the run.
+
+Pipe at Reynolds number 50,000, `k_omega_sst` with a wall function, 20 cells across, 3,000 iterations of `simplec`; friction
+between 30 and 38 diameters against a quarter pipe of bricks:
+
+| Angle of the wedge | default | `per_component` | friction against the quarter pipe |
+| --- | --- | --- | --- |
+| 0.05 rad (2.9 degrees) | diverged at iteration 16 | settles | -0.2 % |
+| 0.0873 rad (5 degrees) | diverged at iteration 17 | settles | -0.2 % |
+| 0.2 rad (11 degrees) | diverged at iteration 23 | settles | 0.0 % |
+| 0.35 rad (20 degrees) | diverged at iteration 120 | settles | +0.5 % |
+| 0.5 rad (29 degrees) | settles | settles | +1.2 % |
+
+- `simple` settles at all five angles with the key too, with the same friction. A laminar pipe at Reynolds number 500 came out 0.8 % above
+  64/Re.
+- The key does not change the friction: at 0.5 rad both forms give the same. The friction rises with the angle because the outer face of
+  the wedge is flat: the wedge behaves as a round pipe whose radius is the distance from the axis to that face, `R cos(angle/2)`. At
+  0.5 rad that is 3.1 % less than `R`. The lower Reynolds number of that pipe makes about half of the rise by the formula for smooth
+  pipes; the other half was not separated.
+- Sides as a rotational periodic pair do not run away with the default and do not need the key, but a thin wedge settles slowly: at
+  0.0873 rad the pressure still moved by 8e-4 over the last 500 of 3,000 iterations, with and without the key. The friction was 0.2 %
+  above that of the symmetry planes. At 0.35 rad it settled.
+- `piso`, `pimple` and variable density have the key as well, but the wedge was not measured there; the warning is silent for `piso` and
+  `pimple`. `coupled` has no such key, and VOF has its own (`multiphase.component_diagonal`) without this value.
+- Wedges with more than one cell across were not measured, and the warning does not speak there.
 
 ## Symmetry planes at any angle: `solver.oblique_symmetry` (F-1333, ADR 1406)
 

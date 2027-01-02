@@ -949,6 +949,7 @@ fn flow(input: &Input) -> Report {
         .chain(inlet)
         .chain(slips)
         .chain(rules::oblique_plane_rule(&open))
+        .chain(mesh.as_ref().and_then(|m| crate::wedge_hint::rule(&case, m)))
     {
         let mut v = diag(
             &r.id,

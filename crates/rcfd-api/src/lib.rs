@@ -123,6 +123,7 @@ pub mod wall_force;
 mod wall_friction_hint;
 pub mod wall_motion;
 pub mod wall_opts;
+mod wedge_hint;
 pub mod workflow;
 pub mod zone_sources;
 

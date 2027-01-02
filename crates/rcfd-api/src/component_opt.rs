@@ -3,17 +3,14 @@
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_s, get_v};
 
-const KEY: &str = "solver.component_diagonal";
+pub(crate) const KEY: &str = "solver.component_diagonal";
 
 pub(crate) fn per_component(case: &Case) -> bool {
     get_s(case, KEY) == "per_component"
 }
 
-/// ADR 1506: the solvers and settings that do not have the coupling.
-pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
-    if !per_component(case) {
-        return Vec::new();
-    }
+/// ADR 1506: the solvers and settings of this case that do not have the coupling.
+pub(crate) fn refused_by(case: &Case) -> Vec<&'static str> {
     let algorithm = get_s(case, "solver.algorithm");
     let causes = [
         (
@@ -52,10 +49,16 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             "gravity in the variable-density solver (physics.gravity, ADR 1479)",
         ),
     ];
-    causes
-        .iter()
-        .filter(|(on, _)| *on)
-        .map(|(_, what)| Diagnostic {
+    causes.iter().filter(|(on, _)| *on).map(|(_, what)| *what).collect()
+}
+
+pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
+    if !per_component(case) {
+        return Vec::new();
+    }
+    refused_by(case)
+        .into_iter()
+        .map(|what| Diagnostic {
             path: KEY.into(),
             line: None,
             message: format!("per_component is not available with {what} (ADR 1506)"),
