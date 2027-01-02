@@ -4520,16 +4520,7 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
-    /// First cells of `k_omega_sst` too high for the friction of its equations (SV336, ADR 1878 D2), for the state at hand.
-    pub fn first_cells(&self) -> Option<crate::rules::RuleDiagnostic> {
-        let t = self.turb.as_ref()?;
-        crate::first_cell_hint::rule(&self.case, &self.geom.mesh, &t.walls, &t.y_plus_faces())
-    }
-
-    /// Set-ups that run but cannot be meant, from the state at hand:
-    /// * SV315, SV316, SV317 (ADR 1597)
-    /// * SV323 (ADR 1730)
-    /// * SV333 (ADR 1871)
+    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597; SV333, ADR 1871), from the state at hand, and SV323 (ADR 1730).
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
         let mut slips = match &self.engine {
             Engine::Steady(s) => {
@@ -4559,6 +4550,12 @@ impl Simulation {
             }),
         );
         slips
+    }
+
+    /// First cells of `k_omega_sst` too high for the friction of its equations (SV336, ADR 1878 D2), for the state at hand.
+    pub fn first_cells(&self) -> Option<crate::rules::RuleDiagnostic> {
+        let t = self.turb.as_ref()?;
+        crate::first_cell_hint::rule(&self.case, &self.geom.mesh, &t.walls, &t.y_plus_faces())
     }
 
     /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.
