@@ -142,3 +142,5 @@ The case of J1: 4 cells along a piece of 0.0625 m, a source of heat, walls of on
 | L7 | partner in the matrix, 1 and 2 threads, a piece large enough for the solver to share its work: `solution.vtu` | equal bytes |
 
 These are trials on a local machine that show the cause. L6 and L7 are checks with a limit; they are also made in the hosted run.
+
+**L4, made first, since it needs no new build: missed its band, and shows the cause.** The constant-density solver lags too. The heat rest falls by e in 33 200 iterations against the 2.5e4 registered, 33 % more where 30 % was allowed; the estimate took the mean speed for every height. Not registered before, made to settle the question: a piece of twice the length needs 16 600, half as many, as a lagged partner must. `res_T` says little about the rest: it was below 1e-4 after 14 600 iterations with 45 % of the heat missing at the walls, and below 1e-5 after 59 500 with 12 % missing. So a small residual does not show a settled flow where a part of the equation takes its values from the iteration before: each iteration changes little, and there are many to go. This may hold for other lagged parts.
