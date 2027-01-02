@@ -446,3 +446,11 @@ With the planted fault (entries below 1e-3 dropped) the comparison reports diffe
 | `amg_dominant_rows_f1386` | 15, 0 | 41, 0 |
 
 **E-8 is met.** In the differing hierarchy the number of entries that are not zero is the same as without the fault (7490 on the second level); their values differ, since the fault drops parts of a sum. Only two test files were run with the fault; that the second shows nothing means that the fault does not reach its matrices.
+
+## Result of G-10 (2027-01-02, [run 53230648551](https://github.com/c4ss/rcfd/actions/runs/53230648551))
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| G-10 | operator complexity 2.34, with the zeros 3.62, which is 1.55 times; 15 iterations both ways; number of iterations, residual and pressure equal in every bit | 1.2 times; equal | **passed** |
+
+The estimate was 3 times, so the case holds fewer zeros than expected. The result is from the branch before `main` was merged into it on 2027-01-02.
