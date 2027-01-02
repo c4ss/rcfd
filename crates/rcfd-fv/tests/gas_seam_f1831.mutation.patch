@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --test gas_seam_f1831 -- j5_straight_cells
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 1bbc04b47..171e4fce7 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1130,7 +1130,7 @@ impl VarDensitySolver {
+             }
+         };
+         if let Some(seam) = &self.seam {
+-            seam.mean(&self.rho, g.n_internal, &mut rho_b);
++            (seam.faces.iter()).for_each(|e| rho_b[e.f - g.n_internal] = self.rho[if e.first { e.own } else { e.other }]);
+         }
+         rho_b
+     }
