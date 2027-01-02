@@ -96,6 +96,7 @@ pub mod service;
 pub mod session_journal;
 mod setup_slips;
 pub mod sim;
+mod simplec_correctors;
 pub mod solid_case;
 pub mod solid_coupled;
 pub mod solid_parallel;

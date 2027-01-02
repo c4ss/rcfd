@@ -4075,6 +4075,12 @@ impl Simulation {
                 );
             }
         }
+        // ADR 1909 D1
+        if let Engine::Steady(s) = &self.engine {
+            if let Some(f) = crate::simplec_correctors::lacking(s) {
+                m.push_str(&crate::simplec_correctors::hint(&f));
+            }
+        }
         // ADR 0105 D1: SIMPLEC without the boundary compensation on a fixed-pressure or periodic boundary (ADR 0102)
         if self.uncompensated_simplec(true) {
             m.push_str(
@@ -4524,6 +4530,10 @@ impl Simulation {
                 let sums: Vec<f64> = s.u.planes().iter().flat_map(|p| p.sums()).map(|(_, sum)| sum).collect();
                 let bounded = sums.iter().filter(|s| **s > 1.0).count();
                 slips.extend((bounded > 0).then(|| crate::symmetry_face_opt::rule(bounded, sums.len())));
+                // SV341 (ADR 1909)
+                if !get_b(&self.case, "solver.frozen_flow") {
+                    slips.extend(crate::simplec_correctors::lacking(s).map(|f| crate::simplec_correctors::rule(&f)));
+                }
                 slips
             }
             Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),

@@ -3355,6 +3355,10 @@ however much the gas changes. The fix sets a power of ten that passes. Most flow
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
 `pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
+**SV341** (warning, `solver`, at `solver.simplec_non_orthogonal_compensation`; [ADR 1909](adr/1909-f1853-registration-simplec-with-correctors-says-which-key-it-needs.md)) needs a built simulation: steady `simplec`
+with `solver.non_orthogonal_correctors` above 0, without that key, on a mesh with internal faces of 15 degrees non-orthogonality or more. Such runs can diverge, within 100 iterations on steep cells. It is a
+risk, not a prediction. The fix sets the key. If such a run diverges, the message names the key too.
+
 **SV331** (info, `solver`, at `solver.symmetry_face_value`; [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md)) needs a built simulation: with
 `face_centre`, the number of faces on symmetry planes where the change from the cell to the face is bounded. See [the key](#value-at-symmetry-planes-solversymmetry_face_value-f-1762-adr-1818).
 

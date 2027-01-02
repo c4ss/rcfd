@@ -35,6 +35,15 @@ pub struct SteepFaces {
 impl SteepFaces {
     /// The steep faces of `mesh` for a flow of the given speed and kinematic viscosity.
     pub fn of(mesh: &Mesh, speed: f64, nu: f64) -> Self {
+        Self::above(mesh, speed, nu, STEEP_FACES)
+    }
+
+    /// The internal faces of `mesh` of `least` degrees or more, without a flow.
+    pub(crate) fn from(mesh: &Mesh, least: f64) -> Self {
+        Self::above(mesh, 0.0, 0.0, least)
+    }
+
+    fn above(mesh: &Mesh, speed: f64, nu: f64, least: f64) -> Self {
         let n = mesh.n_internal_faces();
         let mut out = SteepFaces {
             count: 0,
@@ -50,7 +59,7 @@ impl SteepFaces {
             let s = mesh.face_area_vectors()[f];
             let cos = vec3::dot(s, d) / (vec3::norm(s) * vec3::norm(d));
             let angle = cos.clamp(-1.0, 1.0).acos().to_degrees();
-            if angle.is_nan() || angle < STEEP_FACES {
+            if angle.is_nan() || angle < least {
                 continue;
             }
             out.count += 1;
