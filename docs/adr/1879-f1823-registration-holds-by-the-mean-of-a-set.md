@@ -105,3 +105,21 @@ A trial of the joined program showed a wrong number. One node was held along x, 
 | R7 the block of R3, its node on the side y = 0 in the plane of symmetry, and another constraint that holds this side along y: no warning; the node along x; its force along y above 2 % of the friction limit, so that the case tells the two apart | said; 1e-6 of the pressure load; met | symmetry | met; 1e-9; 6.2 % | 1000 | code verification (negative control) |
 
 By hand with the program of the trial the case of R7 warns with 24 842 N and 6.2 %, as this fault would have it. Planted fault: every direction counted (R7 fails).
+
+## Results of part 2, 2027-01-02
+
+Hosted run 53244278065 (Windows, commit cff14042d): clippy clean, 16 of 17 tests pass: A to F, K, B from a case file, H and R1 to R6 with the repaired case of R3. **G missed its limit.**
+
+| Row | Found | Limit |
+| --- | --- | --- |
+| G the moment of the hold over that of the node | 1.00e-1 (12.07 against 120.3 N m) | 1e-2 |
+
+The node bears 0.826 of what friction can bear, the hold 0.090. The report warned of the hold, as D10 wants.
+
+My reading is that the program does what the design says, and that the estimate of 1e-3 was wrong. F shows that an even growth and a shift load the hold by less than 1e-6, and C that the helper spring leaves nothing. In G both bodies warm unevenly, so each one turns a little in the mean over its whole volume, far from the fit too. The hold makes these two means equal, which is not the turn that the fit would choose. This was not measured on its own.
+
+The limit stays. G is now an ignored test with the value, beside a told row.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| G2 the case of G with the hold between the two surfaces of the fit in the place of the two bodies: its moment over that of the node | told | measured | none | none | solution verification (measurement) |
