@@ -6,12 +6,12 @@
 #[path = "../../rcfd-fv/tests/tetrahedra_box/mod.rs"]
 mod tetrahedra_box;
 
+mod slab;
+
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::rules::dynamic_setup_diagnostics;
 use rcfd_api::sim::Simulation;
-use rcfd_core::vec3::Vec3;
-use rcfd_mesh::mesh::{BoundarySpec, Mesh, PatchKind};
-use std::collections::BTreeSet;
+use rcfd_mesh::mesh::Mesh;
 use std::path::PathBuf;
 
 /// The box of tetrahedra on disk, removed at the end of the test.
@@ -287,80 +287,11 @@ fn g8_a_gas_flow_with_the_limiter_and_both_keys_settles() {
     );
 }
 
-/// A box 4 by 0.5 by `depth` of `n` bricks a side, or the same with every brick cut into six tetrahedra and the inner points shifted.
-fn slab(n: [usize; 3], depth: f64, cut: bool) -> Mesh {
-    let size = [4.0, 0.5, depth];
-    let id = |p: [usize; 3]| p[0] + (n[0] + 1) * (p[1] + (n[1] + 1) * p[2]);
-    let of = |q: usize| {
-        [
-            q % (n[0] + 1),
-            q / (n[0] + 1) % (n[1] + 1),
-            q / ((n[0] + 1) * (n[1] + 1)),
-        ]
-    };
-    let points: Vec<Vec3> = (0..(n[0] + 1) * (n[1] + 1) * (n[2] + 1))
-        .map(|q| {
-            let at = of(q);
-            let inner = cut && (0..3).all(|d| at[d] > 0 && at[d] < n[d]);
-            [0, 1, 2].map(|d| {
-                let shift = if inner {
-                    0.12 * ((7 * q + 13 * d) as f64).sin()
-                } else {
-                    0.0
-                };
-                size[d] / n[d] as f64 * (at[d] as f64 + shift)
-            })
-        })
-        .collect();
-    let mut cells: Vec<Vec<Vec<usize>>> = Vec::new();
-    for q in 0..n[0] * n[1] * n[2] {
-        let at = [q % n[0], q / n[0] % n[1], q / (n[0] * n[1])];
-        if cut {
-            for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
-                let (mut p, mut v) = (at, vec![id(at)]);
-                for d in order {
-                    p[d] += 1;
-                    v.push(id(p));
-                }
-                let side = |out: usize| (0..4).filter(|&i| i != out).map(|i| v[i]).collect();
-                cells.push((0..4).map(side).collect());
-            }
-        } else {
-            let corner = |k: usize| id([at[0] + (k & 1), at[1] + (k >> 1 & 1), at[2] + (k >> 2)]);
-            let quads = [
-                [0, 2, 6, 4],
-                [1, 3, 7, 5],
-                [0, 1, 5, 4],
-                [2, 3, 7, 6],
-                [0, 1, 3, 2],
-                [4, 5, 7, 6],
-            ];
-            cells.push(quads.iter().map(|f| f.map(corner).to_vec()).collect());
-        }
-    }
-    let names = ["xmin", "xmax", "ymin", "ymax", "zmin", "zmax"];
-    let on = |side: usize, p: usize| of(p)[side / 2] == if side % 2 == 0 { 0 } else { n[side / 2] };
-    let sides: Vec<BoundarySpec> = (0..6)
-        .map(|side| {
-            let faces: BTreeSet<Vec<usize>> = (cells.iter().flatten())
-                .filter(|f| f.iter().all(|&p| on(side, p)))
-                .cloned()
-                .collect();
-            BoundarySpec {
-                name: names[side].into(),
-                kind: PatchKind::Wall,
-                faces: faces.into_iter().collect(),
-            }
-        })
-        .collect();
-    Mesh::from_cell_faces(points, &cells, &sides).unwrap()
-}
-
 /// G9: turbulent gas along a wall half as warm again, Reynolds number 50000 with the hydraulic diameter.
 #[test]
 fn g9_the_heat_through_a_wall_comes_nearer_to_that_of_fine_bricks() {
     let heat = |name: &str, n: [usize; 3], depth: f64, cut: bool, keys: &str| {
-        let f = Folder::of(name, &slab(n, depth, cut));
+        let f = Folder::of(name, &slab::slab([4.0, 0.5, depth], n, cut.then_some(0.12)));
         let sides: String = ["ymax", "zmin", "zmax"]
             .iter()
             .map(|s| format!("[boundaries.{s}]\nvelocity = \"symmetry\"\n"))
