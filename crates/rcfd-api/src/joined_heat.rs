@@ -12,7 +12,7 @@ const LIMIT: f64 = 0.01;
 pub(crate) fn notice(heat: &JoinedHeat, rho_cp: f64, iteration: usize) -> Option<TimeNotice> {
     let most = heat.heat_in.max(heat.heat_out);
     let (unsettled, by_flow) = (heat.unsettled / most, heat.by_flow / most);
-    let over = |x: f64| !(x.abs() <= LIMIT);
+    let over = |x: f64| x.is_nan() || x.abs() > LIMIT;
     if !over(unsettled) && !over(by_flow) {
         return None;
     }

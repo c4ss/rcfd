@@ -323,7 +323,7 @@ iterations: D the hydraulic diameter, L the length of the piece, n the cells alo
 At the end of such a run rcfd forms the balance from its own temperature equation. If more than 1 percent of the heat is missing, the run says so: one `warning` event of `kind = "joined_heat"`, the sentence at the end of `reason`, and `joined_heat` in the `finish` event, with `heat_in` and `heat_out` in W, and two parts of the larger of them:
 
 * `unsettled`: still on its way. More iterations bring it down.
-* `by_flow`: lost or won because the two ends carry flows that differ, by `flow_gap` of the flow. It is seen on meshes whose cells at the joined ends are slanted, and grows with the absolute temperature. More iterations do not change it; compare `mass_flow` at the two ends.
+* `by_flow`: lost or won because the two ends carry flows that differ, by `flow_gap` of the flow. It is seen on meshes whose cells at the joined ends are slanted, and where something that slows the flow, such as a porous zone, touches one of the ends; it grows with the absolute temperature. More iterations do not change it; compare `mass_flow` at the two ends.
 
 The state and the exit code stay as they are. Not judged: runs with an opening, in time, with a gas, with `radiation`, with `[solids]` or with cells held at a temperature.
 
