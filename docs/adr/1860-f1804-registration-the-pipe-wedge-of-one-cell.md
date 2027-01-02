@@ -1,0 +1,56 @@
+# ADR 1860: F-1804 registration: the pipe wedge of one cell that runs away
+
+Status: **REGISTERED 2027-01-02 00:15 UTC, before any run and any code of this item.** What had been seen is under "Seen before".
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Rules: `docs/process/agent-rules.md`, version 10. Brief: `docs/adr/briefs/f1804-pipe-wedge-of-one-cell.md`.
+
+Size (agent): open; 0; 0; 0; 0
+
+## Seen before
+
+From F-1796 (ADR 1852, amendment 5, on its branch) and its logs: pipe of radius 0.5 and length 40, core cut out at 0.01, 20 cells across and 100 along, Reynolds number 50,000, first cell at y+ 30, `k_omega_sst`, `simplec`, `alpha_u` 0.8.
+
+* Wedges of 0.05, 0.0873, 0.2 and 0.35 rad run away, the first two within 17 iterations, 0.35 after about 50 quiet ones. 0.5 and 0.8 rad settle. `simple`, `upwind` and `alpha_u` 0.5 do not help.
+* A slab of the same cells with both sides along an axis settles; a wedge with one side along an axis does not.
+* Laminar wedges of 0.0873 rad neither run away nor settle in 600 iterations.
+* Where the log names the largest swing of the pressure, it is in the innermost cells (0.023 from the axis).
+
+Read in the code and the records:
+
+* With both sides at plus and minus half the angle, the explicit cross terms `n_y n_z` of the two sides cancel. So the coupling that `solver.symmetry_coupling = "implicit"` (ADR 1573) makes implicit is zero in this mesh, apart from rounding. This speaks **against** the suspicion the item started with.
+* The steady kernels form one momentum diagonal as the mean of the three. The sides raise that of the component across the wedge, by a factor that grows as 1/angle^2, so the pressure acts far too weakly on the other two. `solver.component_diagonal = "per_component"` (ADR 1506, opt-in, for `simple` and `simplec` too) gives each component its own, and its text names "a thin wedge or annulus, where the other two values can run away". **It was not tried on this wedge.**
+* The centre of a side face lies farther from the axis than the centre of the cell: the line between them is off the normal by 73 and 62 degrees in the innermost cell at 0.05 and 0.0873 rad, 37 at 0.2 and 17 at 0.35. That is the second suspect, since the part of the friction along a slanted line is explicit.
+
+## Suspects and how they are told apart
+
+| Suspect | Test | It is the cause if |
+|---|---|---|
+| S1 the mean diagonal | `component_diagonal = "per_component"`, nothing else changed | all four angles settle |
+| S2 the slanted side faces near the axis | core cut out at 0.2 in place of 0.01, default diagonal | 0.0873 and 0.2 rad settle although the mean diagonal is as bad |
+| S3 the cross terms | the wedge turned by 0.3 rad about the axis against the one at plus and minus half the angle | the turned one grows faster; equal growth refutes it |
+
+S1 and S2 can both hold: then the mean diagonal is the cause where S2's mesh still runs away.
+
+## Table of checks
+
+Growth: the largest pressure change of an iteration over that of the one before, mean over the ten iterations before the run is stopped or, where it settles, over iterations 100 to 200. Settled: `res_u` of the axial component or, where that cannot be had, axial velocity and pressure drop within 1e-4 over the last 500 iterations.
+
+| Id | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W1 | growth of today's form at 0.05, 0.0873, 0.2, 0.35 and 0.5 rad | above 1 for the first four, below 1 for the last | the logs of F-1796 | 4, 4, 2, 1.2; 0.9 | none | code verification |
+| W2 | S1 at 0.05, 0.0873, 0.2, 0.35, 0.5 rad, `simplec` and `simple` | settled, all ten | the item asks for it | settled | none | code verification |
+| W3 | friction at 30 to 38 diameters in W2 over the quarter pipe of bricks with the same cells across | 1 percent, each angle | the two bound the same flow; the flat outer face changes the area by 0.5 percent at 0.35 rad | 0.3 percent | 3 | solution verification |
+| W4 | S2 at 0.0873 and 0.2 rad, today's form | reported | tells the suspects apart | runs away | none | code verification |
+| W5 | S3 at 0.0873 rad: growth of the turned wedge over the other | reported | tells the suspects apart | 1.0 | none | code verification |
+| W6 | sides as a rotational periodic pair, 0.0873 and 0.35 rad, today's form | settled, friction within 1 percent of W2 | the way without symmetry planes | settled | 3 | solution verification |
+| W7 | laminar wedge at Reynolds number 500 with S1: settled, friction over 64/Re | 2 percent | exact solution, 20 cells across | 0.5 percent | 3 | validation |
+
+## Rule
+
+* W1 to W3 pass: the cure exists and is a key that the program has. Then nothing new is built but a hint before the run, for a steady case with a wedge whose mean diagonal is more than a limit above the others, that names the key, and a passage in the docs. The limit comes from W1 and is registered before the hint is written.
+* W2 misses: S2 and S3 decide where to look; a new form is registered in an amendment before its code.
+* No default changes.
+
+## Expectation
+
+W2 passes. I expect the rotational pair to settle as well, since no component is singled out there by a plane. I do not expect S3 to matter in this mesh.
