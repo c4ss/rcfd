@@ -7266,6 +7266,11 @@ impl Simulation {
         if let Some(n) = self.unsettled_steps() {
             v["unsettled_steps"] = n;
         }
+        if let Engine::VarDensity(gas) = &self.engine {
+            if let Some(b) = gas.energy_balance() {
+                v["energy_balance"] = b;
+            }
+        }
         for l in self.time_notices() {
             v[l.key] = l.fields;
         }

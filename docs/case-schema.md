@@ -1486,13 +1486,21 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   with the steady and the transient solver. With either of them, or in transient runs, an adiabatic wall also removes
   the kinetic-energy diffusion flux through the wall (ADR 0009 section 5); the steady runs without them keep the
   pre-ADR 0009 wall condition so that their results are unchanged.
+* A force and sources of heat in steady runs (F-1831, [ADR 1887](adr/1887-f1831-registration-a-gas-on-a-short-piece-with-joined-ends.md)).
+  `physics.body_force` is an acceleration `a` (m/s2), as at constant density: each cell takes `rho a` with its own density. In
+  low_mach mode the mean density is taken off `physics.gravity`, which there is buoyancy, and not off this force, which drives the
+  flow. `zone_sources.<name>` on the temperature gives its W/m3 to the energy equation as they stand; `physics.rho` and `physics.cp`
+  are not read. It adds to `energy.heat_source`. In compressible mode the work of the force enters the energy equation only with
+  `energy.viscous_heating`, since the two belong together. The status of such a run has `energy_balance`, in W for the depth of the
+  mesh: `sources`, `friction`, what leaves through `walls` and `openings`, and the `rest`, which goes to 0 as the run settles. Not
+  with a gas: runs in time with either of them, `kind = "fixed_value"` and `linear_coefficient`.
 * `initial.velocity_expression_x`, `_y`, `_z` (m/s, expressions of x, y, z evaluated at the cell centres): a
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
   (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
   compressible transient solver diverges from a start that contradicts an imposed end profile (ADR 0009 results).
 * Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models other than k-omega SST,
   `rheology`, `properties`, `scalars`/`species`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
-  `physics.body_force` (use `physics.gravity`), pseudo-transient modes, periodic meshes, `statistics`,
+  `physics.body_force` with `pimple`, pseudo-transient modes, periodic meshes, `statistics`,
   `energy.enabled = false`, heat-flux temperature boundaries, stagnation inlets in low_mach mode, `solver.max_courant`
   with pimple, `fluid.inner_*` with a steady algorithm, `energy.viscous_heating` / `energy.heat_source` and any
   `fluid.*` or stagnation setting with `fluid.density = "constant"`.
@@ -1506,7 +1514,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 
 ## Other solver and physics settings
 
-* `physics.body_force` (m/s^2); steady incompressible algorithms only (rejected with piso, pimple and compressible).
+* `physics.body_force` (m/s^2), an acceleration; steady algorithms only, at constant density and with a gas (rejected with piso, pimple
+  and compressible).
 * `solver.bulk_velocity` and `solver.bulk_direction`: mean-velocity driver for periodic channels (steady algorithms only).
 * `solver.h_operator` = `default` | `from_solution` | `previous_iterate`.
 * `solver.component_diagonal` = `corrected` (default) | `averaged` (ADR 0010, 1386) | `per_component` (below): `corrected` makes the H operator consistent
@@ -2547,7 +2556,7 @@ entry in a cell zone. Entries act in the steady `simple` / `simplec` and the tra
 | `target` | `temperature` | `temperature` (needs `energy.enabled`) or a scalar / species name (the balance species is a located error) |
 | `kind` | `source` | `source` or `fixed_value` |
 | `zone`, `register`, `box_min`, `box_max`, `cell_zone` | `all` | the zone, as for `sources.<n>` |
-| `value` | 0 | source: W/m^3 for the temperature (divided by `physics.rho * physics.cp`), value per second for a scalar; fixed_value: K or the scalar's unit |
+| `value` | 0 | source: W/m^3 for the temperature (divided by `physics.rho * physics.cp`; with `fluid.density = "ideal_gas"` taken as it is), value per second for a scalar; fixed_value: K or the scalar's unit |
 | `value_expression` | none | expression of x, y, z, t at the cell centres, re-evaluated every step / iteration; overrides `value`. Dimension-checked: temperature source W/m^3, temperature fixed value K, scalar fixed value dimensionless, scalar source dimensionless or 1/s |
 | `linear_coefficient`, `reference` | 0, 0 | source only: `S = value - k (phi - reference)` with `k >= 0` [1/s], treated implicitly |
 
@@ -2563,14 +2572,14 @@ Located errors:
 * overlapping fixed zones of one target
 * a zone without cells
 * an expression of the wrong dimension or not finite
-* `coupled`, variable density and compressible runs
+* `coupled` and compressible runs; with `fluid.density = "ideal_gas"` runs in time, `fixed_value` and a linear part
 * temperature sources together with the radiation model
 
 Not delivered:
 
 * mass sources, momentum sources or fixed values by expression (the `sources` of F-031 remain)
 * sources and fixed values for turbulence quantities
-* the variable-density and compressible engines
+* the compressible engine
 
 ### User transport equations in `scalars.<name>` (F-202)
 

@@ -63,3 +63,18 @@ Three rows of `crates/rcfd-api/tests/feature_registry_f1109.rs` expect today's r
 
 - F-1831, "A developed flow of a gas on a short piece with joined ends": new; partial or done by the rule above.
 - Runs in time of a gas on joined ends: an item of its own, if somebody asks.
+
+## Amendment 1 (2027-01-02, before any run)
+
+- **Steady runs only, for the force and the source too.** The case check already refuses `physics.body_force` in a run in time (SV007). Zone sources follow it with words of their own. So D8 holds for all three.
+- **Existing tests.** With that, `vd_body_force` need not go: it gets `solver.algorithm = "pimple"` like the two periodic rows, and keeps its path and its words. One planted fault, `feature_registry_f1110.mutation.patch`, has the changed condition `zs_alg` among its lines of context and no longer applies; its own changed line stays. Both belong to the same question.
+- **`solver.velocity_correction = "face_flux"`** with a force is refused, since it does nothing where a force is present.
+- **D7** goes to the second request with the joined ends.
+- **Two rows more, as the lead asks for the comparison in both requests:**
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| F5 | F1 with walls 0.01 K apart, `low_mach`: mass flow and friction against the same case at constant density | 1e-4 | the density varies by 3e-5 over the height | 3e-5 | 3 | code verification |
+| S3 | S1 with a rise of 0.01 K, `low_mach`: temperature rise against the same case at constant density with the density and heat capacity of the gas | 1e-4 | as F5 | 1e-6 | 100 | code verification |
+
+- **`bc_kind = "pressure_outlet"`** with a gas stays refused. It is not the plain outlet under another name. Where the flow turns back it sets the velocity along the normal by default, and the plain outlet does not; and its `bc_pressure` is divided by `physics.rho`.

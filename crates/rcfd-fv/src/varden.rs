@@ -32,9 +32,12 @@ use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
 use std::sync::{Arc, Mutex, PoisonError};
 
+mod drive;
 mod mesh_change;
 mod moving;
 mod spaces;
+
+pub use drive::EnergyBalance;
 
 /// Role of the pressure in the equation of state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,6 +276,8 @@ pub struct VdSettings {
     pub k: Property,
     /// Gravity (m/s^2).
     pub gravity: Vec3,
+    /// Acceleration that drives the flow (m/s^2): a cell takes `rho` times it, in both modes (ADR 1887).
+    pub body_force: Vec3,
     /// Thermodynamic pressure of the low-Mach mode at the start (Pa); also fixes the mass of a closed domain.
     pub reference_pressure: f64,
     /// Velocity under-relaxation.
@@ -350,6 +355,7 @@ impl VdSettings {
             mu,
             k,
             gravity: [0.0; 3],
+            body_force: [0.0; 3],
             reference_pressure: 101_325.0,
             alpha_u,
             alpha_p,
@@ -575,6 +581,9 @@ impl VarDensitySolver {
                 "is not available with gravity (ADR 1479)",
             ));
         }
+        if s.per_component_rau && vec3::norm(s.body_force) > 0.0 {
+            return Err(mismatch("per_component_rau", "is not available with a body force"));
+        }
         if let Some(rg) = &s.real {
             if s.mode != DensityMode::Compressible {
                 return Err(mismatch("fluid.mode", "a real gas needs the compressible mode"));
@@ -741,17 +750,14 @@ impl VarDensitySolver {
         let n = g.n_cells();
         let vol = mesh.cell_volumes();
         let n_int = g.n_internal;
-        if vec3::norm(self.settings.gravity) == 0.0 {
+        if vec3::norm(self.settings.gravity) == 0.0 && vec3::norm(self.settings.body_force) == 0.0 {
             return;
         }
         let compressible = self.settings.mode == DensityMode::Compressible;
         for _ in 0..sweeps {
             let pbc = self.effective_pbc();
             let rho_b = self.boundary_density(&pbc, &self.p.values.clone());
-            let shift = if compressible { 0.0 } else { self.rho_ref };
-            let cells: Vec<f64> = self.rho.iter().map(|r| r - shift).collect();
-            let bnd: Vec<f64> = rho_b.iter().map(|r| r - shift).collect();
-            let bf = BodyForce::from_scalar(&g, &cells, &bnd, self.settings.gravity);
+            let Some(bf) = self.body(&rho_b) else { return };
             let rho_lin = self.face_values(&self.rho, &rho_b);
             let mut flux = vec![0.0; mesh.n_faces()];
             for f in 0..mesh.n_faces() {
@@ -1241,7 +1247,9 @@ impl VarDensitySolver {
             } else {
                 // ADR 0009 section 5: the kinetic-energy diffusion is subtracted on every boundary face, so a
                 // zero-conduction wall needs dh0/dn = cp dT/dn + (K_b - K_c)/dn. Transient / viscous-heating runs only.
-                let k_fix = self.settings.transient.is_some() || self.settings.viscous_heating;
+                let k_fix = self.settings.transient.is_some()
+                    || self.settings.viscous_heating
+                    || vec3::norm(self.settings.body_force) > 0.0;
                 let vals = patch
                     .faces()
                     .map(|f| {
@@ -1381,6 +1389,11 @@ impl VarDensitySolver {
             let v = self.viscous_source(compressible);
             for c in 0..n {
                 m.b[c] += v[c] * scale;
+            }
+            if compressible && vec3::norm(s.body_force) > 0.0 {
+                for c in 0..n {
+                    m.b[c] += vol[c] * self.drive_power(c);
+                }
             }
         }
     }
@@ -1763,12 +1776,7 @@ impl VarDensitySolver {
         self.update_eddy(&t_face, &rho_b, &mut mu_f);
 
         // body force per unit volume
-        let body: Option<BodyForce> = (vec3::norm(s.gravity) > 0.0).then(|| {
-            let shift = if compressible { 0.0 } else { self.rho_ref };
-            let cells: Vec<f64> = self.rho.iter().map(|r| r - shift).collect();
-            let bnd: Vec<f64> = rho_b.iter().map(|r| r - shift).collect();
-            BodyForce::from_scalar(&g, &cells, &bnd, s.gravity)
-        });
+        let body = self.body(&rho_b);
         // matrix coefficients: prescribed-velocity faces carry a fixed flux, so no pressure-gradient flux there
         let pbc_mat = pbc.clone();
         if let Some(bf) = &body {

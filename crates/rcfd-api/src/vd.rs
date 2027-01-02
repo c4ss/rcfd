@@ -4,6 +4,7 @@
 use crate::bc_time::{replaces, VdValues};
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_f, get_i, get_s, get_v};
+use crate::zone_sources::ZoneSources;
 use rcfd_core::eos_data::critical_data;
 use rcfd_core::fluids::{CubicEos, CubicKind, R_UNIVERSAL};
 use rcfd_core::vec3;
@@ -11,12 +12,13 @@ use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::realgas::RealGas;
 use rcfd_fv::simple::Coupling;
 use rcfd_fv::varden::{
-    DensityMode, DensityScheme, IdealGas, Property, StagnationInlet, TransientSettings, VarDensitySolver, VdInfo,
-    VdSettings,
+    CellSources, DensityMode, DensityScheme, IdealGas, Property, StagnationInlet, TransientSettings, VarDensitySolver,
+    VdInfo, VdSettings,
 };
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::PatchKind;
 use rcfd_turb::sst::variable_density::VarDensitySst;
+use serde_json::{json, Value};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// Is the variable-density solver (ideal gas or real gas) selected?
@@ -391,10 +393,16 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         "solver.bulk_velocity",
         "a bulk-velocity driver",
     );
+    let driven = vec3::norm(get_v(case, "physics.body_force", [0.0; 3])) > 0.0;
     unsupported(
-        vec3::norm(get_v(case, "physics.body_force", [0.0; 3])) > 0.0,
+        driven && get_s(case, "solver.algorithm") == "pimple",
         "physics.body_force",
-        "physics.body_force (use physics.gravity)",
+        "physics.body_force in a run in time (pimple)",
+    );
+    unsupported(
+        driven && get_s(case, "solver.velocity_correction") == "face_flux",
+        "solver.velocity_correction",
+        "velocity_correction = \"face_flux\" with physics.body_force, where the velocity is formed from the faces already,",
     );
     unsupported(
         get_s(case, "solver.pseudo_mode") != "off",
@@ -547,6 +555,7 @@ impl VdState {
             DensityMode::Compressible
         };
         s.gravity = get_v(case, "physics.gravity", [0.0; 3]);
+        s.body_force = get_v(case, "physics.body_force", [0.0; 3]);
         s.reference_pressure = get_f(case, "fluid.reference_pressure");
         s.alpha_u = get_f(case, "solver.alpha_u");
         s.alpha_p = get_f(case, "solver.alpha_p");
@@ -659,6 +668,12 @@ impl VdState {
         if let Some(model) = &sst {
             solver.closure = Some(model.clone());
         }
+        if let Some(zones) = ZoneSources::from_case(case, geom)? {
+            solver.sources = Some(CellSources {
+                momentum: vec![[0.0; 3]; geom.n_cells()],
+                energy: zones.power(0.0),
+            });
+        }
         if get_b(case, "fluid.hydrostatic_init") {
             solver.initialise_hydrostatic(30);
         }
@@ -670,6 +685,19 @@ impl VdState {
             values,
             sst,
         })
+    }
+
+    /// The energy balance of a steady run with a given force or a source of heat in a zone (ADR 1887 D4).
+    pub fn energy_balance(&self) -> Option<Value> {
+        let s = &self.solver;
+        let driven = s.sources.is_some() || vec3::norm(s.settings.body_force) > 0.0;
+        if !driven || s.settings.transient.is_some() {
+            return None;
+        }
+        let b = s.energy_balance();
+        Some(json!({
+            "unit": "W", "sources": b.sources, "friction": b.friction, "walls": b.walls, "openings": b.openings, "rest": b.rest(),
+        }))
     }
 
     /// The turbulence model, if any.

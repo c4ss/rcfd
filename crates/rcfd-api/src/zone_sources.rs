@@ -27,7 +27,7 @@ pub fn enabled(case: &Case) -> bool {
 pub fn schema() -> Schema {
     Schema::named(
         Schema::object()
-            .doc("A volumetric source or a fixed value in a cell zone for the temperature or a scalar / species (steady SIMPLE/SIMPLEC and transient PISO/PIMPLE; ADR 0019)")
+            .doc("A volumetric source or a fixed value in a cell zone for the temperature or a scalar / species (steady SIMPLE/SIMPLEC and transient PISO/PIMPLE; with fluid.density = \"ideal_gas\" steady sources on the temperature only; ADR 0019, ADR 1887)")
             .field(
                 "target",
                 Schema::string("temperature")
@@ -50,7 +50,7 @@ pub fn schema() -> Schema {
             .field(
                 "value",
                 Schema::float(0.0)
-                    .doc("source: volumetric source, W/m^3 for the temperature (divided by physics.rho * physics.cp) and value per second for a scalar; fixed_value: the value in K or in the unit of the scalar"),
+                    .doc("source: volumetric source, W/m^3 for the temperature (divided by physics.rho * physics.cp; with fluid.density = \"ideal_gas\" it goes into the energy equation as it is) and value per second for a scalar; fixed_value: the value in K or in the unit of the scalar"),
             )
             .field(
                 "value_expression",
@@ -137,12 +137,15 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let ctx = exprs::spatial_context(case);
     for n in &all {
         let p = |f: &str| format!("zone_sources.{n}.{f}");
-        if crate::comp::enabled(case) || crate::vd::enabled(case) || alg == "coupled" {
+        if crate::comp::enabled(case) || alg == "coupled" {
             out.push(d(
                 format!("zone_sources.{n}"),
-                format!("zone sources act in the incompressible steady (simple, simplec) and transient (piso, pimple) algorithms, not with \"{alg}\" / the variable-density and compressible solvers"),
+                format!("zone sources act in the incompressible steady (simple, simplec) and transient (piso, pimple) algorithms and in the steady variable-density solver, not with \"{alg}\""),
             ));
             continue;
+        }
+        if crate::vd::enabled(case) {
+            out.extend(refused_with_a_gas(case, n));
         }
         let target = gs(case, &p("target"));
         let temperature = target == "temperature";
@@ -202,6 +205,32 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         if let Err(mut e) = compile_any(case, &p("value_expression"), &value_dims(temperature, fixed), &ctx) {
             out.append(&mut e);
         }
+    }
+    out
+}
+
+/// What a zone source with `fluid.density = "ideal_gas"` does not take (ADR 1887 D3).
+fn refused_with_a_gas(case: &Case, n: &str) -> Vec<Diagnostic> {
+    let p = |f: &str| format!("zone_sources.{n}.{f}");
+    let mut out = Vec::new();
+    if gs(case, "solver.algorithm") == "pimple" {
+        out.push(d(
+            format!("zone_sources.{n}"),
+            "a zone source in a run in time (pimple) is not supported with fluid.density = \"ideal_gas\"; steady runs take it".into(),
+        ));
+    }
+    if gs(case, &p("kind")) == "fixed_value" {
+        out.push(d(
+            p("kind"),
+            "kind = \"fixed_value\" is not supported with fluid.density = \"ideal_gas\"; use kind = \"source\" [W/m^3]"
+                .into(),
+        ));
+    }
+    if gf(case, &p("linear_coefficient")) != 0.0 {
+        out.push(d(
+            p("linear_coefficient"),
+            "a linear part is not supported with fluid.density = \"ideal_gas\"; give the source by value or value_expression [W/m^3]".into(),
+        ));
     }
     out
 }
@@ -347,6 +376,19 @@ impl ZoneSources {
                 solver.fixed = z.fixed;
             }
         }
+    }
+
+    /// Heat given to each cell at time `t`, W/m^3: the sources on the temperature as they stand in the case.
+    pub fn power(&self, t: f64) -> Vec<f64> {
+        let heat = |c: usize, it: &Item| it.expr.as_ref().map_or(it.value, |e| self.eval_cell(e, c, t));
+        let of = |c: usize| {
+            let here = self
+                .items
+                .iter()
+                .filter(|i| i.scalar.is_none() && !i.fixed && i.mask[c]);
+            here.map(|i| heat(c, i)).sum()
+        };
+        (0..self.centres.len()).map(of).collect()
     }
 
     /// Terms for the target (`None` is the temperature) at time `t`; `None` when no item acts on it.

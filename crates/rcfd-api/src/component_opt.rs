@@ -51,6 +51,10 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             crate::vd::enabled(case) && get_v(case, "physics.gravity", [0.0; 3]) != [0.0; 3],
             "gravity in the variable-density solver (physics.gravity, ADR 1479)",
         ),
+        (
+            crate::vd::enabled(case) && get_v(case, "physics.body_force", [0.0; 3]) != [0.0; 3],
+            "a body force in the variable-density solver (physics.body_force, ADR 1887)",
+        ),
     ];
     causes
         .iter()
