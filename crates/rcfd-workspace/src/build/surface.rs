@@ -510,9 +510,9 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     if let Some(r) = &made.layers {
         surface[LAYERS] = told(r, &read.patch_names());
     }
-    if let Some(why) = &made.tet.first_try {
+    if let Some(first) = &made.tet.first_try {
         // the second try gave the mesh (ADR 1835 H4)
-        surface["first_try"] = json!(why);
+        surface["first_try"] = json!(first.why);
     }
     if narrow.total > 0 {
         surface["narrow"] = json!(narrow);

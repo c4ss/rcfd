@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1894",
+  "item": "F-1838",
+  "base": "3fea4f6cc28bbea96f2b94eea0e25b485a4b6fac",
+  "status": "done",
+  "note": "ADR 1894, 2027-01-02: the volume mesher looks for faults of the surface after the first try that gives no mesh. Holes, edges with one or more than two triangles, turned triangles, sheets that touch in a point and a surface inside out are refused at once with number, place and advice, where up to nine tries went before. Both planted faults caught. Run 53238254590.",
+  "follow_ups": []
+}

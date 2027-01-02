@@ -126,6 +126,13 @@ impl Default for TetOptions {
     }
 }
 
+/// A first try of the refinement that gave no mesh.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstTry {
+    /// Why it ended.
+    pub why: String,
+}
+
 /// Counters from a run.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TetReport {
@@ -153,7 +160,7 @@ pub struct TetReport {
     /// Surface edges turned by the try with [`TetOptions::nearly_flat`].
     pub edges_turned: usize,
     /// Why the first try of the refinement ended, if the mesh is that of the second one, with spaced points.
-    pub first_try: Option<String>,
+    pub first_try: Option<Box<FirstTry>>,
 }
 
 /// A tetrahedral mesh with its conforming boundary surface.
@@ -1302,7 +1309,9 @@ fn build(surface: &TriSurface, opt: &Within, spaced: bool) -> Made<Ctx> {
                 "the filling began again with spaced points, which gave the mesh; its first try took {lost:.1} s and ended with: {}",
                 e.error
             );
-            c.rep.first_try = Some(e.error.to_string());
+            c.rep.first_try = Some(Box::new(FirstTry {
+                why: e.error.to_string(),
+            }));
             Ok(c)
         }
     }

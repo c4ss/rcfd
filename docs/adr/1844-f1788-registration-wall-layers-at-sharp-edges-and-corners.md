@@ -278,3 +278,12 @@ A test holds amendment 8. Its shape is the L-shaped part of ADR 1745, S9, with e
 | S16 | the part without layers; then with three layers on its held face, on its free surface, and on both, with and without `"allow"` | without layers: edges are turned and a wall face lies more than 1e-7 m from the surface, else the shape shows nothing. With layers: either the refusal that begins with "layers:", or a mesh with no turned edge and every boundary face within 1e-10 m of the surface | the lead's request; the part is 0.048 m long, so 1e-10 is far above rounding | a mesh or a refusal, not known which | | code verification |
 
 Planted fault "turned": `nearly_flat` stays on under layers. It can show only if the filling triangle by triangle gives up on this part. The first run tells; if it is not caught, it is not committed, and the addendum says so.
+
+## Addendum 5 (2027-01-02): results of run 53238254590 (`ubuntu-24.04`, on the join with the branches of ADR 1745 and 1835)
+
+| Row | Result |
+|---|---|
+| S16 | **met.** Without layers 132 edges are turned and the wall moves by up to 9.8e-5 m. With layers and `"allow"` there is a mesh on the held face and on the free surface, with no turned edge and the walls within 1.4e-15 m. Without `"allow"` both are refused. |
+| the tests of F-1749 and of this record | as in addendum 3. |
+
+**The fault "turned" was not caught:** with `nearly_flat` on under layers every number is the same. The filling triangle by triangle managed this part, so the try that turns edges was never reached. S16 therefore shows that the walls stay, not that amendment 8 is what keeps them. The fault is not committed, and the line of amendment 8 stays as a guard without a test of its own.
