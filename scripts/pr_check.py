@@ -58,13 +58,13 @@ BASELINE = "rcfd-api/baseline_hashes"
 HOOKS = "rcfd-project/edit_lock_f755"
 SHARDS_ALL = 4  # the scheduled gate's shards (ADR 0653 Amendment 4)
 LIST_SHARD = 500  # names of a list in one shard of the tests; a shard of everything has about 350 (ADR 1511 amendment 1)
-# Seconds counted per patch, by the crate its command tests: measured, ADR 1511 amendment 2. The new times stand in the result lines.
-PATCH_SECONDS = {"rcfd-api": 152, "rcfd-workspace": 146, "rcfd-mcp": 92, "rcfd-cli": 84, "rcfd-fem": 70, "rcfd-post": 68,
-                 "rcfd-fv": 67, "rcfd-mesh": 48, "rcfd-turb": 47, "rcfd-io": 39, "rcfd-particles": 35, "rcfd-runner": 32,
-                 "rcfd-project": 18, "rcfd-linalg": 17, "rcfd-core": 11}
+# Seconds counted per patch, by the crate its command tests: measured, ADR 1925. The new times stand in the result lines.
+PATCH_SECONDS = {"rcfd-runner": 301, "rcfd-cli": 201, "rcfd-workspace": 193, "rcfd-api": 174, "rcfd-mcp": 164, "rcfd-fem": 82,
+                 "rcfd-fv": 76, "rcfd-post": 68, "rcfd-mesh": 48, "rcfd-turb": 47, "rcfd-io": 45, "rcfd-particles": 35,
+                 "rcfd-linalg": 21, "rcfd-project": 18, "rcfd-core": 11}
 OTHER_CRATE_SECONDS, STUDIO_SECONDS, SCRIPT_SECONDS = 82, 28, 11
 SHARD_SECONDS = 6000  # of counted time in one shard of the mutations
-MUTATION_SHARDS_MAX = 8  # of the 20 hosted jobs at once, 8 are ci.yml's and 4 the tests'
+MUTATION_SHARDS_MAX = 12  # with ci.yml's 8 jobs, the tests' 4 and the one on Ubuntu 25; 40 at once were counted (ADR 1925)
 STUDIO = "apps/studio-web/"
 WINDOWS, UBUNTU = "windows-latest", "ubuntu-24.04"
 # Patches that a Windows runner cannot judge, each with the reason; verified in a shard of their own on UBUNTU (ADR 1527, F-1418).
