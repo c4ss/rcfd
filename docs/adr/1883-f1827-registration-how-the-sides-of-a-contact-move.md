@@ -115,3 +115,7 @@ That run was stopped before its Windows half began, since the faults below would
 - **The refusal at 1e-5 stays** as in amendment 3.
 - **N is never loosened:** it holds now and after F-1849.
 - The decision rule holds with N in it. The test is named `l_m_n_the_numbers_of_the_tightening`.
+
+## Amendment 5, 2027-01-02: check I, the stop after one pass
+
+The cycle that is stopped in its first pass (amendment 2) ended without a result on Linux in run 53266831914, in which another item had joined this branch: "i_1: stopped without a result". The fault is in the test. It made its token without `stops_twice`, and such a token ends the run at once and not after the pass in hand. The program makes it with `stops_twice` (ADR 1868 D5), and now the test does too. What is checked stays.
