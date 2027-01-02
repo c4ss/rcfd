@@ -1768,6 +1768,8 @@ settle but keeps cycling about a value: the last state then depends on where the
 - `iteration_means.last`: instead of `from`, the last N iterations. For reports only.
 - `iteration_means.reports`: names of the reports (empty = all).
 - `iteration_means.fields`: cell fields such as `ux`, `uy`, `uz`, `p`, `k` (empty = none). They need `from`.
+- `iteration_means.walls`: wall values, each averaged face by face (empty = none; F-1858, ADR 1914): `wall_shear`. They need `from`,
+  and go into `wall_<patch>.vtp` as `wall_shear_iteration_mean`, for the patches of `postprocessing.wall_patches` (empty = every wall).
 
 ```toml
 [iteration_means]

@@ -28,6 +28,8 @@ pub mod render;
 pub mod rotor;
 pub mod rotordyn;
 pub mod section;
+/// The period of a series, and whether its mean has come to rest (F-1858, ADR 1914).
+pub mod series;
 pub mod slopes;
 pub mod solid_acoustic;
 pub mod solid_aerodamp;

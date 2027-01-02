@@ -568,7 +568,8 @@ averages reports and fields over the iterations from `from` on, or the reports o
 `<out>/iteration_means.json` holds the window and, for each report, `mean`, `min`, `max` and, where the values repeat, `period` (in
 iterations), `cycles` (whole cycles in the window), `mean_whole_cycles` (over the last whole cycles only: the number to read) and
 `repeat_error`. The mean fields are in `solution.vtu` and in the snapshots beside the last state, as `ux_iteration_mean` and so on, and
-can be shown like any other field.
+can be shown like any other field. Wall values named in `walls` are averaged on each face and stand in `wall_<patch>.vtp`, as
+`wall_shear_iteration_mean`; a shear is averaged as a vector (F-1858, ADR 1914).
 
 **What the mean is not.** An iteration is a step of the solver with under-relaxation and has no length in time. The mean is a mean
 over the states that the solver passed through, each with the same weight:
@@ -594,6 +595,34 @@ N iterations were made since. Runs in time and `[mesh.adapt]` are refused.
 
 **A run that ends too early.** A run that converges or is stopped by a condition before iteration `from` has no means. It ends with a
 `warning` event of `kind = "iteration_means_empty"` (`from`, `iteration`), and the window in the file is empty.
+
+### Stop a steady run on its mean (F-1858, ADR 1914)
+
+`window_range` and `change` look at single values, so a run that swings about a steady mean never meets them. The type `mean_change`
+compares means instead:
+
+```toml
+[convergence.drag_mean]
+monitor = "drag"
+type = "mean_change"
+window = 300       # at least as long as the longest swing
+tolerance = 0.002  # with relative = true: 0.2 % of the mean
+relative = true
+```
+
+- **Window.** Choose it as long as the longest swing of the value or longer. If the last two windows show a period (the rule of
+  `[iteration_means]`), the run takes the whole cycles that fit into one window, so the window need not be a multiple of the period. A
+  window shorter than the swing does not find it, and the run most likely goes on to its limit.
+- **How many values.** With a period the condition needs three windows of whole cycles. Without one it needs four windows, and must hold at
+  every value of the last one, because two means can also agree by chance.
+- **Tolerance.** It bounds how far the mean still has to go and not only its last change: from the last three means the condition estimates
+  the way left of a value that settles more and more slowly. A steady drift stops the run only if it is below a ninth of the tolerance
+  per window.
+- With `relative = true` the change is divided by the mean. For a value that swings about zero use an absolute tolerance.
+- A value that is missing or no finite number never stops the run.
+
+The reason of the stop names the mean, the number of values and the period. To keep the means, add `[iteration_means]` with `last`, or
+with `from` for fields and wall values.
 
 ### Field store (ADR 0124)
 

@@ -18,16 +18,20 @@ pub enum ConditionKind {
     Below,
     /// The last value is at least (above) the tolerance, e.g. a divergence guard.
     Above,
+    /// The mean over the last `window` samples, or the whole cycles in them, has come to rest within the tolerance (F-1858,
+    /// ADR 1914; [`crate::series::settled_mean`]).
+    MeanChange,
 }
 
 impl ConditionKind {
-    /// Parse the settings-tree spelling (`window_range`, `change`, `below`, `above`).
+    /// Parse the settings-tree spelling (`window_range`, `change`, `below`, `above`, `mean_change`).
     pub fn parse(s: &str) -> Option<Self> {
         Some(match s {
             "window_range" => Self::WindowRange,
             "change" => Self::Change,
             "below" => Self::Below,
             "above" => Self::Above,
+            "mean_change" => Self::MeanChange,
             _ => return None,
         })
     }
@@ -44,7 +48,7 @@ pub struct Condition {
     pub kind: ConditionKind,
     /// Tolerance or threshold.
     pub tolerance: f64,
-    /// Window length in samples (window range; at least 2).
+    /// Window length in samples (window range and mean change; at least 2).
     pub window: usize,
     /// Interpret range / change relative to the magnitude of the monitored value.
     pub relative: bool,
@@ -57,6 +61,12 @@ impl Condition {
             return Err(Error::InvalidValue {
                 path: format!("convergence.{}.tolerance", self.name),
                 reason: "tolerance must be finite".into(),
+            });
+        }
+        if self.kind == ConditionKind::MeanChange && self.window < 2 {
+            return Err(Error::InvalidValue {
+                path: format!("convergence.{}.window", self.name),
+                reason: "a mean needs at least 2 samples; give the longest swing of the value or more".into(),
             });
         }
         if self.kind == ConditionKind::WindowRange && self.window < 2 {
@@ -102,6 +112,22 @@ impl Condition {
                         self.name, self.monitor, d, self.tolerance
                     )
                 })
+            }
+            ConditionKind::MeanChange => {
+                // the search for the period costs more than the other kinds: 50 tests in a window are enough (ADR 1914 D6)
+                if y.len() % (self.window / 50).max(1) != 0 {
+                    return None;
+                }
+                let m = crate::series::settled_mean(y, self.window, self.tolerance, self.relative)?;
+                let cycles = match m.period {
+                    Some(p) => format!("{} whole cycles of {p}", m.samples / p),
+                    None => "no period found".into(),
+                };
+                Some(format!(
+                    "convergence condition '{}' met: the mean of {} over the last {} samples ({cycles}) is {:.6e} and moves by \
+                     {:.3e} <= {:.3e}",
+                    self.name, self.monitor, m.samples, m.mean, m.change, self.tolerance
+                ))
             }
             ConditionKind::WindowRange => {
                 if y.len() < self.window {

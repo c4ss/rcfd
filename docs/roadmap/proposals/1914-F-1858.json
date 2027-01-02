@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1914",
+  "item": "F-1858",
+  "base": "c608ab4204320cee680802fe03f04e43d2f183ae",
+  "status": "partial",
+  "note": "ADR 1914, 2027-01-02, part 1 and the wall shear: [convergence.<name>] has the type mean_change, which stops a steady run that swings when the mean over whole cycles has no more than the tolerance left to go; a window shorter than the swing or a value that is no number does not stop it. [iteration_means] has walls = [\"wall_shear\"], the mean on each wall face in wall_<patch>.vtp.",
+  "gap": "Means of the wall heat flux and the film coefficient (row W2) need the wall fields of F-1796 on the main branch.",
+  "follow_ups": []
+}

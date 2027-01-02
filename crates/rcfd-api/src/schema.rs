@@ -1695,8 +1695,8 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "type",
-            Schema::enumeration("window_range", &["window_range", "change", "below", "above"]).doc(
-                "window_range: max-min over the last `window` samples <= tolerance; change: |last - previous| <= tolerance; below: last value <= tolerance; above: last value >= tolerance (interrupt, e.g. divergence guard)",
+            Schema::enumeration("window_range", &["window_range", "change", "below", "above", "mean_change"]).doc(
+                "window_range: max-min over the last `window` samples <= tolerance; change: |last - previous| <= tolerance; below: last value <= tolerance; above: last value >= tolerance (interrupt, e.g. divergence guard); mean_change: the mean over the last `window` samples, or the whole cycles of a swing in them, has come to rest within tolerance (for a run that swings and does not settle; window at least the longest swing; ADR 1914)",
             ),
         )
         .field(
@@ -1707,7 +1707,7 @@ pub fn case_schema() -> Schema {
             "window",
             Schema::int(10)
                 .range(2.0, 1e6)
-                .doc("Number of trailing samples for window_range"),
+                .doc("Number of trailing samples for window_range and mean_change"),
         )
         .field(
             "relative",
