@@ -207,3 +207,16 @@ Hosted run 53162464576, with the repaired test.
 One more file of that run was red, a check of F-1780, whose code was on top there and is not part of this item. G1 was run with its edit on Windows alone and is green there. The edit is not part of this branch and waits for the maintainer.
 
 **Step A is partial,** for E2 with 10-node cells alone. The loose old factor of amendment 5 is a step of its own, on another branch.
+
+### Addendum 2 to amendment 6 (2027-01-02, before its run): the line of D10 made an older test a matter of chance
+
+In run 53214110438 `b2_a_limit_above_the_need_changes_nothing` of F-1668 was red on Windows. It compares all that two runs of a small case say. Since D10 that includes the time to a tenth of a second, and on Linux the most memory. So the test is green when both runs round to the same number, as in the runs before. The log is cut before that line; the cause is read from the code. The older test is right.
+
+- **D17.** A run of less than 10 s says at its end "less than 10 s in all" and what was expected, without a number of its own. `cost` in the reply of `--json` keeps the seconds and the memory. Longer runs say what they said.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| M8 | the line for 1.24 s and for 1.26 s, with two amounts of memory, and the one for 12.3 s | the first two the same; the third has both numbers | D17 | met | exact | code verification |
+| M9 | the test of F-1668, unedited, 10 times on each system; M6 again | 0 failed | default output | 0 | exact | unchanged default output |
+
+**Results of addendum 2** (run 53240602690, Linux and Windows, clippy clean): M8 and M9 are met on both systems. Two short runs say "less than 10 s in all; expected before: about 0.2 GB", the long one has its 12.3 s and its memory. The test of F-1668 is green 10 times of 10 on each system, and M6 is green again.

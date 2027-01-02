@@ -1,8 +1,9 @@
 //! F-1771 (ADR 1827, amendment 4): the memory that `rcfd solid` tells for bodies that are condensed, and its lines before and
 //! after every run. M1 to M3: the peak of a run against what it told; M5: `condense = "auto"` and its estimate take the same
-//! way; M6: the two lines and `cost`. Every number is printed.
+//! way; M6: the two lines and `cost`; M8: two short runs say the same. Every number is printed.
 
-use serde_json::Value;
+use rcfd_api::solid_case::cost::say_took;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -208,5 +209,24 @@ fn m6_every_run_says_what_it_expects_and_what_it_took() {
     assert!(
         v["cost"].is_null() && !log.contains("expected: ") && !log.contains("took: "),
         "M6: {log}"
+    );
+}
+
+#[test]
+fn m8_two_short_runs_say_the_same_and_a_long_one_its_numbers() {
+    let line = |seconds: f64, held: u64| {
+        let took = json!({"seconds": seconds, "memory_bytes": held});
+        say_took(&json!({"expected": {"memory_bytes": 200_000_000_u64}, "took": took}))
+    };
+    let [one, other, long] = [
+        line(1.24, 140_000_000),
+        line(1.26, 160_000_000),
+        line(12.3, 160_000_000),
+    ];
+    println!("M8 {one}\nM8 {other}\nM8 {long}");
+    assert_eq!(one, other, "M8");
+    assert!(
+        long.contains("12.3 s") && long.contains("0.2 GB of memory at most"),
+        "M8: {long}"
     );
 }
