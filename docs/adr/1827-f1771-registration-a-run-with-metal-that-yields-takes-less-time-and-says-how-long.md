@@ -237,3 +237,15 @@ After amendment 5, for the loose form alone. F-1780, with which it was to be mea
 ### Addendum 1 to amendment 7 (2027-01-01, before any run): B3 and B4 in a hosted run of their own
 
 They were to be run by hand first. This machine is taken by a longer calculation, so a small hosted run with B3 to B6 and both planted faults takes the place of that, before the large one with B1 and B2. What was said of it holds: only the limit of 3 steps may be lowered after it, and then it is said here.
+
+### Addendum 2 to amendment 7 (2027-01-02): the small rows in run 53213786327, on Linux
+
+| Row | Result | Verdict |
+| --- | --- | --- |
+| B3 | 209 solves used the old factor and 44 gave up; the ten load steps differ from those without the setting by at most 4.1e-14 | met |
+| B4 | 280 solves used the old factor, with 3264 steps, and none gave up; 1 factor for 237; at most 3.7e-14 | met |
+| Faults 5 and 6 | each caught by its row | met |
+| B5, the small case | the test was red and was wrong: it compared the paths of the files written too, which name the folder of each case | open |
+| B6 | the test was red and was wrong: its case had a table of a material without a property, which is refused first | open |
+
+Both tests are corrected: B5 compares the report without the paths, and B6 leaves the empty table out. The limit of 3 steps in B3 stays. By hand, with a program from before the setting, both case files pass the check without the key. Both tests are run again before the large run with B1, B2 and B7. The older tests of B5 are left to the checks of the request.

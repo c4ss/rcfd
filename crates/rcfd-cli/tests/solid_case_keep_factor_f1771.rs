@@ -143,13 +143,17 @@ fn b1_b2_b7_a_large_ring_with_friction_takes_less_time() {
 #[test]
 fn b5_false_is_the_default() {
     let small = [2, 8, 4];
-    let [plain, off, on] = [
+    let [mut plain, mut off, on] = [
         ("plain", ""),
         ("off", "keep_factor = false\n"),
         ("on", "keep_factor = true\n"),
     ]
     .map(|(tag, key)| run(&case(tag, small, key)));
     println!("B5 {} factorisations", plain.0["report"]["yielding"]["factorisations"]);
+    // the paths of the files written name the folder of each case
+    for r in [&mut plain.0, &mut off.0] {
+        r["report"].as_object_mut().unwrap().remove("outputs").unwrap();
+    }
     assert_eq!(plain.0["report"], off.0["report"]);
     assert!(!plain.1.contains("used again") && !off.1.contains("used again"));
     println!(
@@ -168,8 +172,8 @@ fn b6_the_key_is_refused_beside_condense() {
     // without the metal, which refuses `condense` itself
     let text = std::fs::read_to_string(&file).unwrap();
     let (before, after) = text.split_once("[yielding.materials.o]").unwrap();
-    let text =
-        before.replace("yield_strength = [2.0e8, 1.3e8]\n", "") + "[output]" + after.split_once("[output]").unwrap().1;
+    let before = before.split_once("[temperature.materials.o]").unwrap().0;
+    let text = format!("{before}[output]{}", after.split_once("[output]").unwrap().1);
     std::fs::write(&file, text).unwrap();
     let (reply, log) = run(&file);
     println!("B6 {reply}\n{log}");
