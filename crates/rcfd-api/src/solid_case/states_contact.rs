@@ -147,8 +147,10 @@ pub(super) fn fields(solver: Schema) -> Schema {
             Schema::enumeration("change", &["change", "change_and_missing"])
                 .doc(
                     "What has to be within repeat_tolerance: change = the change of the last pass; change_and_missing = also the \
-                     estimate of what the passes to come would still change, in three passes in a row, from pass 6 on. It is an estimate: where a \
-                     small swing counts, repeat_tolerance must be smaller as well",
+                     estimate of what the passes to come would still change, in three passes in a row, from pass 6 on. It is an estimate and no bound: \
+                     at the worst tolerance 1.5 times repeat_tolerance was still to come where a slow part lay under a fast one, and 2.3 times \
+                     in a press fit; a node that starts to slide after the end is seen by no rule. Where a small swing counts, \
+                     repeat_tolerance must be smaller as well",
                 )
                 .hash_omit_default()
                 .write_omit_default(),
