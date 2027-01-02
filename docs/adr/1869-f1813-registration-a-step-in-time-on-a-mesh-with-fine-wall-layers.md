@@ -332,3 +332,27 @@ Ordered by the lead: the coupled solver gains most in steady runs, and E-6 compa
 For this the library gets one function that builds a hierarchy with the zeros. It is hidden from the documentation and only tests call it.
 
 **The range in which the gain of the coupled solver is measured:** one duct with layers, one run each, laminar, 20 iterations: 5.19 to 1.99 s an iteration. SIMPLEC keeps its default.
+
+## Results of amendment 5, the twin hierarchies, 2027-01-02
+
+[Run 53195816647](https://github.com/c4ss/rcfd/actions/runs/53195816647) (Windows, branch `gate/f1813-e`), 518 test files, 2974 tests passed, 1 failed.
+
+| Id | Measured | Limit | Verdict |
+|---|---|---|---|
+| E-1 | 1,704,659 hierarchies from 226 test files: none differs in an entry that is not zero | equal | passed, but see E-7 |
+| E-2 | 9,990,300 cycles: none differs in a bit, the sign of a zero included | equal | passed, but see E-7 |
+| E-3 | one test fails: `hierarchy_bits_f1376`, `l2_the_hierarchy_has_the_bits_of_the_set_up_of_before` | pass | **missed** |
+| E-4 | reached: pressure in time with and without coupled rows, coupled solver, overset, flux correction after a change of mesh, start from a potential flow. Not reached: both places of the variable-density solver, the non-symmetric pressure solve (`gmres`) | named | reported |
+| E-7 | the planted fault reported no difference in the one test it ran on | reported | **missed** |
+
+**E-7.** The fault dropped entries below 1e-3, and the small matrices of `amg_cache_adr1098` most likely have none below that. So it has not been shown yet that the comparison can fail. Until it has, E-1 and E-2 count as open.
+
+**E-3.** The failed test compares the whole set-up with a copy of the loops of before F-1376, the pattern included. It stops at "cube, prolongator 1: pattern": the stored zeros are missing, which is what the repair does. It is an existing test, so it is not edited here; that takes the maintainer's word.
+
+## Amendment 9, 2027-01-02, before the run: the planted fault again
+
+The same trial build and the same fault on tests whose coarse levels have small entries: `amg_contrast`, `amg_dominant_rows_f1386`, `parallel_kernels_f1185` of `rcfd-linalg`, and `small_fan_in_time_f1431` or, should that take too long, whatever of it ends within 30 minutes.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E-8 | planted fault, entries below 1e-3 dropped: hierarchies and cycles that differ | at least one each | a comparison that cannot fail proves nothing | thousands | none | code verification |
