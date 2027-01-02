@@ -140,11 +140,9 @@ fn p2_p3_p5_fewer_layers_in_closing_walls() {
         // a point that the filling put on the wall lies between two counts
         let given: BTreeSet<[u64; 3]> = s.points.iter().map(|p| p.map(f64::to_bits)).collect();
         let own = |t: &[usize; 3]| t.iter().all(|&v| given.contains(&m.points()[v].map(f64::to_bits)));
-        println!(
-            "{} of {} triangles are of the surface as given",
-            all.iter().filter(|a| own(&a.0)).count(),
-            all.len()
-        );
+        let compared = all.iter().filter(|a| own(&a.0)).count();
+        println!("{compared} of {} triangles are of the surface as given", all.len());
+        assert!(2 * compared > all.len());
         for (t, z) in &all {
             let n = z[0].len();
             counts.insert(n);
