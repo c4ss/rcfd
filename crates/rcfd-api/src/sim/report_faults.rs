@@ -27,7 +27,7 @@ impl Simulation {
         } else {
             ig::wall_force_and_moment_wall_velocity(&self.geom, &r.patch, &s.u, &p, 0.0, Some(&mu), 1.0, r.origin)?
         };
-        let load = match (r.kind, r.component.as_str()) {
+        let load = match (&r.kind, r.component.as_str()) {
             (ReportKind::Moment, _) => moment,
             (_, "pressure") => force.pressure,
             (_, "viscous" | "viscous_effective" | "viscous_molecular") => force.viscous,
