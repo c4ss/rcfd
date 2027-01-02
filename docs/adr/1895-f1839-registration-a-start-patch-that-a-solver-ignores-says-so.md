@@ -84,3 +84,9 @@ Run 53249891003, Ubuntu, at f98a2d140. A first run (53238410174, 4bfdc08be) had 
 `k` and `omega` act in a gas with k-omega SST, which the table at the top had from the code alone. The seven ignored pairs are the pressure in the four gas cases and all three variables in the density-based solver.
 
 The item is partial by the decision rule: whether the pressure patch of a gas takes effect (D4) is the maintainer's decision. That change is written with its tests on the branch `f1839-pressure-patch-acts`, whose run had not ended when this was written.
+
+## Addendum 2 (2027-01-02, on the branch `f1839-pressure-patch-acts` only): D4 as written and measured
+
+Run 53249891003, second job, Ubuntu, at e114d5148. With the change the pressure patch of a gas changes its 16 cells in all four gas cases, and SV338 stays for the three variables of the density-based solver alone. C1: the patched cells have the pressure of the patch, the others that of the start, the density follows the pressure at the same temperature, and a pressure of 0 is refused. The nine other test files pass without an edit, and both planted faults are caught.
+
+It changes the results of a case of a gas that has such a patch, and refuses one whose start pressure in compressible mode is not above 0. Merged only if the maintainer says so.
