@@ -1,4 +1,14 @@
-# F-1822: the height of the first cell and the friction of k_omega_sst
+# Brief: F-1822, the height of the first cell and the friction of k_omega_sst (lead, 2027-01-01)
+
+Branch: f1822-first-cell
+Items: F-1822
+ADR: 1878
+Rules version: 10
+Model: Claude Opus 5.6
+Issued: 2027-01-01
+Size (lead): not given; not given; not given; not given; 77841
+
+The lead gave this work as messages; the agent filed it here in its own words. The reading list is the agent's.
 
 Goal: on a wall-resolved mesh the friction of `k_omega_sst` is 7 percent low with the first cell centre at y+ 1, and 3 percent at 0.3, because omega falls as 1/y^2 and the flux between two cell centres carries too much of it outwards (found under F-1808). Say so in the docs, give a hint at the end of such a run, and offer an opt-in key if it holds on flows other than the pipe it was found on.
 
