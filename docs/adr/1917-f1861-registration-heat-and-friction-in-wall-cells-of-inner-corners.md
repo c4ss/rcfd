@@ -1,0 +1,105 @@
+# ADR 1917: F-1861 registration: heat and friction in wall cells of inner corners
+
+- Status: REGISTERED 2027-01-02, written before any code of F-1861 and before any run of its checks. Everything below is read from the code or worked out by hand
+- Item: F-1861, first stage: is there a fault, how large, and where
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`, version 10
+- Branch `f1861-inner-corner-walls`, from main
+
+Size (agent): partial; 1; 0; 1; 60000
+
+Brief: [docs/adr/briefs/f1861-inner-corner-walls.md](briefs/f1861-inner-corner-walls.md)
+
+## The suspicion
+
+In a user's large case the solved wall heat looks too low on leaning layer cells in inner corners, and the plain slope from wall to first cell looks too high. Nobody has checked this against an exact answer.
+
+The heat through a wall face with a given temperature has two parts: the temperature difference over the normal distance, and a part for the way from cell to face that runs along the wall. The second part needs the slope of the temperature *along the wall*. The code takes it from the gradient of the wall cell, a least-squares fit to the face neighbours.
+
+In an inner corner one of these neighbours lies round the corner, at the other wall. By symmetry it has nearly the same temperature, although it is much further from this wall. One linear slope for all neighbours then gives the cell a slope along the wall that the wall does not have. If the cell leans away from the corner, this takes heat away. The same gradient is in the matrix, so this is about the solution and not only about the report.
+
+Only the slope along the wall counts: the vector that multiplies the gradient lies in the plane of the face, so a normal part of the gradient, right or wrong, drops out.
+
+## Estimate by hand
+
+Right angle, bricks, two walls of temperature 0. The corner cell has four neighbours of equal weight after the weighting with 1/distance²: the wall, the cell above, the next cell along the wall, and the one round the corner. `A` is the true slope at the wall, `L` the lean (way along the wall over normal distance). The fit gives
+
+    along / normal = (1 + L) / (3 + L),   A / normal = 1 + L (1 + L)/(3 + L) + (1 + L²)/(2 (3 + L))
+
+and the heat is too low by `L * along / A`. The key `corrected` replaces the part of the gradient along the line from cell to face by the difference between the two. The slope along the wall then becomes `(along + L (A - normal)) / (1 + L²)`.
+
+| Lean | `owner` | `corrected` | `dropped` |
+|---|---|---|---|
+| 1/2 | -15 % | -18 % | 0 |
+| 5/6 | -25 % | -30 % | 0 |
+| 1 | -29 % | -36 % | 0 |
+
+So **`corrected` is not expected to cure this**; by this estimate it is worse than today. `dropped` is right here only because the wall has one temperature.
+
+**The wall face is not the only one.** The faces between the layers take the mean of the gradients of their two cells, and these cells have neighbours round the corner too. A key that acts on wall faces leaves them as they are. Where most of the resistance lies in the layers, a cure of the wall face alone should change the solved heat little. The rows S1 to S4 ask this.
+
+## Which equations share the formula
+
+Read at c608ab420, nothing run. "Options" means that `solver.gradient_boundary` can act there.
+
+| Equation | Part along the wall from the cell's gradient | Options |
+|---|---|---|
+| heat at constant density, carried scalars, `scalar.rs` | with `linear_upwind` and the limited schemes | yes |
+| heat of a gas, `varden.rs` | the same | no, the plain operator |
+| melting and freezing, `solidification.rs` | always | no |
+| electric potential | with its non-orthogonal correction | if selected |
+| momentum, `simple.rs`, `pimple.rs` | with such a scheme or a corrector; also with `wall_loads.cell_offset = "corrected"` | if selected |
+| momentum, `fractional.rs`, `varden.rs`, `vof.rs` | with a gradient | no |
+| momentum, `coupled.rs` | only its segregated form, or with `cell_offset` | no |
+| `k`, `omega`, `nuTilda` | only if `turbulence.convection` has a gradient; the default `upwind` has none. `k` has a given wall value only without a wall function; `omega` has one on every wall, but the wall law then often sets the wall cell itself | if selected |
+| radiation, Reynolds stresses | never | |
+
+For momentum the fault is known on flat walls too: ADR 1808 (F-1752, parked, not on main) found 14 % of the friction on tetrahedra in a logarithmic profile, with no corner. Its key took the slope along the wall from the velocities of the wall itself. So on tetrahedra a corner is not needed. On bricks it seems to be, and F2 below checks that.
+
+**Heat first.** The other equations get rows of their own after this stage.
+
+## Candidate cure, not more than that
+
+The slope along the wall comes from the given values of the wall faces around, as in ADR 1808, and the wall cell's own gradient is not used. This is exact for a wall of even temperature and for one whose temperature changes evenly. Three points are open: the faces round the corner must not enter that fit when both walls are one patch; a wall with a given heat or a coupled wall has no given values; and it does nothing for the faces between the layers. Any cure comes behind a key and its default is the maintainer's.
+
+## Cases
+
+- **Corner.** Two walls, y = 0 and x = 0, from the corner to 0.5, one cell thick. Only the layers are meshed: 8 of them, first height 0.0005, growth 1.3 (together 0.0119), 10 cells of 0.05 along each wall. The line from the corner runs along the diagonal; the next two lean by 2/3 and 1/3, all others stand upright. So the cells lean by 5/6, 1/2 and 1/6, and the first is the *corner cell*. Exact field `T = x y`, conductivity 1, no source. The walls are at 0 and the exact values are given on all other boundaries. Exact heat through a wall face: its area times x at its centre.
+- **Flat, uneven wall.** One flat wall, the same layers, all lines lean by 1, `T = y + 0.2 x`.
+- **Flat, curved profile.** The same mesh, wall at 0, `T = 1 - exp(-y / 0.002)`. The first and last cell of each layer do not count.
+
+"Held" means that the exact values stand in the cells and the heat is that of the operator. "Solved" means that the equation was solved with the exact values on the boundaries, without flow, `linear_upwind`, until the heat changes by less than 1e-9. All deviations are relative to the exact heat.
+
+## Checks
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| C1 | held, corner mesh, cells that stand upright, `owner` | 1e-9 | exact there | rounding | code verification |
+| C2 | held, corner cell, `owner` | reported; "shown" if 10 % or more too low | less would not explain the case | expected 25 % | solution verification (question, no limit) |
+| C3 | held, corner cell, `corrected` | reported | | expected 30 % too low | solution verification (question, no limit) |
+| C4 | held, corner cell, `dropped` | 2 % | the cell centre lies 0.8 % further from the corner than the face | 1.2 % | code verification |
+| C5 | held, second cell (lean 1/2, no neighbour round the corner), `owner` | 2 % | 0.2 % from the same cause | 1.8 % | code verification (control) |
+| F1 | held, flat uneven wall: `owner` and `corrected`; and `dropped` | 1e-9; `dropped` at least 10 % off | linear field; 0.2 times the lean | rounding; expected 20 % | code verification (control) |
+| F2 | held, flat wall, curved profile, `owner`: the part along the wall over the straight part | 1e-6 | the two neighbours along the wall cancel | rounding | code verification (control) |
+| F3 | the candidate, its formula in the test only: corner cell, and flat uneven wall | 2 %; 1e-9 | as C4 and F1 | as there | code verification |
+| S1 | solved, corner cell, `owner` | reported; "shown" if 10 % or more too low | as C2 | expected 15 to 30 % | solution verification (question, no limit) |
+| S2 | solved, corner cell, `corrected` and `dropped` | reported | | expected within 5 points of S1 | solution verification (question, no limit) |
+| S3 | solved with the exact gradient given to every face | 2 % | the gradient is the only approximation left that matters | not known | code verification |
+| S4 | for S1 to S3: plain slope at the wall, and temperature difference over normal distance between layers 1-2, 2-3, 3-4 | reported | | | solution verification (question, no limit) |
+
+**Planted fault:** the operator treats `owner` as `dropped`. F1 must fail.
+
+**Decision rule.**
+
+- C1, C4, C5, F1, F2 or S3 missed: the case or the explanation is wrong. The item stays todo and no cure is proposed.
+- C2 not shown: the explanation is wrong, and that is said.
+- C2 shown, S1 not shown: the operator is wrong in the corner cell, but the heat hardly changes, because the temperature of the cell moves until the heat fits. Then what the user sees is a slope that is too high, and not a heat that is too low.
+- C2 and S1 shown, and `dropped` in S2 within 5 %: a cure at the wall face is enough, and the candidate gets a registration of its own before its code.
+- C2 and S1 shown, and `dropped` in S2 not within 5 %: the gradient of the cells at the corner needs the cure and not the wall face alone. The candidate is then not enough.
+
+In every case the item is partial after this stage, as momentum and turbulence are not tested.
+
+**Not covered:** other angles than a right one, tetrahedra, flow and turbulence, outer corners (the heat has no finite value at their edge), walls with a given heat, coupled walls. The size seen in the user's case is not explained by this record.
+
+## Where this comes from
+
+This case takes the place of one planned in ADR 1862 (F-1806, not on main) and never run. That one had cells of 0.05 along a wall where the temperature changed over 0.02, so the wall heat would have been about 10 % off even with a perfect gradient. It also had most of its resistance outside the layers, where a fault in the layers can hardly be seen in the heat.

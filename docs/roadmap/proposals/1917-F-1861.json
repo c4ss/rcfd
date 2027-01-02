@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1917",
+  "item": "F-1861",
+  "base": "c608ab4204320cee680802fe03f04e43d2f183ae",
+  "status": "todo",
+  "note": "ADR 1917, 2027-01-02: registered, nothing run. Suspicion from a user's large case: in an inner corner the fitted gradient of a leaning wall cell has a slope along the wall that the wall does not have, and the heat comes out too low. By hand 15 to 29 percent for leans of 1/2 to 1 at a right angle; gradient_boundary = corrected is not expected to help, dropped is right only on walls of even temperature.",
+  "gap": "The corner case with an exact heat, its controls on flat walls, the solved heat; then momentum and turbulence, which share the formula. Any cure behind a key.",
+  "follow_ups": []
+}
