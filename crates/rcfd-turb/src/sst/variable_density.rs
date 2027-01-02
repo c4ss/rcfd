@@ -33,7 +33,7 @@ use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::convection::{convection, ConvScheme};
 use rcfd_fv::ddt::{History, TimeScheme};
 use rcfd_fv::diffusion::laplacian;
-use rcfd_fv::gradient::{green_gauss, least_squares};
+use rcfd_fv::gradient::{green_gauss, least_squares, point_neighbour_gradient};
 use rcfd_fv::pressure::divergence;
 use rcfd_fv::varden::EddyClosure;
 pub use rcfd_fv::varden::GasState;
@@ -129,11 +129,12 @@ impl CarriedScalar {
         let old = self.field.values.clone();
         let vol = g.mesh.cell_volumes();
         let bc = self.field.boundary_coeffs(g);
-        let grad = self
-            .convection
-            .needs_gradient()
-            .then(|| least_squares(g, &old, &self.field.boundary_values(g)));
-        let mut m = convection(g, mass_flux, &old, &bc, self.convection, grad.as_deref());
+        let bvals = self.field.boundary_values(g);
+        let grad = (self.convection.needs_gradient()).then(|| least_squares(g, &old, &bvals));
+        // ADR 1886: the convection's gradient over the point neighbours
+        let wide = point_neighbour_gradient(g, self.convection, &old, &bvals, &[]);
+        let wide = wide.as_deref().or(grad.as_deref());
+        let mut m = convection(g, mass_flux, &old, &bc, self.convection, wide);
         m.add(&laplacian(g, gamma, &bc, grad.as_deref()));
         let div = divergence(g, mass_flux);
         for c in 0..old.len() {

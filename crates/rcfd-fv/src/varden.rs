@@ -21,7 +21,7 @@ use crate::diffusion::laplacian;
 use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::gradient::{green_gauss, least_squares, limiter, Limiter};
+use crate::gradient::{green_gauss, least_squares, limiter, point_neighbour_gradient, turned_component, Limiter};
 use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, level_cells, pressure_bc, PressureBc,
 };
@@ -1152,8 +1152,11 @@ impl VarDensitySolver {
     fn density_faces(&self, q: &[f64], rho_b: &[f64]) -> Vec<f64> {
         let g = &self.geom;
         let mesh = &g.mesh;
-        let mut grad =
-            (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| least_squares(g, &self.rho, rho_b));
+        // ADR 1886: over the point neighbours where the geometry asks for it
+        let mut grad = (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| {
+            point_neighbour_gradient(g, ConvScheme::LinearUpwind, &self.rho, rho_b, &[])
+                .unwrap_or_else(|| least_squares(g, &self.rho, rho_b))
+        });
         if let Some(limited) = self.limited(true, &self.rho, rho_b, grad.as_deref()) {
             grad = Some(limited);
         }
@@ -1658,6 +1661,8 @@ impl VarDensitySolver {
             .energy_convection
             .needs_gradient()
             .then(|| least_squares(&g, &cells, &bvals));
+        // ADR 1886: the convection's gradient over the point neighbours
+        let wide = point_neighbour_gradient(&g, s.energy_convection, &cells, &bvals, &[]);
         // diffusivity k/cp at faces
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
@@ -1666,7 +1671,7 @@ impl VarDensitySolver {
             s.energy_convection == ConvScheme::LinearUpwind,
             &cells,
             &bvals,
-            grad.as_deref(),
+            wide.as_deref().or(grad.as_deref()),
         );
         // the eddy part of the heat diffusivity
         let mut gamma = gamma;
@@ -1681,7 +1686,7 @@ impl VarDensitySolver {
             &cells,
             &field_bc,
             s.energy_convection,
-            limited.as_deref().or(grad.as_deref()),
+            limited.as_deref().or(wide.as_deref()).or(grad.as_deref()),
         );
         m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
         let div = divergence(&g, &self.phi);
@@ -1847,11 +1852,14 @@ impl VarDensitySolver {
             }
             self.note_inflow(&bc, &rho_b);
             let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
+            // ADR 1886: the convection's gradient over the point neighbours
+            let turned = turned_component(&g, |c| u_old[c], k);
+            let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned);
             let limited = self.limited(
                 s.convection == ConvScheme::LinearUpwind,
                 &cells,
                 &bvals,
-                grad.as_deref(),
+                wide.as_deref().or(grad.as_deref()),
             );
             let mut m = convection(
                 &g,
@@ -1859,7 +1867,7 @@ impl VarDensitySolver {
                 &cells,
                 &bc,
                 s.convection,
-                limited.as_deref().or(grad.as_deref()),
+                limited.as_deref().or(wide.as_deref()).or(grad.as_deref()),
             );
             m.add(&laplacian(&g, &mu_f, &bc, grad.as_deref()));
             let held = self.balance_diagonal(&mut m, &cells, &bc, &div_phi);
