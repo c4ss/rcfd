@@ -111,12 +111,14 @@ fn numbers() {
                 let exact = -out * D * slope(field == "even", x, z);
                 let of = |v: &[rcfd_fv::scalar::PatchFlux]| v.iter().find(|p| p.patch == *wall).unwrap().diffusive;
                 table += &format!(
-                    "NUMBERS {name} | {} | {field} | {wall} | {exact:.6} | {:.6} | {:.6} | {:.6} | {:.6} | residuals {left:.0e?}\n",
+                    "NUMBERS {name} | {} | {field} | {wall} | {exact:.6} | {:.6} | {:.6} | {:.6} | {:.6} | residuals {:.0e} {:.0e}\n",
                     geom.mesh.n_cells(),
                     of(&before),
                     of(&now),
                     en.heat_flow_out(wall, D),
                     en.solved_heat_flow_out(wall, &|_| D),
+                    left[0],
+                    left[1],
                 );
             }
         }
