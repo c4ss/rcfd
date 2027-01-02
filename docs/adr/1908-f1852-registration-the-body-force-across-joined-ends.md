@@ -99,3 +99,30 @@ The item is done when P1 to P9 and W1 to W3 pass. A missed row is reported as mi
 | P10o | the same with `owner`: the sum of the pair | above 1e-4 | 2.9e-3 in the similar case above | 1e-3 | 10 | code verification (control) |
 
 The decision rule now reads P1 to P10. The page on the key gets the porous block as a second way to meet the fault.
+
+## Results by hand, 2027-01-02
+
+The program of 937984cef (Windows, one thread; the log shows that its crates were compiled from this branch), with the case texts of the rows. The tests themselves run with the checks of the request.
+
+| Row | Limit | By hand |
+|---|---|---|
+| P1 | 1e-9 | pair below 4e-17, cell below 2e-16, in all four |
+| P2 | 1e-8 | 2e-13 |
+| P2o | above 1e-2 | 0.008, 0.053 and 0.121 for cells 5, 55 and 99; the largest counts |
+| P3 | 1e-6 | below 1e-10, `simple` and `simplec` |
+| P4 | 1e-8 | 6e-11 and 7e-11 |
+| P5 | 1e-8 | 7e-11; the key moves the velocity by 2.8 % |
+| P5t | reported | key against source 7e-11, either against today 2.8 %: here the wall treatment adds nothing |
+| P6 | 1e-9 | pair 4e-17, cell 4e-14 |
+| P7 | 1e-9 | 2e-11 |
+| P10 | 1e-9 | pair 0, cell 3e-13 |
+| P10o | above 1e-4 | 3.2e-3; the heat at the wall is 3 % short |
+| W1 | said | said, with the key and cell 55 |
+| W2 | silent | silent in every run with `pair_mean`, with equal bricks and at rest |
+| W3 | no cell named | none named; the pair differs by 2.2e-3 and the surplus leaves by the open side |
+
+P8 and P9 were not run by hand.
+
+**P5t answers the open question.** The `acceleration` source gives the right flow because it takes the mean, not because of its wall treatment. In `simplec` today's default already balances the force at a wall (ADR 1539). `simple` was not compared.
+
+**A finding beside it: `bulk_velocity` does not settle on this channel.** The velocity swings without end, and `simplec` ends in a divergence: after 924 iterations with equal bricks, in the program of main to the same iteration, and after 5139 with uneven ones and the key. So it is neither this fault nor the key. It settles with ten times the viscosity. With `alpha_u = 0.5` or `upwind` the heat is right, but the residual still does not fall. P1 holds in every iteration, so its two `bulk_velocity` runs now take 300 iterations in the test and not 4000 and 6000; the limit stays. The cause was not looked for.

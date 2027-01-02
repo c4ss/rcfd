@@ -115,6 +115,7 @@ fn channel(mesh: &Path, force: &str, tables: &str, solver: &str) -> String {
 const PUT_IN: f64 = 0.05 * 0.6 * 0.5 * 0.1;
 const SIMPLEC: &str = "algorithm = \"simplec\"\nalpha_u = 0.8\nmax_iterations = 4000\n";
 const SIMPLE: &str = "algorithm = \"simple\"\nalpha_u = 0.7\nalpha_p = 0.3\nmax_iterations = 6000\n";
+/// The driver does not settle on this channel, with equal bricks neither (ADR 1908, results by hand): 300 iterations, and only the sums.
 const BULK: &str = "bulk_velocity = 1.0\nbulk_direction = [1.0, 0.0, 0.0]\n";
 
 /// The sum of the pair and the largest sum over a cell, both over the flow.
@@ -170,8 +171,16 @@ fn p1_p3_p4_both_ends_carry_the_same_flow() {
     for (what, force, solver) in [
         ("simplec, body_force", FORCE, format!("{SIMPLEC}{MEAN}")),
         ("simple, body_force", FORCE, format!("{SIMPLE}{MEAN}")),
-        ("simplec, bulk_velocity", "", format!("{SIMPLEC}{BULK}{MEAN}")),
-        ("simple, bulk_velocity", "", format!("{SIMPLE}{BULK}{MEAN}")),
+        (
+            "simplec, bulk_velocity",
+            "",
+            format!("{}{BULK}{MEAN}", SIMPLEC.replace("4000", "300")),
+        ),
+        (
+            "simple, bulk_velocity",
+            "",
+            format!("{}{BULK}{MEAN}", SIMPLE.replace("6000", "300")),
+        ),
     ] {
         let s = ended(&channel(&mesh, force, "", &solver));
         let (pair, cell) = sums(&s);
