@@ -8,6 +8,7 @@ use crate::cht::ChtModel;
 use crate::comp::{self, CompState};
 use crate::electric::ElectricState;
 use crate::exprs;
+use crate::growth_guard::{Carried, GrowthGuard, Notice};
 use crate::level::{settled, Hold};
 use crate::lumped::Components;
 use crate::phase_change::PhaseState;
@@ -55,6 +56,7 @@ use std::sync::Arc;
 mod adapt;
 mod breakdown;
 mod dynmesh_turb;
+mod growth_watch;
 mod overset;
 mod restart;
 mod sliding;
@@ -711,9 +713,11 @@ fn sliding_sector_pair(
 /// an angle of 0, the mesh is exactly the one built).
 pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     cancel::point();
-    let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;
+    let mesh = build_untransformed_mesh(case)?;
+    let lost = mesh.lost_faces().to_vec();
+    let mesh = crate::mesh_exclude::apply(case, mesh)?;
     cancel::point();
-    crate::mesh_transform::apply(case, mesh)
+    crate::mesh_transform::apply(case, mesh).map(|m| m.with_lost_faces(lost))
 }
 
 /// True for a file whose first bytes are the netCDF magic `CDF` (F-1127, ADR 0958 D1); false where it cannot be read.
@@ -799,6 +803,7 @@ pub(crate) fn failed_topology(path: &Path) -> Option<rcfd_mesh::mesh::MeshTopolo
 /// What a case does to the mesh of its file after it is read (split out of [`build_untransformed_mesh`] for F-1099,
 /// ADR 1343 D3): the scale, the periodic pairs, the interfaces.
 pub(crate) fn finish_file_mesh(case: &Case, mesh: Mesh) -> std::result::Result<Mesh, Vec<Diagnostic>> {
+    let lost = mesh.lost_faces().to_vec();
     let s = get_f(case, "mesh.scale");
     let mesh = if (s - 1.0).abs() > 1e-15 {
         gen::warp(&mesh, |p| vec3::scale(p, s)).map_err(|e| diag("mesh", e.to_string()))?
@@ -807,7 +812,9 @@ pub(crate) fn finish_file_mesh(case: &Case, mesh: Mesh) -> std::result::Result<M
     };
     // F-1029 (ADR 1021 D4): the pairs of `mesh.periodic_pairs`, after the scale; without the table the mesh as read
     // F-1030 (ADR 1111 D3): then the joins of `mesh.interfaces`; without the table the mesh unchanged
-    crate::periodic_pairs::apply(case, mesh).and_then(|m| crate::mesh_interfaces::apply(case, m))
+    crate::periodic_pairs::apply(case, mesh)
+        .and_then(|m| crate::mesh_interfaces::apply(case, m))
+        .map(|m| m.with_lost_faces(lost))
 }
 
 /// The mesh of the case before its transform (the whole of `build_mesh` before ADR 0155).
@@ -1355,12 +1362,16 @@ struct EnergyState {
     hold: Option<Hold>,
     /// The temperature has reached its uniform answer (F-1330).
     settled: bool,
+    /// Looks whether the values grow from sweep to sweep (F-1797), and what it last said.
+    guard: GrowthGuard,
+    notice: Option<Notice>,
 }
 
 impl EnergyState {
     /// One steady sweep on the flux `phi`, with the radiation and its non-radiative face diffusivity when it is on.
     fn sweep(&mut self, phi: &[f64], radiation: Option<(&mut Radiation, Option<Vec<f64>>)>) {
         let geom = self.solver.geom.clone();
+        let before = self.guard.before(&self.solver.t);
         if let Some(h) = &mut self.hold {
             let en = &mut self.solver;
             let gamma = |f: usize| en.alpha_face.as_ref().map_or(en.alpha, |a| a[f]);
@@ -1380,6 +1391,29 @@ impl EnergyState {
             h.after(&geom, &mut en.t.values);
         }
         self.settled = balanced && settled(&geom, &en.t, en.source.as_deref(), en.sink.as_deref());
+        self.look(before, None);
+    }
+
+    /// One step of size `dt` in time.
+    fn advance(&mut self, phi: &[f64], dt: f64, scheme: TimeScheme) {
+        let before = self.guard.before(&self.solver.t);
+        self.res_t = self.solver.advance(phi, dt, scheme);
+        self.look(before, Some(dt));
+    }
+
+    /// Gives the guard the values `before` the sweep that has just ended, and in time its step.
+    fn look(&mut self, before: Option<Vec<f64>>, dt: Option<f64>) {
+        let Some(before) = before else { return };
+        let en = &mut self.solver;
+        let mut now = Carried {
+            geom: &en.geom,
+            field: &en.t,
+            source: en.source.as_deref(),
+            sink: en.sink.as_deref(),
+            fixed: en.fixed.as_deref(),
+            relax: dt.is_none().then_some(&mut en.relax),
+        };
+        self.notice = self.guard.look(&before, &mut now, dt);
     }
 
     /// Has the temperature converged to `tol`, or reached its uniform answer?
@@ -1630,6 +1664,8 @@ pub struct Simulation {
     steady_guard: Option<rcfd_fv::simple::SteadyGuard>,
     /// The first trip of the steady divergence guard (the run-control driver ends the run on it).
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
+    /// The watch of the time of a run in time (F-1748, ADR 1804).
+    pace: crate::time_watch::TimeWatch,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
     /// Whether a steady run stands without having settled (F-1350, ADR 1426).
@@ -2625,6 +2661,8 @@ impl Simulation {
                 res_t: 1.0,
                 hold,
                 settled: false,
+                guard: GrowthGuard::of(case, false),
+                notice: None,
             })
         } else {
             None
@@ -3115,6 +3153,7 @@ impl Simulation {
             failure: None,
             steady_guard,
             steady_diverged: None,
+            pace: Default::default(),
             growth: Default::default(),
             standing: Default::default(),
             range: Default::default(),
@@ -3974,6 +4013,17 @@ impl Simulation {
         self.failure.as_deref()
     }
 
+    /// Whether the run ended because its moving mesh was pressed flat (F-1739, ADR 1795 D1).
+    pub fn mesh_squeezed(&self) -> bool {
+        let why = self.failure.as_deref().unwrap_or_default();
+        self.dynmesh.as_ref().is_some_and(|dm| dm.pressed_flat(why))
+    }
+
+    /// Whether the run was ended because its time stood still or its step had collapsed (F-1748, ADR 1804).
+    pub fn time_step_collapsed(&self) -> bool {
+        self.pace.tripped
+    }
+
     /// Whether the PIMPLE/PISO divergence guard (ADR 0067), the steady divergence guard (ADR 0077) or
     /// `turbulence.stop_on_runaway` (ADR 1425) stopped the run.
     pub fn diverged(&self) -> bool {
@@ -4472,9 +4522,9 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
-    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730).
+    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597; SV333, ADR 1871), from the state at hand, and SV323 (ADR 1730).
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
-        match &self.engine {
+        let mut slips = match &self.engine {
             Engine::Steady(s) => {
                 let mut slips = crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p);
                 // SV331 (ADR 1818)
@@ -4490,7 +4540,18 @@ impl Simulation {
                 flat.iter().map(|s| s.rule()).collect()
             }
             _ => Vec::new(),
-        }
+        };
+        // SV333 (ADR 1871)
+        let t = match &self.engine {
+            Engine::VarDensity(v) => Some(&v.solver.t),
+            _ => self.energy.as_ref().map(|e| &e.solver.t),
+        };
+        slips.extend(
+            t.into_iter().flat_map(|t| {
+                crate::setup_slips::inflow_without_temperature(&self.case, &self.geom, self.velocity(), t)
+            }),
+        );
+        slips
     }
 
     /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.
@@ -4902,7 +4963,7 @@ impl Simulation {
                         }
                         en.solver.history.push(en.solver.t.values.clone(), dt);
                     } else {
-                        en.res_t = en.solver.advance(&s.phi, dt, s.settings.time_scheme);
+                        en.advance(&s.phi, dt, s.settings.time_scheme);
                     }
                 }
                 s.time += dt;
@@ -5647,7 +5708,7 @@ impl Simulation {
                             en.solver.source = tw_heat;
                         }
                     }
-                    en.res_t = en.solver.advance(&s.phi, dt, s.settings.time_scheme);
+                    en.advance(&s.phi, dt, s.settings.time_scheme);
                     let bous = en
                         .buoyancy
                         .then(|| boussinesq_force(&self.geom, &en.solver.t, en.beta, en.gravity, en.t_ref));
@@ -6066,6 +6127,7 @@ impl Simulation {
                 summary.time = t;
             }
         }
+        self.watch_time(&mut summary);
         self.done = summary.done;
         self.converged = summary.converged;
         // F-1593, ADR 1678: how far the points are off the walls they slide along, with [dynamic_mesh.slide]
@@ -6079,6 +6141,7 @@ impl Simulation {
         }
         self.watch_growth(&summary);
         self.watch_range(&mut summary);
+        self.watch_carried(&mut summary);
         self.watch_finite(&mut summary);
         self.watch_values(&mut summary);
         self.say_time_fallback(summary.index);
@@ -6101,11 +6164,34 @@ impl Simulation {
         self.landing_warnings.extend(dm.look(&self.geom.mesh, step.time));
         let Some(why) = self.failure.as_mut() else { return };
         if broke || why.starts_with(crate::dynmesh::FAILURE) {
-            if let Some(note) = dm.squeeze_note() {
+            if let Some(note) = dm.squeeze_note(dm.pressed_flat(why)) {
                 *why = format!("{why}; {note}");
                 self.stop_reason = Some(why.clone());
             }
         }
+    }
+
+    /// F-1748, ADR 1804: ends a run in time that cannot reach its end any more.
+    fn watch_time(&mut self, step: &mut StepSummary) {
+        if step.done || self.is_steady() {
+            return;
+        }
+        let Some(why) = self.pace.step(step.time, self.end_time) else {
+            return;
+        };
+        let volumes = self.geom.mesh.cell_volumes();
+        let least = (0..volumes.len()).min_by(|a, b| volumes[*a].total_cmp(&volumes[*b]));
+        let cell = least.map(|c| {
+            let [x, y, z] = self.geom.mesh.cell_centres()[c];
+            format!(
+                "; the smallest cell of the mesh is cell {c} at ({x:.4e}, {y:.4e}, {z:.4e}) m with {:.3e} m^3",
+                volumes[c]
+            )
+        });
+        let why = format!("step {}: {why}{}", step.index, cell.unwrap_or_default());
+        step.done = true;
+        self.stop_reason = Some(why.clone());
+        self.failure = Some(why);
     }
 
     /// F-1315, ADR 1387: looks at the residuals of a steady iteration and hands out one warning when they have grown; with
@@ -7259,6 +7345,7 @@ impl Simulation {
                 })
             }),
         });
+        self.add_carried(&mut v);
         if let Some(g) = self.residual_growth() {
             v["residual_growth"] = g.to_json(self.done);
         }
