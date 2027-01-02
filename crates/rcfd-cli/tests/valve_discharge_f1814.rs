@@ -9,7 +9,7 @@
 use rcfd_core::vec3::{norm, Vec3};
 use rcfd_io::native_mesh::{write_file, NativeMesh};
 use rcfd_mesh::boundary_layers::WallLayers;
-use rcfd_mesh::gen::rectilinear_2d;
+use rcfd_mesh::mesh::Mesh;
 use rcfd_mesh::near_size::NearSize;
 use rcfd_mesh::quality::compute_metrics;
 use rcfd_mesh::surface::TriSurface;
@@ -77,6 +77,8 @@ const SIX: Lift = Lift {
 /// Edges in mm: in the gap, in the jet, in the port, in the cylinder; and the wall layers in mm.
 struct Sizes {
     edges: [f64; 4],
+    /// Of the surface outside the gap and the jet, for a tetrahedron that fits the last layer (amendment 6).
+    wall: f64,
     layers: (f64, f64, usize),
 }
 
@@ -87,7 +89,8 @@ const RATIO: f64 = 1.31;
 fn sizes(gap: f64, level: usize) -> Sizes {
     let f = RATIO.powi(level as i32);
     Sizes {
-        edges: [gap / 5.33, 1.2, 2.2, 6.0].map(|h| h / f),
+        edges: [gap / 5.33, 1.2, 2.0, 6.0].map(|h| h / f),
+        wall: 2.0 / f,
         layers: [(0.0060, 1.36, 9), (0.0046, 1.25, 12), (0.0035, 1.18, 16)][level],
     }
 }
@@ -301,31 +304,66 @@ fn surface(lift: f64) -> (TriSurface, BTreeMap<u32, String>) {
     (s, names)
 }
 
-/// Cells along x whose longest edge is the size wanted in the gas: `NearSize` reads them as a bound for the tetrahedra. In the
-/// gap it holds for x > 0 only, where no part of the wide cylinder lies.
-fn sizes_along_x([gap, jet, port, cylinder]: [f64; 4]) -> NearSize {
-    let wide = 0.5 * cylinder;
-    // the border between two cells lies midway between their centres; that to the cylinder has to lie at x = 0
-    let first = 0.25 * (wide - gap);
-    let mut xs = vec![first];
-    while xs[xs.len() - 1] < 6.0 {
-        xs.push(xs[xs.len() - 1] + gap);
+/// How much an edge may grow from one place to the next, for each length between them (amendment 6).
+const GRADING: f64 = 0.25;
+
+/// The edge wanted at the distance `r` from the axis and at `x`, mm: that of the gap, the jet and the port, each growing with the
+/// distance from there, and at most that of the cylinder.
+fn edge_at(x: f64, r: f64, lift: f64, [gap, jet, port, cylinder]: [f64; 4]) -> f64 {
+    let off = |v: f64, lo: f64, hi: f64| (lo - v).max(v - hi).max(0.0);
+    let from = |h: f64, x0: f64, x1: f64, r0: f64, r1: f64| h + GRADING * off(x, x0, x1).hypot(off(r, r0, r1));
+    from(gap, cone_top() - 4.0 - lift, 6.0, 16.0, 23.5)
+        .min(from(jet, 0.0, 35.0, 0.0, 30.0))
+        .min(from(port, 0.0, 141.0, 0.0, 30.0))
+        .min(cylinder)
+}
+
+/// [`edge_at`] for the tetrahedra: cubes of that edge at the centres of a grid that is as fine as they are.
+fn sizes_in_space(lift: f64, edges: [f64; 4]) -> NearSize {
+    const CORNERS: [[f64; 3]; 8] = [
+        [-0.5, -0.5, -0.5],
+        [0.5, -0.5, -0.5],
+        [0.5, 0.5, -0.5],
+        [-0.5, 0.5, -0.5],
+        [-0.5, -0.5, 0.5],
+        [0.5, -0.5, 0.5],
+        [0.5, 0.5, 0.5],
+        [-0.5, 0.5, 0.5],
+    ];
+    const SIDES: [[usize; 4]; 6] = [
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [2, 3, 7, 6],
+        [0, 4, 7, 3],
+        [1, 2, 6, 5],
+    ];
+    let wide = 20.0;
+    let mut open: Vec<(Vec3, f64)> = (0..90)
+        .map(|n| [n % 10, n / 10 % 3, n / 30])
+        .map(|[i, j, k]| {
+            (
+                [
+                    -50.0 + wide * i as f64,
+                    wide * (j as f64 + 0.5),
+                    wide * (k as f64 + 0.5),
+                ],
+                wide,
+            )
+        })
+        .collect();
+    let (mut points, mut cells) = (Vec::new(), Vec::new());
+    while let Some((c, side)) = open.pop() {
+        let edge = edge_at(c[0], c[1].hypot(c[2]), lift, edges);
+        if side > edge {
+            open.extend(CORNERS.map(|d| ([0, 1, 2].map(|k| c[k] + 0.5 * side * d[k]), 0.5 * side)));
+            continue;
+        }
+        let first = points.len();
+        points.extend(CORNERS.map(|d| [0, 1, 2].map(|k| (c[k] + edge * d[k]) * 1e-3)));
+        cells.push(SIDES.map(|f| f.map(|p| first + p).to_vec()).to_vec());
     }
-    while xs[xs.len() - 1] < 35.0 {
-        xs.push(xs[xs.len() - 1] + jet);
-    }
-    while xs[xs.len() - 1] < 140.0 {
-        xs.push(xs[xs.len() - 1] + port);
-    }
-    let mut before = vec![first - wide];
-    while before[before.len() - 1] > -60.0 {
-        before.push(before[before.len() - 1] - cylinder);
-    }
-    before.reverse();
-    before.extend(xs);
-    let xs: Vec<f64> = before.iter().map(|x| x * 1e-3).collect();
-    let thin = 1e-3 * 1e-2 * gap;
-    NearSize::of(&rectilinear_2d(&xs, &[0.0, thin], thin).unwrap())
+    NearSize::of(&Mesh::from_cell_faces(points, &cells, &[]).unwrap())
 }
 
 const WALLS: [&str; 7] = ["body", "valve", "port", "seat", "tap", "plate", "cylinder"];
@@ -333,14 +371,15 @@ const WALLS: [&str; 7] = ["body", "valve", "port", "seat", "tap", "plate", "cyli
 /// Writes `valve.rcfdmesh` into `dir`; what the mesh is.
 fn build(dir: &Path, lift: f64, sizes: &Sizes, with_layers: bool) -> Value {
     let (s, names) = surface(lift);
-    let [gap, jet, port, cylinder] = sizes.edges.map(|h| h * 1e-3);
+    let [gap, jet, port, _] = sizes.edges.map(|h| h * 1e-3);
+    let wall = sizes.wall * 1e-3;
     let part = |from: f64, to: f64, r: f64, h: f64| SizeField::Box {
         lo: [from * 1e-3, -1e-3, -1e-3],
         hi: [to * 1e-3, r * 1e-3, r * 1e-3],
         h,
     };
     let mut opt = VolumeOptions::new(SizeField::Min(vec![
-        SizeField::Uniform(cylinder),
+        SizeField::Uniform(wall),
         // the flat face of the valve is left out
         part(cone_top() - 4.0 - lift, 6.0, 23.5, gap),
         part(0.0, 35.0, 30.0, jet),
@@ -348,11 +387,12 @@ fn build(dir: &Path, lift: f64, sizes: &Sizes, with_layers: bool) -> Value {
         SizeField::Curvature {
             theta: 0.3,
             h_min: gap,
-            h_max: cylinder,
+            h_max: wall,
         },
     ]));
     opt.remesh.feature_angle_deg = 20.0;
-    opt.tet.near = Some(Arc::new(sizes_along_x(sizes.edges)));
+    opt.remesh.gradient = GRADING;
+    opt.tet.near = Some(Arc::new(sizes_in_space(lift, sizes.edges)));
     if with_layers {
         let (first, growth, count) = sizes.layers;
         let stack = WallLayers {
@@ -366,7 +406,9 @@ fn build(dir: &Path, lift: f64, sizes: &Sizes, with_layers: bool) -> Value {
     let made = volume_mesh(&s, &names, &opt).unwrap();
     let seconds = begin.elapsed().as_secs_f64();
     let mesh = made.mesh;
-    let angles = compute_metrics(&mesh).non_orthogonality;
+    let metrics = compute_metrics(&mesh);
+    let angles = metrics.non_orthogonality;
+    let ratios = metrics.volume_ratio;
     let inner = &angles[..mesh.n_internal_faces()];
     let steep = inner.iter().filter(|a| **a > 70.0).count() as f64 / inner.len() as f64;
     let area = |p: &str| -> f64 {
@@ -397,6 +439,7 @@ fn build(dir: &Path, lift: f64, sizes: &Sizes, with_layers: bool) -> Value {
     let v = json!({
         "cells": mesh.n_cells(), "tetrahedra": tets, "seconds": seconds, "tries": made.tries,
         "largest_angle": angles.iter().copied().fold(0.0, f64::max), "share_above_70": steep,
+        "largest_ratio": ratios.iter().copied().fold(1.0, f64::max), "ratios_above_10": ratios.iter().filter(|r| **r > LIMIT_RATIO).count(),
         "volume_share": mesh.total_volume() * 1e9 / quarter_volume(&outline(lift)),
         "areas_mm2": areas, "layers": layers, "bare": bare,
     });
@@ -408,12 +451,16 @@ fn build(dir: &Path, lift: f64, sizes: &Sizes, with_layers: bool) -> Value {
     v
 }
 
-/// Q1, and with layers Q3 (amendment 2): the cones of valve and seat carry the count that was asked for.
+/// Q4 (amendment 5): how far the volumes of two neighbouring cells may differ.
+const LIMIT_RATIO: f64 = 10.0;
+
+/// Q1, Q4, and with layers Q3 (amendment 2): the cones of valve and seat carry the count that was asked for.
 fn check_mesh(m: &Value, with_layers: bool) {
     let f = |k: &str| m[k].as_f64().unwrap();
     assert!(f("largest_angle") <= 85.0, "{m}");
     assert!(f("share_above_70") <= 0.02, "{m}");
     assert!((f("volume_share") - 1.0).abs() <= 0.01, "{m}");
+    assert!(f("largest_ratio") <= LIMIT_RATIO, "{m}");
     for wall in ["valve", "seat", "tap"] {
         let share = m["layers"][wall]["count"].as_f64().unwrap_or(0.0);
         assert!(!with_layers || share >= 0.9, "{wall}: {share}, {m}");
@@ -622,8 +669,9 @@ fn c2_the_surface_of_the_quarter_is_closed() {
 /// The fast mesh of F1, at 4 mm.
 fn fast_mesh(dir: &Path) -> Value {
     let sizes = Sizes {
-        edges: [1.3, 2.6, 4.5, 12.0],
-        layers: (0.05, 1.3, 3),
+        edges: [1.3, 2.6, 3.0, 12.0],
+        wall: 3.0,
+        layers: (0.05, 1.5, 5),
     };
     build(dir, FOUR.mm, &sizes, true)
 }
@@ -673,15 +721,36 @@ fn the_start_of_stage_2_holds() {
     println!("TIME {} cells: 1500 iterations in {seconds:.0} s", m["cells"]);
 }
 
-/// The coarsest registered mesh: built, valid, with layers (amendment 2). No flow is calculated.
+/// A registered mesh at 4 mm: built, valid, with layers, without jumps (amendments 2 and 5). No flow is calculated.
+fn mesh_proof(level: usize) {
+    let dir = own_folder("mesh");
+    let m = build(&dir, FOUR.mm, &sizes(GAP_FOUR, level), true);
+    println!("MESH 4 mm level {level} {m}");
+    check_mesh(&m, true);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 #[ignore = "heavy: the coarse mesh at 4 mm (ADR 1870), run once on a hosted machine"]
 fn mesh_proof_4mm() {
-    let dir = own_folder("mesh");
-    let m = build(&dir, FOUR.mm, &sizes(GAP_FOUR, 0), true);
-    let _ = std::fs::remove_dir_all(&dir);
-    println!("MESH 4 mm coarse {m}");
+    mesh_proof(0);
+}
+
+#[test]
+#[ignore = "heavy: the medium mesh at 4 mm (ADR 1870), run once on a hosted machine"]
+fn mesh_proof_4mm_medium() {
+    mesh_proof(1);
+}
+
+/// The fast mesh of F1 has no jumps either (amendment 6).
+#[test]
+#[ignore = "a mesh of about 100 000 cells (ADR 1870), run once on a hosted machine"]
+fn mesh_proof_fast() {
+    let dir = own_folder("fast");
+    let m = fast_mesh(&dir);
+    println!("MESH fast {m}");
     check_mesh(&m, true);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// The cost of an iteration of stage 2 on the coarse mesh (amendment 2). It prints no flow and no coefficient.

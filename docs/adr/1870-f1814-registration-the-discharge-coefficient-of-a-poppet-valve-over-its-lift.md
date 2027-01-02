@@ -351,3 +351,29 @@ So turbulence, speed and outlet pressure of the start do not decide it. There ar
 | F1 | 0.085 | 4.2 | 8.4 | **14** | **39** |
 
 So the registered meshes would miss Q4 at the wall of the cylinder by this alone. Besides, the sizes lie in boxes beside each other, 0.54 mm at the gap next to 6 mm in the cylinder, with nothing between. The sizes have to be graded in steps, and the layers of the cylinder or its size have to change. The new sizes are registered by an amendment of their own before the first stage run, together with the largest ratio measured on each mesh.
+
+## Addendum 4 (2027-01-02): what goes cold first, and a mesh on which the start holds
+
+At most 100 iterations each, with the settings of stage 2, without any report of a flow and without a coefficient.
+
+**No gas comes back in through the outlet at the start.** With the start of amendment 4 on the mesh of run 53245743338, 0 of 80 cells at the outlet flow back in over iterations 1 to 5, at 249 to 296 K. With `alpha_p` 0.1 alone some do from iteration 4 in the samples taken (2, 4, 5), after cells inside had reached the floor of 1 K at 2.
+
+**The first cold cells are too fast, and the energy equation is not at fault.** A steady run carries the total enthalpy and takes `T = T0 - u^2 / (2 cp)`. After iteration 1 the coldest cell has 40.2 K and a speed worth 252.8 K, together 293.0 K; over the whole mesh the sum is 292.5 to 298.4 K. The six coldest cells are tetrahedra at rest at the start, with a pressure within 1 % of that of the start, all between x -0.4 and 5.1 mm, in the gap and close to it. There is no pressure work in a steady run. With nothing flowing, the diagonal of the momentum equation is almost empty, as amendment 3 says for the outlet.
+
+| Mesh | Start | Coldest at 1; 2 | Result |
+|---|---|---|---|
+| F1, largest ratio 117 | amendment 4 | 40 K; 1 K | out of range at 6 |
+| F1 | the same and 100 m/s through the gap along the seat | 1 K; 1 K | out of range at 3, beside the plate's ring face, at the edge of the flow |
+| graded, largest ratio 46 | amendment 4 | 93 K; 168 K | **holds 100** |
+| graded | with flow in the gap | 63 K; not looked at | **holds 100** |
+
+The graded mesh has 91 314 cells, 5 layers and a last layer of 0.25 mm. So flow in the gap is not what decides, and the start of amendment 4 stays. The graded mesh differs from F1 in the jumps and also in the number of cells and the height of the layers; which of them cures it is not separated.
+
+## Amendment 6 (2027-01-02, before any further mesh and any stage run): sizes graded in space
+
+- **In the gas** the wanted edge was a function of x alone, so that 6 mm was allowed right in front of the gap. It now grows from the gap, the jet and the port by 0.25 of the distance from there, in every direction, up to the edge in the cylinder. On the surface the same 0.25 holds.
+- **On the surface** outside gap and jet the edge is 2.0 mm on the coarse mesh in place of 2.2 in the port and 6 on the cylinder, so that it fits the last layer (ratio 7.8 by the formula of amendment 5). Inside the cylinder it stays 6.
+- **F1** has edges of 1.3, 2.6, 3.0 and 12 mm, 3.0 on the surface, and 5 layers of 0.05 mm growing by 1.5.
+- The gap, the jet, the layers of the stage meshes and the ratio of 1.31 between meshes stay. The sizes stay provisional until the time of an iteration is known, as amendment 2 says.
+
+One hosted run builds and measures, and calculates no flow: the coarse and the medium mesh at 4 mm and that of F1 against Q1, Q3 and Q4, and the coarse one of amendment 2 for comparison. A mesh that misses Q4 is not used for a stage, and the limit stays.
