@@ -1,5 +1,6 @@
 //! F-1861, ADR 1917: the wall heat of leaning layer cells in an inner corner and at an outer edge against an exact heat. Rows C1 to
-//! C5, F1 to F3, S1 to S5 and E1 to E5 and their limits are those of the registration. The conductivity is 1 everywhere.
+//! C5, F1 to F3, S1 to S5, E1 to E5 and K1 to K5 and their limits are those of the
+//! registration. The conductivity is 1 everywhere.
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Profile};
@@ -147,6 +148,21 @@ const EDGE: Exact = Exact {
         let (r, t) = polar(x);
         let size = 2.0 / 3.0 * r.powf(-1.0 / 3.0);
         [-size * (t / 3.0).sin(), size * (t / 3.0).cos(), 0.0]
+    },
+};
+
+/// The wall y = 0 is not even.
+const UNEVEN: Exact = Exact {
+    value: |x| x[0] * x[1] + 0.02 * x[0],
+    grad: |x| [x[1] + 0.02, x[0], 0.0],
+};
+
+/// The wall y = 0 is at 0 and the wall x = 0 at 1.
+const STEP: Exact = Exact {
+    value: |x| x[1].atan2(x[0]) * std::f64::consts::FRAC_2_PI,
+    grad: |x| {
+        let size = std::f64::consts::FRAC_2_PI / (x[0] * x[0] + x[1] * x[1]);
+        [-size * x[1], size * x[0], 0.0]
     },
 };
 
@@ -478,4 +494,101 @@ fn e1_to_e3_held_at_the_edge() {
 fn e4_e5_solved_at_the_edge() {
     solved_with_each_key(&edge(), &EDGE);
     solved_with_the_exact_gradient(&edge(), &EDGE);
+}
+
+/// The second candidate: the least-squares gradient of the program, but without the neighbour round the corner.
+fn one_sided(geom: &FvGeometry, t: &ScalarField) -> Vec<Vec3> {
+    let bvals = t.boundary_values(geom);
+    let (own, nei, centres) = (geom.mesh.owner(), geom.mesh.neighbour(), geom.mesh.cell_centres());
+    let fit = |c: usize| {
+        let (mut xx, mut xy, mut yy, mut x, mut y) = (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0.0f64);
+        for &f in geom.mesh.cell_faces(c) {
+            let (at, value) = if f < geom.n_internal {
+                let other = if own[f] == c { nei[f] } else { own[f] };
+                let columns = [c / LAYERS, other / LAYERS];
+                if columns == [0, N] || columns == [N, 0] {
+                    continue;
+                }
+                (centres[other], t.values[other])
+            } else if geom.empty[f] {
+                continue;
+            } else {
+                (geom.mesh.face_centres()[f], bvals[f - geom.n_internal])
+            };
+            let d = vec3::sub(at, centres[c]);
+            let w = 1.0 / (d[0] * d[0] + d[1] * d[1]);
+            xx += w * d[0] * d[0];
+            xy += w * d[0] * d[1];
+            yy += w * d[1] * d[1];
+            x += w * d[0] * (value - t.values[c]);
+            y += w * d[1] * (value - t.values[c]);
+        }
+        let det = xx * yy - xy * xy;
+        [(yy * x - xy * y) / det, (xx * y - xy * x) / det, 0.0]
+    };
+    (0..geom.n_cells()).map(fit).collect()
+}
+
+#[test]
+fn k1_k2_held_with_the_one_sided_fit() {
+    for (name, g, exact) in [
+        ("corner", corner(), CORNER),
+        ("edge", edge(), EDGE),
+        ("uneven", corner(), UNEVEN),
+        ("step", corner(), STEP),
+    ] {
+        let t = field(&g, exact.value);
+        let first = off(&g, &exact, &Flows::with_gradient(&g, &t, &one_sided(&g, &t)), 0);
+        let [owner, _, dropped] = KEYS.map(|key| off(&g, &exact, &Flows::of(&g, &t, key), 0));
+        println!(
+            "K held, {name}: one-sided {:+.2} %, owner {:+.2} %, dropped {:+.2} %",
+            100.0 * first,
+            100.0 * owner,
+            100.0 * dropped
+        );
+        assert!(first.abs() <= 0.02, "K1, {name}: {first}");
+        if name == "uneven" {
+            assert!(dropped.abs() >= 0.1, "K2: {dropped}");
+        }
+    }
+}
+
+/// `exact` solved with the one-sided fit on every face; the error of the first cell.
+fn solved_one_sided(g: &FvGeometry, exact: &Exact) -> f64 {
+    let mut t = field(g, exact.value);
+    let one = vec![1.0; g.mesh.n_faces()];
+    let bc = t.boundary_coeffs(g);
+    let tight = SolveControl {
+        tol_abs: 1e-16,
+        tol_rel: 1e-12,
+        max_iter: 5000,
+    };
+    let mut last = f64::INFINITY;
+    for n in 1..=2000 {
+        let matrix = laplacian(g, &one, &bc, Some(&one_sided(g, &t)));
+        let mut values = t.values.clone();
+        matrix.solve(&mut values, &tight);
+        // part of the way, as the gradient lags
+        for (old, new) in t.values.iter_mut().zip(&values) {
+            *old += 0.8 * (new - *old);
+        }
+        let flows = Flows::with_gradient(g, &t, &one_sided(g, &t));
+        let first = off(g, exact, &flows, 0);
+        if (first - last).abs() < 1e-10 {
+            println!("solved, one-sided, in {n} sweeps: first cell {:+.2} %", 100.0 * first);
+            let open = print_column(g, exact, &flows, 0);
+            assert!(open <= 1e-6, "K5: {open:e}");
+            return first;
+        }
+        last = first;
+    }
+    panic!("one-sided: not settled");
+}
+
+#[test]
+fn k3_k4_k5_solved_with_the_one_sided_fit() {
+    let edge_cell = solved_one_sided(&edge(), &EDGE);
+    println!("K4: {:+.2} %", 100.0 * edge_cell);
+    let first = solved_one_sided(&corner(), &CORNER);
+    assert!(first.abs() <= 0.02, "K3: {first}");
 }

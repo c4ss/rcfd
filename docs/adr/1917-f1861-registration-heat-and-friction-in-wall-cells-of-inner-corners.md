@@ -1,4 +1,4 @@
-# ADR 1917: F-1861 registration: heat and friction in wall cells of inner corners
+# ADR 1917: F-1861 registration: heat and friction in wall cells at sharp edges and corners
 
 - Status: REGISTERED 2027-01-02, written before any code of F-1861 and before any run of its checks. Everything below is read from the code or worked out by hand
 - Item: F-1861, first stage: is there a fault, how large, and where
@@ -157,3 +157,44 @@ So the two corners are alike, and a shallow turn matters only if its cells lean 
 The limits above stay. The decision rule stays too, and E1 adds to it: if E1 is shown, the item is about every sharp turn of a wall and not only about inner corners, and a cure has to work at both. E3 missed means that this explanation is wrong for the edge.
 
 Still not covered: a shallow turn with strongly leaning cells. The estimate above is all there is for it.
+
+## Amendment 3 (2027-01-02): a cure for the general case, before any run of the test
+
+The title said "of inner corners" until today. The file keeps its name.
+
+**What a cure has to stand.** A wall temperature that changes along the wall, a wall beside one of another temperature, a wall with a given heat, and the faces between the layers. `dropped` fails the first. The candidate above takes the slope from the wall values, so it has nothing for a given heat or for the faces between the layers.
+
+**Second candidate, one-sided fit.** The fit of a cell in the layers leaves out the neighbour on the other side of a sharp turn of the wall. Everything else stays as it is, with the wall's own value and with every neighbour on the same side. The idea: a linear field on one side of the turn is then reproduced, whatever the other wall does.
+
+| Case | Why it should hold |
+|---|---|
+| temperature changes along the wall | the neighbour on the same side carries the slope, as in C5 |
+| another temperature round the corner | that value does not enter |
+| given heat | the wall face itself has no slanted part then; the faces between the layers take the gradient of the fit, and it uses the wall value that the program works out as today |
+| faces between the layers | the gradient of the cell is changed, and not the wall face alone |
+
+It leaves open: from which turn on a neighbour is left out (the estimate says 9 % at 20 degrees and lean 1); up to which height; and a cell between two sharp turns, as in a strip one cell wide. Such a cell has no neighbour along the wall left, and then it has to keep both. A coupled wall is not tested. The key would be off by default, and it gets a registration of its own before its code in the program. Here the formula is in the test only.
+
+**Fields added.** On the corner mesh: *uneven*, `T = x y + 0.02 x`, so the wall y = 0 changes along its length; exact heat as before. *Step*, `T = 2 t / pi` with `t` the angle, so one wall is at 0 and the other at 1; exact heat `2 / (pi x)`.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| K1 | held, first cell, one-sided fit: corner, edge, uneven, step | 2 % | as C4 and E3; for the step the cell centre is 0.8 % further out, and so is its heat | 1 % | code verification |
+| K2 | held, first cell, uneven: `dropped` | at least 10 % off | 0.02 times the lean over the slope 0.025 | expected 67 % | code verification (control) |
+| K3 | solved, first cell, one-sided fit: corner | 2 % | as S3 | not known | code verification |
+| K4 | solved, first cell, one-sided fit: edge | reported, beside the exact gradient of E4 | as E4 | not known | solution verification (question, no limit) |
+| K5 | S5 for the runs of K3 and K4 | 1e-6 | as S5 | as there | code verification |
+
+K1 or K3 missed: this candidate is not proposed.
+
+**Which other terms use this fit near an edge.** Read at c608ab420, nothing run.
+
+| Term | Same fit | Expected |
+|---|---|---|
+| friction: diffusion of momentum, when it has a slanted part (table above) | yes | the velocity is 0 on both sides of the edge, as the temperature is the same there, so the error should be of the same kind and sign |
+| diffusion of `k` and `omega`, when `turbulence.convection` has a gradient | yes | `k` the same where its wall value is given; `omega` mostly between the layers, as the wall law often sets the wall cell |
+| convection with `linear_upwind` and the limited schemes | yes | the value carried to a face uses the false slope; small in the lowest layers, where little flows |
+| production of turbulence and the cross term of SST | no, `green_gauss` | not this fault; whether that gradient is good at an edge is not examined here |
+| slopes of the pressure | yes | the pressure hardly changes across the layers, so no false slope of this kind is expected |
+
+None of this is tested here. Friction gets its own rows after the heat.
