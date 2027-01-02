@@ -3356,6 +3356,9 @@ however much the gas changes. The fix sets a power of ten that passes. Most flow
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
 `pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
+**SV336** (info, `turbulence`, at `turbulence.model`; [ADR 1878](adr/1878-f1822-registration-the-height-of-the-first-cell.md)) is given once, at the end of a run with `k_omega_sst`: on the named walls the mean y+ of the
+first cell centres lies between 0.5 and 5, and friction and heat are likely too low. See [Height of the first cell](#height-of-the-first-cell-k_omega_sst-f-1822-adr-1878).
+
 **SV331** (info, `solver`, at `solver.symmetry_face_value`; [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md)) needs a built simulation: with
 `face_centre`, the number of faces on symmetry planes where the change from the cell to the face is bounded. See [the key](#value-at-symmetry-planes-solversymmetry_face_value-f-1762-adr-1818).
 
@@ -4727,6 +4730,37 @@ pressure-velocity coupling (`face_flux`, `alpha_p`, `simple`) nor the relaxation
 it. `barth_jespersen` removes it in every run tried (300 iterations at 0, 6 and 16 degrees, SA and SST, two wall spacings;
 8000 iterations at 0 and 6 degrees). The limiter costs about 3 % of `cd_eff` at 0 degrees, all of it in the pressure drag
 (ADR 0171 LL4).
+
+## Height of the first cell (`k_omega_sst`, F-1822, ADR 1878)
+
+y+ here always means that of the **centre** of the first cell, which is half of its height.
+
+On a wall-resolved mesh friction and heat of `k_omega_sst` depend strongly on that height. What the friction loses against the same case
+with the centre at y+ 0.05 (growth 1.1), everything measured with this program except the two rows marked:
+
+| centre of the first cell | flat plate | channel that narrows and widens, mean of the walls | round pipe, Reynolds number 50,000 |
+| --- | --- | --- | --- |
+| y+ 1.5 | | | 9 percent |
+| y+ 1.0 | 5.5 percent | 8 percent | 8 to 9 percent |
+| y+ 0.5 | 3.5 percent | 5.5 percent | 5.5 to 7 percent |
+| y+ 0.3 | | | 3.5 to 5 percent |
+| y+ 0.2 | | | 3 percent (calculated) |
+| y+ 0.1 | | | 1.5 percent (calculated) |
+
+The layers grow by 1.2 from cell to cell; where a range is given, its larger number is for 1.35. The plate is taken at four places between
+x = 0.4 and 1.8 at a Reynolds number of 5 million per length. "Calculated" comes from a script that solves the equations of the model along
+the radius; it met every computed row of the pipe with layers growing by 1.2 or 1.35 up to y+ 1 within 1.5 points. The heat was not measured here.
+
+What to do today: put the first cell **centre** at y+ 0.3 or below when the friction itself is wanted, let the layers grow by 1.2 or less,
+and add the loss of the table to the uncertainty of the result. There is no setting that takes the loss away.
+
+The cause: omega falls as 1/y^2 at the wall, and the flux between two cell centres carries too much of it outwards. In the second cell
+it is about half too high with a first centre at y+ 1, the eddy viscosity there too small.
+
+**A thinner first cell brings the model to its own answer, which is not the measured one.** In the pipe the friction was 0.94 of the
+smooth-pipe formula with the centre at y+ 1, 0.98 at 0.3 and 1.02 at 0.05; the formula agrees with measurements within a percent there. So
+agreement near y+ 0.2 is partly chance. To compare two designs, keep the height of the first cell in y+ and the growth the same in both.
+At the end of a run the note SV336 names walls whose centres lie between y+ 0.5 and 5. It changes no result.
 
 ## Two walls equally near a cell (`turbulence.corner_wall`, F-1754, ADR 1810)
 
