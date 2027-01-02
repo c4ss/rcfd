@@ -494,7 +494,14 @@ pub enum Limiter {
 }
 
 /// Widen `lo` and `hi` of each cell to the values around its points: the cells that touch them and the boundary faces there.
-fn range_around_points(geom: &FvGeometry, cells: &[f64], bvals: &[f64], lo: &mut [f64], hi: &mut [f64]) {
+fn range_around_points(
+    geom: &FvGeometry,
+    cells: &[f64],
+    bvals: &[f64],
+    same: &[(usize, usize)],
+    lo: &mut [f64],
+    hi: &mut [f64],
+) {
     let mesh = &geom.mesh;
     let (own, nei) = (mesh.owner(), mesh.neighbour());
     let mut around = vec![(f64::INFINITY, f64::NEG_INFINITY); mesh.n_points()];
@@ -508,6 +515,12 @@ fn range_around_points(geom: &FvGeometry, cells: &[f64], bvals: &[f64], lo: &mut
             around[p] = (around[p].0.min(a).min(b), around[p].1.max(a).max(b));
         }
     }
+    // a point on the edge of two or three pairs of joined ends has all its images after that many passes
+    for &(p, q) in same.iter().chain(same).chain(same) {
+        let (a, b) = (around[p], around[q]);
+        let both = (a.0.min(b.0), a.1.max(b.1));
+        (around[p], around[q]) = (both, both);
+    }
     for f in faces() {
         for c in std::iter::once(own[f]).chain((f < geom.n_internal).then(|| nei[f])) {
             for &p in mesh.face_points(f) {
@@ -520,6 +533,19 @@ fn range_around_points(geom: &FvGeometry, cells: &[f64], bvals: &[f64], lo: &mut
 
 /// Compute per-cell limiter values in `[0, 1]` for gradient `grad`.
 pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], kind: Limiter) -> Vec<f64> {
+    limiter_joined(geom, cells, bvals, grad, kind, &[])
+}
+
+/// [`limiter`] on a mesh where the two points of each pair in `same` are one point, on joined ends (ADR 1887); `bvals` then has
+/// the value of the cell across there.
+pub fn limiter_joined(
+    geom: &FvGeometry,
+    cells: &[f64],
+    bvals: &[f64],
+    grad: &[Vec3],
+    kind: Limiter,
+    same: &[(usize, usize)],
+) -> Vec<f64> {
     let mesh = &geom.mesh;
     let (own, nei) = (mesh.owner(), mesh.neighbour());
     let n = mesh.n_cells();
@@ -554,7 +580,7 @@ pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], k
         }
     }
     if kind == Limiter::BarthJespersenPoints {
-        range_around_points(geom, cells, bvals, &mut lo, &mut hi);
+        range_around_points(geom, cells, bvals, same, &mut lo, &mut hi);
     }
     let cc = mesh.cell_centres();
     let cf = mesh.face_centres();

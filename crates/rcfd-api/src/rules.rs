@@ -619,6 +619,7 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     );
     mt.extend(crate::bc_cat::strong_vents(case).into_iter().map(strong_vent_rule));
     mt.extend(unrelaxed_simple_rule(case));
+    mt.extend(crate::vd::heat_without_end(case).map(heat_without_end_rule));
     mt.extend(crate::loose_tolerance::loose_for_any(case).map(loose_tolerance_rule));
     if !mt.is_empty() {
         out.extend(mt);
@@ -749,6 +750,22 @@ fn strong_vent_rule((patch, k, limit): (String, f64, f64)) -> RuleDiagnostic {
              of at most {:.2} h / U, with the cell length h along the flow and the speed U at the vent",
             3.0 / (k - limit)
         ),
+        fix: None,
+    }
+}
+
+/// SV340 (F-1831, ADR 1887 D7), emitted by code from the case alone: a steady gas that is heated at `path` and can give the heat
+/// to nothing. No fix: what the heat leaves through is the physics of the case.
+fn heat_without_end_rule(path: String) -> RuleDiagnostic {
+    RuleDiagnostic {
+        id: "SV340".into(),
+        severity: Severity::Warning,
+        category: "solver".into(),
+        message: format!(
+            "{path} heats the gas of a steady run, but no boundary has a given temperature and none is open: the temperature rises \
+             for as long as the run goes on and never settles. Give a wall a temperature (temperature = \"fixed\")"
+        ),
+        path,
         fix: None,
     }
 }

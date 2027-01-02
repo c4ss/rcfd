@@ -78,3 +78,12 @@ Three rows of `crates/rcfd-api/tests/feature_registry_f1109.rs` expect today's r
 | S3 | S1 with a rise of 0.01 K, `low_mach`: temperature rise against the same case at constant density with the density and heat capacity of the gas | 1e-4 | as F5 | 1e-6 | 100 | code verification |
 
 - **`bc_kind = "pressure_outlet"`** with a gas stays refused. It is not the plain outlet under another name. Where the flow turns back it sets the velocity along the normal by default, and the plain outlet does not; and its `bc_pressure` is divided by `physics.rho`.
+
+## Amendment 2 (2027-01-02, for the second request, before any run of its code)
+
+- **Base.** The second request stands on the first one and on [ADR 1886](1886-f1830-registration-the-gradient-over-point-neighbours-for-gases.md), which changes the same places.
+- **The seam.** One new part, `rcfd_fv::seam`, holds what the plain periodic condition leaves out against an inner face: the cell across as a point of the least-squares gradient, the linear-upwind value, the part of the diffusion across slanted cells, the cell across in the sums of the relaxation and of SIMPLEC, and in the pressure matrix. Only the gas uses it. Every run at constant density, and a gas in time, keeps its operators.
+- **J1, a word.** The source of J1 warms the gas by 20 K, so the density is not even and `u` is no parabola. It is compared with the integral of `p / (R T(y)) a`, as in J2.
+- **J5, five times.** Besides straight and slanted cells: slanted cells with `solver.linear_upwind_limiter`, with `solver.linear_upwind_gradient = "point_neighbours"`, and with `solver.velocity_correction = "face_flux"` (driven by a source of momentum, since it is refused with the force). Same limit. A limiter switches and may keep a run from settling to 1e-9; that would be a miss of this row and not a reason for another limit.
+- **Refused besides D8** on joined ends: `solver.component_diagonal = "per_component"` and `fluid.hydrostatic_init`.
+- **D6** is `kept_mass` in the status: `kg` and the mean absolute pressure `pressure_pa`. **D7** is the rule SV340.

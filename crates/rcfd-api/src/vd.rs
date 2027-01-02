@@ -424,7 +424,11 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         );
     }
     for f in ["mesh.periodic_x", "mesh.periodic_y"] {
-        unsupported(get_b(case, f), f, "periodic meshes");
+        unsupported(
+            get_b(case, f) && get_s(case, "solver.algorithm") == "pimple",
+            f,
+            "periodic meshes in a run in time (pimple)",
+        );
     }
     for n in case.tree.names("udf").unwrap_or_default() {
         for f in ["momentum_source", "viscosity"] {
@@ -473,6 +477,34 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     out
 }
 
+/// The key that heats the gas of a steady run although no patch has a given temperature and none is open (ADR 1887 D7).
+pub(crate) fn heat_without_end(case: &Case) -> Option<String> {
+    if !enabled(case) || get_s(case, "solver.algorithm") == "pimple" {
+        return None;
+    }
+    let zones = case.tree.names("zone_sources").unwrap_or_default();
+    let mut given = zones.iter().map(|n| format!("zone_sources.{n}")).filter(|z| {
+        get_s(case, &format!("{z}.target")) == "temperature"
+            && (get_f(case, &format!("{z}.value")) != 0.0
+                || !get_s(case, &format!("{z}.value_expression")).trim().is_empty())
+    });
+    let key = if get_f(case, "energy.heat_source") != 0.0 {
+        "energy.heat_source".to_string()
+    } else {
+        given.next()?
+    };
+    let names = case.tree.names("boundaries").unwrap_or_default();
+    let shut = |n: &String| {
+        let b = format!("boundaries.{n}");
+        get_s(case, &format!("{b}.temperature")) == "zero_gradient"
+            && get_s(case, &format!("{b}.velocity")) != "zero_gradient"
+            && get_s(case, &format!("{b}.pressure")) != "fixed"
+            && get_s(case, &format!("{b}.inlet")) != "stagnation"
+            && get_s(case, &format!("{b}.bc_kind")) == "none"
+    };
+    names.iter().all(shut).then_some(key)
+}
+
 /// Runtime state of a variable-density simulation.
 pub(crate) struct VdState {
     /// Solver.
@@ -505,16 +537,23 @@ impl VdState {
         mut t: ScalarField,
         inlet_speeds: &[(String, Vec<f64>)],
     ) -> Result<Self, Vec<Diagnostic>> {
-        for patch in geom.mesh.patches() {
-            if patch.kind == PatchKind::Cyclic {
-                return Err(vec![diag(
-                    "mesh",
-                    format!(
-                        "patch '{}' is periodic; the variable-density solver has no periodic boundaries",
-                        patch.name
-                    ),
-                )]);
+        // ADR 1887 D5, D8
+        for (i, patch) in geom.mesh.patches().iter().enumerate() {
+            if patch.kind != PatchKind::Cyclic {
+                continue;
             }
+            let why = if get_s(case, "solver.algorithm") == "pimple" {
+                "a gas takes periodic patches only in a steady run (simple or simplec)"
+            } else if geom.periodic_rot[i].is_some() {
+                "its partner is a turn away; a gas takes only pairs that are a shift apart"
+            } else if get_s(case, "solver.component_diagonal") == "per_component" {
+                "solver.component_diagonal = \"per_component\" is not available with periodic patches and a gas"
+            } else if get_b(case, "fluid.hydrostatic_init") {
+                "fluid.hydrostatic_init is not available with periodic patches"
+            } else {
+                continue;
+            };
+            return Err(vec![diag("mesh", format!("patch '{}' is periodic: {why}", patch.name))]);
         }
         let low_mach = get_s(case, "fluid.mode") == "low_mach";
         let real = if real_gas(case) {
@@ -705,7 +744,7 @@ impl VdState {
     /// The energy balance of a steady run with a given force or a source of heat in a zone (ADR 1887 D4).
     pub fn energy_balance(&self) -> Option<Value> {
         let s = &self.solver;
-        let driven = s.sources.is_some() || vec3::norm(s.settings.body_force) > 0.0;
+        let driven = s.sources.is_some() || vec3::norm(s.settings.body_force) > 0.0 || self.joined();
         if !driven || s.settings.transient.is_some() {
             return None;
         }
@@ -713,6 +752,23 @@ impl VdState {
         Some(json!({
             "unit": "W", "sources": b.sources, "friction": b.friction, "walls": b.walls, "openings": b.openings, "rest": b.rest(),
         }))
+    }
+
+    /// Whether the piece has joined ends.
+    fn joined(&self) -> bool {
+        self.solver.geom.periodic_partner.iter().any(Option::is_some)
+    }
+
+    /// The mass in a piece with joined ends and no opening, which stays that of the start, and the mean absolute pressure, which
+    /// follows from it (ADR 1887 D6).
+    pub fn kept_mass(&self) -> Option<Value> {
+        let s = &self.solver;
+        if !self.joined() || !s.is_closed() || s.settings.transient.is_some() {
+            return None;
+        }
+        let vol = s.geom.mesh.cell_volumes();
+        let p: f64 = s.absolute_pressure().iter().zip(vol).map(|(p, v)| p * v).sum();
+        Some(json!({"kg": s.total_mass(), "pressure_pa": p / vol.iter().sum::<f64>()}))
     }
 
     /// The turbulence model, if any.

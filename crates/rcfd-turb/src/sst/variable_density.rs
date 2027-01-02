@@ -35,6 +35,7 @@ use rcfd_fv::ddt::{History, TimeScheme};
 use rcfd_fv::diffusion::laplacian;
 use rcfd_fv::gradient::{green_gauss, least_squares, point_neighbour_gradient};
 use rcfd_fv::pressure::divergence;
+use rcfd_fv::seam::Seam;
 use rcfd_fv::varden::EddyClosure;
 pub use rcfd_fv::varden::GasState;
 use rcfd_fv::{FvGeometry, ScalarField};
@@ -130,12 +131,20 @@ impl CarriedScalar {
         let vol = g.mesh.cell_volumes();
         let bc = self.field.boundary_coeffs(g);
         let bvals = self.field.boundary_values(g);
-        let grad = (self.convection.needs_gradient()).then(|| least_squares(g, &old, &bvals));
+        // the joined ends of a piece (ADR 1887); turned pairs keep the plain condition
+        let seam = Seam::of(g).ok().flatten();
+        let grad = (self.convection.needs_gradient()).then(|| match &seam {
+            Some(seam) => seam.gradient(g, &old, &bvals),
+            None => least_squares(g, &old, &bvals),
+        });
         // ADR 1886: the convection's gradient over the point neighbours
         let wide = point_neighbour_gradient(g, self.convection, &old, &bvals, &[]);
         let wide = wide.as_deref().or(grad.as_deref());
         let mut m = convection(g, mass_flux, &old, &bc, self.convection, wide);
         m.add(&laplacian(g, gamma, &bc, grad.as_deref()));
+        if let Some(seam) = &seam {
+            seam.add_explicit(&mut m.b, mass_flux, gamma, &old, self.convection, wide, grad.as_deref());
+        }
         let div = divergence(g, mass_flux);
         for c in 0..old.len() {
             m.a.diag[c] += loss(c) * vol[c] - div[c];
@@ -241,6 +250,7 @@ pub struct VarDensitySst {
     /// The entries of `walls` nearest to each cell that has one, `(cell, entries)`; more than one when they are equally near.
     wall_cells: Vec<(usize, Vec<usize>)>,
     wall_dist: Vec<f64>,
+    seam: Option<Seam>,
     f1: Vec<f64>,
     started: bool,
     /// Which entries of `wall_cells` hold their omega in the time step in progress. The first sweep of the step decides: decided
@@ -272,6 +282,7 @@ impl VarDensitySst {
             walls: Vec::new(),
             wall_cells: Vec::new(),
             wall_dist,
+            seam: Seam::of(&geom).ok().flatten(),
             f1: vec![1.0; n],
             started: false,
             holds: None,
@@ -337,9 +348,18 @@ impl VarDensitySst {
         out
     }
 
+    /// A cell value between the cells at the inner faces and the joined ends, that of the cell at the other faces.
+    fn on_faces(&self, cells: &[f64]) -> Vec<f64> {
+        let mut out = effective_viscosity(&self.geom, 0.0, cells, &[]);
+        if let Some(seam) = &self.seam {
+            seam.mean(cells, 0, &mut out);
+        }
+        out
+    }
+
     /// What turbulence adds to the diffusivity of a scalar with the laminar number `laminar(face)`.
     fn turbulent_part(&self, laminar: impl Fn(usize) -> f64, turbulent: f64) -> Vec<f64> {
-        let mut out = effective_viscosity(&self.geom, 0.0, &self.mu_t, &[]);
+        let mut out = self.on_faces(&self.mu_t);
         out.iter_mut().for_each(|o| *o /= turbulent);
         for w in &self.walls {
             let l = laminar(w.face);
@@ -459,7 +479,7 @@ impl VarDensitySst {
             let cells: Vec<f64> = (0..n)
                 .map(|c| blend_constant(f1[c], sigma) * gas.rho[c] * nut_now[c])
                 .collect();
-            let mut face = effective_viscosity(&g, 0.0, &cells, &[]);
+            let mut face = self.on_faces(&cells);
             face.iter_mut().zip(gas.mu_face).for_each(|(f, mu)| *f += mu);
             face
         };
@@ -543,7 +563,9 @@ impl EddyClosure for VarDensitySst {
 
     fn mu_t_faces(&self) -> Vec<f64> {
         let walls: Vec<(usize, f64)> = self.walls.iter().map(|w| (w.face, w.mu_t)).collect();
-        effective_viscosity(&self.geom, 0.0, &self.mu_t, &walls)
+        let mut out = self.on_faces(&self.mu_t);
+        walls.iter().for_each(|&(f, v)| out[f] = v);
+        out
     }
 
     fn heat_faces(&self, prandtl: &[f64]) -> Vec<f64> {

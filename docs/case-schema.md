@@ -1494,13 +1494,23 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   `energy.viscous_heating`, since the two belong together. The status of such a run has `energy_balance`, in W for the depth of the
   mesh: `sources`, `friction`, what leaves through `walls` and `openings`, and the `rest`, which goes to 0 as the run settles. Not
   with a gas: runs in time with either of them, `kind = "fixed_value"` and `linear_coefficient`.
+* Developed flow of a gas on a short piece (F-1831, ADR 1887): `mesh.periodic_x` / `periodic_y` and the periodic pairs of a mesh
+  file that are a shift apart, in steady runs. The two faces of a pair are treated as one inner face, so the result does not depend
+  on where the piece is cut. Drive the flow with `physics.body_force`: `a = dp/dx / rho` stands for a pressure drop `dp/dx`.
+  Without an opening the piece keeps the **mass of the start**, `fluid.reference_pressure` with the starting temperatures, and the
+  pressure follows the temperatures. The status then has `kept_mass`: the mass in `kg` and the mean absolute pressure in
+  `pressure_pa`. For a certain pressure start near the settled temperatures, or run once and multiply
+  `fluid.reference_pressure` by the wanted pressure over `pressure_pa`. A temperature that falls along the pipe is not modelled: the
+  temperature is the same at both ends, so what the walls or sources bring has to leave again. Rule **SV340** warns of a source
+  of heat where no boundary has a given temperature and none is open. Not with a gas: `solver.bulk_velocity`, pairs that are a turn
+  apart (sectors), runs in time on such pairs, `solver.component_diagonal = "per_component"` and `fluid.hydrostatic_init` there.
 * `initial.velocity_expression_x`, `_y`, `_z` (m/s, expressions of x, y, z evaluated at the cell centres): a
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
   (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
   compressible transient solver diverges from a start that contradicts an imposed end profile (ADR 0009 results).
 * Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models other than k-omega SST,
   `rheology`, `properties`, `scalars`/`species`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
-  `physics.body_force` with `pimple`, pseudo-transient modes, periodic meshes, `statistics`,
+  `physics.body_force` and periodic meshes with `pimple`, pseudo-transient modes, `statistics`,
   `energy.enabled = false`, heat-flux temperature boundaries, stagnation inlets in low_mach mode, `solver.max_courant`
   with pimple, `fluid.inner_*` with a steady algorithm, `energy.viscous_heating` / `energy.heat_source` and any
   `fluid.*` or stagnation setting with `fluid.density = "constant"`.
@@ -3367,6 +3377,10 @@ cells do not stand upright on it, as tetrahedra do, without both keys of `solver
 silent for a frozen flow, with pseudo-time, with variable density, and where the start is already the flow (air at rest, or a uniform stream that every patch repeats). A lower `alpha_u` with `alpha_p` 1 was not measured, and the rule does not speak there.
 
 #### SV305: the averaged diagonal beside symmetry planes (F-1223, ADR 1385)
+
+**SV340** (warning, `solver`, at the key of the source; [ADR 1887](adr/1887-f1831-registration-a-gas-on-a-short-piece-with-joined-ends.md)) needs the case only: a steady run
+with a gas is heated (`zone_sources.<name>` on the temperature, `energy.heat_source`), no boundary has a given temperature and none is open. The temperature then rises
+for as long as the run goes on.
 
 **SV305** (warning, `solver`, path `solver.component_diagonal`, fix `corrected`) says that the flow along some patches is slowed
 as by a partial wall. A `symmetry`, `shear`, `partial_slip` or `marangoni` patch fixes one velocity component only. With

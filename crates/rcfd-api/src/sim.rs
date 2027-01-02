@@ -7272,6 +7272,9 @@ impl Simulation {
             if let Some(b) = gas.energy_balance() {
                 v["energy_balance"] = b;
             }
+            if let Some(m) = gas.kept_mass() {
+                v["kept_mass"] = m;
+            }
         }
         for l in self.time_notices() {
             v[l.key] = l.fields;
