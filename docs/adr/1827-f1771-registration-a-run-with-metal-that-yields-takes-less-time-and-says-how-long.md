@@ -218,3 +218,5 @@ In run 53214110438 `b2_a_limit_above_the_need_changes_nothing` of F-1668 was red
 | --- | --- | --- | --- | --- | --- | --- |
 | M8 | the line for 1.24 s and for 1.26 s, with two amounts of memory, and the one for 12.3 s | the first two the same; the third has both numbers | D17 | met | exact | code verification |
 | M9 | the test of F-1668, unedited, 10 times on each system; M6 again | 0 failed | default output | 0 | exact | unchanged default output |
+
+**Results of addendum 2** (run 53240602690, Linux and Windows, clippy clean): M8 and M9 are met on both systems. Two short runs say "less than 10 s in all; expected before: about 0.2 GB", the long one has its 12.3 s and its memory. The test of F-1668 is green 10 times of 10 on each system, and M6 is green again.
