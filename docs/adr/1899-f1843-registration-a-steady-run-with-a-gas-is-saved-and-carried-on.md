@@ -65,6 +65,14 @@ O1 needs the program of the main branch, so it runs in the hosted check once and
 
 If a piece cannot give bits, the addendum says which and why; the limit stays.
 
+## Amendment 1 (before the first judging run)
+
+The cases of the rows were run through the program on a local machine first, as a trial. Three of them were no cases. No limit changes.
+
+- **B1, `simple`, laminar, adiabatic** left the numbers at iteration 15 in one go, without any file: the pressure relaxation was the default. The channel and the box now name `solver.alpha_p`, 0.3 with `simple` and 1.0 with `simplec`. A run that diverges writes no file at its end, as at constant density.
+- **W1 and O1, `k_epsilon` (and `k_omega_sst` in O1) at constant density**: the moving lid needs a `turbulence_length`, without it the case is refused. It has 0.07 now.
+- **W3, "energy with a turbulence model"** goes: the check of the case refuses `k_epsilon` with energy at constant density, so no run gets as far as the warning.
+
 ## For the lead: roadmap entries
 
 - F-1843, "A steady run with a gas is saved and carried on": new; done if all rows hold.

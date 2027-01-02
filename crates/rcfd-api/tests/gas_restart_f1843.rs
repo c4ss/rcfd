@@ -285,6 +285,12 @@ const STEADY: &str = "algorithm = \"simplec\"\nmax_iterations = 1000\ntolerance_
 const IN_TIME: &str = "algorithm = \"piso\"\ndt = 0.01\nend_time = 10.0";
 const K_EPSILON: &str = "[turbulence]\nmodel = \"k_epsilon\"\nk_initial = 0.01\nepsilon_initial = 0.01\n";
 
+/// The moving lid asks for a turbulence length.
+fn k_epsilon() -> String {
+    let lid = "velocity_value = [1.0, 0.0, 0.0]\n";
+    cavity(STEADY, K_EPSILON).replace(lid, &format!("{lid}turbulence_length = 0.07\n"))
+}
+
 fn gas(solver: &str, mode: &str, density: &str) -> String {
     format!(
         "[mesh]\ngenerator = \"box_2d\"\nnx = 8\nny = 8\nlx = 1.0\nly = 1.0\n[fluid]\nmode = \"{mode}\"\nviscosity = 1e-2\n{density}\n\
@@ -318,11 +324,11 @@ fn w1_a_file_of_the_wrong_kind_is_refused() {
     let (of_sst, of_laminar) = (write("sst", &sst), write("laminar", &laminar));
     let (of_gas, of_constant) = (write("gas", &with_gas), write("constant", &constant));
     let of_time = write("time", &cavity(IN_TIME, ""));
-    let of_k_epsilon = write("ke", &cavity(STEADY, K_EPSILON));
+    let of_k_epsilon = write("ke", &k_epsilon());
     let needs_gas = ["fluid.density = \"ideal_gas\"", "only a case with this gas"];
     refused("W1 gas into constant density", &constant, &of_gas, &needs_gas);
     refused("W1 gas into a run in time", &cavity(IN_TIME, ""), &of_gas, &needs_gas);
-    refused("W1 gas into k_epsilon", &cavity(STEADY, K_EPSILON), &of_sst, &needs_gas);
+    refused("W1 gas into k_epsilon", &k_epsilon(), &of_sst, &needs_gas);
     for file in [&of_constant, &of_time, &of_k_epsilon] {
         refused(
             "W1 no gas into gas",
@@ -436,10 +442,6 @@ fn w3_the_warning_names_the_setting_that_is_the_reason() {
             vec!["solver.algorithm = \"coupled\""],
         ),
         (cavity(STEADY, sa), vec!["turbulence.model = \"spalart_allmaras\""]),
-        (
-            cavity(STEADY, &[K_EPSILON, energy].concat()),
-            vec!["energy.enabled = true", "turbulence.model = \"k_epsilon\""],
-        ),
         (
             cavity(IN_TIME, energy),
             vec!["energy.enabled = true", "solver.algorithm = \"piso\""],
