@@ -95,4 +95,25 @@ The runner prints no output of tests that pass, so how far the numbers of G2, N2
 
 **Decision.** Done, if those checks are green. By the rule above, a miss of F1 or of `baseline_hashes` means that nothing is merged.
 
-Size (actual): small; 2 amendments; 0 heavy runs; 1 question (the default norm, kept for the maintainer); the bytes read were not measured.
+## Amendment 3, 2027-01-02: a periodic channel whose default residual calls an exact result a failure
+
+A case that came up after the results: a turbulent channel of 128 bricks (the mesh `f1755_bricks.msh` of request 1843), periodic along x with a body force, symmetry across z, SIMPLEC, `k_omega_sst`. Since the seam repairs of main the flow is exact: both wall forces are right to 11 digits and the continuity error is 2e-12. The default residual stays near 0.5, so the run uses all 8000 iterations, ends with exit code 5 and warns that it "has left its solution". With `residual_norm = "balance"` it converges after 5005 iterations. Main 04f537b22, default norm; read from its result files, not run with this branch:
+
+| | At the end |
+|---|---|
+| Velocity along x | 17.2 to 21.4 m/s |
+| Largest velocity across (y, z) | 8.5e-13 and 3.1e-13 m/s, so 4e-14 of the speed: both at rest by D2 |
+| `res_u`, `res_p` | 0.55, 6.4e-3 |
+
+Does this item cure it without the key? **In the messages yes, in the end of the run no.**
+
+- **The warning "has grown" should go.** It came from `res_u` of the components at rest (lowest 1.0e-2, largest since 0.87). It was first found at iteration 5081; the run with `balance`, the same flow, has at most 5.3e-11 m/s across at iteration 5005, so they were at rest by then and D3 leaves them out. `res_p` alone reaches 2.3 times its lowest held level, and the warning needs 10.
+- **The notice of D4 should come instead.** It names the component at rest and the key `solver.residual_norm = "balance"`, which does cure the case.
+- **The run still takes 8000 iterations and ends with exit code 5.** This item changes messages only; the test for convergence reads the same `res_u` as before.
+- **Leaving out the components at rest would not be enough either.** `res_p` stays at 3e-3 to 8e-3 as well, for the same reason: no pressure acts in this flow (at most 4e-11), so its residual is rounding by rounding too. `balance` has a floor for both.
+
+So this case speaks for the later question, `balance` as the default, and not for a wider D3.
+
+**A gas is not covered.** The variable-density solver norms each velocity component and the temperature by their own size too. By its code, a gas of one temperature keeps `res_T` near 1 and ends as not converged. D3 and D4 look at the two constant-density solvers only. That is open, and belongs to the same later question.
+
+Size (actual): small; 3 amendments; 0 heavy runs; 1 question (the default norm, kept for the maintainer); the bytes read were not measured.
