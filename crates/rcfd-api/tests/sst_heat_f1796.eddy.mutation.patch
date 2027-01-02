@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sst_heat_f1796 c1_b_resolved_wall_prandtl_071
+diff --git a/crates/rcfd-api/src/turb.rs b/crates/rcfd-api/src/turb.rs
+index 99e890dfa..2cb0b9b60 100644
+--- a/crates/rcfd-api/src/turb.rs
++++ b/crates/rcfd-api/src/turb.rs
+@@ -1333,7 +1333,7 @@ impl TurbState {
+     pub(crate) fn heat_faces(&self, nu: f64, alpha: f64, prandtl_t: f64) -> Vec<f64> {
+         let mut a = self.nu_face();
+         for x in &mut a {
+-            *x = alpha + (*x - nu).max(0.0) / prandtl_t;
++            *x = alpha;
+         }
+         for &f in &self.wall_faces {
+             a[f] = alpha;

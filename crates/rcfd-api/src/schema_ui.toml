@@ -356,6 +356,10 @@ help = "Let warm fluid rise and cool fluid sink (Boussinesq)."
 label = "Solve for temperature"
 help = "Turn on the temperature equation alongside the flow."
 
+[keys."energy.film_reference_temperature"]
+label = "Film reference temperature"
+help = "The temperature that the film coefficient of the walls refers to, such as that of the inlet."
+
 [keys."energy.heat_source"]
 advanced = "The ideal-gas solver only."
 

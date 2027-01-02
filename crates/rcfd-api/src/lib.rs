@@ -121,6 +121,7 @@ pub mod vd;
 pub mod vof;
 pub mod wall_force;
 mod wall_friction_hint;
+pub mod wall_heat;
 pub mod wall_motion;
 pub mod wall_opts;
 pub mod workflow;

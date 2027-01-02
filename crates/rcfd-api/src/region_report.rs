@@ -10,11 +10,14 @@ use rcfd_core::units::Dimension;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::Result;
 use rcfd_mesh::Mesh;
-use rcfd_post::region::{Cells, Region};
+use rcfd_post::region::{Cells, Faces, Region};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
-/// The report types that take a region.
+/// The report types that take a region of the volume.
 pub const TYPES: [&str; 3] = ["volume_average", "mass_average", "angular_momentum"];
+
+/// The report types that take the part of their patch in a region (F-1796, ADR 1852 D7).
+pub const FACE_TYPES: [&str; 5] = ["area_average", "area_integral", "area_min", "area_max", "heat_flow"];
 
 fn list(doc: &str) -> Schema {
     Schema::list(Schema::float(0.0)).doc(doc)
@@ -24,7 +27,7 @@ fn list(doc: &str) -> Schema {
 pub fn region_schema() -> Schema {
     Schema::object()
         .optional()
-        .doc("Part of the volume that a volume_average, mass_average or angular_momentum report takes (F-1605, ADR 1690). Absent = every cell. A cell on the edge of a box or a cylinder counts with the part of its volume inside. A box and a cylinder stand still when the mesh moves, a zone moves with its cells")
+        .doc("Part of the volume that a volume_average, mass_average or angular_momentum report takes (F-1605, ADR 1690). Or part of the patch of an area_average, area_integral, area_min, area_max or heat_flow report (F-1796, ADR 1852). Absent = every cell, or the whole patch. A cell or a face on the edge of a box or a cylinder counts with the part of its volume or area inside; a face that lies in a side of the box is inside. A zone takes the faces of its cells. A box and a cylinder stand still when the mesh moves, a zone moves with its cells")
         .field(
             "shape",
             Schema::enumeration("unset", &["unset", "box", "cylinder", "zone"])
@@ -75,10 +78,10 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             )
         };
         if written("region") {
-            if TYPES.contains(&kind.as_str()) {
+            if TYPES.contains(&kind.as_str()) || FACE_TYPES.contains(&kind.as_str()) {
                 check_region(case, &format!("reports.{n}.region"), &mut out);
             } else {
-                out.push(unused("region", &TYPES.join(", ")));
+                out.push(unused("region", &[&TYPES[..], &FACE_TYPES[..]].concat().join(", ")));
             }
         }
         if kind == "angular_momentum" {
@@ -203,10 +206,19 @@ pub(crate) fn check_mesh(case: &Case, mesh: &Mesh, cht: Option<&ChtModel>) -> Ve
     let mut out = Vec::new();
     for n in case.tree.names("reports").unwrap_or_default() {
         let kind = get_s(case, &format!("reports.{n}.type"));
+        let part = Part::from_case(case, &n);
+        if FACE_TYPES.contains(&kind.as_str()) && part.has_region() {
+            let patch = get_s(case, &format!("reports.{n}.patch"));
+            // a patch that the mesh lacks is reported at its own key
+            if mesh.patch(&patch).is_some() {
+                if let Err(e) = part.faces(mesh, &patch) {
+                    out.push(diag(format!("reports.{n}.region"), e.to_string()));
+                }
+            }
+        }
         if !TYPES.contains(&kind.as_str()) {
             continue;
         }
-        let part = Part::from_case(case, &n);
         let cells = match part.make_cells(mesh) {
             Ok(c) => c,
             Err(e) => {
@@ -318,6 +330,14 @@ impl Part {
         let cells = Arc::new(self.make_cells(mesh)?);
         *kept = Some((Arc::downgrade(mesh), cells.clone()));
         Ok(cells)
+    }
+
+    /// The faces of the report on `patch`, each with the area it counts with.
+    pub(crate) fn faces(&self, mesh: &Mesh, patch: &str) -> Result<Faces> {
+        match &self.region {
+            Some(r) => r.faces(mesh, patch),
+            None => Faces::all(mesh, patch),
+        }
     }
 
     /// The angular momentum of the cell fields `rho` and `u`, or its ratio to the reference speed.

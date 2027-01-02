@@ -634,8 +634,12 @@ impl ChtModel {
     /// The face flows follow the gradient options the energy solver was built with (F-289, ADR 0202 D2; `None` without the
     /// keys, the unchanged formula).
     pub fn heat_flow_out(&self, geom: &FvGeometry, solver: &EnergySolver, patch: &str) -> Option<f64> {
-        let flows = cht::conductive_face_flows_opt(geom, &solver.t, &self.face_k, self.non_orthogonal, solver.gradient);
-        cht::patch_heat_flow_out(geom, &flows, patch)
+        cht::patch_heat_flow_out(geom, &self.face_flows(geom, solver), patch)
+    }
+
+    /// Conductive heat flow (W) through every face, out of the domain on its boundary.
+    pub(crate) fn face_flows(&self, geom: &FvGeometry, solver: &EnergySolver) -> Vec<f64> {
+        cht::conductive_face_flows_opt(geom, &solver.t, &self.face_k, self.non_orthogonal, solver.gradient)
     }
 
     /// Heat flux into the domain `q` as a per-face gradient profile `q / k_owner` (heat-flux boundary condition).
