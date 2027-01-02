@@ -721,6 +721,12 @@ the same with both. `surface.layers.narrowed` tells that layers are lower in a n
 - **Two warnings** name the worst place. One comes where over more than 1 percent of a wall less than half of the height asked is reached, as in a groove or a
   narrow bore: a stack that fits the open wall does not fit there. The other comes where over more than 1 percent the free cell over the last layer is more
   than 3 times as large as in the middle of that wall.
+- **Where there is less room** the whole stack is lower: at most a third of the way to the opposite wall, and changing along the wall by at most half of the
+  length of an edge. `"narrow"` of a group says what gives way. With `"growth"`, as without the key, the count stays and the growth falls to 1; lower still,
+  all layers become thinner, the first one too. With `"count"` the first height and about the growth stay and there are fewer layers, so y+ stays as
+  planned. Only a stack below 1.6 times the first height has a thinner first layer. A triangle of the wall has as many layers as its corner with the fewest.
+- **Between two groups of different first heights** the first height grows by at most a factor of 1.5 from one point of the wall to the next, from the common
+  edge on.
 - **Sharp edges and corners** (F-1788, ADR 1844) have the full count where one direction is within 80 degrees of every face: an edge with 20 to 340
   degrees on the side of the flow, and most corners. The heights go down step by step towards an inner edge, and the count stays; `area_count` is the area
   with the full count. At a corner whose faces turn far no first cell is higher than asked, and some are lower ("one direction for faces that turn far").

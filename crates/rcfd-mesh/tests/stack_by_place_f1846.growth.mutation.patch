@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test stack_by_place_f1846 p2_p3_p5_fewer_layers_in_closing_walls
+diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+index 498b85c40..a5c0a61ee 100644
+--- a/crates/rcfd-mesh/src/boundary_layers.rs
++++ b/crates/rcfd-mesh/src/boundary_layers.rs
+@@ -882,7 +882,6 @@ impl<'a> Columns<'a> {
+         for v in 0..self.height.len() {
+             let (h, n) = (self.height[v], self.asked[v].count);
+             self.levels[v] = match h > 0.0 {
+-                true if self.fewer[v] => self.asked[v].fewer_levels(h),
+                 true => self.asked[v].levels(h),
+                 false => vec![0.0; n + 1],
+             };

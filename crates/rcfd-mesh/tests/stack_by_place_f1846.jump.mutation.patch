@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test stack_by_place_f1846 p5_p6_from_one_stack_to_the_next
+diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+index 498b85c40..674a91d72 100644
+--- a/crates/rcfd-mesh/src/boundary_layers.rs
++++ b/crates/rcfd-mesh/src/boundary_layers.rs
+@@ -1982,7 +1982,6 @@ pub fn layers_on_whole_groups(
+     check_crossings(surface)?;
+     let over: Vec<Option<WallLayers>> = surface.tags.iter().map(|t| wanted.get(t).copied()).collect();
+     let mut c = Columns::new(surface, &over, true);
+-    c.pass_over();
+     // where groups of both kinds meet, the count stays
+     c.fewer = vec![!rules.fewer.is_empty(); surface.points.len()];
+     for (t, tag) in surface.tris.iter().zip(&surface.tags) {
