@@ -2437,6 +2437,8 @@ impl Simulation {
             let mut solver = SimpleSolver::new(geom.clone(), u, p, s);
             // ADR 0077 F-H0 (opt-in): the momentum gradient takes the partner cell on periodic faces
             solver.periodic_gradient_partner = get_s(case, "solver.periodic_gradient") == "partner_cell";
+            // ADR 1840: the scheme on periodic faces (checked in `periodic_scheme_opt::check`)
+            crate::periodic_scheme_opt::apply_steady(case, &geom, &mut solver)?;
             // ADR 0081 part L (opt-in): Barth-Jespersen-limited linear-upwind extrapolation of the momentum equation
             if get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
                 solver.linear_upwind_limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);

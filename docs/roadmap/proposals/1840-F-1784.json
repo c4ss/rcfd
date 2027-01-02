@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1840",
+  "item": "F-1784",
+  "base": "3fea4f6cc28bbea96f2b94eea0e25b485a4b6fac",
+  "status": "done",
+  "note": "ADR 1840, 2027-01-02: solver.periodic_scheme = internal now also works with simple and simplec. A periodic face then takes the same value as a face inside the mesh, and the limiter and the relaxation count the partner cell. Row of turbulent ellipses, 16 cells a pitch, side between against through the bodies: drag 15 % and lift 43 % apart with central, 0.08 and 0.32 % with internal. With the side between the bodies, as usual, the key changes nothing that matters. Laminar row and sector with the side at two places: below 1e-11 of the largest speed by hand. Off by default, no result changes. Not measured: three pitches on 32 cells.",
+  "follow_ups": []
+}

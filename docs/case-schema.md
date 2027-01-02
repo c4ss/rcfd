@@ -4354,6 +4354,8 @@ periodic_ddt_correction = true
 
 ## Scheme on periodic faces (`solver.periodic_scheme`, F-1411, ADR 1544)
 
+For `piso`, `pimple`, `simple` and `simplec` (the steady two since F-1784, ADR 1840).
+
 With a convection scheme that uses a gradient, such as `"linear_upwind"` (the default), a face inside the mesh takes the scheme's own
 value. A face of a periodic pair takes the central value by default, and has no non-orthogonal correction, so the place of the seam
 shows in the flow ([ADR 1544](adr/1544-f1411-registration-a-key-for-the-scheme-at-periodic-faces.md)).
@@ -4400,10 +4402,16 @@ periodic_ddt_correction = true
   of each quantity's range, and by 0.001 to 0.04 with `"central"`. For k and omega take
   `turbulence.convection = "tvd_van_leer"`: with `"linear_upwind"`, which has no limiter, omega ran away beside a wall in the full annulus
   too. The warning `SV309` names the schemes without a limiter, `"quick"` among them.
-* **What it sets.** The library's `coupled_non_orth` and `coupled_convection`, the option `periodic_scheme` of the k-omega SST model, and
+* **In a steady run** ([ADR 1840](adr/1840-f1784-registration-the-convection-on-periodic-faces-in-the-steady-solvers.md)). Where the sides
+  lie between the bodies the default is good: drag, lift and pressure loss of a row of turbulent ellipses were within 0.3 % of a row of
+  three pitches. Where a side cuts through a boundary layer or a wake it is not: with the side through the bodies drag was 7 to 16 % off
+  and lift 34 to 46 %. So put the sides where no boundary layer or wake crosses them, or set `"internal"`, with
+  `turbulence.periodic_seam.diffusivity = "pair"` beside it.
+* **What it sets.** The library's `coupled_non_orth` and `coupled_convection` (`coupled_scheme` in the steady solver), the option `periodic_scheme` of the k-omega SST model, and
   `coupled` of the temperature and scalar transport.
-* **Refused, at the key,** where nothing reads it: steady algorithms, `time_advance = "fractional_step"`, `frozen_flow`, variable density,
-  VOF, `[mesh.overset]`, `gradient_equations.momentum` or `.pressure`, `"upwind"`, `"central"` or `"blended"` with
+* **Refused, at the key,** where nothing reads it: `coupled` and `compressible`, `time_advance = "fractional_step"`, `frozen_flow`, variable density,
+  VOF, `[mesh.overset]`, `gradient_equations.momentum` or `.pressure`, `pressure_interpolation = "body_force_weighted"`,
+  `periodic_gradient = "partner_cell"` (contained in it), `"upwind"`, `"central"` or `"blended"` with
   `non_orthogonal_correctors = 0`, **a mesh without a periodic pair**, and every moving mesh: `[dynamic_mesh]`, and `[mesh.sliding]`, where
   `mesh.sliding.sector_as_annulus` gives the same.
 * At its default it does not enter the case hash.

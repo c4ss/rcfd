@@ -247,7 +247,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if !case.tree.names("udf").unwrap_or_default().is_empty() {
         out.push(refused("udf", "a user function"));
     }
-    let options: [(bool, &str, &str); 11] = [
+    let options: [(bool, &str, &str); 12] = [
         (
             vec3::norm(get_v(case, "physics.body_force", [0.0; 3])) > 0.0,
             "physics.body_force",
@@ -272,6 +272,11 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             get_s(case, "solver.periodic_gradient") == "partner_cell",
             "solver.periodic_gradient",
             "the partner-cell periodic gradient",
+        ),
+        (
+            crate::periodic_scheme_opt::internal(case),
+            crate::periodic_scheme_opt::KEY,
+            "the scheme of internal faces on periodic faces",
         ),
         (
             get_s(case, "solver.velocity_correction") == "face_flux",
@@ -512,6 +517,7 @@ fn not_plain(sim: &Simulation) -> Option<&'static str> {
         (s.pseudo.is_some() || s.pseudo_control.is_some(), "pseudo-time stepping"),
         (s.linear_upwind_limiter.is_some(), "a linear-upwind limiter"),
         (s.periodic_gradient_partner, "the partner-cell periodic gradient"),
+        (s.coupled_scheme, "the scheme of internal faces on periodic faces"),
         (s.reconstructed_correction, "the face-flux velocity correction"),
         (s.simplec_boundary_compensation, "the SIMPLEC boundary compensation"),
         (

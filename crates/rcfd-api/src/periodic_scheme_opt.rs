@@ -1,9 +1,10 @@
 //! `solver.periodic_scheme` (F-1411, ADR 1544): the convection scheme and the gradient correction of an internal face on the
-//! periodic faces of a mesh at rest.
+//! periodic faces of a mesh at rest; for `simple` and `simplec` F-1784, ADR 1840.
 
 use crate::case::{Case, Diagnostic};
 use crate::sim::{get_b, get_i, get_s};
 use rcfd_fv::pimple::PimpleSettings;
+use rcfd_fv::simple::SimpleSolver;
 use rcfd_fv::FvGeometry;
 
 pub(crate) const KEY: &str = "solver.periodic_scheme";
@@ -34,20 +35,38 @@ pub(crate) fn apply(case: &Case, geom: &FvGeometry, s: &mut PimpleSettings) -> R
     Ok(())
 }
 
+/// ADR 1840: the same in the steady solver.
+pub(crate) fn apply_steady(case: &Case, geom: &FvGeometry, s: &mut SimpleSolver) -> Result<(), Vec<Diagnostic>> {
+    if internal(case) && geom.periodic_partner.iter().all(Option::is_none) {
+        return Err(refused("needs a periodic pair, and the mesh has none"));
+    }
+    s.coupled_scheme = internal(case);
+    Ok(())
+}
+
 /// ADR 1544 D2: the key where nothing reads it, or where the library refuses it.
 pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
     if !internal(case) {
         return Vec::new();
     }
     let on = |path: &str| get_b(case, path);
+    let algorithm = get_s(case, "solver.algorithm");
     let without_gradient = matches!(
         get_s(case, "solver.convection").as_str(),
         "upwind" | "central" | "blended"
     );
     [
         (
-            !matches!(get_s(case, "solver.algorithm").as_str(), "piso" | "pimple"),
-            "needs solver.algorithm = \"piso\" or \"pimple\"",
+            !matches!(algorithm.as_str(), "piso" | "pimple" | "simple" | "simplec"),
+            "needs solver.algorithm = \"piso\", \"pimple\", \"simple\" or \"simplec\"",
+        ),
+        (
+            get_s(case, "solver.pressure_interpolation") == "body_force_weighted",
+            "is not available with solver.pressure_interpolation = \"body_force_weighted\"",
+        ),
+        (
+            get_s(case, "solver.periodic_gradient") == "partner_cell",
+            "contains what solver.periodic_gradient = \"partner_cell\" does; leave that key out",
         ),
         (
             crate::vd::enabled(case),
