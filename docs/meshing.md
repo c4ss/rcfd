@@ -719,12 +719,14 @@ the same with both. `surface.layers.narrowed` tells that layers are lower in a n
   `inspect_mesh` and `check_case_mesh` have the same under `layers`, and `rcfd check-mesh` prints it, for every mesh whose walls have prisms or hexahedra
   under tetrahedra or pyramids, also from another mesher. The height asked is known only for a file that `build_mesh` wrote.
 - **Two warnings** name the worst place. One comes where over more than 1 percent of a wall less than half of the height asked is reached, as in a groove or a
-  narrow bore: a stack that fits the open wall does not fit there. The other comes where over more than 1 percent the free cell over the last layer is more
-  than 3 times as large as in the middle of that wall.
+  narrow bore: a stack that fits the open wall does not fit there. The other marks a place that stands out on its wall: over more than 1 percent the ratio of
+  the free cell to the last layer is more than 3 times that in the middle of that wall. It says nothing about the wall as a whole.
 - **Where there is less room** the whole stack is lower: at most a third of the way to the opposite wall, and changing along the wall by at most half of the
   length of an edge. `"narrow"` of a group says what gives way. With `"growth"`, as without the key, the count stays and the growth falls to 1; lower still,
   all layers become thinner, the first one too. With `"count"` the first height and about the growth stay and there are fewer layers, so y+ stays as
   planned. Only a stack below 1.6 times the first height has a thinner first layer. A triangle of the wall has as many layers as its corner with the fewest.
+  With `"count"` the middle ratio of the free cell falls, so a place can begin to stand out and get a warning although it is unchanged: compare
+  `free_over_last.largest`, not the number of warnings.
 - **Between two groups of different first heights** the first height grows by at most a factor of 1.5 from one point of the wall to the next, from the common
   edge on.
 - **Sharp edges and corners** (F-1788, ADR 1844) have the full count where one direction is within 80 degrees of every face: an edge with 20 to 340

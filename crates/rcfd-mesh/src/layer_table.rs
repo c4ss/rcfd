@@ -102,13 +102,14 @@ impl GroupLayers {
         }
         if much(&self.free.above) {
             out.push(format!(
-                "'{}': over {:.1} % of the area the free cell over the last layer is more than {FREE_LIMIT} times as large as in the \
-                 middle of the group ({:.1} times the last layer); the largest, {:.1} times, near {}",
+                "'{}': a place stands out on this wall: the free cell over the last layer is up to {:.1} times as high as that \
+                 layer, near {}, and {:.1} times in the middle of the wall; over {:.1} % of the area it is more than \
+                 {FREE_LIMIT} times the middle",
                 self.name,
-                share(self.free.above),
-                self.free.middle,
                 self.free.largest,
-                at(self.free.place)
+                at(self.free.place),
+                self.free.middle,
+                share(self.free.above)
             ));
         }
         out
@@ -196,7 +197,14 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
         let most = ratios.iter().copied().max_by(|a, b| a.0.total_cmp(&b.0))?;
         let above = ratios.iter().filter(|r| r.0 > FREE_LIMIT * middle).map(|r| r.1);
         let wanted = wanted.get(name).copied();
-        let below = |w: f64| heights.iter().filter(|h| h.0 < HEIGHT_LIMIT * w).map(|h| h.1).sum();
+        let below = |w: f64| {
+            heights
+                .iter()
+                .filter(|h| h.0 < HEIGHT_LIMIT * w)
+                .map(|h| h.1)
+                .sum::<f64>()
+                + 0.0
+        };
         Some(GroupLayers {
             name: name.clone(),
             area,
@@ -208,7 +216,8 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
                 middle,
                 largest: most.0,
                 place: centres[most.2],
-                above: above.sum(),
+                // an empty sum is -0.0
+                above: above.sum::<f64>() + 0.0,
             },
             layers: Spread::of(counts)?,
             height: Spread::of(heights)?,
