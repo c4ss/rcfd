@@ -96,3 +96,21 @@ New rows. All on the cylinder above with `piso`, 20 steps, uniform start velocit
 The heat of the cylinder with `removed` against the flux of the scalar is printed, not judged: the two use fluxes of different times.
 
 **Not changed:** the default. That an ordinary run in time starts with such a temperature is a fault of the default form too. Its cure would be to carry the temperature by a start flux that closes, or to make `removed` the default in time. Both change results that exist, so that is a question for the maintainer.
+
+## Amendment 3, 2027-01-02: a warning for today's user, before its code
+
+Until the default is settled (F-1845), a run as in amendment 2 must not stay silent.
+
+**Design, D8.** The set-up rule SV339, a warning at `solver.transport_mass_error`, for a run in time of constant density with a temperature that leaves the key at `kept`. It looks at the flux of the start velocity, the one that carries the temperature in step 1. Let `d` be the net outflow of a cell, `q` its total outflow, `V` its volume and `dt` the time step. The part is the largest `|d| / (V/dt + q)` of any cell: what does not close, over what the cell holds and passes on in the step. The rule warns above 1e-3, which for one cell alone is 0.3 K of 300 K. It names the cell, the part and the key. It refuses nothing and has no automatic fix, because the key changes results.
+
+The part is taken per cell and not over the flow through the domain. The fault is local: a far field twice as far away doubles the flow through the domain and leaves the temperature at the body just as wrong. The volume over the time step keeps cells almost at rest, where `d` and `q` are both rounding, from giving a warning.
+
+Silent: with `removed`; where the key is refused; once a step has been taken; with `restart.from`, whose flux is not that of the start velocity (F-1845 looks at it).
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W1 | the cylinder of M5 with `piso` and with `pimple`: SV339 once, as a warning, with the key and the cell beside the cylinder | present | D8 | present | exact | code verification (behaviour) |
+| W2 | the same with `removed`; without a temperature; after one step; the channel of M3, whose uniform start closes; the steady channel of M1 | absent | D8 | absent | exact | code verification (behaviour) |
+| W3 | the cylinder with its far field at 15 and at 30 m, same cells at the wall to the grading: both warn | present | D8: the part is local | present | exact | code verification (behaviour) |
+
+An existing test that lists the warnings of such a case exactly would fail. It is not edited; it is reported.
