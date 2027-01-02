@@ -1416,7 +1416,10 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 * `fluid.pressure_upwind` (F-1624, ADR 1705; compressible mode, no effect in low_mach): `predicted` (default) or `flux`. With
   `predicted` the pressure equation can take the old pressure of a face from the other side than its matrix does. A run then
   converges with a small mass error between two neighbouring cells, below 1e-3 of the inlet speed in the cases measured; the
-  total balances. `flux` closes every cell.
+  total balances. `flux` closes the cells to 4e-10 of the largest face flux in a laminar channel from Mach 0.1 to 2.5, in about the
+  same number of passes, and moves the results there by 1.3e-3 at most. Take it where the mass of single cells counts. It does not
+  close them everywhere: in a shock tube 3e-5 stays open with either value, for a reason not yet known, and at Mach 0.8 one step more
+  did not settle (F-1785, ADR 1841).
 * Real gas (`fluid.density = "real_gas"`, ADR 0007): the same solver with a cubic equation of state. Keys: `fluid.eos`
   (`peng_robinson` default | `redlich_kwong`) and `fluid.species` (`N2`, `O2`, `AR`, `CO2`, `CH4`, `H2`, `H2O`; the
   critical temperature, pressure, acentric factor and molar mass come from a built-in table). Or leave `species` empty and
@@ -1456,8 +1459,11 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   steps only (`solver.max_courant` > 0 is an error); the relaxation factors `solver.alpha_u`, `solver.alpha_p`,
   `energy.relax` apply to the inner iterations (ADR 0009 registers `alpha_p = 1`, `energy.relax = 1` for its tests).
   In time the result depends on `solver.alpha_u` (0.9 by default), also when every step settles and with shorter steps too: the
-  factor then acts on the flow and not only on the iterations. How much that is in an ordinary flow has not been measured.
-  `solver.alpha_u = 1` avoids it; a step may then need more inner iterations or not settle. Compare runs in time only with the same value.
+  factor then acts on the flow and not only on the iterations. Measured with 0.9 against 1 (F-1793, ADR 1849) in a cavity with a moving
+  lid and a channel with a swinging inlet: friction, pressure and heat by at most 0.7 percent, but heat in the cavity by 2.5 percent
+  with 16 cells and by 1.2 percent with 32 cells and the shortest step; the speed of the worst cell by 0.2 to 6 percent. A finer mesh makes it smaller. A shorter step does not: in the cavity it made it larger.
+  `solver.alpha_u = 1` avoids it in laminar flow, where every step settled. With turbulence single steps did not settle, and with a
+  moving valve none did: keep 0.9 there. Compare runs in time only with the same value.
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.
   `piso` with `fluid.density` is an error ("use pimple"). The monitors `res_T`, `inner_iterations`, `dt` are recorded
   per step; `convergence.*` conditions work as for the other transient runs.
@@ -2139,7 +2145,12 @@ Per entry:
 * `diffusivity` [m^2/s] or `schmidt` (D = nu/Sc, which follows a temperature-dependent or non-Newtonian face viscosity)
 * `initial`
 * `source` (value per second, uniform)
-* `relax` (default 1, the frozen-flux problem is linear)
+* `relax` (default 1): under-relaxation in a steady run. 1 is the fastest and right on most meshes. The problem is linear, but part of
+  the diffusion over slanted faces is taken from the iteration before, and where steep cells meet a jump of the diffusivity the scalar
+  then grows from one iteration to the next. rcfd lowers `relax` by itself when that happens, see
+  [`solver.growth_guard`](#a-carried-quantity-that-grows-solvergrowth_guard). `res_<name>` does **not** show it: it is normalised with
+  the size of the values and stays near 1 while they explode. Look at the smallest and largest value, which the log line and the
+  status give as `range_<name>`
 * `boundaries.<patch>` with `type` = `zero_gradient` (default) | `fixed` | `gradient`, `value` and, for `fixed`, a
   dimensionless `value_expression` of x, y, z (F-104)
 
@@ -4154,6 +4165,45 @@ A free-surface run is watched for speed and mass error only, a compressible run 
 
 A drive that the reference does not know, such as a strong momentum or heat source or a user function, can cause a false alarm. For
 the other solvers the key has no effect; see the two guards beside this one.
+
+## A carried quantity that grows (`solver.growth_guard`)
+
+`solver.growth_guard` (`relax` default, `stop`, `off`) looks at every carried scalar and species and at the temperature of laminar runs
+with constant density (F-1797, ADR 1853), in `simple`, `simplec`, `coupled`, `piso` and `pimple`.
+
+It does **not** look at the temperature of a gas of variable density (`fluid.density`), of the compressible solver or of a turbulent
+run; the key changes nothing there.
+
+**What can happen.** The diffusion through a face has a part along the line between the two cells and a slanted part, taken from the
+iteration before. On steep cells (that line is far off the normal of the face) the slanted part is large. If the diffusivity also
+jumps there, as the eddy viscosity does where a wall layer meets free tetrahedra, its error can be larger after every iteration than
+before, usually with changing sign. Measured on tetrahedra at 82 degrees: a jump of 1 : 100 gives a growth of 1.22 per iteration. With
+an even diffusivity it takes about 84.5 degrees. With `solver.convection = "upwind"` the slanted part is left out: nothing grows, but
+the diffusion on slanted faces is then wrong.
+
+A second cause was seen in a turbulent flow over flat tetrahedra: `solver.convection = "linear_upwind"` with its gradient from four
+neighbours let a scalar grow. With `solver.linear_upwind_gradient = "point_neighbours"` it settled. Without
+`solver.velocity_correction = "face_flux"` the flow of that case ran away itself. On such a mesh try these two keys first; the message
+names them where SV320 applies.
+
+**What rcfd does.** It compares the largest change of a value in an iteration with a measure: the largest change of the first 10
+iterations, or the range of start and set values if that is more, and for a species at least 1. In time it is also at least what the
+source adds in a step.
+
+* `relax`: above 3 times the measure in 5 iterations in a row without getting smaller, the `relax` of this quantity is halved, not below
+  0.05, and a warning says so. A settled result does not depend on it, but the way there gets long: the example at 1 : 100 needs about
+  5000 iterations for a residual of 1e-10. The exception is a quantity whose level nothing fixes
+  ([above](#a-steady-scalar-or-temperature-that-nothing-fixes-f-1330-adr-1401)) with a `relax` below 1. If the quantity still grows,
+  above 100 times the measure in 10 iterations in a row, the run ends with state `diverged` and exit code 6. Slow growth ends it too:
+  values 10 000 times the measure whose changes have still been rising over 50 iterations. Values a million times the measure that still
+  change fast end it at once.
+* `stop`: only the end of the run. In time there is no relaxation, so `relax` does the same as `stop` there.
+* `off`: nothing is looked at.
+
+A run whose values do not grow keeps every bit. Some cases no relaxation cures, such as a jump of 1 : 1000 in the cells above. Then make
+these cells less steep, or set `solver.gradient_secondary_limiter = "barth_jespersen"`: it keeps the values bounded, but it changes the
+result, also the flux through a wall, where the diffusivity jumps. In time a quantity with a negative `linear_coefficient` is not looked at,
+since it may grow for a good reason.
 
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)
 
