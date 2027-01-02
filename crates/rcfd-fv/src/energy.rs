@@ -73,7 +73,7 @@ pub struct JoinedHeat {
 
 impl EnergySolver {
     /// The balance of the present temperature on the flux `phi`. `None` without joined faces, with an opening, with cells held at a
-    /// temperature, and where the heat is rounding against what the flow carries.
+    /// temperature, and where the heat is below 1e-6 of what the flow carries: an unsettled flow alone moves that much.
     pub fn joined_heat(&self, phi: &[f64]) -> Option<JoinedHeat> {
         let g = &self.geom;
         let (n_int, own) = (g.n_internal, g.mesh.owner());
@@ -139,7 +139,7 @@ impl EnergySolver {
             }
         }
         let hottest = (0..own.len()).fold(0.0, |m: f64, f| m.max(self.t.values[own[f]].abs()));
-        (heat_in.max(heat_out) > 1e-9 * through * hottest).then_some(JoinedHeat {
+        (heat_in.max(heat_out) > 1e-6 * through * hottest).then_some(JoinedHeat {
             heat_in,
             heat_out,
             unsettled,
