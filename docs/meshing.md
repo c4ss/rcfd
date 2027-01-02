@@ -714,7 +714,9 @@ the same with both. `surface.layers.narrowed` tells that layers are lower in a n
   stack to the last layer: with a growth of 1.2 a ratio far above 1.2 is a jump, which more layers or shorter edges make smaller.
 - **What was reached, by area** (F-1846, [ADR 1902](adr/1902-f1846-registration-the-height-of-the-wall-layers-by-place.md)): `reached` of each wall has the
   height of all layers and their number, each as the smallest, the tenth, the middle and the largest value by area (`tenth`: a tenth of the area has this
-  or less), the height asked, the area `without` layers, and `free_over_last`, the free cell over the last layer: middle, largest and place. Usual advice
+  or less), the height asked, the area `without` layers, and `free_over_last`, the free cell over the last layer: middle, largest and place. Its `over_5` and
+  `over_10` are the area, and the share of it, where that cell is more than 5 and more than 10 times as high as the last layer. Look at them first: a wall
+  that is coarse everywhere gets no warning, since no place stands out. Usual advice
   for that ratio is 2 to 3, which has no source that we could find. Shorter wall edges or more layers bring it down.
   `inspect_mesh` and `check_case_mesh` have the same under `layers`, and `rcfd check-mesh` prints it, for every mesh whose walls have prisms or hexahedra
   under tetrahedra or pyramids, also from another mesher. The height asked is known only for a file that `build_mesh` wrote.

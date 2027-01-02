@@ -3,7 +3,7 @@
 use rcfd_api::case::Case;
 use rcfd_io::native_mesh::NativeMesh;
 use rcfd_mesh::boundary_layers::WallLayers;
-use rcfd_mesh::layer_table::{layers_by_group, GroupLayers, Spread};
+use rcfd_mesh::layer_table::{layers_by_group, GroupLayers, Spread, STEPS};
 use rcfd_mesh::Mesh;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -15,9 +15,11 @@ const MAX_GROUPS: usize = 20;
 /// What the layers over `g` came to.
 pub(crate) fn reached(g: &GroupLayers) -> Value {
     let spread = |s: &Spread| json!({"least": s.least, "tenth": s.tenth, "middle": s.middle, "largest": s.largest});
+    let over = |i: usize| json!({"area": g.free.over[i], "share": g.free.over[i] / g.area});
     json!({"wanted": g.wanted, "height": spread(&g.height), "layers": spread(&g.layers), "area": g.area,
         "without": g.without, "below_half": g.below_half, "lowest": g.lowest,
-        "free_over_last": {"middle": g.free.middle, "largest": g.free.largest, "place": g.free.place, "above": g.free.above}})
+        "free_over_last": {"middle": g.free.middle, "largest": g.free.largest, "place": g.free.place, "above": g.free.above,
+            "over_5": over(0), "over_10": over(1)}})
 }
 
 /// The height of all layers asked for at each group of a mesh that `build_mesh` made with layers, from its recipe.
@@ -101,17 +103,27 @@ pub fn layers(mesh: &Mesh, wanted: impl FnOnce() -> BTreeMap<String, f64>) -> Op
 pub fn lines(mesh: &Mesh, wanted: impl FnOnce() -> BTreeMap<String, f64>) -> Vec<String> {
     let all = table(mesh, wanted);
     let mut out = Vec::new();
+    let over = |g: &GroupLayers| {
+        let of = |(x, a): (f64, f64)| format!("more than {x} over {:.1} % of the area ({a:.3e})", 100.0 * a / g.area);
+        STEPS
+            .into_iter()
+            .zip(g.free.over)
+            .map(of)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     for g in &all {
         let spread = |s: &Spread, f: fn(f64) -> String| [s.least, s.tenth, s.middle, s.largest].map(f).join(" / ");
         let asked = g.wanted.map_or(String::new(), |w| format!(" of {w:.3e} asked"));
         out.push(format!(
             "layers at '{}': height {}{asked}, number {} (least / tenth / middle / largest by area); free cell over the last \
-             layer {:.1} in the middle, {:.1} at most",
+             layer {:.1} in the middle, {:.1} at most, {}",
             g.name,
             spread(&g.height, |x| format!("{x:.3e}")),
             spread(&g.layers, |x| format!("{x}")),
             g.free.middle,
-            g.free.largest
+            g.free.largest,
+            over(g)
         ));
     }
     out.extend(
