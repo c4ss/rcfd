@@ -109,3 +109,23 @@ Code of 7edcd644c, joined with main. Windows, run 53237770092 of the pull reques
 - A test that passes prints no values in the log. So the hosted run says that a limit holds, and not by how much; the sizes are those of the trials in amendments 1 and 2.
 - For G9 the trial had a ratio of 0.45 against the limit of 0.5. That is a small margin on a coarse mesh, and not a general gain of a half.
 - **The item stays partial** whatever the rest gives, because G5 is not covered.
+
+## Amendment 4, 2027-01-02 11:06 UTC: F1 did not settle in the hosted run; how its new box is chosen, before any run of it
+
+All three shards of tests are through, 1 failure. G1, G2, G3, G4, G6, G7, G8, G9, F2 and F3 are **met**. The planted faults are still running.
+
+**F1 failed, and is not decided.** In the box of the test (384 tetrahedra, compressible) neither correction reaches the residual of 1e-9 that the test asks for:
+
+| Correction | Iterations | Residuals: velocity, pressure, energy |
+|---|---|---|
+| `gradient`, as before | 3000 | 2.3e-5, 1.5e-6, 1.1e-6 |
+| `face_flux`, the new one | 3000 | 1.6e-5, 1.0e-6, 3.4e-7 |
+
+So the two were never compared, and the limit of 1e-6 is neither met nor missed. The row was registered for "a mesh where both settle", and this is none. The test had not run anywhere before; the trial of amendment 1 had another set-up: symmetry planes, `alpha_u` 0.8, a smaller viscosity, 6000 tetrahedra. In the test the two z sides have no condition of their own. Why this box stands still is looked for apart from the rule below.
+
+**The rule for the new box**, agreed with the lead before its comparison is known:
+
+- The set-up is that of the trial: a box of 0.2 by 0.1 by 0.1 m, 20 m/s, 300 K, walls at `ymin` (310 K) and `zmin` (300 K), symmetry planes at `ymax` and `zmax`, `alpha_u` 0.8, `point_neighbours`.
+- The cells are n by n by n bricks, each cut into six tetrahedra. n is the **smallest of 4, 6, 8 and 10 with which the old correction alone** settles to 1e-10 in both modes within 3000 iterations.
+- `face_flux` is not run on these boxes before the hosted run. Known is only the trial with n = 10 in the compressible mode: 3.3e-8 in speed.
+- The limits stay: 1e-6 for the comparison, 1e-9 for the residuals. If `face_flux` does not settle there, or differs by more, F1 is a miss and stays one.
