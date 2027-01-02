@@ -1059,6 +1059,25 @@ pub fn oblique_plane_rule(planes: &[(String, String, rcfd_fv::pressure::ObliqueO
     })
 }
 
+/// The computed setup rule SV324 (F-1776, ADR 1832): a surface of the mesh file lacks faces that another one has.
+pub fn lost_faces_rule(case: &Case, lost: &rcfd_mesh::mesh::LostFaces) -> RuleDiagnostic {
+    let (key, group) = (format!("boundaries.{}", lost.group), &lost.group);
+    let named = case.tree.names("boundaries").unwrap_or_default().contains(group);
+    let file = get_s(case, "mesh.file");
+    RuleDiagnostic {
+        id: "SV324".into(),
+        severity: Severity::Warning,
+        category: "mesh".into(),
+        path: if named { key.clone() } else { "mesh.file".into() },
+        message: format!(
+            "{}. A face has one boundary condition{}. Give each face one surface group in the program that made the mesh",
+            lost.say(Some(&file)),
+            if named { format!(", so {key} acts on these {} faces alone", lost.kept) } else { String::new() }
+        ),
+        fix: None,
+    }
+}
+
 /// What the dynamic set-up rules (SV301, SV302, SV305, SV306, SV308, SV313 to SV317) need from a built simulation, taken while the simulation is at hand
 /// (ADR 0172 D2); [`crate::runctl::check_only`] builds the simulation, takes this and drops it before it builds its mesh.
 #[derive(Debug, Clone)]
@@ -1076,7 +1095,7 @@ pub struct SimFacts {
     pub wall_push: Option<crate::wall_force::WallPush>,
     /// The slow cells beside an inlet into a porous zone (SV314, ADR 1582).
     pub slow_inlet: Option<crate::porous_inlet::SlowInlet>,
-    /// Set-ups that cannot be meant (SV315, SV316, SV317, ADR 1597).
+    /// Set-ups that cannot be meant (SV315, SV316, SV317, ADR 1597; SV333, ADR 1871).
     pub slips: Vec<RuleDiagnostic>,
     /// The symmetry and slip planes that the solver leaves open (SV308, ADR 1406).
     pub open_planes: Vec<(String, String, rcfd_fv::pressure::ObliqueOpen)>,
@@ -1098,7 +1117,7 @@ impl SimFacts {
     }
 }
 
-/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, SV314 to SV317, then SV308 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597,
+/// The dynamic set-up diagnostics, SV301, SV302, SV305, SV306, SV313, SV314 to SV317, SV333 (ADR 1871), then SV308 (ADR 0172 D2, ADR 1385, ADR 1393, ADR 1539, ADR 1582, ADR 1597,
 /// ADR 1406), SV320 (ADR 1670) and SV327 (ADR 1807): they need a built simulation or its mesh.
 pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh::Mesh) -> Vec<RuleDiagnostic> {
     let mut out = Vec::new();
@@ -1115,6 +1134,7 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
     out.extend(facts.slips.iter().cloned());
     out.extend(oblique_plane_rule(&facts.open_planes));
     out.extend(crate::upwind_gradient_opt::rule(case, mesh));
+    out.extend(mesh.lost_faces().iter().map(|l| lost_faces_rule(case, l)));
     out.extend(crate::wall_friction_hint::rule(case, mesh));
     out
 }

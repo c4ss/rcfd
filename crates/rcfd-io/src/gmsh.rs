@@ -702,6 +702,7 @@ fn assemble_with(
         };
     let mut mesh = build_mesh_keeping(points, cells, surfaces, cell_groups, failed)?;
     let mut report = GmshReport::default();
+    report.notes.extend(mesh.lost_faces().iter().map(|l| l.say(None)));
     if let Some(e) = &raw.periodic_error {
         report
             .notes

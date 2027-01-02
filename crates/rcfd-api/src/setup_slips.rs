@@ -1,6 +1,7 @@
 //! Set-ups that run and give numbers but cannot be meant (F-1460, ADR 1597). SV315: more flows in than out through a boundary that
 //! prescribes every velocity. SV316: a transient run with an oblique symmetry plane without `solver.symmetry_coupling`. SV317: fan
-//! blades that turn with their trailing edge first. All are warnings from the start state; nothing is solved.
+//! blades that turn with their trailing edge first. SV333 (F-1815, ADR 1871): an inflow whose temperature nobody gives. All are
+//! warnings from the start state; nothing is solved.
 
 use crate::case::Case;
 use crate::rules::{RuleDiagnostic, Severity};
@@ -11,7 +12,8 @@ use rcfd_fv::{FvGeometry, ScalarField, VectorField};
 use rcfd_mesh::mesh::PatchKind;
 use serde_json::json;
 
-/// The net flow through the boundary, over the boundary's area times its mean speed, from which on SV315 warns.
+/// The net flow through the boundary, over the boundary's area times its mean speed, from which on SV315 warns; of a patch, from
+/// which on SV333 takes it for an inflow.
 const SV315_LEVEL: f64 = 0.01;
 /// A plane whose normal has two components above this is oblique (SV316).
 const OBLIQUE: f64 = 1e-3;
@@ -91,6 +93,62 @@ fn unbalanced(case: &Case, geom: &FvGeometry, u: &VectorField, p: &ScalarField) 
             ),
         )
     })
+}
+
+/// SV333: the patches that let fluid in for certain while the temperature `t` has no value there.
+pub(crate) fn inflow_without_temperature(
+    case: &Case,
+    geom: &FvGeometry,
+    u: &VectorField,
+    t: &ScalarField,
+) -> Vec<RuleDiagnostic> {
+    let (mesh, n_int) = (&geom.mesh, geom.n_internal);
+    let ub = u.boundary_values(geom);
+    let moving = crate::dynmesh::moving_patches(case);
+    // the net flow in, over the area times the speed
+    let flows_in = |i: usize| {
+        let (mut net, mut size) = (0.0, 0.0);
+        for f in mesh.patches()[i].faces().filter(|&f| !geom.empty[f]) {
+            let (v, area) = (ub[f - n_int], mesh.face_area(f));
+            let through = vec3::dot(v, geom.normal(f));
+            match u.bc(i).type_name() {
+                // both ways through one patch: only the faces with a prescribed inflow count
+                "freestream" => net += through.min(0.0) * area,
+                "fixedValue" | "directed" => net += through * area,
+                _ => return false,
+            }
+            size += vec3::norm(v) * area;
+        }
+        // also false for NaN
+        -net > SV315_LEVEL * size
+    };
+    let inflow = |i: usize, name: &str| match crate::bc_cat::kind(case, name).as_str() {
+        "none" => !moving.iter().any(|m| m == name) && flows_in(i),
+        // its fluid comes from another patch
+        "mass_flow" if !get_s(case, &format!("boundaries.{name}.mass_flow_source_patch")).is_empty() => false,
+        _ => crate::bc_cat::role(case, name) == Some(crate::turb::Role::Inlet),
+    };
+    (mesh.patches().iter().enumerate())
+        .filter(|(i, p)| {
+            !matches!(p.kind, PatchKind::Empty | PatchKind::Cyclic)
+                && t.bc(*i).type_name() == "zeroGradient"
+                && inflow(*i, &p.name)
+        })
+        .map(|(_, p)| {
+            let key = format!("boundaries.{}.temperature", p.name);
+            warning(
+                "SV333",
+                "boundary",
+                key.clone(),
+                format!(
+                    "fluid flows in through '{}' and nothing gives its temperature: with {key} = \"zero_gradient\" (the default) it \
+                     comes in with the temperature of the cells beside the patch, whatever that is, and drifts with them \
+                     (ADR 1871). Set {key} = \"fixed\" and {key}_value",
+                    p.name
+                ),
+            )
+        })
+        .collect()
 }
 
 /// SV316: the default coupling of a symmetry plane that lies along no axis is one iterate behind (ADR 1573).

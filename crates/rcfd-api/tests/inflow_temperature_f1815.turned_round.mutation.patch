@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test inflow_temperature_f1815 w1_an_inflow_without_a_temperature_is_named
+diff --git a/crates/rcfd-api/src/setup_slips.rs b/crates/rcfd-api/src/setup_slips.rs
+index 4c5df73b8..7afda58e7 100644
+--- a/crates/rcfd-api/src/setup_slips.rs
++++ b/crates/rcfd-api/src/setup_slips.rs
+@@ -119,7 +119,7 @@ pub(crate) fn inflow_without_temperature(
+             size += vec3::norm(v) * area;
+         }
+         // also false for NaN
+-        -net > SV315_LEVEL * size
++        net > SV315_LEVEL * size
+     };
+     let inflow = |i: usize, name: &str| match crate::bc_cat::kind(case, name).as_str() {
+         "none" => !moving.iter().any(|m| m == name) && flows_in(i),

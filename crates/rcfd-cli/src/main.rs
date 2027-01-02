@@ -857,7 +857,7 @@ fn cmd_run(args: &[String]) -> u8 {
         }
         match ev["event"].as_str() {
             Some("iteration") if !quiet && !status_json => println!(
-                "{:>6}  t={:<10.4e} res_u {:.3e}  res_p {:.3e}  continuity {:.2e}{}",
+                "{:>6}  t={:<10.4e} res_u {:.3e}  res_p {:.3e}  continuity {:.2e}{}{}",
                 ev["index"],
                 ev["time"].as_f64().unwrap_or(0.0),
                 ev["res_u"].as_f64().unwrap_or(f64::NAN),
@@ -865,7 +865,8 @@ fn cmd_run(args: &[String]) -> u8 {
                 ev["continuity"].as_f64().unwrap_or(f64::NAN),
                 // ADR 0156 D4: only with solver.corrector_control = "adaptive"
                 ev.get("correctors")
-                    .map_or(String::new(), |n| format!("  correctors {n}"))
+                    .map_or(String::new(), |n| format!("  correctors {n}")),
+                runctl::carried_text(ev)
             ),
             Some("checkpoint") => eprintln!("checkpoint written to {}", ev["path"].as_str().unwrap_or("")),
             Some("warning") => eprintln!("warning: {}", ev["message"].as_str().unwrap_or("")),

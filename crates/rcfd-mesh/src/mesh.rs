@@ -151,8 +151,44 @@ pub struct MeshTopology {
     pub face_zones: Vec<Zone>,
 }
 
+/// A surface group of a mesh file that shares outside faces with groups before it, which have them (F-1776, ADR 1832).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LostFaces {
+    /// The group.
+    pub group: String,
+    /// The outside faces it has.
+    pub kept: usize,
+    /// The groups that have the others, with their numbers, in the order of the file.
+    pub taken: Vec<(String, usize)>,
+}
+
+impl LostFaces {
+    /// The outside faces that the file gives the group and that other groups have.
+    pub fn lost(&self) -> usize {
+        self.taken.iter().map(|t| t.1).sum()
+    }
+
+    /// The warning, with the name of the file if it is given.
+    pub fn say(&self, file: Option<&str>) -> String {
+        let of = file.map_or(String::new(), |f| format!(" of {f}"));
+        let taken: Vec<String> = self
+            .taken
+            .iter()
+            .map(|(name, n)| format!("{n} {} in '{name}'", if *n == 1 { "is" } else { "are" }))
+            .collect();
+        format!(
+            "surface '{}'{of} has {} of its {} faces: {}, which {} first in the file",
+            self.group,
+            self.kept,
+            self.kept + self.lost(),
+            taken.join(", "),
+            if taken.len() == 1 { "comes" } else { "come" }
+        )
+    }
+}
+
 /// Polyhedral finite-volume mesh with derived geometry.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Mesh {
     topo: MeshTopology,
     n_cells: usize,
@@ -165,6 +201,41 @@ pub struct Mesh {
     /// Named node sets of an imported mesh (F-1036, ADR 0951 D6): empty unless a reader or caller adds them; not part of
     /// the topology, so a mesh rebuilt through [`Mesh::from_topology`] has none.
     node_sets: Vec<Zone>,
+    /// What a reader says of the surface groups of its file (F-1776, ADR 1832); not part of the mesh, its hash or its file.
+    lost_faces: Vec<LostFaces>,
+}
+
+/// The derived form; [`Mesh::lost_faces`] only where there are any, so that the form of every other mesh stays as it was
+/// (ADR 1832, amendment).
+impl std::fmt::Debug for Mesh {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Mesh {
+            topo,
+            n_cells,
+            face_centres,
+            face_area_vectors,
+            cell_centres,
+            cell_volumes,
+            cell_face_offsets,
+            cell_faces,
+            node_sets,
+            lost_faces,
+        } = self;
+        let mut out = f.debug_struct("Mesh");
+        out.field("topo", topo);
+        out.field("n_cells", n_cells);
+        out.field("face_centres", face_centres);
+        out.field("face_area_vectors", face_area_vectors);
+        out.field("cell_centres", cell_centres);
+        out.field("cell_volumes", cell_volumes);
+        out.field("cell_face_offsets", cell_face_offsets);
+        out.field("cell_faces", cell_faces);
+        out.field("node_sets", node_sets);
+        if !lost_faces.is_empty() {
+            out.field("lost_faces", lost_faces);
+        }
+        out.finish()
+    }
 }
 
 /// A fault of one cell as [`Mesh::validate`] names it; its text is validate's (F-1248, ADR 1298).
@@ -366,6 +437,7 @@ impl Mesh {
             cell_face_offsets: vec![],
             cell_faces: vec![],
             node_sets: vec![],
+            lost_faces: vec![],
         };
         cancel::point();
         m.build_cell_faces();
@@ -406,6 +478,7 @@ impl Mesh {
             cell_face_offsets: self.cell_face_offsets.clone(),
             cell_faces: self.cell_faces.clone(),
             node_sets: vec![],
+            lost_faces: vec![],
         };
         cancel::point();
         m.compute_geometry();
@@ -959,6 +1032,17 @@ impl Mesh {
     /// Named node sets (point indices, sorted), in the order they were added (F-1036, ADR 0951 D6).
     pub fn node_sets(&self) -> &[Zone] {
         &self.node_sets
+    }
+
+    /// The surface groups of the mesh file that lack outside faces which other groups have (F-1776, ADR 1832).
+    pub fn lost_faces(&self) -> &[LostFaces] {
+        &self.lost_faces
+    }
+
+    /// This mesh with `lost` as [`Mesh::lost_faces`].
+    pub fn with_lost_faces(mut self, lost: Vec<LostFaces>) -> Self {
+        self.lost_faces = lost;
+        self
     }
     /// Node set by name.
     pub fn node_set(&self, name: &str) -> Option<&Zone> {
