@@ -106,3 +106,9 @@ The item is done when every row has a result and the maintainer has the choice. 
 
 - The projection: A. J. Chorin, Math. Comp. 22 (1968) 745, as in ADR 0425; the discrete form follows from the sum over a cell.
 - The known solution is checked by putting it into the equation above.
+
+## Note, 2027-01-02, before any run: the price of `removed`
+
+Measured for F-1803 (ADR 1859, amendment 5) on a steady channel of 200,000 bricks with thin wall layers: with `removed` a steady run solves the temperature to 1e-13 in place of 1e-4. The whole iteration is then 7 % dearer with `energy.relax = 0.9`, the default, and 10 % with `energy.relax = 1`; without the scalar of that case about 10 % and 14 %.
+
+Way (a) is for runs in time. There the temperature is solved to 1e-10 with either value, so this price does not fall due. It belongs into the question for the maintainer as the price of going further, to `removed` in steady runs too, which neither way proposes.
