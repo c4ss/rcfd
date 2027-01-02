@@ -29,6 +29,8 @@ const R_GAS: f64 = 287.0;
 /// Total temperature in the cylinder, K, and the pressure behind the port, Pa.
 const T0: f64 = 293.0;
 const OUTLET: f64 = 101_325.0;
+/// The speed along the axis at the start of stage 2, m/s: from rest the first iteration runs away (amendment 3).
+const START: f64 = 100.0;
 /// The valve is calculated as a quarter.
 const PARTS: f64 = 4.0;
 /// V1 to V3, as a share of the measured coefficient; V4; the uncertainty of the measurement; K1.
@@ -493,7 +495,9 @@ convective_diagonal = "kept"
 [energy]
 enabled = true
 viscous_heating = true
+relax = 0.5
 [initial]
+velocity = [{START:?}, 0.0, 0.0]
 pressure = {p0:?}
 temperature = {T0:?}
 [turbulence]
@@ -502,6 +506,8 @@ k_initial = 4.7e-3
 omega_initial = 125.0
 [solver]
 algorithm = "simplec"
+alpha_u = 0.5
+alpha_p = 0.3
 convection = "linear_upwind"
 linear_upwind_limiter = "barth_jespersen"
 simplec_boundary_compensation = true
@@ -613,33 +619,58 @@ fn c2_the_surface_of_the_quarter_is_closed() {
     }
 }
 
-/// F1. The coefficient of this mesh after a few steps means nothing and is not printed.
-#[test]
-#[cfg_attr(debug_assertions, ignore = "a mesh and two short runs, run in release")]
-fn f1_the_path_from_the_surface_to_the_coefficient() {
-    let dir = own_folder("fast");
+/// The fast mesh of F1, at 4 mm.
+fn fast_mesh(dir: &Path) -> Value {
     let sizes = Sizes {
         edges: [1.3, 2.6, 4.5, 12.0],
         layers: (0.05, 1.3, 3),
     };
-    let m = build(&dir, FOUR.mm, &sizes, true);
+    build(dir, FOUR.mm, &sizes, true)
+}
+
+/// Runs `text` for `iterations` and asks that it got there and that nothing ran away; the seconds. No flow is shown: on this
+/// mesh it means nothing.
+fn holds(dir: &Path, text: &str, iterations: &str) -> f64 {
+    let (code, seconds, said) = run(dir, text, &["--max-iterations", iterations]);
+    // 5: stopped at the number of iterations; 6 would be a run that ran away
+    assert_eq!(code, Some(5), "{said}");
+    assert!(!said.contains("out of range"), "{said}");
+    let v = last_values(dir);
+    for flow in ["flow_in", "flow_out"] {
+        let c = discharge(v[flow], FOUR.ring, FOUR.p0);
+        assert!(c.is_finite() && c < 10.0, "{flow} is not bounded");
+    }
+    let tap = v["p_tap"] / FOUR.p0;
+    assert!(tap > 0.0 && tap < 2.0, "the pressure at the tap is not bounded");
+    seconds
+}
+
+/// F1.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "a mesh and two short runs, run in release")]
+fn f1_the_path_from_the_surface_to_the_coefficient() {
+    let dir = own_folder("fast");
+    let m = fast_mesh(&dir);
     println!("F1 {m}");
     let mut names: Vec<&str> = WALLS.to_vec();
     names.extend(["inlet", "outlet", "symmetry_y", "symmetry_z"]);
     names.sort_unstable();
     let have: Vec<&String> = m["areas_mm2"].as_object().unwrap().keys().collect();
     assert_eq!(have, names);
-    for (stage, text) in [
-        (1, case_without_friction(FOUR.p0)),
-        (2, case_with_friction(FOUR.p0, OUTLET)),
-    ] {
-        let (code, _, said) = run(&dir, &text, &["--max-iterations", "10"]);
-        assert_eq!(code, Some(5), "stage {stage}: {said}");
-        let v = last_values(&dir);
-        let c = discharge(v["flow_out"], FOUR.ring, FOUR.p0);
-        assert!(c.is_finite() && v["p_tap"].is_finite(), "stage {stage}: {v:?}");
-    }
+    holds(&dir, &case_without_friction(FOUR.p0), "10");
+    holds(&dir, &case_with_friction(FOUR.p0, OUTLET), "10");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The start of stage 2 on the fast mesh, long enough to see a late runaway (amendment 3).
+#[test]
+#[ignore = "heavy: 1500 iterations on the fast mesh (ADR 1870)"]
+fn the_start_of_stage_2_holds() {
+    let dir = own_folder("start");
+    let m = fast_mesh(&dir);
+    let seconds = holds(&dir, &case_with_friction(FOUR.p0, OUTLET), "1500");
+    let _ = std::fs::remove_dir_all(&dir);
+    println!("TIME {} cells: 1500 iterations in {seconds:.0} s", m["cells"]);
 }
 
 /// The coarsest registered mesh: built, valid, with layers (amendment 2). No flow is calculated.

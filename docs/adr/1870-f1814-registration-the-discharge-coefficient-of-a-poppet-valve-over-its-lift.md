@@ -260,3 +260,25 @@ Hosted runs on `gate/f1814`, Ubuntu. No flow or coefficient was printed, and no 
 **The sizes of amendment 2 do not stand.** With the ratio 1.31 the medium mesh would have about 0.7 and the fine one about 1.6 million cells. For about 0.12, 0.27 and 0.6 million all edges have to grow by about 1.4. They are fixed only after the time of an iteration is known.
 
 **F1 fails in stage 2.** Ten steps of stage 1 run through on a mesh of 37 774 cells. Stage 2 runs away at its first iteration, at the outlet (6.9e6 m/s), and ends at the third. The start was mine and not registered: gas at rest at the total pressure, with the registered 101 325 Pa at the outlet. The schema warns of just that start. The choked nozzle of ADR 0005 (a2) converges in this solver with a start at 0.98 of the total pressure that goes down to the exit pressure in 40 parts of 100 iterations, with relaxation 0.7, 0.5 and 0.7. The fallback of amendment 1, 200 kPa and three parts, is far bolder than that. The way of starting has to be found, on the mesh of F1 and without looking at the flow, before the time of an iteration can be measured.
+
+## Amendment 3 (2027-01-02, before any run that gives a coefficient): the start of stage 2
+
+**Every run of stage 2 starts with 100 m/s along the axis,** at the total pressure and 293 K, with the registered outlet pressure from the first iteration, and has relaxation `alpha_u` 0.5, `alpha_p` 0.3 and `energy.relax` 0.5. No limit changes.
+
+**The mesh is not the cause of the runaway in addendum 1.** The same settings without turbulence run away in the same way on the regular mesh of `nozzle_2d` (120 x 24 cells, throat 3 mm, the pressures of the valve): 3.5e6 m/s at the first iteration beside the outlet. Without flow the diagonal of the momentum equation is almost empty, and a pressure step gives a speed without bound. Small runs on that mesh, wall without slip unless stated:
+
+| Start | Relaxation | Result |
+|---|---|---|
+| at rest, total or outlet pressure | default | out of range at iteration 1 |
+| at rest, upwind for all | default | the same |
+| at rest | 0.5, 0.3, 0.5 | out of range at iteration 1 |
+| 100 m/s | default | out of range at 64 |
+| 100 m/s | 0.7, 0.5, 0.7 | out of range at 454 |
+| **100 m/s** | **0.5, 0.3, 0.5** | holds 3000; flow in 9.475e-4 kg/s, 9.48e-4 by the formula for choked flow; the flow out still swings by 1.4 % |
+| the same, wall with slip | 0.5, 0.3, 0.5 | holds; 9.482e-4, moves by 4e-5 of itself |
+| the same, wall with slip, `convective_diagonal = "net"` | 0.5, 0.3, 0.5 | out of range at 295 |
+| the same, upwind for all | 0.5, 0.3, 0.5 | settles to 1e-14; flow 1.9 % too large |
+
+So `kept` is needed, as amendment 1 has it. First order settles best, but its error is two thirds of the limit; it is not taken. **A risk stays:** behind the shock the flow along a wall may swing, and then the outlet does not meet the rule of 1e-3. That would be a miss by "Settled" and is not hidden by looking at the inlet alone.
+
+F1 asks for exit code 5, for no value out of range, and for bounded flows and tap pressure. A new ignored test runs the same mesh for 1500 iterations, since two of the starts above broke only late.
