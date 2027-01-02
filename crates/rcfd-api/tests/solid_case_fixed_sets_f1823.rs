@@ -121,6 +121,22 @@ fn r3_a_node_that_bears_nothing_is_not() {
     assert!(r["contact_steps"][0]["reactions"]["node"].is_array());
 }
 
+/// R7: the node of R3 on a side that another constraint holds across the push. What that one bears there is not its own.
+#[test]
+fn r7_what_another_constraint_bears_at_the_node_is_not_counted() {
+    let on_side = NODE
+        .replace("[-0.01, 0.99", "[0.99, -0.01")
+        .replace("[0.01, 1.01", "[1.01, 0.01");
+    let side = "[constraints.side]\nset = \"block.ymin\"\ncomponents = [\"y\"]\n\n";
+    let r = report("r7", &block(0.0, &format!("{on_side}{side}{}{STAGES}", contact(MU))));
+    let node = force(&r["reactions"]["node"]);
+    println!("R7 node {node:?}");
+    close("R7 node along x", [node[0], 0.0, 0.0], [0.0; 3], PRESS * AREA, 1e-6);
+    // the case tells the two apart: across the push it is above the share that gives a warning
+    assert!(node[1].abs() > 0.02 * MU * PRESS * AREA, "{node:?}");
+    assert!(warned(&r).is_empty(), "{:?}", warned(&r));
+}
+
 /// R4: two states, with a contact and with a tie in its place.
 #[test]
 fn r4_each_state_has_its_reactions() {

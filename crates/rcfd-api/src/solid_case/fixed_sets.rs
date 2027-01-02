@@ -21,6 +21,16 @@ fn pass(r: &Map<String, Value>) -> Option<u64> {
 /// A constraint by its name and the nodes of its set.
 pub(super) type FixedSet = (String, Vec<usize>);
 
+/// The directions that each constraint holds itself, in the order of `held`, from the table `[constraints]`. What another
+/// constraint bears at a shared node in its own direction drags nothing by this one.
+pub(super) fn directions(held: &[FixedSet], constraints: &Value) -> Vec<[bool; 3]> {
+    let of = |(name, _): &FixedSet| {
+        let own = constraints[name]["components"].as_array();
+        ["x", "y", "z"].map(|c| own.into_iter().flatten().any(|v| v.as_str() == Some(c)))
+    };
+    held.iter().map(of).collect()
+}
+
 /// The sets of the constraints.
 pub(super) fn of_model(model: &SolidModel, constraint_sets: &[(String, String)]) -> Vec<FixedSet> {
     let nodes = |set: &String| model.mesh().node_set(set).unwrap_or(&[]).to_vec();
@@ -67,10 +77,11 @@ pub(super) fn add_to_steps(
     for (said, step) in steps.iter_mut().zip(&solved.steps) {
         said["reactions"] = told(&bodies.held, &dofs, &step.reactions);
     }
-    let few: Vec<&FixedSet> = bodies
+    let few: Vec<(&FixedSet, &[bool; 3])> = bodies
         .held
         .iter()
-        .filter(|(_, n)| (1..=FEW).contains(&n.len()))
+        .zip(&bodies.held_directions)
+        .filter(|((_, n), _)| (1..=FEW).contains(&n.len()))
         .collect();
     if few.is_empty() || pairs.iter().all(|p| p.friction == 0.0) {
         return Vec::new();
@@ -93,7 +104,7 @@ pub(super) fn add_to_steps(
     };
     let touched: Vec<BTreeSet<usize>> = pairs.iter().map(touched).collect();
     let mut out = Vec::new();
-    for (name, nodes) in few {
+    for ((name, nodes), own_directions) in few {
         let own: BTreeSet<usize> = nodes.iter().filter_map(|&n| part_of[n]).collect();
         let mut worst: Option<Drag> = None;
         for (k, step) in solved.steps.iter().enumerate() {
@@ -101,7 +112,8 @@ pub(super) fn add_to_steps(
             let limit: f64 = limits.map(|f| f.limit).sum();
             let force = sum(nodes, &dofs, &step.reactions)
                 .iter()
-                .map(|f| f * f)
+                .zip(own_directions)
+                .map(|(f, &own)| if own { f * f } else { 0.0 })
                 .sum::<f64>()
                 .sqrt();
             let share = if limit > 0.0 { force / limit } else { 0.0 };

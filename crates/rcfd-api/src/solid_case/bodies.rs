@@ -74,6 +74,8 @@ pub struct BodiesSetup {
     pub(super) solved: Option<ContactFields>,
     /// The constraints with the nodes of their sets (ADR 1879 D1).
     pub(super) held: Vec<FixedSet>,
+    /// The directions that each of them holds itself.
+    pub(super) held_directions: Vec<[bool; 3]>,
 }
 
 /// A tie with an interference (F-1737, ADR 1793).
@@ -613,6 +615,7 @@ impl SolidCase {
             fits: Vec::new(),
             solved: None,
             held: Vec::new(),
+            held_directions: Vec::new(),
         };
         self.place_gaps(&v["contacts"], model, &mut setup)?;
         setup.stages = self.stages(&v["contact_solver"], &setup.contacts);

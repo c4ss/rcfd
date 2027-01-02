@@ -80,3 +80,16 @@ Hosted run 53212140648 (Windows, commit 99f7e71bf): R1, R2, R4, R5 and R6 pass, 
 The warning is true, and the case of R3 was wrong. Its source is symmetry, but its node, taken over from R2, sits on the side x = 0 of the block. The pressed block widens towards both sides, the node stops that on one side, and so it drags the block over the floor. R3 now holds the node in the middle of the block, on the plane of symmetry x = 1. Tried by hand before the next run, with a program without this item: that node bears 4e-11 N of 4e6 N of pressure, and the node at the side the same 69 359 N as in the hosted run.
 
 The limit of R3 is as registered, and no code changed. R3 also asks now that the node bears less than 1e-6 of the pressure load. That checks the symmetry itself.
+
+## Amendment 1b to D2 (2027-01-02, before the next hosted run): the directions of the constraint itself
+
+A trial of the joined program showed a wrong number. One node was held along x, and it lay on a face that another constraint holds along z. The warning gave it 5.18 MN and 117.8 % of what friction can bear, in a state without a load, where statics allow at most 100 %. The sum over the set has every direction, so 5.00 MN of the other constraint were in it. Its own force was 1.36 MN, 31.0 %.
+
+- **D2** now counts the directions that the constraint holds itself. Where two constraints hold the same node in the same direction, the force cannot be split and counts for both.
+- **D1** stays: `reactions` have every direction, as the entry at the end of a run always had. The docs say so now.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| R7 the block of R3, its node on the side y = 0 in the plane of symmetry, and another constraint that holds this side along y: no warning; the node along x; its force along y above 2 % of the friction limit, so that the case tells the two apart | said; 1e-6 of the pressure load; met | symmetry | met; 1e-9; 6.2 % | 1000 | code verification (negative control) |
+
+By hand with the program of the trial the case of R7 warns with 24 842 N and 6.2 %, as this fault would have it. Planted fault: every direction counted (R7 fails).
