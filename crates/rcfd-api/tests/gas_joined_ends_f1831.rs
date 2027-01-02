@@ -77,8 +77,29 @@ fn whole(s: &Simulation, of: impl Fn(usize) -> f64) -> f64 {
     (0..v.len()).map(|c| v[c] * of(c)).sum()
 }
 
+/// The rows that missed their limit; every mode is judged before the test ends.
+#[derive(Default)]
+struct Missed(Vec<String>);
+
+impl Missed {
+    fn judge(&mut self, row: String, value: f64, limit: f64) {
+        let met = value.abs() <= limit;
+        println!(
+            "{row}: {value:.3e}, limit {limit:e}: {}",
+            if met { "met" } else { "MISSED" }
+        );
+        if !met {
+            self.0.push(format!("{row}: {value:e}"));
+        }
+    }
+
+    fn none(self) {
+        assert!(self.0.is_empty(), "{:?}", self.0);
+    }
+}
+
 /// Row J6 for a settled gas: the mass of the start, equal fluxes at the two ends, and the balance of the heat that passes.
-fn j6(name: &str, s: &Simulation, heat: f64) {
+fn j6(missed: &mut Missed, name: &str, s: &Simulation, heat: f64) {
     let status = s.status_json();
     let number = |v: &Value| v.as_f64().unwrap();
     let volume = whole(s, |_| 1.0);
@@ -97,12 +118,15 @@ fn j6(name: &str, s: &Simulation, heat: f64) {
         status["kept_mass"],
         status["energy_balance"]
     );
-    assert!(mass.abs() <= 1e-10 && gap <= 1e-12 && rest.abs() <= 1e-6, "J6 {name}");
+    missed.judge(format!("J6 {name}, mass"), mass, 1e-10);
+    missed.judge(format!("J6 {name}, pairs"), gap, 1e-12);
+    missed.judge(format!("J6 {name}, heat"), rest, 1e-6);
 }
 
 /// J1: the force and a source together.
 #[test]
 fn j1_a_force_and_a_source_give_the_two_parabolas() {
+    let mut missed = Missed::default();
     let rise = 20.0;
     let q = 8.0 * K * rise;
     for mode in MODES {
@@ -115,11 +139,13 @@ fn j1_a_force_and_a_source_give_the_two_parabolas() {
         // the density follows the temperature: the force per volume is p / (R T(y)) a, so u has no plain parabola
         let p = s.status_json()["kept_mass"]["pressure_pa"].as_f64().unwrap();
         let exact = profile(|y| p / (R * (T + rise * 4.0 * y * (1.0 - y))) * A);
-        let u = error(&s, "ux", 1.0, |y| exact(y));
+        let u = error(&s, "ux", 1.0, &exact);
         println!("J1 {mode}: u {u:.3e}, T {t:.3e}");
-        j6(mode, &s, q * whole(&s, |_| 1.0));
-        assert!(u <= 1e-3 && t <= 1e-3, "J1 {mode}: {u} and {t}");
+        j6(&mut missed, mode, &s, q * whole(&s, |_| 1.0));
+        missed.judge(format!("J1 {mode}, u"), u, 1e-3);
+        missed.judge(format!("J1 {mode}, T"), t, 1e-3);
     }
+    missed.none();
 }
 
 /// The speed between two walls at rest under the force per volume `f(y)`, integrated on a grid far finer than the mesh.
@@ -145,6 +171,7 @@ fn profile(f: impl Fn(f64) -> f64) -> impl Fn(f64) -> f64 {
 /// J2: walls of 300 K and 600 K.
 #[test]
 fn j2_the_density_follows_the_temperature() {
+    let mut missed = Missed::default();
     for mode in MODES {
         let s = run(&piece(&gas(mode), &walls(300.0, 600.0), ""));
         let t = |y: f64| 300.0 * (1.0 + y);
@@ -153,17 +180,20 @@ fn j2_the_density_follows_the_temperature() {
         let p = s.status_json()["kept_mass"]["pressure_pa"].as_f64().unwrap();
         let exact = profile(|y| level / (R * t(y)) * A);
         let most = exact(0.45);
-        let (u, dt) = (error(&s, "ux", most, |y| exact(y)), error(&s, "T", 300.0, t));
+        let (u, dt) = (error(&s, "ux", most, &exact), error(&s, "T", 300.0, t));
         println!("J2 {mode}: u {u:.3e}, T {dt:.3e}, pressure {:.3e}", p / level - 1.0);
         // the heat that passes from wall to wall
-        j6(mode, &s, K * 300.0 * whole(&s, |_| 1.0));
-        assert!(u <= 1e-3 && (p / level - 1.0).abs() <= 1e-3, "J2 {mode}: {u} and {p}");
+        j6(&mut missed, mode, &s, K * 300.0 * whole(&s, |_| 1.0));
+        missed.judge(format!("J2 {mode}, u"), u, 1e-3);
+        missed.judge(format!("J2 {mode}, pressure"), p / level - 1.0, 1e-3);
     }
+    missed.none();
 }
 
 /// J3: the gas against the constant density, walls 0.01 K apart.
 #[test]
 fn j3_a_gas_of_nearly_one_temperature_flows_as_at_constant_density() {
+    let mut missed = Missed::default();
     let (low, high) = (T - 0.005, T + 0.005);
     let rho = P / (R * T);
     let constant = format!(
@@ -182,13 +212,16 @@ fn j3_a_gas_of_nearly_one_temperature_flows_as_at_constant_density() {
             friction(&s) / friction(&same) - 1.0,
         ];
         println!("J3 {mode}: mass flow {m:.2e} and friction {f:.2e} apart");
-        assert!(m.abs() <= 1e-4 && f.abs() <= 1e-4, "J3 {mode}: {m} and {f}");
+        missed.judge(format!("J3 {mode}, mass flow"), m, 1e-4);
+        missed.judge(format!("J3 {mode}, friction"), f, 1e-4);
     }
+    missed.none();
 }
 
 /// F4: the heat of friction between walls of one temperature. It warms the gas by 2/3 K, so the density stays even to 1e-3.
 #[test]
 fn f4_friction_heats_the_middle() {
+    let mut missed = Missed::default();
     let rise = MU / (3.0 * K);
     for mode in MODES {
         let text =
@@ -197,9 +230,10 @@ fn f4_friction_heats_the_middle() {
         let e = error(&s, "T", rise, |y| T + rise * (1.0 - (2.0 * y - 1.0).powi(4)));
         println!("F4 {mode}: largest error {e:.3e} of the rise of {rise:.3} K");
         // the work of the force on the flow with a largest speed of 1 m/s
-        j6(mode, &s, P / (R * T) * A * 2.0 / 3.0 * whole(&s, |_| 1.0));
-        assert!(e <= 1e-3, "F4 {mode}: {e}");
+        j6(&mut missed, mode, &s, P / (R * T) * A * 2.0 / 3.0 * whole(&s, |_| 1.0));
+        missed.judge(format!("F4 {mode}"), e, 1e-3);
     }
+    missed.none();
 }
 
 /// J4: k-omega SST against the same piece at constant density.

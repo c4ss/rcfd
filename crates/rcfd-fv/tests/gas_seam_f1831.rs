@@ -137,6 +137,7 @@ fn apart(a: &[Vec<f64>; 4], b: &[Vec<f64>; 4]) -> [f64; 5] {
 }
 
 fn cut_twice(kind: Kind) {
+    let mut missed = Vec::new();
     for mode in [DensityMode::Compressible, DensityMode::LowMach] {
         let (a, b) = (piece(mode, kind, 0), piece(mode, kind, 5));
         let d = apart(&a, &b);
@@ -145,8 +146,11 @@ fn cut_twice(kind: Kind) {
             d.map(|x| format!("{x:.1e}")).join(", ")
         );
         assert!(a.iter().flatten().all(|x| x.is_finite()));
-        assert!(d[..4].iter().all(|&x| x <= 1e-8), "{mode:?} {kind:?}: {d:?}");
+        if d[..4].iter().any(|&x| x > 1e-8) {
+            missed.push(format!("{mode:?} {kind:?}: {d:?}"));
+        }
     }
+    assert!(missed.is_empty(), "{missed:?}");
 }
 
 #[test]

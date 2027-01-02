@@ -98,6 +98,27 @@ fn error(s: &Simulation, field: &str, scale: f64, exact: impl Fn(f64) -> f64) ->
         .fold(0.0, f64::max)
 }
 
+/// The rows that missed their limit; every mode is judged before the test ends.
+#[derive(Default)]
+struct Missed(Vec<String>);
+
+impl Missed {
+    fn judge(&mut self, row: String, value: f64, limit: f64) {
+        let met = value.abs() <= limit;
+        println!(
+            "{row}: {value:.3e}, limit {limit:e}: {}",
+            if met { "met" } else { "MISSED" }
+        );
+        if !met {
+            self.0.push(format!("{row}: {value:e}"));
+        }
+    }
+
+    fn none(self) {
+        assert!(self.0.is_empty(), "{:?}", self.0);
+    }
+}
+
 fn balance(s: &Simulation) -> Value {
     let b = s.status_json()["energy_balance"].clone();
     assert!(b.is_object(), "no energy_balance");
@@ -117,6 +138,7 @@ fn driven(mode: &str, a: f64, low: f64, high: f64) -> String {
 /// F1 and F3.
 #[test]
 fn f1_a_force_gives_the_parabola_of_a_channel() {
+    let mut missed = Missed::default();
     for mode in MODES {
         let s = run(&driven(mode, A, T, T));
         let e = error(&s, "ux", 1.0, |y| 4.0 * y * (1.0 - y));
@@ -130,9 +152,10 @@ fn f1_a_force_gives_the_parabola_of_a_channel() {
             s.iteration(),
             (wall / weight - 1.0).abs()
         );
-        assert!(e <= 1e-3, "F1 {mode}: {e}");
-        assert!((wall / weight - 1.0).abs() <= 1e-6, "F3 {mode}: {wall} and {weight}");
+        missed.judge(format!("F1 {mode}"), e, 1e-3);
+        missed.judge(format!("F3 {mode}"), wall / weight - 1.0, 1e-6);
     }
+    missed.none();
 }
 
 /// F2: a closed column at rest.
@@ -162,8 +185,10 @@ fn f5_a_gas_of_nearly_one_temperature_flows_as_at_constant_density() {
         report(&gas, "m") / report(&same, "m") - 1.0,
         friction(&gas) / friction(&same) - 1.0,
     ];
-    println!("F5: mass flow {m:.2e} and friction {f:.2e} apart");
-    assert!(m.abs() <= 1e-4 && f.abs() <= 1e-4, "{m} and {f}");
+    let mut missed = Missed::default();
+    missed.judge("F5 mass flow".into(), m, 1e-4);
+    missed.judge("F5 friction".into(), f, 1e-4);
+    missed.none();
 }
 
 /// A gas at rest with the heat `q` (the lines of a zone source).
@@ -180,6 +205,7 @@ fn heated(fluid: &str, q: &str) -> String {
 #[test]
 fn s1_a_source_gives_the_parabola_of_conduction() {
     let rise = 20.0;
+    let mut missed = Missed::default();
     for mode in MODES {
         let s = run(&heated(&gas(mode), &format!("value = {:?}", 8.0 * K * rise)));
         let e = error(&s, "T", rise, |y| T + rise * 4.0 * y * (1.0 - y));
@@ -188,14 +214,16 @@ fn s1_a_source_gives_the_parabola_of_conduction() {
             s.iteration(),
             balance(&s)
         );
-        assert!(e <= 1e-3, "{mode}: {e}");
+        missed.judge(format!("S1 {mode}"), e, 1e-3);
     }
+    missed.none();
 }
 
 /// S2: a source in the lower half, by value and by expression.
 #[test]
 fn s2_the_heat_of_a_source_is_accounted_for() {
     let zone = "zone = \"box\"\nbox_min = [-1.0, -1.0, -10.0]\nbox_max = [1.0, 0.5, 10.0]\n";
+    let mut missed = Missed::default();
     for mode in MODES {
         for (name, q, whole) in [
             ("value", "value = 8.0", 4.0 * 0.0625),
@@ -214,9 +242,11 @@ fn s2_the_heat_of_a_source_is_accounted_for() {
                 of(&b, "rest") / of(&b, "sources"),
             );
             println!("S2 {mode}, {name}: source {given:.1e} off, rest {rest:.1e}; {b}");
-            assert!(given.abs() <= 1e-6 && rest.abs() <= 1e-6, "{mode} {name}: {b}");
+            missed.judge(format!("S2 {mode}, {name}, source"), given, 1e-6);
+            missed.judge(format!("S2 {mode}, {name}, rest"), rest, 1e-6);
         }
     }
+    missed.none();
 }
 
 /// S3: the same source at constant density.

@@ -260,6 +260,13 @@ impl Seam {
         normalised_residual_csr(&a, &b, x)
     }
 
+    /// Solves `m`, whose right-hand side holds the partner values of `x`, with the partner cells in the matrix. With the values of the
+    /// pass before, heat and momentum would go along a short piece once per pass and no faster, whatever the relaxation.
+    pub fn solve(&self, m: &FvMatrix, links: &[f64], x: &mut [f64], ctl: &SolveControl) -> SolveStats {
+        let (a, b) = self.implicit(m, links, x);
+        bicgstab(&a, &b, x, &Ilu0::new(&a), ctl)
+    }
+
     /// Solves `m` with the partner cells in the matrix for a change `x`, whose right-hand side knows no partner value.
     pub fn solve_change(&self, m: &FvMatrix, links: &[f64], x: &mut [f64], ctl: &SolveControl) -> SolveStats {
         let a = self.implicit(m, links, x).0;

@@ -87,3 +87,42 @@ Three rows of `crates/rcfd-api/tests/feature_registry_f1109.rs` expect today's r
 - **J5, five times.** Besides straight and slanted cells: slanted cells with `solver.linear_upwind_limiter`, with `solver.linear_upwind_gradient = "point_neighbours"`, and with `solver.velocity_correction = "face_flux"` (driven by a source of momentum, since it is refused with the force). Same limit. A limiter switches and may keep a run from settling to 1e-9; that would be a miss of this row and not a reason for another limit.
 - **Refused besides D8** on joined ends: `solver.component_diagonal = "per_component"` and `fluid.hydrostatic_init`.
 - **D6** is `kept_mass` in the status: `kg` and the mean absolute pressure `pressure_pa`. **D7** is the rule SV340.
+
+## Amendment 3 (2027-01-02, after the first judged run of request 1)
+
+**Missed in that run** (Windows, before the change below):
+
+| Row | Value | Limit |
+|---|---|---|
+| F3, `compressible` | 4.3e-4 | 1e-6 |
+| F5, mass flow | 3.3e-4 | 1e-4 |
+| F5, friction | 4.3e-4 | 1e-4 |
+
+F1 in `compressible` was met with 5.8e-4, but its estimate is 2.4e-4. F1 and F3 in `low_mach` were not judged, since the test ended at the first miss. For the same reason P1 showed nothing in that run: F1 fell without the fault too. S1, S2, S3, F2, B1, R1 and P2 were met.
+
+**Cause.** With a force, the solver corrects the cell velocity by quantities of the faces, `Rec(rAU_f (f . S - grad p . S))`, with the momentum coefficient `rAU` interpolated to the face. The momentum equation has `rAU_c Rec(f . S - grad p . S)`, the coefficient of the cell. Where it changes from cell to cell along the force, as in the column at an opening, the two differ, and the run settles off its balance: the residual of the momentum stays at 1.1e-3. A trial in the same channel showed it: the same gas driven by a pressure drop, and the constant density with the force, are right to 1e-7; `fluid.pressure_upwind = "flux"` changes nothing; the error sits at the openings and shrinks with the length of the channel.
+
+**Change.** With `physics.body_force` the correction is `rAU_c Rec(f . S - grad p_old . S) - rAtU_c Rec(grad(p_new - p_old) . S)`. In a settled state the second part vanishes and the first is that of the momentum equation. A column at rest keeps its exact zero. Runs with gravity alone keep the old form and every bit; they have the same error, and F-1847 is the item for it.
+
+**No limit changes.** F3 and F5 stay recorded as missed in the first run and are judged again. Every row now judges each mode for itself, and a planted fault counts as caught only if its test passes without the fault in the same run.
+
+## Amendment 4 (2027-01-02, after the first judged run of request 2)
+
+**Missed in that run** (Linux, before the changes of amendment 3 and of this one). The tests ended at the first miss, so `low_mach` was not judged in F4, J1, J2 and J5.
+
+| Row | Value | Limit |
+|---|---|---|
+| J1, `compressible`: `u`; temperature | 4.1e-2; 8.2e-1 | 1e-3 |
+| J2, `compressible`: `u`; pressure | 7.1e-2; 2.1e-1 | 1e-3 |
+| F4, `compressible` | 9.2e-1 | 1e-3 |
+| J6, heat, in J1, J2, F4 | 0.60; 2.8; 0.37 | 1e-6 |
+| J4: `u`, `k`, `omega` | 1.7e-8; 3.4e-8; 1.1e-8 | 1e-8 |
+| J5, `compressible`, straight; slanted; limiter; gradient over points; face fluxes: largest of `u`, `v`, `p`, temperature | 2.5e-6; 2.0e-6; 2.4e-6; 1.9e-6; 1.7e-8 | 1e-8 |
+
+J3, R1, and mass and pairs of J6 were met. P3 showed nothing, since J5 fell without the fault too.
+
+**Cause of J1, J2, F4.** The runs had not settled. Momentum, energy and the turbulence equations took the partner cell across the joined ends from the iteration before. So the flow crossed the piece about once per iteration, and the heat needed as many iterations as the flow makes passes while heat spreads over the height: about 4e4 by hand here, against the 6000 of the test. J4 and J5 may have the same cause, or that of amendment 3; the next run tells.
+
+**Change.** The partner cell stands in the matrix of these equations, as it did in the one of the pressure. The settled state is the same. Only a gas on joined ends takes this path.
+
+**No limit changes**, and the rows are judged again, each mode for itself. If J4 misses again, its run is continued to a tighter residual as the decision above says.

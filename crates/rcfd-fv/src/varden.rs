@@ -1808,18 +1808,21 @@ impl VarDensitySolver {
                 *b += q * v * scale;
             }
         }
-        let res = match &self.seam {
-            Some(seam) => {
-                let links = seam.links(&self.phi, &gamma);
-                let res = seam.residual(&m, &links, &cells);
-                seam.dominate(&mut m, &cells, &links);
+        let seam = self.seam.as_ref().map(|seam| (seam, seam.links(&self.phi, &gamma)));
+        let res = match &seam {
+            Some((seam, links)) => {
+                let res = seam.residual(&m, links, &cells);
+                seam.dominate(&mut m, &cells, links);
                 res
             }
             None => normalised_residual(&m, &cells),
         };
         m.relax(s.alpha_h, &cells);
         let mut x = cells;
-        m.solve(&mut x, &s.energy_solver);
+        match &seam {
+            Some((seam, links)) => seam.solve(&m, links, &mut x, &s.energy_solver),
+            None => m.solve(&mut x, &s.energy_solver),
+        };
         if compressible {
             self.h.values = x;
             for c in 0..n {
@@ -2036,9 +2039,16 @@ impl VarDensitySolver {
                 None => normalised_residual(&sys, &cells),
             });
             let mut x = cells;
-            sys.solve(&mut x, &s.momentum_solver);
+            match &seam {
+                Some(seam) => seam.solve(&sys, &links, &mut x, &s.momentum_solver),
+                None => sys.solve(&mut x, &s.momentum_solver),
+            };
             if s.h_from_solution {
                 hk = m.a.h_operator(&x, &m.b);
+                for (e, l) in seam.iter().flat_map(|seam| &seam.faces).zip(&links) {
+                    // `m.b` holds the partner's speed before the solve
+                    hk[e.own] -= l * (x[e.other] - u_old[e.other][k]);
+                }
             }
             if s.component_diag_correction {
                 comp_x[k] = if s.h_from_solution {
@@ -2387,6 +2397,26 @@ impl VarDensitySolver {
         let grad_corr = green_gauss(&g, &p_new, &bv_new, 0);
         // body force present: u = HbyA0 + Rec(rAU f.S - (rAU - rAtU) snGrad p_old |S| - rAtU snGrad p_new |S|)
         let face_corr: Option<Vec<Vec3>> = body.as_ref().map(|bf| {
+            if let (Some(source), true) = (&balanced, vec3::norm(s.body_force) > 0.0) {
+                // ADR 1887 amendment 3: with the coefficients of the cell, as the momentum equation has them. Those of the faces
+                // leave a settled state off its balance wherever the coefficient changes from cell to cell, as at an opening.
+                let mut change = vec![0.0; mesh.n_faces()];
+                for f in (0..mesh.n_faces()).filter(|&f| !g.empty[f]) {
+                    let o = mesh.owner()[f];
+                    if f < n_int {
+                        change[f] = g.lap_coeff[f] * (dp[mesh.neighbour()[f]] - dp[o]);
+                    } else if let Some(e) = self.joined(f) {
+                        change[f] = e.lap * (dp[e.other] - dp[o]);
+                    } else if !pbc.fixed_u[f - n_int] {
+                        let co = &pbc.coeffs[f - n_int];
+                        change[f] = vec3::norm(sf[f]) * (co.gradient(p_new[o]) - co.gradient(p_old[o]));
+                    }
+                }
+                let change = self.reconstruct(&change);
+                return (0..n)
+                    .map(|c| vec3::sub(vec3::scale(source[c], r_au[c]), vec3::scale(change[c], r_atu[c])))
+                    .collect();
+            }
             let r_au_f = self.between(&r_au);
             let r_atu_f = self.between(&r_atu);
             let mut ssf = vec![0.0; mesh.n_faces()];

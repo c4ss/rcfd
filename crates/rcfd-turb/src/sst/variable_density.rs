@@ -43,6 +43,15 @@ use rcfd_linalg::vecops::map_costly;
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
+/// A cell value between the cells at the inner faces and the joined ends, that of the cell at the other faces.
+fn on_faces(geom: &FvGeometry, seam: Option<&Seam>, cells: &[f64]) -> Vec<f64> {
+    let mut out = effective_viscosity(geom, 0.0, cells, &[]);
+    if let Some(seam) = seam {
+        seam.mean(cells, 0, &mut out);
+    }
+    out
+}
+
 /// Time levels of the step in progress.
 #[derive(Clone)]
 struct Levels {
@@ -182,7 +191,10 @@ impl CarriedScalar {
             m.a.diag[c] = big;
             m.b[c] = big * v;
         }
-        m.solve(&mut self.field.values, &self.solver);
+        match &seam {
+            Some(seam) => seam.solve(&m, &seam.links(mass_flux, gamma), &mut self.field.values, &self.solver),
+            None => m.solve(&mut self.field.values, &self.solver),
+        };
         let (mut change, mut largest): (f64, f64) = (0.0, 1e-300);
         for (new, old) in self.field.values.iter_mut().zip(&old) {
             *new = new.max(floor);
@@ -207,15 +219,6 @@ struct WallFace {
 
 /// Two distances that differ by less than this part of the smaller one are the same distance (ADR 1810).
 const SAME_DISTANCE: f64 = 1e-6;
-
-/// A cell value between the cells at the inner faces and the joined ends, that of the cell at the other faces.
-fn on_faces(geom: &FvGeometry, seam: Option<&Seam>, cells: &[f64]) -> Vec<f64> {
-    let mut out = effective_viscosity(geom, 0.0, cells, &[]);
-    if let Some(seam) = seam {
-        seam.mean(cells, 0, &mut out);
-    }
-    out
-}
 
 /// Of every cell with a wall face, `(cell, entries of walls)` of the nearest one and of those equally near.
 fn nearest_walls(geom: &FvGeometry, walls: &[WallFace]) -> Vec<(usize, Vec<usize>)> {
