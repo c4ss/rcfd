@@ -2,7 +2,7 @@
 //! monitors and reports (F-082). This is the programmatic API used by the
 //! CLI, the solver service and the MCP tools.
 
-use crate::carried_limiter_opt::Carried;
+use crate::carried_limiter_opt::Quantity;
 use crate::case::{Case, Diagnostic};
 use crate::chemistry::ChemState;
 use crate::cht::ChtModel;
@@ -2658,8 +2658,8 @@ impl Simulation {
                 // ADR 1852 D5
             }
             // ADR 1880 D1: its own key
-            if !Carried::Temperature.auto(case) {
-                solver.limiter = Carried::Temperature.limiter(case);
+            if !Quantity::Temperature.auto(case) {
+                solver.limiter = Quantity::Temperature.limiter(case);
             }
             if transient_alg {
                 // linear for the frozen flux, solved tightly every step

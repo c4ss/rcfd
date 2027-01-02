@@ -9,20 +9,20 @@ const FLOW: &str = crate::flat_cells::KEY;
 
 /// A kind of carried quantity; each has a key of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Carried {
+pub(crate) enum Quantity {
     Temperature,
     Scalars,
     Species,
 }
 
-impl Carried {
-    const ALL: [Carried; 3] = [Carried::Temperature, Carried::Scalars, Carried::Species];
+impl Quantity {
+    const ALL: [Quantity; 3] = [Quantity::Temperature, Quantity::Scalars, Quantity::Species];
 
     fn key(self) -> &'static str {
         match self {
-            Carried::Temperature => "solver.linear_upwind_limiter_temperature",
-            Carried::Scalars => "solver.linear_upwind_limiter_scalars",
-            Carried::Species => "solver.linear_upwind_limiter_species",
+            Quantity::Temperature => "solver.linear_upwind_limiter_temperature",
+            Quantity::Scalars => "solver.linear_upwind_limiter_scalars",
+            Quantity::Species => "solver.linear_upwind_limiter_species",
         }
     }
 
@@ -30,17 +30,17 @@ impl Carried {
     fn names(self, case: &Case) -> Vec<String> {
         let of = |section: &str| crate::scalars::section_names(case, section);
         match self {
-            Carried::Temperature if get_b(case, "energy.enabled") => vec!["the temperature".into()],
-            Carried::Temperature => Vec::new(),
+            Quantity::Temperature if get_b(case, "energy.enabled") => vec!["the temperature".into()],
+            Quantity::Temperature => Vec::new(),
             // the others are solved without the flow
-            Carried::Scalars => {
+            Quantity::Scalars => {
                 let equation = |n: &String| get_s(case, &format!("scalars.{n}.equation"));
                 let carried = |n: &String| matches!(equation(n).as_str(), "" | "transport");
                 let names = of("scalars").into_iter().filter(carried);
                 names.map(|n| format!("scalar '{n}'")).collect()
             }
             // the balance species is the rest of the others
-            Carried::Species => {
+            Quantity::Species => {
                 let carried = |n: &String| !get_b(case, &format!("species.{n}.remainder"));
                 let names = of("species").into_iter().filter(carried);
                 names.map(|n| format!("species '{n}'")).collect()
@@ -60,7 +60,7 @@ impl Carried {
             "as_flow" => true,
             "none" | "barth_jespersen" => false,
             // `auto`: what each did before the keys (ADR 1852 D5)
-            _ => self == Carried::Temperature && crate::wall_heat::turbulent(case),
+            _ => self == Quantity::Temperature && crate::wall_heat::turbulent(case),
         };
         let name = if as_flow { get_s(case, FLOW) } else { own };
         (name == "barth_jespersen").then_some(Limiter::BarthJespersen)
@@ -84,15 +84,17 @@ fn obstacle(case: &Case) -> Option<&'static str> {
 
 /// The refusals (D3).
 pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
-    let refusal = |q: Carried| {
+    let refusal = |q: Quantity| {
         if q.auto(case) {
             return None;
         }
         let value = get_s(case, q.key());
         let missing = match q {
-            Carried::Temperature => "needs the temperature (energy.enabled = true)",
-            Carried::Scalars => "needs a scalar that the flow carries ([scalars.<name>] with equation = \"transport\")",
-            Carried::Species => "needs a species ([species.<name>])",
+            Quantity::Temperature => "needs the temperature (energy.enabled = true)",
+            Quantity::Scalars => {
+                "needs a scalar that the flow carries ([scalars.<name>] with equation = \"transport\")"
+            }
+            Quantity::Species => "needs a species ([species.<name>])",
         };
         let limits = q.limiter(case).is_some();
         let why = if let Some(why) = obstacle(case) {
@@ -112,7 +114,7 @@ pub(crate) fn check(case: &Case) -> Vec<Diagnostic> {
             message: format!("{value} {why} (ADR 1880)"),
         })
     };
-    Carried::ALL.into_iter().filter_map(refusal).collect()
+    Quantity::ALL.into_iter().filter_map(refusal).collect()
 }
 
 /// SV334 (D4): the flow has the limiter and something that it carries has not, and nobody chose that.
@@ -120,11 +122,11 @@ pub(crate) fn rule(case: &Case) -> Option<RuleDiagnostic> {
     if get_s(case, FLOW) != "barth_jespersen" || obstacle(case).is_some() || get_b(case, "solver.frozen_flow") {
         return None;
     }
-    let open = |q: &Carried| {
+    let open = |q: &Quantity| {
         let none = q.limiter(case).is_none() || crate::periodic_scheme_opt::internal(case);
         q.auto(case) && none && !q.names(case).is_empty()
     };
-    let without: Vec<Carried> = Carried::ALL.into_iter().filter(open).collect();
+    let without: Vec<Quantity> = Quantity::ALL.into_iter().filter(open).collect();
     let first = without.first()?;
     let names: Vec<String> = without.iter().flat_map(|q| q.names(case)).collect();
     let keys: Vec<&str> = without.iter().map(|q| q.key()).collect();

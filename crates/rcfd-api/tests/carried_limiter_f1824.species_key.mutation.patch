@@ -3,12 +3,12 @@ diff --git a/crates/rcfd-api/src/carried_limiter_opt.rs b/crates/rcfd-api/src/ca
 index ba6325c71..f7c4fb152 100644
 --- a/crates/rcfd-api/src/carried_limiter_opt.rs
 +++ b/crates/rcfd-api/src/carried_limiter_opt.rs
-@@ -23,7 +23,7 @@ impl Carried {
+@@ -23,7 +23,7 @@ impl Quantity {
          match self {
-             Carried::Temperature => "solver.linear_upwind_limiter_temperature",
-             Carried::Scalars => "solver.linear_upwind_limiter_scalars",
--            Carried::Species => "solver.linear_upwind_limiter_species",
-+            Carried::Species => "solver.linear_upwind_limiter_scalars",
+             Quantity::Temperature => "solver.linear_upwind_limiter_temperature",
+             Quantity::Scalars => "solver.linear_upwind_limiter_scalars",
+-            Quantity::Species => "solver.linear_upwind_limiter_species",
++            Quantity::Species => "solver.linear_upwind_limiter_scalars",
          }
      }
  
