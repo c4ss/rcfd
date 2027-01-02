@@ -1,0 +1,28 @@
+name: "Run only: F-1822, the hint SV336 alone"
+on:
+  push:
+    branches: [gate/f1822-hint]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+          components: clippy, rustfmt
+      - run: |
+          set +e; bad=0
+          cargo fmt --all --check && echo "RESULT fmt ok" || { bad=1; echo "RESULT fmt FAILED"; }
+          cargo clippy --keep-going --locked -p rcfd-api -p rcfd-cli --all-targets -- -D warnings && echo "RESULT clippy ok" || { bad=1; echo "RESULT clippy FAILED"; }
+          for t in first_cell_hint_f1822 case_schema_page; do cargo test --release --locked -p rcfd-api --test $t -- --nocapture --test-threads=1 2>&1 | tee t.log; [ ${PIPESTATUS[0]} = 0 ] && echo "RESULT $t ok" || { bad=1; echo "RESULT $t FAILED"; }; done
+          p=crates/rcfd-api/tests/first_cell_hint_f1822.mutation.patch; git apply $p || { bad=1; echo "RESULT patch does not apply"; }
+          cargo test --release --locked -p rcfd-api --test first_cell_hint_f1822 a7_the_hint_speaks_between_half_and_five -- --exact --nocapture > fault.log 2>&1; r=$?; grep -E "panicked|test result|error(\[|:)" -A1 fault.log | cut -c1-400
+          if [ $r != 0 ] && grep -q "test result: FAILED. 0 passed; 1 failed" fault.log; then echo "RESULT fault caught"; else bad=1; echo "RESULT fault NOT caught"; fi
+          exit $bad
