@@ -1,5 +1,6 @@
 //! F-1836 (ADR 1892): forces on the walls of a gas of variable density, and reports that do not vanish. Rows B1 to B5, C1, C2, M1, R1,
-//! R2, N1 and N2, limits as registered; every test prints its numbers before its assertion.
+//! R2 and N1
+//! to N3, limits as registered; every test prints its numbers before its assertion.
 
 use rcfd_api::case::{Case, Diagnostic};
 use rcfd_api::rules::{check_case, RuleDiagnostic, Severity};
@@ -245,24 +246,44 @@ fn said(text: &str) -> Vec<Diagnostic> {
     }
 }
 
+/// R1 and N3 (amendment 3): what the gas solver cannot give is told before the run and once in it, and the case runs.
 #[test]
-fn r1_what_the_solver_cannot_give_is_refused_at_its_key() {
-    let gas = laminar(PLAIN, &format!("{LOW_MACH}viscosity = 0.015\n")).text();
-    assert!(said(&gas).is_empty(), "{:#?}", said(&gas));
-    let found = said(&format!(
+fn r1_n3_an_empty_report_of_a_gas_is_told() {
+    let gas = Channel {
+        iterations: 3,
+        ..laminar(PLAIN, &format!("{LOW_MACH}viscosity = 0.015\n"))
+    }
+    .text();
+    let warned = |text: &str| -> Vec<RuleDiagnostic> {
+        assert!(said(text).is_empty(), "{:#?}", said(text));
+        let case = Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:#?}"));
+        let all = check_case(&case, None);
+        all.into_iter().filter(|d| d.id == "SV337").collect()
+    };
+    assert!(warned(&gas).is_empty());
+    let text = format!(
         "{gas}[reports.a]\ntype = \"force_coefficient\"\npatch = \"ymin\"\n\
          [reports.b]\ntype = \"force\"\npatch = \"ymin\"\ncomponent = \"total_second_order\"\n"
-    ));
-    let has = |found: &[Diagnostic], path: &str, words: &str| {
-        let hit = found.iter().any(|d| d.path == path && d.message.contains(words));
-        assert!(hit, "{path}: {found:#?}");
-    };
-    has(
-        &found,
-        "reports.a.type",
-        "the density in its reference pressure is not one number",
     );
-    has(&found, "reports.b.component", "assumes one viscosity");
+    let found = warned(&text);
+    let (end, told, sim) = drive(&text);
+    println!("R1 {found:#?}\nN3 {end:?} {told:#?}");
+    let page = sim.html_report();
+    assert_eq!((found.len(), told.len()), (2, 2));
+    for (name, key, words) in [
+        ("a", "type", "the density in its reference pressure is not one number"),
+        ("b", "component", "assumes one viscosity"),
+    ] {
+        let path = format!("reports.{name}.{key}");
+        let hit = |d: &RuleDiagnostic| d.path == path && d.severity == Severity::Warning && d.message.contains(words);
+        assert!(found.iter().any(hit), "{path}");
+        let says = |w: &serde_json::Value| w["message"].as_str().is_some_and(|m| m.contains(words));
+        assert!(
+            told.iter().any(|w| w["report"] == name && w["step"] == 1 && says(w)),
+            "{name}"
+        );
+        assert!(page.contains(&format!("Report {name}")), "{name}");
+    }
 }
 
 /// R2 and N2 (amendment 2): with a free surface such a report stays empty; the check warns, the run starts and says it again.

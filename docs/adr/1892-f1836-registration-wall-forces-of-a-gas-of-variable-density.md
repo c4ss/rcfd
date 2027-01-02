@@ -72,3 +72,14 @@ D7 would have refused eight report types with `multiphase.enabled`. Such a case 
 **Cases of the repository with a free surface and one of the eight types: none that runs.** Searched: every Rust, TOML, JSON, Markdown, Python and JavaScript file that names `multiphase`. Two tests put `[multiphase]` into a case with such a report, `periodic_ddt_key_f1397` (K3, `moment`) and the one of `opening_reports_f1499` (whose type is a coefficient, refused before). Both only ask for the refusal of another key and start no run.
 
 The documentation already called the types refused. For these seven it was wrong: only the evaluation during the run refused them. It now says what happens.
+
+## Amendment 3, 2027-01-02: a warning for the gas too, before any run
+
+The reason of amendment 2 holds for the gas as well: a case with `force_coefficient` or the component `total_second_order` ran until now without that report. So D5 no longer refuses these two. SV337 names them before the run with the reason, at `type` or `component`, the run tells each once, and `report.html` lists them. What the check refused before stays refused. No case that ran before this item is refused by it.
+
+R1 changes from a refusal to this, and N3 joins it:
+
+| ID | What is measured | Limit |
+|---|---|---|
+| R1 | a gas with both reports: the check accepts it and gives SV337 once at each key with its reason; without them no SV337 | exact |
+| N3 | the same case runs; each of the two is told once, in step 1, with its reason, and stands in `report.html` | exact |

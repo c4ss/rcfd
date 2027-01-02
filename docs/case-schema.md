@@ -555,11 +555,11 @@ component = "viscous"        # or "total" (the default), "pressure", "viscous_mo
   slanted cells, which tetrahedra meshes have at their walls, and where the flow develops or turns.
 - `vector_flux` gives the momentum that the gas carries through a patch. Over all patches, pressure, momentum and friction add up to
   zero in a settled run without gravity.
-- `force_coefficient` is refused: its reference pressure needs a density, and a gas has more than one. Divide the `force` by your own
-  `0.5 rho u^2 A` in an `expression` report.
+- `force_coefficient` stays empty: its reference pressure needs a density, and a gas has more than one. Divide the `force` by your own
+  `0.5 rho u^2 A` in an `expression` report. The component `total_second_order` stays empty too; use `total`.
 
-A report of a gas that can never be worked out is refused by the check. Any other one that a run cannot work out does not stop it: the run warns once, with the name of the
-report and the reason, and `report.html` lists it.
+**SV337** (warning, `output`, at `reports.<name>.type` or `.component`) names such a report before the run. No report that a run cannot
+work out stops it: the run warns once, with the name of the report and the reason, and `report.html` lists it.
 
 ### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
 
