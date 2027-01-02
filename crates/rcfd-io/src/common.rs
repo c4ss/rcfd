@@ -4,7 +4,7 @@
 use rcfd_core::units::{Dimension, Unit};
 use rcfd_core::vec3::Vec3;
 use rcfd_core::{Error, Result};
-use rcfd_mesh::mesh::MeshTopology;
+use rcfd_mesh::mesh::{LostFaces, MeshTopology};
 use rcfd_mesh::surface::TriSurface;
 use rcfd_mesh::{BoundarySpec, Mesh, PatchKind};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -224,20 +224,29 @@ pub fn build_mesh_keeping(
             *count.entry(key(f)).or_default() += 1;
         }
     }
-    let mut seen: HashSet<Vec<usize>> = HashSet::new();
+    // the group that has each outside face, and what the others lack (F-1776, ADR 1832)
+    let mut owner: HashMap<Vec<usize>, usize> = HashMap::new();
+    let mut lost: Vec<LostFaces> = Vec::new();
+    let names: Vec<String> = surfaces.iter().map(|g| g.name.clone()).collect();
     let mut specs = Vec::new();
     let mut interior_groups: Vec<(String, Vec<Vec<usize>>)> = Vec::new();
-    for g in surfaces {
+    for (i, g) in surfaces.into_iter().enumerate() {
         let mut bnd = Vec::new();
         let mut int = Vec::new();
+        let mut elsewhere: BTreeMap<usize, HashSet<Vec<usize>>> = BTreeMap::new();
         for f in g.faces {
             let k = key(&f);
             match count.get(&k) {
-                Some(1) => {
-                    if seen.insert(k) {
+                Some(1) => match owner.get(&k) {
+                    None => {
+                        owner.insert(k, i);
                         bnd.push(f);
                     }
-                }
+                    Some(&o) if names[o] != g.name => {
+                        elsewhere.entry(o).or_default().insert(k);
+                    }
+                    Some(_) => {}
+                },
                 Some(_) => int.push(f),
                 None => {
                     return Err(Error::Mesh(format!(
@@ -246,6 +255,13 @@ pub fn build_mesh_keeping(
                     )))
                 }
             }
+        }
+        if !elsewhere.is_empty() {
+            lost.push(LostFaces {
+                group: g.name.clone(),
+                kept: bnd.len(),
+                taken: elsewhere.iter().map(|(&o, f)| (names[o].clone(), f.len())).collect(),
+            });
         }
         if !bnd.is_empty() {
             specs.push(BoundarySpec {
@@ -272,5 +288,5 @@ pub fn build_mesh_keeping(
     for (name, ids) in cell_groups {
         mesh.add_cell_zone(&name, ids)?;
     }
-    Ok(mesh)
+    Ok(mesh.with_lost_faces(lost))
 }
