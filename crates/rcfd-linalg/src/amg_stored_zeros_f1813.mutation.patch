@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-linalg --target-dir target/mutation --lib amg::tests::g1_g2_thin_layers_leave_the_coarse_levels_sparse
+diff --git a/crates/rcfd-linalg/src/amg.rs b/crates/rcfd-linalg/src/amg.rs
+index cfe32bea6..42c4166b1 100644
+--- a/crates/rcfd-linalg/src/amg.rs
++++ b/crates/rcfd-linalg/src/amg.rs
+@@ -431,7 +431,7 @@ fn build_level_with(
+         for &(c, v) in row.iter() {
+             place[c] = 0;
+             // a weak neighbour's group has the value zero: stored, it would fill the coarser levels (ADR 1869)
+-            if c < nc && agg[i] < nc && (zeros || v != 0.0) {
++            if c < nc && agg[i] < nc && (zeros || v != 0.0 || true) {
+                 out.push(c, v);
+             }
+         }

@@ -33,6 +33,7 @@
 use crate::convection::{convection, face_flux, lag_boundary_inflow, ConvScheme};
 use crate::diffusion::{laplacian, laplacian_opt, uniform_gamma};
 use crate::field::{ScalarField, VectorField};
+use crate::fvmatrix::hierarchy;
 use crate::geometry::FvGeometry;
 use crate::gradient::least_squares;
 use crate::pressure::{oblique_open, pressure_bc};
@@ -357,7 +358,7 @@ impl PrecondParts {
 
     /// ILU(0) of each `M_k` and the AMG of the given Schur matrix.
     fn of(blocks: &Blocks, amg: bool, s_mat: CsrMatrix) -> Self {
-        let schur = amg.then(|| Amg::new(&s_mat, AmgSettings::default()));
+        let schur = amg.then(|| hierarchy(&s_mat, AmgSettings::default()));
         let schur_diag_inv: Vec<f64> = s_mat
             .diag()
             .iter()
@@ -1391,8 +1392,41 @@ mod one_cell_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fvmatrix::twin;
     use crate::simple::{SimpleSettings, SimpleSolver};
     use crate::FixedValue;
+
+    /// G-8 of ADR 1869 (F-1813): on a mesh with thin layers the solver takes the same path, bit for bit, whether the coarse
+    /// levels store exact zeros or not.
+    #[test]
+    fn g8_stored_zeros_do_not_change_an_iteration() {
+        let ys = twin::layers(20, 1.5);
+        let xs: Vec<f64> = (0..=24).map(|i| i as f64 / 24.0).collect();
+        let [now, before] = twin::both("G-8", || {
+            let mesh = rcfd_mesh::gen::box_2d_coords(&xs, &ys, 1.0).unwrap();
+            let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
+            let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
+            for (patch, speed) in [("xmin", 0.0), ("xmax", 0.0), ("ymin", 0.0), ("ymax", 1.0)] {
+                u.set_bc(&geom, patch, Box::new(FixedValue::vector([speed, 0.0, 0.0])))
+                    .unwrap();
+            }
+            let p = ScalarField::uniform("p", &geom, 0.0);
+            let mut sol = CoupledSolver::new(geom, u, p, CoupledSettings::new(0.01)).unwrap();
+            let mut path = Vec::new();
+            for _ in 0..10 {
+                let i = sol.iterate();
+                let numbers = [i.res_u, i.res_p, i.continuity, i.max_du].map(f64::to_bits);
+                path.push((sol.linear_iterations, numbers));
+            }
+            let u: Vec<u64> = sol.u.values.iter().flatten().map(|v| v.to_bits()).collect();
+            let p: Vec<u64> = sol.p.values.iter().map(|v| v.to_bits()).collect();
+            (path, u, p)
+        });
+        println!("G-8 linear iterations {}", now.0[9].0);
+        assert!(now.0[9].0 > 10, "the linear solver did no work");
+        assert_eq!(now.0, before.0, "G-8: the path");
+        assert!(now.1 == before.1 && now.2 == before.2, "G-8: velocity and pressure");
+    }
 
     /// U2 of ADR 1528 (F-1192): `alpha A_c <= S <= A_c` for the compact and the full Schur matrix of the first outer iteration.
     #[test]

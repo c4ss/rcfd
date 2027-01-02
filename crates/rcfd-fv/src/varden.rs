@@ -2422,4 +2422,56 @@ mod tests {
             }
         }
     }
+
+    /// G-9 of ADR 1869 (F-1813): hydrostatic start and iterations of a heated cavity with thin layers are the same, bit for
+    /// bit, whether the coarse levels store exact zeros or not.
+    #[test]
+    fn g9_stored_zeros_do_not_change_a_heated_cavity() {
+        use crate::fvmatrix::twin;
+        let size = 0.03;
+        let xs: Vec<f64> = (0..=52).map(|i| size * i as f64 / 52.0).collect();
+        let ys: Vec<f64> = twin::layers(44, 1.25).iter().map(|y| size * y).collect();
+        let mesh = rcfd_mesh::gen::box_2d_coords(&xs, &ys, 1.0).unwrap();
+        let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
+        let run = |iterations: usize| {
+            let mut u = VectorField::uniform("U", &geom, [0.0; 3]);
+            for patch in ["xmin", "xmax", "ymin", "ymax"] {
+                u.set_bc(&geom, patch, Box::new(FixedValue::vector([0.0; 3]))).unwrap();
+            }
+            let p = ScalarField::uniform("p", &geom, 0.0);
+            let mut t = ScalarField::uniform("T", &geom, 300.0);
+            t.set_bc(&geom, "xmin", Box::new(FixedValue::scalar(330.0))).unwrap();
+            t.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(270.0))).unwrap();
+            let gas = IdealGas {
+                r: 287.0,
+                cp: 3.5 * 287.0,
+            };
+            let (mu, k) = (Property::Constant(1.8e-5), Property::Constant(0.026));
+            let mut s = VdSettings::new(gas, mu, k, Coupling::Simplec);
+            s.mode = DensityMode::LowMach;
+            s.gravity = [0.0, -9.81, 0.0];
+            s.reference_pressure = 101_325.0;
+            s.p_ref = (0, 0.0);
+            let mut solver = VarDensitySolver::new(geom.clone(), u, p, t, s).unwrap();
+            // a layered temperature, so that the start has a pressure to find
+            let cc = geom.mesh.cell_centres();
+            solver.t.values = cc.iter().map(|x| 330.0 - 60.0 * x[0] / size).collect();
+            solver.initialise_hydrostatic(2);
+            let mut path = Vec::new();
+            for _ in 0..iterations {
+                let i = solver.iterate();
+                path.push((i.p_iters, [i.res_u, i.res_p, i.res_h, i.max_du].map(f64::to_bits)));
+            }
+            let all = solver.u.values.iter().flatten().chain(&solver.p.values);
+            let all: Vec<f64> = all.chain(&solver.t.values).copied().collect();
+            assert!(all.iter().all(|v| v.is_finite()));
+            (path, all.iter().map(|v| v.to_bits()).collect::<Vec<u64>>())
+        };
+        for iterations in [0, 3] {
+            let [now, before] = twin::both("G-9", || run(iterations));
+            println!("G-9 {iterations} iterations: {:?}", now.0);
+            assert_eq!(now.0, before.0, "G-9: the path");
+            assert!(now.1 == before.1, "G-9: velocity, pressure, temperature");
+        }
+    }
 }

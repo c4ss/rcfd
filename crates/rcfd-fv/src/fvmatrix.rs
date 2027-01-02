@@ -3,7 +3,7 @@
 
 use crate::geometry::FvGeometry;
 use rcfd_linalg::vecops::each_entry;
-use rcfd_linalg::{bicgstab, cg, Amg, AmgSettings, Ic0, Ilu0, LduMatrix, SolveControl, SolveStats};
+use rcfd_linalg::{bicgstab, cg, Amg, AmgSettings, CsrMatrix, Ic0, Ilu0, LduMatrix, SolveControl, SolveStats};
 
 /// Discretised linear system for one cell-centred unknown.
 #[derive(Debug, Clone)]
@@ -72,7 +72,63 @@ impl FvMatrix {
     /// [`FvMatrix::solve_amg`] with the given AMG settings (ADR 0743: the pressure solve passes
     /// `LinearOptions::amg_settings`, which can ask for the coarsest-solve order of before that ADR).
     pub fn solve_amg_with(&self, x: &mut [f64], ctl: &SolveControl, settings: AmgSettings) -> SolveStats {
-        let amg = Amg::new(&self.a.to_csr(), settings);
+        let amg = hierarchy(&self.a.to_csr(), settings);
         cg(&self.a, &self.b, x, &amg, ctl)
+    }
+}
+
+/// The multigrid of `a`. Unit tests can switch it to the one that also stores exact zeros, as before F-1813 (ADR 1869).
+pub(crate) fn hierarchy(a: &CsrMatrix, settings: AmgSettings) -> Amg {
+    #[cfg(not(test))]
+    let build = Amg::new;
+    #[cfg(test)]
+    let build = twin::hierarchy;
+    build(a, settings)
+}
+
+#[cfg(test)]
+pub(crate) mod twin {
+    use super::*;
+    use std::cell::Cell;
+
+    thread_local! {
+        static WITH_ZEROS: Cell<bool> = const { Cell::new(false) };
+        /// Operator complexity of the hierarchy built last, zero before the first.
+        static COMPLEXITY: Cell<f64> = const { Cell::new(0.0) };
+    }
+
+    pub(super) fn hierarchy(a: &CsrMatrix, settings: AmgSettings) -> Amg {
+        let amg = match WITH_ZEROS.get() {
+            true => Amg::with_stored_zeros(a, settings),
+            false => Amg::new(a, settings),
+        };
+        COMPLEXITY.set(amg.operator_complexity());
+        amg
+    }
+
+    /// `run` without and with the stored zeros, which must fill the hierarchy for the comparison to mean something.
+    pub(crate) fn both<T>(name: &str, run: impl Fn() -> T) -> [T; 2] {
+        let one = |zeros: bool| {
+            WITH_ZEROS.set(zeros);
+            COMPLEXITY.set(0.0);
+            let out = run();
+            WITH_ZEROS.set(false);
+            (out, COMPLEXITY.get())
+        };
+        let ((now, c_now), (before, c_before)) = (one(false), one(true));
+        println!("{name} operator complexity {c_now:.2}, with the zeros {c_before:.2}");
+        assert!(c_now > 0.0, "{name}: no multigrid was built");
+        assert!(c_before >= 1.2 * c_now, "{name}: the case has no zeros to leave out");
+        [now, before]
+    }
+
+    /// Coordinates of `n` cells from 0 to 1 that grow by `growth` from both ends.
+    pub(crate) fn layers(n: i32, growth: f64) -> Vec<f64> {
+        let mut y = vec![0.0];
+        for j in 0..n {
+            y.push(y[j as usize] + growth.powi(j.min(n - 1 - j)));
+        }
+        let height = y[n as usize];
+        y.iter().map(|y| y / height).collect()
     }
 }

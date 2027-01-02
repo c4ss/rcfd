@@ -318,10 +318,39 @@ fn spectral_radius_dinv_a(a: &CsrMatrix, val: &[f64], diag: &[f64]) -> f64 {
     rho * 1.1
 }
 
+/// The strength threshold, halved on each coarser level: Galerkin operators of smoothed prolongators have many small
+/// couplings that would otherwise all count as weak.
+fn theta_of(s: &AmgSettings, level: usize) -> f64 {
+    s.theta * 0.5f64.powi(level as i32)
+}
+
+/// Whether entries of `a` that are exactly zero change nothing in the levels below (F-1813, ADR 1869). They do where the
+/// strength limit itself is zero, as a zero then counts as strong, and where one is the only diagonal entry of its row.
+fn zeros_have_no_say(a: &CsrMatrix, s: &AmgSettings, level: usize) -> bool {
+    let diagonal = |i: usize| {
+        (a.row_ptr[i]..a.row_ptr[i + 1])
+            .find(|&k| a.col[k] == i)
+            .map(|k| a.val[k].abs())
+    };
+    let least = (0..a.n)
+        .map(|i| diagonal(i).unwrap_or(0.0))
+        .fold(f64::INFINITY, f64::min);
+    theta_of(s, level) * (least * least).sqrt() > 0.0
+}
+
+#[cfg(test)]
 fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatrix, CsrMatrix, CsrMatrix)> {
-    // the strength threshold is halved on each coarser level: Galerkin operators of smoothed
-    // prolongators have many small couplings that would otherwise all count as weak
-    let theta = s.theta * 0.5f64.powi(level as i32);
+    build_level_with(a, s, level, false)
+}
+
+/// `zeros`: the prolongator also stores the entries that are exactly zero, as it did before F-1813.
+fn build_level_with(
+    a: &CsrMatrix,
+    s: &AmgSettings,
+    level: usize,
+    zeros: bool,
+) -> Option<(CsrMatrix, CsrMatrix, CsrMatrix)> {
+    let theta = theta_of(s, level);
     let n = a.n;
     let diag = a.diag();
     let out = dominant_rows(a, s);
@@ -401,7 +430,8 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
         row.sort_unstable_by_key(|e| e.0);
         for &(c, v) in row.iter() {
             place[c] = 0;
-            if c < nc && agg[i] < nc {
+            // a weak neighbour's group has the value zero: stored, it would fill the coarser levels (ADR 1869)
+            if c < nc && agg[i] < nc && (zeros || v != 0.0) {
                 out.push(c, v);
             }
         }
@@ -419,16 +449,30 @@ fn build_level(a: &CsrMatrix, s: &AmgSettings, level: usize) -> Option<(CsrMatri
 impl Amg {
     /// Build the hierarchy for `a`.
     pub fn new(a: &CsrMatrix, settings: AmgSettings) -> Self {
+        Self::build(a, settings, false).unwrap_or_else(|| Self::with_stored_zeros(a, settings))
+    }
+
+    /// The hierarchy that also stores the exact zeros, as before F-1813: for tests that compare the two (ADR 1869 G-8).
+    #[doc(hidden)]
+    pub fn with_stored_zeros(a: &CsrMatrix, settings: AmgSettings) -> Self {
+        Self::build(a, settings, true).expect("a hierarchy with its zeros is always built")
+    }
+
+    /// `None` when `zeros` is false and a zero would have a say on one of the levels.
+    fn build(a: &CsrMatrix, settings: AmgSettings, zeros: bool) -> Option<Self> {
         let mut levels: Vec<Level> = Vec::new();
         let mut cur = a.clone();
         loop {
             point();
+            if !zeros && !zeros_have_no_say(&cur, &settings, levels.len()) {
+                return None;
+            }
             let diag_pos = diag_positions(&cur);
             if cur.n <= settings.max_coarse || levels.len() + 1 >= settings.max_levels {
                 levels.push(Level::new(cur, None, diag_pos, false));
                 break;
             }
-            match build_level(&cur, &settings, levels.len()) {
+            match build_level_with(&cur, &settings, levels.len(), zeros) {
                 Some((p, r, ac)) => {
                     let finest = levels.is_empty();
                     levels.push(Level::new(cur, Some((p, r)), diag_pos, finest));
@@ -449,12 +493,12 @@ impl Amg {
             if direct { last } else { &dummy },
             settings.coarse_lu_interchanges_first,
         );
-        Amg {
+        Some(Amg {
             levels,
             coarse_lu,
             direct,
             settings,
-        }
+        })
     }
 
     /// Number of levels.
@@ -1002,5 +1046,154 @@ mod tests {
         );
         assert!(pc.converged && pc.iterations < 15, "{pc:?}");
         assert!(st.converged && st.iterations < 15, "{st:?}");
+    }
+
+    /// A box of `n[0] x n[1] x n[2]` cells of unit length and width, `h` high at both ends of the second direction and `growth`
+    /// times higher from cell to cell; a fixed value on one side (F-1813).
+    fn layered_box(n: [usize; 3], h: f64, growth: f64) -> CsrMatrix {
+        let height: Vec<f64> = (0..n[1]).map(|j| h * growth.powi(j.min(n[1] - 1 - j) as i32)).collect();
+        let id = |i: usize, j: usize, k: usize| i + n[0] * (j + n[1] * k);
+        let mut t = Vec::new();
+        let mut join = |a: usize, b: usize, c: f64| t.extend([(a, a, c), (b, b, c), (a, b, -c), (b, a, -c)]);
+        for k in 0..n[2] {
+            for (j, &h) in height.iter().enumerate() {
+                for i in 0..n[0] {
+                    if i + 1 < n[0] {
+                        join(id(i, j, k), id(i + 1, j, k), h);
+                    }
+                    if k + 1 < n[2] {
+                        join(id(i, j, k), id(i, j, k + 1), h);
+                    }
+                    if j + 1 < n[1] {
+                        join(id(i, j, k), id(i, j + 1, k), 2.0 / (h + height[j + 1]));
+                    }
+                }
+            }
+        }
+        for k in 0..n[2] {
+            for (j, &h) in height.iter().enumerate() {
+                t.push((id(0, j, k), id(0, j, k), 2.0 * h));
+            }
+        }
+        CsrMatrix::from_triplets(n[0] * n[1] * n[2], t)
+    }
+
+    /// One cycle from zero on a fixed right-hand side, as bits.
+    fn cycle_bits(amg: &Amg) -> Vec<u64> {
+        let n = amg.levels[0].a.n;
+        let mut x = vec![0.0; n];
+        amg.vcycle(&rhs(n), &mut x);
+        x.iter().map(|v| v.to_bits()).collect()
+    }
+
+    fn zeros_of(amg: &Amg) -> usize {
+        let of = |l: &Level| l.a.val.iter().filter(|v| **v == 0.0).count();
+        amg.levels.iter().map(of).sum()
+    }
+
+    /// The very same hierarchy, zeros and NaN included.
+    fn assert_same_hierarchy(x: &Amg, y: &Amg) {
+        assert_eq!(x.levels.len(), y.levels.len());
+        assert!(x.levels.iter().zip(&y.levels).all(|(x, y)| same_bits(&x.a, &y.a)));
+        assert_eq!(cycle_bits(x), cycle_bits(y));
+    }
+
+    /// ADR 1869 G-1, G-2 (F-1813): thin layers do not fill the coarse levels, and the zeros that are gone changed nothing.
+    #[test]
+    fn g1_g2_thin_layers_leave_the_coarse_levels_sparse() {
+        let a = layered_box([16, 12, 16], 1e-3, 1.5);
+        let set = AmgSettings {
+            max_coarse: 40,
+            ..Default::default()
+        };
+        let (amg, before) = (Amg::new(&a, set), Amg::build(&a, set, true).unwrap());
+        let (now, then) = (amg.operator_complexity(), before.operator_complexity());
+        println!("G-1 operator complexity {now:.2}, with the zeros {then:.2}");
+        assert!(now <= 3.0, "G-1: {now}");
+        assert!(then > 2.0 * now, "the case has no zeros to leave out: {then}");
+        assert_eq!(amg.levels.len(), before.levels.len());
+        for (x, y) in amg.levels.iter().zip(&before.levels) {
+            for i in 0..x.a.n {
+                let row = |m: &CsrMatrix| -> Vec<(usize, u64)> {
+                    let r = m.row_ptr[i]..m.row_ptr[i + 1];
+                    let kept = r.filter(|&k| m.val[k] != 0.0);
+                    kept.map(|k| (m.col[k], m.val[k].to_bits())).collect()
+                };
+                assert_eq!(row(&x.a), row(&y.a), "G-2: row {i}");
+            }
+        }
+        assert!(cycle_bits(&amg) == cycle_bits(&before), "G-2: the cycle");
+    }
+
+    /// ADR 1869 G-3 (F-1813): where the strength limit is zero a stored zero counts as strong, so the zeros stay. First with
+    /// diagonals whose product underflows, which gives a finite hierarchy, then with a row whose own diagonal is zero.
+    #[test]
+    fn g3_zeros_stay_where_the_strength_limit_is_zero() {
+        let set = AmgSettings {
+            max_coarse: 40,
+            ..Default::default()
+        };
+        let mut a = layered_box([8, 12, 8], 1e-3, 1.5);
+        a.val.iter_mut().for_each(|v| *v *= 1e-170);
+        let (amg, before) = (Amg::new(&a, set), Amg::build(&a, set, true).unwrap());
+        assert!(Amg::build(&a, set, false).is_none());
+        assert_same_hierarchy(&amg, &before);
+
+        let mut a = layered_box([8, 12, 8], 1e-3, 1.5);
+        let k = diag_positions(&a)[100];
+        a.val[k] = 0.0;
+        assert!(Amg::build(&a, set, false).is_none());
+        assert_same_hierarchy(&Amg::new(&a, set), &Amg::build(&a, set, true).unwrap());
+    }
+
+    /// ADR 1869 G-4 (F-1813): a pair of cells beside the mesh whose weights cancel to exactly zero. Without its zeros the
+    /// pair's coarse row has no diagonal at all; the hierarchy is then that of before.
+    #[test]
+    fn g4_a_coarse_diagonal_that_only_a_zero_stores() {
+        let (n, set) = (
+            100,
+            AmgSettings {
+                max_coarse: 40,
+                ..Default::default()
+            },
+        );
+        // `more`: added to one diagonal of the grid, so that the search has several tries at a rounding that gives zero
+        let with_pair = |f: f64, more: f64| {
+            let grid = laplace_grid(10, 2);
+            let of = |i: usize| (grid.row_ptr[i]..grid.row_ptr[i + 1]).map(move |k| (i, k));
+            let mut t: Vec<_> = (0..n)
+                .flat_map(of)
+                .map(|(i, k)| (i, grid.col[k], grid.val[k]))
+                .collect();
+            t.extend([
+                (0, 0, more),
+                (n, n, 1.0),
+                (n + 1, n + 1, 1.0),
+                (n, n + 1, f),
+                (n + 1, n, f),
+            ]);
+            CsrMatrix::from_triplets(n + 2, t)
+        };
+        // all connections are strong, so the filtered matrix is the matrix: omega (1 + f) = 1 makes the weights cancel
+        let next = |a: &CsrMatrix| spectral_radius_dinv_a(a, &a.val, &a.diag()) / (4.0 / 3.0) - 1.0;
+        let cancels = |a: &CsrMatrix| {
+            let (p, _, _) = build_level(a, &set, 0).unwrap();
+            p.row_ptr[n] == p.row_ptr[n + 2]
+        };
+        let mut tries = (0..60).flat_map(|m| {
+            let more = m as f64 * 1e-3;
+            let f = (0..40).fold(0.4, |f, _| next(&with_pair(f, more)));
+            (0..9).map(move |k| with_pair(f64::from_bits(f.to_bits() + k - 4), more))
+        });
+        let a = tries.find(cancels).expect("a pair whose weights cancel");
+        let (_, _, coarse) = build_level(&a, &set, 0).unwrap();
+        assert!(
+            (0..coarse.n).any(|i| coarse.row_ptr[i] == coarse.row_ptr[i + 1]),
+            "a coarse row without a diagonal"
+        );
+        let before = Amg::build(&a, set, true).unwrap();
+        assert!(zeros_of(&before) > 0);
+        assert!(Amg::build(&a, set, false).is_none());
+        assert_same_hierarchy(&Amg::new(&a, set), &before);
     }
 }
