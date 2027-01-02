@@ -307,6 +307,14 @@ impl SolidCase {
                 (false, true) => out.push(diag(t, &at("gas_temperature"), "applies to film_coefficient")),
                 _ => {}
             }
+            // F-1842 (ADR 1898); the schema has refused what is not finite
+            let h = f64_at(&v["boundaries"][&name], "film_coefficient");
+            if given[2] && h < 0.0 {
+                let m = format!(
+                    "{h} on boundary '{name}': give a film coefficient above 0 in W/(m^2 K), or 0 for an insulated surface"
+                );
+                out.push(diag(t, &at("film_coefficient"), m));
+            }
         }
         for name in sorted_names(&v["contacts"]) {
             let c = &v["contacts"][&name];

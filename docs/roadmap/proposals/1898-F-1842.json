@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1898",
+  "item": "F-1842",
+  "base": "df8653b1726196cc0b137f2a5ef5a1c7e369aaa7",
+  "status": "done",
+  "note": "ADR 1898, 2027-01-02, done: film_coefficient = 0 on a boundary of [temperature] in a solid case is an insulated surface, with the bits of the case without that boundary; it fixes no level. A negative film is refused at its boundary, key and line with what to write instead, and two temperatures on one node name both surfaces.",
+  "follow_ups": []
+}

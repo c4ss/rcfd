@@ -95,6 +95,15 @@ impl Conductivity {
     }
 }
 
+/// A film coefficient: 0 is an insulated surface (ADR 1898).
+fn film(h: f64) -> Result<()> {
+    if h >= 0.0 && h.is_finite() {
+        return Ok(());
+    }
+    let why = format!("{h}: a film coefficient is a finite number above 0, or 0 for an insulated surface");
+    Err(invalid("film_coefficient", why))
+}
+
 /// What holds on a surface.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Boundary {
@@ -104,7 +113,7 @@ pub enum Boundary {
     Flux(f64),
     /// A film: `h (gas_temperature - T)` into the body.
     Film {
-        /// The film coefficient `h`, W/(m^2 K).
+        /// The film coefficient `h`, W/(m^2 K); 0 is an insulated surface.
         coefficient: f64,
         /// The temperature of the gas, K.
         gas_temperature: f64,
@@ -199,6 +208,20 @@ fn root(parent: &mut [usize], mut a: usize) -> usize {
     a
 }
 
+impl Boundary {
+    /// The temperature that the boundary draws the body to; none for a flux and a film of 0, which leave the level free.
+    fn level(&self) -> Option<f64> {
+        match *self {
+            Boundary::Temperature(t) => Some(t),
+            Boundary::Film {
+                coefficient,
+                gas_temperature,
+            } if coefficient > 0.0 => Some(gas_temperature),
+            _ => None,
+        }
+    }
+}
+
 impl Conduction {
     fn prepare<'a>(&'a self, mesh: &'a SolidMesh) -> Result<Prepared<'a>> {
         let nodes = mesh.nodes();
@@ -262,7 +285,7 @@ impl Conduction {
                     coefficient,
                     gas_temperature,
                 } => {
-                    positive("film_coefficient", coefficient)?;
+                    film(coefficient)?;
                     if !gas_temperature.is_finite() {
                         return Err(invalid("gas_temperature", format!("{gas_temperature} is not finite")));
                     }
@@ -272,15 +295,21 @@ impl Conduction {
             let mut points = Vec::new();
             for &face in surface {
                 let ids = mesh.face_nodes(face);
-                if !matches!(boundary, Boundary::Flux(_)) {
+                if boundary.level().is_some() {
                     levelled[root(&mut parent, ids[0])] = true;
                 }
                 if let Boundary::Temperature(t) = *boundary {
                     for a in ids {
-                        match held_by[a].map(|j: usize| self.boundaries[j].1) {
+                        match held_by[a].map(|j: usize| &self.boundaries[j]) {
                             None => held_by[a] = Some(k),
-                            Some(Boundary::Temperature(other)) if other == t => {}
-                            _ => return Err(invalid("temperature", format!("node {a} has two given temperatures"))),
+                            Some((_, Boundary::Temperature(other))) if *other == t => {}
+                            Some((first, b)) => {
+                                let other = b.level().unwrap_or(f64::NAN);
+                                let why = format!(
+                                    "node {a} has two given temperatures: {other} K on surface '{first}' and {t} K on surface '{set}'; surfaces that share nodes take one temperature"
+                                );
+                                return Err(invalid("temperature", why));
+                            }
                         }
                     }
                     continue;
@@ -303,10 +332,15 @@ impl Conduction {
             faces.push(points);
         }
         if let Some(a) = (0..nodes.len()).find(|&a| !levelled[root(&mut parent, a)]) {
+            let none = |b: &Boundary| matches!(b, Boundary::Film { .. }) && b.level().is_none();
+            let zero = match self.boundaries.iter().any(|(_, b)| none(b)) {
+                true => " (a film of 0 insulates and fixes no level)",
+                false => "",
+            };
             return Err(invalid(
                 "boundaries",
                 format!(
-                    "the part with node {a} at {:?} has neither a given temperature nor a film: its level is free",
+                    "the part with node {a} at {:?} has neither a given temperature nor a film: its level is free{zero}",
                     nodes[a]
                 ),
             ));
@@ -420,15 +454,7 @@ impl Conduction {
     /// Solves the problem on `mesh`.
     pub fn solve(&self, mesh: &SolidMesh) -> Result<ConductionResult> {
         let p = self.prepare(mesh)?;
-        let levels: Vec<f64> = self
-            .boundaries
-            .iter()
-            .filter_map(|(_, b)| match *b {
-                Boundary::Temperature(t) => Some(t),
-                Boundary::Film { gas_temperature, .. } => Some(gas_temperature),
-                Boundary::Flux(_) => None,
-            })
-            .collect();
+        let levels: Vec<f64> = self.boundaries.iter().filter_map(|(_, b)| b.level()).collect();
         let start = levels.iter().sum::<f64>() / levels.len() as f64;
         let mut t: Vec<f64> = p
             .held_by

@@ -40,3 +40,8 @@ All are of the kind code verification. The limits are exact; their source is the
 ## Not covered
 
 A film that varies over its surface; a film of 0 in a run of heat in time, which the table does not have.
+
+## Addendum 1 (2027-01-02, before the first run of the checks): what is not finite was named already
+
+A try with the program of main shows that the schema refuses `inf` and `nan` at the key and the line of the boundary ("expected number, got null"), for the film, the gas temperature, the flux, the temperature and the reference.
+The sentence on them under "Cause" is wrong: only the film coefficient, at 0 and below, and the two temperatures on one node are refused at `temperature`. Point 2 of the design therefore needs the check of a negative film only. The rows of Z3 stay, since they hold either way.
