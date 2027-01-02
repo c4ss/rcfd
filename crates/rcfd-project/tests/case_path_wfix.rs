@@ -16,6 +16,7 @@ fn finish(p: &Project, id: &str) {
             updated: rcfd_project::time::now(),
             reason: None,
             exit_code: None,
+            end_kind: None,
         },
     )
     .unwrap();

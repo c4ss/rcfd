@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test time_stands_still_f1748 s1_a_piston_that_reaches_the_last_layer_ends_the_run
+diff --git a/crates/rcfd-api/src/time_watch.rs b/crates/rcfd-api/src/time_watch.rs
+--- a/crates/rcfd-api/src/time_watch.rs
++++ b/crates/rcfd-api/src/time_watch.rs
+@@ -24,7 +24,7 @@ impl TimeWatch {
+         let before = self.time.replace(time)?;
+         let (dt, left) = (time - before, end - time);
+         self.longest = self.longest.max(dt);
+-        let what = if dt == 0.0 {
++        let what = if dt.is_nan() {
+             "the time no longer advances, because the step is shorter than the last digit of the time".into()
+         } else {
+             let collapsed = dt > 0.0 && dt < SHARE * self.longest.min(left);
