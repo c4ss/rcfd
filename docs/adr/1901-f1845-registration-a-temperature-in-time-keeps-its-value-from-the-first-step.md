@@ -85,6 +85,8 @@ Two branches that are never merged, `gate/f1845-a` and `gate/f1845-b`, carry the
 
 A test that misses a physical limit is looked at one by one: does it hold a value that the fault had made, or does the way do harm?
 
+**Equal bits** (C5, T2) are compared between two runs inside one program on one machine. No bits recorded on one system are compared on another. The counts of section 4 compare each branch with the base on the same system.
+
 ## Decision rule
 
 No default changes in this item. The maintainer gets both ways with the numbers of 1 to 4 and a recommendation by this rule, set before the runs:
