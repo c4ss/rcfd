@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1925",
+  "item": "F-1869",
+  "base": "3c00bee7fcfa09c809c5a88aaf2c7019fff97a17",
+  "status": "done",
+  "note": "ADR 1925, 2027-01-02, done: the seconds that the required check counts for a planted fault are measured again for ten crates, and up to 12 shards in place of 8 share the faults of a pull request. A request with 818 planted faults, of which one shard was stopped by the time limit of 340 minutes, now counts 188 minutes in its largest shard.",
+  "follow_ups": []
+}

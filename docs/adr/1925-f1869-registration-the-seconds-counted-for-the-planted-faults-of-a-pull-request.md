@@ -71,3 +71,18 @@ So the seconds alone do not reach the aim of 210 minutes, and 10 shards do not e
 ## Sources
 
 None outside the repository: ADR 1511, and the three runs named above.
+
+## Addendum 1, 2027-01-02: results
+
+The code is as designed. The script tests run on GitHub only, so the self-test job of this item's pull request decides T1 to T3, and its mutation shard the two planted faults. Read here by a script that puts the same made-up list through `split`:
+
+| Row | Limit | Measured | Met |
+|---|---|---|---|
+| T1 | at most 3.5 h | 2.85 h, 12 shards | yes |
+| T2 | more than 28 h | 33.6 h | yes |
+| T3 | unedited | no existing test or planted fault is changed | decided by the pull request |
+| T4 | none refused | none | yes |
+
+With the cap at 8 the largest shard counts 4.25 h, and with the old seconds 3.93 h: both are over the limit of T1, so the test must fail with either planted fault.
+
+Actual size: done; 0; 0; 0; 59073.
