@@ -29,7 +29,9 @@ jobs:
         run: |
           bad=0
           for p in crates/rcfd-api/tests/gas_force_source_f1831*.mutation.patch; do
-            git apply "$p"; t=$(head -1 "$p" | awk '{print $NF}')
+            t=$(head -1 "$p" | awk '{print $NF}')
+            if cargo test --release --locked -p rcfd-api --test gas_force_source_f1831 "$t" > m.txt 2>&1 && grep -q " 1 passed" m.txt; then echo "passes without the fault: $t"; else echo "HOLLOW $p"; bad=1; continue; fi
+            git apply "$p"
             if cargo test --release --locked -p rcfd-api --test gas_force_source_f1831 "$t" > m.txt 2>&1; then echo "NOT CAUGHT $p"; bad=1; else tail -15 m.txt; grep -q "test result: FAILED" m.txt && echo "CAUGHT $p" || { echo "NO TEST RAN $p"; bad=1; }; fi
             git checkout -q -- crates
           done
