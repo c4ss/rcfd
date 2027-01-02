@@ -157,3 +157,38 @@ Both are one cell thick between two symmetry planes, structured, with the same c
 If B1 and B2 pass, one row with heat follows once F-1796 is in main: the pipe of A2 with the first centre at 1.0 and growth 1.2, today and with the key, heated evenly, against the judge mesh. It is reported and does not decide, since no limit of this item concerns the heat.
 
 That B2 settles neither with `linear_upwind` nor with `tvd_van_leer` in today's form is followed in F-1840, ADR 1896.
+
+## Addendum 2, 2027-01-02 04:19 UTC: B1 and B2 pass, A4 fails; the key is not offered
+
+**B1, flat plate.** Error of the friction against the judge (0.002705 at x = 0.97; its first centre lies at y+ 0.046 to 0.052):
+
+| first centre | form | x = 0.4 | **0.97** | 1.4 | 1.8 | iterations to settle |
+|---|---|---|---|---|---|---|
+| 1.0 | today | -5.7 % | -5.5 % | -5.3 % | -5.3 % | 2,129 |
+| 1.0 | key | -0.3 % | **-1.0 %** | -1.2 % | -1.3 % | **not within 24,000** |
+| 0.5 | today | -3.8 % | -3.6 % | -3.5 % | -3.4 % | 2,169 |
+| 0.5 | key | +0.1 % | **-0.2 %** | -0.3 % | -0.4 % | 2,212 |
+
+**B2, channel that narrows and widens.** All 100 places of each wall count; the judge took 8,566 iterations:
+
+| first centre | form | lower wall, mean / worst | upper wall, mean / worst | iterations to settle |
+|---|---|---|---|---|
+| 1.0 | today | 8.3 / -10.7 % | 7.9 / -9.2 % | 5,620 |
+| 1.0 | key | **3.3 / -7.3 %** | **2.0 / -2.9 %** | **not within 24,000** |
+| 0.5 | today | 5.6 / -7.2 % | 5.3 / -6.2 % | 5,684 |
+| 0.5 | key | **0.5 / -1.2 %** | **0.3 / -0.7 %** | 5,597 |
+
+* **B1 passed**: within 3 percent everywhere and below half of today's.
+* **B2 passed**: mean within 4, worst within 8, mean below half of today's. The worst place on the lower wall is close to the limit (7.3 of 8).
+* **A4 failed.** With the first centre at 1.0 neither flow settles by the stop rule within 24,000 iterations, where 1.5 times today's would be 3,194 and 8,430. The friction force goes on wandering within 2.8e-4 (plate) and 1.9e-4 (channel) of its mean, without growing. At 0.5 both settle as today.
+* So by the rule **the key is not offered**: it needs A1 to A4, B1 and B2. A1 on the stored hashes is still open and does not change that.
+
+**Why it does not settle, and a part of the registration that was not built.** The place where the second centre crosses y+ 3.5 lies inside these flows: on the plate at x = 0.14, in the channel on both sides of the crest. There the setting ends from one cell to the next, and with it the cure. In the channel the error goes from -0.9 to -5 percent over six cells, and the omega of the second cell from 1.0 to 1.5 times the viscous value. A cell that is switched off lowers the friction and with it its own y+, which switches it on again. The pipe could not show this, since y+ is the same everywhere there.
+
+The registration named this danger and its remedy: a cell that has been set stays set until y+ passes 4. **The program of these runs does not have that hold.** Amendment 1 said that the state file holds nothing new and did not say that the hold was left out with it; that was an omission of the agent, found only now while looking for the cause. So A4 failed for the key as built. Whether it fails with the hold is not known. The hold would not take away the step in the friction along the wall, and a run would then depend on its history.
+
+**What it says about the limit of 3.5.** That it was fitted to the pipe is not borne out: B1 and B2 pass on two other flows. What fails is the sharp end. Away from the crossing (the 28 places between x = 1.3 and 2.7 left out) the lower wall has -0.9 to -3.5 percent at a centre of 1.0.
+
+**Today's form on new flows.** With a first centre near 1 the friction is 5.5 percent low on the plate and 8 percent in the channel; near 0.5 it is 3.6 and 5.4 percent. These numbers go into D1 and D2.
+
+B3 was not run: it does not decide, and the key it would describe is not offered.
