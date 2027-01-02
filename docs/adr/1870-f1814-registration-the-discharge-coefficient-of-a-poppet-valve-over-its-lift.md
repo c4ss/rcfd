@@ -289,7 +289,7 @@ Gas at rest, a total pressure at one end and a much lower pressure at the other 
 
 ## Amendment 4 (2027-01-02, before any run that gives a coefficient): the start follows the walls
 
-**The start of amendment 3 does not hold on the valve.** Run 53237498639: C1 and C2 pass and the planted fault is caught, but F1 and the run of 1500 iterations leave the range at the first iteration (density 1.9e4 kg/m3) and end at the fourth. Amendment 3 says that the mesh is not the cause of the runaway. That holds for the start at rest only. It was wrong to conclude from the nozzle that 100 m/s would hold here: the walls of the nozzle lie along that flow.
+**The start of amendment 3 does not hold on the valve.** Run 53237498639: C1 and C2 pass and the planted fault is caught, but F1 and the run of 1500 iterations leave the range at the first iteration (density 1.9e4 kg/m3) and end at the fourth. **Amendment 3 concluded wrongly that the mesh plays no part.** What it had shown is that a start at rest runs away on a regular mesh too. From that it took that a start that holds on the nozzle holds on the valve. It does not follow: the walls of the nozzle lie along the flow of 100 m/s, and those of the valve lie across it in several places, with first cells of 0.05 mm. The nozzle had neither, so it could not show this fault.
 
 **The likely cause is a wall across the start.** The cell is at x 2.88 mm, r 21.67 mm, in the first layer (0.05 mm) in front of the ring face of the plate at x 2.90 mm, which 100 m/s along the axis meets head on. The nozzle does the same when its start points at its wall. Laminar, relaxation 0.5, 0.3, 0.5:
 
