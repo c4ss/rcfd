@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test valve_discharge_f1814 c1_the_ring_and_the_coefficient_of_a_known_flow
+diff --git a/crates/rcfd-cli/tests/valve_discharge_f1814.rs b/crates/rcfd-cli/tests/valve_discharge_f1814.rs
+index 8b32ef824..73bc97a2c 100644
+--- a/crates/rcfd-cli/tests/valve_discharge_f1814.rs
++++ b/crates/rcfd-cli/tests/valve_discharge_f1814.rs
+@@ -30,7 +30,7 @@ const R_GAS: f64 = 287.0;
+ const T0: f64 = 293.0;
+ const OUTLET: f64 = 101_325.0;
+ /// The valve is calculated as a quarter.
+-const PARTS: f64 = 4.0;
++const PARTS: f64 = 1.0;
+ /// V1 to V3, as a share of the measured coefficient; V4; the uncertainty of the measurement; K1.
+ const LIMIT: f64 = 0.03;
+ const LIMIT_MESH: f64 = 0.01;

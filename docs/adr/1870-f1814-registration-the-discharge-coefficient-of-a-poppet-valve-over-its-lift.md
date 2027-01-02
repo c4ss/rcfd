@@ -204,3 +204,38 @@ F-1503 reached main on this day (pull request 1572), so k-omega SST exists in a 
 - **Not known before the first run:** whether this solver settles a choked flow on tetrahedra with wall layers; what an iteration costs with SST, so the hours above stay a guess; and whether a run continued from its checkpoint gives the same bits with SST in this gas. The last is checked on a small case before the fine run is split.
 
 Stage 1 comes first, as registered: a miss of E1 or E3 holds stage 2.
+
+## Amendment 2 (2027-01-02, before any run): how the mesh is made, sizes that fit one hosted job, the end of a run
+
+No limit, lift, pressure or dimension changes. The limit of V1 to V3 is still the maintainer's open question; until it is answered no run is made that gives a `C_D`.
+
+**The mesh.** `build-mesh` on main has neither sizes inside the volume, nor wall layers, nor `symmetry`. So the test calls the library that lies under it, `rcfd_mesh::surface_volume::volume_mesh`, and runs the finished mesh by the command line. The prism layers come from F-1749 and F-1788 (ADR 1805, ADR 1844; pull request 1850, open today). **This item cannot go to main before that one.** Three things differ from the text above:
+
+- The quarter is not cut out of the whole. The closed surface of the quarter is made directly, 24 facets around, with the planes y = 0 and z = 0 as regions of their own.
+- Every wall has the layers, also rod, stem and cylinder: they end cleanly only on a plane or on another wall with layers. Where there is no room they are thinner or stop; the mesh is then made all the same, and every such place is reported.
+- The upper end of the valve's cone is where it touches the seat at zero lift, x = 5.593 instead of the rounded 5.59, and the lower end follows at 3.480. With the rounded numbers the ring is 0.2 mm2 larger than the registered one; with these it is the registered one to 0.05.
+
+**Sizes.** No run may take longer than one hosted job (5 hours), and none is split; so the check of a continued run in amendment 1 falls away. The ratio of the edges of two neighbouring meshes is now **1.31 instead of 1.5**, the same everywhere, which is 2.25 in cells. The coarse mesh stays as registered.
+
+| Mesh | Edge in the gap | 2 mm | 4 mm | 6 mm | Jet | Port | Cylinder | First height | Growth | Count | All layers |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| coarse | s / 5.33 | 0.27 | 0.54 | 0.80 | 1.2 | 2.2 | 6 | 0.0060 | 1.36 | 9 | 0.25 |
+| medium | s / 6.98 | 0.21 | 0.41 | 0.61 | 0.92 | 1.7 | 4.6 | 0.0046 | 1.25 | 12 | 0.25 |
+| fine (4 mm) | s / 9.15 | none | 0.31 | none | 0.70 | 1.3 | 3.5 | 0.0035 | 1.18 | 16 | 0.25 |
+
+These are **provisional**. The time of an iteration is measured first, on the coarse mesh at 4 mm with the settings of stage 2. That run prints seconds and cells, and neither the flow nor the coefficient. Then an amendment fixes the sizes by this rule: the largest mesh has to end 5000 iterations in 4 hours. If it does not, all meshes get coarser together and the ratio stays.
+
+**What the smaller ratio costs.** The error band of the finer mesh is `1.25 d / (1.31^p - 1)`, with `d` the change between the two meshes and `p` the order. At the limit of V4, `d` = 1 %, it is 1.7 % for second order and **4.0 % for first order, more than the 3 % of V1**. With the ratio of 1.5 it would have been 1.0 and 2.5 %. So V4 alone no longer carries V1, and a row is added:
+
+| Id | Stage | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|---|
+| V8 | 2 | 4 mm: the band above, with the order of the three meshes held between 1 and 2, and 1 if they give none | 3 % | not wider than the limit of V1 | 1.5 % | 2 | solution verification |
+| Q3 | 2 | every mesh: share of the area with the full count of layers, on the cones of valve and seat | 90 % | my choice; the layers need 0.25 mm of a gap of 1.44 mm, and 0.12 of 0.74 in V7 | 99 % | 1.1 | solution verification |
+
+If V8 misses, V1 is not decided, whichever way it falls, and the item is partial. At 2 and 6 mm there are two meshes and no order. First order is assumed there and the band is reported: V2 and V3 then say only as much as it allows.
+
+**End of a run.** `[convergence.<name>]` on the mass flow of inlet and of outlet, each `type = "window_range"`, `relative = true`, 1e-3 over 1500 iterations, `stop_when = "all"`; the residual targets are set to 1e-12 so that they never end a run. This replaces "over the last fifth of the run". A residual can stand still for ever through the limiter while the flow is steady (ADR 1864, addendum 29). `solver.min_iterations` is 3000, not the 6000 used there, because 6000 iterations may not fit the job. Inlet and outlet still have to agree to 0.5 %. Stage 1 has the same rule on the outlet, over 1500 of its steps; whether that is long enough for its short global time step is looked at in its first run, and corrected by amendment before any other.
+
+**Known risk for stage 2.** The two settings that made flow on layered tetrahedra settle in ADR 1844, `linear_upwind_gradient = "point_neighbours"` and `velocity_correction = "face_flux"`, are refused for a gas of variable density. The run may therefore not settle, or not hold at all.
+
+**The setting of the lift is not known.** The two theses that may state it cannot be read from here, and this item does not wait for them. A miss at 2 mm is read with that beside it, as the decision rule says.
