@@ -1,0 +1,58 @@
+# ADR 1895: F-1839 registration: a start patch that a solver ignores says so
+
+Status: **REGISTERED 2027-01-02, written before any code of F-1839 and before any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1839-start-patches-of-a-gas.md` ([the brief](briefs/f1839-start-patches-of-a-gas.md)). Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): partial; 0; 0; 0; 113769
+
+Partial is expected: whether the pressure patch of a gas takes effect is the maintainer's decision (D4).
+
+## What is wrong
+
+`initial.patches.<name>` sets a start value in a part of the mesh. Some solvers drop it without a word. Found with a program of 2027-01-01 on a duct of 8 x 4 cells, by comparing the results after one step with and without the patch:
+
+| Solver | velocity | pressure | temperature |
+|---|---|---|---|
+| constant density, `simplec` | acts | acts | acts |
+| gas (`fluid.density = "ideal_gas"`), `simplec`, compressible mode | acts | **ignored** | acts |
+| the same, `low_mach` | acts | **ignored** | acts |
+| the same, `pimple` | acts | **ignored** | acts |
+| density-based (`solver.algorithm = "compressible"`) | **ignored** | **ignored** | **ignored** |
+
+The cause for the gas: `VdState::new` in `vd.rs` sets the pressure of every cell to `initial.pressure` after the patches were applied. The density-based solver takes its start from `compressible.initial` and never reads the patched fields. By the code `k` and `omega` act in a gas with k-omega SST; check A1 measures it. Not looked at: `vof`, `coupled`, `piso`, solids.
+
+Second finding, F-1814 (ADR 1870 on its branch): a steady gas that starts at rest between different pressures reaches thousands of times any explained speed at the first iteration, on a regular mesh too. The warning names the value, the cell and the limit, and not what to do.
+
+## Design
+
+**D1. SV338,** a warning of category `solver` from the case alone, one for each patch that is ignored, at `initial.patches.<name>.variable`. It names the patch and the field, says that it has no effect, and where the start comes from instead. For the density-based solver it names the keys that do the same, `compressible.initial.density_expression`, `pressure_expression` and the velocity expressions. For a gas it says that no key gives a start pressure of this kind. No fix, since what was meant is not known.
+
+**D2. Nothing else changes.** No result, no key, no default.
+
+**D3. The start at rest.** The warning "speed is out of range" gets one more sentence if all of this holds: the steady solver of a gas; every cell at rest at the start; the first iteration; and different pressures among start and boundaries. The sentence gives the two pressures and advises `initial.velocity`, and lower relaxation if that is not enough. Otherwise the text stays as it is, letter for letter.
+
+**D4. Not merged with this: the patch takes effect.** For a gas the start pressure is set before the patches and not after them. It changes the results of a case that has such a patch, so the maintainer decides. It is written with its tests on a branch of its own. No case, example or test on `main` (09f2921fc) has a pressure patch with a gas, or any patch with the density-based solver: searched for `initial.patches` in all `.rs`, `.toml`, `.py`, `.ts`, `.tsx` and `.json` files. The density-based solver has keys of its own and is not changed there.
+
+## Checks
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A1 | For the solvers of the table and a gas with k-omega SST, and each variable they know: the start with the patch differs from the one without, or SV338 names it, and never both or neither | all | this record | all | exact | code verification |
+| A2 | SV338 stands at the variable of the right patch and names patch and field; with two ignored patches there are two | as stated | D1 | as stated | exact | code verification |
+| A3 | No SV338 for a case without patches, at constant density, or for velocity and temperature of a gas | 0 | D1 | 0 | exact | code verification |
+| B1 | The nozzle of ADR 1870, amendment 3, from rest: the warning at the first iteration has the sentence with both pressures | as stated | D3 | as stated | exact | code verification |
+| B2 | The same watch without one of the conditions of D3: the text ends as before | equal text | D3 | equal | exact | code verification |
+| U1 | `value_range_f1652`, `registers`, `init_methods` and `rules_w19c`, not edited | pass | D2 | pass | exact | code verification |
+
+**Mutations,** committed: SV338 leaves out the density-based solver (A1 must fail); the sentence comes at every iteration (B2 must fail).
+
+**Tests:** `crates/rcfd-api/tests/start_patches_f1839.rs`.
+
+## Decision rule
+
+Partial when A1 to A3, B1, B2 and U1 hold: the warning is there and D4 is not decided. Done when D4 is decided and carried out either way.
+
+## For the lead: roadmap entry
+
+> F-1839, title: A start patch that a solver ignores says so. Deps: F-124. Acceptance: Every limit not stated here is registered in the ADR before the run. A case whose `initial.patches` a solver drops gets a warning that names the patch and the field. A steady gas that runs away from rest at the first iteration says what to do. Whether the pressure patch of a gas takes effect is decided by the maintainer and carried out.
