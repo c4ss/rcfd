@@ -135,7 +135,7 @@ P8 and P9 were not run by hand.
 |---|---|---|---|---|---|---|
 | W4 | the two runs of P10: with `owner` the run says so and names a porous zone and the key; with `pair_mean` it says nothing | said, silent | the limit of the notice, 1e-3 of the flow | gap 3.2e-3 (P10o by hand) | 3 | code verification |
 
-**`bulk_velocity` on this channel: the cure exists.** F-1755 (ADR 1811) has the key `solver.bulk_velocity_control = "damped"`, which is not on main yet. It was run here with a program that has it and not the key of this record. Same cases as in the finding above, speed in m/s where the mean is 1:
+**`bulk_velocity` on this channel: the cure exists.** F-1755 (ADR 1811) has the key `solver.bulk_velocity_control = "damped"`, which is not on main yet. It was run here with a program built by the lead on 2027-01-02 from branches that include flow-stack-0101 (#1843); it has that key and not the one of this record. Same cases as in the finding above, speed in m/s where the mean is 1:
 
 | Case | `plain`, the default: change of the speed over the last 7 iterations | `damped` |
 |---|---|---|
