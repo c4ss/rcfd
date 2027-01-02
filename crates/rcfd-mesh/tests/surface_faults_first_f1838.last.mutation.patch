@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test surface_faults_first_f1838 f1_one_triangle_turned
+diff --git a/crates/rcfd-mesh/src/surface_volume.rs b/crates/rcfd-mesh/src/surface_volume.rs
+index 476d19121..fe722924a 100644
+--- a/crates/rcfd-mesh/src/surface_volume.rs
++++ b/crates/rcfd-mesh/src/surface_volume.rs
+@@ -415,7 +415,7 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
+                 },
+             }
+         };
+-        if tries == 1 {
++        if tries > opt.more_tries {
+             refuse_faults(s, tries)?;
+         }
+         let all = (0..surface.n_tris()).map(|i| longest(&i)).fold(0.0, f64::max);

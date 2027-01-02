@@ -352,6 +352,9 @@ const MAX_PLACES: usize = 100;
 /// Surfaces on which layers are tried; what has steep faces or vanishing heights then is refused (ADR 1844 D9).
 const LAYER_TRIES: usize = 3;
 
+/// Faults of a surface that the message names.
+const MAX_TOLD: usize = 5;
+
 /// What stopped a try, and where.
 struct Stop {
     why: String,
@@ -366,7 +369,8 @@ fn longest_edge([a, b, c]: [Vec3; 3]) -> f64 {
 /// patch `names[k]`.
 ///
 /// Where the remeshed surface crosses itself or cannot be filled, it is made again with smaller edges: at the crossing, or
-/// everywhere if there is none (ADR 1760). A surface that gives a mesh at the first try is not touched by this.
+/// everywhere if there is none (ADR 1760). A surface that gives a mesh at the first try is not touched by this. One that no
+/// size can help, as it is open or its triangles are not turned alike, is refused after the first try (ADR 1894).
 pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOptions) -> Result<Volume> {
     let mut size = opt.size.clone();
     let mut finest: Option<f64> = None;
@@ -375,7 +379,13 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
     let mut failed = None;
     let (mut tries, mut layered) = (0, 0);
     loop {
-        let (surface, report) = remesh(s, &size, &opt.remesh)?;
+        let (surface, report) = match remesh(s, &size, &opt.remesh) {
+            Ok(made) => made,
+            Err(e) => {
+                refuse_faults(s, tries + 1)?;
+                return Err(e);
+            }
+        };
         if let Some(e) = failed.filter(|_| surface.n_tris() > most) {
             return poor.ok_or(e);
         }
@@ -450,6 +460,9 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
                 },
             }
         };
+        if tries == 1 {
+            refuse_faults(s, tries)?;
+        }
         let all = (0..surface.n_tris()).map(|i| longest(&i)).fold(0.0, f64::max);
         let error = bare.unwrap_or_else(|| no_volume(&stop, &surface, all, tries));
         layered += usize::from(!coarse.is_empty());
@@ -539,6 +552,51 @@ fn with_layers(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOption
         }
         Err(e) => Err(e),
     }
+}
+
+/// An input with a fault that smaller edges do not change gives no mesh, however fine it is (ADR 1894).
+fn refuse_faults(s: &TriSurface, tries: usize) -> Result<()> {
+    let say = |f: &SurfaceFault| {
+        let n = f.count;
+        let (what, cure) = match f.kind {
+            FaultKind::Hole => (format!("the surface is open: a hole of {n} edges"), "close it there"),
+            FaultKind::OpenEdges => (
+                format!("the surface is open: {n} edges with one triangle"),
+                "close it there",
+            ),
+            FaultKind::SharedEdges => (
+                format!("{n} edges have more than two triangles"),
+                "leave one skin there",
+            ),
+            FaultKind::TurnedTriangles => (
+                format!("{n} edges lie between triangles that point to different sides"),
+                "turn the piece on one side of them",
+            ),
+            FaultKind::TouchingSheets => (
+                format!("two sheets touch in {n} points"),
+                "part them, or join them along an edge",
+            ),
+        };
+        let [x, y, z] = f.at;
+        let first = if f.kind == FaultKind::Hole {
+            "round"
+        } else {
+            "the first near"
+        };
+        format!("{what}, {first} ({x:.5e}, {y:.5e}, {z:.5e}) m; {cure}")
+    };
+    let mut told: Vec<String> = surface_faults(s).iter().take(MAX_TOLD).map(say).collect();
+    if told.is_empty() && s.enclosed_volume() <= 0.0 {
+        told.push("the surface is inside out; turn all its triangles".into());
+    }
+    if told.is_empty() {
+        return Ok(());
+    }
+    Err(Error::Mesh(format!(
+        "no mesh after {tries} {}, and a smaller size cannot help: {}",
+        if tries == 1 { "try" } else { "tries" },
+        told.join("; ")
+    )))
 }
 
 /// An input that crosses itself has no inside, however fine it is (ADR 1760 D7).

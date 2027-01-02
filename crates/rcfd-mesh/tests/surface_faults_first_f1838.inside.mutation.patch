@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test surface_faults_first_f1838 f1_inside_out
+diff --git a/crates/rcfd-mesh/src/surface_volume.rs b/crates/rcfd-mesh/src/surface_volume.rs
+index 476d19121..d2ae51e76 100644
+--- a/crates/rcfd-mesh/src/surface_volume.rs
++++ b/crates/rcfd-mesh/src/surface_volume.rs
+@@ -476,7 +476,7 @@ fn refuse_faults(s: &TriSurface, tries: usize) -> Result<()> {
+         format!("{what}, {first} ({x:.5e}, {y:.5e}, {z:.5e}) m; {cure}")
+     };
+     let mut told: Vec<String> = surface_faults(s).iter().take(MAX_TOLD).map(say).collect();
+-    if told.is_empty() && s.enclosed_volume() <= 0.0 {
++    if told.is_empty() && s.enclosed_volume() == f64::INFINITY {
+         told.push("the surface is inside out; turn all its triangles".into());
+     }
+     if told.is_empty() {
