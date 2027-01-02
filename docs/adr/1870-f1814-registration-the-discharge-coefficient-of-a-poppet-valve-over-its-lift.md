@@ -339,15 +339,15 @@ So turbulence, speed and outlet pressure of the start do not decide it. There ar
 
 **Q4, new: the volumes of two neighbouring cells differ by at most 10 times,** at every inner face of every stage mesh. Without it there is no stage run on that mesh. No other limit changes.
 
-**Why 10.** Free cells whose edges grow by 1.3 from one to the next differ 2.2 times in volume, and by 1.5, already coarse, 3.4 times; the scatter of a free mesh comes on top. Above 10 the edges of neighbours differ more than 2.1 times, which no grading asks for. The limit is not taken from a run that held.
+**Why 10.** Free cells whose edges grow by 1.3 from one to the next differ 2.2 times in volume, and by 1.5, already coarse, 3.4 times; the scatter of a free mesh comes on top. Above 10 the edges of neighbours differ more than 2.15 times, which no grading asks for. The limit is not taken from a run that held.
 
 **What it asks at the edge of the layers.** A prism of height `h` under a tetrahedron, both with edge `a`, gives a ratio of `0.27 a / h`. So `a` may be at most 37 times the last layer. By calculation with the registered sizes of amendment 2:
 
 | Mesh | Last layer, mm | Gap | Jet | Port | Cylinder |
 |---|---|---|---|---|---|
-| coarse | 0.070 | 2.1 | 4.6 | 8.5 | **23** |
+| coarse | 0.070 | 2.1 | 4.7 | 8.5 | **23** |
 | medium | 0.054 | 2.1 | 4.7 | 8.5 | **23** |
-| fine | 0.050 | 1.7 | 3.8 | 6.9 | **19** |
-| F1 | 0.085 | 4.2 | 8.3 | 14 | **38** |
+| fine | 0.042 | 2.0 | 4.5 | 8.3 | **23** |
+| F1 | 0.085 | 4.2 | 8.4 | **14** | **39** |
 
 So the registered meshes would miss Q4 at the wall of the cylinder by this alone. Besides, the sizes lie in boxes beside each other, 0.54 mm at the gap next to 6 mm in the cylinder, with nothing between. The sizes have to be graded in steps, and the layers of the cylinder or its size have to change. The new sizes are registered by an amendment of their own before the first stage run, together with the largest ratio measured on each mesh.
