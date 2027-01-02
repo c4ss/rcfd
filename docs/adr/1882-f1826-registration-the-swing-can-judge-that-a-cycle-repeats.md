@@ -65,3 +65,23 @@ For the lead: roadmap entries
 - **The entries of D3 are `swing_of_states` and `mean_of_states`**, in `passes` and in each set of `passes.at`. There `swing` was taken: it is the swing of the set in Pa since ADR 1872. At the end of the cycle each has its changes of all passes, `changes` and `changes_of_sum`, with `null` for a pass that a file of form 2 did not tell.
 - **Which checks are beside the rule:** C, D and the part of H on the row that starts anew. The others are in the test file.
 - **Check Q of ADR 1872** asked that the file has the form 2. It now asks for a form above 1. That test is not in `main` yet, and the line was changed on the branch of F-1816 itself.
+
+## Amendment 2, 2027-01-02: a ratio that climbs a little; registered before any run of a check of this record
+
+**The finding.** `"change_and_missing"` (ADR 1872 D13) does not end a cycle in a pass whose changes fall slower than in the pass before. A user's cycle went on for several passes though the estimate was well below the tolerance, since the ratio of neighbouring changes went up in its fourth digit. In the press fit of ADR 1872 the same makes a cycle with the tolerance 5e-3 end in pass 177, with 0.40 of the tolerance to come.
+
+- **D8.** A cycle also ends when the three estimates in a row are within the tolerance, as before, and what is missing stays within it though the climb is counted. Let `r` be the last ratio and `u` how far it lies above the least of the three ratios before. The series counts about `1 / (1 - r)` passes, so the ratio is taken as `r + u / (1 - r)`. Where that is 1 or more, or one of the last four ratios is, this way is closed and the rule of ADR 1872 stands alone. There is no number in it to choose.
+- It only adds an end. No cycle ends later than by ADR 1872, and the rule itself and its tests stay. The `missing` that is told stays the estimate of ADR 1872 D2. The default, `"change"`, is not touched.
+- **Not chosen:** a fixed allowance of 0.01 for the ratio against the pass before. A ratio that climbs by 0.005 a pass from 0.875 to 0.99 passes it in every pass, and 5.3 times the tolerance is then to come. An allowance of 0.001 has 2.7 with a climb of 0.001.
+
+**Known before:** the numbers of T, U and V were worked out with a script from the same rows of changes, before this was written. They show what the rule does and are no new proof. The Rust code was not compiled.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| T eight rows of changes, each at 100 tolerances from 1e-6 to 9e-2: what is still to come at the end. Ratios that go up and down between 0.85 and 0.8502; that climb from 0.85 to 0.99 by 0.0005, 0.001, 0.002, 0.005 and 0.01 a pass; that fall in steps; a slow part under a fast one | twice the tolerance | as C and R of ADR 1872 | 1.52, the slow part | 1.3 | solution verification |
+| U the same rows: the pass of the end against ADR 1872 | never later; fewer passes in all but for the steps | D8 | met | exact | code verification |
+| V the two recorded cycles at the eleven tolerances of check R of ADR 1872 | never later, at most twice the tolerance | as R | 1.46; the press fit at 5e-3 in pass 96 in place of 177 | 1.4 | solution verification |
+
+**Known misses that stay.** Over 136 tolerances the press fit has up to 2.3 times the tolerance to come, at 6.3e-3 to 7.2e-3, as ADR 1872 records. And **no rule on the changes sees a node that starts to slide after the end**: in a row where that happens in pass 12 or 20 far more than the tolerance was to come, by this rule (10 and 179 times at the worst tolerance) as by the one before (8 and 127).
+
+**A planted fault more:** (4) the climb is not counted: T must fail. The decision rule above holds with T, U and V in it.

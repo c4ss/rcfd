@@ -1237,7 +1237,8 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   cases that counted as repeated, up to 27 and 112 times the tolerance was still to come. With `repeat_judges = "change_and_missing"`
   the estimate of what is still to come has to be within `repeat_tolerance` too, in three passes one after another, and the changes must
   fall no slower than in the pass before (F-1816,
-  [ADR 1872](adr/1872-f1816-registration-a-cycle-repeats-only-when-little-is-missing.md)). So it ends in pass 6 at the earliest. In the
+  [ADR 1872](adr/1872-f1816-registration-a-cycle-repeats-only-when-little-is-missing.md)), or so little slower that the estimate stays
+  within the tolerance when it counts on that going on (F-1826). So it ends in pass 6 at the earliest. In the
   same two cases at most 2.3 times the tolerance was then still to come. Changes that do not fall count as if they went on for
   `max_passes` passes. `passes` has the number as `missing`.
 - **It can take many passes:** a bar on a rough floor needed 51 for 2e-4, and a press fit of ten-node tetrahedra was not done after 200.
