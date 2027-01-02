@@ -2276,8 +2276,10 @@ With `state_path = "cycle"` the two options work from pass to pass (F-1817):
 - `--checkpoint <file>` saves the state after every pass. Without it a cycle that ends as not repeated, at `max_passes` or by a stop, writes
   `restart.rcfd` beside its other files. The file is replaced in one piece, so a kill while it is written leaves the last good pass.
 - `--continue-from <file>` goes on with the next pass. The result has the bits of a run without a break, on the same machine with the same
-  number of threads, also with `condense`. The preloads are tightened and the bodies condensed once more; that is the price. A file whose tightening ended with other
-  lengths or forces, by more than 1e-6 of the largest, is refused.
+  number of threads, also with `condense`. The preloads are not tightened again: the lengths and forces of their sections are in the
+  file (F-1849). With `condense` the bodies are condensed once more; that is the price. A file whose lengths are not those at the end
+  of its last state, or whose forces are not those of the case, by more than 1e-6 of the largest, is refused. A file of an older form
+  has no tightening: it is solved again, and a line says so.
 - `max_passes`, `repeat_tolerance`, `repeat_judges`, `repeat_on`, `repeat_at`, `repeat_floor`, `change_at`, `condense`, the iterations allowed, the number of threads, the strengths and the output may be
   others. Another mesh, material, constraint, tie, contact, preload, load, list or order of the states, or another `steps` is refused by name
   before anything is solved.

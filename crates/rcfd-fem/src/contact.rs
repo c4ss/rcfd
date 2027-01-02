@@ -3512,6 +3512,16 @@ struct StageEnd {
     ties: Option<Transformation>,
 }
 
+/// The stiffness of the linear body.
+fn linear_stiffness(model: &SolidModel) -> Result<CsrMatrix> {
+    let plain = |m: &Material| matches!(m, Material::IsotropicElastic { .. });
+    if model.materials().iter().all(|(_, m)| plain(m)) {
+        stiffness(model)
+    } else {
+        stiffness_with_materials(model, None)
+    }
+}
+
 /// The driver of [`solve_with`] and [`friction::solve_stages`]: at least one stage, on one mesh.
 fn drive(
     stages: &[Stage],
@@ -3587,17 +3597,7 @@ fn drive_with(
         }
     }
     set.prescribe(ends.iter().map(|e| &e.fixed));
-    let mut k_lin = if tl {
-        None
-    } else if model
-        .materials()
-        .iter()
-        .any(|(_, m)| !matches!(m, Material::IsotropicElastic { .. }))
-    {
-        Some(stiffness_with_materials(model, None)?)
-    } else {
-        Some(stiffness(model)?)
-    };
+    let mut k_lin = if tl { None } else { Some(linear_stiffness(model)?) };
     if let (Some(k), Some(hold)) = (&mut k_lin, &stages[0].hold) {
         add_triplets(k, &hold.stiffness());
     }

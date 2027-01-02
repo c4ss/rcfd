@@ -496,6 +496,17 @@ impl CutModel {
         self.sections.iter().map(of).collect()
     }
 
+    /// How much shorter each section has made its body in the displacement `u` of all equations.
+    pub fn shortenings_in(&self, u: &[f64]) -> Vec<f64> {
+        let dofs = self.model.dof_map();
+        let at = |v: usize, c: usize| dofs.equation(v, c).and_then(|e| u.get(e)).copied().unwrap_or(f64::NAN);
+        let of = |(n, pairs): &Sides| {
+            let (a, (q, p)) = (largest(*n), pairs[0]);
+            (at(q, a) - at(p, a)) / n[a]
+        };
+        self.sections.iter().map(of).collect()
+    }
+
     /// The model with its own loads and the sections locked at `shortenings`.
     pub fn locked(&self, shortenings: &[f64]) -> SolidModel {
         let mut constraints = self.model.constraints().to_vec();

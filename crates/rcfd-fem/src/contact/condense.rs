@@ -69,6 +69,8 @@ pub struct KeptBodies {
     also: Arc<Mutex<Vec<(usize, usize)>>>,
     /// A dense factor to make again before the next solve (F-1817, ADR 1873 B5).
     again: Arc<Mutex<Option<FactorOf>>>,
+    /// Why the next solve condenses anew although no bodies are here: [`prepare`] left them out (F-1849, ADR 1905 D2).
+    left_out: Arc<Mutex<Option<&'static str>>>,
 }
 
 /// What a dense factor was made of beside the condensed bodies. With it the factor is made again with the same bits.
@@ -151,6 +153,11 @@ struct Held {
     independent: Vec<usize>,
 }
 
+/// Whether two matrices are the same in every bit.
+fn same_bits(k: &CsrMatrix, l: &CsrMatrix) -> bool {
+    k.row_ptr == l.row_ptr && k.col == l.col && k.val.iter().zip(&l.val).all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
 /// How a solve sees bodies that were condensed under other constraints (ADR 1754 D2): `T2 = T1 B`.
 #[derive(Debug, PartialEq)]
 struct View {
@@ -162,6 +169,7 @@ struct View {
     inner: Vec<(usize, usize)>,
 }
 
+const OTHER_STIFFNESS: &str = "the stiffness of the bodies is another than in the solve before";
 const OTHER_HELD: &str = "other unknowns are held or tied than in the solve before";
 
 impl View {
@@ -175,11 +183,8 @@ impl View {
     ) -> std::result::Result<Option<View>, &'static str> {
         const TOUCHED: &str = "a contact can touch other nodes than in the solve before";
         let (k, l) = (&b.stiffness, stiffness);
-        let same = k.row_ptr == l.row_ptr
-            && k.col == l.col
-            && k.val.iter().zip(&l.val).all(|(x, y)| x.to_bits() == y.to_bits());
-        if !same {
-            return Err("the stiffness of the bodies is another than in the solve before");
+        if !same_bits(k, l) {
+            return Err(OTHER_STIFFNESS);
         }
         let within = |kept: &[usize]| touched.iter().all(|t| kept.binary_search(t).is_ok());
         if b.held == *held {
@@ -361,6 +366,26 @@ fn touched(set: &ContactSet) -> Vec<usize> {
         .collect()
 }
 
+/// Condenses the bodies of `model` under its constraints as its contact solve does before its first iteration, and keeps them
+/// for the next solve with `options`: with these bodies it has the digits that it would have after a solve of `model`. Where
+/// `next` has another stiffness they would not be used, and nothing is condensed (F-1849, ADR 1905 D2).
+pub fn prepare(model: &SolidModel, next: &SolidModel, pairs: &[ContactPair], options: &ContactOptions) -> Result<()> {
+    if options.condense == Condense::Off || options.kinematics == Kinematics::TotalLagrangian {
+        return Ok(());
+    }
+    options.check()?;
+    let k = linear_stiffness(model)?;
+    if !same_bits(&k, &linear_stiffness(next)?) {
+        *(options.kept_bodies.left_out.lock()).unwrap_or_else(PoisonError::into_inner) = Some(OTHER_STIFFNESS);
+        return Ok(());
+    }
+    let mut set = ContactSet::new(model, pairs, options)?;
+    let (fixed, ties) = (prescribed_equations(model, &[])?, ties_of(model, &[])?);
+    set.prescribe(std::iter::once(&fixed));
+    // refused bodies are refused again by the next solve, which tells it
+    condensed(&k, (fixed.as_slice(), ties.as_ref()), &set, false, options).map(|_| ())
+}
+
 /// The bodies condensed as `options` ask, or why not. The first two arguments are those of the driver.
 pub(super) fn condensed(
     k: &CsrMatrix,
@@ -450,6 +475,8 @@ pub(super) fn condensed(
     }
     let kept_bodies = &options.kept_bodies.last;
     let last = kept_bodies.lock().unwrap_or_else(PoisonError::into_inner).take();
+    let left_out = &options.kept_bodies.left_out;
+    told.again = (left_out.lock().unwrap_or_else(PoisonError::into_inner).take()).map(str::to_string);
     let seen = last.map(|l| View::of(&l.bodies, k, &held, &touched).map(|view| (l, view)));
     let seen = match seen {
         Some(Err(why)) => {

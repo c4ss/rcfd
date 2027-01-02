@@ -468,7 +468,8 @@ pub(super) fn solve(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport)
         let of_path = earlier.filter(|_| stages.is_some());
         let mut f =
             contact_fields(&model, bodies, stages.as_ref(), &pairs, &solved.contact, of_path).map_err(failed)?;
-        f.circles = bodies::circles(earlier, &solved.contact, true);
+        let tightened = earlier.map(bodies::begun_again);
+        f.circles = bodies::circles(tightened.as_deref(), &solved.contact, true);
         Some(f)
     };
     let report = bodies::contact_report(&solved.contact.result, bodies);

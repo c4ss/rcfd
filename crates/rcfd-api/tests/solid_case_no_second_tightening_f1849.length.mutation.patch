@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_no_second_tightening_f1849 a_c_it_goes_on_with_the_same_bits
+diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
+index 50f1e32ad..84e288142 100644
+--- a/crates/rcfd-api/src/solid_case/states_contact.rs
++++ b/crates/rcfd-api/src/solid_case/states_contact.rs
+@@ -451,7 +451,7 @@ impl Shared<'_> {
+         self.tightening_steps.clone_from(&of.steps);
+         self.tightened = Some(Tightened {
+             solve: None,
+-            shortenings: of.sections.iter().map(|s| s[0]).collect(),
++            shortenings: vec![0.0; of.sections.len()],
+             preloads: of.sections.iter().map(|s| s[1]).collect(),
+         });
+         let (bodies, pairs) = (self.bodies, &self.pairs);

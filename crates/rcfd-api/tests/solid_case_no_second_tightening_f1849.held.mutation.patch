@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_no_second_tightening_f1849 a_c_it_goes_on_with_the_same_bits
+diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
+index 50f1e32ad..2b0cdee32 100644
+--- a/crates/rcfd-api/src/solid_case/states_contact.rs
++++ b/crates/rcfd-api/src/solid_case/states_contact.rs
+@@ -459,7 +459,7 @@ impl Shared<'_> {
+         let (next, _) = self.in_state(first)?;
+         let model = cut.tightening();
+         progress::told(&bodies.names(), Some("tightening"), &model, || {
+-            condense::prepare(&model, &next, pairs, &bodies.options)
++            condense::prepare(&next, &next, pairs, &bodies.options)
+         })?;
+         Ok(true)
+     }

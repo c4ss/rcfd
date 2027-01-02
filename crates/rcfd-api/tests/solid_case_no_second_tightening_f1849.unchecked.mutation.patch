@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_no_second_tightening_f1849 d_e_f_an_older_file_and_other_numbers
+diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
+index 50f1e32ad..57e3a7aca 100644
+--- a/crates/rcfd-api/src/solid_case/states_contact.rs
++++ b/crates/rcfd-api/src/solid_case/states_contact.rs
+@@ -445,7 +445,7 @@ impl Shared<'_> {
+             sections: lengths.into_iter().zip(forces).map(|(l, f)| [l, f]).collect(),
+             steps: Vec::new(),
+         };
+-        if !same_tightening(&expected, of) {
++        if false && !same_tightening(&expected, of) {
+             return Ok(false);
+         }
+         self.tightening_steps.clone_from(&of.steps);

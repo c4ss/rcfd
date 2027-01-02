@@ -3,7 +3,9 @@
 //! on its own loads only. With friction the way counts, and `[contact_solver] state_path` says which one is meant: from the
 //! tightened bodies to each state, or from state to state in a cycle until it repeats.
 
-use super::bodies::{at_table, circles, contact_fields, name_bodies, BodiesSetup, ContactFields};
+use super::bodies::{
+    at_table, begun_again, circles, contact_fields, name_bodies, BegunAgain, BodiesSetup, ContactFields,
+};
 use super::damage::heats;
 use super::last_pass::{Passes, Stress, Told, Watched};
 use super::sides::Moves;
@@ -13,7 +15,7 @@ use rcfd_fem::contact::approach::{self, Until};
 use rcfd_fem::contact::friction::ContactState;
 use rcfd_fem::contact::keep::cycle::{Cycle, OfTightening};
 use rcfd_fem::contact::keep::{contacts_print, print};
-use rcfd_fem::contact::{ContactPair, ContactResult, ContactStep};
+use rcfd_fem::contact::{condense, ContactPair, ContactResult};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section, SectionState, Tightened};
 
@@ -372,7 +374,10 @@ struct Shared<'a> {
     kept: KeptFactor,
     /// Where the part with its sections cut is judged.
     places: Places,
-    tightened: Option<Tightened<Solution>>,
+    /// The solve is `None` where a cycle goes on and the file has what is taken from it (F-1849, ADR 1905).
+    tightened: Option<Tightened<Option<Solution>>>,
+    /// Of each load step of the tightening.
+    tightening_steps: Vec<BegunAgain>,
     opened: Vec<Value>,
 }
 
@@ -413,27 +418,73 @@ impl Shared<'_> {
             });
             solved.map(|c| Solution::Contact(Box::new(c)))
         };
-        self.tightened = Some(preload::tighten(&cut, &forces, run, Solution::result)?);
+        let t = preload::tighten(&cut, &forces, run, Solution::result)?;
+        self.tightening_steps = t.solve.contact().map(begun_again).unwrap_or_default();
+        self.tightened = Some(Tightened {
+            solve: Some(t.solve),
+            shortenings: t.shortenings,
+            preloads: t.preloads,
+        });
         Ok(())
+    }
+
+    /// Takes the tightening `of` a file in the place of [`Shared::tighten`]; `end` is the end of the last state there, and the
+    /// state `first` comes next. False, and nothing taken, where the lengths at that end or the forces of the case are others
+    /// (ADR 1905 D1, D2, D4).
+    fn take_tightening(
+        &mut self,
+        whole: &SolidModel,
+        of: &OfTightening,
+        end: &ContactState,
+        first: usize,
+    ) -> rcfd_fem::Result<bool> {
+        let Some(cut) = self.cut(whole)? else { return Ok(true) };
+        let lengths = cut.shortenings_in(&end.displacement);
+        let forces = self.bodies.preloads.iter().map(|p| p.preload.force);
+        let expected = OfTightening {
+            sections: lengths.into_iter().zip(forces).map(|(l, f)| [l, f]).collect(),
+            steps: Vec::new(),
+        };
+        if !same_tightening(&expected, of) {
+            return Ok(false);
+        }
+        self.tightening_steps.clone_from(&of.steps);
+        self.tightened = Some(Tightened {
+            solve: None,
+            shortenings: of.sections.iter().map(|s| s[0]).collect(),
+            preloads: of.sections.iter().map(|s| s[1]).collect(),
+        });
+        let (bodies, pairs) = (self.bodies, &self.pairs);
+        bodies.options.kept_bodies.keep_also(cut.lengths());
+        let (next, _) = self.in_state(first)?;
+        let model = cut.tightening();
+        progress::told(&bodies.names(), Some("tightening"), &model, || {
+            condense::prepare(&model, &next, pairs, &bodies.options)
+        })?;
+        Ok(true)
+    }
+
+    /// The model in state `k`, with the sections locked.
+    fn in_state(&self, k: usize) -> rcfd_fem::Result<(SolidModel, Option<CutModel>)> {
+        let mut model = (*self.states[k].model).clone();
+        if let Some(h) = self.hot {
+            model.add_load(h.load(k))?;
+        }
+        self.locked(model)
     }
 
     /// What the later passes take from the tightening, for the file of a cycle (ADR 1883 D11).
     fn of_tightening(&self) -> Option<OfTightening> {
         let t = self.tightened.as_ref()?;
-        let steps = t.solve.contact().map_or(&[][..], |c| &c.steps[..]);
-        let of = |s: &ContactStep| {
-            let again = s.solves.iter().filter(|x| !x.step_lengths.is_empty()).count();
-            (again, s.solves.last().and_then(|x| x.other_faces))
-        };
         Some(OfTightening {
             sections: t.shortenings.iter().zip(&t.preloads).map(|(l, f)| [*l, *f]).collect(),
-            steps: steps.iter().map(of).collect(),
+            steps: self.tightening_steps.clone(),
         })
     }
 
     /// The bodies after the tightening as the start of a way; `None` for the bodies without load.
     fn start(&self) -> Option<ContactState> {
-        let tightened = self.tightened.as_ref()?.solve.contact()?;
+        let tightened = self.tightened.as_ref()?.solve.as_ref()?.contact()?;
         Some(stages::released(tightened))
     }
 
@@ -454,11 +505,7 @@ impl Shared<'_> {
         pass: Option<usize>,
     ) -> rcfd_fem::Result<(SolvedState, Found, Option<ContactState>)> {
         let state = &self.states[k];
-        let mut model = (*state.model).clone();
-        if let Some(h) = self.hot {
-            model.add_load(h.load(k))?;
-        }
-        let (model, cut) = self.locked(model)?;
+        let (model, cut) = self.in_state(k)?;
         let (bodies, pairs) = (self.bodies, &self.pairs);
         let mut opened = Vec::new();
         let solution = if pairs.is_empty() {
@@ -479,12 +526,12 @@ impl Shared<'_> {
         };
         // the slip on the way to a state begins with the tightening, unless the way begins at another state
         let begun = self.tightened.as_ref().filter(|_| self.rough() && pass.is_none());
-        let earlier = begun.and_then(|t| t.solve.contact());
+        let earlier = begun.and_then(|t| t.solve.as_ref()?.contact());
         let of_state = bodies.stages.as_ref().map(|s| s.of_state(&state.loads));
         let contact = match solution.contact() {
             Some(c) => {
                 let mut fields = contact_fields(&model, bodies, of_state.as_ref(), pairs, c, earlier)?;
-                let tightened = self.tightened.as_ref().and_then(|t| t.solve.contact());
+                let tightened = self.tightened.is_some().then_some(&self.tightening_steps[..]);
                 fields.circles = circles(tightened, c, bodies.stages.is_some());
                 Some(fields)
             }
@@ -514,10 +561,10 @@ impl Shared<'_> {
 }
 
 /// How far the lengths and the forces of two tightenings may lie apart, as a share of the largest: far above the rounding of
-/// another number of threads or another system, and far below a change of a preload that matters (ADR 1883 D12).
+/// another number of threads or another system, and far below a change of a preload that matters (ADR 1883 D12, ADR 1905 D4).
 const SAME_TIGHTENING: f64 = 1e-6;
 
-/// Whether the tightening `a` of this run is the one `b` of a file.
+/// Whether the tightening `a` that this run expects is the one `b` of a file.
 fn same_tightening(a: &OfTightening, b: &OfTightening) -> bool {
     let near = |k: usize| {
         let most = a.sections.iter().map(|s| s[k].abs()).fold(0.0, f64::max);
@@ -612,6 +659,7 @@ pub(super) fn solve(
         kept: KeptFactor::default(),
         places: places.clone(),
         tightened: None,
+        tightening_steps: Vec::new(),
         opened: Vec::new(),
     };
     // ADR 1873 B7: before anything is solved
@@ -624,7 +672,44 @@ pub(super) fn solve(
     if let Some(why) = cost::condensed_again(setup) {
         progress::note(&format!("contact: {why}"));
     }
-    shared.tighten(&setup.model).map_err(|e| failed("the tightening", e))?;
+    let in_file = match &given {
+        Some((state, file)) if !shared.sections.is_empty() => {
+            let of = state.tightened.as_ref();
+            progress::note(&if of.is_some() {
+                format!(
+                    "preloads: the tightening is taken from {} and not solved again",
+                    file.display()
+                )
+            } else {
+                format!(
+                    "preloads: {} is of an older form and has no tightening, so it is solved again",
+                    file.display()
+                )
+            });
+            of.map(|of| (of, state, file))
+        }
+        _ => None,
+    };
+    if let Some((of, state, file)) = in_file {
+        let first = match &bodies.path {
+            StatePath::Cycle { order, .. } => order
+                .first()
+                .and_then(|name| states.iter().position(|s| s.name == *name)),
+            StatePath::Separate => None,
+        };
+        let fits = shared
+            .take_tightening(&setup.model, of, &state.end, first.unwrap_or(0))
+            .map_err(|e| failed("the tightening", e))?;
+        if !fits {
+            let why = format!(
+                "its tightening of the preloads does not fit: the lengths of the sections are others at the end of its last \
+                 state, or the forces are not those of this case, by more than {SAME_TIGHTENING:e} of the largest"
+            );
+            return Err(checkpoint::refused(file, why));
+        }
+    } else {
+        shared.tighten(&setup.model).map_err(|e| failed("the tightening", e))?;
+    }
     let (whole, _) = (shared.locked(setup.model.clone())).map_err(|e| failed("the locked sections", e))?;
     shared.places = Places::of(&whole).map_err(|e| failed("the materials", e))?;
     let start = shared.start();
@@ -676,16 +761,6 @@ pub(super) fn solve(
             let mut pass = 1;
             let mut continued = None;
             if let Some((state, file)) = given {
-                // ADR 1883 D12
-                let apart = (shared.of_tightening().zip(state.tightened.as_ref()))
-                    .is_some_and(|(a, b)| !same_tightening(&a, b));
-                if apart {
-                    let why = format!(
-                        "its tightening of the preloads ended with other lengths or forces than that of this run, by more than \
-                         {SAME_TIGHTENING:e} of the largest"
-                    );
-                    return Err(checkpoint::refused(&file, why));
-                }
                 passes.go_on(&state);
                 progress::note(&format!(
                     "cycle: goes on after pass {} of {}",

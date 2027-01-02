@@ -1101,7 +1101,7 @@ fn solve_preloads(setup: &mut SolidSetup) -> Result<(SolidResult, SolveReport), 
         let fields = contact_fields(&model, bodies, bodies.stages.as_ref(), &pairs, &r.service, earlier);
         let mut fields = fields.map_err(failed)?;
         fields.open_start = opened;
-        fields.circles = circles(Some(&r.tightened), &r.service, bodies.stages.is_some());
+        fields.circles = circles(Some(&begun_again(&r.tightened)), &r.service, bodies.stages.is_some());
         let report = contact_report(&r.service.result, bodies);
         (model, r.sections, r.service.result, report, Some(fields))
     };
@@ -1324,23 +1324,30 @@ fn outline_nodes(mesh: &SolidMesh, set: &str) -> std::collections::BTreeSet<usiz
     edges.into_values().filter(|e| e.0 == 1).flat_map(|e| e.1).collect()
 }
 
+/// Of a load step the number of solves that were begun again, and what its last one says of points between two faces.
+pub(super) type BegunAgain = (usize, Option<(usize, f64)>);
+
+/// Those of each load step of `solved`.
+pub(super) fn begun_again(solved: &contact::ContactResult) -> Vec<BegunAgain> {
+    let of = |s: &contact::ContactStep| {
+        let again = s.solves.iter().filter(|x| !x.step_lengths.is_empty()).count();
+        (again, s.solves.last().and_then(|x| x.other_faces))
+    };
+    solved.steps.iter().map(of).collect()
+}
+
 /// What the report says of the load steps that got out of a circle or off a border of two faces (F-1681, ADR 1765;
 /// F-1678, ADR 1762), of the tightening and of the solve after it: the solves begun again, and the points that would now
 /// have another face. With `searched`, for friction or metal that yields, no solve begins again. What follows a solve begun
 /// again rests on its state, so its held faces are told as well.
-pub(super) fn circles(
-    tightened: Option<&contact::ContactResult>,
-    solved: &contact::ContactResult,
-    searched: bool,
-) -> Vec<Value> {
+pub(super) fn circles(tightened: Option<&[BegunAgain]>, solved: &contact::ContactResult, searched: bool) -> Vec<Value> {
     let mut found = searched;
     let mut said = Vec::new();
     let tightened = tightened.map(|t| ("tightening", t));
-    for (during, r) in tightened.into_iter().chain([("under load", solved)]) {
-        for (k, s) in r.steps.iter().enumerate() {
-            let again = s.solves.iter().filter(|x| !x.step_lengths.is_empty()).count();
+    let solved = begun_again(solved);
+    for (during, steps) in tightened.into_iter().chain([("under load", &solved[..])]) {
+        for (k, &(again, held)) in steps.iter().enumerate() {
             found |= again > 0;
-            let held = s.solves.last().and_then(|x| x.other_faces);
             let held = held.filter(|_| found);
             if again > 0 || held.is_some() {
                 said.push(json!({
