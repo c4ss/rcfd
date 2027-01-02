@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test gas_joined_ends_f1831 -- l8_a_settled_state_stays_settled
+diff --git a/crates/rcfd-fv/src/seam.rs b/crates/rcfd-fv/src/seam.rs
+index b21558d41..a2f63a05b 100644
+--- a/crates/rcfd-fv/src/seam.rs
++++ b/crates/rcfd-fv/src/seam.rs
+@@ -268,7 +268,7 @@ impl Seam {
+         let stats = bicgstab(&a, &b, x, &Ilu0::new(&a), ctl);
+         // from a settled state only rounding is left to solve, and the steps can lead away from it by orders of magnitude
+         if stats.final_residual.is_nan() || stats.final_residual > stats.initial_residual {
+-            x.copy_from_slice(&start);
++            let _ = &start;
+         }
+         stats
+     }

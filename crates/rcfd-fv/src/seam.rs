@@ -264,7 +264,13 @@ impl Seam {
     /// pass before, heat and momentum would go along a short piece once per pass and no faster, whatever the relaxation.
     pub fn solve(&self, m: &FvMatrix, links: &[f64], x: &mut [f64], ctl: &SolveControl) -> SolveStats {
         let (a, b) = self.implicit(m, links, x);
-        bicgstab(&a, &b, x, &Ilu0::new(&a), ctl)
+        let start = x.to_vec();
+        let stats = bicgstab(&a, &b, x, &Ilu0::new(&a), ctl);
+        // from a settled state only rounding is left to solve, and the steps can lead away from it by orders of magnitude
+        if stats.final_residual.is_nan() || stats.final_residual > stats.initial_residual {
+            x.copy_from_slice(&start);
+        }
+        stats
     }
 
     /// Solves `m` with the partner cells in the matrix for a change `x`, whose right-hand side knows no partner value.

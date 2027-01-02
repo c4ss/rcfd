@@ -144,3 +144,21 @@ The case of J1: 4 cells along a piece of 0.0625 m, a source of heat, walls of on
 These are trials on a local machine that show the cause. L6 and L7 are checks with a limit; they are also made in the hosted run.
 
 **L4, made first, since it needs no new build: missed its band, and shows the cause.** The constant-density solver lags too. The heat rest falls by e in 33 200 iterations against the 2.5e4 registered, 33 % more where 30 % was allowed; the estimate took the mean speed for every height. Not registered before, made to settle the question: a piece of twice the length needs 16 600, half as many, as a lagged partner must. `res_T` says little about the rest: it was below 1e-4 after 14 600 iterations with 45 % of the heat missing at the walls, and below 1e-5 after 59 500 with 12 % missing. So a small residual does not show a settled flow where a part of the equation takes its values from the iteration before: each iteration changes little, and there are many to go. This may hold for other lagged parts.
+
+**L1, L2, L5 (a build of this branch with the partner lagged again).** L1 missed its band narrowly: 32 600 to 32 900 iterations in both modes, where 32 500 was the upper edge; the estimate took the mean speed for every height, and L4 shows the same number. L2 met: the temperature error after 6000 iterations is 0.816. L5: the expectation was wrong. With tolerances of 1e-5 the gas run does not stop as converged: after 60 000 iterations `res_T` is still 3e-3, with 11.3 % of the heat missing. So the gas does not call this unsettled run settled, while constant density does (L4).
+
+**L3: the partner in the matrix is the cure.** The heat rest is 8e-7 (`compressible`) and 4e-7 (`low_mach`) of the source after one iteration, where the lagged partner leaves 0.96, and stays below 1.4e-5 and 4e-7 over the next 300. So the lagged partner was the cause of the misses of J1.
+
+**Found on the way: a settled `compressible` run does not stay settled.** Single iterations threw the temperature off, 7e-4 of the heat near iteration 1100 and 34 % at iteration 5084; the next iteration repaired it. A build that printed the linear solves shows why: the energy equation of a settled gas starts at a residual of 4e-11, which is rounding for an enthalpy of 3e5 but above the absolute tolerance of 1e-14. BiCGStab then takes its 500 steps on rounding and can lead away: that solve ended at 4.5e-3, and its result was taken.
+
+## Amendment 6 (2027-01-02, before the run that judges it)
+
+`Seam::solve` keeps its start when the solve ends with a larger residual than it began with. Nothing else changes, and a gas without joined ends does not pass here. It has the same solver and may have the same bursts; that is not part of this item. New row, with its limit fixed before the corrected program was built:
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L8 | J1 over 6000 iterations, both modes: largest heat rest of any iteration after the 300th, over the source | 1e-4 | ten times the largest rest of the first 300 iterations | 1e-5 | 10 | pass/fail |
+
+Planted fault: the result of the worse solve is taken. The burst grows out of rounding, so on another system the fault may not show; then it is recorded as not caught there.
+
+Seen and not part of this item: in a channel with straight walls the velocity across and the pressure correction are zero, and `res_u` and `res_p` measure rounding against rounding. Such a run never stops as converged, in the gas and at constant density on the main branch alike, and the gas says "the run has left its solution" about a flow at rest.
