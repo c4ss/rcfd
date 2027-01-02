@@ -23,7 +23,6 @@ jobs:
           toolchain: "1.99.0"
           components: rustfmt, clippy
       - name: clippy
-        if: matrix.os == 'ubuntu-24.04'
         run: cargo clippy -p rcfd-core -p rcfd-fem -p rcfd-io -p rcfd-api -p rcfd-cli -p rcfd-mcp -p rcfd-runner -p rcfd-workspace --all-targets --locked -- -D warnings
       - name: programs
         if: always()
