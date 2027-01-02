@@ -30,8 +30,6 @@ fn refusal(case: &Case) -> Option<String> {
     let linear_upwind = |k: &str| get_s(case, k) == "linear_upwind";
     let why = if algorithm == "compressible" {
         "is not available with solver.algorithm = \"compressible\""
-    } else if crate::vd::enabled(case) {
-        "is not available with variable density (fluid.density)"
     } else if crate::vof::enabled(case) {
         "is not available with VOF (multiphase.enabled)"
     } else if crate::sim::has_mesh_overset(case) {
@@ -42,6 +40,9 @@ fn refusal(case: &Case) -> Option<String> {
         "is not available with solver.periodic_scheme = \"internal\""
     } else if crate::sim::sector_as_annulus(case) {
         "is not available with mesh.sliding.sector_as_annulus"
+    } else if crate::vd::enabled(case) && linear_upwind("fluid.density_scheme") {
+        // ADR 1886: the density at the faces takes it whatever the other schemes are
+        return None;
     } else if !linear_upwind("solver.convection") && !linear_upwind("turbulence.convection") {
         "changes nothing without solver.convection or turbulence.convection = \"linear_upwind\""
     } else {
