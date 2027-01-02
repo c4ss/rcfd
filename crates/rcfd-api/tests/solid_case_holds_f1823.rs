@@ -243,6 +243,35 @@ fn held_box(push: f64, drop: &str, more: &str) -> String {
     s + more
 }
 
+/// M: every node of the body is held in some direction, and the body that it is held to does not move at all.
+#[test]
+fn m_a_guided_body_against_one_that_is_held_entirely() {
+    let push = 1.0e6;
+    let mut s = String::from(
+        "[bodies.part]\nlengths = [0.3, 0.1, 0.1]\ndivisions = [3, 1, 1]\n\n\
+         [bodies.wall]\norigin = [0.0, 0.5, 0.0]\nlengths = [0.1, 0.1, 0.1]\ndivisions = [1, 1, 1]\n\n\
+         [materials.steel]\nelement_set = \"all\"\nyoungs_modulus = 2.0e11\npoisson_ratio = 0.3\n\n\
+         [holds.along]\nelement_set = \"part.all\"\nto_element_set = \"wall.all\"\ndirection = [1.0, 0.0, 0.0]\n\n",
+    );
+    for (name, set, ways) in [
+        ("low", "part.ymin", "\"y\""),
+        ("high", "part.ymax", "\"y\""),
+        ("foot", "part.zmin", "\"z\""),
+        ("wall", "wall.all", "\"x\", \"y\", \"z\""),
+    ] {
+        write!(s, "[constraints.{name}]\nset = \"{set}\"\ncomponents = [{ways}]\n\n").unwrap();
+    }
+    write!(
+        s,
+        "[loads.push]\nkind = \"traction\"\nset = \"part.xmax\"\ntraction = [{push:?}, 0.0, 0.0]\n"
+    )
+    .unwrap();
+    let r = run("m", &s).unwrap();
+    let off = (number(&r["holds"]["along"]["force"]) / (-push * 0.01) - 1.0).abs();
+    println!("M force of the hold: {off:.3e} (limit 1e-8)");
+    assert!(off <= 1e-8, "{}", r["holds"]);
+}
+
 /// B in a case file: what a hold bears, its share, and the warning.
 #[test]
 fn b_a_hold_that_bears_load_is_named() {

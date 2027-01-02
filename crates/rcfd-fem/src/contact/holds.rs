@@ -163,8 +163,9 @@ impl Mean {
     }
 
     /// The node at which a spring across `of` serves best, and its direction: for a displacement the nearest one to the
-    /// centroid, for a rotation one far from the axis and close to the plane across it through the centroid.
-    fn spring(&self, x: &[Vec3], of: HoldOf, free: impl Fn(usize) -> bool) -> Result<(usize, Vec3)> {
+    /// centroid, for a rotation one far from the axis and close to the plane across it through the centroid. A node that is free
+    /// in every direction if there is one, else one that is free along its spring; `None` if the set has neither.
+    fn spring(&self, x: &[Vec3], of: HoldOf, free: impl Fn(usize, usize) -> bool) -> Option<(usize, Vec3)> {
         let score = |v: usize| {
             let r = sub(x[v], self.centroid);
             match of {
@@ -172,10 +173,16 @@ impl Mean {
                 HoldOf::Rotation(n) => norm(cross(n, r)) - dot(n, r).abs(),
             }
         };
-        let best = self.nodes.keys().copied().filter(|&v| free(v));
-        let best = best.max_by(|&a, &b| score(a).total_cmp(&score(b)).then(b.cmp(&a)));
-        let node = best.ok_or_else(|| bad("every node of a hold is held or tied already".to_string()))?;
-        Ok((node, self.across(x, of, node)?))
+        let best = |usable: &dyn Fn(usize, Vec3) -> bool| {
+            let nodes = self
+                .nodes
+                .keys()
+                .filter_map(|&v| Some((v, self.across(x, of, v).ok()?)));
+            let nodes = nodes.filter(|&(v, d)| usable(v, d));
+            nodes.max_by(|a, b| score(a.0).total_cmp(&score(b.0)).then(b.0.cmp(&a.0)))
+        };
+        best(&|v, _| (0..3).all(|c| free(v, c)))
+            .or_else(|| best(&|v, d| (0..3).all(|c| d[c].abs() < 1e-9 || free(v, c))))
     }
 
     fn across(&self, x: &[Vec3], of: HoldOf, node: usize) -> Result<Vec3> {
@@ -293,7 +300,7 @@ impl Rows {
     ) -> Result<Rows> {
         let dofs = model.dof_map();
         let x = model.mesh().nodes();
-        let free = |v: usize| (0..3).all(|c| dofs.equation(v, c).is_some_and(|e| !held(e)));
+        let free = |v: usize, c: usize| dofs.equation(v, c).is_some_and(|e| !held(e));
         let whole = |row: &[(usize, f64)]| {
             let mut full = vec![0.0; k.n];
             row.iter().for_each(|&(e, c)| full[e] += c);
@@ -308,17 +315,19 @@ impl Rows {
         for h in holds {
             let (full, length) = of_length_1(equations(&dofs, &h.row(model)?));
             let mean = Mean::of(model, &h.set)?;
-            let (node, factor, d) = match h.helper {
-                Some((node, factor)) => (node, factor, mean.across(x, h.of, node)?),
-                None => {
-                    let (node, d) = mean.spring(x, h.of, free)?;
-                    (node, 1.0, d)
-                }
+            let (first, factor) = match h.helper {
+                Some((node, factor)) => (Some((node, mean.across(x, h.of, node)?)), factor),
+                None => (mean.spring(x, h.of, free), 1.0),
             };
-            let mut spring = vec![(node, d)];
-            if let Some(to) = &h.to {
-                let (node, d) = Mean::of(model, to)?.spring(x, h.of, free)?;
-                spring.push((node, d.map(|c| -c)));
+            // a body that is held entirely needs no end of the spring
+            let second = match &h.to {
+                Some(to) => Mean::of(model, to)?.spring(x, h.of, free),
+                None => None,
+            };
+            let second = second.map(|(node, d)| (node, d.map(|c| -c)));
+            let spring: Vec<(usize, Vec3)> = first.into_iter().chain(second).collect();
+            if spring.is_empty() {
+                return Err(bad("every node of a hold is held or tied already".to_string()));
             }
             let (spring, _) = of_length_1(equations(&dofs, &spring));
             // that of the body at the node, along the spring

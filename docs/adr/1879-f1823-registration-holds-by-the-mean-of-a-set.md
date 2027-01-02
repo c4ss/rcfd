@@ -123,3 +123,27 @@ The limit stays. G is now an ignored test with the value, beside a told row.
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
 | G2 the case of G with the hold between the two surfaces of the fit in the place of the two bodies: its moment over that of the node | told | measured | none | none | solution verification (measurement) |
+
+### G2 and H by hand, with the program of commit e5a0d7efd
+
+| Hold | G: moment, N m | of what friction can bear | H: passes until the cycle repeats |
+| --- | --- | --- | --- |
+| one node | 120.3 | 82.6 % | 14 |
+| the two bodies | 12.07 | 9.0 % | 7 |
+| the two surfaces of the fit | 12.32 | 9.2 % | 7 |
+
+- **G2 refutes the reading above.** The mean over the surfaces of the fit bears as much as that over the bodies, so the far parts of the bodies are not the cause.
+- **Two causes, as far as the trials show.** The case has no plane of symmetry: the ring is warmer at the top and the seat at one side, so the ring wants to turn and a hold has to bear something. With the ring warmer at the same side as the seat, the case is symmetric and every hold should bear nothing. It still bore 4.0 N m, 2.9 % of what friction can bear. With the ring turned by half a cell it was -4.3 N m, by a third -3.9, and the number of load steps hardly changed it. Without friction it was 4.5e-3 N m, and with a coefficient of 0.01 it was 0.07. So part of it comes from the friction of a round contact, whose answer is not symmetric although the case is. That is the subject of F-1820 and is not followed here.
+- No third form of the hold is tried. The docs give the shares and say when the program warns.
+
+## Amendment 3, 2027-01-02: the node of the helper spring
+
+Found with a case of the joined program, before any run of the new row. D7 takes a node that no constraint or tie has. A body that is guided across the hold at every node has none, such as a bar one cell wide, nor has a second body that is held entirely. Both were refused, although the hold has a sense there.
+
+- **D7** takes such a node where there is one, so nothing changes for the cases that ran. Else it takes one that is free along the spring. A body that has neither gets no end of the spring. Only if both have none is the hold refused, as before.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| M a bar one cell wide, guided on both sides and below, pushed along its length, and held along it to a body that is held entirely: the force of the hold against the push | 1e-8 | statics | 1e-11 | 1000 | code verification |
+
+The program before this amendment refuses the case of M.

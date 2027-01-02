@@ -1894,6 +1894,11 @@ axis = [0.0, 0.0, 1.0]          # the mean rotation; direction = [..] is the mea
 - **The report** has `holds` at the end of the run, and in each entry of `contact_steps`, so for each state too: the `force` (N) or the
   `moment` (N m) of the hold on its set, and its `share` of what loads and contacts do on its bodies (for a moment with their
   distance from the axis). A hold should bear next to nothing. Above a share of 1e-3 a warning names it: then it is a support.
+- **It is better than a node, not free of load.** A ring pressed into a seat with friction, both warming unevenly: one fixed node bore
+  83 % of the moment that friction can carry, the hold 9 %, and a cycle of two states repeated after 7 passes and not 14. The two
+  bodies or the two surfaces of the fit as its sets made no difference (9.0 and 9.2 %). Compare the moment in the report with the
+  coefficient of friction times `normal_force` times the radius. The warning above uses another measure and comes much earlier: in
+  that case the hold had a share of 1.2e-2.
 - **`reactions`** of a constraint that shares nodes with the set of a hold have the force of the hold there too.
 - **Small rotations only.** With contacts, friction, `condense`, preloads, ties, stages, states and cycles, and with `[yielding]`. A case
   without contacts may have holds too.

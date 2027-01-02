@@ -30,7 +30,7 @@ fn at_most(what: &str, value: f64, limit: f64) {
 
 /// The larger of two; a value that is no number stays.
 fn worse(m: f64, v: f64) -> f64 {
-    if v <= m {
+    if m.is_nan() || v <= m {
         m
     } else {
         v
