@@ -60,8 +60,7 @@ fn force(a: f64) -> String {
     format!("body_force = [{a:?}, 0.0, 0.0]\n")
 }
 
-const FRICTION: &str = "[reports.low]\ntype = \"force\"\npatch = \"ymin\"\ndirection = [1.0, 0.0, 0.0]\n[reports.high]\n\
-                        type = \"force\"\npatch = \"ymax\"\ndirection = [1.0, 0.0, 0.0]\n[reports.m]\ntype = \"mass_flow\"\npatch = \"xmax\"\n";
+const RATE: &str = "[reports.m]\ntype = \"mass_flow\"\npatch = \"xmax\"\n";
 
 fn case(text: &str) -> Case {
     Case::parse_toml(text).unwrap_or_else(|e| panic!("{e:?}\n{text}"))
@@ -79,6 +78,15 @@ fn run(text: &str) -> Simulation {
 fn report(s: &Simulation, name: &str) -> f64 {
     let (_, value) = s.report_values().into_iter().find(|(n, _)| n == name).unwrap();
     value.unwrap().value
+}
+
+/// Friction on the two walls as the momentum equation takes it on straight cells: a gas has no force report.
+fn friction(s: &Simulation) -> f64 {
+    let (u, mesh) = (s.field("ux").unwrap(), &s.geom.mesh);
+    let walls = ["ymin", "ymax"].map(|w| mesh.patch(w).unwrap().faces());
+    (walls.into_iter().flatten())
+        .map(|f| MU * u[mesh.owner()[f]] / s.geom.dn[f - s.geom.n_internal] * mesh.face_area(f))
+        .sum()
 }
 
 /// Largest difference between a field and `exact(y)` over `scale`.
@@ -103,7 +111,7 @@ fn of(b: &Value, key: &str) -> f64 {
 fn driven(mode: &str, a: f64, low: f64, high: f64) -> String {
     let back = if mode == "compressible" { P } else { 0.0 };
     let fluid = format!("[physics]\n{}{}", force(a), gas(mode));
-    slab(&fluid, &open(back), &walls(low, high), FRICTION)
+    slab(&fluid, &open(back), &walls(low, high), RATE)
 }
 
 /// F1 and F3.
@@ -116,7 +124,7 @@ fn f1_a_force_gives_the_parabola_of_a_channel() {
             .zip(s.geom.mesh.cell_volumes())
             .map(|(r, v)| r * v * A)
             .sum();
-        let wall = report(&s, "low") + report(&s, "high");
+        let wall = friction(&s);
         println!(
             "F1 {mode}: largest error {e:.3e} after {} iterations; F3: {wall:.9e} on the walls of {weight:.9e}, {:.1e} apart",
             s.iteration(),
@@ -149,11 +157,10 @@ fn f5_a_gas_of_nearly_one_temperature_flows_as_at_constant_density() {
     let (low, high) = (T - 0.005, T + 0.005);
     let gas = run(&driven("low_mach", A, low, high));
     let fluid = format!("{}{}", constant(), force(A));
-    let same = run(&slab(&fluid, &open(0.0), &walls(low, high), FRICTION));
-    let wall = |s: &Simulation| report(s, "low") + report(s, "high");
+    let same = run(&slab(&fluid, &open(0.0), &walls(low, high), RATE));
     let [m, f] = [
         report(&gas, "m") / report(&same, "m") - 1.0,
-        wall(&gas) / wall(&same) - 1.0,
+        friction(&gas) / friction(&same) - 1.0,
     ];
     println!("F5: mass flow {m:.2e} and friction {f:.2e} apart");
     assert!(m.abs() <= 1e-4 && f.abs() <= 1e-4, "{m} and {f}");

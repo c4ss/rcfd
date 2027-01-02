@@ -208,6 +208,15 @@ struct WallFace {
 /// Two distances that differ by less than this part of the smaller one are the same distance (ADR 1810).
 const SAME_DISTANCE: f64 = 1e-6;
 
+/// A cell value between the cells at the inner faces and the joined ends, that of the cell at the other faces.
+fn on_faces(geom: &FvGeometry, seam: Option<&Seam>, cells: &[f64]) -> Vec<f64> {
+    let mut out = effective_viscosity(geom, 0.0, cells, &[]);
+    if let Some(seam) = seam {
+        seam.mean(cells, 0, &mut out);
+    }
+    out
+}
+
 /// Of every cell with a wall face, `(cell, entries of walls)` of the nearest one and of those equally near.
 fn nearest_walls(geom: &FvGeometry, walls: &[WallFace]) -> Vec<(usize, Vec<usize>)> {
     let distance = |i: usize| geom.dn[walls[i].face - geom.n_internal];
@@ -251,7 +260,7 @@ pub struct VarDensitySst {
     /// The entries of `walls` nearest to each cell that has one, `(cell, entries)`; more than one when they are equally near.
     wall_cells: Vec<(usize, Vec<usize>)>,
     wall_dist: Vec<f64>,
-    seam: Option<Seam>,
+    seam: Option<Arc<Seam>>,
     f1: Vec<f64>,
     started: bool,
     /// Which entries of `wall_cells` hold their omega in the time step in progress. The first sweep of the step decides: decided
@@ -283,7 +292,7 @@ impl VarDensitySst {
             walls: Vec::new(),
             wall_cells: Vec::new(),
             wall_dist,
-            seam: Seam::of(&geom).ok().flatten(),
+            seam: Seam::of(&geom).ok().flatten().map(Arc::new),
             f1: vec![1.0; n],
             started: false,
             holds: None,
@@ -349,18 +358,9 @@ impl VarDensitySst {
         out
     }
 
-    /// A cell value between the cells at the inner faces and the joined ends, that of the cell at the other faces.
-    fn on_faces(&self, cells: &[f64]) -> Vec<f64> {
-        let mut out = effective_viscosity(&self.geom, 0.0, cells, &[]);
-        if let Some(seam) = &self.seam {
-            seam.mean(cells, 0, &mut out);
-        }
-        out
-    }
-
     /// What turbulence adds to the diffusivity of a scalar with the laminar number `laminar(face)`.
     fn turbulent_part(&self, laminar: impl Fn(usize) -> f64, turbulent: f64) -> Vec<f64> {
-        let mut out = self.on_faces(&self.mu_t);
+        let mut out = on_faces(&self.geom, self.seam.as_deref(), &self.mu_t);
         out.iter_mut().for_each(|o| *o /= turbulent);
         for w in &self.walls {
             let l = laminar(w.face);
@@ -476,11 +476,12 @@ impl VarDensitySst {
                 }
             })
             .collect();
+        let seam = self.seam.clone();
         let diffusivity = |sigma: [f64; 2]| {
             let cells: Vec<f64> = (0..n)
                 .map(|c| blend_constant(f1[c], sigma) * gas.rho[c] * nut_now[c])
                 .collect();
-            let mut face = self.on_faces(&cells);
+            let mut face = on_faces(&g, seam.as_deref(), &cells);
             face.iter_mut().zip(gas.mu_face).for_each(|(f, mu)| *f += mu);
             face
         };
@@ -564,7 +565,7 @@ impl EddyClosure for VarDensitySst {
 
     fn mu_t_faces(&self) -> Vec<f64> {
         let walls: Vec<(usize, f64)> = self.walls.iter().map(|w| (w.face, w.mu_t)).collect();
-        let mut out = self.on_faces(&self.mu_t);
+        let mut out = on_faces(&self.geom, self.seam.as_deref(), &self.mu_t);
         walls.iter().for_each(|&(f, v)| out[f] = v);
         out
     }

@@ -27,7 +27,7 @@ use crate::pressure::{
 };
 use crate::realgas::RealGas;
 use crate::seam::{limiter, Seam, SeamFace};
-use crate::simple::{normalised_residual, BodyForce, Coupling};
+use crate::simple::{normalised_residual, Coupling};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;

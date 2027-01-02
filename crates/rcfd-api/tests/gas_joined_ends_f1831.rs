@@ -32,10 +32,6 @@ fn walls(low: f64, high: f64) -> String {
     )
 }
 
-const REPORTS: &str =
-    "[reports.low]\ntype = \"force\"\npatch = \"ymin\"\ndirection = [1.0, 0.0, 0.0]\n[reports.high]\n\
-                       type = \"force\"\npatch = \"ymax\"\ndirection = [1.0, 0.0, 0.0]\n";
-
 /// A piece of 4 cells along x with joined ends and `N` cells between two walls 1 m apart.
 fn piece(fluid: &str, walls: &str, more: &str) -> String {
     format!(
@@ -58,10 +54,13 @@ fn run(text: &str) -> Simulation {
     s
 }
 
+/// Friction on the two walls as the momentum equation takes it on straight cells: a gas has no force report.
 fn friction(s: &Simulation) -> f64 {
-    let values = s.report_values();
-    let of = |name: &str| values.iter().find(|(n, _)| n == name).unwrap().1.clone().unwrap().value;
-    of("low") + of("high")
+    let (u, mesh) = (s.field("ux").unwrap(), &s.geom.mesh);
+    let walls = ["ymin", "ymax"].map(|w| mesh.patch(w).unwrap().faces());
+    (walls.into_iter().flatten())
+        .map(|f| MU * u[mesh.owner()[f]] / s.geom.dn[f - s.geom.n_internal] * mesh.face_area(f))
+        .sum()
 }
 
 /// Largest difference between a field and `exact(y)` over `scale`.
@@ -147,7 +146,7 @@ fn profile(f: impl Fn(f64) -> f64) -> impl Fn(f64) -> f64 {
 #[test]
 fn j2_the_density_follows_the_temperature() {
     for mode in MODES {
-        let s = run(&piece(&gas(mode), &walls(300.0, 600.0), REPORTS));
+        let s = run(&piece(&gas(mode), &walls(300.0, 600.0), ""));
         let t = |y: f64| 300.0 * (1.0 + y);
         // M R / integral(dV / T), M the mass at the start
         let level = P / T * 300.0 / std::f64::consts::LN_2;
@@ -172,11 +171,11 @@ fn j3_a_gas_of_nearly_one_temperature_flows_as_at_constant_density() {
         MU / rho,
         3.5 * R
     );
-    let same = run(&piece(&constant, &walls(low, high), REPORTS));
+    let same = run(&piece(&constant, &walls(low, high), ""));
     let u = same.field("ux").unwrap();
     let rate = whole(&same, |c| rho * u[c]);
     for mode in MODES {
-        let s = run(&piece(&gas(mode), &walls(low, high), REPORTS));
+        let s = run(&piece(&gas(mode), &walls(low, high), ""));
         let (u, r) = (s.field("ux").unwrap(), s.field("rho").unwrap());
         let [m, f] = [
             whole(&s, |c| r[c] * u[c]) / rate - 1.0,
