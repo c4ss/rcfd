@@ -8,11 +8,13 @@
 //! 85 degree limit of `check_mesh` is repaired round that face (`TetOptions::limit_face_angle`, ADR 1405). Deterministic.
 
 use crate::mesh::{Mesh, PatchKind};
+use crate::near_size::NearSize;
 use crate::predicates::{insphere, orient3d};
 use crate::surface::{diagnose, edge_groups, DiagOptions, TriSurface};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{rcfd_info, Error, Result};
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod by_triangle;
@@ -72,6 +74,8 @@ pub struct TetOptions {
     pub max_radius_edge: f64,
     /// Split tetrahedra with a circumradius above this size (`None` disables the size test).
     pub size: Option<f64>,
+    /// Split tetrahedra with a larger circumradius than this allows at their centroid (F-1749, ADR 1805 D1).
+    pub near: Option<Arc<NearSize>>,
     /// Run the refinement stage at all.
     pub refine: bool,
     /// Allow refinement to split encroached surface edges (otherwise the surface is fixed after recovery and
@@ -101,6 +105,7 @@ impl Default for TetOptions {
         TetOptions {
             max_radius_edge: 2.0,
             size: None,
+            near: None,
             refine: true,
             split_boundary: false,
             sliver_q: 0.03,
@@ -1248,6 +1253,7 @@ fn fill(surface: &TriSurface, opt: &Within) -> Made<TetMesh> {
 /// [`build_once`]; if that gives no mesh and the repair is on, the refinement with spaced points instead (ADR 1444 D1). A
 /// surface that was not recovered is not tried again, since the recovery would be the same (ADR 1760 D6).
 fn build(surface: &TriSurface, opt: &Within, spaced: bool) -> Made<Ctx> {
+    let clock = Instant::now();
     let made = build_once(surface, opt, spaced);
     if spaced || !opt.limit_face_angle || !opt.refine {
         return made;
@@ -1255,15 +1261,22 @@ fn build(surface: &TriSurface, opt: &Within, spaced: bool) -> Made<Ctx> {
     match made.and_then(|c| Ok(finish(&c).map(|_| c)?)) {
         Ok(c) => Ok(c),
         Err(e) if e.at.is_some() => Err(e),
-        Err(e) => build_once(surface, opt, true)
-            .and_then(|c| Ok(finish(&c).map(|_| c)?))
-            .map_err(|_| e),
+        Err(e) => {
+            let lost = clock.elapsed().as_secs_f64();
+            let again = build_once(surface, opt, true).and_then(|c| Ok(finish(&c).map(|_| c)?));
+            let Ok(c) = again else { return Err(e) };
+            rcfd_info!(
+                "the filling began again with spaced points, which gave the mesh; its first try took {lost:.1} s and ended with: {}",
+                e.error
+            );
+            Ok(c)
+        }
     }
 }
 
 /// The surface with every diagonal of a flat pair of triangles of one tag exchanged that is not the Delaunay one in the plane,
 /// or `None` if there is none (ADR 1468 D1). Shape, points and tags stay. A triangle of three points in a line goes with it.
-fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
+pub(crate) fn flat_delaunay(surface: &TriSurface) -> Option<TriSurface> {
     let mut s = surface.clone();
     let mut edges: BTreeMap<(usize, usize), Vec<usize>> = BTreeMap::new();
     let key = |a: usize, b: usize| (a.min(b), a.max(b));
@@ -1684,18 +1697,32 @@ fn is_bad(p: &[Vec3; 4], opt: &TetOptions) -> bool {
             return true;
         }
     }
+    if let Some(near) = &opt.near {
+        let centre = || scale(add(add(p[0], p[1]), add(p[2], p[3])), 0.25);
+        return r > near.least() && r > near.at(centre());
+    }
     false
 }
 
 fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
+    // the points of each cell that was found good: points do not move here, so it need not be looked at again
+    let mut good: Vec<[usize; 4]> = Vec::new();
     for round in 0..2000 {
         ctx.rep.rounds = round + 1;
         if ctx.dirty {
             ctx.classify()?;
         }
-        let bad: Vec<usize> = (0..ctx.d.tets.len())
-            .filter(|&t| ctx.d.alive[t] && ctx.d.inside[t] == 1 && is_bad(&ctx.d.tp(t), opt))
-            .collect();
+        good.resize(ctx.d.tets.len(), [NONE; 4]);
+        let mut bad = Vec::new();
+        for (t, known) in good.iter_mut().enumerate() {
+            if ctx.d.alive[t] && ctx.d.inside[t] == 1 && *known != ctx.d.tets[t] {
+                if is_bad(&ctx.d.tp(t), opt) {
+                    bad.push(t);
+                } else {
+                    *known = ctx.d.tets[t];
+                }
+            }
+        }
         ctx.rep.bad_left = bad.len();
         if bad.is_empty() {
             return Ok(());

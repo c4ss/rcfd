@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-io --test layers_on_walls_f1749 l_bend
+diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+--- a/crates/rcfd-mesh/src/boundary_layers.rs
++++ b/crates/rcfd-mesh/src/boundary_layers.rs
+@@ -1183,7 +1183,7 @@
+                 let b = (a + 1) % 3;
+                 let e = edge(t, a);
+                 let all = faces_over[&e];
+-                for j in k..if k + 1 == over { all } else { k + 1 } {
++                for j in k..k + 1 {
+                     let (lo, up) = (level(j, all), level(j + 1, all));
+                     let key = faces.add(cells, &[lo[b], lo[a], up[a], up[b]]);
+                     if let Some(&tag) = rim.get(&e) {

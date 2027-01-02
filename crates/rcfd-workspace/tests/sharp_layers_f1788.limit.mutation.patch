@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-workspace --test sharp_layers_f1788 s_ridges
+diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+--- a/crates/rcfd-mesh/src/boundary_layers.rs
++++ b/crates/rcfd-mesh/src/boundary_layers.rs
+@@ -999,7 +999,7 @@
+     }
+     let (worst, d) = best;
+     let most = ns.iter().map(|&n| dot(n, d)).fold(0.0, f64::max);
+-    (worst >= COS_BEST).then(|| (scale(d, 1.0 / most), worst / most))
++    (worst >= COS_LEAN).then(|| (scale(d, 1.0 / most), worst / most))
+ }
+ 
+ /// Points, each with its share or weight.

@@ -980,6 +980,10 @@ fn read_mesh(path: &str, args: &[String]) -> Result<Mesh, String> {
             eprintln!("note: {n}");
         }
         Ok(mesh)
+    } else if p.extension().is_some_and(|e| e == rcfd_io::native_mesh::EXTENSION) {
+        // what `build-mesh` writes (F-1788, ADR 1844 D5)
+        let m = rcfd_io::native_mesh::read_file(p).map_err(|e| e.to_string())?.mesh;
+        m.ok_or_else(|| format!("{path}: the file has no finite-volume mesh"))
     } else if convert_formats::is_plot3d(path) {
         convert_formats::read_plot3d_mesh(path, args)
     } else if p.extension().is_some_and(|e| e == "toml" || e == "json") {

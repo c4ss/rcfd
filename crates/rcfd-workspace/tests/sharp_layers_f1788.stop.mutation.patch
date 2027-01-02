@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-workspace --test sharp_layers_f1788 s6_incomplete
+diff --git a/crates/rcfd-mesh/src/boundary_layers.rs b/crates/rcfd-mesh/src/boundary_layers.rs
+--- a/crates/rcfd-mesh/src/boundary_layers.rs
++++ b/crates/rcfd-mesh/src/boundary_layers.rs
+@@ -1601,7 +1601,7 @@
+     if whole.is_empty() {
+         return Ok(());
+     }
+-    let places = bare(c).into_iter().filter(|p| !p.groups.is_disjoint(whole));
++    let places = bare(c).into_iter().filter(|p| p.groups.is_superset(whole) && p.points == 0);
+     let lines: Vec<String> = places.map(|p| p.text(names)).collect();
+     match lines.is_empty() {
+         true => Ok(()),

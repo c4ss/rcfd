@@ -3,7 +3,7 @@
   "adr": "1805",
   "item": "F-1749",
   "base": "bde202011424c9fd40bfb43cab8b00ec79f07fea",
-  "status": "todo",
-  "note": "ADR 1805, 2026-12-31, registered: prism layers with a stack of its own for each named wall of a mesh that is brought, while mirror plane, inlet and outlet stay on their planes, through the parameter layers of build_mesh; and a warning of import_mesh and check_case_mesh for a group that is nearly plane with single points off it. Part 2, the warning, is written and not yet run; part 1, the layers, follows.",
+  "status": "partial",
+  "note": "ADR 1805, 2027-01-01: layers of build_mesh gives each named wall prism layers with a stack of its own, also in a finished mesh, whose surface and groups stay and whose planes stay plane; import_mesh and check_case_mesh warn of a group that is nearly plane. All rows on the mesh met, all planted faults caught. In a laminar pipe the wall friction is 3.0 percent off with layers and 13.0 without, with linear_upwind_gradient = point_neighbours. Missed: the same flow with the usual gradient does not come to rest. Runs 53197233787, 53124788358.",
   "follow_ups": []
 }
