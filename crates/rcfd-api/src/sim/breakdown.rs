@@ -12,6 +12,8 @@ pub(super) struct Breakdown {
     quantity: Option<String>,
     cell: Option<usize>,
     step: usize,
+    /// The value of a carried quantity that grew without limit (F-1797).
+    pub(super) grown: Option<f64>,
 }
 
 impl Simulation {
@@ -31,6 +33,7 @@ impl Simulation {
             quantity,
             cell,
             step: step.index,
+            grown: None,
         });
     }
 
@@ -104,6 +107,12 @@ impl Simulation {
             return Some(json!({
                 "solver": solver, "kind": "value_range", "quantity": r.quantity, at: b.step, "cell": b.cell,
                 "position": place, "value": r.value, "limit": r.limit, "last_good": b.step.saturating_sub(1),
+            }));
+        }
+        if let Some(value) = b.grown {
+            return Some(json!({
+                "solver": solver, "kind": "field_growth", "quantity": b.quantity, at: b.step, "cell": b.cell,
+                "position": place, "value": value, "limit": null, "last_good": null,
             }));
         }
         Some(json!({

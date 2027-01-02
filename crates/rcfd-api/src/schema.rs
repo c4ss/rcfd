@@ -1046,6 +1046,12 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "growth_guard",
+            Schema::enumeration("relax", &["relax", "stop", "off"]).doc("What happens when a carried scalar, a species or the temperature of a laminar run with constant density grows from one iteration or step to the next (F-1797, ADR 1853). The usual cause is steep cells where the diffusivity jumps; the residual does not show it, the smallest and largest value do. relax (default) halves the relaxation of that quantity in a steady run and says so; if it still grows without limit, the run ends (state diverged, exit 6). stop only ends the run. off does not look. A run whose values do not grow keeps every bit")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "periodic_gradient",
             Schema::enumeration("face_value", &["face_value", "partner_cell"]).doc("Least-squares velocity gradient of the steady simple/simplec momentum equation on periodic (cyclic) faces (ADR 0077): face_value uses the interpolated face value at the face centre (historical; not exact for linear fields where the cells are not aligned across the seam), partner_cell uses the partner cell mapped into the owner's frame (exact for linear fields). Only used with a gradient-based convection scheme or non-orthogonal correctors"),
         )
@@ -1950,9 +1956,23 @@ pub fn case_schema() -> Schema {
             ),
         )
         .field(
+            "corner_wall",
+            Schema::enumeration("first", &["first", "faster"])
+                .doc("Which wall a cell takes for the law of the wall when two walls are equally near, as in the corner of square cells (F-1754, ADR 1810): first (default, every earlier result) = the nearer one, and between equal distances the last digit or the order of the boundaries decides, so that shifting the mesh can change the result; faster = the wall along which the cell moves faster. For k_epsilon, k_omega_sst, spalart_allmaras, and for smagorinsky and mixing_length with wall_damping = van_driest")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "wall_omega_production",
             Schema::enumeration("limited", &["limited", "bounded"])
                 .doc("Production of omega in the wall cells of k_omega_sst with wall_omega automatic and y+ up to 5 (F-1488, ADR 1616): limited (default, every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell, and omega can run away when k vanishes there; bounded keeps it at or below gamma S^2, S being the gradient of that law, as the published production does by itself; on finer meshes with bdf2 omega can still run away from cells off the wall")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            "wall_omega_rows",
+            Schema::enumeration("penalty", &["penalty", "exact"])
+                .doc("How the omega of the wall cells above y+ 5 is imposed in the omega equation of k_omega_sst with wall_omega automatic (F-1794, ADR 1850): penalty (default, every earlier result) multiplies the diagonal of these rows by 1e8, which lets the linear solver stop before the other cells are solved while the wall values still move; exact gives these rows the imposed value alone. k_epsilon has wall_epsilon_rows")
                 .hash_omit_default()
                 .write_omit_default(),
         )
@@ -2288,6 +2308,14 @@ pub fn case_schema() -> Schema {
         .field(
             "prandtl",
             Schema::float(0.71).at_least(1e-6).doc("ideal_gas only: Prandtl number; the conductivity is mu cp / Pr unless conductivity is set"),
+        )
+        .field(
+            "prandtl_turbulent",
+            Schema::float(0.9)
+                .at_least(1e-6)
+                .doc("ideal_gas with turbulence.model = k_omega_sst only: turbulent Prandtl number, the eddy viscosity over the eddy diffusivity of heat, in the flow and in the law of the wall (F-1503, ADR 1646)")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "conductivity",
@@ -2794,7 +2822,7 @@ fn scalar_schema(species: bool) -> Schema {
         )
         .field(
             "relax",
-            Schema::float(1.0).doc("Implicit under-relaxation of the sweep (1 for the linear frozen-flow problem)"),
+            Schema::float(1.0).doc("Implicit under-relaxation of the sweep in a steady run. 1 is the fastest and right on most meshes; where steep cells meet a jump of the diffusivity the scalar grows with it and needs 0.5 or less, which solver.growth_guard sets by itself"),
         );
     if !species {
         s = s

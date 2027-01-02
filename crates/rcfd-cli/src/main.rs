@@ -200,12 +200,14 @@ COMMANDS:
                                --check validates and builds without solving; --json prints the result as JSON;
                                exit 3 for an invalid case, 1 for a failed run or file
     shape <file> --unit <length> [--within <l>] [--pull x,y,z] [--between a,b]... [--spacing <l>] [--weld <l>]
-        [--json] [--out <file.json>]
+        [--size <l>] [--json] [--out <file.json>]
                                the shape of a closed surface (.stl, .obj, .gltf, .glb, or the boundary patches of a
                                mesh or case), in total and for each region, with the place of each extreme: least
                                and greatest wall thickness, their ratio within a distance, draft and undercut
-                               against a direction, the distance of two regions, area and volume; all lengths in
-                               the given unit (docs/shape-report.md); exit 3 for a surface that is not closed
+                               against a direction, the distance of two regions, area and volume; with
+                               --size, also ledges and strips that are far narrower than a cell of that size;
+                               all lengths in the given unit (docs/shape-report.md); exit 3 for a surface that
+                               is not closed
     cases [list] [--dir <cases-dir>]
                                list benchmark/validation cases
     help [glossary | errors]   print this help; glossary: the terms of docs/glossary.md as JSON; errors: every
@@ -855,7 +857,7 @@ fn cmd_run(args: &[String]) -> u8 {
         }
         match ev["event"].as_str() {
             Some("iteration") if !quiet && !status_json => println!(
-                "{:>6}  t={:<10.4e} res_u {:.3e}  res_p {:.3e}  continuity {:.2e}{}",
+                "{:>6}  t={:<10.4e} res_u {:.3e}  res_p {:.3e}  continuity {:.2e}{}{}",
                 ev["index"],
                 ev["time"].as_f64().unwrap_or(0.0),
                 ev["res_u"].as_f64().unwrap_or(f64::NAN),
@@ -863,7 +865,8 @@ fn cmd_run(args: &[String]) -> u8 {
                 ev["continuity"].as_f64().unwrap_or(f64::NAN),
                 // ADR 0156 D4: only with solver.corrector_control = "adaptive"
                 ev.get("correctors")
-                    .map_or(String::new(), |n| format!("  correctors {n}"))
+                    .map_or(String::new(), |n| format!("  correctors {n}")),
+                runctl::carried_text(ev)
             ),
             Some("checkpoint") => eprintln!("checkpoint written to {}", ev["path"].as_str().unwrap_or("")),
             Some("warning") => eprintln!("warning: {}", ev["message"].as_str().unwrap_or("")),

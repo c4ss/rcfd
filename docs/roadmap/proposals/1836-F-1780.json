@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1836",
+  "item": "F-1780",
+  "base": "4b4ebad5efc7b5cdd5ccc523d3746535aaf6df04",
+  "status": "todo",
+  "note": "ADR 1836, 2027-01-01: parked, the code is not on main (branch f1780-loose-passes). Passes of friction that end early, but for the last, take 610 factorisations instead of 800 on four small cases: 1.31 times fewer, the limit was 1.5. A ring took 1.79 times fewer, known before the rows. No case took the way back to tight passes, and the slip of the case in which nothing slides differs by more than the limit.",
+  "follow_ups": []
+}

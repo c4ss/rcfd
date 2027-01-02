@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --test narrow_f1765
+diff --git a/crates/rcfd-mesh/src/narrow.rs b/crates/rcfd-mesh/src/narrow.rs
+index 198356931..a44e24103 100644
+--- a/crates/rcfd-mesh/src/narrow.rs
++++ b/crates/rcfd-mesh/src/narrow.rs
+@@ -249,7 +249,7 @@ impl Faces<'_> {
+             }
+             let g = &self.edges[f];
+             if g.sharp {
+-                if g.tris.is_none() || rate < PARALLEL_DEG.to_radians().cos() {
++                if g.tris.is_none() {
+                     return None;
+                 }
+                 let i = path.partition_point(|q| q.0 < 0.5 * way).max(1);

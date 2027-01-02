@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test nearest_place_f1786 b4_the_nearest_place_is_that_of_the_loop_over_all
+diff --git a/crates/rcfd-mesh/src/surface_remesh.rs b/crates/rcfd-mesh/src/surface_remesh.rs
+index ac3dae1d5..eea516938 100644
+--- a/crates/rcfd-mesh/src/surface_remesh.rs
++++ b/crates/rcfd-mesh/src/surface_remesh.rs
+@@ -181,7 +181,7 @@ impl<'a> SurfaceQuery<'a> {
+             let (q, bc) = closest_on_triangle(p, a, b, c);
+             let d = sub(p, q);
+             let d2 = dot(d, d);
+-            if d2 < best.0 || (d2 == best.0 && i < best.2) {
++            if d2 < best.0 || (d2 == best.0 && i > best.2) {
+                 best = (d2, q, i, bc);
+             }
+             // a distance as computed may be a little less than that to the box (ADR 1842 D2)

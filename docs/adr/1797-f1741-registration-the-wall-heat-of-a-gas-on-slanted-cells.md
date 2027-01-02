@@ -82,3 +82,20 @@ The repair goes to `main` before F-1555, F-1695 and F-1697, on the lead's word, 
 Run 53088875303 (Windows) on `083f7d92a`: 44 test files, 252 passed, 0 failed, 32 ignored as before. H1, H1c and H2 pass on this branch too. **H3 passed:** every reader of the table above and the hash tables of the solver are green and unedited, so no stored value moved. Clippy of `rcfd-fv` and `rcfd-api` with their tests is clean on the branch of F-1745, which contains this one. The planted fault was caught on the older branch (run 53082902344); on this one it runs in the pull request.
 
 What moves for users: the printed `heat_flow` of a gas at walls of slanted cells, with `linear_upwind` or a TVD scheme. 7.7 and 25 percent are two measured cases, not a bound.
+
+## Amendment, 2027-01-01, before the run: a warm turbulent gas on slanted cells
+
+#1572 (F-1503, ADR 1646: k-omega SST in the variable-density solver) changes `VarDensitySolver::heat_flow_out` too. Git joins the two without a clash, and the join is wrong, found by reading: the energy equation takes the eddy part of the conductivity for the whole flow through a wall face, but the reported heat took it for the straight part only and the laminar conductivity for the part along the wall. The temperatures are right, the reported wall heat of a turbulent gas on slanted cells is not. Both parts now take the same conductivity. Without a turbulence model nothing changes, not even in the last bit.
+
+Two functions of #1572 stand before `heat_flow_out` now instead of behind it, so that the planted fault of this item applies unedited.
+
+The rows. The heated channel of row K2 of ADR 1646: 20 by 1, 60 by 40 cells, Reynolds 25,000, gas at 2, walls at 3, SST with the law of the wall, `linear_upwind`, 3000 iterations. Once with straight cells, once with every inner point moved along the channel by `0.6 y (1 - y) sin(pi x / 20)`. Walls and ends stay where they are, and the cells at the walls lean by up to 31 degrees.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S8 | slanted cells: heat of the two walls and the two ends against what the gas carries away, over the heat of the walls | 1e-6 | K2 of ADR 1646 holds 1e-8 on straight cells; the gradient here is iterated | 1e-8 | 100 | code verification |
+| S9 | heat of the walls, slanted against straight cells | 5 percent | the least that the missing part cost on tetrahedra in F-1745 (5 to 18 percent, ADR 1801) | 2 percent | 2.5 | solution verification |
+
+`linear_upwind` carries the part along the wall in the energy equation by itself, so this state needs nothing of F-1745. With `upwind`, `central` and `blended` that part is missing until F-1745; the same two rows with `upwind` belong there. k, omega and momentum keep their own missing part on slanted cells, and S9 holds their share as well.
+
+**Planted fault:** the part along the wall with no more than the laminar conductivity, as the plain join had it. S8 must fail.

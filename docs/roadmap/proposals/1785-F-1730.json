@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1785",
+  "item": "F-1730",
+  "base": "a9b17776204728b07909ad8484a257855c63b528",
+  "status": "done",
+  "note": "ADR 1785, 2026-12-31, done: one ignition delay with 878 species takes 9.5 s and 0.03 GB on one thread, where the dense way had not ended after 90 minutes. The three stages are split into a real and a complex system, the derivatives come from the rate laws and the factors are sparse. reactor.matrix chooses; by itself only above 200 species, so runs of today keep every bit. Against the dense way it is 1.3 times faster with 10 species, about 5 with 53 and 10 with 118, with delays at most 1.2e-7 apart. Batch reactors only; the stirred reactor, plug flow and flame keep full matrices. Hosted run 53016744290; the 878 species ran by hand.",
+  "follow_ups": []
+}

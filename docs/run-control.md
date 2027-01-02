@@ -67,6 +67,7 @@ The plain output of `--check-only` lists the set-up rules that fired, one line e
 
 `--hostfile` is rejected with exit 2: there is no distributed-memory run yet (F-100).
 
+While a run goes, `monitors.csv` is renewed about every 10 iterations or steps, always as a whole file (F-1797).
 Results (`solution.vtu`, `monitors.json`, `monitors.csv`, `report.html`) are written to `--out`
 also after an interrupted or failed run.
 
@@ -75,7 +76,7 @@ also after an interrupted or failed run.
 | code | meaning | `state` in the final event |
 | --- | --- | --- |
 | 0 | converged, or a transient run reached its end time (also `--check-only` success) | `converged`, `finished` |
-| 1 | runtime or I/O failure (including an unusable checkpoint) | `failed` |
+| 1 | runtime or I/O failure (including an unusable checkpoint), a moving mesh that was pressed flat (`end_kind` `mesh_squeezed`, below), or a time step that collapsed (`time_step_collapsed`, below) | `failed` |
 | 2 | usage error | |
 | 3 | invalid case or settings | |
 | 4 | the mesh failed its quality check | |
@@ -101,7 +102,9 @@ Every line is a JSON object with `format: "rcfd-status"`, `version: 1`, `event`,
 within one launch) and `wall_s`. Events:
 
 - `start`: `cells`, `algorithm`, `steady`, `start_iteration`, `case_hash`, `info` (`driver`, `threads`, `precision`, `continue_from`)
-- `iteration`: `index`, `time`, `res_u`, `res_p`, `continuity`, `done`. With `--status-monitors` it also has `monitors`
+- `iteration`: `index`, `time`, `res_u`, `res_p`, `continuity`, `done`, and for every carried scalar and species `res_<name>` and
+  `range_<name>` (`[smallest, largest]`), for the temperature of a run with constant density `res_T` and `range_T` (F-1797). Look at the
+  range: a scalar that grows without limit keeps a residual near 1. With `--status-monitors` it also has `monitors`
   (report name to value, `null` when not finite). With `solver.corrector_control = "adaptive"` (ADR 0156) it also has
   `correctors` (the pressure correctors of the step's final outer iteration) and `corrector_cap` (how many estimates so far
   ended at the cap of 10); a `fixed` run's events have neither key. The run service copies both into the step's
@@ -124,13 +127,18 @@ within one launch) and `wall_s`. Events:
   end too early (below) has `kind = "pressure_floor"` in the same way. One with steps that used up their passes (below) has
   `kind = "unsettled_steps"`. A steady run whose pressure
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`.
+  A steady run that lowered the relaxation of a carried quantity by itself has `kind = "relaxation_lowered"`, `quantity`, `iteration`,
+  `relax`, `value`, `cell` and `given` (F-1797).
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
 - `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
-- `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
+- `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run that ended because its moving mesh was
+  pressed flat also has `end_kind` = `mesh_squeezed`, with every solver (F-1739); so has its `status.json` in a project.
+  In the same way `end_kind` = `time_step_collapsed` (F-1748) stands for a run in time that could not reach its end: its time no longer
+  advanced, or 1000 steps one after the other were each shorter than 1e-9 of its longest step and of the time that was left. A run stopped by a divergence guard
   (state `diverged`) also has `divergence` (ADR 0077): `solver` (`steady` or `transient`), `kind` (steady: `non_finite`,
   `continuity_growth`, `velocity_runaway`, `pressure_runaway`, `residual_growth`; transient: `non_finite`, `courant`, `lag_amplification`;
-  both: `turbulence_range`, below),
+  both: `turbulence_range`, below, and `field_growth`, [a carried quantity that grew](case-schema.md#a-carried-quantity-that-grows-solvergrowth_guard)),
   `quantity`, `iteration` (steady) or `step`, `outer`, `stage` (transient), `cell`, `position`, `value`, `limit`, `last_good`
   (steady: the iteration with the smallest continuity before the trip; transient: the previous step). `summarize_stream`
   passes it on as `divergence`. A run that ended because a step broke down has `kind` `non_finite`; `quantity` and `cell` are
@@ -658,9 +666,17 @@ is a little oblique there, and a note says so. `--format` is `text`, `json` (als
 | `lost` | the first cut's `p_total` less this one's |
 | `mass_flow`, `out`, `back` | net mass flow along the line (kg/s), and the flow with and against it |
 | `back_share` | the smaller of `out` and `back` over the larger |
+| `face_flow` | net mass flow along the line (kg/s) by the solver's own fluxes through the faces, where they are known, see below |
 
 - **How far to trust it.** In a steady run the same flow goes through every cut of a duct without branches. `flow.spread`, the
   greatest less the least over the mean, is therefore the measure of error. It holds the error of the cut and that of the run.
+- **The solver's own flow.** `mass_flow` sums the velocities of the cells, which is not exactly the flow that the solver balanced.
+  `restart.rcfd`, which `rcfd run` leaves beside `solution.vtu`, holds the fluxes through the faces. With that file each cut also
+  has `face_flow` (F-1768, ADR 1824), and `face_flow` of the run has its spread. That spread is the error of the run alone:
+  nearly nothing once the run has settled. If `flow.spread` is large and this one small, only the cut is inexact. `used: true` says
+  that the file was used, in the table the column `by faces`. `used: false` comes with the reason, as when the file is of another
+  state or mesh, or the mesh has a sliding interface. An answer without `face_flow` had no such file beside it; a gas with variable
+  density writes none. `p_total` is weighted with the velocities of the cells in every case.
 - **Flow that goes back.** Above 1 percent a note says so. The mean then stands for the net flow only and can lie outside the
   values in the cut. Judge a loss between two cuts without such flow.
 - **Only the duct with the line counts.** Of the plane's cut the connected part that holds the place on the line is taken. If the

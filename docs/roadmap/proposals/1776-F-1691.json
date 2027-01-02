@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1776",
+  "item": "F-1691",
+  "base": "a9b17776204728b07909ad8484a257855c63b528",
+  "status": "partial",
+  "note": "ADR 1776, 2026-12-31, partial: reactor.first_speed gives the speed with which the search for a flat flame begins, a number or \"estimate\" from heat release and conductivity. A search that finds nothing ends with that estimate as its last start. Thirteen flames keep every bit. With \"estimate\" all thirteen are found in 1 to 13 s, at most 0.04 percent from the known speed. Hosted runs 52999076591 and 53000624215.",
+  "gap": "A search that fails does not end earlier: hydrogen at ratio 1.4 needs 429 steps and then succeeds, and no rule was found that spares it. Without the key hydrogen at ratio 1.0 still takes over 6 minutes. The rough speed misses its range for hydrogen at 0.6 and 1.4, and rich hydrogen (2.0) from the estimate takes 82 s, limit 60 s. Whether \"estimate\" becomes the default is a question to the maintainer.",
+  "follow_ups": []
+}
