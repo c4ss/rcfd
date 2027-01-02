@@ -84,7 +84,7 @@ fn text(file: &str, model: &str, seam: &str) -> String {
     format!(
         "[mesh]\nsource = \"file\"\nfile = \"{file}\"\n[mesh.periodic_pairs.y]\na = \"ymin\"\nb = \"ymax\"\n\
          type = \"translational\"\noffset = [0.0, 6.0, 0.0]\n[physics]\nnu = 1e-3\n[initial]\nvelocity = [1.0, 0.0, 0.0]\n\
-         [boundaries.inlet]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
+         [boundaries.inlet]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\nturbulence_length = 0.1\n\
          [boundaries.outlet]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\n[boundaries.sides]\nvelocity = \"symmetry\"\n\
          [boundaries.body]\nvelocity = \"fixed\"\n[turbulence]\nmodel = \"{model}\"\n{seam}\n"
     )
