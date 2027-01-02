@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-reactor --release --target-dir target/mutation --test f1730_large_chemistry s1_the_derivatives_follow_the_right_hand_side
+diff --git a/crates/rcfd-reactor/src/sparse.rs b/crates/rcfd-reactor/src/sparse.rs
+index 4784cba58..5b345a0d9 100644
+--- a/crates/rcfd-reactor/src/sparse.rs
++++ b/crates/rcfd-reactor/src/sparse.rs
+@@ -412,7 +412,7 @@ impl<'a> SparseBatch<'a> {
+                     self.domega[p] += nu * d;
+                 }
+             }
+-            let whole = if part.total { body } else { 0.0 } + s.kf_total * pf - s.kr_total * pr;
++            let whole = if part.total && r.kind == Kind::Falloff { body } else { 0.0 } + s.kf_total * pf - s.kr_total * pr;
+             if whole != 0.0 && whole.is_finite() {
+                 for &(i, nu) in &part.net {
+                     self.dtotal[i] += nu * whole;

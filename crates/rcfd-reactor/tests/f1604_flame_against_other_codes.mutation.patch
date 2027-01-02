@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-reactor --release --target-dir target/mutation --test f1604_flame_against_other_codes k0_the_mixture_has_the_asked_ratio
+diff --git a/crates/rcfd-reactor/src/flame_table.rs b/crates/rcfd-reactor/src/flame_table.rs
+index 97167ac7f..f58155c0a 100644
+--- a/crates/rcfd-reactor/src/flame_table.rs
++++ b/crates/rcfd-reactor/src/flame_table.rs
+@@ -58,7 +58,7 @@ pub fn fresh_mixture(
+     let f = Stream::from_moles(mech, fuel, t).map_err(e)?;
+     let o = Stream::from_moles(mech, oxidiser, t).map_err(e)?;
+     let zs = stoichiometric_z(mech, &f, &o).map_err(e)?;
+-    let r = phi * zs / (1.0 - zs);
++    let r = 1.01 * phi * zs / (1.0 - zs);
+     let mut y = mix_streams(mech, &f, &o, r / (1.0 + r)).0;
+     if burnt > 0.0 {
+         let eq = equilibrium(mech, &mech.y_to_x(&y), t, p, Constraint::HP)

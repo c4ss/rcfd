@@ -5,8 +5,8 @@ use crate::equil::{equilibrium, Constraint};
 use crate::flame::{self, FlameOptions, Fresh, Model};
 use crate::mech::{Mechanism, R_GAS};
 use crate::reactors::{
-    ignition_delay_max_dtdt, psr_blowout, psr_steady, run_batch, run_plug_flow, BatchKind, Energy, Psr, Stop, Tol,
-    Trajectory,
+    ignition_delay_max_dtdt, psr_blowout, psr_steady, run_batch_with, run_plug_flow, BatchKind, Energy, Matrix, Psr,
+    Stop, Tol, Trajectory,
 };
 use crate::transport::Transport;
 use serde_json::{json, Map, Value};
@@ -110,6 +110,8 @@ const REACTOR_KEYS: &[&str] = &[
     "blowout",
     "output_points",
     "inlet_temperature",
+    "first_speed",
+    "matrix",
 ];
 
 /// Run a reactor case. `base` is the directory that relative mechanism paths are resolved against.
@@ -256,6 +258,28 @@ pub fn run_case(doc: &Value, base: &Path) -> Result<CaseResult, Vec<String>> {
     let velocity = rd.num("reactor", ro, "velocity", true, rtype.as_deref() == Some("plug_flow"));
     let constraint = rd.string("reactor", ro, "constraint", &["TP", "HP", "UV"], Some("HP"));
     let t_in = rd.num("reactor", ro, "inlet_temperature", true, false);
+    let estimate = ro.get("first_speed").is_some_and(|v| v == "estimate");
+    let first_speed = if estimate {
+        None
+    } else {
+        rd.num("reactor", ro, "first_speed", true, false)
+    };
+    if (estimate || first_speed.is_some()) && rtype.as_deref().is_some_and(|t| t != "flame") {
+        rd.errs.push("reactor.first_speed: only for type 'flame'".into());
+    }
+    let matrix = match rd
+        .string("reactor", ro, "matrix", &["auto", "dense", "sparse"], Some("auto"))
+        .as_deref()
+    {
+        Some("dense") => Matrix::Dense,
+        Some("sparse") => Matrix::Sparse,
+        _ => Matrix::Auto,
+    };
+    let batch = matches!(rtype.as_deref(), Some("constant_pressure" | "constant_volume"));
+    if ro.contains_key("matrix") && rtype.is_some() && !batch {
+        rd.errs
+            .push("reactor.matrix: only for types 'constant_pressure' and 'constant_volume'".into());
+    }
     let npts = ro.get("output_points").and_then(Value::as_u64).unwrap_or(200).max(2) as usize;
     if !rd.errs.is_empty() {
         return Err(rd.errs);
@@ -322,7 +346,8 @@ pub fn run_case(doc: &Value, base: &Path) -> Result<CaseResult, Vec<String>> {
                 BatchKind::ConstantVolume
             };
             let tend = end_time.unwrap();
-            let tr = run_batch(&mech, kind, energy, pres, &state0, tend, tol, Stop::EndTime)
+            let tr = run_batch_with(&mech, kind, energy, pres, &state0, tend, tol, Stop::EndTime, matrix)
+                .map(|r| r.0)
                 .map_err(|e| fail(e.to_string()))?;
             let ign = tr.time_of_max_dtdt();
             let rise = match ro.get("ignition") {
@@ -393,8 +418,13 @@ pub fn run_case(doc: &Value, base: &Path) -> Result<CaseResult, Vec<String>> {
                 t: temp,
                 y: y0,
             };
-            let f = flame::solve(&mech, &Model::Mixture(model), &fresh, &FlameOptions::default())
-                .map_err(|e| fail(e.to_string()))?;
+            let (model, mut opts) = (Model::Mixture(model), FlameOptions::default());
+            opts.speed_guess = if estimate {
+                flame::estimated_speed(&mech, &model, &fresh).map_err(|e| fail(e.to_string()))?
+            } else {
+                first_speed.unwrap_or(opts.speed_guess)
+            };
+            let f = flame::solve(&mech, &model, &fresh, &opts).map_err(|e| fail(e.to_string()))?;
             let summary = json!({"type": rtype, "flame_speed": f.speed(), "flame_thickness": f.thickness(),
                 "burnt_temperature": f.t_burnt(), "burnt_mole_fractions_top": top_species(&f.y[f.y.len() - 1]),
                 "nodes": f.x.len(), "residual": f.residual});
