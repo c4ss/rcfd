@@ -2283,7 +2283,7 @@ With `state_path = "cycle"` the two options work from pass to pass (F-1817):
   before anything is solved.
 - **The size of the file** is about 48 bytes for each node, times the number of states plus one: 0.3 GB for a million nodes and five
   states. Each point of a contact adds 24 bytes for each state. The numbers of the tightening are a few bytes. With condensed bodies come 24 bytes for each pair of unknowns that the contacts couple. The dense factor itself is not in the
-  file; it is made again. Measured with 890 nodes and two states: 133 kB, and 358 kB with condensed bodies.
+  file; it is made again. Measured with 890 nodes and two states: 136 kB, and 361 kB with condensed bodies.
 - The report has `continued` with `from` and `passes_before`. In a project `start_run` with `continue_from` does the same.
 
 ## A face that stays flat and moves freely

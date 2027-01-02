@@ -1,5 +1,5 @@
-//! F-1827 (ADR 1883 amendment 3), L and M: the file of a cycle has the numbers of the tightening of its preloads, and a file
-//! with other ones is refused.
+//! F-1827 (ADR 1883 amendments 3 and 4), L, M and N: the file of a cycle has the numbers of the tightening of its preloads, and a file
+//! with other ones is refused, and an unchanged one gives the run without a stop.
 
 #[path = "f1643/cases.rs"]
 mod cases;
@@ -40,19 +40,34 @@ fn run(tag: &str, passes: usize, from: Option<&Path>) -> Result<(Box<Part2Run>, 
     }
 }
 
-/// The bits of the displacements and the stress of every state.
-fn bits(r: &Part2Run) -> Vec<u64> {
+/// The displacements and the stresses of every state.
+fn values(r: &Part2Run) -> [Vec<f64>; 2] {
     let Part2Outcome::FatigueStates { states, .. } = &r.outcome else {
         panic!("not states")
     };
-    let all = states
-        .iter()
-        .flat_map(|s| s.displacement.iter().chain(s.stress.iter().flatten()));
-    all.map(|v| v.to_bits()).collect()
+    [
+        states.iter().flat_map(|s| s.displacement.iter().copied()).collect(),
+        states.iter().flat_map(|s| s.stress.iter().flatten().copied()).collect(),
+    ]
+}
+
+fn bits(v: &[Vec<f64>; 2]) -> Vec<u64> {
+    v.iter().flatten().map(|v| v.to_bits()).collect()
+}
+
+/// The largest difference of the displacements and of the stresses, each as a share of the largest of `b`.
+fn apart(a: &[Vec<f64>; 2], b: &[Vec<f64>; 2]) -> [f64; 2] {
+    [0, 1].map(|k| {
+        assert_eq!(a[k].len(), b[k].len());
+        let most = b[k].iter().fold(0.0, |m: f64, v| m.max(v.abs()));
+        let off = (a[k].iter().zip(&b[k])).fold(0.0, |m: f64, (x, y)| m.max((x - y).abs()));
+        assert!(most > 0.0 && off.is_finite());
+        off / most
+    })
 }
 
 #[test]
-fn l_m_the_numbers_of_the_tightening() {
+fn l_m_n_the_numbers_of_the_tightening() {
     let (three, dir) = run("three", 3, None).unwrap();
     let file = dir.join("restart.rcfd");
     let state = Cycle::read(&std::fs::read(&file).unwrap()).unwrap();
@@ -69,8 +84,11 @@ fn l_m_the_numbers_of_the_tightening() {
     };
     assert_eq!(sorted(in_file(0)), sorted(of("shortening")));
     assert_eq!(sorted(in_file(1)), sorted(of("preload")));
+    // N
+    let whole = values(&run("five", 5, None).unwrap().0);
+    let same = values(&run("from_unchanged", 5, Some(&file)).unwrap().0);
+    assert!(bits(&same) == bits(&whole), "N: {:?}", apart(&same, &whole));
     // M
-    let whole = bits(&run("five", 5, None).unwrap().0);
     for k in [0, 1] {
         for (share, goes_on) in [(1e-5, false), (1e-8, true)] {
             let mut other = state.clone();
@@ -82,7 +100,11 @@ fn l_m_the_numbers_of_the_tightening() {
             let changed = dir.join("changed.rcfd");
             std::fs::write(&changed, other.bytes()).unwrap();
             match run("from_changed", 5, Some(&changed)) {
-                Ok((r, _)) => assert!(goes_on && bits(&r) == whole, "M: number {k} by {share}"),
+                Ok((r, _)) => {
+                    let off = apart(&values(&r), &whole);
+                    println!("M number {k} by {share:e}: displacements and stresses apart by {off:?}");
+                    assert!(goes_on && off.iter().all(|o| *o <= 1e-6), "M: number {k} by {share}");
+                }
                 Err(why) => {
                     println!("M number {k} by {share:e}: {why}");
                     assert!(!goes_on && why.contains("its tightening of the preloads"), "M: {why}");

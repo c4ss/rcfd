@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_tightening_f1827 l_m_the_numbers_of_the_tightening
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_tightening_f1827 l_m_n_the_numbers_of_the_tightening
 diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
 index 86fd396fa..0550555f3 100644
 --- a/crates/rcfd-api/src/solid_case/states_contact.rs
