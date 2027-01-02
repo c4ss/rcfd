@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test solid_cycle_spent_f1855 c1_to_c3_the_counts_of_a_small_cycle
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+index 2af874838..cbe9e498a 100644
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -3299,7 +3299,7 @@ fn linear_solve(
+             )));
+         }
+         // ADR 1911 D1: only counted
+-        let _below = (r <= o.residual_tolerance && set.history.borrow().changes.is_empty()).then(|| {
++        let _below = (r <= 10.0 * o.residual_tolerance && set.history.borrow().changes.is_empty()).then(|| {
+             condense::count(|w| w.begun_below += 1);
+             condense::Clock::since(entered, |w, s| w.below += s)
+         });
