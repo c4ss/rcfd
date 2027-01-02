@@ -1,7 +1,7 @@
 # F-1781 (ADR 1837): a round pipe with a 90 degree bend in bricks; the bend coefficient K = offset of the two straight lines of the pressure.
 # usage: pipe.py make <R/D> <scheme> <f: 1 or 1.4> | pipe.py show <label>
 import sys,re,json,math,numpy as np
-RE=2e5; NU=1/RE; LU,LD=40.,40.; H1=2.2e-4   # diameter and mean speed are 1
+RE=2e5; NU=1/RE; LU,LD=40.,80.; H1=2.2e-4   # diameter and mean speed are 1
 def layers(h,g,hmax,L):   # sizes that grow from h by g up to hmax and fill L
     s=[h]
     while sum(s)<L: s.append(min(s[-1]*g,hmax))
@@ -80,6 +80,9 @@ def show(label):
     y=[2*v for v in json.load(open('out/monitors.json'))['series']['p']['y']]
     print('RESULT',label,'K %.4f'%K,'friction factor before %.5f behind %.5f, smooth Colebrook %.5f'%(-b[0],-c[0],fc),'section over circle %.5f'%(a.sum()/(math.pi/4)),'loss at the inlet, last 300: %.5f to %.5f'%(min(y[-300:]),max(y[-300:])),'iterations',len(y))
     print('friction factor in pieces of 5 D, before:',[round(-line(-x-5,-x)[0],5) for x in(30,25,20,15,10,5,2)],'behind:',[round(-line(A+x,A+x+5)[0],5) for x in(2,5,10,15,20,25,30,33)])
+    b=line(-12,-2); f=-b[0]; ex=lambda x:np.polyval(b,0)-np.interp(A+x,s,pm)-f*(A+x)
+    print('RESULT exact: K two lines %.5f, slope before %.6f'%(K,f),'before in windows of 10:',['%.6f'%-line(-k-10,-k)[0] for k in(10,5,2)])
+    for x in range(10,79,2): print('RESULT behind %d D: one slope %.5f, slope over 10 D around it %.6f = %.3f percent off'%(x,ex(x),-line(A+x-5,A+x+5)[0],100*(-line(A+x-5,A+x+5)[0]/f-1)))
 if __name__=='__main__':
     if sys.argv[1]=='make': make(float(sys.argv[2]),float(sys.argv[4]),'pipe.msh'); open('case.toml','w').write(CASE%(NU,sys.argv[3]))
     else: show(' '.join(sys.argv[2:]))
