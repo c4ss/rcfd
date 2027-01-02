@@ -92,3 +92,37 @@ The 0.1 was set by hand, without an exact field behind it. Lowering it because a
 | T2 | the value of rule 4 is the smallest of the four measures from which on leaving out stays within 2 % in every cell | as A1 | 2 %, as A1 | | code verification |
 
 If leaving out misses 2 % at 0.3 too, rule 4 stays at 0.1 and the key is refused on layers of triangles. If it holds at 0.03, the value is 0.03 and not less, as less was not tried. T1 and T2 run with a formula in the test, before the code in the program. The angle and the height stay as they are.
+
+## Amendment 2 (2027-01-02): a rule that flips, one more risk, and the plan of the code; before any run
+
+**The flip.** On the saved state the angle was also set to 10 degrees, to see how much hangs on it. Almost nothing moved, but in one small inner corner, where a thin shaft meets a surface, the heat jumped from far higher to about today's. The likely reason is rule 4, which is all or nothing. Such a cell has one sharp turn (to the surface) and two shallow ones (to the next sides of the shaft). At 25 degrees only the sharp neighbour goes. At 10 degrees all three go, one neighbour stays, that is too few, and the cell takes all of them back, the sharp one too.
+
+So rule 4 changes in one point, for this reason and not for a heat: **if too few stay, the neighbours come back in the order of their turn, the smallest first, those within 1 degree of each other together, until enough stay.** Only then is the rule without such a flip. A cell with one left-out neighbour and a strip between two equal turns behave as before.
+
+**One more risk.** Where the remaining neighbours stand almost on one line, a wall temperature that *bends* along this line gives a false slope across it. The smaller the measure, the larger. T1 has an even change only, so T3 looks at this.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| T1, T2 | as above; each with two shapes, the tip of the triangle over the middle of its edge and over the end of it | as above | | | as above |
+| T3 | T1 with `0.02 z` replaced by `(0.01 / b) (z^2 - y^2)`, `b` the length of a cell along the edge, so the slope along the edge changes by 0.02 over a cell | reported | | | solution verification (question, no limit) |
+| T4 | held, inner corner of a shaft of 24 sides with a plane, `T = x y` in each side with `x` the distance from that side: heat of the cell of the shaft in the corner, at 25 degrees, and at 10 degrees with the first and with the new form of rule 4 | reported; by hand -2 %, -25 %, -2 %, and the 0.8 % of the cell centre | the two shallow neighbours stay and cost 2 % | | solution verification (question, no limit) |
+| T5 | T4, the new form at 10 degrees against 25 degrees | 1e-12 | the same neighbours stay | rounding | code verification |
+
+Test: `crates/rcfd-fv/tests/one_sided_triangles_f1863.rs`. It holds the whole rule as a formula. A2 later compares the program with it.
+
+**Plan of the code**, to follow when K1, K3 and T2 are read:
+
+| Point | Plan |
+|---|---|
+| The list | A module of its own in `rcfd-fv`. From every wall face up its column of layers, by the opposite face of each cell; then the four rules. Result: for each cell that changes, its faces that stay. It depends on the mesh and the patches only and never on a field |
+| The gradient | After `least_squares` in `scalar.rs` the cells of the list get a new fit over the faces that stay, in ascending order of the faces, as ADR 1131 has it. All other cells keep their bits |
+| Same gradient everywhere | The heat reports (`cht.rs`) have to use the same one, or the report is not the flux that was solved (ADR 1862) |
+| Convection | `linear_upwind` can take a gradient over the point neighbours instead. That one is not touched. So the sentence above, "on both", holds only for schemes without it |
+| Option | One more field in `GradientOptions`, off; `solver.gradient_edges`. The selectors of `solver.gradient_equations` do not pass it on, so momentum, pressure and turbulence stay as they are |
+| Gas of variable density | `varden.rs` has fits of its own. Refused with a located error in the first step |
+| Moving mesh | The list follows from the mesh of the moment. A cell can then enter or leave it between two steps, with a jump. Refused until there is a row |
+| Restart | Nothing to store, as the list follows from the mesh |
+| Threads | Each cell reads old values and writes its own; B5 |
+| Partitioned run, coupled wall | Refused with a located error |
+| Scheme without a gradient | Refused, as for the other gradient options |
+| Key | Schema, generated document, one row in the Studio inventory |
