@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1875",
+  "item": "F-1819",
+  "base": "04f537b22fb917ae40d9124709ca5a0adbe81684",
+  "status": "done",
+  "note": "ADR 1875, 2027-01-02, done: a steady run with a velocity component that is zero in the whole flow is no longer reported as grown because of the rounding in that component, and a run that this keeps from converging names the component and solver.residual_norm = \"balance\" at its end. Messages only; residuals, results and the default norm stay.",
+  "follow_ups": []
+}
