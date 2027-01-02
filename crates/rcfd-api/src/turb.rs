@@ -314,6 +314,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     }
     check_viscous_stress(case, &mut out);
     check_periodic_seam(case, &mut out);
+    check_walls_across(case, &mut out);
     check_periodic_partner(case, &mut out);
     check_time_fallback(case, &mut out);
     check_corner_wall(case, &mut out);
@@ -698,6 +699,31 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
 
 /// The key of the periodic-seam diffusivity (F-295, ADR 0205 D3).
 pub const PERIODIC_SEAM_KEY: &str = "turbulence.periodic_seam.diffusivity";
+
+/// The key of the walls that the distance to the nearest wall counts (F-1782, ADR 1838).
+pub const WALLS_ACROSS_KEY: &str = "turbulence.periodic_seam.wall_distance";
+
+/// ADR 1838: `across` needs a model that uses the distance to the nearest wall.
+fn check_walls_across(case: &Case, out: &mut Vec<Diagnostic>) {
+    let model = get_s(case, "turbulence.model");
+    let uses = [
+        "k_epsilon",
+        "k_omega_sst",
+        "spalart_allmaras",
+        "smagorinsky",
+        "wale",
+        "mixing_length",
+    ];
+    if get_s(case, WALLS_ACROSS_KEY) == "across" && !uses.contains(&model.as_str()) {
+        out.push(diag(
+            WALLS_ACROSS_KEY,
+            format!(
+                "periodic_seam.wall_distance = \"across\" is available with turbulence.model = {}, not with \"{model}\", which does not use the distance to the nearest wall or owns it (ADR 1838)",
+                uses.join(", ")
+            ),
+        ));
+    }
+}
 
 /// ADR 0212 R1' (replaces ADR 0205 R1) with ADR 0227 R1'': `turbulence.periodic_seam.diffusivity = "pair"` is available with the
 /// built-in turbulence models and on a laminar run with a viscosity law (`rheology`), a temperature-dependent property viscosity
@@ -1121,6 +1147,13 @@ impl TurbState {
             model
                 .set_option("time_fallback", "euler")
                 .map_err(|e| vec![diag(TIME_FALLBACK_KEY, e)])?;
+        }
+
+        // F-1782, ADR 1838
+        if get_s(case, WALLS_ACROSS_KEY) == "across" {
+            model
+                .set_option("wall_distance", "across")
+                .map_err(|e| vec![diag(WALLS_ACROSS_KEY, e)])?;
         }
 
         // ADR 0205 D3: one diffusivity per periodic pair (k_omega_sst only, R1); an error of the pairing is located at the key (R3)

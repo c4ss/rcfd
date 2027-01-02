@@ -514,6 +514,7 @@ pub struct SpalartAllmaras {
     /// `solver.gradient_equations.turbulence`); `None` (default) assembles the plain Laplacian. They act only where `convection`
     /// computes a cell gradient.
     pub gradient: Option<GradientOptions>,
+    wall_names: Vec<String>,
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
     cell_wall_face: Vec<usize>,
@@ -581,6 +582,7 @@ impl SpalartAllmaras {
                 tol_rel: 1e-6,
                 max_iter: 500,
             },
+            wall_names: walls.iter().map(|w| w.to_string()).collect(),
             wall_dist,
             des: DesMode::Off,
             c_des: 0.65,
@@ -711,6 +713,13 @@ impl SpalartAllmaras {
         self.seam.set(&self.geom, mode)
     }
 
+    /// Take the distance to the nearest wall also across the periodic sides (`turbulence.periodic_seam.wall_distance = "across"`,
+    /// F-1782, ADR 1838).
+    pub fn set_walls_across(&mut self) -> Result<()> {
+        let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+        self.wall_dist = crate::wall::wall_distance_across(&self.geom, &walls)?;
+        Ok(())
+    }
     /// The diffusivity rule of the periodic pairs ([`SpalartAllmaras::set_periodic_diffusivity`]).
     pub fn periodic_diffusivity(&self) -> crate::SeamDiffusivity {
         self.seam.mode()

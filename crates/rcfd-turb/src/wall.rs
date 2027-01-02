@@ -539,6 +539,37 @@ pub fn wall_distance(mesh: &Mesh, wall_patches: &[&str]) -> Result<Vec<f64>> {
     distance_to(mesh, &wall_triangles(mesh, wall_patches)?)
 }
 
+/// A way across one or more periodic sides: `x -> turn x + shift`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Crossing {
+    turn: [[f64; 3]; 3],
+    shift: Vec3,
+    /// The sum of the angles it turns by.
+    angle: f64,
+}
+
+impl Crossing {
+    /// No side at all.
+    pub(crate) const NONE: Crossing = Crossing {
+        turn: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        shift: [0.0; 3],
+        angle: 0.0,
+    };
+
+    pub(crate) fn of(&self, v: Vec3) -> Vec3 {
+        vec3::add(self.turn.map(|r| vec3::dot(r, v)), self.shift)
+    }
+
+    fn then(&self, side: &Crossing) -> Crossing {
+        let col = |j: usize| [self.turn[0][j], self.turn[1][j], self.turn[2][j]];
+        Crossing {
+            turn: side.turn.map(|r| [0, 1, 2].map(|j| vec3::dot(r, col(j)))),
+            shift: side.of(self.shift),
+            angle: self.angle + side.angle,
+        }
+    }
+}
+
 /// [`wall_distance`] on a mesh with periodic patches, to the wall faces and their images one period forward and back (F-1046,
 /// ADR 1273 D3); without periodic patches the same as [`wall_distance`].
 pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<Vec<f64>> {
@@ -568,6 +599,109 @@ pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str])
         }
     }
     distance_to(mesh, &tris)
+}
+
+/// [`wall_distance`] on a mesh with periodic patches, to the wall faces and to their images across any number of periodic sides
+/// (F-1782, ADR 1838); [`wall_distance_periodic`] looks across one side only. Without periodic patches the same as [`wall_distance`].
+///
+/// The images come in rings: across one side, across two, and so on. The line from a point to its nearest wall across `n` sides runs
+/// through a copy of the mesh where that wall is `n - 1` sides away, so the search ends with the first ring that is nearer to no cell.
+pub fn wall_distance_across(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<Vec<f64>> {
+    Ok(distance_and_ways(geom, wall_patches)?.0)
+}
+
+/// The error text of a `wall_distance` option of a model that is not `across`; `inside` is what a new model has.
+pub(crate) fn no_such_distance(value: &str) -> String {
+    format!("wall_distance = '{value}': the option takes across, a new model has inside")
+}
+
+/// For every cell the index into `faces` of the wall face whose centre, or its image on one of the `ways`, is nearest (F-1782).
+pub(crate) fn nearest_across(geom: &rcfd_fv::FvGeometry, ways: &[Crossing], faces: &[usize]) -> Vec<usize> {
+    let fc = geom.mesh.face_centres();
+    let centres: Vec<(usize, Vec3)> = (ways.iter())
+        .flat_map(|w| faces.iter().enumerate().map(|(i, &f)| (i, w.of(fc[f]))))
+        .collect();
+    (geom.mesh.cell_centres().iter())
+        .map(|&p| {
+            let mut best = (f64::INFINITY, 0);
+            for &(i, c) in &centres {
+                let r = vec3::sub(p, c);
+                let d2 = vec3::dot(r, r);
+                if d2 < best.0 {
+                    best = (d2, i);
+                }
+            }
+            best.1
+        })
+        .collect()
+}
+
+/// The distances of [`wall_distance_across`] and the ways across the sides that were searched, the first of them none at all.
+pub(crate) fn distance_and_ways(
+    geom: &rcfd_fv::FvGeometry,
+    wall_patches: &[&str],
+) -> Result<(Vec<f64>, Vec<Crossing>)> {
+    let mesh = &geom.mesh;
+    let base = wall_triangles(mesh, wall_patches)?;
+    let mut sides: Vec<Crossing> = Vec::new();
+    for (pi, p) in mesh.patches().iter().enumerate() {
+        // the period from the partner patch to this one: x -> R x + t
+        let (Some(map), Some(f)) = (&geom.periodic_partner[pi], p.faces().next()) else {
+            continue;
+        };
+        let here = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let mut side = Crossing {
+            turn: geom.periodic_rot[pi].unwrap_or(here),
+            shift: [0.0; 3],
+            angle: p.rotation.as_ref().map_or(0.0, |r| r.angle),
+        };
+        let cf = mesh.face_centres();
+        side.shift = vec3::sub(cf[f], side.of(cf[map[0]]));
+        sides.push(side);
+    }
+    let mut seen = vec![Crossing::NONE];
+    let mut d = distance_to(mesh, &base)?;
+    if sides.is_empty() {
+        return Ok((d, seen));
+    }
+    // three points that tell one image from another
+    let (lo, hi) = mesh
+        .points()
+        .iter()
+        .fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), p| {
+            ([0, 1, 2].map(|k| lo[k].min(p[k])), [0, 1, 2].map(|k| hi[k].max(p[k])))
+        });
+    let near = 1e-9 * vec3::norm(vec3::sub(hi, lo));
+    let marks = [lo, [hi[0], lo[1], lo[2]], [lo[0], hi[1], lo[2]]];
+    let same = |a: &Crossing, b: &Crossing| marks.iter().all(|&m| vec3::norm(vec3::sub(a.of(m), b.of(m))) <= near);
+    let mut ring = seen.clone();
+    loop {
+        let mut next = Vec::new();
+        for (at, side) in ring.iter().flat_map(|a| sides.iter().map(move |s| (a, s))) {
+            let image = at.then(side);
+            // a straight line never goes round by more than half a turn; the wrap patches repeat the period of the seams
+            if image.angle.abs() <= std::f64::consts::PI + 1e-9 && !seen.iter().any(|s| same(s, &image)) {
+                seen.push(image);
+                next.push(image);
+            }
+        }
+        if next.is_empty() {
+            return Ok((d, seen));
+        }
+        let tris: Vec<[Vec3; 3]> = next
+            .iter()
+            .flat_map(|i| base.iter().map(|q| q.map(|v| i.of(v))))
+            .collect();
+        let mut nearer = false;
+        for (d, image) in d.iter_mut().zip(distance_to(mesh, &tris)?) {
+            nearer |= image < *d * (1.0 - 1e-9);
+            *d = d.min(image);
+        }
+        if !nearer {
+            return Ok((d, seen));
+        }
+        ring = next;
+    }
 }
 
 /// The triangles of all wall faces (fan around the face centre).

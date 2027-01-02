@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --test wall_distance_across_seam_f1782 w8_a_wall_across_the_side
+diff --git a/crates/rcfd-turb/src/les.rs b/crates/rcfd-turb/src/les.rs
+index f42099041..1433e275b 100644
+--- a/crates/rcfd-turb/src/les.rs
++++ b/crates/rcfd-turb/src/les.rs
+@@ -206,7 +206,7 @@ impl WallInfo {
+         let (cc, fc) = (self.geom.mesh.cell_centres(), self.geom.mesh.face_centres());
+         let all = (0..self.dist.len()).map(|c| {
+             let to = |i: usize, w: &Crossing| vec3::norm(vec3::sub(cc[c], w.of(fc[self.faces[i]])));
+-            let far = |i: usize| self.ways.iter().map(|w| to(i, w)).fold(f64::INFINITY, f64::min);
++            let far = |i: usize| self.ways[..1].iter().map(|w| to(i, w)).fold(f64::INFINITY, f64::min);
+             let limit = far(self.nearest[c]) * (1.0 + 2.0 * crate::corner::SAME_DISTANCE);
+             let mut at: Vec<usize> = (0..self.faces.len()).filter(|&i| far(i) <= limit).collect();
+             crate::corner::keep_nearest(&mut at, far);

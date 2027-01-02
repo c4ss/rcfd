@@ -306,6 +306,8 @@ impl TurbulenceModel for KEpsilonModel {
     /// as by every model.
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         match name {
+            "wall_distance" if value == "across" => self.m.set_walls_across().map_err(|e| e.to_string()),
+            "wall_distance" => Err(crate::wall::no_such_distance(value)),
             "corner_wall" => {
                 self.m.set_faster_corner_wall(crate::corner::faster(value)?);
                 Ok(())
@@ -649,6 +651,12 @@ impl TurbulenceModel for SstModel {
         if name == "linear_tolerance" {
             return self.m.set_linear_tolerance(value);
         }
+        if name == "wall_distance" {
+            if value != "across" {
+                return Err(crate::wall::no_such_distance(value));
+            }
+            return self.m.set_walls_across().map_err(|e| e.to_string());
+        }
         if name == "periodic_partner" {
             return self.m.set_periodic_partner(value);
         }
@@ -907,6 +915,8 @@ impl TurbulenceModel for SpalartAllmaras {
             return self.set_periodic_diffusivity(mode).map_err(|e| e.to_string());
         }
         match (name, value) {
+            ("wall_distance", "across") => return self.set_walls_across().map_err(|e| e.to_string()),
+            ("wall_distance", v) => return Err(crate::wall::no_such_distance(v)),
             ("destruction", "lagged") => self.destruction = SaDestruction::Lagged,
             ("destruction", "newton") => self.destruction = SaDestruction::Newton,
             ("wall_switch", "step") => self.wall_switch = SaWallSwitch::Step,

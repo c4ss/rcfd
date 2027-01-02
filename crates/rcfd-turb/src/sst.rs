@@ -209,6 +209,8 @@ pub struct KOmegaSst {
     pub gradient: Option<GradientOptions>,
     wall_names: Vec<String>,
     wall_dist: Vec<f64>,
+    /// [`KOmegaSst::set_walls_across`] was called; read by [`KOmegaSst::moved_wall_distance`].
+    walls_across: bool,
     wall_faces: Vec<usize>,
     cell_wall_face: Vec<usize>,
     /// Equally near walls of a cell: take the faster one (F-1754, ADR 1810); `None` keeps the choice by distance alone.
@@ -291,6 +293,7 @@ impl KOmegaSst {
             gradient: None,
             wall_names: walls.iter().map(|w| w.to_string()).collect(),
             wall_dist,
+            walls_across: false,
             wall_faces,
             cell_wall_face,
             equal_walls: None,
@@ -341,6 +344,14 @@ impl KOmegaSst {
         Ok(())
     }
 
+    /// Take the distance to the nearest wall also across the periodic sides (`turbulence.periodic_seam.wall_distance = "across"`,
+    /// F-1782, ADR 1838).
+    pub fn set_walls_across(&mut self) -> Result<()> {
+        let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+        self.wall_dist = crate::wall::wall_distance_across(&self.geom, &walls)?;
+        self.walls_across = true;
+        Ok(())
+    }
     /// The diffusivity rule of the periodic pairs ([`KOmegaSst::set_periodic_diffusivity`]).
     pub fn periodic_diffusivity(&self) -> SeamDiffusivity {
         if self.seam_pairs.is_some() {

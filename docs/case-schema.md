@@ -145,7 +145,24 @@ translational and rotational seams. A pair that touches a laminar region takes t
 scalars with a Schmidt number follow the momentum face viscosity. `"owner"` is the default and keeps every earlier result. `pair`
 has no effect on a mesh without periodic patches.
 
-The same key applies to the other models (ADR 0212): each diffusivity takes on both faces of a pair the formula of the model's
+Walls across a periodic side (ADR 1838): `turbulence.periodic_seam.wall_distance` says which walls the distance to the nearest
+wall counts, for `k_epsilon`, `k_omega_sst`, `spalart_allmaras`, `smagorinsky`, `wale` and `mixing_length`. `"inside"` (the
+default, every earlier result) counts only the walls of the mesh. A wall just behind a periodic side is then not seen, and the
+distance is too large next to that side. This is a fault, kept as the default so that earlier results stay. `"across"` also counts
+the walls behind the sides, as a mesh of several periods would. Other models refuse it. The moving steps of a sliding mesh with
+`k_omega_sst` count the walls one period to each side also with `"inside"`; with `"across"` there is no such limit. Measured with k-omega SST and wall functions
+on a row of ellipses, 8 cells a pitch, the default against `"across"`:
+
+| Row | Drag | Lift | Pressure loss |
+|---|---|---|---|
+| bodies turned by 60 degrees, straight side halfway | 0.00 % | 0.00 % | 0.00 % |
+| bodies turned by 45 degrees, straight side halfway | -0.02 % | 0.00 % | -0.02 % |
+| bodies not turned, side close below the body (0.02 of the chord) | +0.15 % | +2.8 % | +0.16 % |
+| the same with Spalart-Allmaras | +0.07 % | +1.0 % | +0.07 % |
+
+So lay the sides halfway between the walls, or set `"across"` where a side must run close along a wall.
+
+The `diffusivity` key applies to the other models too (ADR 0212): each diffusivity takes on both faces of a pair the formula of the model's
 internal faces with the pair's weight. k-epsilon: the momentum face viscosity and the face eddy viscosity of its k and epsilon
 diffusivities. Spalart-Allmaras: the momentum face viscosity and the `nuTilda` diffusivity (which already takes one value per pair
 by default, the value at the periodic face; `pair` gives it the internal-face rule, which differs where `nuTilda < 0`). `rsm`: the
@@ -4747,7 +4764,8 @@ square, both are equally near.
   wall. The result no longer depends on rounding, on the numbering or on the unit of length.
 
 It acts in `k_epsilon`, `k_omega_sst` and `spalart_allmaras`, and in `smagorinsky` and `mixing_length` with
-`wall_damping = "van_driest"`, there in every cell halfway between two walls. Other models refuse it. On a box of 32 x 32 cells the choice
+`wall_damping = "van_driest"`, there in every cell halfway between two walls. With
+`periodic_seam.wall_distance = "across"` walls seen across a periodic side count there too. Other models refuse it. On a box of 32 x 32 cells the choice
 changed the friction of a whole wall by half a per cent with `k_omega_sst` and by less than 1e-4 with the others; single faces near a
 corner can change more. Nothing changes where no cell has two equally near walls. See
 [ADR 1810](adr/1810-f1754-registration-two-walls-equally-near-a-cell.md).

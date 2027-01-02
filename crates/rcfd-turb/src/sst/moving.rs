@@ -17,12 +17,12 @@
 
 use super::{wall_omega, KOmegaSst, SstTime};
 use crate::eddy::patch_faces;
-use crate::wall::wall_distance_periodic;
+use crate::wall::{wall_distance_across, wall_distance_periodic};
 use rcfd_core::Result;
 use rcfd_fv::bc::{FixedValue, Profile};
 use rcfd_fv::ddt::{History, TimeScheme};
 use rcfd_fv::pimple::closure::SlidingMove;
-use rcfd_fv::{FvMatrix, PeriodicPair, ScalarField};
+use rcfd_fv::{FvGeometry, FvMatrix, PeriodicPair, ScalarField};
 use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, SolveControl};
 use rcfd_mesh::PatchKind;
 
@@ -87,14 +87,24 @@ impl SstMoving {
 }
 
 impl KOmegaSst {
+    /// The distance to the nearest wall on the current mesh `g` of a sliding step: to the walls and their images one period away (ADR
+    /// 1273 D3), or across any number of sides after [`KOmegaSst::set_walls_across`] (ADR 1838).
+    pub fn moved_wall_distance(&self, g: &FvGeometry) -> Result<Vec<f64>> {
+        let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+        if self.walls_across {
+            wall_distance_across(g, &walls)
+        } else {
+            wall_distance_periodic(g, &walls)
+        }
+    }
+
     /// Take the model to the new mesh of a sliding step (ADR 1273 D2); the sweeps until the next call are those of this step.
     /// Call it after [`KOmegaSst::begin_step`].
     pub fn move_to(&mut self, step: &SlidingMove) -> Result<()> {
         let g = step.geom.clone();
         let mesh = &g.mesh;
         let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
-        // D3: the walls of the current mesh and their images one period away
-        let wall_dist = wall_distance_periodic(&g, &walls)?;
+        let wall_dist = self.moved_wall_distance(&g)?;
         let wall_faces = patch_faces(&g, &walls);
         let own = mesh.owner();
         let mut cell_wall_face = vec![usize::MAX; g.n_cells()];

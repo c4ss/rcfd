@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --test wall_distance_across_seam_f1782 a_turn
+diff --git a/crates/rcfd-turb/src/wall.rs b/crates/rcfd-turb/src/wall.rs
+index 57850245e..676f50c71 100644
+--- a/crates/rcfd-turb/src/wall.rs
++++ b/crates/rcfd-turb/src/wall.rs
+@@ -626,7 +626,7 @@ pub(crate) fn distance_and_ways(
+         };
+         let here = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+         let mut side = Crossing {
+-            turn: geom.periodic_rot[pi].unwrap_or(here),
++            turn: here,
+             shift: [0.0; 3],
+             angle: p.rotation.as_ref().map_or(0.0, |r| r.angle),
+         };

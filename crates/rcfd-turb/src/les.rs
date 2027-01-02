@@ -7,7 +7,7 @@
 
 use crate::eddy::{effective_viscosity, patch_faces, SeamPairs};
 use crate::model::{CoefficientInfo, ModelContext, TurbulenceModel};
-use crate::wall::wall_distance;
+use crate::wall::{distance_and_ways, nearest_across, wall_distance, Crossing};
 use rcfd_core::{vec3, Result};
 use rcfd_fv::gradient::green_gauss;
 use rcfd_fv::{FvGeometry, ScalarField, VectorField};
@@ -101,6 +101,9 @@ pub struct WallInfo {
     pub dist: Vec<f64>,
     /// For every cell the index into `faces` of the nearest wall face (by face-centre distance).
     pub nearest: Vec<usize>,
+    wall_names: Vec<String>,
+    /// The ways across the periodic sides that count for `nearest` and `equal`, the first of them none (F-1782, ADR 1838).
+    ways: Vec<Crossing>,
     /// For every cell its equally near wall faces, indices into `faces` (F-1754, ADR 1810); empty: `nearest` alone counts.
     pub equal: Vec<Vec<usize>>,
     /// Wall shear velocity of the wall faces from the last [`WallInfo::update_shear`].
@@ -143,11 +146,35 @@ impl WallInfo {
             faces,
             dist,
             nearest,
+            wall_names: walls.iter().map(|w| w.to_string()).collect(),
+            ways: vec![Crossing::NONE],
             equal: Vec::new(),
             seam: SeamPairs::default(),
             nu,
             geom: geom.clone(),
         })
+    }
+
+    /// The model options of the periodic sides: `periodic_diffusivity` = `owner` | `pair` (F-296, ADR 0212 D5) and `wall_distance` =
+    /// `inside` | `across` (F-1782, ADR 1838); any other is refused as by every model. `key` is the name of the model.
+    pub fn set_option(&mut self, key: &str, name: &str, value: &str) -> std::result::Result<(), String> {
+        match (name, value) {
+            ("periodic_diffusivity", v) => self.seam.set_option(&self.geom, v),
+            ("wall_distance", "across") => self.set_walls_across().map_err(|e| e.to_string()),
+            ("wall_distance", v) => Err(crate::wall::no_such_distance(v)),
+            _ => Err(format!("the model '{key}' has no option '{name}'")),
+        }
+    }
+
+    /// Take the nearest wall also across the periodic sides (F-1782, ADR 1838), and the equally near ones if they count.
+    fn set_walls_across(&mut self) -> Result<()> {
+        if !self.faces.is_empty() {
+            let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+            (self.dist, self.ways) = distance_and_ways(&self.geom, &walls)?;
+            self.nearest = nearest_across(&self.geom, &self.ways, &self.faces);
+            self.set_faster_corner_wall(!self.equal.is_empty());
+        }
+        Ok(())
     }
 
     /// Recompute the wall shear velocity of the wall faces: `u_tau^2 = nu |u_t,c - u_t,w| / d_n`, the tangential velocity
@@ -169,7 +196,8 @@ impl WallInfo {
     }
 
     /// Of several equally near wall faces the greatest shear velocity counts in [`WallInfo::y_plus_cells`] (F-1754, ADR 1810).
-    /// Default off: the first one of the smallest distance, where rounding decides between equal distances.
+    /// Default off: the first one of the smallest distance, where rounding decides between equal distances. With the walls across the
+    /// periodic sides (ADR 1838) those count here too.
     pub fn set_faster_corner_wall(&mut self, on: bool) {
         self.equal.clear();
         if !on || self.faces.is_empty() {
@@ -177,7 +205,8 @@ impl WallInfo {
         }
         let (cc, fc) = (self.geom.mesh.cell_centres(), self.geom.mesh.face_centres());
         let all = (0..self.dist.len()).map(|c| {
-            let far = |i: usize| vec3::norm(vec3::sub(cc[c], fc[self.faces[i]]));
+            let to = |i: usize, w: &Crossing| vec3::norm(vec3::sub(cc[c], w.of(fc[self.faces[i]])));
+            let far = |i: usize| self.ways.iter().map(|w| to(i, w)).fold(f64::INFINITY, f64::min);
             let limit = far(self.nearest[c]) * (1.0 + 2.0 * crate::corner::SAME_DISTANCE);
             let mut at: Vec<usize> = (0..self.faces.len()).filter(|&i| far(i) <= limit).collect();
             crate::corner::keep_nearest(&mut at, far);
@@ -396,16 +425,14 @@ impl TurbulenceModel for AlgebraicSgs {
     fn initialize_from_nut(&mut self, nut: &[f64]) {
         self.nut = nut.to_vec();
     }
-    /// `periodic_diffusivity` = `owner` | `pair` (F-296, ADR 0212 D5), `corner_wall` = `first` | `faster` with van Driest damping
-    /// (F-1754, ADR 1810); any other option is refused as by every model.
+    /// The options of the periodic sides ([`WallInfo`]), and `corner_wall` = `first` | `faster` with van Driest damping (F-1754, ADR
+    /// 1810).
     fn set_option(&mut self, name: &str, value: &str) -> std::result::Result<(), String> {
         if name == "corner_wall" && self.damping {
             self.wall.set_faster_corner_wall(crate::corner::faster(value)?);
             return Ok(());
         }
-        if name != "periodic_diffusivity" {
-            return Err(format!("the model '{}' has no option '{name}'", self.key()));
-        }
-        self.wall.seam.set_option(&self.geom, value)
+        let key = self.key().to_string();
+        self.wall.set_option(&key, name, value)
     }
 }

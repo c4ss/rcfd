@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1838",
+  "item": "F-1782",
+  "base": "3fea4f6cc28bbea96f2b94eea0e25b485a4b6fac",
+  "status": "done",
+  "note": "ADR 1838, 2027-01-01: turbulence.periodic_seam.wall_distance = across counts walls behind a periodic side in the distance to the nearest wall (k_epsilon, k_omega_sst, spalart_allmaras, smagorinsky, wale, mixing_length); off by default. Size of the fault: nothing in rows with the side halfway between the bodies, up to 2.8 % of lift and 0.16 % of drag where a side runs close along a wall. Open: whether across becomes the default, with the count of stored values that then move (row W4).",
+  "follow_ups": []
+}

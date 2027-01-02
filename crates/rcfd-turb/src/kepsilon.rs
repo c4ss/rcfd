@@ -399,6 +399,7 @@ pub struct KEpsilon {
     pub gradient: Option<GradientOptions>,
     /// One diffusivity per periodic seam pair (F-296, ADR 0212 D1): the pairs with `periodic_seam.diffusivity = "pair"`.
     seam: crate::eddy::SeamPairs,
+    wall_names: Vec<String>,
     wall_dist: Vec<f64>,
     wall_faces: Vec<usize>,
     /// Wall face of every wall-adjacent cell (nearest wall face), `usize::MAX` otherwise.
@@ -475,6 +476,7 @@ impl KEpsilon {
             gradient: None,
             seam: Default::default(),
             wall_log: vec![false; geom.n_cells()],
+            wall_names: walls.iter().map(|w| w.to_string()).collect(),
             wall_dist,
             wall_faces,
             cell_wall_face,
@@ -642,6 +644,13 @@ impl KEpsilon {
         self.seam.set(&self.geom, mode)
     }
 
+    /// Take the distance to the nearest wall also across the periodic sides (`turbulence.periodic_seam.wall_distance = "across"`,
+    /// F-1782, ADR 1838).
+    pub fn set_walls_across(&mut self) -> Result<()> {
+        let walls: Vec<&str> = self.wall_names.iter().map(String::as_str).collect();
+        self.wall_dist = crate::wall::wall_distance_across(&self.geom, &walls)?;
+        Ok(())
+    }
     /// The diffusivity rule of the periodic pairs ([`KEpsilon::set_periodic_diffusivity`]).
     pub fn periodic_diffusivity(&self) -> crate::SeamDiffusivity {
         self.seam.mode()
