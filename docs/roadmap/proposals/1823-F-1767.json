@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1823",
+  "item": "F-1767",
+  "base": "377fae422933020d08683109da7a7e47e46454b6",
+  "status": "partial",
+  "note": "ADR 1823, 2027-01-02, partial: a contact without friction goes on to at most 100 passes in a load step while its largest gap falls by 1 percent or more in each, so a joint with a corner triangle of a hundredth of its area settles in 31 passes where it was an error after 20; the warning and the error name the node with almost no area and what helps. Cases that settled before keep every bit.",
+  "gap": "In the measured joint, triangles of 0.5 and 0.7 percent of the area still end with the error of the gap tolerance: their gap falls by less than 1 percent a pass. Larger faces at that place or a larger tolerance help, and the error says so.",
+  "follow_ups": []
+}

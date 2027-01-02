@@ -72,3 +72,24 @@ The margin between 1.5 percent a pass and the end at 1 percent is thin, and the 
 | P6 | `s` = 0.007, 0.005, 0.003 and 0.001, as a case file: each settles, or ends with an error that names the tip, its share of the area and what helps; and each with `tolerance` = 2e-8 m, which is 0.2 percent of the interference | as said; all four settle with the larger tolerance | D5 | 0.007 and 0.005 end with the error | exact | code verification (behaviour) |
 
 **Decision rule, added:** if any `s` of P6 ends with the error at the default tolerance, that is a named limit of this item, with its `s`, and the item is partial, also when K1 and K2 hold.
+
+## Addendum 2 (2027-01-02): results
+
+Run 53248349942 on Linux, with clippy and the format clean.
+
+| Row | Result | |
+| --- | --- | --- |
+| K1 | the error after 20 passes, 4.12e-9 m left at the tip | met |
+| K2 | a pass leaves 0.9834 of the gap, and 0.8554 with ten times the penalty: 10.000, limits 7 and 13 | met |
+| P1 | 1, 3 and 31 passes for `s` = 1, 0.1 and 0.01 | met |
+| P2 | the normal force is off by 4.9e-7, limit 1e-3; the reference took 242 passes | met |
+| P3 | settles in 1 pass | met |
+| P4, P5 | the warning names the tip and its place, none for `s` = 1; the error after 20 passes | met |
+| P6 | `s` = 0.007 and 0.005 end with the error, which names the tip and what helps; 0.003 and 0.001 settle in 1 pass; with the larger tolerance all four settle in 1 pass | met, with the limit below |
+| R1 | the same bits | met |
+| planted faults | caught by P1 and P5 | found |
+| R2 | the two known misses of F-601 miss as before, after 20 passes | open for the other older tests, which the checks of the request run |
+
+**The cause is shown.** The fall is in proportion to penalty times area, as in the decision above. Its stiffness was estimated wrong: a pass leaves 98 percent and not 80.
+
+**Named limit, so F-1767 is partial.** In this joint triangles of 0.5 and 0.7 percent of the area still end with the error. They miss the tolerance of 3.48e-9 m with 3.7e-9 and 4.4e-9 m, and the gap falls by less than 1 percent a pass. Much flatter ones settle at once, as their gap is below the tolerance from the first pass on. What helps is in the error and in the guide.
