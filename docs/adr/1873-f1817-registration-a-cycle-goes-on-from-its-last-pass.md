@@ -105,3 +105,5 @@ Hosted run 53211400187, on Windows and Linux. **It ran the branch of F-1816 (ADR
 - One test near this, `g_a_cycle_that_does_not_repeat_is_no_result`, expects the error of before F-1812 (ADR 1868). It ran with its new wording, which waits for the maintainer and is not on this branch.
 
 **F-1817 is done** if the checks of the pull request hold the rest of B8.
+
+**Correction to addendum 1:** the new wording of `g_a_cycle_that_does_not_repeat_is_no_result` does not wait any more. The maintainer approved it on 2027-01-01, and it goes in with F-1812.
