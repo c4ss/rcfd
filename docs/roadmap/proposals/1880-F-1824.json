@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1880",
+  "item": "F-1824",
+  "base": "2a3333ccd3a466cccda29b9c2942f9871b17a119",
+  "status": "partial",
+  "note": "ADR 1880, 2027-01-01: three keys solver.linear_upwind_limiter_temperature, _scalars and _species (auto, as_flow, none, barth_jespersen) choose the limiter of linear_upwind for what the flow carries, constant density; auto keeps every earlier result. Warning SV334 names what the limiter of the flow leaves out. The checks have not run yet.",
+  "follow_ups": []
+}

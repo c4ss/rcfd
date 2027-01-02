@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sst_heat_f1796 w1_tetrahedra_on_a_wall_of_given_temperature
+diff --git a/crates/rcfd-api/src/sim/wall_heat.rs b/crates/rcfd-api/src/sim/wall_heat.rs
+index 5390c59e0..8b469d479 100644
+--- a/crates/rcfd-api/src/sim/wall_heat.rs
++++ b/crates/rcfd-api/src/sim/wall_heat.rs
+@@ -122,7 +122,7 @@ impl Simulation {
+                 Some(a) => a.iter().map(|a| a * en.rho_cp).collect(),
+                 None => vec![en.k; g.mesh.n_faces()],
+             };
+-            let gradient = s.convection.needs_gradient();
++            let gradient = false;
+             return Ok(per_area(rcfd_fv::cht::conductive_face_flows_opt(
+                 g, &s.t, &k, gradient, s.gradient,
+             )));

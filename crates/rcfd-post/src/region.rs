@@ -1,6 +1,7 @@
 //! Sums over a part of the volume (F-1605, ADR 1690): a box, a cylinder or a cell zone. A cell on the edge of a box or a
 //! cylinder counts with the part of its volume that lies in it: the cell is divided into tetrahedra from its centre over the
 //! centres of its faces, as its volume is made, and they are clipped by the planes of the region. The value is that of the cell.
+//! In the same way a face of a patch counts with the part of its area in the region ([`Region::faces`], F-1796, ADR 1852 D7).
 
 use crate::port_flow::{angular_momentum, AngularMomentum};
 use rcfd_core::vec3::{self, Vec3};
@@ -14,6 +15,10 @@ const SIDES: usize = 64;
 
 /// A cell with a smaller share of its volume in the region is not in it.
 const SHARE_MIN: f64 = 1e-12;
+
+/// A corner of a face closer to a plane than this share of the size of the face lies on it: a face in the side of a box counts as
+/// inside, whatever the last digits of its points are.
+const ON_PLANE: f64 = 1e-9;
 
 /// A part of the volume.
 #[derive(Debug, Clone, PartialEq)]
@@ -153,6 +158,37 @@ impl Region {
         }
         Ok(Cells(list))
     }
+
+    /// The faces of `patch` in the region, in their order, on the points that the mesh has now, each with its area in it. For a
+    /// zone these are the faces of its cells. A region without a face of the patch is an error.
+    pub fn faces(&self, mesh: &Mesh, patch: &str) -> Result<Faces> {
+        let p = mesh
+            .patch(patch)
+            .ok_or_else(|| Error::PathNotFound(format!("patch '{patch}'")))?;
+        let area = |f: usize| vec3::norm(mesh.face_area_vectors()[f]);
+        let list: Vec<(usize, f64)> = if let Region::Zone(name) = self {
+            let zone = mesh
+                .cell_zone(name)
+                .ok_or_else(|| Error::PathNotFound(format!("cell zone '{name}'")))?;
+            let mut inside = vec![false; mesh.n_cells()];
+            zone.ids.iter().for_each(|&c| inside[c] = true);
+            p.faces()
+                .filter(|&f| inside[mesh.owner()[f]])
+                .map(|f| (f, area(f)))
+                .collect()
+        } else {
+            let shape = self.shape()?;
+            p.faces()
+                .map(|f| (f, shape.share_of_face(mesh, f)))
+                .filter(|&(_, s)| s > SHARE_MIN)
+                .map(|(f, s)| (f, s * area(f)))
+                .collect()
+        };
+        if list.is_empty() {
+            return Err(Error::Other(format!("no face of the patch '{patch}' is in the region")));
+        }
+        Ok(Faces(list))
+    }
 }
 
 impl Shape {
@@ -203,6 +239,61 @@ impl Shape {
     }
 }
 
+impl Shape {
+    /// The share of the area of face `f` that is in the shape.
+    fn share_of_face(&self, mesh: &Mesh, f: usize) -> f64 {
+        let (x, xf, loop_) = (mesh.points(), mesh.face_centres()[f], mesh.face_points(f));
+        let size = loop_
+            .iter()
+            .map(|&p| vec3::norm(vec3::sub(x[p], xf)))
+            .fold(0.0, f64::max);
+        let planes = self.planes.iter().chain(&self.sides);
+        let cut: Vec<&Plane> = planes
+            .filter(|p| vec3::dot(p.normal, xf) - p.d > -size * (1.0 + ON_PLANE))
+            .collect();
+        if cut.is_empty() {
+            return 1.0;
+        }
+        let (mut inside, mut whole) = (0.0, 0.0);
+        for (i, &a) in loop_.iter().enumerate() {
+            let mut part = vec![xf, x[a], x[loop_[(i + 1) % loop_.len()]]];
+            whole += polygon_area(&part);
+            for p in &cut {
+                part = clip_polygon(&part, p, ON_PLANE * size);
+            }
+            inside += polygon_area(&part);
+        }
+        (inside / whole).clamp(0.0, 1.0)
+    }
+}
+
+/// Area of a flat convex polygon.
+fn polygon_area(p: &[Vec3]) -> f64 {
+    let mut sum = [0.0; 3];
+    for k in 2..p.len() {
+        sum = vec3::add(sum, vec3::cross(vec3::sub(p[k - 1], p[0]), vec3::sub(p[k], p[0])));
+    }
+    0.5 * vec3::norm(sum)
+}
+
+/// The part of a convex polygon behind the plane; a corner nearer to it than `near` lies on it.
+fn clip_polygon(points: &[Vec3], p: &Plane, near: f64) -> Vec<Vec3> {
+    let s: Vec<f64> = points.iter().map(|&x| vec3::dot(p.normal, x) - p.d).collect();
+    let mut to = Vec::with_capacity(points.len() + 1);
+    for i in 0..points.len() {
+        let j = (i + 1) % points.len();
+        if s[i] <= near {
+            to.push(points[i]);
+        }
+        if (s[i] <= near) != (s[j] <= near) {
+            let (a, b) = if s[i] <= near { (i, j) } else { (j, i) };
+            let w = (s[a] / (s[a] - s[b])).max(0.0);
+            to.push(vec3::add(points[a], vec3::scale(vec3::sub(points[b], points[a]), w)));
+        }
+    }
+    to
+}
+
 /// Signed volume of a tetrahedron.
 fn volume(t: &[Vec3; 4]) -> f64 {
     let e = |k: usize| vec3::sub(t[k], t[0]);
@@ -243,6 +334,36 @@ fn clip(t: [Vec3; 4], p: &Plane, to: &mut Vec<[Vec3; 4]>) {
         (&[a, b], &[c, d]) => prism([t[a], at(a, c), at(a, d)], [t[b], at(b, c), at(b, d)]),
         (&[a, b, c], &[d]) => prism([t[a], t[b], t[c]], [at(a, d), at(b, d), at(c, d)]),
         _ => unreachable!("four corners"),
+    }
+}
+
+/// Faces of a patch and the area (m2) that each counts with. The sums of the parts of a patch add up to those of the whole.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Faces(pub Vec<(usize, f64)>);
+
+impl Faces {
+    /// Every face of `patch` with its area.
+    pub fn all(mesh: &Mesh, patch: &str) -> Result<Faces> {
+        let p = mesh
+            .patch(patch)
+            .ok_or_else(|| Error::PathNotFound(format!("patch '{patch}'")))?;
+        let sf = mesh.face_area_vectors();
+        Ok(Faces(p.faces().map(|f| (f, vec3::norm(sf[f]))).collect()))
+    }
+
+    /// Area (m2).
+    pub fn area(&self) -> f64 {
+        self.0.iter().map(|&(_, a)| a).sum()
+    }
+
+    /// `sum A f` of boundary-face values (`f[face - first]`, `first` the first boundary face).
+    pub fn integral(&self, first: usize, f: &[f64]) -> f64 {
+        self.0.iter().map(|&(i, a)| a * f[i - first]).sum()
+    }
+
+    /// The values of the faces.
+    pub fn values<'a>(&'a self, first: usize, f: &'a [f64]) -> impl Iterator<Item = f64> + 'a {
+        self.0.iter().map(move |&(i, _)| f[i - first])
     }
 }
 

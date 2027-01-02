@@ -544,6 +544,7 @@ impl Case {
         out.extend(crate::periodic_ddt_opt::check(self));
         out.extend(crate::periodic_scheme_opt::check(self));
         out.extend(crate::upwind_gradient_opt::check(self));
+        out.extend(crate::carried_limiter_opt::check(self));
         out.extend(crate::numbering_opt::check(self));
         out.extend(crate::component_opt::check(self));
         out.extend(crate::symmetry_opt::check(self));
@@ -589,6 +590,7 @@ impl Case {
         out.extend(crate::motions::check(self));
         out.extend(crate::opening::check(self));
         out.extend(crate::region_report::check(self));
+        out.extend(crate::wall_heat::check(self));
         out
     }
 }

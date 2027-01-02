@@ -1,0 +1,27 @@
+{
+  "form": 1,
+  "adr": "1852",
+  "item": "F-1796",
+  "base": "3544a8f66309cafe40ec95228738c7b47a38ee4f",
+  "status": "partial",
+  "note": "ADR 1852, 2027-01-01, partial: steady runs of constant density with k_omega_sst carry temperature with the eddy diffusivity nu_t/Pr_t and the law of the wall for heat; wall heat flux and film coefficient are fields, and reports take a part of a patch. Pipes read 0.95 to 1.11 of the correlation on bricks and 0.85 on tetrahedra with layers from y+ 1 (limit 15 %); the heat balance closes to 2e-13; laminar runs keep every byte.",
+  "gap": "L1 and L4 missed: on layers with faces of 80 degrees and more the flow diverges with the default solver.velocity_correction, with or without temperature; the run ends with a message that names the cure, and with face_flux both settle (L1b, L4b). On fine layers with tetrahedra in the core the heat can read up to a quarter low, cause open (F-1808).",
+  "follow_ups": [
+    {
+      "key": "flow-held",
+      "title": "Temperature computed on a flow that is held still",
+      "deps": [
+        "F-1796"
+      ],
+      "acceptance": "A continued steady run with a new key keeps velocity, pressure and turbulence of its restart file unchanged in every bit and solves for the temperature only; the settled temperature equals that of the full run to 1e-6 of its range. Limits for the time saved are registered before the run."
+    },
+    {
+      "key": "other-models",
+      "title": "Heat with k_epsilon and Spalart-Allmaras in steady runs of constant density",
+      "deps": [
+        "F-1796"
+      ],
+      "acceptance": "The same module serves both models; the rows C1, C2, B1 and D1 of ADR 1852 are registered for each with their limits before the runs."
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sst_heat_f1796 c2_b_g_k1_wall_function_prandtl_071
+diff --git a/crates/rcfd-api/src/sim/wall_heat.rs b/crates/rcfd-api/src/sim/wall_heat.rs
+index 5390c59e0..88aacf2fb 100644
+--- a/crates/rcfd-api/src/sim/wall_heat.rs
++++ b/crates/rcfd-api/src/sim/wall_heat.rs
+@@ -157,7 +157,7 @@ impl Simulation {
+         let wall = self.energy.as_ref().map(|en| en.solver.t.boundary_values(&self.geom));
+         Ok(q.iter()
+             .zip(wall.unwrap_or_default())
+-            .map(|(q, t)| if t == reference { 0.0 } else { q / (reference - t) })
++            .map(|(q, t)| if t == reference { 0.0 } else { q / (t - reference) })
+             .collect())
+     }
+ 

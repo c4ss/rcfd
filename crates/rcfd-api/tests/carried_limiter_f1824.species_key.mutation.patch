@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test carried_limiter_f1824 l8_the_warning_names_what_lacks_the_limiter
+diff --git a/crates/rcfd-api/src/carried_limiter_opt.rs b/crates/rcfd-api/src/carried_limiter_opt.rs
+index ba6325c71..f7c4fb152 100644
+--- a/crates/rcfd-api/src/carried_limiter_opt.rs
++++ b/crates/rcfd-api/src/carried_limiter_opt.rs
+@@ -23,7 +23,7 @@ impl Quantity {
+         match self {
+             Quantity::Temperature => "solver.linear_upwind_limiter_temperature",
+             Quantity::Scalars => "solver.linear_upwind_limiter_scalars",
+-            Quantity::Species => "solver.linear_upwind_limiter_species",
++            Quantity::Species => "solver.linear_upwind_limiter_scalars",
+         }
+     }
+ 

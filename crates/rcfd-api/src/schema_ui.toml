@@ -356,6 +356,10 @@ help = "Let warm fluid rise and cool fluid sink (Boussinesq)."
 label = "Solve for temperature"
 help = "Turn on the temperature equation alongside the flow."
 
+[keys."energy.film_reference_temperature"]
+label = "Film reference temperature"
+help = "The temperature that the film coefficient of the walls refers to, such as that of the inlet."
+
 [keys."energy.heat_source"]
 advanced = "The ideal-gas solver only."
 
@@ -1065,6 +1069,18 @@ advanced = "Makes a result independent of the order of the nodes in the mesh fil
 [keys."solver.linear_upwind_limiter"]
 see = "case-schema.md#limited-linear-upwind-extrapolation-solverlinear_upwind_limiter"
 advanced = "A discretisation detail of the solver kernel; the default is the tested choice."
+
+[keys."solver.linear_upwind_limiter_temperature"]
+see = "case-schema.md#a-limiter-for-what-the-flow-carries-f-1824-adr-1880"
+advanced = "Only with a limiter for the flow, to choose that of the temperature apart from it; the default keeps earlier results."
+
+[keys."solver.linear_upwind_limiter_scalars"]
+see = "case-schema.md#a-limiter-for-what-the-flow-carries-f-1824-adr-1880"
+advanced = "Only with a limiter for the flow, to choose that of the scalars apart from it; the default keeps earlier results."
+
+[keys."solver.linear_upwind_limiter_species"]
+see = "case-schema.md#a-limiter-for-what-the-flow-carries-f-1824-adr-1880"
+advanced = "Only with a limiter for the flow, to choose that of the species apart from it; the default keeps earlier results."
 
 [keys."solver.linear_upwind_gradient"]
 see = "case-schema.md#neighbours-of-the-linear-upwind-gradient-solverlinear_upwind_gradient-f-1570-adr-1670"

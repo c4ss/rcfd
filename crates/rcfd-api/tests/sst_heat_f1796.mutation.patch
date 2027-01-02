@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test sst_heat_f1796 m1_a_uniform_temperature_stays_uniform_in_an_unsettled_flow
+diff --git a/crates/rcfd-api/src/sim.rs b/crates/rcfd-api/src/sim.rs
+index 90e932227..02f1b25a1 100644
+--- a/crates/rcfd-api/src/sim.rs
++++ b/crates/rcfd-api/src/sim.rs
+@@ -2615,7 +2615,7 @@ impl Simulation {
+             solver.gradient = gradient_options(case);
+             solver.coupled = crate::periodic_scheme_opt::internal(case); // ADR 1562 D2
+             let turbulent = wall_heat::TurbulentHeat::from_case(case, &solver);
+-            solver.advective = turbulent.is_some(); // ADR 1852 D9
++            solver.advective = false; // ADR 1852 D9
+             if turbulent.is_some() && get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
+                 solver.limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
+                 // ADR 1852 D5
