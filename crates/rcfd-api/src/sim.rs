@@ -4510,7 +4510,9 @@ impl Simulation {
                 let mut slips = crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p);
                 if s.history.is_empty() {
                     // SV339 (ADR 1859 D8)
-                    slips.extend(crate::mass_error_opt::open_start(&self.case, &self.geom, &s.phi, self.dt));
+                    slips.extend(crate::mass_error_opt::open_start(
+                        &self.case, &self.geom, &s.phi, self.dt,
+                    ));
                 }
                 slips
             }
