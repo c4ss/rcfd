@@ -312,7 +312,8 @@ fn n1_a_report_that_fails_is_told_once() {
     println!("N1 {told:#?}");
     let names: Vec<&str> = told.iter().filter_map(|w| w["report"].as_str()).collect();
     assert_eq!(names, ["lightest", "twice"]);
-    assert_eq!((&told[0]["step"], &told[1]["step"]), (&1.into(), &5.into()));
+    assert_eq!(told[0]["step"], 1);
+    assert_eq!(told[1]["step"], 5);
     let message = told[0]["message"].as_str().unwrap();
     assert!(message.contains("'lightest'") && message.contains("'rho'"), "{message}");
     let page = sim.html_report();
