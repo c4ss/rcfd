@@ -1,0 +1,13 @@
+diff --git a/crates/rcfd-linalg/tests/hierarchy_bits_f1376.rs b/crates/rcfd-linalg/tests/hierarchy_bits_f1376.rs
+index d865c1d22..386ca6b93 100644
+--- a/crates/rcfd-linalg/tests/hierarchy_bits_f1376.rs
++++ b/crates/rcfd-linalg/tests/hierarchy_bits_f1376.rs
+@@ -365,7 +365,7 @@ fn l2_the_hierarchy_has_the_bits_of_the_set_up_of_before() {
+         assert!(levels.len() >= 3, "{name}: too few levels to show anything");
+         for threads in [1, 2] {
+             on_threads(threads, || {
+-                let amg = Amg::new(a, s);
++                let amg = Amg::with_stored_zeros(a, s);
+                 assert_eq!(amg.n_levels(), levels.len(), "{name}");
+                 for (l, (op, p)) in levels.iter().enumerate() {
+                     same(amg.level_operator(l), op, &format!("{name}, operator {l}"));
