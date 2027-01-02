@@ -136,7 +136,11 @@ pub(crate) fn turbulent(case: &Case) -> bool {
 /// The checks of the keys and of the reports that read the two fields.
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    if get_f(case, PRANDTL_KEY) != 0.9 && !(crate::turb::enabled(case) && flag(case, "energy.enabled")) {
+    // a gas has its own check of the key (`vd::check`)
+    if get_f(case, PRANDTL_KEY) != 0.9
+        && !crate::vd::enabled(case)
+        && !(crate::turb::enabled(case) && flag(case, "energy.enabled"))
+    {
         out.push(diag(
             PRANDTL_KEY,
             "the turbulent Prandtl number needs turbulence.model = \"k_omega_sst\" and energy.enabled = true",
@@ -181,7 +185,17 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
     let heat = turbulent(case);
     for n in case.tree.names("reports").unwrap_or_default() {
         let of = |k: &str| format!("reports.{n}.{k}");
-        if get_s(case, &of("type")) != "heat_flow" || get_f(case, &of("conductivity")) <= 0.0 {
+        if get_s(case, &of("type")) != "heat_flow" {
+            continue;
+        }
+        let part = !matches!(get_s(case, &of("region.shape")).as_str(), "" | "unset");
+        if part && crate::vd::enabled(case) {
+            out.push(diag(
+                &of("region"),
+                "a heat_flow over a region needs a flow of constant density; the whole patch works with a gas",
+            ));
+        }
+        if get_f(case, &of("conductivity")) <= 0.0 {
             continue;
         }
         if heat {
@@ -189,7 +203,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
                 &of("conductivity"),
                 "with a turbulence model the heat flow is that of the energy equation; remove this key",
             ));
-        } else if !get_s(case, &of("region.shape")).is_empty() && get_s(case, &of("region.shape")) != "unset" {
+        } else if part {
             out.push(diag(
                 &of("conductivity"),
                 "a heat_flow over a region takes the conductivity of the run; remove this key",

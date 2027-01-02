@@ -268,4 +268,15 @@ Hosted run 53191933841 (the code of 6212d956f, Ubuntu), 16 of 18 tests passed; A
 
 Still open: the join with the growth rule of F-1797, and `heat_flow` and the temperature with the smoother limiter of F-1766, once those are on main.
 
-Size (actual): partial; 11 amendments; 0 heavy runs; 1 question; the bytes read were not measured.
+## Amendment 12, 2027-01-02: joined with the gas solver of F-1503
+
+F-1503 (ADR 1646) is on main, so "its branch is not taken in" no longer describes this one. What the join means:
+
+- **Each solver keeps its own heat.** `fluid.density = "ideal_gas"` goes to the checks and the model of ADR 1646, constant density to those of this record. The law `SpaldingLaw::t_plus` exists once and both call it.
+- **The key `fluid.prandtl_turbulent` has one meaning.** ADR 1646 refused it at constant density, as a setting of the gas. It is now refused there only without `k_omega_sst` or without temperature. For a gas its refusal is unchanged.
+- **The refusal at constant density** that ADR 1646 R holds in place, "RANS turbulence together with the energy equation is not supported", now has the words "in this set-up" and the reason. The case of that test leaves `energy.buoyancy` at `true` and so is still refused. That test is not changed.
+- **New refusal:** `heat_flow` over a region with a variable-density fluid. The face values of D6 do not exist there, and the run would have failed only when the report was read. One more row in R1 holds this and the two lines above for a gas.
+
+No limit changes. This join was not run by hand; the tests of both records run in the checks of the pull request.
+
+Size (actual): partial; 12 amendments; 0 heavy runs; 1 question; the bytes read were not measured.
