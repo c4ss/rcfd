@@ -1,4 +1,4 @@
-# F-1793, ADR 1849 amendment 4. On this run-only branch. `try` starts every set-up; then the short opening of the candidate; then the
+# F-1793, ADR 1849 amendment 6: the two runs that never ran. On this run-only branch. `try` starts every set-up; then the short opening of the candidate; then the
 # held valves, those of the candidate only if C1 is met.
 name: F-1793 mesh
 on:
@@ -9,68 +9,15 @@ permissions:
 env:
   CARGO_TERM_COLOR: never
 jobs:
-  try:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Every set-up, four minutes each
-        shell: bash
-        run: |
-          set +e
-          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
-          bad=0
-          for r in base flux upwind_rho candidate; do
-            E=$(bash .github/f1793-scheme.sh $r | tail -1); [ -x "$E" ] || exit 1
-            export E
-            printf '%s\n' 0.6667 1 1.5 | RAYON_NUM_THREADS=1 xargs -P 3 -I{} bash .github/f1793-mesh.sh $r {} 240
-            for m in 0.6667 1 1.5; do
-              n=${r}_$m.txt; echo "== $r $m: $(grep -ac '^PASS' $n) steps"; grep -a "^PASS" $n | tail -2; grep -aE "panicked|ended with" $n
-              grep -a -A3 "panicked" $n
-              # stopped by the clock, or done
-              grep -qE "ended with (0|124)$" $n && grep -aq "^PASS" $n || bad=1
-            done
-          done
-          exit $bad
-
-  opening:
-    needs: try
-    runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    outputs:
-      go: ${{ steps.c1.outputs.go }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: c1
-        name: C1, the short opening of the candidate
-        shell: bash
-        run: |
-          set +e
-          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
-          E=$(bash .github/f1793-scheme.sh base | tail -1); [ -x "$E" ] || exit 1
-          export PASS_LOG=1 TRIAL_SCHEME=van_albada TRIAL_FLUID='density_scheme = "upwind"
-          pressure_upwind = "flux"'
-          timeout 16000 "$E" --ignored --nocapture f1793_valve > o.txt 2>&1; code=$?
-          echo "== candidate"; grep -aE "^trial|^VALVE|^PASS|panicked" o.txt; echo "ended with $code"
-          [ $code = 0 ] || exit 1
-          all=$(grep -ac "^PASS" o.txt); settled=$(grep -a "^PASS" o.txt | grep -c "settled true")
-          mass=$(grep -ao "V2 mass balance [^ ]*" o.txt | awk '{print $4}')
-          go=$(awk -v a=$all -v s=$settled -v m=$mass 'BEGIN{print (s>=0.9*a && m<=1e-10) ? "true" : "false"}')
-          echo "C1: $settled of $all steps settled, mass $mass: met $go"
-          echo "go=$go" >> "$GITHUB_OUTPUT"
-
   held:
-    needs: opening
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {runs: "base", meshes: "0.6667"}
-          - {runs: "flux upwind_rho", meshes: "0.6667 1"}
-          - {runs: "flux", meshes: "1.5"}
-          - {runs: "upwind_rho", meshes: "1.5"}
+          - {runs: "upwind_rho", meshes: "0.6667"}
+          - {runs: "upwind_rho", meshes: "1"}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The valve held at 4 mm
@@ -85,35 +32,7 @@ jobs:
           done
           bad=0
           for r in ${{ matrix.runs }}; do for m in ${{ matrix.meshes }}; do
-            n=${r}_$m.txt; echo "== ${r}_$m"; grep -aE "^mesh_|^PASS|^HELD|panicked|ended with" $n; grep -q "ended with 0$" $n || bad=1
+            n=${r}_$m.txt; echo "== ${r}_$m"; grep -aE "^mesh_|^PASS|^HELD|panicked|ended with" $n; grep -q "ended with 0$" $n && [ "$(grep -ac "^PASS" $n)" = 250 ] || bad=1
           done; done
           exit $bad
 
-  held_candidate:
-    needs: opening
-    if: needs.opening.outputs.go == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 355
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runs: "candidate", meshes: "0.6667 1"}
-          - {runs: "candidate", meshes: "1.5"}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: The valve held at 4 mm
-        shell: bash
-        run: |
-          set +e
-          rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0
-          for r in ${{ matrix.runs }}; do
-            E=$(bash .github/f1793-scheme.sh $r | tail -1); [ -x "$E" ] || exit 1
-            export E
-            printf '%s\n' ${{ matrix.meshes }} | xargs -P 2 -I{} bash .github/f1793-mesh.sh $r {}
-          done
-          bad=0
-          for r in ${{ matrix.runs }}; do for m in ${{ matrix.meshes }}; do
-            n=${r}_$m.txt; echo "== ${r}_$m"; grep -aE "^mesh_|^PASS|^HELD|panicked|ended with" $n; grep -q "ended with 0$" $n || bad=1
-          done; done
-          exit $bad
