@@ -310,7 +310,7 @@ fn f1_r1_a_free_setting_is_not_named_and_changes_no_bit() {
     for free in FREE_SETTINGS.iter().filter(|f| !no_solver_reads.contains(f)) {
         let under = |m: &&str| m.strip_prefix(free).is_some_and(|r| r.is_empty() || r.starts_with('.'));
         assert!(
-            measured.iter().any(|m| under(&m)),
+            measured.iter().any(under),
             "R1: {free} is free and not measured"
         );
     }
