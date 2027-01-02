@@ -371,7 +371,6 @@ fn w10_refused_where_it_was_not_tried() {
         ("compressible", algorithm("compressible")),
         ("periodic_scheme", solver("periodic_scheme = \"internal\"")),
         ("frozen_flow", solver("frozen_flow = true")),
-        ("fluid.density", format!("{base}[fluid]\ndensity = \"ideal_gas\"\n")),
         ("multiphase.enabled", format!("{base}[multiphase]\nenabled = true\n")),
         ("mrf", format!("{base}[sources.turning]\ntype = \"mrf\"\n")),
     ];

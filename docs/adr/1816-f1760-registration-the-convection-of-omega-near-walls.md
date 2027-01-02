@@ -319,3 +319,7 @@ Hosted run 53081879522 of F-1746, free meshes of tetrahedra, `point_neighbours`,
 **Decision of the lead, 2027-01-01:** the run on the registered mesh is put off, since up to 30 job hours would hold up finished requests. W5 stays open, without a verdict. The plan above stays registered.
 
 **Correction to addendum 4:** the jobs were stopped by the limit of 350 minutes in that workflow, not by GitHub's own limit of 6 hours. The run on the registered mesh was still changing: the friction on the floor came within 0.1 percent of its last value only at iteration 4943 of 5000, on the 0.08 mesh at 870.
+
+## Amendment, 2027-01-02, before the run: W10 without the gas
+
+F-1835 is to bring this key to the gas solver and lifts this refusal. So row W10 no longer asks for the refusal of `fluid.density`; the code goes on refusing it with the same words. The refusal for a gas stays until F-1835 and is not held by a test until then. All other refusals of W10 stay in the test, and the planted fault of this item uses W1 only.
