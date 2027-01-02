@@ -202,7 +202,7 @@ fn p2_the_place_of_the_pressure_reference_does_not_matter() {
         let first = at(0);
         let far: Vec<f64> = [5, 55, 99].into_iter().map(|c| apart(&first, &at(c))).collect();
         let most = far.iter().copied().fold(0.0, f64::max);
-        println!("P2 pair_mean {mean}: {far:.2e?}");
+        println!("P2 pair_mean {mean}: {far:?}");
         if mean {
             assert!(most <= 1e-8, "P2: {most:e}");
         } else {
@@ -258,7 +258,7 @@ fn p10_a_porous_block_at_one_end() {
     let mesh = bricks(1.0, 0.0);
     let run = |key: &str| ended(&channel(&mesh, FORCE, block, &format!("{SIMPLEC}{key}")));
     let (owner, mean) = (sums(&run("")), sums(&run(MEAN)));
-    println!("P10: owner {owner:.2e?}, pair_mean {mean:.2e?}");
+    println!("P10: owner {owner:?}, pair_mean {mean:?}");
     assert!(owner.0 > 1e-4, "P10: no case: {:e}", owner.0);
     assert!(mean.0 <= 1e-9 && mean.1 <= 1e-9, "P10: {mean:?}");
 }
