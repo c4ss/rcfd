@@ -16,7 +16,7 @@ use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section, SectionState, Tightened};
 
 /// The keys of `[contact_solver]` that are for states alone.
-const KEYS: [&str; 8] = [
+const KEYS: [&str; 9] = [
     "state_path",
     "cycle",
     "max_passes",
