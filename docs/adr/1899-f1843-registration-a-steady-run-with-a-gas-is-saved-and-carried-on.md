@@ -80,7 +80,23 @@ Run 1, Windows, commit 8046a2f2b. Met: B1 to B5, N2, W1, W3, O1, P1, P2 (the fil
 - **N1, `body_ratio`: no case reads it.** The table above is wrong there. The ratio goes into the wall pressure of the next iteration and from there only into the gradient of the velocity correction without a body force. With gravity, the one case that has the ratio, that correction takes another path. So no number of a steady `low_mach` run follows from it. It stays in the file, since the solver keeps it between iterations and a later change may read it. N1 no longer names it; the other 14 entries were each read by at least one case.
 - **W2, the text of the warning.** The test looked for "7e-5, in the file 6e-5", the warning says "0.00007, in the file 0.00006". The values, the count and the entry of the report were right. The test takes the words of the program.
 
+## Amendment 3 (the second step: `compressible` mode; before any run of it)
+
+Asked for by the lead after `low_mach` was green. Design D2 changes: steady runs with `fluid.mode = "compressible"` write and take a file too. An ideal gas only; a real gas and runs in time stay refused.
+
+- **What this mode carries beyond the table above**, read from the source: the total enthalpy `h` of the cells, which the energy equation starts from; and the static pressure and temperature on an inlet of given total values, which the next iteration forms anew, but outputs read before it. Nothing else.
+- **D3 gains a pair**: a file of one `fluid.mode` into a case of the other is an error that names both.
+- **W1**: that pair in both directions, in place of "`low_mach` into `compressible` is refused because no file exists there". **W3**: the row "gas `compressible`" goes, since this run writes a file now.
+- **N1** gains `h`; **N2** gains a `compressible` case with 24 arrays.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| B6 | bits, as B1, N = 24, `compressible` mode, a channel of air at a Mach number of 0.3 with one heated wall: an inlet of total values with each of `simple`, `simplec` and laminar, `k_omega_sst`; an inlet of given speed with `simplec`, `k_omega_sst` | 0 differing | row 1 | 0 | exact | code verification |
+| B7 | as B5 through the program, 1 and 2 threads, `compressible`, total values, `simplec`, `k_omega_sst` | equal bytes | row 1 | equal | exact | code verification |
+
+Both planted faults stand for this mode too: B6 is in the same test as B1. An inlet of given mass flow diverged in this channel within 10 iterations in a trial without any file, with the program of `low_mach`, so this mode has no row with one.
+
 ## For the lead: roadmap entries
 
 - F-1843, "A steady run with a gas is saved and carried on": new; done if all rows hold.
-- The `compressible` mode and runs in time with a gas: items of their own; the cost is in the results.
+- Runs in time with a gas: an item of its own; the cost is in the results.

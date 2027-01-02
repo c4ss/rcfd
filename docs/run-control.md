@@ -318,10 +318,10 @@ A checkpoint is available for:
 
 - of those transient runs, also the ones on a sliding mesh whose rotor turns at a constant `mesh.sliding.angular_velocity`, laminar or
   with `k_omega_sst` (F-1452, [ADR 1591](adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md)), see [below](#a-run-on-a-sliding-mesh);
-- steady SIMPLE/SIMPLEC runs with `fluid.density = "ideal_gas"` and `fluid.mode = "low_mach"`, laminar or with `k_omega_sst` (F-1843,
+- steady SIMPLE/SIMPLEC runs with `fluid.density = "ideal_gas"`, in both modes of `fluid.mode`, laminar or with `k_omega_sst` (F-1843,
   [ADR 1899](adr/1899-f1843-registration-a-steady-run-with-a-gas-is-saved-and-carried-on.md)), see [below](#a-steady-run-with-a-gas).
 
-Other runs (compressible, other turbulence models, energy or scalars in transient runs) report a `warning` event instead of
+Other runs (`solver.algorithm = "compressible"`, a real gas, other turbulence models, energy or scalars in transient runs) report a `warning` event instead of
 writing one, which names the setting that is the reason, and `--continue-from` fails with exit 1.
 
 What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md)):
@@ -473,14 +473,14 @@ The second case has `solver.algorithm = "piso"` or `"pimple"` and the same mesh.
 `--continue-from`, `--restart-from`. A run that is carried on gives the bits of the uninterrupted one. The file is one of its own kind
 (`meta.kind` is `rcfd-gas-checkpoint`), and an older rcfd refuses it.
 
-- It starts a run with `fluid.density = "ideal_gas"` and `fluid.mode = "low_mach"`, the same turbulence model and the same mesh only.
+- It starts a run with `fluid.density = "ideal_gas"`, the same `fluid.mode`, the same turbulence model and the same mesh only.
   No transfer to another mesh, no `--interpolate-checkpoint`, and not into a run in time.
 - `fluid.gas_constant`, `fluid.gamma` and `fluid.reference_pressure` must be those of the file: its density and pressure follow from
   them. The error names the key and both values.
 - Any other key of `[fluid]` may differ, such as the viscosity. One `warning` of `kind = "restart_gas_data"` and the field `fluid` of the
   report of `--restart-from` name each with both values.
 - In a closed domain the mass is that of the file, also where `initial.temperature` was changed since.
-- Runs with `fluid.mode = "compressible"`, with `fluid.density = "real_gas"` and runs in time with a gas write none.
+- Runs with `fluid.density = "real_gas"` and runs in time with a gas write none.
 
 ### A run on a sliding mesh
 

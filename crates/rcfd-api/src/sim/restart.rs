@@ -784,7 +784,7 @@ impl Simulation {
     /// laminar constant-density PISO/PIMPLE run without energy, scalars, statistics, rheology,
     /// user functions or conjugate heat transfer, also on a sliding mesh that turns at a constant
     /// speed (ADR 1591); and the same runs with a
-    /// two-equation turbulence model (ADR 1383 D4). Also a steady run with an ideal gas in `low_mach` mode (ADR 1899).
+    /// two-equation turbulence model (ADR 1383 D4). Also a steady run with an ideal gas (ADR 1899).
     pub fn supports_restart(&self) -> bool {
         match &self.turb {
             Some(t) => self.turbulence_state(t).is_ok(),

@@ -1,11 +1,11 @@
 // ADR 1899: the record of this file, the primary ADR of its tests.
-//! F-1843 (ADR 1899), rows B4 and B5: a run with an ideal gas that the command line stops and carries on ends in the files of the
+//! F-1843 (ADR 1899), rows B4, B5 and B7: a run with an ideal gas that the command line stops and carries on ends in the files of the
 //! uninterrupted run, byte for byte, with 1 and with 2 threads.
 
 #[path = "../../rcfd-api/tests/f1843/mod.rs"]
 mod f1843;
 
-use f1843::{closed_box, Channel, CHANNEL};
+use f1843::{closed_box, compressible, Channel, CHANNEL, TOTAL};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -47,6 +47,10 @@ fn b4_b5_a_stopped_run_ends_in_the_files_of_the_uninterrupted_one() {
             .text(),
         ),
         ("box", closed_box("simplec", 64)),
+        (
+            "compressible",
+            compressible("simplec", true, TOTAL).replace("nx = 24\nny = 12", "nx = 100\nny = 50"),
+        ),
     ] {
         let file = d.join(format!("{name}.toml"));
         std::fs::write(&file, &text).unwrap();

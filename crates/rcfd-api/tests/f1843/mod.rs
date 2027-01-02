@@ -162,7 +162,74 @@ tolerance_p = 1e-14
     )
 }
 
-/// The cases of rows B1, B2 and B3.
+/// The inlet of the channel below: total values, or a speed.
+pub const TOTAL: &str = "inlet = \"stagnation\"\ntotal_pressure_value = 1.08e5\ntemperature_value = 306.0\n";
+pub const FAST: &str = "velocity = \"fixed\"\nvelocity_value = [100.0, 0.0, 0.0]\ntemperature_value = 300.0\n";
+
+/// A channel of air at a Mach number of 0.3 in `compressible` mode, one wall heated.
+pub fn compressible(algorithm: &str, sst: bool, inlet: &str) -> String {
+    let alpha_p = alpha_p(algorithm);
+    let (mu, model, spec) = if sst {
+        (
+            1e-4,
+            "[turbulence]\nmodel = \"k_omega_sst\"\nrelax = 0.6\nk_initial = 24.0\nomega_initial = 2400.0\n",
+            "turbulence_spec = \"values\"\nk_value = 24.0\nomega_value = 2400.0\n",
+        )
+    } else {
+        (6e-3, "", "")
+    };
+    format!(
+        r#"
+[mesh]
+generator = "box_2d"
+nx = 24
+ny = 12
+lx = 0.4
+ly = 0.1
+[fluid]
+density = "ideal_gas"
+mode = "compressible"
+gas_constant = 287.0
+gamma = 1.4
+viscosity = {mu:?}
+reference_pressure = 1e5
+[energy]
+enabled = true
+[initial]
+velocity = [100.0, 0.0, 0.0]
+temperature = 300.0
+{model}
+[boundaries.xmin]
+{inlet}{spec}temperature = "fixed"
+[boundaries.xmax]
+velocity = "zero_gradient"
+pressure = "fixed"
+pressure_value = 1e5
+[boundaries.ymin]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 400.0
+[boundaries.ymax]
+velocity = "fixed"
+[reports.heat]
+type = "heat_flow"
+patch = "ymin"
+[reports.out]
+type = "mass_flow"
+patch = "xmax"
+[solver]
+algorithm = "{algorithm}"
+alpha_p = {alpha_p:?}
+alpha_u = 0.7
+convection = "linear_upwind"
+max_iterations = 100000
+tolerance_u = 1e-14
+tolerance_p = 1e-14
+"#
+    )
+}
+
+/// The cases of rows B1, B2, B3 and B6.
 pub fn held() -> Vec<(String, String)> {
     let mut out = Vec::new();
     for algorithm in ["simple", "simplec"] {
@@ -206,5 +273,14 @@ pub fn held() -> Vec<(String, String)> {
             ..CHANNEL
         },
     ));
+    for (name, algorithm, sst, inlet) in [
+        ("simple, laminar, total", "simple", false, TOTAL),
+        ("simple, sst, total", "simple", true, TOTAL),
+        ("simplec, laminar, total", "simplec", false, TOTAL),
+        ("simplec, sst, total", "simplec", true, TOTAL),
+        ("simplec, sst, speed", "simplec", true, FAST),
+    ] {
+        out.push((format!("B6 {name}"), compressible(algorithm, sst, inlet)));
+    }
     out
 }
