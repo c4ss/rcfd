@@ -104,3 +104,27 @@ Half a laminar channel, height 0.5, piece of 0.6 by 0.6 with both pairs of sides
 - **S1 met. S3 met on bricks. S2 missed**, and S3 on slanted cells too: these runs are at rest, and a gap of 7 to 8 in ten thousand stays. It is the same at 0.9 and 1.0, so it is not the slowness of this item. Where it comes from (the joined faces or the heat report on slanted cells) is open.
 - `energy.relax = 1` was stable in all of them and never slower than 0.9. The docs may advise it, for laminar runs at constant density, as far as these seven runs go.
 - The limit of D2 stays at 1 percent, 13 times this gap. A coarser slanted mesh may have a larger one, so W2 gets a slanted case as well, and the words of the warning must not claim that slowness is the only cause.
+
+## Addendum 2, 2027-01-02: where the gap on slanted cells comes from
+
+Same slanted mesh, `energy.relax = 1`, 1500 iterations, program of main.
+
+| Run | gap | largest mass error of a cell, `continuity` |
+| --- | --- | --- |
+| no flow, conduction only | 4.7e-10 | 0 |
+| `linear_upwind` | 7.8e-4 | 3.1e-4 |
+| `upwind` | 8.0e-4 | 3.5e-4 |
+| `linear_upwind`, tighter linear solves | 7.8e-4 | 3.1e-4 |
+| bricks, for comparison | -1e-12 | 4e-13 |
+
+- **Not the heat report.** It was the first suspect, since it leaves out the slanted part of the gradient at a wall. The cells at this wall stand straight on it, and without flow the balance closes. On meshes with slanted cells at the wall the report may still add an error of its own.
+- **The two joined ends do not carry the same mass flow.** -0.2820011 kg/s on one, 0.2819970 on the other: 4.1e-6 kg/s are missing, 1.5e-5 of the flow. At the temperatures of this case, 1 to 2, that is the 7.0e-6 W of the gap. The ratio, 1.70, lies within the range of the field. The pair across the flow, which carries little, matches to rounding.
+- So at rest the flow itself is not closed over joined ends on slanted cells. The heat that goes with it is the lost mass flow times cp times the **absolute** temperature. In a gas at several hundred kelvin, warmed by a few kelvin per pass, it can reach percents of the heat put in.
+- Seen on the way, not followed: `non_orthogonal_correctors` of 1, 3 and 10 made this case diverge.
+
+## Amendment 1, 2027-01-02, before any code: the balance takes the solver's own fluxes
+
+- **D1 changes.** `in` and `out` are formed from the fluxes the temperature equation has assembled, at the walls too, not from the printed `heat_flow`. What is missing is also formed at the joined faces directly, pair by pair, and split in two: the part from the two sides having different mass flows, `cp T` times the difference with `T` the mean of the two values, and the rest, which is the lag.
+- **D2 changes.** The limit of 1 percent holds for each part. The warning names the part that is above it: the lag ("more iterations, a longer piece or `energy.relax` nearer 1"), or the mass flows that do not match, for which more iterations do not help.
+- **W2** gets the slanted mesh of S2 at rest: no warning. **New row W7**: the same with temperatures of 900 in place of 1 to 2 and a small source, settled, so that the mass part is above 1 percent: the warning names the mass flows and not the lag. **New row W8**: the two parts add up to `in - out`, to 1e-9 of the larger.
+- The warning changes nothing in the flow. That the two ends carry different flows is a fault of its own and not part of this item.
