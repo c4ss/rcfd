@@ -131,3 +131,15 @@ The row of turbulent ellipses, `simple`, `linear_upwind` with the limiter, one d
 With `"central"` the same two places differ by 6.9 % in drag and 34 % in lift on 8 cells, and by 15 % and 43 % on 16. In the last quarter of a run the values moved by less than 2e-6 of themselves.
 
 The maintainer approved the one line that changes in check K3 of `periodic_scheme_key_f1411.rs` on 2027-01-01.
+
+## Result, 2027-01-02, the row of amendment 2 on 32 cells
+
+One pitch, side between the bodies, 3000 iterations. Effect of the key where people place the side:
+
+| Scheme | Drag | Lift | Pressure loss |
+|---|---|---|---|
+| `central` | 0.003820119 | 0.010421119 | 0.064982949 |
+| `internal` | 0.003820115 | 0.010421068 | 0.064982447 |
+| difference | 0.000 % | 0.000 % | -0.001 % |
+
+**Neither run is settled:** in the last quarter drag moved by 6e-4 of itself, lift by 1e-3 and pressure loss by 6e-3, alike in both. So the values themselves are not the answer on 32 cells. The two runs stay together far more closely than either moves. No limit was registered for this row.
