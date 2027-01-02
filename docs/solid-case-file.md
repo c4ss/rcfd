@@ -1949,6 +1949,21 @@ interference = 1.0e-5
   only at its ends. So take the mean over neighbouring nodes, not one node. Matching quadratic cells give it to 0.3 %. Matching linear cells do so only away from the end of the joint: where both
   parts end level, the last node can open and its neighbour reads too high. Use quadratic cells when the pressure matters. At a
   sharp edge of a contact the largest pressure grows with every finer mesh and means nothing.
+- **What it costs against a quarter in 3D.** The cone in its seat of ADR 1843, quadrilaterals of 4 nodes, 10 load steps, one run
+  each on a desktop machine with two threads. The pressure is that of the node that bears most, as the mean round the axis.
+
+  | Model | Cells | Nodes | Time | Pressure | Travel of the cone |
+  | --- | --- | --- | --- | --- | --- |
+  | half section | 260 | 308 | 0.3 to 0.7 s | 318.2 MPa | 12.851 µm |
+  | quarter, 12 bricks round | 3 120 | 4 004 | 23 to 27 s | 316.5 MPa | 12.887 µm |
+  | quarter, 48 bricks round | 12 480 | 15 092 | 152 s | 318.0 MPa | 12.853 µm |
+
+  In the quarter a single node of that ring read up to 9 % more than the mean with 12 bricks and 2 % more with 48.
+
+  **At a sharp end of a contact the stress has no value that a finer mesh settles on,** neither in the section nor in 3D. At the
+  sharp lower end of this seat the two differ by 6 % in the von Mises stress, and neither is right. Inside the seat, two and
+  three cells off that corner in both directions, the half section was within 0.9 % and 0.7 % of the mean round the axis of a
+  quarter with 24 bricks. Read a stress there, or give the end a fillet.
 - **How it works.** The section is turned by 0.1 degrees into one layer of prisms and bricks whose far side follows the near
   side. That angle costs 2e-7 of the answer, far less than any mesh.
 

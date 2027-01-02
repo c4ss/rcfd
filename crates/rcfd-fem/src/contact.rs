@@ -753,6 +753,11 @@ const FACES_ALONE: usize = 3;
 /// changes the length of a step and not the state in which the solve ends.
 const LOOSE: f64 = 1e-6;
 
+/// The node whose entry stands for `node`: that of its ring in a half section, else itself (`rings` is empty then).
+fn entry(rings: &[usize], node: usize) -> usize {
+    rings.get(node).copied().unwrap_or(node)
+}
+
 /// The contact contribution (ADR 0507 D5): the pairs, their node areas and multipliers, the search and the cycle record.
 pub struct ContactSet {
     pairs: Vec<PairData>,
@@ -781,6 +786,8 @@ pub struct ContactSet {
     /// ADR 1794 D6: how far the points overlap in the undeformed state, pair by pair, and the share of it left out.
     overlaps: Vec<Vec<f64>>,
     left_out: f64,
+    /// The node of the section that each node of such a layer copies, whose entry stands for its ring; else empty.
+    rings: Vec<usize>,
 }
 
 const CORNERS: [[f64; 2]; 4] = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
@@ -900,6 +907,7 @@ impl ContactSet {
                 let phi = mortar_basis(&g.weights, corners);
                 let mut pressure = 0.0;
                 for (&v, &ph) in g.nodes.iter().zip(&phi) {
+                    let v = entry(&self.rings, v);
                     let l = lambda.get(&v).ok_or_else(|| FemError::InvalidValue {
                         key: "contact nodes",
                         reason: format!("pair {k}: mortar node {v} is missing from the node states"),
@@ -1530,6 +1538,9 @@ impl ContactSet {
         let mesh = model.mesh();
         let dofs = model.dof_map();
         let reference = mesh.nodes().to_vec();
+        let rings: Vec<usize> = mesh
+            .half_section()
+            .map_or(Vec::new(), |h| (0..mesh.nodes().len()).map(|n| h.source(n)).collect());
         let mut out = Vec::with_capacity(pairs.len());
         let mut next_point = reference.len();
         for (k, p) in pairs.iter().enumerate() {
@@ -1673,8 +1684,10 @@ impl ContactSet {
                     None,
                 )
             };
-            let nodes: Vec<usize> = nodes;
-            let areas: Vec<f64> = areas;
+            let (nodes, areas, mortar) = match mesh.half_section() {
+                Some(h) if points.is_none() || mortar.is_some() => h.one_per_ring(nodes, areas, mortar),
+                _ => (nodes, areas, mortar),
+            };
             if !p.offset.is_finite() {
                 return Err(FemError::InvalidValue {
                     key: "offset",
@@ -1787,8 +1800,13 @@ impl ContactSet {
             if let (true, false, Target::Surface(set)) = (cut, by_points, &p.target) {
                 let opposite = surface_faces(model, set)?;
                 let parts = covered::points(&reference, &contactor, &opposite, options.search_distance);
-                let (covered, lists, said) =
-                    covered::entries(&nodes, &areas, covered::outline(&nodes, &contactor), &parts);
+                let (covered, lists, said) = covered::entries(
+                    &nodes,
+                    &areas,
+                    covered::outline(&nodes, &contactor, &rings),
+                    &parts,
+                    &rings,
+                );
                 (areas, cover) = (covered, Some(said));
                 points = Some(parts.into_iter().map(|q| q.0).collect());
                 mortar = Some(lists);
@@ -1831,6 +1849,7 @@ impl ContactSet {
             symmetric_points: options.symmetric_points,
             unmoved: options.small_sliding.then(|| vec![0.0; model.dof_map().n_equations()]),
             searched: SEARCHED,
+            rings,
         })
     }
 
@@ -1855,7 +1874,7 @@ impl ContactSet {
         if kept.len() == points.len() {
             return;
         }
-        let (areas, lists, cover) = covered::entries(&p.nodes, &cover.whole, cover.outline.clone(), &kept);
+        let (areas, lists, cover) = covered::entries(&p.nodes, &cover.whole, cover.outline.clone(), &kept, &self.rings);
         let p = &mut self.pairs[k];
         for ((e, old), new) in p.eps.iter_mut().zip(&p.areas).zip(&areas) {
             *e *= new / old;

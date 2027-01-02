@@ -365,12 +365,12 @@ impl Cover {
 }
 
 /// Which of `nodes` lie on an edge that only one of `faces` has.
-pub(super) fn outline(nodes: &[usize], faces: &[TargetFace]) -> Vec<bool> {
+pub(super) fn outline(nodes: &[usize], faces: &[TargetFace], rings: &[usize]) -> Vec<bool> {
     let mut edges: BTreeMap<[usize; 2], usize> = BTreeMap::new();
     for f in faces {
         let k = f.shape.corners();
         for i in 0..k {
-            let (a, b) = (f.nodes[i], f.nodes[(i + 1) % k]);
+            let (a, b) = (entry(rings, f.nodes[i]), entry(rings, f.nodes[(i + 1) % k]));
             *edges.entry([a.min(b), a.max(b)]).or_insert(0) += 1;
         }
     }
@@ -391,9 +391,10 @@ pub(super) fn entries(
     whole: &[f64],
     outline: Vec<bool>,
     points: &[(GaussPoint, f64)],
+    rings: &[usize],
 ) -> (Vec<f64>, Lists, Cover) {
     let n = nodes.len();
-    let index = |v: &usize| nodes.binary_search(v).expect("a node of the surface");
+    let index = |&v: &usize| nodes.binary_search(&entry(rings, v)).expect("a node of the surface");
     let mut part = vec![0.0; n];
     let mut own: Lists = vec![Vec::new(); n];
     let mut shared: Vec<BTreeMap<usize, f64>> = vec![BTreeMap::new(); n];

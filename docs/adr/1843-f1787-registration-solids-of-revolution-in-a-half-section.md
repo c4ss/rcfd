@@ -226,8 +226,9 @@ Written before any hosted run of these rows. The second step stands on the solid
 The reaction of the whole was 54 889.91 N in each, the exact load. Ten load steps in place of one changed the side by 0.2 N. With finite sliding the fit, whose surface leans a little in the deformed state, takes 1.4 % of the load along the axis. The fillet is not resolved with such cells (row Q).
 
 - **D13 of amendment 7, the message,** also names `sliding = "small"` and friction here.
-- **D14, the warning.** When a run of a half section ends and a contact bears no more than 1e-9 of the force of the one that bears most, the report warns with the same advice. With small sliding such a run ends without a word otherwise.
+- **D15, the warning.** When a run of a half section ends and a contact bears no more than 1e-9 of the force of the one that bears most, the report warns with the same advice. With small sliding such a run ends without a word otherwise.
 - **`sliding`** is taken with a half section.
+- **D16, with D14 of amendment 9.** With small sliding a contact of cells with corners only takes the parts of its faces that lie opposite (ADR 1784). In a half section the parts of a node and of its copy count for their ring, and the outline of the surface is the ring at its end: the two planes of the layer are no outline. Found by reading when the two steps were joined; Y1 covers it. The trials by hand in this amendment are from before D14 and D16.
 
 | Check | Limit | Source | Estimate | Margin | Kind |
 | --- | --- | --- | --- | --- | --- |
@@ -235,9 +236,43 @@ The reaction of the whole was 54 889.91 N in each, the exact load. Ten load step
 | Y2 ten load steps against one, small sliding: side; fillet | 1e-4; 1e-3 | the linear gaps of F-1681 | 3e-6 | 30 | consistency |
 | Y3 the same section as a quarter of 12 bricks round, 6 told beside it: side, floor, largest von Mises stress of the fillet | 1 %, 1 %, 3 % | this program in 3D | 0.3 %, 0.1 %, 1 % | 3 | comparison |
 | Y4 no pressure, finite sliding: the run fails and names the floor, not the side | said | D13 | met | exact | message |
-| Y5 from a case file, a ring in a tube on a foot without a load, small sliding: the run ends and warns of the seat; with 1 MPa on the ring it does not warn and the seat bears the load | said; 0.1 % | D14, balance of forces | met; 1e-5 | 100 | message, code verification |
+| Y5 from a case file, a ring in a tube on a foot without a load, small sliding: the run ends and warns of the seat; with 1 MPa on the ring it does not warn and the seat bears the load | said; 0.1 % | D15, balance of forces | met; 1e-5 | 100 | message, code verification |
 | X `[yielding]` from a case file: the tube of S3, quadrilaterals of 8 nodes: 0.98 of the limit load is borne, 1.02 refused | said | closed form | met | exact | code verification |
 
 **Trials of the second step** by hand, with smaller meshes than the registered ones: the limit load was borne at 0.98 and refused at 1.02 with quadrilaterals of 4 and 8 nodes and triangles of 6. The thin ring of S2 had -0.718 to -0.728 of the yield strength at the bore, exact -0.7277, and 0.41667 of its volume had yielded with quadrilaterals, as it should. The ring above with 0.05 mm, in a block that yields at 150 MPa, ended through pressing in, pressure on and pressure off with these three kinds.
 
 **The cone of F with small sliding,** by hand: it ended with every kind of cell in one step as in twenty, and bore 20 000 N. The largest pressure was the same to 0.2 % for any number of steps: 290.6 to 291.1 MPa with quadrilaterals of 4 nodes, 323.5 to 324.0 with triangles of 3, 406.4 to 406.5 with quadrilaterals of 8, 416.0 to 416.2 with triangles of 6. With finite sliding and many steps it was 318.1, 354.9, 398.3 and 409.2 MPa. The largest pressure is at an edge of the seat, where it grows with every finer mesh.
+
+## Amendment 9, 2027-01-01: one entry for each ring in a contact
+
+Written after hosted run 53192784596 (Windows, 618e524da) and trials by hand that followed it, before the next run. Amendment 8 belongs to the second step and is on its branch. No limit changes. Of 22 tests, 19 passed; F, G and O failed.
+
+**O: a fault of the program.** In the push-out with quadrilaterals of 4 nodes the pressure at a node differed by 0.643 of the largest between 0.1 and 1 degree. No area or angle is wrong. By hand, with a copy of the program in which only the angle is 1 degree, one node of the joint at y = 6.667 mm has 1.929 times 30 MPa in place of 0.969, which is the double, while the normal force and the friction force of the full turn agree to 8.8e-5. Triangles of 3 nodes do the same at y = 16.667 mm. Both nodes lie opposite a node of the other side at the start.
+
+The cause: a node of the section and its copy on the other plane of the layer each had a contact entry of their own. The copy moves with its node, so both entries ask for the same gap, and only the sum of their two forces has an answer. How it is split is left to rounding, and here one of the two bore it all. Forces, displacements and stresses are right then; the pressure, the traction and the state told at such a node are not. In the trials at 0.1 degree, the angle of every case file, the split was even each time, but nothing ensured that.
+
+- **D14.** In a half section a contact has one entry for each ring, at the node of the section. Its area is that of all nodes of the ring, and with quadratic cells its gap is the weighted mean over them, those halfway between the planes too. A contact without a half section keeps its entries and every byte.
+
+**G: not solved for quadrilaterals of 8 nodes.** In the first stage, the press fit at rest, friction was not settled after 400 updates. The tolerance is not absolute: the force that bounds friction must agree with the normal force to 1e-10 of the largest at a node. Nor is it a fit beyond its largest friction force: nothing is pushed yet, and a rest exists. By hand the same case comes closer to it with every update, but the rest of the error shrinks by only 0.43 % each time, from update 25 to 400 by a factor of 5. The points that still miss lie on both planes and halfway between them. With quadratic cells a ring at a corner had three entries, so this may be the same cause as in O: entries that ask for almost the same. That is a reading and not measured. The next run shows whether D14 settles it. If not, G is a miss for these cells.
+
+**F: a miss.** Its largest pressure is 318.15 MPa against the limit 327.30 MPa of the quarter in 3D, 2.80e-2. It does not follow from O: here the split was even. By hand the largest von Mises stress is off by 1.9e-2 and the travel by less than 1e-4. In 3D the pressure of one ring is uneven round the axis, and its largest value is compared with that of the half section; by hand, with 48 bricks, the mean round the axis is 318.04 MPa. The two rows move to an ignored test with their limits, and the travel is judged as before. The mean of the pressure round the axis is told beside them, and the von Mises stress two and three cells from the sharp lower end of the seat, where the largest value has no limit to go to.
+
+| Row | Found | Limit |
+| --- | --- | --- |
+| F largest pressure | 2.80e-2 | 1e-2 |
+| F largest von Mises stress (by hand) | 1.9e-2 | 1e-2 |
+
+Planted fault: an entry for each copy again (O must fail).
+
+## Results of hosted run 53218882108, 2027-01-01, and a repair of the third case of O
+
+Windows, 5d4e66d49, the three test files of this item: 21 of 22 tests passed, 4 known misses stayed ignored. The log keeps the numbers of a failed test only.
+
+- **G passes** in all four kinds of cells. D14 settled it: quadrilaterals of 8 nodes had not been solved in 400 updates before. Nothing else of the solver had changed in between.
+- **F passes** in the travel. Its two other rows are told and stay known misses.
+- **O, press fit and push-out, quadrilaterals of 4 nodes:** pressure at each node 5.0e-5 and 4.0e-5, normal force 9.2e-5 and 8.8e-5, friction force 8.8e-5, against 1e-3. Before D14 the second had 0.643.
+- **O failed in its third case, the seat that is partly open, before any value was compared.** The test asks for at least two closed nodes and one open node, and only one node was closed. The test had pressed the cone by 0.004 mm into a seat that is 0.02 mm wider at the top; by hand that closes one node with quadrilaterals of 4 nodes. The registration gives no number for it. The case had never been reached before, since the push-out failed first.
+
+**The repair:** the cone goes down by 0.02 mm. By hand, with the program from before D14 at both angles, 4 or 5 nodes are then closed and 7 or 8 are open in each kind, the same at both angles; the pressure at each node differs by at most 1.7e-5, the normal force by 3.5e-5 and the gaps by 2.8e-5. The limits stay at 1e-3.
+
+Not known yet: whether D14 moves the known misses of C with quadratic cells. Their tests are ignored and did not run.
