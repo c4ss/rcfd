@@ -120,3 +120,5 @@ By hand on Windows, with amendments 1 and 2: the bar with `repeat_tolerance = 6e
 **Decision: done,** under the condition of the decision rule: the maintainer has to approve the new wording of the one test. Without it that test fails with this code.
 
 Size, actual: done; 0; 0; 0; about 1100.
+
+**2027-01-01: the condition is met.** The maintainer approved the new wording of the one test (point 94). It is the patch that hosted run 53187581778 had, and it is on this branch. The test is now `g_a_cycle_that_does_not_repeat_says_so`.
