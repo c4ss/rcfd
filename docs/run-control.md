@@ -306,6 +306,27 @@ its own. The run goes on, and its state, results and exit code are those it woul
 The MCP tool `read_status_stream` (service method `status.read`) summarises such a file; the
 tool `run_headless` (service method `run.headless`) produces the same stream through the service.
 
+### A steady run with heat on joined ends (ADR 1906)
+
+A piece whose two ends are a periodic pair stands for a long pipe or channel. At constant density a steady run (`simple`, `simplec`) takes the cell across the joined faces from the last iteration, so heat that a source puts in leaves the piece over many iterations. `res_T` measures the change of one iteration: it can be below the tolerance with much of the heat missing. **Compare the heat at the walls (`heat_flow`) with the heat put in.**
+
+With a wall at a fixed temperature, what is missing falls by a factor of e (2.7) in about
+
+`N = D / (4 St L) * (1 + c n (1 - a) / a)`
+
+iterations: D the hydraulic diameter, L the length of the piece, n the cells along it, St the Stanton number, a = `energy.relax`, c about 1.4, larger with very thin cells at the wall. In air at a Reynolds number of 50,000, D / (4 St) is about 80 diameters. So a piece of one diameter with 20 cells along it takes about 80 iterations per factor with `energy.relax = 1` and 340 with 0.9. Five factors leave 0.7 percent. In a laminar flow St is small and N can reach tens of thousands. The rule was checked on half a channel of 7 cells along the flow, with `energy.relax` 1, 0.9 and 0.7: it met the measured number within 5 percent.
+
+* `energy.relax = 1` is the quickest help. It was stable and never slower than 0.9 in the seven laminar runs of ADR 1906, on bricks and on slanted cells. Other kinds of runs were not tried.
+* A longer piece needs fewer iterations.
+* The rule does not hold for walls with a given heat flow.
+
+At the end of such a run rcfd forms the balance from its own temperature equation. If more than 1 percent of the heat is missing, the run says so: one `warning` event of `kind = "joined_heat"`, the sentence at the end of `reason`, and `joined_heat` in the `finish` event, with `heat_in` and `heat_out` in W, and two parts of the larger of them:
+
+* `unsettled`: still on its way. More iterations bring it down.
+* `by_flow`: lost or won because the two ends carry flows that differ, by `flow_gap` of the flow. It is seen on meshes whose cells at the joined ends are slanted, and grows with the absolute temperature. More iterations do not change it; compare `mass_flow` at the two ends.
+
+The state and the exit code stay as they are. Not judged: runs with an opening, in time, with a gas, with `radiation`, with `[solids]` or with cells held at a temperature.
+
 ## Checkpoints
 
 A checkpoint (restart file) is a checksummed `rcfd-io` container holding velocity, pressure, face fluxes, the
