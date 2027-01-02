@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test sst_second_cell_f1844 t1_the_second_cell_is_drawn_and_no_other
+diff --git a/crates/rcfd-turb/src/sst.rs b/crates/rcfd-turb/src/sst.rs
+index 9fb890ddc..bf748022f 100644
+--- a/crates/rcfd-turb/src/sst.rs
++++ b/crates/rcfd-turb/src/sst.rs
+@@ -152,7 +152,7 @@ pub const SECOND_CELL_Y_PLUS: [f64; 2] = [3.5, 6.0];
+ /// straight line between.
+ pub fn second_cell_weight(y_plus: f64) -> f64 {
+     let [full, none] = SECOND_CELL_Y_PLUS;
+-    ((none - y_plus) / (none - full)).clamp(0.0, 1.0)
++    f64::from(y_plus < none.max(full))
+ }
+ 
+ /// What the diagonal `diagonal` of a row gains, and times `value` its right-hand side, so that the row reads

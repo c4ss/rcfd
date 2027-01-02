@@ -74,3 +74,9 @@ Planted faults: the weight 1 up to y+ 6 and 0 above, in place of falling, must b
 **One missed row closes the item: the key does not go in and no third form follows.** The losses and the hint of F-1822 stay as they are. If all rows pass, the key goes in, off by default, with the table above and the measured rows in the docs.
 
 What stays open in either case: the heat (one row follows once F-1796 is in main, as for F-1822), rough walls, runs in time, and meshes of tetrahedra at the wall.
+
+## Amendment 1, 2027-01-02 04:30 UTC, before any run: how T1 looks at the fade
+
+The drawn row is checked against the weighted balance in a unit test beside the code (`a_drawn_row_is_the_weighted_balance`), on a row with given numbers, because the coefficients of a solve are not open to a test outside. The solved second cell near y+ 4.8 is only required to lie between the viscous value and today's, by a share from 0.01 to 0.99. The planted fault "weight 1 up to y+ 6" puts that share at zero. Limits unchanged.
+
+`w` is applied after the under-relaxation of the balance, with the diagonal before it. The settled solution is the same as in the form above; the steps to it are not.

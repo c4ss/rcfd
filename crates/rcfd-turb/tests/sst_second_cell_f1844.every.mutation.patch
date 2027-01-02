@@ -1,0 +1,19 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test sst_second_cell_f1844 t1_the_second_cell_is_drawn_and_no_other
+diff --git a/crates/rcfd-turb/src/sst.rs b/crates/rcfd-turb/src/sst.rs
+index 9fb890ddc..5bf09bfe4 100644
+--- a/crates/rcfd-turb/src/sst.rs
++++ b/crates/rcfd-turb/src/sst.rs
+@@ -565,6 +565,13 @@ impl KOmegaSst {
+                     .or_insert(i);
+             }
+         }
++        for (&a, &b) in own.iter().zip(mesh.neighbour()) {
++            for (from, to) in [(a, b), (b, a)] {
++                if let (Some(&i), usize::MAX) = (near.get(&from), self.cell_wall_face[to]) {
++                    near.entry(to).or_insert(i);
++                }
++            }
++        }
+         near.into_iter().collect()
+     }
+ 
