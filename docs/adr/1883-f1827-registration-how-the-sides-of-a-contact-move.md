@@ -83,3 +83,22 @@ That run was stopped before its Windows half began, since the faults below would
 - **Check I** asked for a cycle with `max_passes = 1`, which no case may have: the least is 2. The cycle with a single pass is now one that is stopped in its first pass. What is checked stays.
 - **Check K** did not run, since the commit to compare with, 2edfeb512, does not compile. It is now f2ad8ee96, the branch of F-1826 that this one stands on.
 - **Check J: one test of F-1817 failed,** `b1_the_bar`, in the part that holds the size of the saved file to 1.2 times `16 values + 48 places * states` (B9 of ADR 1873). D10 adds 24 bytes for each contact point and state, and the bar has many points for its size: 21374 bytes against the 19353 allowed. In the same test the bits, the report, the `.vtu` and the state had passed. The guide tells these 24 bytes already. The test would have to count them as the guide does, with the same 20 % on top. F-1817 is not in `main`, but its test is another item's, so **the change is a proposal until it is approved.** The next hosted run has it on its own branch only.
+
+**Agreed by the lead, 2027-01-02:** the change of the size rule is in this branch. F-1817 and F-1827 go to `main` in one request, with F-1816 and F-1826, so no test that is in `main` is changed by it.
+
+**This replaces the rule of row B9 in the table of ADR 1873** for the size of the saved file. The file has more in it since D10, and the rule there knows nothing of that. The 20 % on top stay as registered, and ADR 1873 itself is not changed.
+
+## Amendment 3, 2027-01-02: the file also has the numbers of the tightening; registered before its code and before any run of its check
+
+**Why here.** A run that goes on from its file tightens the sections of `[preloads]` again before its next pass. F-1849 is to leave that out. For this the file has to have what the later passes take from the tightening. Form 3 is in no `main` and was written by no released program, so the pieces go into it now and the form changes once.
+
+- **D11, the pieces.** For each tightened section the length to lock and the force found, 16 bytes. For each load step of the tightening how many solves were begun again, and what its last one says of points between two faces, which only the report reads. Nothing for a node or a contact point: the next pass starts from the end of the last state, which is in the file already.
+- **D12, until F-1849** a run that goes on tightens again as before and uses its own numbers. It holds them against those of the file and refuses the file when a length or a force differs by more than 1e-6 of the largest one. A file of form 2 has no such numbers and goes on as before.
+- **Why a tolerance and not the bits.** The guide promises the same bits only for one machine and one number of threads. A file from another system or with other threads must go on, and there the sums of the solver are made in another order, which changes the last digits. 1e-6 is a choice: far above such rounding, and far below any change of a preload that matters. On one machine the numbers are the same to the bit, and check L asks for that.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| L the bolted blocks of ADR 1873, 3 passes: the lengths and forces in the file against those that the report of the run has | the same bits | D11 | equal | exact | code verification |
+| M on from that file with one length, or one force, changed by 1e-5 of itself: refused, and the message names the tightening. Changed by 1e-8: goes on, with the bits of the run without a stop | met | D12 | met | 10 and 100 to the limit of 1e-6 | code verification |
+
+**A planted fault more:** (4) the numbers are not compared: M must fail. The decision rule above holds with L and M in it.

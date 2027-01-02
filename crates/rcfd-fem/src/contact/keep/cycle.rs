@@ -5,7 +5,8 @@ use super::*;
 
 /// The first bytes of such a file, with the number of its form.
 pub(super) const FIRST: &[u8] = b"rcfd solid cycle checkpoint 3\n";
-/// Those of the form before, which has no [`Cycle::swings`] (ADR 1882 D7) and no [`Cycle::moves`] (ADR 1883 D10).
+/// Those of the form before, which has no [`Cycle::swings`] (ADR 1882 D7) and no [`Cycle::moves`] (ADR 1883 D10)
+/// and no [`Cycle::tightened`] (D11).
 const SECOND: &[u8] = b"rcfd solid cycle checkpoint 2\n";
 /// The same of any form.
 pub(super) const ANY: &[u8] = b"rcfd solid cycle checkpoint ";
@@ -21,6 +22,16 @@ pub type SwingSet = (String, u64, Vec<Option<[f64; 3]>>);
 /// Of a contact: the movement of its first side against the second at each point in each state, and of each pass the largest
 /// change of the shift, the turn and the slip (ADR 1883).
 pub type MovedSides = (Vec<Vec<Vec3>>, Vec<Option<[f64; 3]>>);
+
+/// What the later passes take from the tightening of the sections of a preload (ADR 1883 D11).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct OfTightening {
+    /// Of each section the length to lock, m, and the force found, N.
+    pub sections: Vec<[f64; 2]>,
+    /// Of each load step the number of solves that were begun again, and [`NewtonSolve::other_faces`] of its last one.
+    pub steps: Vec<(usize, Option<(usize, f64)>)>,
+}
+stored!(OfTightening { sections, steps });
 
 /// What the next pass reads of those before it (B3).
 #[derive(Debug, Clone, PartialEq)]
@@ -43,6 +54,8 @@ pub struct Cycle {
     pub swings: Vec<SwingSet>,
     /// How the sides of each contact moved; empty in a file of form 2.
     pub moves: Vec<MovedSides>,
+    /// The tightening; `None` without one and in a file of form 2.
+    pub tightened: Option<OfTightening>,
 }
 stored!(ContactState {
     displacement,
@@ -60,7 +73,8 @@ stored!(Cycle {
     stress,
     factor;
     swings,
-    moves
+    moves,
+    tightened
 });
 
 impl Cycle {
@@ -70,6 +84,7 @@ impl Cycle {
         self.put(&mut body);
         self.swings.put(&mut body);
         self.moves.put(&mut body);
+        self.tightened.put(&mut body);
         framed(FIRST, body)
     }
 
@@ -95,6 +110,7 @@ impl Cycle {
             if third.is_some() {
                 state.swings = Stored::get(&mut body)?;
                 state.moves = Stored::get(&mut body)?;
+                state.tightened = Stored::get(&mut body)?;
             }
             Some(state)
         };

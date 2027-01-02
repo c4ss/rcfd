@@ -126,7 +126,7 @@ impl Drop for AtEnd {
 }
 
 /// The refusal of the file to go on from.
-fn refused(file: &Path, why: String) -> Vec<Diagnostic> {
+pub(super) fn refused(file: &Path, why: String) -> Vec<Diagnostic> {
     vec![Diagnostic {
         path: "--continue-from".into(),
         line: None,

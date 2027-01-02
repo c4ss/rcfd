@@ -11,8 +11,9 @@ use super::*;
 use rcfd_core::cancel;
 use rcfd_fem::contact::approach::{self, Until};
 use rcfd_fem::contact::friction::ContactState;
-use rcfd_fem::contact::keep::{contacts_print, cycle::Cycle, print};
-use rcfd_fem::contact::{ContactPair, ContactResult};
+use rcfd_fem::contact::keep::cycle::{Cycle, OfTightening};
+use rcfd_fem::contact::keep::{contacts_print, print};
+use rcfd_fem::contact::{ContactPair, ContactResult, ContactStep};
 use rcfd_fem::loads::NodalForceAt;
 use rcfd_fem::preload::{self, CutModel, Section, SectionState, Tightened};
 
@@ -416,6 +417,20 @@ impl Shared<'_> {
         Ok(())
     }
 
+    /// What the later passes take from the tightening, for the file of a cycle (ADR 1883 D11).
+    fn of_tightening(&self) -> Option<OfTightening> {
+        let t = self.tightened.as_ref()?;
+        let steps = t.solve.contact().map_or(&[][..], |c| &c.steps[..]);
+        let of = |s: &ContactStep| {
+            let again = s.solves.iter().filter(|x| !x.step_lengths.is_empty()).count();
+            (again, s.solves.last().and_then(|x| x.other_faces))
+        };
+        Some(OfTightening {
+            sections: t.shortenings.iter().zip(&t.preloads).map(|(l, f)| [*l, *f]).collect(),
+            steps: steps.iter().map(of).collect(),
+        })
+    }
+
     /// The bodies after the tightening as the start of a way; `None` for the bodies without load.
     fn start(&self) -> Option<ContactState> {
         let tightened = self.tightened.as_ref()?.solve.contact()?;
@@ -496,6 +511,20 @@ impl Shared<'_> {
         };
         Ok((solved, found, end))
     }
+}
+
+/// How far the lengths and the forces of two tightenings may lie apart, as a share of the largest: far above the rounding of
+/// another number of threads or another system, and far below a change of a preload that matters (ADR 1883 D12).
+const SAME_TIGHTENING: f64 = 1e-6;
+
+/// Whether the tightening `a` of this run is the one `b` of a file.
+fn same_tightening(a: &OfTightening, b: &OfTightening) -> bool {
+    let near = |k: usize| {
+        let most = a.sections.iter().map(|s| s[k].abs()).fold(0.0, f64::max);
+        let mut pairs = a.sections.iter().zip(&b.sections);
+        pairs.all(|(x, y)| (x[k] - y[k]).abs() <= SAME_TIGHTENING * most)
+    };
+    a.sections.len() == b.sections.len() && near(0) && near(1)
 }
 
 /// The number of the mesh of `model` with those of its node sets that `text` names. What names no node set, so those of
@@ -647,6 +676,16 @@ pub(super) fn solve(
             let mut pass = 1;
             let mut continued = None;
             if let Some((state, file)) = given {
+                // ADR 1883 D12
+                let apart = (shared.of_tightening().zip(state.tightened.as_ref()))
+                    .is_some_and(|(a, b)| !same_tightening(&a, b));
+                if apart {
+                    let why = format!(
+                        "its tightening of the preloads ended with other lengths or forces than that of this run, by more than \
+                         {SAME_TIGHTENING:e} of the largest"
+                    );
+                    return Err(checkpoint::refused(&file, why));
+                }
                 passes.go_on(&state);
                 progress::note(&format!(
                     "cycle: goes on after pass {} of {}",
@@ -685,6 +724,7 @@ pub(super) fn solve(
                     sets,
                     swings: passes.swings(),
                     moves: passes.moves(),
+                    tightened: shared.of_tightening(),
                     end: end.clone(),
                     stress,
                     factor: bodies.options.kept_bodies.factor_of(),
