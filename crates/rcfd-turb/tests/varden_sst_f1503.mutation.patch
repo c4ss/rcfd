@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test varden_sst_f1503 b1_compressed_turbulence_follows_the_closed_form
+diff --git a/crates/rcfd-turb/src/sst/variable_density.rs b/crates/rcfd-turb/src/sst/variable_density.rs
+--- a/crates/rcfd-turb/src/sst/variable_density.rs
++++ b/crates/rcfd-turb/src/sst/variable_density.rs
+@@ -349,7 +349,7 @@ impl VarDensitySst {
+         let gr = velocity_gradient(&g, gas.u);
+         let mut strain: Vec<f64> = (0..n)
+             .map(|c| {
+-                (strain_magnitude(&gr, c).powi(2) - 2.0 / 3.0 * dil[c] * dil[c])
++                (strain_magnitude(&gr, c).powi(2))
+                     .max(0.0)
+                     .sqrt()
+             })

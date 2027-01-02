@@ -42,6 +42,7 @@ use rcfd_fv::FvGeometry;
 use rcfd_io::native_mesh::{mesh_differences, LayerStackRecord};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::layering::{remap, remap_face_flux, ExtrudedStack, LayerChange, LayerStack, Section};
+use rcfd_mesh::mesh::NO_VOLUME;
 use rcfd_mesh::motion::{face_pyramids, moved_mesh, patch_points, EdgeCut};
 use rcfd_mesh::overlap::{Fault, GapSpec};
 use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
@@ -498,7 +499,7 @@ pub fn schema() -> Schema {
         .field(
             "solves",
             Schema::enumeration("every_step", &["every_step", "once"])
-                .doc("How often the displacement is solved (F-1600, ADR 1685): every_step (default, every earlier result), or once for each direction of a prescribed motion, at most five in a run (three shifts, two for a turn about a fixed axis), which are added up at every step. The points agree to the tolerance of the solve. Refused for bodies and solved motions, for method inverse_distance and for every deformation but smoothing")
+                .doc("How often the displacement is solved (F-1600, ADR 1685): every_step (default, every earlier result), or once for each direction of a prescribed motion, at most five in a run (three shifts, two for a turn about a fixed axis), which are added up at every step. The points agree to the tolerance of the solve. Refused for bodies and solved motions and for every deformation but smoothing")
                 .hash_omit_default()
                 .write_omit_default(),
         );
@@ -1309,13 +1310,6 @@ fn no_single_solve(case: &Case) -> Option<&'static str> {
             "one solve per direction of motion needs a prescribed motion (shifts and a turn about a fixed axis), not a body or a \
              solved motion: leave the key at \"every_step\"",
         )
-    } else if get_s(case, "dynamic_mesh.smoothing.method") == "inverse_distance" {
-        // ADR 1685 amendment 3: beside the moving faces the diffusivity is 1e12 to the exponent, and the tolerance of the solve
-        // is a share of that
-        Some(
-            "with smoothing.method = \"inverse_distance\" the tolerance of the displacement solve is too coarse for one solve to \
-             give the points of a solve at every step: take \"laplacian\" or \"inverse_volume\", or leave the key at \"every_step\"",
-        )
     } else {
         None
     }
@@ -1559,6 +1553,12 @@ fn check_gas(case: &Case, out: &mut Vec<Diagnostic>) {
         out.push(d(
             "dynamic_mesh.deformation",
             "the variable-density solver takes deformation = \"smoothing\" only (ADR 1663)",
+        ));
+    }
+    if crate::turb::enabled(case) {
+        out.push(d(
+            "turbulence.model",
+            "a turbulence model is not available with fluid.density other than \"constant\" on a moving mesh (ADR 1646)",
         ));
     }
     if solved_drive(case) {
@@ -2705,13 +2705,21 @@ impl DynMesh {
         warning
     }
 
+    /// Whether the error `why` of this mesh says that a cell was pressed flat: the guard refused the mesh, or a cell of it has no
+    /// volume left (F-1739, ADR 1795 D1).
+    pub(crate) fn pressed_flat(&self, why: &str) -> bool {
+        let own_cells = self.layers.is_some() || self.remeshing.is_some();
+        why.starts_with(FAILURE) && !own_cells && (self.tech.refused || why.contains(NO_VOLUME))
+    }
+
     /// What the message `failure` of a run that ended early lacks about its squeezed mesh (F-1686, ADR 1770 D2).
-    pub(crate) fn squeeze_note(&self) -> Option<String> {
+    /// `flat`: a cell of the mesh to come has no volume left, so the worst cell is named whatever it has left (ADR 1795 D4).
+    pub(crate) fn squeeze_note(&self, flat: bool) -> Option<String> {
         if self.tech.refused {
             // the guard has named the cell and says to move less far or to leave more room
             return (self.tech.method == SmoothingMethod::Laplacian).then(|| self.way_out());
         }
-        let w = self.squeezed.as_ref().filter(|w| w.ratio < SQUEEZE_LEVEL)?;
+        let w = self.squeezed.as_ref().filter(|w| flat || w.ratio < SQUEEZE_LEVEL)?;
         Some(format!(
             "the moving mesh is squeezed, and a run can break down on such cells: {}; {}",
             squeeze_text(w),

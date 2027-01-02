@@ -90,15 +90,12 @@ fn refusal(case: &Case) -> Option<Diagnostic> {
     if !enabled(case) {
         return Some(d("dynamic_mesh.enabled", "the mesh of this case does not move"));
     }
-    let why = no_single_solve(case)?;
-    // the inverse distance is refused for the key alone
-    (get_s(case, "dynamic_mesh.deformation") != "smoothing" || solved_drive(case) || crate::sim::has_mesh_sliding(case))
-        .then(|| {
-            d(
-                "dynamic_mesh",
-                format!("only a stretched mesh with a prescribed motion can be tried without the flow ({why})"),
-            )
-        })
+    no_single_solve(case).map(|why| {
+        d(
+            "dynamic_mesh",
+            format!("only a stretched mesh with a prescribed motion can be tried without the flow ({why})"),
+        )
+    })
 }
 
 /// Whether [`check_motion`] can move the mesh of `case`: a stretched mesh with a prescribed motion.
