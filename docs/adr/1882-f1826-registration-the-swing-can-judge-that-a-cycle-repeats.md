@@ -84,4 +84,11 @@ For the lead: roadmap entries
 
 **Known misses that stay.** Over 136 tolerances the press fit has up to 2.3 times the tolerance to come, at 6.3e-3 to 7.2e-3, as ADR 1872 records. And **no rule on the changes sees a node that starts to slide after the end**: in a row where that happens in pass 12 or 20 far more than the tolerance was to come, by this rule (10 and 179 times at the worst tolerance) as by the one before (8 and 127).
 
-**A planted fault more:** (4) the climb is not counted: T must fail. The decision rule above holds with T, U and V in it.
+**A planted fault more:** (4) the climb is not counted: T must fail. The decision rule above holds with T, U, V and W in it.
+
+- **D9, why it goes on.** The line of a pass ends with what holds the cycle up, for each place that judges: the change or the estimate above the limit, with both numbers; that the estimate is within it in fewer than three passes in a row; or that the changes fall slower than before, with the estimate that counts the climb. The object of the line in the stream has the same as `held_up`, a list of `at` and `why`. It is empty in the pass that ends the cycle. The report stays as it is.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| W each reason of D9 on rows by hand; over all passes of the two recorded cycles at four tolerances a reason is there exactly when the cycle does not end | met | D9 | met | exact | code verification |
+| X the bar with `"change_and_missing"`: every line but the last has a reason, the last has none | met | D9 | met | exact | code verification |

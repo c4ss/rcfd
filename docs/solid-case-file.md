@@ -1242,6 +1242,12 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   within the tolerance when it counts on that going on (F-1826). So it ends in pass 6 at the earliest. In the
   same two cases at most 2.3 times the tolerance was then still to come. Changes that do not fall count as if they went on for
   `max_passes` passes. `passes` has the number as `missing`.
+- **It is an estimate and no bound.** At the worst tolerance 1.5 times `repeat_tolerance` was still to come in a row of changes where a slow
+  part lay under a fast one, and 2.3 times in the press fit. **No rule on the changes sees a node that starts to slide after the end**;
+  far more can be to come then. If that is possible in your part, let some more passes run with a smaller `repeat_tolerance` and compare.
+- **Why it goes on:** the line of each pass ends with what holds the cycle up, at each place that judges: the change or the estimate that is
+  above the limit, the passes in a row that are still to come, or changes that fall slower than before, with the estimate if that goes
+  on. In the stream of a run it is `held_up`, a list of `at` and `why`.
 - **It can take many passes:** a bar on a rough floor needed 51 for 2e-4, and a press fit of ten-node tetrahedra was not done after 200.
   Raise `max_passes`; a cycle that did not repeat goes on from its file. It stays an estimate, and where a small swing counts,
   `repeat_tolerance` must be smaller as well.
