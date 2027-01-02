@@ -506,12 +506,10 @@ impl<'a> Passes<'a> {
                 text += &format!("; what is still missing could not be estimated ({why})");
             }
         }
-        text += &format!("; {}", c.moved.line(&self.swing, self.max, &self.names));
         let whole = c.swing;
         for (c, set) in c.sets.iter().zip(&mut self.watched) {
             let own = c.value * whole / c.swing.max(self.floor);
             set.changes.push(Some([c.value, own]));
-            set.swing.push(Some(c.moved.row()));
             let rest = missing(&set.own(), self.max);
             let mut v = json!({
                 "change": c.value, "nodes_above": c.above, "own_change": own, "swing": c.swing, "missing": rest,
@@ -537,10 +535,15 @@ impl<'a> Passes<'a> {
             if let Some(rest) = rest {
                 text += &format!(", about {rest:.1e} of that is still missing (an estimate)");
             }
+            set.swing.push(Some(c.moved.row()));
             text += &format!("; there {}", c.moved.line(&set.swing, self.max, &self.names));
             [v["swing_of_states"], v["mean_of_states"]] = c.moved.entries(&set.swing, self.max, &self.names, mesh);
             self.at.insert(set.name.clone(), v);
         }
+        text += &format!(
+            "; in the whole model {}",
+            c.moved.line(&self.swing, self.max, &self.names)
+        );
         self.entries = Some(c.moved.entries(&self.swing, self.max, &self.names, mesh));
         let mut entry = self.entry(number);
         entry["tolerance"] = json!(self.tolerance);

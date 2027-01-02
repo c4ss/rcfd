@@ -59,3 +59,9 @@ How much the mean changes the life: that needs the curve and the correction, and
 For the lead: roadmap entries
 
 > F-1826: each pass of a cycle of states with friction tells how much the swing between the states and how much their mean still change, with an estimate of what is missing; with `contact_solver.repeat_on = "swing"` the swing decides when the cycle repeats, and the end always says what the mean still does.
+
+## Amendment 1, 2027-01-02: the names in the report; with the code written and nothing compiled
+
+- **The entries of D3 are `swing_of_states` and `mean_of_states`**, in `passes` and in each set of `passes.at`. There `swing` was taken: it is the swing of the set in Pa since ADR 1872. At the end of the cycle each has its changes of all passes, `changes` and `changes_of_sum`, with `null` for a pass that a file of form 2 did not tell.
+- **Which checks are beside the rule:** C, D and the part of H on the row that starts anew. The others are in the test file.
+- **Check Q of ADR 1872** asked that the file has the form 2. It now asks for a form above 1. That test is not in `main` yet, and the line was changed on the branch of F-1816 itself.

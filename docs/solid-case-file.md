@@ -1243,10 +1243,19 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
 - **It can take many passes:** a bar on a rough floor needed 51 for 2e-4, and a press fit of ten-node tetrahedra was not done after 200.
   Raise `max_passes`; a cycle that did not repeat goes on from its file. It stays an estimate, and where a small swing counts,
   `repeat_tolerance` must be smaller as well.
-- **The swing can settle long before the mean stress.** One case, not a rule: in that press fit, held against its pass 500, the place with
-  the largest swing had 0.02 % of the swing still to come after pass 3, and its mean stress 0.7 % of the swing, which took 170 passes to
-  come below 0.1 %. At the worst place of the model it was 0.5 % and 1.7 %. The change that the cycle prints is that of the whole stress,
-  with the mean, so it does not show this. To judge, compare the results after a few passes with those of some more.
+- **The swing and the mean** (F-1826, [ADR 1882](adr/1882-f1826-registration-the-swing-can-judge-that-a-cycle-repeats.md)). With friction
+  all states can drift together, and then the swing between them, which sets the amplitude of fatigue, settles long before the mean. Each
+  pass tells both: in `swing_of_states` how much the difference of the stress between two states changed, over every pair of states,
+  with its node, its states and the share of the nodes above `repeat_tolerance`; in `mean_of_states` how much half their sum changed, as a
+  von Mises stress and as the sum of its normal stresses, which `equivalent = "sines"` reads. From the fourth pass on each has `missing`, an
+  estimate. Each set of `change_at` and `repeat_at` has the same in `passes.at`.
+- **`repeat_on = "swing"`** lets the swing decide when the cycle repeats, in place of the states (`"states"`, the default). Take it with
+  `repeat_judges = "change_and_missing"`: the swing can creep too. The end then always has a warning with what the mean still did. A
+  life with a mean-stress correction reads that mean. Half the change of the swing is never below the change of the amplitude of
+  any pair of states, so it does not matter which pair the life uses.
+- **One case, not a rule:** in that press fit, held against its pass 500, the place with the largest swing had 0.02 % of the swing still
+  to come after pass 3, and its mean stress 0.7 % of the swing, which took 170 passes to come below 0.1 %. At the worst place of the
+  model it was 0.5 % and 1.7 %.
 - **`repeat_at` helps where the place that counts does not creep.** In the bar the place with the largest swing was settled after pass 2,
   the whole model to 2e-4 after about 55. In the press fit all places crept alike: 300 passes at the place with the largest swing, 400 for
   the whole model.
@@ -2242,7 +2251,7 @@ With `state_path = "cycle"` the two options work from pass to pass (F-1817):
   `restart.rcfd` beside its other files. The file is replaced in one piece, so a kill while it is written leaves the last good pass.
 - `--continue-from <file>` goes on with the next pass. The result has the bits of a run without a break, on the same machine with the same
   number of threads, also with `condense`. The preloads are tightened and the bodies condensed once more; that is the price.
-- `max_passes`, `repeat_tolerance`, `repeat_judges`, `repeat_at`, `repeat_floor`, `change_at`, `condense`, the iterations allowed, the number of threads, the strengths and the output may be
+- `max_passes`, `repeat_tolerance`, `repeat_judges`, `repeat_on`, `repeat_at`, `repeat_floor`, `change_at`, `condense`, the iterations allowed, the number of threads, the strengths and the output may be
   others. Another mesh, material, constraint, tie, contact, preload, load, list or order of the states, or another `steps` is refused by name
   before anything is solved.
 - **The size of the file** is about 48 bytes for each node, times the number of states plus one: 0.3 GB for a million nodes and five

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_repeat_on_f1826 e_f_the_swing_judges
+diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
+--- a/crates/rcfd-api/src/solid_case/last_pass.rs
++++ b/crates/rcfd-api/src/solid_case/last_pass.rs
+@@ -361,7 +361,7 @@
+     /// The changes of the whole model by which it would judge.
+     fn whole(&self) -> Vec<f64> {
+         if self.by_swing {
+-            trail(&self.swing, 0)
++            self.changes.clone()
+         } else {
+             self.changes.clone()
+         }
