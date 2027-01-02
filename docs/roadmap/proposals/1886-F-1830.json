@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1886",
+  "item": "F-1830",
+  "base": "04f537b22fb917ae40d9124709ca5a0adbe81684",
+  "status": "partial",
+  "note": "ADR 1886, 2027-01-02, partial: a gas of variable density takes solver.linear_upwind_gradient = point_neighbours, and solver.velocity_correction = face_flux in steady runs without gravity. Hosted and met: G1 to G4, G6 to G9, F2, F3; G9 is the heat at a wall on tetrahedra against fine bricks (distance at most half, 0.45 in the trial). F1, both corrections settle to one solution, failed in the first hosted run, because its box settled with neither; it has a new box by a rule fixed beforehand and waits for its run. Not covered: a restart (G5), since the gas solver writes no restart file; layers over tetrahedra; whether a large case settles. On a closed box of 384 tetrahedra point_neighbours stood still at 2e-6 where the old gradient settled.",
+  "follow_ups": []
+}

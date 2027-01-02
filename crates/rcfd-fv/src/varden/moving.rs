@@ -77,6 +77,9 @@ impl VarDensitySolver {
         }
         let old = self.geom.clone();
         let new = step.geom;
+        if let Err(reason) = old.same_fit(&new) {
+            return refuse(&reason);
+        }
         let mut mesh_flux = step.mesh_flux;
         let n_int = old.n_internal;
         let nb = old.mesh.n_boundary_faces();

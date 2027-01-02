@@ -20,6 +20,9 @@ impl VarDensitySolver {
         if !Arc::ptr_eq(&self.geom, &change.old) {
             return refuse("the change was made for another mesh than that of the solver");
         }
+        if let Err(reason) = self.geom.same_fit(&change.new) {
+            return refuse(&reason);
+        }
         match &self.settings.transient {
             Some(tr) if tr.scheme == TimeScheme::ImplicitEuler => {}
             _ => {

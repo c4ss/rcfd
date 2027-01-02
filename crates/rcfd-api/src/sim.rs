@@ -2604,10 +2604,12 @@ impl Simulation {
                 "the limiter applies only to solver.convection = \"linear_upwind\" with solver.algorithm = \"simple\", \"simplec\", \"piso\" or \"pimple\" (constant density, not with solver.time_advance = \"fractional_step\"; or a gas of variable density)",
             ));
         }
-        if get_s(case, "solver.velocity_correction") != "gradient" && !matches!(engine, Engine::Steady(_)) {
+        if get_s(case, "solver.velocity_correction") != "gradient"
+            && !matches!(engine, Engine::Steady(_) | Engine::VarDensity(_))
+        {
             return Err(diag(
                 "solver.velocity_correction",
-                "face_flux applies only to the steady incompressible solver (solver.algorithm = \"simple\" or \"simplec\", constant density)",
+                "face_flux applies only to steady runs with solver.algorithm = \"simple\" or \"simplec\" (constant density, or a gas of variable density without gravity)",
             ));
         }
         if get_s(case, crate::wall_force::KEY) == "true" && !matches!(engine, Engine::Steady(_)) {

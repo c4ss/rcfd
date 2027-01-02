@@ -21,7 +21,7 @@ use crate::diffusion::laplacian;
 use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::gradient::{green_gauss, least_squares, limiter, Limiter};
+use crate::gradient::{green_gauss, least_squares, limiter, point_neighbour_gradient, turned_component, Limiter};
 use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, level_cells, pressure_bc, PressureBc,
 };
@@ -318,6 +318,10 @@ pub struct VdSettings {
     /// (ADR 0102; here F-1623, ADR 1704 D4), so that the fixed point is that of SIMPLE with the same `alpha_u`. Off by default
     /// (earlier results stay bit-identical).
     pub boundary_compensation: bool,
+    /// Steady runs without gravity: the cell velocity `HbyA - rAtU grad(p_old)` plus the change that the new pressure makes to the
+    /// volume fluxes, reconstructed in the cell, in place of `HbyA - rAtU grad(p_new)` (ADR 0084; here F-1830, ADR 1886). Both are
+    /// equal in a settled state. Off by default.
+    pub reconstructed_correction: bool,
     /// Stagnation inlets.
     pub inlets: Vec<StagnationInlet>,
     /// Linear solver controls for momentum.
@@ -366,6 +370,7 @@ impl VdSettings {
             keep_diagonal: false,
             pressure_upwind_of_flux: false,
             boundary_compensation: false,
+            reconstructed_correction: false,
             inlets: Vec::new(),
             momentum_solver: SolveControl {
                 tol_abs: 1e-12,
@@ -1151,6 +1156,11 @@ impl VarDensitySolver {
     /// Density at the faces for the explicit mass flux, upwinded with the sign of `q`.
     fn density_faces(&self, q: &[f64], rho_b: &[f64]) -> Vec<f64> {
         let g = &self.geom;
+        // ADR 1886: over the point neighbours where the geometry asks for it
+        let least_squares = |g: &FvGeometry, cells: &[f64], bvals: &[f64]| {
+            point_neighbour_gradient(g, ConvScheme::LinearUpwind, cells, bvals, &[])
+                .unwrap_or_else(|| least_squares(g, cells, bvals))
+        };
         let mesh = &g.mesh;
         let mut grad =
             (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| least_squares(g, &self.rho, rho_b));
@@ -1654,10 +1664,12 @@ impl VarDensitySolver {
         let bvals: Vec<f64> = (0..field_bc.len())
             .map(|i| field_bc[i].value(cells[mesh.owner()[g.n_internal + i]]))
             .collect();
-        let grad = s
+        let mut grad = s
             .energy_convection
             .needs_gradient()
             .then(|| least_squares(&g, &cells, &bvals));
+        // ADR 1886: over the point neighbours where the geometry asks for it; the diffusion keeps the one over the faces
+        let near = point_neighbour_gradient(&g, s.energy_convection, &cells, &bvals, &[]).and_then(|w| grad.replace(w));
         // diffusivity k/cp at faces
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
@@ -1683,7 +1695,7 @@ impl VarDensitySolver {
             s.energy_convection,
             limited.as_deref().or(grad.as_deref()),
         );
-        m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
+        m.add(&laplacian(&g, &gamma, &field_bc, near.as_deref().or(grad.as_deref())));
         let div = divergence(&g, &self.phi);
         self.held[1] = self.balance_diagonal(&mut m, &cells, &field_bc, &div);
         if compressible {
@@ -1846,7 +1858,11 @@ impl VarDensitySolver {
                 bvals[i] = v[k];
             }
             self.note_inflow(&bc, &rho_b);
-            let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
+            let mut grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
+            // ADR 1886: as in the energy equation
+            let turned = turned_component(&g, |c| u_old[c], k);
+            let near =
+                point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned).and_then(|w| grad.replace(w));
             let limited = self.limited(
                 s.convection == ConvScheme::LinearUpwind,
                 &cells,
@@ -1861,7 +1877,7 @@ impl VarDensitySolver {
                 s.convection,
                 limited.as_deref().or(grad.as_deref()),
             );
-            m.add(&laplacian(&g, &mu_f, &bc, grad.as_deref()));
+            m.add(&laplacian(&g, &mu_f, &bc, near.as_deref().or(grad.as_deref())));
             let held = self.balance_diagonal(&mut m, &cells, &bc, &div_phi);
             if n_active == 1.0 {
                 self.held[0] = held;
@@ -2258,13 +2274,38 @@ impl VarDensitySolver {
             }
             self.reconstruct(&ssf)
         });
+        // ADR 1886: the velocity change from the part of the volume flux that follows the pressure change of this pass
+        let wanted = s.reconstructed_correction && coef.is_none() && body.is_none();
+        let from_flux: Option<Vec<Vec3>> = wanted.then(|| {
+            let (cf, cc) = (mesh.face_centres(), mesh.cell_centres());
+            let mut r = vec![[0.0; 3]; n];
+            for f in (0..mesh.n_faces()).filter(|&f| !g.empty[f] && rho_lin[f] > 0.0) {
+                let o = own[f];
+                let gamma = gamma_p[f] / rho_lin[f];
+                if f < n_int {
+                    let nb = nei[f];
+                    let dq = -gamma * g.lap_coeff[f] * (dp[nb] - dp[o]);
+                    vec3::axpy(&mut r[o], dq / vol[o], vec3::sub(cf[f], cc[o]));
+                    vec3::axpy(&mut r[nb], -dq / vol[nb], vec3::sub(cf[f], cc[nb]));
+                } else if !pbc.fixed_u[f - n_int] {
+                    let co = &pbc.coeffs[f - n_int];
+                    let dq = -gamma * vec3::norm(sf[f]) * (co.gradient(p_new[o]) - co.gradient(p_old[o]));
+                    vec3::axpy(&mut r[o], dq / vol[o], vec3::sub(cf[f], cc[o]));
+                }
+            }
+            r
+        });
         let mut max_du: f64 = 0.0;
         for c in 0..n {
             for k in 0..3 {
                 if g.active[k] {
-                    let un = match &face_corr {
-                        Some(fc) => hby_a0[c][k] + fc[c][k],
-                        None => {
+                    let un = match (&face_corr, &from_flux) {
+                        (Some(fc), _) => hby_a0[c][k] + fc[c][k],
+                        (None, Some(r)) => {
+                            let atu = own_rau.as_ref().map_or(r_atu[c], |r| r[1][c][k]);
+                            hby_a[c][k] - atu * grad_p[c][k] + r[c][k]
+                        }
+                        (None, None) => {
                             let atu = own_rau.as_ref().map_or(r_atu[c], |r| r[1][c][k]);
                             hby_a[c][k] - atu * grad_corr[c][k]
                         }
@@ -2359,6 +2400,10 @@ impl VarDensitySolver {
 }
 
 #[cfg(test)]
+#[path = "../tests/tetrahedra_box/mod.rs"]
+mod tetrahedra_box;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2420,6 +2465,47 @@ mod tests {
                 });
                 assert_eq!(ok, inside, "{limiter:?}, flow {q}: {:?}", &faces[..geom.n_internal]);
             }
+        }
+    }
+
+    /// G1 of ADR 1886: on tetrahedra the gradient over the point neighbours meets linear fields, and the density it carries to the
+    /// faces is theirs.
+    #[test]
+    fn a_linear_density_reaches_the_faces_of_tetrahedra() {
+        let mesh = Arc::new(tetrahedra_box::tetrahedra(4));
+        let gas = IdealGas {
+            r: 287.0,
+            cp: 3.5 * 287.0,
+        };
+        let none = Property::Constant(0.0);
+        let slope = [0.3, -0.7, 0.5];
+        let at = |x: &Vec3| 2.0 + vec3::dot(slope, *x);
+        let geom = Arc::new(FvGeometry::new(mesh).unwrap().with_point_fit());
+        let s = VdSettings::new(gas, none, none, Coupling::Simplec);
+        let u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
+        let (p, t) = (
+            ScalarField::uniform("p", &geom, 1e5),
+            ScalarField::uniform("T", &geom, 300.0),
+        );
+        let mut solver = VarDensitySolver::new(geom.clone(), u, p, t, s).unwrap();
+        solver.rho = geom.mesh.cell_centres().iter().map(at).collect();
+        let want: Vec<f64> = geom.mesh.face_centres().iter().map(at).collect();
+        let sides = &want[geom.n_internal..];
+        for wide in [0, 1, 2].map(|k| {
+            // the velocity `(rho, 2 rho, 3 rho)` and the temperature go the same way: a component, no turned side
+            let cells: Vec<f64> = solver.rho.iter().map(|r| (k + 1) as f64 * r).collect();
+            let sides: Vec<f64> = sides.iter().map(|r| (k + 1) as f64 * r).collect();
+            let turned = turned_component(&geom, |c| [1.0, 2.0, 3.0].map(|m| m * solver.rho[c]), k);
+            let g = point_neighbour_gradient(&geom, ConvScheme::LinearUpwind, &cells, &sides, &turned).unwrap();
+            let want = vec3::scale(slope, (k + 1) as f64);
+            g.iter().map(|g| vec3::norm(vec3::sub(*g, want))).fold(0.0, f64::max)
+        }) {
+            assert!(wide < 1e-10, "{wide:e}");
+        }
+        for q in [1.0, -1.0] {
+            let faces = solver.density_faces(&vec![q; geom.mesh.n_faces()], sides);
+            let d = faces.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            assert!(d < 1e-10, "{d:e}");
         }
     }
 }

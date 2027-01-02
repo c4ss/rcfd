@@ -401,6 +401,20 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         "solver.pseudo_mode",
         "pseudo-transient stepping",
     );
+    // ADR 1886
+    if get_s(case, "solver.velocity_correction") == "face_flux" {
+        let key = "solver.velocity_correction";
+        unsupported(
+            get_s(case, "solver.algorithm") == "pimple",
+            key,
+            "velocity_correction = \"face_flux\" in a run in time",
+        );
+        unsupported(
+            vec3::norm(get_v(case, "physics.gravity", [0.0; 3])) > 0.0,
+            key,
+            "velocity_correction = \"face_flux\" with physics.gravity, where the velocity is formed from the faces already,",
+        );
+    }
     for f in ["mesh.periodic_x", "mesh.periodic_y"] {
         unsupported(get_b(case, f), f, "periodic meshes");
     }
@@ -580,6 +594,7 @@ impl VdState {
         s.per_component_rau = crate::component_opt::per_component(case);
         s.keep_diagonal = get_s(case, "fluid.convective_diagonal") == "kept";
         s.boundary_compensation = get_b(case, "solver.simplec_boundary_compensation");
+        s.reconstructed_correction = get_s(case, "solver.velocity_correction") == "face_flux";
         s.pressure_upwind_of_flux = get_s(case, "fluid.pressure_upwind") == "flux";
         let (mt, mi) = (
             get_f(case, "solver.momentum_rel_tol"),

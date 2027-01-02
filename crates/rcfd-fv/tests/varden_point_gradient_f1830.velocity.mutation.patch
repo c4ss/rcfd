@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_point_gradient_f1830 g2_each_scheme_takes_the_gradient
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 918dcbe63..d7128f7e4 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1862,7 +1862,7 @@ impl VarDensitySolver {
+             // ADR 1886: as in the energy equation
+             let turned = turned_component(&g, |c| u_old[c], k);
+             let near =
+-                point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned).and_then(|w| grad.replace(w));
++                None::<Vec<Vec3>>.and_then(|w| grad.replace(w));
+             let limited = self.limited(
+                 s.convection == ConvScheme::LinearUpwind,
+                 &cells,
