@@ -92,3 +92,17 @@ The half with `predicted`, today's default, of hosted run 53185557452 has ended.
 | `vd_sst_case_f1503`, `r_what_is_refused_says_so` | the same |
 
 The last three rows are changed on the branch of F-1585. So M7 counts only what fails with `flux` and is not in this list, and T1 is compared by how far its step gets.
+
+## Amendment 4 (2027-01-02): M7 with `flux`, not complete
+
+The half with `flux` of hosted run 53185557452 was cancelled by its time limit after 5 hours 50 minutes. The tests of the gas solver and of its turbulence model ended; those of the cases did not.
+
+| Part | With `predicted` | With `flux` |
+|---|---|---|
+| tests in `rcfd-fv` | none fails | one: `varden_ideal_hash`, `ideal_gas_nozzle_matches_registered_hash`. It compares bits, and was expected |
+| tests in `rcfd-turb` | T1 | T1, and it stops at the same place: 2.4e-5 after 400 passes |
+| tests in `rcfd-api` | the three of amendment 3 | **not known.** The job prints this part only when all of it has ended |
+
+When the job was cancelled, the test program `field_units_f1435` was running. With `predicted` each of the first programs of this part, this one among them, took less than two minutes. So with `flux` a test there seems to run without end, or very slowly. Which test it is and why is not known, and that `flux` is the cause is likely but not shown. Its one case with a gas of variable density is a small heated box, closed on all sides, in compressible mode, three steps in time. That case is to be run with both values and a time limit before anything else of `flux` is measured.
+
+**What follows.** M7 is reported as incomplete. `flux` stays an option and is not proposed as the default, as in amendment 2, now for one reason more.
