@@ -191,7 +191,10 @@ impl CarriedScalar {
             m.a.diag[c] = big;
             m.b[c] = big * v;
         }
-        m.solve(&mut self.field.values, &self.solver);
+        match &seam {
+            Some(seam) => seam.solve(&m, &seam.links(mass_flux, gamma), &mut self.field.values, &self.solver),
+            None => m.solve(&mut self.field.values, &self.solver),
+        };
         let (mut change, mut largest): (f64, f64) = (0.0, 1e-300);
         for (new, old) in self.field.values.iter_mut().zip(&old) {
             *new = new.max(floor);
