@@ -122,3 +122,27 @@ Worked out by a script from the records of ADR 1872 (the bar to pass 300, the pr
 - **The von Mises stress does not see a change of the pressure part.** With all six components the first half held (5.4 at most). The second did not: 5.0 in pass 13 and 4.2 in pass 14.
 - **A part that falls slowly enough escapes.** In pass 15 the first half covers one that falls by 0.983 a pass. The late passes of the press fit fall by about 0.99, and it held there only since quicker parts moved as well.
 - A place that starts to slide after the stop is seen by neither half.
+
+## Results, 2027-01-02: the hosted run on both systems
+
+Hosted run 53291599258, commit bb1792441, Windows and Linux: every step passed on both. The commit has F-1827 in it as well. Clippy is clean on both. The numbers are the same on both systems to the digits given.
+
+| Check | Result | Limit |
+| --- | --- | --- |
+| A, B, C, F, G, H, I, W, X | passed | |
+| D the change of the amplitude over half the change of D1, the nearest pair | 0.8698 | at most 1 |
+| E by the swing against by the states | pass 12 against pass 51 | earlier |
+| E what of the swing was still to come, over the largest swing | 7.53e-5 | 4e-4 |
+| R the swing in pass 3, the bar; the press fit | 6.555e-5 against 6.56e-5; 7.726e-4 against 7.73e-4 | 1 % |
+| S the swing still to come after pass 3, the bar; the press fit | 1.2292e-4 against 1.23e-4; 4.5317e-3 against 4.53e-3 | 1 % |
+| T the worst of the eight rows | 1.52 times the tolerance | 2 |
+| V the worst of the eleven ends | 1.46 times, the press fit at 1e-2 | 2 |
+| V the press fit at 5e-3, 4e-3, 3e-3, 2e-3: the pass of the end, and before | 96, 108, 124, 155; 177, 177, 177, 183 | never later |
+| the four planted faults | caught on both systems | |
+
+- **A2:** the near tests in that run, 282 on each system, and those of the linear algebra, the tool server and the workspace in run 53261031493. There one test failed on Windows and five on Linux: `s2_e1_built_file_equals_the_generator_mesh` on both, which is of F-1663 and of which this branch had an older state, and four that compare with numbers recorded on Windows (`docs/investigations/f1311-linux-gate/skip-list.tsv`). **All other tests of the repository run with the pull request,** and a failure there that comes from this item takes the decision back.
+- R and S ran on both systems, where one was asked.
+
+**Decision: done,** with the word on A2 above. The known misses of amendment 2 stay: R2 of ADR 1872, and a place that starts to slide after the end.
+
+Size, actual: done; 0; 0; 0; about 950.
