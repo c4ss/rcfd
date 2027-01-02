@@ -290,6 +290,11 @@ F-1797 (ADR 1853) is on main, with `solver.growth_guard` at `relax`. Both record
 
 Giving the turbulent temperature the guard of ADR 1853 would change how L1, L2 and L4 end. It is not done here and would need rows of its own.
 
+Left open, for a later item:
+
+- **One advice text for both messages**, in this order: `solver.velocity_correction = "face_flux"` on steep faces, `solver.linear_upwind_gradient = "point_neighbours"` where SV320 holds, a lower relaxation; the first two only for a quantity that a flow carries.
+- **A row with a carried scalar and a temperature in one `k_omega_sst` run.** No test has both. That the two watches do not touch each other is read from the code only.
+
 No limit changes. This join was not run by hand; the tests of both records run in the checks of the pull request.
 
 Size (actual): partial; 13 amendments; 0 heavy runs; 1 question; the bytes read were not measured.
