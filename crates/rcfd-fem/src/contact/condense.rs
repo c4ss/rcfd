@@ -749,7 +749,10 @@ impl Condensed {
             }
         };
         let condensed = Instant::now();
-        let mut enough = Enough { share: enough, at: None };
+        let mut enough = Enough {
+            share: enough,
+            at: None,
+        };
         let schur = self.bodies.factor.schur();
         let times = |x: &[f64]| {
             let mut y = match &self.view {
