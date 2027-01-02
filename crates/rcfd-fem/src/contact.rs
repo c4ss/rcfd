@@ -1844,12 +1844,12 @@ impl ContactSet {
             history: RefCell::new(History::default()),
             fixed: std::cell::OnceCell::new(),
             across: mesh.half_section().map(|h| h.across()),
+            rings,
             held: RefCell::new(Vec::new()),
             fallback: options.curvature_fallback,
             symmetric_points: options.symmetric_points,
             unmoved: options.small_sliding.then(|| vec![0.0; model.dof_map().n_equations()]),
             searched: SEARCHED,
-            rings,
         })
     }
 
