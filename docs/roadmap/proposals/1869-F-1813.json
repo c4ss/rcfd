@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1869",
+  "item": "F-1813",
+  "base": "9f2db63a0fa4ab0c976f322285ab5778206619ef",
+  "status": "partial",
+  "note": "ADR 1869, 2027-01-02, partial: on meshes whose cells are much thinner than long the algebraic multigrid stored exact zeros in its coarse levels, and these made the levels dense. They are no longer stored. On a duct with 48,600 cells and wall layers a step in time takes 0.77 s in place of 2.87, a steady iteration of the coupled solver 1.99 s in place of 5.19; a small fan in time 46 s in place of 78. Every entry that is not zero and every multigrid cycle kept its bits (1.7 million hierarchies, 10 million cycles, 226 test files; a planted fault is seen). Without layers almost nothing changes (108.7 against 109.0 s). Hosted runs 53195816647, 53215867360, 53222403459, 53223137061.",
+  "gap": "One run each, one duct, laminar; 20 iterations for the coupled solver. 18 long test files were not in the comparison. A step in time on the mesh that started this item (F-1789) is still beyond its budget of 6 hours. Open: a cheaper estimate of the smoother's eigenvalue, a line in the log for steps that take long.",
+  "follow_ups": []
+}
