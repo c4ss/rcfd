@@ -318,6 +318,10 @@ pub struct VdSettings {
     /// (ADR 0102; here F-1623, ADR 1704 D4), so that the fixed point is that of SIMPLE with the same `alpha_u`. Off by default
     /// (earlier results stay bit-identical).
     pub boundary_compensation: bool,
+    /// Steady runs without gravity: the cell velocity `HbyA - rAtU grad(p_old)` plus the change that the new pressure makes to the
+    /// volume fluxes, reconstructed in the cell, in place of `HbyA - rAtU grad(p_new)` (ADR 0084; here F-1830, ADR 1886). Both are
+    /// equal in a settled state. Off by default.
+    pub reconstructed_correction: bool,
     /// Stagnation inlets.
     pub inlets: Vec<StagnationInlet>,
     /// Linear solver controls for momentum.
@@ -366,6 +370,7 @@ impl VdSettings {
             keep_diagonal: false,
             pressure_upwind_of_flux: false,
             boundary_compensation: false,
+            reconstructed_correction: false,
             inlets: Vec::new(),
             momentum_solver: SolveControl {
                 tol_abs: 1e-12,
@@ -2266,13 +2271,38 @@ impl VarDensitySolver {
             }
             self.reconstruct(&ssf)
         });
+        // ADR 1886: the velocity change from the part of the volume flux that follows the pressure change of this pass
+        let wanted = s.reconstructed_correction && coef.is_none() && body.is_none();
+        let from_flux: Option<Vec<Vec3>> = wanted.then(|| {
+            let (cf, cc) = (mesh.face_centres(), mesh.cell_centres());
+            let mut r = vec![[0.0; 3]; n];
+            for f in (0..mesh.n_faces()).filter(|&f| !g.empty[f] && rho_lin[f] > 0.0) {
+                let o = own[f];
+                let gamma = gamma_p[f] / rho_lin[f];
+                if f < n_int {
+                    let nb = nei[f];
+                    let dq = -gamma * g.lap_coeff[f] * (dp[nb] - dp[o]);
+                    vec3::axpy(&mut r[o], dq / vol[o], vec3::sub(cf[f], cc[o]));
+                    vec3::axpy(&mut r[nb], -dq / vol[nb], vec3::sub(cf[f], cc[nb]));
+                } else if !pbc.fixed_u[f - n_int] {
+                    let co = &pbc.coeffs[f - n_int];
+                    let dq = -gamma * vec3::norm(sf[f]) * (co.gradient(p_new[o]) - co.gradient(p_old[o]));
+                    vec3::axpy(&mut r[o], dq / vol[o], vec3::sub(cf[f], cc[o]));
+                }
+            }
+            r
+        });
         let mut max_du: f64 = 0.0;
         for c in 0..n {
             for k in 0..3 {
                 if g.active[k] {
-                    let un = match &face_corr {
-                        Some(fc) => hby_a0[c][k] + fc[c][k],
-                        None => {
+                    let un = match (&face_corr, &from_flux) {
+                        (Some(fc), _) => hby_a0[c][k] + fc[c][k],
+                        (None, Some(r)) => {
+                            let atu = own_rau.as_ref().map_or(r_atu[c], |r| r[1][c][k]);
+                            hby_a[c][k] - atu * grad_p[c][k] + r[c][k]
+                        }
+                        (None, None) => {
                             let atu = own_rau.as_ref().map_or(r_atu[c], |r| r[1][c][k]);
                             hby_a[c][k] - atu * grad_corr[c][k]
                         }
