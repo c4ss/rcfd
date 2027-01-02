@@ -56,3 +56,15 @@ Partial when A1 to A3, B1, B2 and U1 hold: the warning is there and D4 is not de
 ## For the lead: roadmap entry
 
 > F-1839, title: A start patch that a solver ignores says so. Deps: F-124. Acceptance: Every limit not stated here is registered in the ADR before the run. A case whose `initial.patches` a solver drops gets a warning that names the patch and the field. A steady gas that runs away from rest at the first iteration says what to do. Whether the pressure patch of a gas takes effect is decided by the maintainer and carried out.
+
+## Amendment 1 (2027-01-02, before the first result of the checks): what the density-based solver would need
+
+Nothing of this is done in F-1839, and no check or limit changes. SV338 stays for this solver until somebody takes it up as an item of its own. Read in `CompState::new` in `comp.rs`, not tried:
+
+1. **A start by cell.** The solver is built from a function of the position. A register is a set of cells, so the patched cells have to be set by their number: in the function that builds the start, or right after the solver is built and before its sponge and zones are set.
+2. **A decision on the density.** The state is density, velocity and pressure, and a patch names one quantity. A temperature patch has to become a density at the pressure of the cell, `rho = p / (R T)`. A pressure patch can keep the density or the temperature of the cell. The gas of variable density keeps the temperature; the same here would make one case mean the same in both solvers.
+3. **An order.** With pressure and temperature patches on the same cells the density may only be formed after both, or the result depends on their names.
+4. **The values that registers read.** A register of `type = "field"` decides by the start fields that come from `initial.*`. This solver starts from `compressible.initial`, so the register would have to read that start.
+5. **A refusal** of pressures and temperatures that are not above 0, and a check that the patched start and a start by `compressible.initial.mode = "expression"` with the same values agree bit for bit.
+
+It changes the results of cases that have such a patch, so it needs the maintainer's word as D4 does.
