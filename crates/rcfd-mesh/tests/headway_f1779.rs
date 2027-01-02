@@ -156,7 +156,7 @@ fn straight(k: usize, points: usize) {
     };
     let pipe = half_pipe(k, false);
     let m = tetrahedralize(&pipe, &opt).unwrap();
-    let why = m.report.first_try.clone().expect("the first try gave no mesh");
+    let why = m.report.first_try.clone().expect("the first try gave no mesh").why;
     println!(
         "E2 {} edges: {:.1} s, {} cells, {why}",
         4 * k,
