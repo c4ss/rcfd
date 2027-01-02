@@ -268,3 +268,13 @@ The pass becomes an item of its own, F-1833 (ADR 1889), off by default. Nothing 
 ## Amendment 8 (2027-01-02, at the join with the branch of ADR 1745, before any run of both)
 
 ADR 1745 D32 lets the filling turn edges between triangles that are only nearly flat, where a surface cannot be filled as it is. The points stay, but the surface moves between them. `volume_mesh` has that on. Under layers it is off: this record promises that walls and the faces beside them stay, and all its rows were measured without it. The filling without layers, which comes first at each try, has it as ADR 1745 wants.
+
+## Amendment 9 (2027-01-02, after the code of amendment 8 and before any run with it)
+
+A test holds amendment 8. Its shape is the L-shaped part of ADR 1745, S9, with edges of one cell, which the mesher fills without layers only with turned edges. Under layers the filling goes triangle by triangle ([ADR 1851](1851-f1795-registration-the-surface-recovery-ends-at-needle-triangles.md)) and may manage that surface as it is. So a mesh is not wrong by itself; a wall that moved is.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| S16 | the part without layers; then with three layers on its held face, on its free surface, and on both, with and without `"allow"` | without layers: edges are turned and a wall face lies more than 1e-7 m from the surface, else the shape shows nothing. With layers: either the refusal that begins with "layers:", or a mesh with no turned edge and every boundary face within 1e-10 m of the surface | the lead's request; the part is 0.048 m long, so 1e-10 is far above rounding | a mesh or a refusal, not known which | | code verification |
+
+Planted fault "turned": `nearly_flat` stays on under layers. It can show only if the filling triangle by triangle gives up on this part. The first run tells; if it is not caught, it is not committed, and the addendum says so.
