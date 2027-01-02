@@ -46,3 +46,9 @@ New test: `crates/rcfd-mesh/tests/surface_faults_first_f1838.rs`, on a box.
 **Planted faults,** committed. M1: the question is asked only after the last try (F1 must fail). M2: inside out is not looked at (F1 must fail).
 
 **Decision rule.** **Done** if F1 to F4 hold and both faults are caught.
+
+## Amendment 1 (2027-01-02, before any code and any run)
+
+"What there is" was wrong in one point, found while reading on: open edges and edges with more than two triangles do not run through nine tries. The remesher refuses them before the first filling, with "remesh needs a closed manifold surface (every edge used by exactly two triangles)". That is quick, but has no number and no place. The nine tries are for triangles turned to different sides, sheets that touch in a point, and inside out.
+
+So D1 also holds where the remesher refuses the surface at the first try: `volume_mesh` then ends with the faults in the words of D3. `remesh` itself keeps its message. Row F1 is as it was.
