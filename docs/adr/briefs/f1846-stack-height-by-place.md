@@ -6,7 +6,7 @@ ADR: 1902
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2027-01-02
-Size (lead): todo; 0; 0; 0; 90000
+Size (lead): todo; 0; 0; 0; 80513
 
 The lead gave this work in a message; the agent filed it here, because no brief file was issued. They gave no size: the Size (lead) line is the agent's.
 

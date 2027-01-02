@@ -4,7 +4,7 @@ Status: **REGISTERED 2027-01-02, before any code of F-1846 and any run of its ch
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1846-stack-height-by-place.md` ([the brief](briefs/f1846-stack-height-by-place.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): todo; 0; 0; 0; 90000
+Size (agent): todo; 0; 0; 0; 80513
 
 ## What is there already
 
