@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1919",
+  "item": "F-1863",
+  "base": "c608ab4204320cee680802fe03f04e43d2f183ae",
+  "status": "todo",
+  "note": "ADR 1919, 2027-01-02: registered, no code. Cure for F-1861 behind a key, off by default: the fit of the gradient of a layer cell leaves out the neighbour round a turn of the wall of more than 25 degrees, up to half the width of the wall face. Values chosen from exact fields.",
+  "gap": "The run of ADR 1917, the code with rows A and B, a solved case with flow. Coupled walls and partitioned runs are refused. Friction, k and omega are a separate step.",
+  "follow_ups": []
+}
