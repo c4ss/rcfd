@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test needle_recovery_f1795 n1_every_box_with_needles_has_a_mesh
+diff --git a/crates/rcfd-mesh/src/tetmesh.rs b/crates/rcfd-mesh/src/tetmesh.rs
+index 8fc2c3aae..ad41c3344 100644
+--- a/crates/rcfd-mesh/src/tetmesh.rs
++++ b/crates/rcfd-mesh/src/tetmesh.rs
+@@ -790,7 +790,7 @@ impl Ctx {
+         let first = self.s.tris.len();
+         self.s.split_edge(a, b, mi);
+         if self.corners > 0 {
+-            self.s.relax(&self.d.pts, first);
++            let _ = first;
+         }
+         self.dirty = true;
+         Ok(())

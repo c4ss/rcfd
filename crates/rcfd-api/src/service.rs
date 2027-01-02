@@ -351,10 +351,11 @@ fn bad_end(sim: &Simulation, step: Option<&crate::sim::StepSummary>) -> Option<(
         return Some((m, true));
     }
     let failure = sim.failure().map(String::from);
-    if step.is_some_and(|s| !s.res_u.is_finite() || !s.res_p.is_finite()) {
-        let guard = failure.filter(|_| sim.diverged());
+    let flat = sim.mesh_squeezed();
+    if !flat && step.is_some_and(|s| !s.res_u.is_finite() || !s.res_p.is_finite()) {
+        // F-1739, ADR 1795 D2: whatever ended the step is said, such as an error of the moving mesh
         return Some((
-            guard.unwrap_or_else(|| "residual is not finite (diverged)".into()),
+            failure.unwrap_or_else(|| "residual is not finite (diverged)".into()),
             true,
         ));
     }
@@ -1935,7 +1936,7 @@ impl Service {
                 }
             };
             taken += 1;
-            self.record(s, &step);
+            self.record(s, sim, &step);
             self.say_time_fallback(s, sim, step.index);
             self.say_lagging(s, sim, step.index);
             let grown = lock(sim)
@@ -1991,26 +1992,39 @@ impl Service {
         }
     }
 
-    fn record(&self, s: &Session, step: &crate::sim::StepSummary) {
+    fn record(&self, s: &Session, sim: &Mutex<Simulation>, step: &crate::sim::StepSummary) {
+        let mut body = json!({
+            "index": step.index, "time": step.time, "res_u": step.res_u, "res_p": step.res_p, "continuity": step.continuity,
+        });
+        let lowered = {
+            let mut sim = lock(sim);
+            sim.add_carried(&mut body);
+            sim.take_lowered_relaxations()
+        };
         let line = format!(
-            "{} {:>6}  res_u {:.3e}  res_p {:.3e}  continuity {:.2e}",
+            "{} {:>6}  res_u {:.3e}  res_p {:.3e}  continuity {:.2e}{}",
             if step.time > 0.0 { "step" } else { "iter" },
             step.index,
             step.res_u,
             step.res_p,
-            step.continuity
+            step.continuity,
+            crate::runctl::carried_text(&body)
         );
         let mut inner = lock(&s.inner);
         inner.log.push_back(line);
+        for w in &lowered {
+            let m = w["message"].as_str().unwrap_or_default();
+            inner.log.push_back(format!("warning: {m}"));
+        }
         while inner.log.len() > 2000 {
             inner.log.pop_front();
         }
         drop(inner);
-        self.events.emit(
-            &s.id,
-            "iteration",
-            json!({"index": step.index, "time": step.time, "res_u": step.res_u, "res_p": step.res_p, "continuity": step.continuity}),
-        );
+        self.events.emit(&s.id, "iteration", body);
+        for w in lowered {
+            // F-1797: said once, as `runctl::drive` does
+            self.events.emit(&s.id, "warning", w);
+        }
     }
 
     /// F-1490, ADR 1619: said once, as `runctl::drive` does.
@@ -2059,7 +2073,7 @@ impl Service {
                 }
                 g.step()
             };
-            self.record(&s, &step);
+            self.record(&s, &sim, &step);
             self.say_time_fallback(&s, &sim, step.index);
             self.say_lagging(&s, &sim, step.index);
         }
