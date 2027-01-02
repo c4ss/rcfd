@@ -225,9 +225,9 @@ mesh and the constraints alone, so rcfd counts it before it solves (F-1632, [ADR
 - **`keep_factor = true`** in `[contact_solver]` (F-1771, ADR 1827) is for large models with friction or `[yielding]`, where the matrix
   changes in most iterations. The last factor then serves for the changed matrix too, with steps of conjugate gradients, and a new one is
   made only after 60 steps without success. The result is as exact as before but not the same in every bit, and neither is that of a run
-  that goes on from a checkpoint. In the one larger model
-  measured, 92 600 unknowns with friction and yielding, the run was 4.85 times as fast. On small models it can be slower. The estimate of time does not know it. The log says how often the
-  factor was used again. Not beside `condense = "on"`.
+  that goes on from a checkpoint. In the one larger model measured, 92 600 unknowns with friction and yielding, the run was 4.85 times
+  as fast. On small models it can be slower. The estimate of time does not know it. The log says how often the factor was used again.
+  Not beside `condense = "on"`.
 - With `condense = "on"`, `condensations` says how often the bodies are condensed: once, and again whenever the temperature changes the
   stiffness from one solve to the next. With `[preloads]` and a table of `youngs_modulus` or `poisson_ratio` that is twice, since the
   sections are tightened at the reference temperature. It costs time and no memory: the first is dropped before the second is made.
