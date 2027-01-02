@@ -377,3 +377,7 @@ The graded mesh has 91 314 cells, 5 layers and a last layer of 0.25 mm. So flow 
 - The gap, the jet, the layers of the stage meshes and the ratio of 1.31 between meshes stay. The sizes stay provisional until the time of an iteration is known, as amendment 2 says.
 
 One hosted run builds and measures, and calculates no flow: the coarse and the medium mesh at 4 mm and that of F1 against Q1, Q3 and Q4, and the coarse one of amendment 2 for comparison. A mesh that misses Q4 is not used for a stage, and the limit stays.
+
+## Amendment 7 (2027-01-02, before any mesh of amendment 6 and any stage run): the mesh at 1 mm
+
+Run 53261752935 built no mesh: the test did not compile, since the mesh of V7 sets its sizes itself and had not been given the edge on the walls that amendment 6 brought in. With its layers (growth 1.2, the last 0.026 mm) it would also miss Q4 by the formula of amendment 5: 13 in the jet and 21 on the walls. It now has a growth of 1.3, 9 layers and 0.19 mm in all, the last 0.049 mm, and 1.5 mm in the port and on the walls: 6.7 and 8.3. In the gap of 0.74 mm that leaves 0.36 mm between the layers, where it was 0.49. V7 stays a reported row, without a limit on the coefficient.

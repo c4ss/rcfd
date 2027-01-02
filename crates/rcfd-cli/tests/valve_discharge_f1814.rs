@@ -896,8 +896,9 @@ fn sst_4mm_outlet_130() {
 #[ignore = "heavy record (ADR 1870), stage 2, V7: 1 mm, coarse; reported, not judged"]
 fn sst_1mm_coarse() {
     let sizes = Sizes {
-        edges: [0.14, 1.2, 2.2, 6.0],
-        layers: (0.0060, 1.2, 9),
+        edges: [0.14, 1.2, 1.5, 6.0],
+        wall: 1.5,
+        layers: (0.0060, 1.3, 9),
     };
     let text = case_with_friction(ONE.p0, OUTLET);
     record("sst_1mm_coarse", &ONE, &sizes, &text, true);
