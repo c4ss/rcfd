@@ -1,0 +1,62 @@
+name: "Run only: F-1844 rows, planted faults, older tests, base against head"
+on:
+  push:
+    branches: [gate/f1844-b]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+          components: clippy, rustfmt
+      - run: |
+          set +e; bad=0; cargo fmt --all --check && echo "RESULT fmt ok" || { bad=1; echo "RESULT fmt FAILED"; }
+          cargo clippy --keep-going --locked -p rcfd-turb -p rcfd-api -p rcfd-cli --all-targets -- -D warnings && echo "RESULT clippy ok" || { bad=1; echo "RESULT clippy FAILED"; }
+          t() { cargo test --release --locked -p $1 --test $2 -- --nocapture --test-threads=1 2>&1 | tee $2.log; [ ${PIPESTATUS[0]} = 0 ] && echo "RESULT $2 ok" || { bad=1; echo "RESULT $2 FAILED"; }; }
+          cargo test --release --locked -p rcfd-turb --lib sst 2>&1 | tail -30; [ ${PIPESTATUS[0]} = 0 ] && echo "RESULT unit ok" || { bad=1; echo "RESULT unit FAILED"; }
+          t rcfd-turb sst_second_cell_f1844; t rcfd-api second_cell_omega_f1844; t rcfd-api first_cell_hint_f1822; t rcfd-api vd_sst_case_f1503
+          for p in crates/rcfd-*/tests/*_f1844.*.mutation.patch crates/rcfd-api/tests/first_cell_hint_f1822.mutation.patch; do
+            name=$(head -1 $p | awk '{print $NF}'); f=$(basename $p | cut -d. -f1); c=$(echo $p | cut -d/ -f2)
+            git apply $p || { bad=1; echo "RESULT $p does not apply"; continue; }
+            cargo test --release --locked -p $c --test $f $name -- --exact --nocapture > fault.log 2>&1; r=$?; grep -E "panicked|test result|error(\[|:)" -A1 fault.log | cut -c1-400
+            if [ $r != 0 ] && grep -q "test result: FAILED. 0 passed; 1 failed" fault.log; then echo "RESULT $p caught by $name"; else bad=1; echo "RESULT $p NOT caught"; fi
+            git apply -R $p
+          done
+          exit $bad
+  older:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { crate: rcfd-turb, n: 1, k: 0 }
+          - { crate: rcfd-api, n: 4, k: 0 }
+          - { crate: rcfd-api, n: 4, k: 1 }
+          - { crate: rcfd-api, n: 4, k: 2 }
+          - { crate: rcfd-api, n: 4, k: 3 }
+          - { crate: rcfd-cli, n: 1, k: 0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - run: |
+          set +e; bad=0; mkdir -p out; red=""
+          one() { cargo test --release --locked -p ${{ matrix.crate }} --test $1 -- --nocapture --test-threads=1 > raw.log 2>&1; r=$?; grep -avE "Compiling|Finished|Running|Download|Updating|Locking|Blocking" raw.log | sed -E "s/' \([0-9]+\) panicked/' panicked/; s/finished in [0-9.]+s//; s/[0-9.]+ ?(s|ms|seconds)\b//g" > out/$1.$2; rm -f target/release/deps/$1-*; return $r; }
+          for f in $(grep -lE "k_omega_sst|KOmegaSst|case-schema|inventory.json|schema_ui" crates/${{ matrix.crate }}/tests/*.rs | awk 'NR % ${{ matrix.n }} == ${{ matrix.k }}'); do t=$(basename $f .rs); one $t head && { echo "RESULT $t ok $(grep -ao '[0-9]* passed' raw.log)"; rm out/$t.head; } || red="$red $t"; done
+          [ -z "$red" ] || git checkout -q c608ab4204320cee680802fe03f04e43d2f183ae
+          for t in $red; do one $t base; if cmp -s out/$t.head out/$t.base && grep -q "test result" out/$t.head; then echo "RESULT $t red on both sides, same output"; else bad=1; echo "RESULT $t DIFFERENT"; diff out/$t.base out/$t.head | cut -c1-300 | head -30; fi; done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "older-${{ matrix.crate }}-${{ matrix.k }}", path: out, retention-days: 14, if-no-files-found: ignore }
