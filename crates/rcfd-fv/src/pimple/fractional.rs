@@ -236,7 +236,16 @@ impl PimpleSolver {
             } else {
                 None
             };
-            let wide = crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, &bv, &[]);
+            // F-1777: the same for the whole vector, which a turned periodic side mixes
+            let convected = |c: usize| match (extrap, &self.hist_u[k].older) {
+                (Some(r), Some(_)) => [0, 1, 2].map(|j| {
+                    let h = &self.hist_u[j];
+                    (1.0 + r) * h.old[c] - r * h.older.as_ref().map_or(h.old[c], |o| o[c])
+                }),
+                _ => u_old[c],
+            };
+            let turned = crate::gradient::turned_component(&g, convected, k);
+            let wide = crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, &bv, &turned);
             let mut m = convection(
                 &g,
                 &phi_conv,

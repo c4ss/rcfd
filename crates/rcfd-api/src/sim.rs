@@ -1648,6 +1648,8 @@ pub struct Simulation {
     lagging: Option<crate::held_back::Lagging>,
     /// What the steps left because `fluid.inner_tolerance` ended their inner iterations (F-1644, ADR 1725 D2).
     loose: crate::loose_tolerance::LooseTolerance,
+    /// The steps that used up their passes (F-1756, ADR 1812).
+    unsettled: crate::unsettled_steps::UnsettledSteps,
     /// How the pressure solves of a run in time ended (F-1646, ADR 1727 D2).
     pressure_floor: crate::pressure_floor::PressureFloor,
     /// The same of a steady run, and `solver.flow_abs_tol` (F-1647, ADR 1728).
@@ -3120,6 +3122,7 @@ impl Simulation {
             fallback_said: None,
             lagging: None,
             loose: Default::default(),
+            unsettled: Default::default(),
             pressure_floor: crate::pressure_floor::PressureFloor::new(get_f(case, "solver.pressure_abs_tol") > 0.0),
             steady_floor: Default::default(),
             flow_tol: crate::flow_tol_opt::settings(case),
@@ -3196,6 +3199,7 @@ impl Simulation {
         if !post_diags.is_empty() {
             return Err(post_diags);
         }
+        sim.take_planes_at_face_centres();
         if let Engine::Steady(s) = &sim.engine {
             let walls = s.u.boundary_values(&sim.geom);
             sim.start_speed =
@@ -3206,6 +3210,29 @@ impl Simulation {
                     .fold(0.0, f64::max);
         }
         Ok(sim)
+    }
+
+    /// `solver.symmetry_face_value = "face_centre"` (F-1762, ADR 1818), for the fields the run has now.
+    fn take_planes_at_face_centres(&mut self) {
+        let Engine::Steady(s) = &mut self.engine else { return };
+        if !crate::symmetry_face_opt::on(&self.case) {
+            return;
+        }
+        let (g, names) = (&self.geom, crate::symmetry_face_opt::planes(&self.geom, &s.u));
+        let known = "the names are those of patches of this mesh";
+        s.u.value_at_face_centre(g, &names).expect(known);
+        if let Some(t) = &mut self.turb {
+            let fields: Vec<&str> = t.model.scalars().iter().map(|(n, _)| *n).collect();
+            for f in fields {
+                if let Some(f) = t.model.scalar_mut(f) {
+                    f.value_at_face_centre(g, &names).expect(known);
+                }
+            }
+        }
+        let scalars = self.scalars.iter_mut().flat_map(ScalarState::fields_mut);
+        for f in scalars.chain(self.energy.iter_mut().map(|e| &mut e.solver.t)) {
+            f.value_at_face_centre(g, &names).expect(known);
+        }
     }
 
     /// The refusals of a steady run whose temperature or scalars have no level and no steady solution (F-1330, ADR 1401).
@@ -4446,7 +4473,14 @@ impl Simulation {
     /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730).
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
         match &self.engine {
-            Engine::Steady(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
+            Engine::Steady(s) => {
+                let mut slips = crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p);
+                // SV331 (ADR 1818)
+                let sums: Vec<f64> = s.u.planes().iter().flat_map(|p| p.sums()).map(|(_, sum)| sum).collect();
+                let bounded = sums.iter().filter(|s| **s > 1.0).count();
+                slips.extend((bounded > 0).then(|| crate::symmetry_face_opt::rule(bounded, sums.len())));
+                slips
+            }
             Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
             // SV323 (ADR 1730)
             Engine::VarDensity(_) => {
@@ -4664,6 +4698,7 @@ impl Simulation {
         st.model.initialize_from_nut(old.model.nut());
         self.turb = Some(st);
         self.case = new_case.clone();
+        self.take_planes_at_face_centres();
         if std::mem::take(&mut self.range_stop) {
             // F-1349, ADR 1425 D7: the session goes on with a new watch
             self.range = Default::default();
@@ -4789,6 +4824,7 @@ impl Simulation {
         self.update_marangoni();
         let mut reason_override: Option<String> = None;
         let mut udf_error: Option<String> = None;
+        let mut passes = None;
         if let Some(mut tw) = self.two_way.take() {
             // steady two-way coupling (ADR 0059 D4): re-track on the current field when due
             if tw.due(self.iteration()) {
@@ -5322,6 +5358,17 @@ impl Simulation {
                                     .extend(self.lagging.as_ref().map(|l| l.notice().warning()));
                             }
                         }
+                        // F-1756, ADR 1812 D1, D4: a step that is held back has its own notice
+                        let tr = v.solver.settings.transient.filter(|_| finite && si.held_back.is_none());
+                        passes = tr.map(|tr| crate::unsettled_steps::Passes {
+                            settled: si.converged,
+                            change: si.change,
+                            tolerance: tr.tol,
+                            asked: tr.tol != crate::vd::INNER_TOLERANCE,
+                            tolerance_key: "fluid.inner_tolerance",
+                            most: tr.max_inner,
+                            most_key: "fluid.inner_iterations",
+                        });
                         if let (true, Some(rest), Some(tr)) = (finite, &si.rest, &v.solver.settings.transient) {
                             if self.loose.add(v.steps, tr.tol, rest) {
                                 self.landing_warnings.extend(self.loose.notice().map(|n| n.warning()));
@@ -5864,6 +5911,19 @@ impl Simulation {
                     self.landing_warnings
                         .extend(short_step_before_change(i.step, i.time, before_change, wanted));
                 }
+                // F-1756, ADR 1812 D1: only solver.outer_tolerance gives the passes of a step something to reach
+                let tolerance = s.settings.outer_pressure_tolerance.filter(|_| udf_error.is_none());
+                passes = tolerance
+                    .zip(s.outer_record.last())
+                    .map(|(tolerance, r)| crate::unsettled_steps::Passes {
+                        settled: r.met,
+                        change: r.ratio,
+                        tolerance,
+                        asked: true,
+                        tolerance_key: "solver.outer_tolerance",
+                        most: s.settings.n_outer,
+                        most_key: "solver.n_outer",
+                    });
                 self.monitors.push("courant", "", i.time, i.courant);
                 self.monitors.push("dt", "s", i.time, i.dt);
                 StepSummary {
@@ -5878,6 +5938,12 @@ impl Simulation {
             }
         };
         self.note_pressure_ends(summary.index);
+        if let Some(p) = passes {
+            if self.unsettled.add(summary.index, summary.time, p) {
+                self.landing_warnings
+                    .extend(self.unsettled.notice().map(|n| n.warning()));
+            }
+        }
         let x = if self.is_steady() {
             summary.index as f64
         } else {
@@ -6138,14 +6204,25 @@ impl Simulation {
 
     /// What makes the values of this run in time not right in time: steps that `fluid.convective_diagonal = "kept"` held back
     /// (F-1623, ADR 1704 D7) or that `fluid.inner_tolerance` ended too early (F-1644, ADR 1725 D4), or pressure solves that
-    /// `solver.pressure_abs_tol` did (F-1646, ADR 1727 D4). And that this floor kept a steady run from converging, once it has
-    /// ended (F-1647, ADR 1728 D5).
+    /// `solver.pressure_abs_tol` did (F-1646, ADR 1727 D4), or steps that used up their passes (F-1756, ADR 1812 D2). And that
+    /// this floor kept a steady run from converging, once it has ended (F-1647, ADR 1728 D5).
     pub fn time_notices(&self) -> Vec<crate::held_back::TimeNotice> {
         let held = self.lagging.as_ref().map(|l| l.notice());
         let unsolved = self.is_steady() && self.is_done() && !self.is_converged();
         let steady = unsolved.then(|| self.steady_floor.notice(self.iteration())).flatten();
-        let others = [held, self.loose.notice(), self.pressure_floor.notice(), steady];
+        let others = [
+            held,
+            self.loose.notice(),
+            self.pressure_floor.notice(),
+            self.unsettled.notice(),
+            steady,
+        ];
         others.into_iter().flatten().collect()
+    }
+
+    /// How many steps of this run in time used up their passes, also where no notice says so (F-1756, ADR 1812 D5).
+    pub fn unsettled_steps(&self) -> Option<Value> {
+        self.unsettled.count()
     }
 
     /// ADR 1728 D1: `solver.flow_abs_tol` of the flow before this step or iteration as the floors of its linear solves.
@@ -7124,10 +7201,10 @@ impl Simulation {
             summary.push(("Turbulence ran away".to_string(), r.message()));
         }
         for l in self.time_notices() {
-            let what = if l.key == "steady_floor" {
-                "Not converged"
-            } else {
-                "Wrong in time"
+            let what = match l.key {
+                "steady_floor" => "Not converged",
+                "unsettled_steps" => "Steps not settled",
+                _ => "Wrong in time",
             };
             summary.push((what.to_string(), l.message));
         }
@@ -7185,6 +7262,9 @@ impl Simulation {
         }
         if let Some(r) = self.turbulence_runaway() {
             v["turbulence_runaway"] = r.to_json();
+        }
+        if let Some(n) = self.unsettled_steps() {
+            v["unsettled_steps"] = n;
         }
         for l in self.time_notices() {
             v[l.key] = l.fields;

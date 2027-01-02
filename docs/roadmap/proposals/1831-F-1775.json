@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1831",
+  "item": "F-1775",
+  "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
+  "status": "done",
+  "note": "ADR 1831, 2027-01-01: after the person has touched the clock no window shows a state of the replay that was read before the engine knew of it, and the hold always ends, also when the read fails or a page never says ready. Pull request 1758: all rows met on both systems, both planted faults caught.",
+  "follow_ups": []
+}

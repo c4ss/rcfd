@@ -1,0 +1,13 @@
+# expect-fail: cd apps/studio-web && npx playwright test tests/unit/hold-f1775.spec.ts --project=unit --grep "B2"
+diff --git a/apps/studio-web/src/main/project/together.ts b/apps/studio-web/src/main/project/together.ts
+index 7329f1864..c4f361bdd 100644
+--- a/apps/studio-web/src/main/project/together.ts
++++ b/apps/studio-web/src/main/project/together.ts
+@@ -46,7 +46,6 @@ export class Together {
+     this.holds--;
+     if (!this.waiting || this.holds > 0) return;
+     if (this.complete()) this.settle();
+-    else this.wait();
+   }
+ 
+   stop(): void {
