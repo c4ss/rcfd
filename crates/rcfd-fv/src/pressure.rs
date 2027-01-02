@@ -1473,12 +1473,14 @@ pub fn corrected_flux_coupled(
 mod tests {
     use super::*;
     use crate::fvmatrix::twin;
+    use rcfd_mesh::gen::Grading;
 
     /// G-10 of ADR 1869 (F-1813): the non-symmetric solve takes the same path whether the coarse levels store exact zeros or not.
     #[test]
     fn g10_stored_zeros_do_not_change_the_implicit_non_orthogonal_solve() {
-        let xs: Vec<f64> = (0..=24).map(|i| i as f64 / 24.0).collect();
-        let mesh = rcfd_mesh::gen::box_2d_coords(&xs, &twin::layers(20, 1.5), 1.0).unwrap();
+        // three directions and several levels: in two, on 480 cells, the zeros were too few to compare (ADR 1869 amendment 11)
+        let (even, thin) = (Grading::Uniform, Grading::Symmetric(50.0));
+        let mesh = rcfd_mesh::gen::box_mesh([16, 20, 16], [1.0; 3], [even, thin, even]).unwrap();
         let sheared = mesh.points().iter().map(|p| [p[0] + 0.3 * p[1], p[1], p[2]]).collect();
         let geom = FvGeometry::new(Arc::new(mesh.with_points(sheared).unwrap())).unwrap();
         let (n_faces, inside) = (geom.mesh.n_faces(), geom.n_internal);
