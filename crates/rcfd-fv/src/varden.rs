@@ -1505,7 +1505,7 @@ impl VarDensitySolver {
             }
             let c = g.mesh.owner()[f];
             let speed = -self.phi[f] / (rho_b[i] * vec3::norm(g.mesh.face_area_vectors()[f]));
-            speed < self.sound_speed_eos(self.p.values[c], self.t.values[c])
+            speed < self.sound_speed_eos(At::Cell(c), self.p.values[c], self.t.values[c])
         });
     }
 
