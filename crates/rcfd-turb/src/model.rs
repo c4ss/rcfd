@@ -667,6 +667,14 @@ impl TurbulenceModel for SstModel {
             };
             return Ok(());
         }
+        if name == "wall_omega_rows" {
+            self.m.wall_omega_rows = match value {
+                "penalty" => WallEpsilonRows::Penalty,
+                "exact" => WallEpsilonRows::Exact,
+                other => return Err(format!("wall_omega_rows = '{other}': use penalty or exact")),
+            };
+            return Ok(());
+        }
         if name == "time_fallback" {
             self.m.time_fallback = match value {
                 "none" => false,

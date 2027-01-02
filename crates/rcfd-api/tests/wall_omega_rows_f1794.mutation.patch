@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test wall_omega_rows_f1794 r3_at_its_default_the_key_changes_nothing_and_exact_acts
+diff --git a/crates/rcfd-api/src/turb.rs b/crates/rcfd-api/src/turb.rs
+index 0bf8bcf95..662c76025 100644
+--- a/crates/rcfd-api/src/turb.rs
++++ b/crates/rcfd-api/src/turb.rs
+@@ -1066,7 +1066,7 @@ impl TurbState {
+         }
+ 
+         // F-1794, ADR 1850
+-        if get_s(case, "turbulence.wall_omega_rows") == "exact" {
++        if false && get_s(case, "turbulence.wall_omega_rows") == "exact" {
+             model
+                 .set_option("wall_omega_rows", "exact")
+                 .map_err(|e| vec![diag("turbulence.wall_omega_rows", e)])?;

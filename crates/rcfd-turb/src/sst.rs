@@ -35,7 +35,7 @@
 //! starts a step (the steady algorithms) runs the steady sweep unchanged.
 
 use crate::eddy::{effective_viscosity, pair_periodic_faces, patch_faces, SeamDiffusivity};
-use crate::kepsilon::velocity_gradient;
+use crate::kepsilon::{impose_rows, velocity_gradient, WallEpsilonRows};
 use crate::restart::{self, Levels, Reader, RestartState};
 use crate::wall::{wall_distance, wall_distance_at, Roughness, SpaldingLaw};
 use rcfd_core::vec3;
@@ -195,6 +195,9 @@ pub struct KOmegaSst {
     /// of the wall there. `false` (default): the production of the law is divided by the eddy viscosity of the cell, which has no
     /// bound when that vanishes. The published production `gamma P / nu_t` with `P = nu_t S^2` keeps the bound by itself.
     pub bounded_wall_production: bool,
+    /// How the omega of the wall cells above `omega_fix_y_plus` is imposed (F-1794, ADR 1850). `Penalty` (default): a diagonal 1e8 times
+    /// larger, whose residual can end the solve before the other cells are solved. `Exact`: the value alone.
+    pub wall_omega_rows: WallEpsilonRows,
     /// Whether a cell whose old levels sum below zero in a BDF2 step takes the implicit Euler step (F-1490, ADR 1619), for k and
     /// for omega each by its own levels. `false` (default): BDF2 in every cell, clipped when the solve gives a value below zero.
     pub time_fallback: bool,
@@ -285,6 +288,7 @@ impl KOmegaSst {
             wall_mode: SstWallMode::Automatic,
             roughness: Roughness::SMOOTH,
             bounded_wall_production: false,
+            wall_omega_rows: WallEpsilonRows::Penalty,
             time_fallback: false,
             fallbacks: [0; 2],
             gradient: None,
@@ -536,7 +540,12 @@ impl KOmegaSst {
     }
 
     /// `face_dist`: the distances of the face centres, for the convection of omega from omega times the distance.
-    fn transport(
+    fn transport(&self, fld: &ScalarField, phi: &[f64], gamma_f: &[f64]) -> rcfd_fv::FvMatrix {
+        self.transport_by(fld, phi, gamma_f, None)
+    }
+
+    /// [`Self::transport`], with the face distances of `turbulence.omega_face_value` (ADR 1816).
+    fn transport_by(
         &self,
         fld: &ScalarField,
         phi: &[f64],
@@ -698,7 +707,7 @@ impl KOmegaSst {
         }
 
         // ---- k equation
-        let mut mk = self.transport(&self.k, phi, &gk_f, None);
+        let mut mk = self.transport(&self.k, phi, &gk_f);
         for c in 0..n {
             mk.b[c] += ptil[c] * vol_src[c];
             mk.a.diag[c] += BETA_STAR * wv[c] * vol_src[c];
@@ -713,7 +722,7 @@ impl KOmegaSst {
             None => mk.relax(self.relax_turb, &kv),
         }
         let mut knew = kv.clone();
-        self.solve_paired(mk, &mut knew, phi, &gk_f);
+        self.solve_paired(mk, &mut knew, phi, &gk_f, None);
         knew.iter_mut().for_each(|x| *x = x.max(1e-12));
         if self.moving.is_some() {
             let start = self.k.clone();
@@ -722,7 +731,7 @@ impl KOmegaSst {
         self.k.values = knew;
 
         // ---- omega equation
-        let mut mw = self.transport(&self.omega, phi, &gw_f, self.face_dist.as_deref());
+        let mut mw = self.transport_by(&self.omega, phi, &gw_f, self.face_dist.as_deref());
         for c in 0..n {
             let beta = mix(f1[c], c_beta);
             let gamma = mix(f1[c], c_gamma);
@@ -746,15 +755,10 @@ impl KOmegaSst {
             }
             None => mw.relax(self.relax_turb, &wv),
         }
-        for &c in &wall_cells {
-            if let Some(w) = wall_w[c] {
-                let big = 1e8 * mw.a.diag[c].abs().max(1e-30);
-                mw.a.diag[c] = big;
-                mw.b[c] = big * w;
-            }
-        }
         let mut wnew = wv.clone();
-        self.solve_paired(mw, &mut wnew, phi, &gw_f);
+        impose_rows(&mut mw, self.wall_omega_rows, &wall_w, &mut wnew);
+        let alone = (self.wall_omega_rows == WallEpsilonRows::Exact).then_some(&wall_w[..]);
+        self.solve_paired(mw, &mut wnew, phi, &gw_f, alone);
         wnew.iter_mut().for_each(|x| *x = x.max(1e-10));
         self.omega.values = wnew;
 
@@ -842,6 +846,57 @@ mod tests {
             let (a, b) = (blend_f1(0.01, 50.0, d, nu, 0.3), blend_f2(0.01, 50.0, d, nu));
             assert!((0.0..=1.0).contains(&a) && (0.0..=1.0).contains(&b));
         }
+    }
+
+    /// ADR 1850 R1, R2 (F-1794): wall values that moved by a tenth. With exact rows the other cells are solved to the tolerance of the
+    /// solve and the values are met; with the scaled rows the solve stops before the other cells are solved.
+    #[test]
+    fn exact_omega_rows_leave_the_other_cells_solved() {
+        let mesh = rcfd_mesh::gen::box_2d(24, 16, 2.0, 1.0, false, false).unwrap();
+        let geom = Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap());
+        let mut m = KOmegaSst::new(geom.clone(), 1e-4, &["ymin"], 1e-2, 10.0).unwrap();
+        for (w, x) in m.omega.values.iter_mut().zip(geom.mesh.cell_centres()) {
+            *w = 10.0 * (1.0 + 0.5 * (3.0 * x[0] + 5.0 * x[1]).sin());
+        }
+        let areas = geom.mesh.face_area_vectors();
+        let phi: Vec<f64> = (0..geom.mesh.n_faces()).map(|f| areas[f][0] * 0.1).collect();
+        let old = m.omega.values.clone();
+        let n = old.len();
+        let wall: Vec<Option<f64>> = (0..n)
+            .map(|c| (m.cell_wall_face[c] != usize::MAX).then_some(1.1 * old[c]))
+            .collect();
+        let gamma = m.face_diffusivity(&vec![1e-3; n], &[]);
+        let system = |rows, x: &mut [f64]| {
+            let mut a = m.transport(&m.omega, &phi, &gamma);
+            for (c, v) in geom.mesh.cell_volumes().iter().enumerate() {
+                a.a.diag[c] += v;
+            }
+            a.relax(0.7, &old);
+            impose_rows(&mut a, rows, &wall, x);
+            a
+        };
+        let free = |a: &FvMatrix, x: &[f64]| -> f64 {
+            let r = a.residual(x);
+            let free = (0..n).filter(|&c| wall[c].is_none());
+            free.map(|c| r[c] * r[c]).sum::<f64>().sqrt()
+        };
+        let solved = |rows| {
+            let mut x = old.clone();
+            let a = system(rows, &mut x);
+            let start = free(&a, &x);
+            let alone = (rows == WallEpsilonRows::Exact).then_some(&wall[..]);
+            m.solve_paired(a.clone(), &mut x, &phi, &gamma, alone);
+            let off = (0..n).filter_map(|c| wall[c].map(|w| (x[c] / w - 1.0).abs()));
+            (free(&a, &x) / start, off.fold(0.0, f64::max))
+        };
+        let (e, p) = (solved(WallEpsilonRows::Exact), solved(WallEpsilonRows::Penalty));
+        println!(
+            "R1 free rows: exact {:.2e}, penalty {:.2e}; R2 imposed omega: exact {:.2e}",
+            e.0, p.0, e.1
+        );
+        assert!(e.0 <= 1e-6, "R1 {e:?}");
+        assert!(p.0 > 1e-6, "R1 {p:?}");
+        assert!(e.1 <= 1e-12, "R2 {e:?}");
     }
 
     // ---- Wave 33C (ADR 0070): term-by-term audit against the NASA TMR SST page, hand values computed independently.
