@@ -1229,7 +1229,8 @@ pub fn took(expected: Value, seconds: f64) -> Value {
     v
 }
 
-/// [`took`] as one line.
+/// [`took`] as one line. Below 10 s it has no number of the run, so that two short runs of one case say the same (ADR 1827
+/// D17).
 pub fn say_took(cost: &Value) -> String {
     let (e, t) = (&cost["expected"], &cost["took"]);
     let memory = match t["memory_bytes"].as_u64() {
@@ -1242,10 +1243,11 @@ pub fn say_took(cost: &Value) -> String {
         (Some(n), ..) => format!("about {}", gb(n)),
         _ => "not known".into(),
     };
-    format!(
-        "{memory} and {:.1} s in all; expected before: {told}",
-        t["seconds"].as_f64().unwrap_or_default()
-    )
+    let seconds = t["seconds"].as_f64().unwrap_or_default();
+    if seconds < 10.0 {
+        return format!("less than 10 s in all; expected before: {told}");
+    }
+    format!("{memory} and {seconds:.1} s in all; expected before: {told}")
 }
 
 /// The `estimate` of a reply as one line.

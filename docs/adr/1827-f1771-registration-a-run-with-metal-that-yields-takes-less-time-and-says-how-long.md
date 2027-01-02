@@ -208,6 +208,19 @@ One more file of that run was red, a check of F-1780, whose code was on top ther
 
 **Step A is partial,** for E2 with 10-node cells alone. The loose old factor of amendment 5 is a step of its own, on another branch.
 
+### Addendum 2 to amendment 6 (2027-01-02, before its run): the line of D10 made an older test a matter of chance
+
+In run 53214110438 `b2_a_limit_above_the_need_changes_nothing` of F-1668 was red on Windows. It compares all that two runs of a small case say. Since D10 that includes the time to a tenth of a second, and on Linux the most memory. So the test is green when both runs round to the same number, as in the runs before. The log is cut before that line; the cause is read from the code. The older test is right.
+
+- **D17.** A run of less than 10 s says at its end "less than 10 s in all" and what was expected, without a number of its own. `cost` in the reply of `--json` keeps the seconds and the memory. Longer runs say what they said.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| M8 | the line for 1.24 s and for 1.26 s, with two amounts of memory, and the one for 12.3 s | the first two the same; the third has both numbers | D17 | met | exact | code verification |
+| M9 | the test of F-1668, unedited, 10 times on each system; M6 again | 0 failed | default output | 0 | exact | unchanged default output |
+
+**Results of addendum 2** (run 53240602690, Linux and Windows, clippy clean): M8 and M9 are met on both systems. Two short runs say "less than 10 s in all; expected before: about 0.2 GB", the long one has its 12.3 s and its memory. The test of F-1668 is green 10 times of 10 on each system, and M6 is green again.
+
 ## Amendment 7 (2027-01-01, before its code): the last factor is used again, off by default
 
 After amendment 5, for the loose form alone. F-1780, with which it was to be measured together, is parked (ADR 1836), so it is measured by itself, on a case with friction that nobody has run.
@@ -249,3 +262,20 @@ They were to be run by hand first. This machine is taken by a longer calculation
 | B6 | the test was red and was wrong: its case had a table of a material without a property, which is refused first | open |
 
 Both tests are corrected: B5 compares the report without the paths, and B6 leaves the empty table out. The limit of 3 steps in B3 stays. By hand, with a program from before the setting, both case files pass the check without the key. Both tests are run again before the large run with B1, B2 and B7. The older tests of B5 are left to the checks of the request.
+
+### Addendum 3 to amendment 7 (2027-01-02): the large row, and the decision
+
+Run 53220485106 on Linux, 4 threads: first B5 and B6 with their corrected tests, then the large ring, 92 600 unknowns, without the setting, with it, and without it again.
+
+| Row | Result | |
+| --- | --- | --- |
+| B1 | 4430 and 4667 s without, 914 s with: 4.85 times as fast, limit 1.5 | met |
+| B2 | every settled result within 1.1e-12 of its own value, limit 1e-6 | met |
+| B5, the small case | the same report without the key and with `false`; the older tests are left to the checks of the request | met, rest open |
+| B6 | refused at the key, with its reason | met |
+| B7 | 1.92 GB with the setting, 2.05 GB without | told |
+
+- **Where the time goes.** Without the setting 97 factorisations in 98 iterations. With it 10 factorisations in 118 iterations: 108 used the old factor, with 953 steps, and 9 gave it up and made a new one. So the run has a fifth more iterations, and each is far cheaper.
+- **The estimate of 1.6 was too low.** It came from a larger run without friction, where a solve took about 54 steps. Here it took about 9.
+- **What this does not say.** It is one joint, one size, 4-node cells and one system. How the gain changes with the size and with 10-node cells was not measured. The time told before the run does not know the setting and is then much too high.
+- **Decision:** B1 to B4 and B6 hold, so the setting stays, off by default, once the checks of the request hold the rest of B5.
