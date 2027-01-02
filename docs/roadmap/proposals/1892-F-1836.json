@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1892",
+  "item": "F-1836",
+  "base": "1be783a73ff83e2444c7993857caddef34595610",
+  "status": "partial",
+  "note": "ADR 1892, 2027-01-02, partial: reports of type force, moment and vector_flux work for a gas of variable density, laminar and with k_omega_sst, and agree with constant density and with the momentum balance of the channel. A report that a run cannot work out is told with its name and the reason and listed in report.html; SV337 names it before the run.",
+  "gap": "B3: in the compressible mode with the default fluid.pressure_upwind the balance of a heated channel is open by 4e-5 where 1e-8 is allowed, since the mass does not close there (ADR 1705). With the value flux it closes to 1e-15.",
+  "follow_ups": []
+}

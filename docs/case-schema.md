@@ -535,6 +535,33 @@ rakes, point clouds and case difference fields are library objects (`rcfd_post::
 case-tree keys. `rcfd post` cuts a finished run along a line, see
 [where along a duct the total pressure is lost](run-control.md#where-along-a-duct-the-total-pressure-is-lost).
 
+### Forces on the walls of a gas (F-1836, ADR 1892)
+
+`force` and `moment` work with `fluid.density = "ideal_gas"` and `"real_gas"` too, in both modes, laminar and with `k_omega_sst`:
+
+```toml
+[reports.friction]
+type = "force"
+patch = "wall"
+direction = [0.0, 0.0, 1.0]
+component = "viscous"        # or "total" (the default), "pressure", "viscous_molecular"
+```
+
+- The shear takes the viscosity of the gas at the wall temperature, and with the model the eddy or wall-function viscosity that the
+  flow has there.
+- The pressure counts from `fluid.reference_pressure`, in both modes. So the force is that of the gas inside against a surrounding at
+  this pressure.
+- **To compare with a run of constant density**, give that run `solver.wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }`.
+  The gas always takes the shear in this form, which is the shear in its momentum equation. The default of constant density can differ on
+  slanted cells, which tetrahedra meshes have at their walls, and where the flow develops or turns.
+- `vector_flux` gives the momentum that the gas carries through a patch. Over all patches, pressure, momentum and friction add up to
+  zero in a settled run without gravity.
+- `force_coefficient` stays empty: its reference pressure needs a density, and a gas has more than one. Divide the `force` by your own
+  `0.5 rho u^2 A` in an `expression` report. The component `total_second_order` stays empty too; use `total`.
+
+**SV337** (warning, `output`, at `reports.<name>.type` or `.component`) names such a report before the run. No report that a run cannot
+work out stops it: the run warns once, with the name of the report and the reason, and `report.html` lists it.
+
 ### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
 
 Two report types measure the flow through an opening, such as an orifice, a nozzle, a valve or a grille. They read a patch by
@@ -3976,8 +4003,10 @@ Beside a plane oblique to the axes, a start out of balance leaves a small lastin
 kept 8e-5 m/s in a box 1 m high. Put `multiphase.reference_point` on the still surface, or use `pimple` with `solver.n_outer`
 of 2 or more (3e-9 m/s) and `alpha_u = alpha_p = 1`.
 
-Reports that assume one density (force, moment, y_plus, heat_flow, mass_flow, mass_weighted_average, vector_flux) are
-refused.
+Reports that assume one density (`force`, `moment`, `force_coefficient`, `heat_flow`, `mass_flow`, `mass_weighted_average`, `vector_flux`)
+stay empty. The run goes on without them. **SV337** (warning, `output`, at `reports.<name>.type`;
+[ADR 1892](adr/1892-f1836-registration-wall-forces-of-a-gas-of-variable-density.md)) names each one before the run, the run warns once when
+it cannot work it out, and `report.html` lists it.
 
 The pressure solve is preconditioned CG, with smoothed-aggregation AMG as the preconditioner above 2000 cells (wave 28A:
 the earlier breakdown on the 1000:1 density jump was a zero filtered diagonal in the AMG setup, fixed in `rcfd-linalg`;

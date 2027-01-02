@@ -32,6 +32,7 @@ use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
 use std::sync::{Arc, Mutex, PoisonError};
 
+mod loads;
 mod mesh_change;
 mod moving;
 mod spaces;
@@ -487,6 +488,8 @@ pub struct VarDensitySolver {
     h: ScalarField,
     iteration: usize,
     body_ratio: Vec<f64>,
+    /// Pressure conditions of the last momentum equation, for the loads on the walls (F-1836, ADR 1892).
+    last_pbc: Option<PressureBc>,
     /// Volumetric flux of the previous iterate (deferred high-order density correction, transonic term).
     vflux: Vec<f64>,
     /// Inverse of `sum_f S S / |S|` per cell (face-to-cell vector reconstruction).
@@ -635,6 +638,7 @@ impl VarDensitySolver {
             h,
             iteration: 0,
             body_ratio: Vec::new(),
+            last_pbc: None,
             vflux: Vec::new(),
             rec_inv: Vec::new(),
             inlet_values: Vec::new(),
@@ -1787,6 +1791,7 @@ impl VarDensitySolver {
             }
         }
         self.add_wall_gradients(&mut pbc);
+        self.last_pbc = Some(pbc.clone());
 
         // ---- momentum predictor ----------------------------------------------------------
         let p_bvals = boundary_values_pbc(&g, &pbc, &p_old);

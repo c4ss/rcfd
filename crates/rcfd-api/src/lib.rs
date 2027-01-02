@@ -82,6 +82,7 @@ pub mod refine;
 pub mod region_report;
 pub mod regions;
 pub mod registers;
+mod report_kinds;
 pub mod requests;
 pub mod residual_growth;
 pub mod restart;
