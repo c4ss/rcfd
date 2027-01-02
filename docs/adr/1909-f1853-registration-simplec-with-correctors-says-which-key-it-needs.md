@@ -80,3 +80,12 @@ The item is done when M1 to M3, S1 to S3 and E1 pass. A missed row is reported a
 - **The angle is 15 degrees, not 20.** `docs/case-schema.md` already says that `simplec` with two correctors and without the key is unstable from 15 degrees ([ADR 0084](0084-wave37a-sheared-mesh-simplec-linearisation.md), sheared boxes). I had not read that table when I chose 20. My leaning bricks settled at 15 and 18, so the limit is on the safe side for them. The rows stay as they are: S1 uses 30 and 35 degrees, S2 uses 10.
 - **S1 without the pipe.** The built-in pipe mesh is being removed from rcfd (ADR 1638), so no new test may use it. In its place: bricks that lean to and fro by 35 degrees, made by the test.
 - **Silent too with `solver.frozen_flow = true`**, which solves no flow.
+
+## Results by hand, 2027-01-02
+
+The program of 270f0f1b9 (Windows, one thread; the log shows that its crates were compiled from this branch).
+
+- **M1:** the run with bricks leaning by 50 degrees diverges, and the message names the key before the advice on the boundary. **M2:** with the key it runs its 1500 iterations. **M3:** `simple` on the same bricks diverges without either hint.
+- **S1:** said for bricks leaning by 30 degrees and to and fro by 30. **S2:** silent for 10 degrees, straight bricks, no correctors, the key set, and `simple`. **S3:** silent with the fix applied. `pimple` and 35 degrees were not run by hand.
+- **Shipped cases:** none of the 24 in `cases` and `example-projects` gets SV341.
+- **Correction to D2:** the command that builds the mesh and shows such warnings is `rcfd check`. `rcfd validate` reads the text only and says that it does not evaluate them. Nothing in the code changes by this.
