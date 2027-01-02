@@ -1,5 +1,5 @@
 //! F-1779 (ADR 1835, amendment 1): a try of the refinement whose new points fall on old ones ends, and no mesh of today
-//! changes by it. Checks E1, E2 and E3; the shapes are general ones.
+//! changes by it. Checks E1, E2, E3 and E6; the shapes are general ones.
 
 use rcfd_mesh::surface::{box_surface, cube, cylinder, icosphere, torus, TriSurface};
 use rcfd_mesh::tetmesh::{tetrahedralize, TetMesh, TetOptions};
@@ -130,14 +130,32 @@ fn place(message: &str) -> Vec3 {
     [x[0], x[1], x[2]]
 }
 
-/// E2: the first try runs away and ends with its place, and the second gives the mesh.
+/// The distance that a message names.
+fn distance(message: &str) -> f64 {
+    let rest = message.split("would lie ").nth(1).unwrap();
+    rest.split(' ').next().unwrap().parse().unwrap()
+}
+
+/// The length of the shortest edge.
+fn shortest(s: &TriSurface) -> f64 {
+    let edges = s.tris.iter().flat_map(|t| [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])]);
+    let length = |(a, b): (usize, usize)| {
+        let (p, q) = (s.points[a], s.points[b]);
+        (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>().sqrt()
+    };
+    edges.map(length).fold(f64::INFINITY, f64::min)
+}
+
+/// E2: the first try runs away and ends with its place, and the second gives the mesh. E6: it ends at a distance that is
+/// nothing beside the edges, not before.
 fn straight(k: usize, points: usize) {
     let clock = std::time::Instant::now();
     let opt = TetOptions {
         max_steiner_factor: points,
         ..TetOptions::default()
     };
-    let m = tetrahedralize(&half_pipe(k, false), &opt).unwrap();
+    let pipe = half_pipe(k, false);
+    let m = tetrahedralize(&pipe, &opt).unwrap();
     let why = m.report.first_try.clone().expect("the first try gave no mesh");
     println!(
         "E2 {} edges: {:.1} s, {} cells, {why}",
@@ -146,6 +164,12 @@ fn straight(k: usize, points: usize) {
         m.cells.len()
     );
     assert!(why.contains("no headway"), "{why}");
+    // the message has two digits
+    let (d, least) = (distance(&why), 1e-6 * shortest(&pipe));
+    assert!(
+        d <= 1.05 * least,
+        "E6: ended at {d:e}, and only below {least:e} it may: {why}"
+    );
     let [x, y, z] = place(&why);
     assert!(
         x.abs() <= 0.5 && (0.0..=0.5).contains(&y) && (0.0..=4.0).contains(&z),

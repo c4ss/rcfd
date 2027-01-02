@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test headway_f1779 e1_the_meshes_of_today_stay
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test headway_f1779 e2_a_first_try_that_runs_away_ends_with_its_place
 --- a/crates/rcfd-mesh/src/tetmesh.rs
 +++ b/crates/rcfd-mesh/src/tetmesh.rs
 @@ -1377,7 +1377,7 @@

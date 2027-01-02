@@ -128,3 +128,15 @@ Half a straight pipe as an STL file through `build-mesh` with four layers on its
 **E4 is met:** each has a mesh. The first try did not run away here, with the ending or without: a surface file is given new triangles before it is filled, and the layers lie between them and the filling. So this row shows that the ending does no harm there, and not that it was needed.
 
 By the decision rule the item is **done**: E1 to E5 hold, and both faults are caught.
+
+## Amendment 2 (2027-01-02, before any run with its row)
+
+In the job of the pull request (job 164755720897, Windows) E1 passed with the fault M2 in it, so the fault was not caught. In run 53119741478 (Ubuntu) it was: E1 ended there at the half pipe with sweeps, the 24th of its 33 meshes, and the 23 before it had not changed. The probable reason for the difference is that sine and cosine of the two systems differ in the last digit, which gives the refinement other points; this was not looked at further. So E1 sees a `d` that is too large only by chance. No clock is in it.
+
+E1 stays as it is. The size of `d` gets a row that looks at it directly, in the test of E2, whose first try runs away on both systems. M2 names that test now.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E6 | the distance that `first_try` names in E2 with 40 edges | at most a millionth of the shortest edge of the surface, and 5 percent for the two digits of the message | H2 | 3e-17 | 1e8 | code verification |
+
+With M2 the try ends at the first distance below a tenth of that edge. The distances of a runaway shrink from round to round, so this is expected far above a millionth of it; the run has to show it, on Ubuntu and on Windows.
