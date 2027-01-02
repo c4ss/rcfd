@@ -156,7 +156,7 @@ fn c1_to_c3_the_counts_of_a_small_cycle() {
         "nothing to count"
     );
     let states = reply["report"]["states"].as_array().unwrap();
-    for (ours, theirs) in [("dense_steps", "steps"), ("dense_factors", "dense_factors")] {
+    for (ours, theirs) in [("dense_steps", "steps_between"), ("dense_factors", "dense_factors")] {
         let of = |s: &Value| number(&s["contact_condensation"], theirs);
         let sum: f64 = states.iter().map(of).sum();
         let last = number(passes.last().unwrap(), ours);
