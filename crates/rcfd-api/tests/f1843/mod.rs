@@ -1,0 +1,197 @@
+//! The small cases of F-1843 (ADR 1899), for the tests of `rcfd-api` and `rcfd-cli`.
+#![allow(dead_code)]
+
+pub const SST: &str = "[turbulence]\nmodel = \"k_omega_sst\"\nrelax = 0.6\nk_initial = 0.01\nomega_initial = 10.0\n";
+pub const HOT: &str = "temperature = \"fixed\"\ntemperature_value = 3.0\n";
+pub const SPEED: &str = "velocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n";
+/// The outlet and the inlet carry 1.5 kg/m3 at 1 m/s.
+pub const FLOW: &str = "inlet = \"mass_flow\"\nmass_flow_value = 1.5\n";
+
+/// One channel of a gas with R = 1; the parts that the rows change.
+pub struct Channel {
+    pub algorithm: &'static str,
+    pub turbulence: &'static str,
+    pub walls: &'static str,
+    pub inlet: &'static str,
+    /// Lines of `[fluid]`, `[energy]` and `[solver]`.
+    pub extra: [&'static str; 3],
+    pub cells: [usize; 2],
+}
+
+pub const CHANNEL: Channel = Channel {
+    algorithm: "simplec",
+    turbulence: SST,
+    walls: HOT,
+    inlet: SPEED,
+    extra: ["", "", ""],
+    cells: [24, 12],
+};
+
+impl Channel {
+    pub fn text(&self) -> String {
+        let (
+            Channel {
+                algorithm,
+                turbulence,
+                walls,
+                inlet,
+                ..
+            },
+            [nx, ny],
+        ) = (self, self.cells);
+        let [fluid, energy, solver] = self.extra;
+        // laminar at a Reynolds number of 250, turbulent at 25000
+        let mu = if turbulence.is_empty() { 6e-3 } else { 6e-5 };
+        let spec = if turbulence.is_empty() {
+            ""
+        } else {
+            "turbulence_spec = \"values\"\nk_value = 0.0024\nomega_value = 6.0\n"
+        };
+        format!(
+            r#"
+[mesh]
+generator = "box_2d"
+nx = {nx}
+ny = {ny}
+lx = 4.0
+ly = 1.0
+[fluid]
+density = "ideal_gas"
+mode = "low_mach"
+gas_constant = 1.0
+gamma = 1.4
+viscosity = {mu:?}
+reference_pressure = 3.0
+{fluid}
+[energy]
+enabled = true
+{energy}
+[initial]
+velocity = [1.0, 0.0, 0.0]
+temperature = 2.0
+{turbulence}
+[boundaries.xmin]
+{inlet}{spec}temperature = "fixed"
+temperature_value = 2.0
+[boundaries.xmax]
+velocity = "zero_gradient"
+pressure = "fixed"
+pressure_value = 0.0
+[boundaries.ymin]
+velocity = "fixed"
+{walls}
+[boundaries.ymax]
+velocity = "fixed"
+[reports.heat]
+type = "heat_flow"
+patch = "ymin"
+[reports.out]
+type = "mass_flow"
+patch = "xmax"
+[solver]
+algorithm = "{algorithm}"
+convection = "linear_upwind"
+alpha_u = 0.8
+max_iterations = 100000
+tolerance_u = 1e-14
+tolerance_p = 1e-14
+{solver}
+"#
+        )
+    }
+}
+
+/// A closed box of the gas with one warm and one cold wall and gravity.
+pub fn closed_box(algorithm: &str, cells: usize) -> String {
+    format!(
+        r#"
+[mesh]
+generator = "box_2d"
+nx = {cells}
+ny = {cells}
+lx = 1.0
+ly = 1.0
+[physics]
+gravity = [0.0, -1.0, 0.0]
+[fluid]
+density = "ideal_gas"
+mode = "low_mach"
+gas_constant = 1.0
+gamma = 1.4
+viscosity = 2e-3
+reference_pressure = 3.0
+[energy]
+enabled = true
+[initial]
+temperature = 2.0
+[boundaries.xmin]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 2.6
+[boundaries.xmax]
+velocity = "fixed"
+temperature = "fixed"
+temperature_value = 1.8
+[boundaries.ymin]
+velocity = "fixed"
+[boundaries.ymax]
+velocity = "fixed"
+[reports.heat]
+type = "heat_flow"
+patch = "xmin"
+[solver]
+algorithm = "{algorithm}"
+convection = "linear_upwind"
+max_iterations = 100000
+tolerance_u = 1e-14
+tolerance_p = 1e-14
+"#
+    )
+}
+
+/// The cases of rows B1, B2 and B3.
+pub fn held() -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for algorithm in ["simple", "simplec"] {
+        for turbulence in ["", SST] {
+            for walls in ["", HOT] {
+                let model = if turbulence.is_empty() { "laminar" } else { "sst" };
+                let wall = if walls.is_empty() { "adiabatic" } else { "heated" };
+                let case = Channel {
+                    algorithm,
+                    turbulence,
+                    walls,
+                    ..CHANNEL
+                };
+                out.push((format!("B1 {algorithm}, {model}, {wall}"), case.text()));
+            }
+        }
+        out.push((format!("B2 {algorithm}"), closed_box(algorithm, 16)));
+    }
+    let more = |name: &str, c: Channel| (format!("B3 {name}"), c.text());
+    out.push(more(
+        "relaxed density",
+        Channel {
+            extra: ["relax_density = 0.6", "", ""],
+            ..CHANNEL
+        },
+    ));
+    let limited = "linear_upwind_limiter = \"barth_jespersen\"";
+    out.push(more(
+        "limited",
+        Channel {
+            extra: ["", "", limited],
+            ..CHANNEL
+        },
+    ));
+    out.push(more("mass flow", Channel { inlet: FLOW, ..CHANNEL }));
+    let heat = "heat_source = 0.5\nviscous_heating = true";
+    out.push(more(
+        "heat source and friction",
+        Channel {
+            extra: ["", heat, ""],
+            ..CHANNEL
+        },
+    ));
+    out
+}

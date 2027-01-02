@@ -13,8 +13,10 @@
 //! own, written only when the case reads it. An older rcfd ignores them; a file without them is continued with a warning. The
 //! state of a further equation (`Simulation::not_held`) is not in the file: `meta.not_held` names it, and it starts anew.
 //!
-//! A run on a sliding mesh adds the sections `sliding.*` (the module `sliding`, F-1452, ADR 1591).
+//! A run on a sliding mesh adds the sections `sliding.*` (the module `sliding`, F-1452, ADR 1591). A steady run with an ideal gas has
+//! a kind and a state of its own (the module `gas`, F-1843, ADR 1899).
 
+mod gas;
 mod same_mesh;
 mod sliding;
 
@@ -142,6 +144,9 @@ pub(crate) fn check_laminar(meta: &Value) -> Result<()> {
             "the file holds a run with the turbulence model {model}: only a case with this model can start from it"
         )));
     }
+    if gas::is_of_gas(meta) {
+        return Err(gas::not_of_gas());
+    }
     if meta["kind"] != KIND {
         return Err(io("not an rcfd simulation checkpoint"));
     }
@@ -196,7 +201,9 @@ fn get_hist(c: &Container, prefix: &str) -> Result<History> {
 fn meta_of(c: &Container) -> Result<Value> {
     let meta: Value = serde_json::from_slice(c.get("meta").ok_or_else(|| io("checkpoint: no meta section"))?)
         .map_err(|e| io(format!("checkpoint meta: {e}")))?;
-    if turbulence_of(&meta).is_none() {
+    if gas::is_of_gas(&meta) {
+        gas::check_version(&meta)?;
+    } else if turbulence_of(&meta).is_none() {
         check_laminar(&meta)?;
     } else if meta["version"] != VERSION_TURBULENT {
         return Err(io(format!(
@@ -777,10 +784,11 @@ impl Simulation {
     /// laminar constant-density PISO/PIMPLE run without energy, scalars, statistics, rheology,
     /// user functions or conjugate heat transfer, also on a sliding mesh that turns at a constant
     /// speed (ADR 1591); and the same runs with a
-    /// two-equation turbulence model (ADR 1383 D4).
+    /// two-equation turbulence model (ADR 1383 D4). Also a steady run with an ideal gas in `low_mach` mode (ADR 1899).
     pub fn supports_restart(&self) -> bool {
         match &self.turb {
             Some(t) => self.turbulence_state(t).is_ok(),
+            None if self.gas_restartable() => true,
             None => self.supports_checkpoint() || (self.transient_restartable() && self.restart_refusal().is_none()),
         }
     }
@@ -849,6 +857,7 @@ impl Simulation {
                     c.put_f64s("outer_firsts", &flat);
                 }
             }
+            Engine::VarDensity(_) => meta = self.put_gas(&mut c)?,
             _ => {
                 if let Some(what) = self.motion_without_file() {
                     return Err(Error::Other(format!(
@@ -889,6 +898,9 @@ impl Simulation {
     pub fn load_restart(&mut self, path: &Path) -> Result<()> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
+        if self.meets_gas(&meta) {
+            return self.load_gas(&c, &meta).map(|_| ());
+        }
         let turbulent = self.check_turbulence(&meta)?;
         if self.meets_sliding(&meta) {
             return self.load_sliding(&c, &meta).map(|_| ());
@@ -1118,6 +1130,9 @@ impl Simulation {
     pub fn restart_from(&mut self, path: &Path, method: RemapMethod, source_case: Option<&Case>) -> Result<Value> {
         let c = Container::read_file(path)?;
         let meta = meta_of(&c)?;
+        if self.meets_gas(&meta) {
+            return self.load_gas(&c, &meta);
+        }
         let file_engine = meta["engine"].as_str().unwrap_or("steady").to_string();
         let turbulent = self.check_turbulence(&meta)?;
         // F-1452, ADR 1591 D6: an exact continuation or nothing

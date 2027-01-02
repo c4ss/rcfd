@@ -453,10 +453,11 @@ pub fn drive(
             if (at_end && why == "periodic") || !(at_end || matches!(why, "interrupted" | "time_limit" | "periodic")) {
                 return;
             }
-            let message = match refusal {
-                Some((r, _)) => format!("this run cannot be restarted, no restart file is written: {r}"),
-                None => "this run cannot be restarted (supported: steady SIMPLE/SIMPLEC, and transient PISO/PIMPLE without energy, scalars or statistics, each laminar or with k_epsilon or k_omega_sst)".into(),
-            };
+            // F-1843, ADR 1899: the setting that is the reason, not a list of the runs that could
+            let message = format!(
+                "this run cannot be restarted, no restart file is written: {}",
+                g.no_restart_because()
+            );
             sink(&event(
                 "warning",
                 seq,

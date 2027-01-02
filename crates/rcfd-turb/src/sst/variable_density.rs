@@ -42,6 +42,8 @@ use rcfd_linalg::vecops::map_costly;
 use rcfd_linalg::SolveControl;
 use std::sync::Arc;
 
+mod restart;
+
 /// Time levels of the step in progress.
 #[derive(Clone)]
 struct Levels {
