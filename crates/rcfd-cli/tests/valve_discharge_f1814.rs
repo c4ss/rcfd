@@ -2,7 +2,7 @@
 //! in steady, choked flow, against its measured discharge coefficient. A quarter of the valve is meshed with free tetrahedra and
 //! wall layers, and run by the command line as a user does it.
 //!
-//! `c1` and `f1` run always. The others are ignored: `mesh_proof_4mm` builds the coarsest mesh, `time_of_an_iteration` measures
+//! `c1`, `c2` and `f1` run always. The others are ignored: `mesh_proof_4mm` builds the coarsest mesh, `time_of_an_iteration` measures
 //! the cost and prints no flow, and the records write a line each into `results.jsonl` in the folder `RCFD_F1814_OUT`.
 //! `judge_the_records` compares them.
 
@@ -14,7 +14,7 @@ use rcfd_mesh::near_size::NearSize;
 use rcfd_mesh::quality::compute_metrics;
 use rcfd_mesh::surface::TriSurface;
 use rcfd_mesh::surface_remesh::SizeField;
-use rcfd_mesh::surface_volume::{orient_shells, volume_mesh, VolumeOptions};
+use rcfd_mesh::surface_volume::{orient_shells, surface_faults, volume_mesh, VolumeOptions};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
@@ -213,10 +213,8 @@ fn triangles_of(line: &[Point]) -> Vec<[Point; 3]> {
     let area: f64 = (0..line.len())
         .map(|i| cross([0.0, 0.0], line[i], line[(i + 1) % line.len()]))
         .sum();
+    assert!(area > 0.0, "the line goes round clockwise");
     let mut left: Vec<Point> = line.to_vec();
-    if area < 0.0 {
-        left.reverse();
-    }
     let mut out = Vec::new();
     while left.len() > 3 {
         let n = left.len();
@@ -285,14 +283,16 @@ fn surface(lift: f64) -> (TriSurface, BTreeMap<u32, String>) {
             }
         }
     }
-    for t in triangles_of(&line) {
-        // y = 0 lies at the end of the quarter turn, z = 0 at its start
-        soup.push(t.map(|p| at(p, AROUND)));
-        soup.push(t.map(|p| at(p, 0)));
+    for [a, b, c] in triangles_of(&line) {
+        // y = 0 lies at the end of the quarter turn, z = 0 at its start, and they look away from each other
+        soup.push([a, b, c].map(|p| at(p, AROUND)));
+        soup.push([a, c, b].map(|p| at(p, 0)));
         tags.extend([0, 1]);
     }
     let mut s = TriSurface::from_soup(&soup, 0.0);
     s.tags = tags;
+    let faults = surface_faults(&s);
+    assert!(faults.is_empty(), "{faults:?}");
     let shells = orient_shells(&mut s);
     assert_eq!((shells.count, shells.volumes), (1, 1), "{shells:?}");
     let names = (0..).zip(names.iter().map(|n| n.to_string())).collect();
@@ -599,6 +599,18 @@ fn c1_the_ring_and_the_coefficient_of_a_known_flow() {
     // by hand: 347.4 mm2, 268 kPa and 293 K pass 0.2198 kg/s
     let m = ideal_flow(FOUR.ring, FOUR.p0);
     assert!((m - 0.2198).abs() < 1e-4, "{m}");
+}
+
+/// The surface that is meshed is closed, looks outward everywhere and holds the quarter, at every lift.
+#[test]
+fn c2_the_surface_of_the_quarter_is_closed() {
+    for l in [&ONE, &TWO, &FOUR, &SIX] {
+        let (s, names) = surface(l.mm);
+        let share = s.enclosed_volume() * 1e9 / quarter_volume(&outline(l.mm));
+        println!("C2 lift {} mm: {} triangles, volume {share:.5}", l.mm, s.n_tris());
+        assert_eq!(names.len(), 11);
+        assert!((share - 1.0).abs() <= 0.002, "{share}");
+    }
 }
 
 /// F1. The coefficient of this mesh after a few steps means nothing and is not printed.
