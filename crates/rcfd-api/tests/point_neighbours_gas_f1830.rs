@@ -175,16 +175,12 @@ fn g4_the_default_changes_no_bit() {
     let f = Folder::new("g4");
     let case = |keys: &str| {
         let flow = Flow {
-            gas: "",
+            gas: "mode = \"compressible\"",
             hot: 310.0,
             solver: steady(keys, 10),
             tables: "",
         };
-        let gas = Flow {
-            gas: "mode = \"compressible\"",
-            ..flow
-        };
-        let s = run(&gas.text(&f));
+        let s = run(&flow.text(&f));
         assert!(s.geom.point_fit.is_none());
         ["ux", "p", "T"].map(|n| s.field(n).unwrap().into_iter().map(f64::to_bits).collect::<Vec<_>>())
     };
@@ -217,7 +213,8 @@ fn g7_f3_what_is_served_and_what_is_refused() {
             in_time(WIDE),
             steady(WIDE, 2).replace("\"linear_upwind\"", "\"upwind\""),
         ] {
-            assert_eq!(errors(gas, solver, ""), [], "{gas}");
+            let found = errors(gas, solver, "");
+            assert!(found.is_empty(), "{gas}: {found:?}");
         }
     }
     let at = |found: Vec<(String, String)>, key: &str, words: &str| {

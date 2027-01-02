@@ -223,7 +223,7 @@ fn sheared(angle: f64, from_flux: bool) -> Option<usize> {
     for n in 1..=1500 {
         let end = solver.iterate();
         let fastest = solver.u.values.iter().map(|v| vec3::norm(*v)).fold(0.0, f64::max);
-        if !end.res_u.is_finite() || !end.res_p.is_finite() || !(fastest < 100.0) {
+        if !end.res_u.is_finite() || !end.res_p.is_finite() || fastest > 100.0 {
             println!("F2 {angle} degrees, from the fluxes {from_flux}: ran away at {n}");
             return None;
         }
