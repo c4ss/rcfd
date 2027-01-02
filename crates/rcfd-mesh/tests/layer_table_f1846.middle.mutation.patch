@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test layer_table_f1846 t3_what_is_a_warning
+diff --git a/crates/rcfd-mesh/src/layer_table.rs b/crates/rcfd-mesh/src/layer_table.rs
+index e7b27f9f3..cff82419c 100644
+--- a/crates/rcfd-mesh/src/layer_table.rs
++++ b/crates/rcfd-mesh/src/layer_table.rs
+@@ -189,7 +189,7 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
+             area,
+             wanted,
+             without,
+-            below_half: wanted.map(below),
++            below_half: wanted.and_then(|_| Spread::of(heights.clone())).map(|s| below(s.middle)),
+             lowest: lowest.1,
+             free: FreeStep {
+                 middle,

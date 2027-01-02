@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test layer_table_f1846 t1_the_table_by_hand
+diff --git a/crates/rcfd-mesh/src/layer_table.rs b/crates/rcfd-mesh/src/layer_table.rs
+index e7b27f9f3..a20454917 100644
+--- a/crates/rcfd-mesh/src/layer_table.rs
++++ b/crates/rcfd-mesh/src/layer_table.rs
+@@ -28,6 +28,7 @@ pub struct Spread {
+ impl Spread {
+     /// Of values with their areas; `None` without one.
+     fn of(mut all: Vec<(f64, f64)>) -> Option<Spread> {
++        all.iter_mut().for_each(|x| x.1 = 1.0);
+         all.sort_by(|a, b| a.0.total_cmp(&b.0));
+         let whole: f64 = all.iter().map(|x| x.1).sum();
+         let at = |share: f64| {
