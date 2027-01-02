@@ -136,6 +136,9 @@ At 125 000 unknowns a solve reads 3012 times, in place of about 170 000, and tak
 
 **In memory nothing changes.** The code before this item and the final code give the same bits in all 78 solves that were compared, 60 with a condensed factor of up to 46 656 unknowns and 18 with a dense one, with 1 and with 4 threads, on Linux and on Windows (run 53214110438).
 
-**Older tests (D1): open.** D9 and D10 took the code of every solve with a dense or condensed factor apart into blocks of columns. The older tests of the factors, of contact and of the estimate ran before that, in run 53181291329 on Linux, and have to run again on the code as it is now, before the request is released. What is known from before: G1 of `solid_case_together_f1660` holds the estimate of before D6 and is red; its edit waits for the maintainer and is not part of this branch.
+**Older tests (D1).** D9 and D10 took the code of every solve with a dense or condensed factor apart into blocks of columns, so the older tests of the factors, of contact and of the estimate ran again on the final code, unedited: 191 files on each system (run 53214110438).
+
+- **Windows:** 189 files are green. Red is G1 of `solid_case_together_f1660`, which holds the estimate of before D6; its edit waits for the maintainer and is not part of this branch. Red too is `b2_a_limit_above_the_need_changes_nothing` of F-1668. It compares all that two runs say, and since F-1771 that includes the time to a tenth of a second, so it is red by chance. That is a fault of F-1771, not of this item, and ADR 1827 D17 is its cure.
+- **Linux:** 179 files are green. Red is G1, and eleven files that hold bits recorded on Windows; those eleven are green on Windows.
 
 **F-1810 is partial,** for T2 on Windows.
