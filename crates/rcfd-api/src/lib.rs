@@ -105,6 +105,7 @@ pub mod study;
 mod symmetry_face_opt;
 mod symmetry_opt;
 mod thin_wedge_hint;
+pub mod time_watch;
 pub mod timectl;
 pub mod turb;
 pub mod turbulence_range;
