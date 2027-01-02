@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gas_restart_f1843 b1_to_b3_the_bits_of_the_uninterrupted_run
+diff --git a/crates/rcfd-fv/src/varden/restart.rs b/crates/rcfd-fv/src/varden/restart.rs
+index f9942f1f8..1edbda742 100644
+--- a/crates/rcfd-fv/src/varden/restart.rs
++++ b/crates/rcfd-fv/src/varden/restart.rs
+@@ -103,7 +103,7 @@ impl VarDensitySolver {
+         self.u.values = u;
+         self.p.values = p;
+         self.t.values = t;
+-        (self.rho, self.phi, self.vflux) = (rho, phi, vflux);
++        (self.rho, self.phi, _) = (rho, phi, vflux);
+         self.set_levels(&levels);
+         (self.mass, self.rho_ref) = (mass[0], mass[1]);
+         (self.body_ratio, self.eddy) = (body_ratio, eddy);

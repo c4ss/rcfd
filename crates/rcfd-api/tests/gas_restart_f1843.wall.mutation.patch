@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gas_restart_f1843 b1_to_b3_the_bits_of_the_uninterrupted_run
+diff --git a/crates/rcfd-turb/src/sst/variable_density/restart.rs b/crates/rcfd-turb/src/sst/variable_density/restart.rs
+index b960758e3..d7cef83f7 100644
+--- a/crates/rcfd-turb/src/sst/variable_density/restart.rs
++++ b/crates/rcfd-turb/src/sst/variable_density/restart.rs
+@@ -36,7 +36,7 @@ impl VarDensitySst {
+         (self.k.field.values, self.omega.field.values) = (k, omega);
+         (self.mu_t, self.started, self.f1) = (mu_t, started, f1);
+         for (i, w) in self.walls.iter_mut().enumerate() {
+-            (w.mu_t, w.mu) = (wall_mu_t[i], wall_mu[i]);
++            (_, w.mu) = (wall_mu_t[i], wall_mu[i]);
+             (w.u_plus, w.y_plus) = (u_plus[i], y_plus[i]);
+         }
+         Ok(())

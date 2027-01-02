@@ -317,10 +317,12 @@ A checkpoint is available for:
   `"k_omega_wilcox"` (F-1314, ADR 1383; F-1217, ADR 1478).
 
 - of those transient runs, also the ones on a sliding mesh whose rotor turns at a constant `mesh.sliding.angular_velocity`, laminar or
-  with `k_omega_sst` (F-1452, [ADR 1591](adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md)), see [below](#a-run-on-a-sliding-mesh).
+  with `k_omega_sst` (F-1452, [ADR 1591](adr/1591-f1452-registration-a-sliding-run-goes-on-from-its-restart-file.md)), see [below](#a-run-on-a-sliding-mesh);
+- steady SIMPLE/SIMPLEC runs with `fluid.density = "ideal_gas"` and `fluid.mode = "low_mach"`, laminar or with `k_omega_sst` (F-1843,
+  [ADR 1899](adr/1899-f1843-registration-a-steady-run-with-a-gas-is-saved-and-carried-on.md)), see [below](#a-steady-run-with-a-gas).
 
 Other runs (compressible, other turbulence models, energy or scalars in transient runs) report a `warning` event instead of
-writing one, and `--continue-from` fails with exit 1.
+writing one, which names the setting that is the reason, and `--continue-from` fails with exit 1.
 
 What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-restart-files-of-laminar-runs-that-hold-their-whole-state.md)):
 
@@ -464,6 +466,21 @@ The second case has `solver.algorithm = "piso"` or `"pimple"` and the same mesh.
   the other. Leave out the first part of the run before you judge whether the flow moves.
 - Until F-1620 the first step took the old time level of the temperature from the initial field of the case, not from the file, so the
   temperature fell back towards the initial field.
+
+### A steady run with a gas
+
+(F-1843, [ADR 1899](adr/1899-f1843-registration-a-steady-run-with-a-gas-is-saved-and-carried-on.md).) The options are those of every other run: `--checkpoint`, `--checkpoint-every`,
+`--continue-from`, `--restart-from`. A run that is carried on gives the bits of the uninterrupted one. The file is one of its own kind
+(`meta.kind` is `rcfd-gas-checkpoint`), and an older rcfd refuses it.
+
+- It starts a run with `fluid.density = "ideal_gas"` and `fluid.mode = "low_mach"`, the same turbulence model and the same mesh only.
+  No transfer to another mesh, no `--interpolate-checkpoint`, and not into a run in time.
+- `fluid.gas_constant`, `fluid.gamma` and `fluid.reference_pressure` must be those of the file: its density and pressure follow from
+  them. The error names the key and both values.
+- Any other key of `[fluid]` may differ, such as the viscosity. One `warning` of `kind = "restart_gas_data"` and the field `fluid` of the
+  report of `--restart-from` name each with both values.
+- In a closed domain the mass is that of the file, also where `initial.temperature` was changed since.
+- Runs with `fluid.mode = "compressible"`, with `fluid.density = "real_gas"` and runs in time with a gas write none.
 
 ### A run on a sliding mesh
 
@@ -670,8 +687,8 @@ is a little oblique there, and a note says so. `--format` is `text`, `json` (als
   has `face_flow` (F-1768, ADR 1824), and `face_flow` of the run has its spread. That spread is the error of the run alone:
   nearly nothing once the run has settled. If `flow.spread` is large and this one small, only the cut is inexact. `used: true` says
   that the file was used, in the table the column `by faces`. `used: false` comes with the reason, as when the file is of another
-  state or mesh, or the mesh has a sliding interface. An answer without `face_flow` had no such file beside it; a gas with variable
-  density writes none. `p_total` is weighted with the velocities of the cells in every case.
+  state or mesh, or the mesh has a sliding interface. An answer without `face_flow` had no such file beside it; that of a
+  gas with variable density is not used. `p_total` is weighted with the velocities of the cells in every case.
 - **Flow that goes back.** Above 1 percent a note says so. The mean then stands for the net flow only and can lie outside the
   values in the cut. Judge a loss between two cuts without such flow.
 - **Only the duct with the line counts.** Of the plane's cut the connected part that holds the place on the line is taken. If the
