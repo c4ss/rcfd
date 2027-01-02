@@ -719,8 +719,8 @@ the same with both. `surface.layers.narrowed` tells that layers are lower in a n
   `inspect_mesh` and `check_case_mesh` have the same under `layers`, and `rcfd check-mesh` prints it, for every mesh whose walls have prisms or hexahedra
   under tetrahedra or pyramids, also from another mesher. The height asked is known only for a file that `build_mesh` wrote.
 - **Two warnings** name the worst place. One comes where over more than 1 percent of a wall less than half of the height asked is reached, as in a groove or a
-  narrow bore: a stack that fits the open wall does not fit there. The other comes where over more than 1 percent the free cell over the last layer is more
-  than 3 times as large as in the middle of that wall.
+  narrow bore: a stack that fits the open wall does not fit there. The other marks a place that stands out on its wall: over more than 1 percent the ratio of
+  the free cell to the last layer is more than 3 times that in the middle of that wall. It says nothing about the wall as a whole.
 - **Sharp edges and corners** (F-1788, ADR 1844) have the full count where one direction is within 80 degrees of every face: an edge with 20 to 340
   degrees on the side of the flow, and most corners. The heights go down step by step towards an inner edge, and the count stays; `area_count` is the area
   with the full count. At a corner whose faces turn far no first cell is higher than asked, and some are lower ("one direction for faces that turn far").
