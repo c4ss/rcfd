@@ -46,14 +46,20 @@ fn t1_the_cells_below_the_limit_hold_the_viscous_value() {
         let (error, before) = (m.omega.values[c] / law - 1.0, off.omega.values[c] / law - 1.0);
         if d > 1.5 * y && y_plus < VISCOUS_Y_PLUS {
             assert!(error.abs() < 1e-5, "T1 y+ {y_plus:.2}: {error:.2e}");
-            assert!(before.abs() > 0.05, "T1 y+ {y_plus:.2}: without the option {before:.2e}");
+            assert!(
+                before.abs() > 0.05,
+                "T1 y+ {y_plus:.2}: without the option {before:.2e}"
+            );
             rows[0] += 1;
         } else if y_plus > 4.0 && y_plus < 8.0 {
             assert!(error.abs() > 1e-3, "T1 y+ {y_plus:.2}: set above the limit");
             rows[1] += 1;
         }
     }
-    println!("T1 u_tau {u_tau:.4}, cells set {} and looked at above {}", rows[0], rows[1]);
+    println!(
+        "T1 u_tau {u_tau:.4}, cells set {} and looked at above {}",
+        rows[0], rows[1]
+    );
     assert!(rows[0] >= 16 && rows[1] >= 8, "T1 {rows:?}");
 }
 
@@ -62,11 +68,19 @@ fn t2_off_or_without_such_cells_not_a_bit_changes() {
     let bits = |m: &KOmegaSst| -> Vec<u64> { m.omega.values.iter().chain(&m.nut).map(|x| x.to_bits()).collect() };
     let nu = 1e-3;
     let low = (0.48 * nu * NY as f64).powi(2) / nu;
-    assert_eq!(bits(&channel(nu, low, None).0), bits(&channel(nu, low, Some(false)).0), "T2 off");
+    assert_eq!(
+        bits(&channel(nu, low, None).0),
+        bits(&channel(nu, low, Some(false)).0),
+        "T2 off"
+    );
     // wall functions: the first centre near y+ 30
     let (on, u_tau) = channel(1e-5, 20.0, Some(true));
     let y_plus = u_tau / NY as f64 / 1e-5;
     println!("T2 first centre at y+ {y_plus:.1}");
     assert!(y_plus > 5.0, "T2 {y_plus}");
-    assert_eq!(bits(&on), bits(&channel(1e-5, 20.0, None).0), "T2 no cell below the limit");
+    assert_eq!(
+        bits(&on),
+        bits(&channel(1e-5, 20.0, None).0),
+        "T2 no cell below the limit"
+    );
 }

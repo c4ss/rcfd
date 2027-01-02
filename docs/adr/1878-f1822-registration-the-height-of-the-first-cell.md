@@ -61,3 +61,14 @@ The judge is the same program on a fine mesh (first centre at or below y+ 0.05, 
 **Rule.** The key is offered when A1 to A4, B1 and B2 pass. If B1 or B2 fails, the limit was fitted to the pipe: the key is not written into main, the power law is registered as the next candidate with the same B1 and B2, and D1 and D2 go in alone. B3 is reported and does not decide. No default changes in this item.
 
 **Expectation.** B1: -2 percent with the key against -7 to -9 today at a centre of 1. B2: passes in the accelerated part, close to the limit where the flow slows down, because there the viscous law ends at a lower y+.
+
+## Amendment 1, 2027-01-02 00:02 UTC, before the first build
+
+Written without a build, since none was to be had on the machine. Details the registration left open:
+
+* The cells beyond the wall cell take the friction velocity of their nearest wall face, handed on from cell to cell with growing wall distance, and the law of the wall gives it from the present velocity. The state file therefore holds nothing new, and a continued run must give the bits of the uninterrupted one (A6).
+* The cells are set in the same way as the wall cells above y+ 5, by a diagonal 1e8 times larger.
+* With the key the hint SV333 is silent up to a mean y+ of 1.1, where the second centre of a stack with growth 1.2 reaches the limit.
+* The key is refused for models other than `k_omega_sst`, for `piso` and `pimple`, and with wall roughness.
+
+Rows added, code checks only: T1, the cells below the limit hold the viscous value within 1e-5 and those above do not; T2, off or without such cells not a bit changes; A5, refusals by name; A6, continued runs; A7, where the hint speaks. Planted faults: the limit at 2.0 in place of 3.5, T1 must fail; the hint without regard to the key, A7 must fail. A2, B1 and B2 follow with the built program.

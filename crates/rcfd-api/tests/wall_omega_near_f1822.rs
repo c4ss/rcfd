@@ -123,7 +123,11 @@ fn a7_the_hint_speaks_between_half_and_five() {
         assert_eq!(hint.is_some(), speaks, "A7 nu {nu} {key:?}");
         if let Some(d) = hint {
             assert_eq!(d.id, "SV333");
-            assert!(d.message.contains("ymin") && d.message.contains("ymax"), "{}", d.message);
+            assert!(
+                d.message.contains("ymin") && d.message.contains("ymax"),
+                "{}",
+                d.message
+            );
         }
     }
 }

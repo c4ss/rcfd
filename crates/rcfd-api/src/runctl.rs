@@ -754,7 +754,10 @@ pub fn drive(
             let g = lock_sim(sim);
             (
                 sink_rule(&g).filter(|_| !slowed_at_start),
-                push_rule(&g).filter(|_| !pushed_at_start).into_iter().chain(g.first_cells()),
+                push_rule(&g)
+                    .filter(|_| !pushed_at_start)
+                    .into_iter()
+                    .chain(g.first_cells()),
             )
         };
         for d in slowed.into_iter().chain(pushed) {

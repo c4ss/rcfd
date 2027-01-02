@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test sst_viscous_omega_f1822 t1_the_cells_below_the_limit_hold_the_viscous_value
+diff --git a/crates/rcfd-turb/src/sst.rs b/crates/rcfd-turb/src/sst.rs
+index 0f05e2ba5..ebf0b2380 100644
+--- a/crates/rcfd-turb/src/sst.rs
++++ b/crates/rcfd-turb/src/sst.rs
+@@ -563,7 +563,7 @@ impl KOmegaSst {
+         });
+         let set = |(c, &i): (usize, &usize)| {
+             let d = self.wall_dist[c];
+-            let inside = i != usize::MAX && u_tau[i] > 0.0 && u_tau[i] * d / nu < VISCOUS_Y_PLUS;
++            let inside = i != usize::MAX && u_tau[i] > 0.0 && u_tau[i] * d / nu < 2.0;
+             inside.then(|| (c, 6.0 * nu / (BETA[0] * d * d)))
+         };
+         near.iter().enumerate().filter_map(set).collect()

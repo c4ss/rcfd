@@ -138,7 +138,8 @@ fn check_wall_omega_near(case: &Case, o: &WallOptions, out: &mut Vec<Diagnostic>
     } else if crate::turb::is_transient(case) {
         "is available with the steady algorithms (simple, simplec) only".into()
     } else if o.roughness_height > 0.0 {
-        "needs smooth walls: near a rough wall omega does not follow the viscous law (turbulence.roughness_height)".into()
+        "needs smooth walls: near a rough wall omega does not follow the viscous law (turbulence.roughness_height)"
+            .into()
     } else {
         return;
     };
