@@ -88,3 +88,14 @@ The item is done when P1 to P9 and W1 to W3 pass. A missed row is reported as mi
   - a force and equal cells, where only the last digits can change: `baseline_hashes` (its channel cases), `component_diagonal_default_f738`, `component_diagonal_f738`, `init_methods`, `mhd`, `mixing_length_tree`, `periodic_pairs_f1029`, `physics_schema`, `points_across_seam_case_f1777`, `porous_inlet_f1444`, `realizable_a0`, `sources`, `steady_start_in_time_f1620`, `symmetry_sink_f1223`, `turb_models`, `turbulent_restart_f1314`, `wilcox_case_key_f1217`.
 - The shipped fan passages use `type = "rotating_frame"`, which takes the mean already.
 - **The branch with the other default** has to refuse the key only where a case writes it. Otherwise every run in time and every mesh without a pair would be refused.
+
+## Amendment 2, 2027-01-02, before the code was compiled or run
+
+**Equal bricks are not safe.** Another agent (F-1850) found it with a program that exists: a channel of 4 x 16 equal bricks with a porous block that touches one of the joined ends. The resistance of the block is in `rAU`. The flows differ by 2.9e-3 of the flow. Read from the restart file, the whole surplus (1.199e-5) is again in the cell that holds the pressure, and below 3e-15 in every other cell. With the block in the middle, away from both ends, a smaller surplus is left, 1.3e-4.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| P10 | 10 x 10 equal bricks with a porous block that touches one end, `pair_mean`: the sums of P1 | 1e-9 | as P1 | 1e-12 | 1000 | code verification (balance) |
+| P10o | the same with `owner`: the sum of the pair | above 1e-4 | 2.9e-3 in the similar case above | 1e-3 | 10 | code verification (control) |
+
+The decision rule now reads P1 to P10. The page on the key gets the porous block as a second way to meet the fault.
