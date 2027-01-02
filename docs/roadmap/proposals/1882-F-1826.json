@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1882",
+  "item": "F-1826",
+  "base": "3bf79d529efe048fa7e8c708235295724cee0a23",
+  "status": "done",
+  "note": "ADR 1882, 2027-01-02: each pass of a cycle of [fatigue.states] with friction tells how much the swing between the states and how much their mean still change, with an estimate of what is missing. With contact_solver.repeat_on = \"swing\" the swing decides when the cycle repeats, and the end warns with what the mean still does; the default, \"states\", does not change. With repeat_judges = \"change_and_missing\" a cycle also ends when its changes slow down by little and the estimate stays within the tolerance with that counted. Each line of a pass says what holds the cycle up. Not seen by any rule: a place that starts to slide after the end.",
+  "follow_ups": []
+}
