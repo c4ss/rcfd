@@ -1,5 +1,5 @@
 //! F-1767 (ADR 1823): two blocks pressed together by an interference, one corner triangle of the first surface made flatter.
-//! K1, K2 and R1 call the solver as a program does, P1 to P5 run a case file. Every value is printed.
+//! K1, K2 and R1 call the solver as a program does, P1 to P6 run a case file. Every value is printed.
 
 use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidRun};
 use rcfd_fem::builders::tet_box;
@@ -245,7 +245,10 @@ fn p3_a_triangle_of_no_area_settles_or_is_named() {
         Err(e) => {
             println!("P3 {e}");
             let tip = tip_in(&filed("p3_number", 0.5, None).unwrap(), 0.5);
-            assert!(e.contains(&format!("node {tip}, which has")), "{e}");
+            assert!(
+                e.contains(&format!("node {tip}, which has")) && e.contains("larger faces"),
+                "{e}"
+            );
         }
     }
 }
@@ -272,4 +275,26 @@ fn r1_a_solve_that_settles_keeps_its_bits() {
     );
     assert_eq!(bits(&off.steps[0].reactions), bits(&on.steps[0].reactions));
     assert!(off == on, "the whole result");
+}
+
+#[test]
+fn p6_a_flatter_triangle_settles_or_is_named_and_a_larger_tolerance_helps() {
+    let tip = tip_in(&filed("p6_number", 0.5, None).unwrap(), 0.5);
+    for share in [0.007, 0.005, 0.003, 0.001] {
+        match filed(&format!("p6_{share}"), share, None) {
+            Ok(r) => println!("P6 share {share}: settled in {} passes", passes(&r.report)),
+            Err(e) => {
+                println!("P6 share {share}: {e}");
+                assert!(
+                    e.contains(&format!("node {tip}, which has")) && e.contains("larger faces"),
+                    "{e}"
+                );
+            }
+        }
+        let r = filed(&format!("p6_{share}_more"), share, Some(2e-8)).unwrap_or_else(|e| panic!("{share}: {e}"));
+        println!(
+            "P6 share {share}, tolerance 2e-8 m: settled in {} passes",
+            passes(&r.report)
+        );
+    }
 }

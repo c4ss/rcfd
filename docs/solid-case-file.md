@@ -1711,7 +1711,11 @@ interference = 2.0e-5          # m
     its area, and the corner of such a face has almost none. Without friction a load step takes up to 20 passes as a rule, and up
     to 100 as long as the largest gap falls by 1 % or more in each. `warnings` then says how many were needed and, if a node has less
     than 0.05 of the mean area of a node there, which one and where. When the gap stays above `tolerance`, the error names that node
-    too. Better faces at that place save the time ([ADR 1823](adr/1823-f1767-registration-a-contact-with-a-very-flat-triangle-settles-or-says-where.md)).
+    too. **A flatter face can end the run with that error**, since its gap then falls by less than 1 % a pass. Three things
+    help: larger faces at that place, a mesh without slivers along the edge of the contact surface (often where a cut or another
+    body meets it), or a `tolerance` in `[contact_solver]` a little above the gap that the error tells. The last one is right only
+    when that gap is small beside the interference and the displacements that count; by default `tolerance` is a millionth of the
+    size of a face ([ADR 1823](adr/1823-f1767-registration-a-contact-with-a-very-flat-triangle-settles-or-says-where.md)).
   - **Several answers near each other:** a point at the border of two faces of the other surface can rest on either, and each gives a
     state in balance. Which one a solve finds depends on its way, also on the number of load steps and also without this
     second try. Where the outlines of the two surfaces nearly match, or one slides a little beyond the other, points at the edge

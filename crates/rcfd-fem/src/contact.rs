@@ -875,7 +875,9 @@ impl ContactSet {
                 if e.kin.is_some() && e.active && e.gap.abs() == largest && p.areas[i] < LITTLE_AREA * mean {
                     return format!(
                         "; the largest is at node {}, which has {:.1e} of the mean area of a node of its contact: a very \
-                         flat or small face there, whose gap closes slowly",
+                         flat or small face there, whose gap closes slowly. Mesh that place with larger faces, without slivers \
+                         along the edge of the surface, or raise the gap tolerance above this gap if it is small beside the \
+                         displacements that count",
                         p.nodes[i],
                         p.areas[i] / mean
                     );

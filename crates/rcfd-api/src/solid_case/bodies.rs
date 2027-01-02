@@ -1367,7 +1367,8 @@ pub(super) fn many_passes(
         });
         said += &format!(
             "; node {node}{at} of contacts.{name} has {share:.1e} of the mean area of a node there: a very flat or small face, \
-             whose gap closes slowly"
+             whose gap closes slowly; with a flatter one the run can end with the error of the gap tolerance, so mesh that place \
+             with larger faces"
         );
     }
     Some(said)

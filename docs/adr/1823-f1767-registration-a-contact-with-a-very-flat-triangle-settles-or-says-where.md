@@ -60,3 +60,15 @@ Run 53240631824 on Linux. Two runs before it ended at clippy without a row.
 - **What this says of D1:** a fall of 1.5 percent a pass is close to the 1 percent at which the passes end. A flatter or stiffer case than `s` = 0.01 that is still pressed can end with the error, which then names the node.
 
 No limit and no code outside the test is changed. All rows run again.
+
+## Amendment 1 (2027-01-02, before its run): what a user with a flatter triangle does
+
+The margin between 1.5 percent a pass and the end at 1 percent is thin, and the fall is in proportion to the area. So a triangle somewhat flatter than `s` = 0.01 is expected to end with the error.
+
+- **D5.** The error, the warning of D3 and the guide say what helps: larger faces at that place, no slivers along the edge of the surface, or a larger `tolerance` where the gap left is small beside what counts.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| P6 | `s` = 0.007, 0.005, 0.003 and 0.001, as a case file: each settles, or ends with an error that names the tip, its share of the area and what helps; and each with `tolerance` = 2e-8 m, which is 0.2 percent of the interference | as said; all four settle with the larger tolerance | D5 | 0.007 and 0.005 end with the error | exact | code verification (behaviour) |
+
+**Decision rule, added:** if any `s` of P6 ends with the error at the default tolerance, that is a named limit of this item, with its `s`, and the item is partial, also when K1 and K2 hold.
