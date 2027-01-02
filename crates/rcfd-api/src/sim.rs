@@ -6034,6 +6034,9 @@ impl Simulation {
         // taken only inside the window: before it the collector stays where it is
         if let Some(mut m) = in_window.then(|| self.means.take()).flatten() {
             let vals: Vec<Vec<f64>> = m.fields().iter().map(|n| self.field(n).unwrap_or_default()).collect();
+            if let (Some(name), Ok(all)) = (m.walls().first().cloned(), crate::postproc::wall_values(self)) {
+                all.iter().for_each(|(patch, v)| m.add_wall(patch, &name, v));
+            }
             m.add_fields(&vals);
             self.means = Some(m);
         }
@@ -7543,6 +7546,11 @@ impl Simulation {
         };
         if !self.is_steady() {
             return Err(crate::iteration_means::not_steady());
+        }
+        if !m.walls().is_empty() {
+            if let Err(e) = crate::postproc::wall_values(self) {
+                return Err(diag("iteration_means.walls", format!("no mean of a wall value: {e}")));
+            }
         }
         for f in m.fields() {
             let mean = format!("{f}{}", crate::iteration_means::SUFFIX);

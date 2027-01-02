@@ -108,6 +108,22 @@ fn field_known(case: &Case, name: &str) -> bool {
     base
 }
 
+/// Why this case gives no `wall_shear` or `wall_y_plus`; the refusals stand at the key `p`.
+fn wall_refusals(case: &Case, name: &str, p: &str) -> Vec<Diagnostic> {
+    let mut out = Vec::new();
+    let dens_based = vd::enabled(case) || comp::enabled(case);
+    if get_s(case, "turbulence.model") != "laminar" {
+        out.push(d(p, format!("'{name}' is the laminar-viscosity estimate and is not available with a turbulence model (wall-function shear is not reconstructed)")));
+    }
+    if dens_based {
+        out.push(d(p, format!("'{name}' is available for the incompressible solvers only (the density-based and variable-density engines have no wall-normal state at the boundary)")));
+    }
+    if rheology::enabled(case) || !matches!(get_s(case, "properties.viscosity.law").as_str(), "" | "constant") {
+        out.push(d(p, format!("'{name}' uses the constant physics.nu; it is not available with a rheology law or a temperature-dependent viscosity")));
+    }
+    out
+}
+
 /// Settings checks (no mesh needed).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
@@ -125,17 +141,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         }
         match name.as_str() {
             "wall_shear" | "wall_y_plus" => {
-                if get_s(case, "turbulence.model") != "laminar" {
-                    out.push(d(p, format!("'{name}' is the laminar-viscosity estimate and is not available with a turbulence model (wall-function shear is not reconstructed)")));
-                }
-                if dens_based {
-                    out.push(d(p, format!("'{name}' is available for the incompressible solvers only (the density-based and variable-density engines have no wall-normal state at the boundary)")));
-                }
-                if rheology::enabled(case)
-                    || !matches!(get_s(case, "properties.viscosity.law").as_str(), "" | "constant")
-                {
-                    out.push(d(p, format!("'{name}' uses the constant physics.nu; it is not available with a rheology law or a temperature-dependent viscosity")));
-                }
+                out.extend(wall_refusals(case, &name, p));
             }
             "mach" => {
                 if !dens_based {
@@ -317,7 +323,31 @@ pub fn wall_patch_names(case: &Case, mesh: &Mesh) -> Vec<String> {
     }
 }
 
-/// Write `wall_<patch>.vtp` for each wall patch when `wall_shear` or `wall_y_plus` is requested.
+/// Wall values that `iteration_means.walls` averages (F-1858, ADR 1914).
+pub const WALL_MEANS: [&str; 1] = ["wall_shear"];
+
+/// The refusals of `iteration_means.walls`.
+pub(crate) fn check_wall_means(case: &Case, names: &[String]) -> Vec<Diagnostic> {
+    let p = "iteration_means.walls";
+    let of = |n: &String| match WALL_MEANS.contains(&n.as_str()) {
+        true => wall_refusals(case, n, p),
+        false => vec![d(
+            p,
+            format!("no wall value is named '{n}' (known: {})", WALL_MEANS.join(", ")),
+        )],
+    };
+    names.iter().flat_map(of).collect()
+}
+
+/// A wall value on the faces of each patch that has a wall file, as vectors.
+pub(crate) fn wall_values(sim: &Simulation) -> Result<Vec<(String, Vec<Vec3>)>, String> {
+    let patches = wall_patch_names(&sim.case, &sim.geom.mesh);
+    let of = |p: String| wall_arrays(sim, &p).map(|(tau, _)| (p, tau));
+    patches.into_iter().map(of).collect()
+}
+
+/// Write `wall_<patch>.vtp` for each wall patch when `wall_shear` or `wall_y_plus` is requested, or a mean of
+/// `iteration_means.walls` has begun.
 pub fn write_wall_files(sim: &Simulation, dir: &Path) -> Result<Vec<PathBuf>, String> {
     use rcfd_io::vtk::{VtkField, VtkValues};
     let list = derived_list(&sim.case);
@@ -326,13 +356,24 @@ pub fn write_wall_files(sim: &Simulation, dir: &Path) -> Result<Vec<PathBuf>, St
         list.iter().any(|n| n == "wall_y_plus"),
     );
     let mut written = Vec::new();
-    if !(want_tau || want_yp) {
+    let means = sim.iteration_means().map(|m| m.wall_means()).unwrap_or_default();
+    if !(want_tau || want_yp) && means.is_empty() {
         return Ok(written);
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     for patch in wall_patch_names(&sim.case, &sim.geom.mesh) {
-        let (tau, yp) = wall_arrays(sim, &patch)?;
+        let (tau, yp) = if want_tau || want_yp {
+            wall_arrays(sim, &patch)?
+        } else {
+            Default::default()
+        };
         let mut fields = Vec::new();
+        for (_, name, v) in means.iter().filter(|m| m.0 == patch) {
+            fields.push(VtkField {
+                name,
+                values: VtkValues::Vector(v),
+            });
+        }
         if want_tau {
             fields.push(VtkField {
                 name: "wall_shear",

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test settled_mean_f1858 s4_a_slow_approach_stops_within_the_tolerance_of_its_end
+diff --git a/crates/rcfd-post/src/series.rs b/crates/rcfd-post/src/series.rs
+--- a/crates/rcfd-post/src/series.rs
++++ b/crates/rcfd-post/src/series.rs
+@@ -103,7 +103,7 @@ fn way_left(y: &[f64], len: usize) -> (f64, f64) {
+     } else {
+         0.0
+     };
+-    let factor = (ratio / (1.0 - ratio)).max(1.0);
++    let factor = 1.0 + 0.0 * ratio;
+     (old.abs().max(factor * new.abs()), last)
+ }
+ 

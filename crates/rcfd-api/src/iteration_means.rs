@@ -6,18 +6,15 @@
 use crate::case::{Case, Diagnostic};
 use crate::sim::diag;
 use rcfd_core::settings::Schema;
+use rcfd_core::vec3::Vec3;
+use rcfd_post::series::{mean, range};
+pub use rcfd_post::series::{period, repeat_error, REPEAT_LIMIT};
 use serde_json::{json, Value};
 
 /// End of the names of the mean fields: `ux` becomes `ux_iteration_mean`.
 pub const SUFFIX: &str = "_iteration_mean";
 /// Name of the result file.
 pub const FILE: &str = "iteration_means.json";
-/// A lag counts as a repeat when [`repeat_error`] is at most this.
-pub const REPEAT_LIMIT: f64 = 0.1;
-/// Lags count only after [`repeat_error`] has been above this once: a smooth series differs little from itself at small lags.
-const APART: f64 = 0.5;
-/// The longest lag looked at.
-const MAX_LAG: usize = 5000;
 
 /// Schema of the optional table `[iteration_means]`.
 pub fn schema() -> Schema {
@@ -39,6 +36,10 @@ pub fn schema() -> Schema {
         .field(
             "fields",
             Schema::list(Schema::string("")).doc("Cell fields to average, any name of the probe/field list such as ux, uy, uz, p, k (empty = none); needs from"),
+        )
+        .field(
+            "walls",
+            Schema::list(Schema::string("")).doc("Wall values to average face by face, written to wall_<patch>.vtp as <name>_iteration_mean (empty = none): wall_shear; on the patches of postprocessing.wall_patches; needs from (ADR 1914)"),
         )
 }
 
@@ -83,6 +84,14 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "mean fields need iteration_means.from: the last N states of a field are not known before the run ends",
         ));
     }
+    let walls = names(case, "walls");
+    if from == 0 && last > 0 && !walls.is_empty() {
+        out.extend(diag(
+            "iteration_means.walls",
+            "means of wall values need iteration_means.from: the last N states are not known before the run ends",
+        ));
+    }
+    out.extend(crate::postproc::check_wall_means(case, &walls));
     let limit = case.tree.get("solver.max_iterations").ok().and_then(|v| v.as_i64());
     if let Some(limit) = limit.filter(|l| from as i64 > *l) {
         out.extend(diag(
@@ -115,71 +124,6 @@ pub(crate) fn not_steady() -> Vec<Diagnostic> {
     )
 }
 
-/// `sqrt(mean((y[i+lag] - y[i])^2) / (2 s^2))` with the variance `s^2` of all values: 0 for a series that repeats after `lag`
-/// values, about 1 for values without relation (section D3 of ADR 1703).
-pub fn repeat_error(y: &[f64], lag: usize) -> f64 {
-    lag_error(y, lag, variance(y))
-}
-
-fn mean(y: &[f64]) -> f64 {
-    y.iter().sum::<f64>() / y.len() as f64
-}
-
-fn variance(y: &[f64]) -> f64 {
-    let m = mean(y);
-    y.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / y.len() as f64
-}
-
-fn lag_error(y: &[f64], lag: usize, var: f64) -> f64 {
-    let d: f64 = y[lag..].iter().zip(y).map(|(b, a)| (b - a) * (b - a)).sum();
-    (d / (y.len() - lag) as f64 / (2.0 * var)).sqrt()
-}
-
-/// The period of a series in samples with its [`repeat_error`], or why there is none.
-pub fn period(y: &[f64]) -> Result<(usize, f64), String> {
-    if y.iter().any(|v| !v.is_finite()) {
-        return Err("a value is not finite".into());
-    }
-    if y.len() < 4 {
-        return Err("too few values".into());
-    }
-    let (lo, hi) = range(y);
-    if hi - lo <= 1e-12 * lo.abs().max(hi.abs()) {
-        return Err("the value is constant".into());
-    }
-    let var = variance(y);
-    let half = (y.len() / 2).min(MAX_LAG);
-    let mut apart = false;
-    let mut best: Option<(usize, f64)> = None;
-    for lag in 1..=half + 1 {
-        let r = lag_error(y, lag, var);
-        if !apart {
-            apart = r > APART;
-        } else if r <= REPEAT_LIMIT {
-            if best.is_none_or(|b| r < b.1) {
-                best = Some((lag, r));
-            }
-        } else if best.is_some() {
-            break;
-        }
-    }
-    best.filter(|b| b.0 <= half).ok_or_else(|| {
-        format!(
-            "the values do not repeat within {half} iterations ({})",
-            if half < MAX_LAG {
-                "half of the window"
-            } else {
-                "the longest period looked for"
-            }
-        )
-    })
-}
-
-fn range(y: &[f64]) -> (f64, f64) {
-    y.iter()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)))
-}
-
 /// Mean, smallest, largest value and period of a series, as [`FILE`] holds them. `of` is the number of iterations of the window;
 /// a series with fewer values (a report that could not be evaluated each time) has no period.
 pub fn summary(y: &[f64], of: usize) -> Value {
@@ -206,6 +150,9 @@ pub fn summary(y: &[f64], of: usize) -> Value {
     out
 }
 
+/// A patch, the name of a wall value, and its sum or mean on each face.
+pub type WallSum = (String, String, Vec<Vec3>);
+
 /// What a run collects for the table.
 #[derive(Debug, Clone)]
 pub struct IterationMeans {
@@ -218,6 +165,10 @@ pub struct IterationMeans {
     /// Iterations in the sums of the fields.
     n: usize,
     sums: Vec<Vec<f64>>,
+    /// The wall values to average.
+    walls: Vec<String>,
+    /// Their sums on the faces of each patch: patch, name, sum.
+    wall_sums: Vec<WallSum>,
     /// Per report its unit and, from the first iteration of the window on, (iteration, value).
     series: Vec<(String, Vec<(usize, f64)>)>,
     /// The first iteration collected.
@@ -243,6 +194,8 @@ impl IterationMeans {
             from: count(case, "from"),
             last: count(case, "last"),
             reports,
+            walls: names(case, "walls"),
+            wall_sums: Vec::new(),
             sums: vec![Vec::new(); fields.len()],
             fields,
             at: None,
@@ -263,6 +216,7 @@ impl IterationMeans {
         if self.at.is_some_and(|a| a + 1 != index) {
             self.n = 0;
             self.sums.iter_mut().for_each(Vec::clear);
+            self.wall_sums.clear();
             self.series.iter_mut().for_each(|s| s.1.clear());
             self.first = 0;
         }
@@ -290,6 +244,36 @@ impl IterationMeans {
                 *a += b;
             }
         }
+    }
+
+    /// The wall values to average.
+    pub fn walls(&self) -> &[String] {
+        &self.walls
+    }
+
+    /// Add a wall value of the iteration on the faces of a patch. Call it before [`add_fields`](Self::add_fields).
+    pub fn add_wall(&mut self, patch: &str, name: &str, values: &[Vec3]) {
+        let k = match self.wall_sums.iter().position(|w| w.0 == patch && w.1 == name) {
+            Some(k) => k,
+            None => {
+                let zero = vec![[0.0; 3]; values.len()];
+                self.wall_sums.push((patch.into(), name.into(), zero));
+                self.wall_sums.len() - 1
+            }
+        };
+        for (sum, v) in self.wall_sums[k].2.iter_mut().zip(values) {
+            (0..3).for_each(|i| sum[i] += v[i]);
+        }
+    }
+
+    /// Patch, name `<value>_iteration_mean` and mean of each wall value; empty before the window has begun.
+    pub fn wall_means(&self) -> Vec<WallSum> {
+        let n = self.n as f64;
+        let of = |(patch, name, sum): &WallSum| {
+            let mean = sum.iter().map(|v| v.map(|x| x / n)).collect();
+            (patch.clone(), format!("{name}{SUFFIX}"), mean)
+        };
+        self.wall_sums.iter().map(of).collect()
     }
 
     /// The mean field of the name `<field>_iteration_mean`; `None` for another name and before the window has begun.
