@@ -2334,6 +2334,7 @@ impl SolidCase {
         let mut bodies = self.bodies_setup(&mut model, held)?;
         if let Some(b) = &mut bodies {
             b.held = fixed_sets::of_model(&model, &constraint_sets);
+            b.held_directions = fixed_sets::directions(&b.held, &d["constraints"]);
         }
         flat_faces::add_oblique(&mut flat_faces, &mut model, own)
             .map_err(|e| vec![bodies::at_table(t, flat_faces::TABLE, e.to_string())])?;

@@ -1647,11 +1647,12 @@ interference = 2.0e-5          # m
   the `area` of the first surface, `mean_pressure` (`normal_force` over that whole area, open parts too), `closed_area_share`, and
   `largest_pressure_inside`, the largest one of the points that are not on the outline of the surface;
   `contact_steps` has the solves of each load step, with `reactions`: the force on each `[constraints.<name>]` at its end (N).
-  `reactions` of a constraint that shares nodes with a tie hold the force of the tie there too.
+  `reactions` of a constraint that shares nodes with a tie hold the force of the tie there too, and where it shares nodes with
+  another constraint the force of that one.
 - **A node that only keeps a body from turning** should bear next to nothing. It drags the body when that body, or the one around it,
   grows or moves; [a hold by the mean of a set](#a-hold-by-the-mean-of-a-set) does not. A warning names a constraint of at most
-  8 nodes that bears more than 1 % of what the friction of the contacts on its body can. Without friction there is no such number and
-  no warning, so look at `reactions`.
+  8 nodes that bears more than 1 % of what the friction of the contacts on its body can, in the directions that it holds itself.
+  Without friction there is no such number and no warning, so look at `reactions`.
 - **The `.vtu`** has the point arrays `contact_pressure` (Pa), `contact_gap` (m) and `contact_status`: 0 not on the first surface of a
   contact, 1 open, 2 closed, 3 nothing opposite within the search distance.
 - **Nodal pressures scatter on round surfaces; forces do not.** The facets of a round surface are flat, also with `quadratic = true`,
