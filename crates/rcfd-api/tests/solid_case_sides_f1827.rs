@@ -244,11 +244,11 @@ fn g_h_it_goes_on_from_a_file() {
     }
 }
 
-/// The file of `state` in the form 2: without the two lists at its end, which are empty.
+/// The file of `state` in the form 2: without the two lists at its end, which are empty, and the byte for no tightening.
 fn form_2(state: &Cycle) -> Vec<u8> {
     let first = b"rcfd solid cycle checkpoint 2\n";
     let bytes = state.bytes();
-    let body = &bytes[first.len() + 8..bytes.len() - 8 - 16];
+    let body = &bytes[first.len() + 8..bytes.len() - 8 - 17];
     let sum = rcfd_core::hash::fnv64(body).to_le_bytes();
     let length = (body.len() as u64).to_le_bytes();
     [&first[..], &length[..], body, &sum[..]].concat()
