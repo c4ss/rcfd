@@ -67,3 +67,28 @@ Edges of 0.2, stack of 10 layers from 0.005 with a growth of 1.2 (total 0.130).
 **Order.** Part 1 is a pull request of its own and goes first. Part 2 follows, stacked on it.
 
 **Decision rule.** **Done** if T1 to T5, P1 to P6 and P9 hold, the faults are caught, and P8 is reported. If P7 is missed, the key stays and the page says that it kept the first height but did not help the ratio. If P9 fails at a mesh with two first heights, the code changes, not the test.
+
+## Amendment 1 (2027-01-02, on the lead's word, before any code and any run)
+
+Addendum 1 of ADR 1844 has middle values of 8 to 15 for our own shapes. A warning at 3 would come almost always and soon be ignored.
+
+**D4 is replaced.** The table always gives the ratio, and the page on meshing says that 2 to 3 is the usual advice, without a source. The warning is for what the user does not expect. It comes for a group if more than 1 percent of its area has
+
+- a free cell over the last layer more than **3 times the group's own middle value** (by area, over the faces that have layers and a free cell), or
+- **less than half of the height asked.** Faces without layers count here. This part needs the height asked, so a mesh that does not say it has only the first part.
+
+The warning names the group, which of the two it is, the share of area, and the worst place: that of the largest ratio, or of the smallest height. In `free_over_last` the area above the limit is the area of the first part, and `height` gets `below_half` for the second. The factors 3, one half and 1 percent are set by choice.
+
+**D7, whom it concerns.** Layers on named groups are not in main yet, so no mesh of a user changes by it. The text of the pull request says so.
+
+**D8.** Shorter wall edges where the stack is low become an item of their own, F-1848 (ADR 1904). It is registered after part 2 has shown what is left.
+
+**Rows.** T3 and T5 are replaced:
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| T3 | by hand, a middle ratio of 2: a ratio of 5.9 over 10 percent of the area, of 6.1 over 0.9 percent, of 6.1 over 1.1 percent; then 0.51 of the height asked over 10 percent, 0.49 over 0.9 percent, 0.49 over 1.1 percent | no warning, none, one; none, none, one; each with its place | amendment 1 | as stated | exact | code verification |
+| T5 | pipe with a groove and closing walls: the warning | the groove's group has the part on height, with a place inside the groove; the walls have it with a place where the gap is below 0.2 | by hand: a third of a gap of 0.15 is 0.05, of 0.19 it is 0.063, and half of the height asked is 0.065 | as stated | 0.01 | code verification |
+| T6 | straight pipe of radius 1, same edges and stack: no warning. Step in a bore: what it says | none; reported | at radius 1 and 0.4 a third of the way across is more than the 0.130 asked | none | | code verification |
+
+If the groove gets no warning, the lead is asked before anything is changed. In the pipe the groove and the rest are one group in T5, so that the share of area is tested too. Planted fault M5: the height is compared with the group's own middle instead of half of the height asked (T3 must fail).
