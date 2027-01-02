@@ -1662,12 +1662,12 @@ impl VarDensitySolver {
         let bvals: Vec<f64> = (0..field_bc.len())
             .map(|i| field_bc[i].value(cells[mesh.owner()[g.n_internal + i]]))
             .collect();
-        let grad = s
+        let mut grad = s
             .energy_convection
             .needs_gradient()
             .then(|| least_squares(&g, &cells, &bvals));
-        // ADR 1886: the convection's gradient over the point neighbours
-        let wide = point_neighbour_gradient(&g, s.energy_convection, &cells, &bvals, &[]);
+        // ADR 1886: over the point neighbours where the geometry asks for it; the diffusion keeps the one over the faces
+        let near = point_neighbour_gradient(&g, s.energy_convection, &cells, &bvals, &[]).and_then(|w| grad.replace(w));
         // diffusivity k/cp at faces
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
@@ -1676,7 +1676,7 @@ impl VarDensitySolver {
             s.energy_convection == ConvScheme::LinearUpwind,
             &cells,
             &bvals,
-            wide.as_deref().or(grad.as_deref()),
+            grad.as_deref(),
         );
         // the eddy part of the heat diffusivity
         let mut gamma = gamma;
@@ -1691,9 +1691,9 @@ impl VarDensitySolver {
             &cells,
             &field_bc,
             s.energy_convection,
-            limited.as_deref().or(wide.as_deref()).or(grad.as_deref()),
+            limited.as_deref().or(grad.as_deref()),
         );
-        m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
+        m.add(&laplacian(&g, &gamma, &field_bc, near.as_deref().or(grad.as_deref())));
         let div = divergence(&g, &self.phi);
         self.held[1] = self.balance_diagonal(&mut m, &cells, &field_bc, &div);
         if compressible {
@@ -1856,15 +1856,16 @@ impl VarDensitySolver {
                 bvals[i] = v[k];
             }
             self.note_inflow(&bc, &rho_b);
-            let grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
-            // ADR 1886: the convection's gradient over the point neighbours
+            let mut grad = s.convection.needs_gradient().then(|| least_squares(&g, &cells, &bvals));
+            // ADR 1886: as in the energy equation
             let turned = turned_component(&g, |c| u_old[c], k);
-            let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned);
+            let near =
+                point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned).and_then(|w| grad.replace(w));
             let limited = self.limited(
                 s.convection == ConvScheme::LinearUpwind,
                 &cells,
                 &bvals,
-                wide.as_deref().or(grad.as_deref()),
+                grad.as_deref(),
             );
             let mut m = convection(
                 &g,
@@ -1872,9 +1873,9 @@ impl VarDensitySolver {
                 &cells,
                 &bc,
                 s.convection,
-                limited.as_deref().or(wide.as_deref()).or(grad.as_deref()),
+                limited.as_deref().or(grad.as_deref()),
             );
-            m.add(&laplacian(&g, &mu_f, &bc, grad.as_deref()));
+            m.add(&laplacian(&g, &mu_f, &bc, near.as_deref().or(grad.as_deref())));
             let held = self.balance_diagonal(&mut m, &cells, &bc, &div_phi);
             if n_active == 1.0 {
                 self.held[0] = held;
