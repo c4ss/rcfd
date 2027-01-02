@@ -1,0 +1,50 @@
+name: "Run only: F-1804 rows, planted fault, older tests with symmetry planes"
+on:
+  push:
+    branches: [gate/f1804]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+          components: clippy, rustfmt
+      - run: |
+          set +e; bad=0
+          cargo fmt --all --check || { bad=1; echo "RESULT fmt FAILED"; }
+          cargo clippy --keep-going --locked -p rcfd-api --all-targets -- -D warnings || { bad=1; echo "RESULT clippy FAILED"; }
+          cargo test --release --locked -p rcfd-api --test thin_wedge_f1804 -- --nocapture --test-threads=1 2>&1 | tee rows.log; [ ${PIPESTATUS[0]} = 0 ] && echo "RESULT rows ok" || { bad=1; echo "RESULT rows FAILED"; }
+          p=crates/rcfd-api/tests/thin_wedge_f1804.mutation.patch; git apply $p || { bad=1; echo "RESULT patch does not apply"; }
+          cargo test --release --locked -p rcfd-api --test thin_wedge_f1804 h1_the_warning_names_the_angle_and_the_key -- --exact --nocapture > fault.log 2>&1; r=$?; grep -E "panicked|test result|error(\[|:)" -A1 fault.log | cut -c1-400
+          if [ $r != 0 ] && grep -q "test result: FAILED. 0 passed; 1 failed" fault.log; then echo "RESULT fault caught"; else bad=1; echo "RESULT fault NOT caught"; fi
+          exit $bad
+  older:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { crate: rcfd-api, n: 4, k: 0 }
+          - { crate: rcfd-api, n: 4, k: 1 }
+          - { crate: rcfd-api, n: 4, k: 2 }
+          - { crate: rcfd-api, n: 4, k: 3 }
+          - { crate: rcfd-cli, n: 1, k: 0 }
+          - { crate: rcfd-mcp, n: 1, k: 0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - run: |
+          set +e; bad=0
+          for f in $(grep -lE "symmetry|case-schema|per_component|cases/" crates/${{ matrix.crate }}/tests/*.rs | awk 'NR % ${{ matrix.n }} == ${{ matrix.k }}'); do t=$(basename $f .rs); cargo test --release --locked -p ${{ matrix.crate }} --test $t > t.log 2>&1 && echo "RESULT $t ok $(grep -ao '[0-9]* passed' t.log)" || { bad=1; echo "RESULT $t FAILED"; grep -aE "panicked|FAILED|^error" -A2 t.log | head -20; }; rm -f target/release/deps/${t}-*; done
+          exit $bad
