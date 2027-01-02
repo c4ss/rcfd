@@ -1902,7 +1902,11 @@ axis = [0.0, 0.0, 1.0]          # the mean rotation; direction = [..] is the mea
   bodies or the two surfaces of the fit as its sets made no difference (5.3 % both). Compare the moment in the report with the
   coefficient of friction times `normal_force` times the radius. The warning above uses another measure and comes much earlier: in
   that case the hold had a share of 7e-3.
-- **`reactions`** of a constraint that shares nodes with the set of a hold have the force of the hold there too.
+  Most of the load of the node was drag: the seat stood on a foot at one side, grew away from it and took the ring along, while the
+  node stayed fixed in space.
+- **`reactions`** of a constraint that shares nodes with the set of a hold have the force of the hold there too. A hold over a whole
+  body acts on its held nodes as well, so the force on a fixed foot may have a part across the loads that is not zero, while
+  `total` is. Between two surfaces that share no node with a constraint there is no such part.
 - **Small rotations only.** With contacts, friction, `condense`, preloads, ties, stages, states and cycles, and with `[yielding]`. A case
   without contacts may have holds too.
 - **Refused:** every analysis but a static one and `[fatigue.states]`, and `[solver]`, `[cut_out]`, `[linear_constraints]`, `[rigid_sets]`,

@@ -174,3 +174,16 @@ The docs say which numbers a temperature table uses, and the shares of this case
 **Why G misses.** Its limit of 1 % was set for a case in which nothing wants to turn the ring. The case of G is not such a one, as its two bodies are warmer at different sides. The limit stays as it is, and G3 is the case that it was meant for.
 
 **The pressures at the fit in H, by hand.** At the largest value over the ring's surface the node gave 33.1 MPa in the warm state and the hold 20.8 MPa; in the cold state 16.9 and 16.0 MPa. The difference of 59 % in the warm state is no property of the method. One node that holds a ring which wants to turn makes a local peak, and its height depends on the mesh. No finer mesh was tried, and there is no exact answer for this case.
+
+**What loads the node, by hand.** The lead saw that the seat stands on a foot at one side, and that the node is fixed in space. Two changes of the case of G tell the causes apart: even warming by 100 K, and the foot replaced by six holds of the mean of the seat's inner surface, so that its centre stays.
+
+| Warming | Seat | Force on the node, N | Moment of the relative hold in the place of the node, N m |
+| --- | --- | --- | --- |
+| uneven (G) | on its foot | 4731 | 6.12 |
+| even | on its foot | 6087 | 1.8e-3 |
+| uneven | its centre stays | 1273 | 0.59 |
+| even | its centre stays | 0.010 | not run |
+
+- **The node is loaded mostly by drag.** The seat grows away from its foot and takes the ring along, and the node does not move. This alone gives 6087 N. The uneven warming alone gives 1273 N. The two do not add up, because of the friction.
+- **The hold does not feel the drag.** With even warming it bears 1.5e-5 of the moment of the node. What it bears in G comes from the uneven warming, so the reason given above for the miss of G stands.
+- With the hold over the whole bodies the foot has 4.27 N across the loads, and `total` is zero. That is the part of the hold at the nodes of the foot: its moment times the share of these nodes in the mean, taken from the mesh alone, gives the same number to six digits in G and in both states of H. The docs say so.
