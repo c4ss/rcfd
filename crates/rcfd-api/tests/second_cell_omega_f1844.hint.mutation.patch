@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test second_cell_omega_f1844 a7_with_the_key_the_hint_waits_until_the_loss_comes_back
+diff --git a/crates/rcfd-api/src/first_cell_hint.rs b/crates/rcfd-api/src/first_cell_hint.rs
+index be70faccb..60f9c2576 100644
+--- a/crates/rcfd-api/src/first_cell_hint.rs
++++ b/crates/rcfd-api/src/first_cell_hint.rs
+@@ -19,7 +19,7 @@ pub(crate) fn rule(case: &Case, mesh: &Mesh, walls: &[String], y_plus: &[f64]) -
+         return None;
+     }
+     let keyed = get_s(case, crate::wall_opts::SECOND_KEY) == "viscous";
+-    let band = if keyed { BAND_WITH_KEY } else { BAND };
++    let band = if keyed && false { BAND_WITH_KEY } else { BAND };
+     let mut values = y_plus.iter();
+     let mut found = Vec::new();
+     for patch in walls.iter().filter_map(|w| mesh.patch(w)) {
