@@ -105,3 +105,29 @@ Largest difference of the velocity over the largest speed, the sides at two plac
 **The flow itself is not the same at the two values of `alpha_u`**: 2.2e-2 (row) and 2.7e-2 (sector) between 0.7 and 0.5 on the same coarse mesh, without the limiter. With `"central"` it is 2.1e-2 and 2.3e-2, and with both compensation keys of `simplec` on still 1.5e-2 to 1.6e-2 in either case. So this comes from the face flux of the solver on every mesh and not from the key.
 
 **Two more planted faults** go with the repairs: the partner left out of the sum for `simplec` (`no_partner_in_h1`, S2 must fail) and out of the relaxation (`no_partner_in_relaxation`, S1 must fail).
+
+## Result, 2027-01-02, S3 and S4 by hand with the repaired program
+
+The row of turbulent ellipses, `simple`, `linear_upwind` with the limiter, one diffusivity per pair in every run, 3000 iterations.
+
+| Cells a pitch | Scheme | Side | Drag | Lift | Pressure loss |
+|---|---|---|---|---|---|
+| 8 | `internal` | between | 0.003778462 | 0.007003873 | 0.063689038 |
+| 8 | `internal` | through | 0.003782071 | 0.007037698 | 0.063739013 |
+| 8 | `central` | between | 0.003779451 | 0.007005162 | 0.063779827 |
+| 8 | `central` | through | 0.004042119 | 0.009393842 | 0.067921549 |
+| 16 | `internal` | between | 0.003033511 | 0.007714193 | 0.051737936 |
+| 16 | `internal` | through | 0.003036039 | 0.007739225 | 0.051780390 |
+| 16 | `central` | between | 0.003033554 | 0.007714417 | 0.051737155 |
+| 16 | `central` | through | 0.003489545 | 0.011031642 | 0.059336376 |
+
+| Row | Drag | Lift | Pressure loss | Limit (drag and lift) | |
+|---|---|---|---|---|---|
+| S3, 8 cells | +0.10 % | +0.48 % | +0.08 % | 1 % | holds |
+| S3, 16 cells | +0.08 % | +0.32 % | +0.08 % | 1 % | holds |
+| S4, 8 cells | -0.03 % | -0.02 % | -0.14 % | 0.5 % | holds |
+| S4, 16 cells | 0.00 % | 0.00 % | 0.00 % | 0.5 % | holds |
+
+With `"central"` the same two places differ by 6.9 % in drag and 34 % in lift on 8 cells, and by 15 % and 43 % on 16. In the last quarter of a run the values moved by less than 2e-6 of themselves.
+
+The maintainer approved the one line that changes in check K3 of `periodic_scheme_key_f1411.rs` on 2027-01-01.
