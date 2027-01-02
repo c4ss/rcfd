@@ -1126,7 +1126,8 @@ temperature = 350.0
   list. A temperature outside a table is refused. `conductivity = [45.0]` or `expansion = [1.2e-5]` without `temperatures` is
   constant; the second stands for `expansion` of `[materials.<name>]`, so give one of the two.
 - **The heat solution** is steady. A boundary has a `temperature`, a `flux` (W/m^2 into the body) or a film. A surface without a
-  boundary passes no heat. Every material needs a `conductivity`, and every separate part a given temperature, a film, or a
+  boundary passes no heat, and neither does a film with `film_coefficient = 0`, which therefore fixes no temperature
+  ([ADR 1898](adr/1898-f1842-registration-a-film-of-zero-is-an-insulated-surface.md)). Every material needs a `conductivity`, and every separate part a given temperature, a film, or a
   contact to a part that has one.
 - **`[temperature.contacts.<name>]`** with `surfaces = ["a", "b"]` and `resistance` (m^2 K/W) passes heat between two surfaces that
   lie on each other and share no node. Their nodes need not meet; name the finer surface first. It joins the heat alone: the

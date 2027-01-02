@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test zero_film_f1842 z2_a_film_of_zero_fixes_no_level
+diff --git a/crates/rcfd-fem/src/conduction.rs b/crates/rcfd-fem/src/conduction.rs
+index e04120713..8c5f0ce59 100644
+--- a/crates/rcfd-fem/src/conduction.rs
++++ b/crates/rcfd-fem/src/conduction.rs
+@@ -216,7 +216,7 @@ impl Boundary {
+             Boundary::Film {
+                 coefficient,
+                 gas_temperature,
+-            } if coefficient > 0.0 => Some(gas_temperature),
++            } if coefficient >= 0.0 => Some(gas_temperature),
+             _ => None,
+         }
+     }
