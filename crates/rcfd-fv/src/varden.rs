@@ -26,7 +26,7 @@ use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, level_cells, pressure_bc, PressureBc,
 };
 use crate::realgas::RealGas;
-use crate::simple::{normalised_residual, BodyForce, Coupling};
+use crate::simple::{normalised_residual, Coupling};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
