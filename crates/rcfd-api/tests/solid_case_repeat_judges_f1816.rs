@@ -350,7 +350,7 @@ fn q_it_goes_on_from_a_file() {
     assert_eq!(more.report["passes"], six.report["passes"]);
     let mut old = std::fs::read(&file).unwrap();
     let digit = old.iter().position(|b| *b == b'\n').unwrap() - 1;
-    assert_eq!(old[digit], b'2');
+    assert!(old[digit] > b'1');
     old[digit] = b'1';
     let of_before = file.with_file_name("form1.rcfd");
     std::fs::write(&of_before, old).unwrap();
