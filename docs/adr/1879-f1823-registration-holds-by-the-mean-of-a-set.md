@@ -170,3 +170,7 @@ By hand with the corrected table, before the hosted run:
 | G3 the case of G with the ring warmer at the side of +x, as the seat is: the moment of the hold over friction times normal force times radius | 1e-3 | symmetry | 1.8e-5, seen by hand before this row | 50 | code verification |
 
 The docs say which numbers a temperature table uses, and the shares of this case are those of the table above.
+
+**Why G misses.** Its limit of 1 % was set for a case in which nothing wants to turn the ring. The case of G is not such a one, as its two bodies are warmer at different sides. The limit stays as it is, and G3 is the case that it was meant for.
+
+**The pressures at the fit in H, by hand.** At the largest value over the ring's surface the node gave 33.1 MPa in the warm state and the hold 20.8 MPa; in the cold state 16.9 and 16.0 MPa. The difference of 59 % in the warm state is no property of the method. One node that holds a ring which wants to turn makes a local peak, and its height depends on the mesh. No finer mesh was tried, and there is no exact answer for this case.
