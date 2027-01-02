@@ -147,3 +147,26 @@ Found with a case of the joined program, before any run of the new row. D7 takes
 | M a bar one cell wide, guided on both sides and below, pushed along its length, and held along it to a body that is held entirely: the force of the hold against the push | 1e-8 | statics | 1e-11 | 1000 | code verification |
 
 The program before this amendment refuses the case of M.
+
+## Amendment 4, 2027-01-02: the case of G and H was wrong
+
+**All numbers of G, G2 and H above are withdrawn**, those of the hosted run and those by hand, with the two readings drawn from them and the symmetric trials. The test wrote its temperature table with the node numbers of its mesh file. The program numbers the nodes anew when it reads a mesh, and the table has to use its numbers, as the docs say ("from 0 as in the `.vtu`"). So nodes had the temperature of other nodes, up to 147 K off, which the array `temperature` in the `.vtu` shows. The rows A to F, K, M and R1 to R7 have no such table and stand.
+
+The test now takes the nodes from the mesh as it is read, and gives each its temperature by its place. No limit is changed, and G is a live test again until a hosted run has judged it.
+
+By hand with the corrected table, before the hosted run:
+
+| Hold | G: moment, N m | of what friction can bear | H: passes until the cycle repeats |
+| --- | --- | --- | --- |
+| one node | 94.6 | 76 % | 9 |
+| the two bodies | 6.12 | 5.3 % | 3 |
+| the two surfaces of the fit | 6.13 | 5.3 % | 3 |
+
+- The hold over the node is 6.5e-2, so **G is expected to miss its limit of 1e-2 again.** G2 still tells that the choice of the two sets does not matter.
+- The reason is now a plain one. The ring is warmer at the top and the seat at one side, so the ring wants to turn, and a hold of its turn bears that. With the ring warmer at the same side as the seat the case is its own mirror image, and the hold bore 2.1e-3 N m, 1.8e-5 of what friction can bear. The estimate of 1e-3 for G took no notice of this.
+
+| Check | Limit | Source | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- |
+| G3 the case of G with the ring warmer at the side of +x, as the seat is: the moment of the hold over friction times normal force times radius | 1e-3 | symmetry | 1.8e-5, seen by hand before this row | 50 | code verification |
+
+The docs say which numbers a temperature table uses, and the shares of this case are those of the table above.

@@ -1359,7 +1359,10 @@ temperature = 350.0
 ```
 
 - **A file:** `file = "temperature.csv"` with the first line `node,temperature` and every node of the mesh once, from 0 as in
-  the `.vtu`, in K. With `quadratic = true` the mid-edge nodes are nodes too.
+  the `.vtu`, in K. With `quadratic = true` the mid-edge nodes are nodes too. **These are not the node numbers of a mesh file**: rcfd
+  numbers the nodes anew when it reads one, and a table with the numbers of the file gives nodes the temperature of others
+  without a word. Write the table from the points of a `.vtu` of the same case, by their place. `temperature_file` of a
+  `[damage]` block is the same kind of table. There is no table by coordinates.
 - **Tables:** linear between the entries. A column that is not given keeps the value of `[materials.<name>]`. `expansion` is the
   local (tangent) coefficient: the strain is its integral from `reference`, which is not the mean coefficient most data sheets
   list. A temperature outside a table is refused; `--check` finds this for `reference` and `uniform`, and the run for every
@@ -1895,10 +1898,10 @@ axis = [0.0, 0.0, 1.0]          # the mean rotation; direction = [..] is the mea
   `moment` (N m) of the hold on its set, and its `share` of what loads and contacts do on its bodies (for a moment with their
   distance from the axis). A hold should bear next to nothing. Above a share of 1e-3 a warning names it: then it is a support.
 - **It is better than a node, not free of load.** A ring pressed into a seat with friction, both warming unevenly: one fixed node bore
-  83 % of the moment that friction can carry, the hold 9 %, and a cycle of two states repeated after 7 passes and not 14. The two
-  bodies or the two surfaces of the fit as its sets made no difference (9.0 and 9.2 %). Compare the moment in the report with the
+  76 % of the moment that friction can carry, the hold 5 %, and a cycle of two states repeated after 3 passes and not 9. The two
+  bodies or the two surfaces of the fit as its sets made no difference (5.3 % both). Compare the moment in the report with the
   coefficient of friction times `normal_force` times the radius. The warning above uses another measure and comes much earlier: in
-  that case the hold had a share of 1.2e-2.
+  that case the hold had a share of 7e-3.
 - **`reactions`** of a constraint that shares nodes with the set of a hold have the force of the hold there too.
 - **Small rotations only.** With contacts, friction, `condense`, preloads, ties, stages, states and cycles, and with `[yielding]`. A case
   without contacts may have holds too.

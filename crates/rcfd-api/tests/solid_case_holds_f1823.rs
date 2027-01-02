@@ -1,7 +1,7 @@
 //! F-1823 (ADR 1879, part 2): `[holds.<name>]` in a case file. A ring pressed into a seat that warms unevenly, held by one node
 //! or by its mean rotation (G), the same in a cycle (H, told), the share and its warning (B), and the refusals (K).
 
-use rcfd_api::solid_case::{run_solid_case_any, CaseRun};
+use rcfd_api::solid_case::{run_solid_case_any, CaseRun, SolidCase};
 use serde_json::Value;
 use std::f64::consts::PI;
 use std::fmt::Write;
@@ -23,10 +23,10 @@ fn scratch(tag: &str) -> PathBuf {
     dir
 }
 
-/// The two rings of bricks as Gmsh 2.2 text, and their temperatures: both warm, each more at one side.
+/// The two rings of bricks as Gmsh 2.2 text.
 fn write_rings(dir: &Path) {
     let names = ["ring_outer", "seat_inner", "ring", "seat"];
-    let (mut nodes, mut warm, mut elements) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut nodes, mut elements) = (Vec::new(), Vec::new());
     for (body, cells) in [(0, 2), (1, 3)] {
         let first = nodes.len();
         let index = |i: usize, j: usize, k: usize| first + i + (cells + 1) * (j % ROUND + ROUND * k) + 1;
@@ -37,8 +37,6 @@ fn write_rings(dir: &Path) {
                     let r = RADII[body] + (RADII[body + 1] - RADII[body]) * i as f64 / cells as f64;
                     let (x, y) = (r * t.cos(), r * t.sin());
                     nodes.push([CENTRE[0] + x, CENTRE[1] + y, 0.5 * HEIGHT * k as f64]);
-                    let lean = if body == 0 { 0.3 * y } else { 0.5 * x };
-                    warm.push(COLD + 100.0 * (1.0 + lean / RADII[1]));
                 }
             }
         }
@@ -83,9 +81,25 @@ fn write_rings(dir: &Path) {
     }
     s += "$EndElements\n";
     std::fs::write(dir.join("rings.msh"), s).unwrap();
+}
+
+/// The temperatures of the rings: both warm, the seat more at +x, the ring more at +y, or at +x like the seat with `mirror`.
+/// The nodes are those of the mesh as it is read, which has other numbers than the file.
+fn write_warm(dir: &Path, text: &str, mirror: bool) {
+    let mesh = SolidCase::parse_toml_in(text, dir).unwrap().mesh_with_sets().unwrap();
+    let mut in_ring = vec![false; mesh.nodes().len()];
+    for &e in mesh.element_set("ring").unwrap() {
+        mesh.element_nodes(e).iter().for_each(|&n| in_ring[n] = true);
+    }
     let mut csv = String::from("node,temperature\n");
-    for (n, t) in warm.iter().enumerate() {
-        writeln!(csv, "{n},{t:?}").unwrap();
+    for (n, p) in mesh.nodes().iter().enumerate() {
+        let (x, y) = (p[0] - CENTRE[0], p[1] - CENTRE[1]);
+        let lean = match (in_ring[n], mirror) {
+            (false, _) => 0.5 * x,
+            (true, false) => 0.3 * y,
+            (true, true) => 0.3 * x,
+        };
+        writeln!(csv, "{n},{:?}", COLD + 100.0 * (1.0 + lean / RADII[1])).unwrap();
     }
     std::fs::write(dir.join("warm.csv"), csv).unwrap();
 }
@@ -121,6 +135,9 @@ const SOLVER: &str = "[contact_solver]\nsliding = \"small\"\nsteps = 5\n";
 fn run(tag: &str, text: &str) -> Result<Value, String> {
     let dir = scratch(tag);
     write_rings(&dir);
+    if text.contains("warm.csv") {
+        write_warm(&dir, text, tag.ends_with("mirror"));
+    }
     let file = dir.join("case.toml");
     std::fs::write(&file, text).unwrap();
     let r = match run_solid_case_any(&file, None) {
@@ -163,10 +180,7 @@ fn moments() -> (f64, f64) {
 #[test]
 fn g_a_node_drags_a_ring() {
     let (of_node, of_hold) = moments();
-    println!(
-        "G hold over node: {:.3e} (told here; the limit 1e-2 is missed)",
-        of_hold / of_node
-    );
+    println!("G hold over node: {:.3e} (told here)", of_hold / of_node);
     assert!(of_node > 0.0 && of_hold.is_finite());
     let surfaces = "[holds.turn]\nsurface = \"ring_outer\"\nto_surface = \"seat_inner\"\naxis = [0.0, 0.0, 1.0]\n\n";
     let r = run("g_surfaces", &pressed(surfaces, SOLVER)).unwrap();
@@ -180,10 +194,19 @@ fn g_a_node_drags_a_ring() {
 
 /// G: the hold bears at most 1 % of what the node does.
 #[test]
-#[ignore = "known miss of ADR 1879: G, the hold bears 1.00e-1 of the moment of the node against 1e-2"]
 fn g_a_relative_hold_does_not_drag() {
     let (of_node, of_hold) = moments();
     assert!(of_hold <= 0.01 * of_node, "{of_hold:e} against {of_node:e}");
+}
+
+/// G3: with the ring warmer at the same side as the seat the case is its own mirror image, and nothing turns the ring.
+#[test]
+fn g_a_case_with_a_mirror_leaves_the_hold_free() {
+    let r = run("g_mirror", &pressed(TURN, SOLVER)).unwrap();
+    let moment = number(&r["holds"]["turn"]["moment"]).abs();
+    let share = moment / (MU * number(&r["contacts"]["fit"]["normal_force"]) * RADII[1]);
+    println!("G3 of what friction bears: {share:.3e} (limit 1e-3)");
+    assert!(share <= 1e-3, "{share:e}");
 }
 
 /// H: the same in a cycle of a cold and a warm state; told, with no limit on the outcome.
