@@ -1,0 +1,81 @@
+[mesh]
+source = "file"
+file = "g2w.msh"
+quadratic = true
+
+[materials.shaft]
+element_set = "shaft"
+youngs_modulus = 210000000000.0
+poisson_ratio = 0.3
+
+[materials.ring]
+element_set = "ring"
+youngs_modulus = 70000000000.0
+poisson_ratio = 0.3
+
+[constraints.shaft_ymin]
+set = "shaft_ymin"
+components = ["y"]
+
+[constraints.shaft_ymax]
+set = "shaft_ymax"
+components = ["x"]
+
+[constraints.shaft_zmin]
+set = "shaft_zmin"
+components = ["z"]
+
+[constraints.ring_ymin]
+set = "ring_ymin"
+components = ["y"]
+
+[constraints.ring_ymax]
+set = "ring_ymax"
+components = ["x"]
+
+[constraints.ring_zmin]
+set = "ring_zmin"
+components = ["z"]
+
+[contacts.fit]
+surfaces = ["ring_xmin", "shaft_xmax"]
+interference = 2.0e-5
+friction = 0.15
+
+[loads.first]
+kind = "pressure"
+set = "shaft_xmin"
+pressure = 25000000.0
+
+[loads.second]
+kind = "pressure"
+set = "shaft_xmin"
+pressure = 25000000.0
+
+[contact_solver]
+condense = "on"
+tolerance = 1.0e-9
+steps = 1
+sliding = "small"
+state_path = "cycle"
+cycle = ["a_pressed", "c_loaded", "d_again"]
+repeat_tolerance = 1.0e-300
+repeat_floor = 1.000001e6
+max_passes = 200
+
+[fatigue]
+frequency = 1.0
+fatigue_strength = 9.0e8
+fatigue_exponent = -0.09
+ultimate_strength = 1.2e9
+design_life = 1.0e7
+
+[fatigue.states]
+a_pressed = []
+c_loaded = ["first", "second"]
+d_again = []
+
+
+[output]
+vtu = "r.vtu"
+report = "r.json"

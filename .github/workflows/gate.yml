@@ -64,3 +64,12 @@ jobs:
             git apply -R "$p"
           done
           exit $rc
+      - name: the same bytes before and after, and the swing of two cases
+        if: always()
+        run: |
+          git fetch -q --depth=1 origin 2edfeb512d3160d21856660c33eb838fe5baa2d1
+          git worktree add -q ../before 2edfeb512d3160d21856660c33eb838fe5baa2d1
+          cargo build --release --locked -p rcfd-cli --bin rcfd
+          (cd ../before && cargo build --release --locked -p rcfd-cli --bin rcfd)
+          x=""; if [ "$RUNNER_OS" = Windows ]; then x=.exe; fi
+          python gate-cases/before_after.py "../before/target/release/rcfd$x" "target/release/rcfd$x"

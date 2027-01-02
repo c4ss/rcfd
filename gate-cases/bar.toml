@@ -1,0 +1,91 @@
+[bodies.bar]
+lengths = [110.0, 1.0, 1.0]
+divisions = [22, 1, 1]
+
+[bodies.floor]
+origin = [-3.3, -1.0, -1.0]
+lengths = [117.0, 3.0, 1.0]
+divisions = [4, 1, 1]
+
+[materials.metal]
+element_set = "all"
+youngs_modulus = 200000000000.0
+poisson_ratio = 0.0
+
+[constraints.c0]
+set = "bar.zmax"
+components = ["z"]
+
+[constraints.c1]
+set = "bar.ymin"
+components = ["y"]
+
+[constraints.c2]
+set = "bar.ymax"
+components = ["y"]
+
+[constraints.c3]
+set = "floor.zmin"
+components = ["x"]
+
+[constraints.c4]
+set = "floor.zmin"
+components = ["y"]
+
+[constraints.c5]
+set = "floor.zmin"
+components = ["z"]
+
+[constraints.c6]
+set = "floor.zmax"
+components = ["x"]
+
+[constraints.c7]
+set = "floor.zmax"
+components = ["y"]
+
+[constraints.c8]
+set = "floor.zmax"
+components = ["z"]
+
+[loads.pull]
+kind = "traction"
+set = "bar.xmax"
+traction = [4000000.0, 0.0, 0.0]
+
+[contacts.floor]
+surfaces = ["bar.zmin", "floor.zmax"]
+friction = 0.02
+interference = 1e-05
+
+[contact_solver]
+tolerance = 1.0e-12
+steps = 10
+state_path = "cycle"
+cycle = ["pulled", "rest"]
+max_passes = 300
+repeat_tolerance = 1.0e-300
+repeat_floor = 1.000001e6
+
+[fatigue]
+frequency = 1.0
+fatigue_strength = 9.0e8
+fatigue_exponent = -0.09
+ultimate_strength = 1.2e9
+
+[fatigue.states]
+pulled = ["pull"]
+rest = []
+
+[output]
+vtu = "r.vtu"
+report = "r.json"
+
+[node_sets.tip]
+by = "surface"
+surface = "bar.xmax"
+
+[node_sets.all_of_bar]
+box_min = [-1.0, -0.1, -1e-4]
+box_max = [111.0, 1.1, 1.1]
+body = "bar"
