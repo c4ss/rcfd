@@ -77,3 +77,18 @@ Nothing of it is in this item. What is expected, written before any run:
 - **Value carried to a face** by `linear_upwind`: uses the same gradient. If the key acts on diffusion only, this stays as today. In this item the key acts on the gradient of the equation as a whole, so on both, for temperature and scalars.
 
 The heat after that step is not the sum of the two: friction and eddy viscosity change the flow beside the edge.
+
+## Amendment 1 (2027-01-02): the formula on a saved state, and a row that decides rule 4, before any code
+
+**What was tried.** The rule as registered, outside the program, on the unchanged flow of the user's large case of ADR 1917. Beside it stood the trial that sets the whole slope along the wall to zero in the lowest layers. On the patch with the largest effect both give almost the same heat. Another height (0.2 widths, or none) changes little there. On one group of outer edges the rule gives only half of the other trial.
+
+**Why.** In half of the cells of that group rule 4 keeps all neighbours. They are triangles: one neighbour lies round the edge, and the other two stand almost opposite each other, 15 degrees off one line. Their measure is 0.064, below the 0.1. These cells keep the false slope, and it is largest there.
+
+The 0.1 was set by hand, without an exact field behind it. Lowering it because a real case then gives more heat would be the wrong reason. So an exact field decides, by a rule fixed here.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| T1 | held, edge of 270 degrees, each wall face cut into triangles, layers of prisms, the cells at the edge with a measure of 0.03, 0.06, 0.1 and 0.3; `T = r^(2/3) sin(2 t / 3) + 0.02 z`, `z` along the edge; heat of these cells with the neighbour left out and with it kept | both reported | | | solution verification (question, no limit) |
+| T2 | the value of rule 4 is the smallest of the four measures from which on leaving out stays within 2 % in every cell | as A1 | 2 %, as A1 | | code verification |
+
+If leaving out misses 2 % at 0.3 too, rule 4 stays at 0.1 and the key is refused on layers of triangles. If it holds at 0.03, the value is 0.03 and not less, as less was not tried. T1 and T2 run with a formula in the test, before the code in the program. The angle and the height stay as they are.
