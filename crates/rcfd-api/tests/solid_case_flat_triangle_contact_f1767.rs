@@ -234,7 +234,9 @@ fn p3_a_triangle_of_no_area_settles_or_is_named() {
 
 #[test]
 fn p5_passes_that_no_longer_help_end() {
-    let e = filed("p5", 1.0, Some(1e-30)).err().expect("no gap is that small");
+    let e = filed("p5", 1.0, Some(1e-30))
+        .map(|_| ())
+        .expect_err("no gap is that small");
     println!("P5 {e}");
     let n = e.split("not met after ").nth(1).and_then(|t| t.split(' ').next());
     let n: usize = n.expect("the number of passes").parse().unwrap();
