@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_fixed_sets_f1823 r7_what_another_constraint_bears_at_the_node_is_not_counted
+diff --git a/crates/rcfd-api/src/solid_case/fixed_sets.rs b/crates/rcfd-api/src/solid_case/fixed_sets.rs
+index 916797670..1f1c0f0d9 100644
+--- a/crates/rcfd-api/src/solid_case/fixed_sets.rs
++++ b/crates/rcfd-api/src/solid_case/fixed_sets.rs
+@@ -113,7 +113,7 @@ pub(super) fn add_to_steps(
+             let force = sum(nodes, &dofs, &step.reactions)
+                 .iter()
+                 .zip(own_directions)
+-                .map(|(f, &own)| if own { f * f } else { 0.0 })
++                .map(|(f, &own)| if own || *f != 0.0 { f * f } else { 0.0 })
+                 .sum::<f64>()
+                 .sqrt();
+             let share = if limit > 0.0 { force / limit } else { 0.0 };
