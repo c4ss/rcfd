@@ -304,3 +304,13 @@ Gas at rest, a total pressure at one end and a much lower pressure at the other 
 **Every run of stage 2 now starts at rest up to x = 40 mm, and from there the speed along the axis grows evenly to 100 m/s at x = 100 mm.** There the port is a straight ring, so no wall lies across. Pressure, temperature, outlet and relaxation stay as in amendment 3. No limit changes.
 
 Shown on the valve only when F1 and the run of 1500 iterations pass.
+
+**Tried on the valve itself before the next hosted run.** Lift 4 mm, 38 092 tetrahedra without layers, made from the same surface with `project build-mesh --family surface` (size 6 mm, 0.8 mm at the least). Settings of stage 2 with k-omega SST, without any report of a flow:
+
+| Start | Result |
+|---|---|
+| at rest (amendment 2) | speed out of range at iteration 2, at the outlet; ends at 3 |
+| 100 m/s everywhere (amendment 3) | density out of range at iteration 1, at x 2.87 mm, r 21.87 mm, in front of the same ring face; ends at 3 |
+| this amendment | holds 100 iterations, nothing out of range |
+
+Not shown by it: the layers, and anything after iteration 100.
