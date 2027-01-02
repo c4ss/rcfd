@@ -1,4 +1,4 @@
-# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test squeezed_mesh_f1686 m1_the_guard_keeps_its_message
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_squeezed_end_f1739 e7_another_error_of_the_mesh_keeps_its_message
 diff --git a/crates/rcfd-api/src/runctl.rs b/crates/rcfd-api/src/runctl.rs
 index 44f72c0a5..412d6ce4f 100644
 --- a/crates/rcfd-api/src/runctl.rs

@@ -42,6 +42,7 @@ use rcfd_fv::FvGeometry;
 use rcfd_io::native_mesh::{mesh_differences, LayerStackRecord};
 use rcfd_linalg::SolveControl;
 use rcfd_mesh::layering::{remap, remap_face_flux, ExtrudedStack, LayerChange, LayerStack, Section};
+use rcfd_mesh::mesh::NO_VOLUME;
 use rcfd_mesh::motion::{face_pyramids, moved_mesh, patch_points, EdgeCut};
 use rcfd_mesh::overlap::{Fault, GapSpec};
 use rcfd_mesh::remesh::{self, box_planes, RemeshSettings, TetRemesher};
@@ -905,6 +906,17 @@ fn check_expressions(case: &Case, at: &str, out: &mut Vec<Diagnostic>) {
 /// The names of the entries of [`WALL_MOTIONS`].
 pub(crate) fn wall_motions(case: &Case) -> Vec<String> {
     case.tree.names(WALL_MOTIONS).unwrap_or_default()
+}
+
+/// The patches that move with the mesh, under one motion or several.
+pub(crate) fn moving_patches(case: &Case) -> Vec<String> {
+    let own = wall_motions(case)
+        .into_iter()
+        .map(|n| format!("{WALL_MOTIONS}.{n}.patches"));
+    std::iter::once("dynamic_mesh.moving_patches".to_string())
+        .chain(own)
+        .flat_map(|path| strings(case, &path))
+        .collect()
 }
 
 /// F-1554, ADR 1662: the static checks of `[dynamic_mesh.wall_motions]` (the section is enabled).
@@ -2704,13 +2716,21 @@ impl DynMesh {
         warning
     }
 
+    /// Whether the error `why` of this mesh says that a cell was pressed flat: the guard refused the mesh, or a cell of it has no
+    /// volume left (F-1739, ADR 1795 D1).
+    pub(crate) fn pressed_flat(&self, why: &str) -> bool {
+        let own_cells = self.layers.is_some() || self.remeshing.is_some();
+        why.starts_with(FAILURE) && !own_cells && (self.tech.refused || why.contains(NO_VOLUME))
+    }
+
     /// What the message `failure` of a run that ended early lacks about its squeezed mesh (F-1686, ADR 1770 D2).
-    pub(crate) fn squeeze_note(&self) -> Option<String> {
+    /// `flat`: a cell of the mesh to come has no volume left, so the worst cell is named whatever it has left (ADR 1795 D4).
+    pub(crate) fn squeeze_note(&self, flat: bool) -> Option<String> {
         if self.tech.refused {
             // the guard has named the cell and says to move less far or to leave more room
             return (self.tech.method == SmoothingMethod::Laplacian).then(|| self.way_out());
         }
-        let w = self.squeezed.as_ref().filter(|w| w.ratio < SQUEEZE_LEVEL)?;
+        let w = self.squeezed.as_ref().filter(|w| flat || w.ratio < SQUEEZE_LEVEL)?;
         Some(format!(
             "the moving mesh is squeezed, and a run can break down on such cells: {}; {}",
             squeeze_text(w),

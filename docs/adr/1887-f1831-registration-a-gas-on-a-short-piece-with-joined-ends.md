@@ -164,3 +164,21 @@ Every solve across joined ends (momentum, energy, pressure) puts its start back 
 Planted fault: the start is not put back. A unit test of that step, with solves made up for it, has to fall; the bursts grow out of rounding and need not show on every system, so L8 is no test of the fault.
 
 Seen and not part of this item: in a channel with straight walls the velocity across and the pressure correction are zero, and `res_u` and `res_p` measure rounding against rounding. Such a run never stops as converged, in the gas and at constant density on the main branch alike, and the gas says "the run has left its solution" about a flow at rest.
+
+## Addendum 1, 2027-01-02: results of request 1
+
+Judged on Windows, commit 9b3b8651d. The tests of the rows, both planted faults, the neighbouring tests with `baseline_hashes`, and clippy ran in one hosted run.
+
+| Row | `compressible` | `low_mach` | Limit |
+|---|---|---|---|
+| F1 | 2.45e-4 | 2.44e-4 | 1e-3 |
+| F2, pressure of the column | 1.4e-9 | not registered | 1e-3 |
+| F3 | 1.9e-9 | 3.7e-9 | 1e-6 |
+| F5, mass flow and friction | not registered | 5.1e-9, 4.2e-9 | 1e-4 |
+| S1 | 2.44e-4 | 2.44e-4 | 1e-3 |
+| S2, rest of the heat, largest | 5.4e-8 | 2.1e-9 | 1e-6 |
+
+- F3 and F5, missed in the first run with 4.3e-4, 3.3e-4 and 4.3e-4, are met since amendment 3.
+- S3, B1 and the part of R1 that belongs to this request are met. P1 and P2 are caught: without the fault each test passes, with it F1 is off by 1.0 and S1 by 1.0.
+- **One existing test falls**, as foreseen: `g2_registry_fires_exactly_where_the_check_refuses` of `feature_registry_f1109.rs`, 235 of 236, since its row `vd_body_force` expects the refusal that this request lifts. With the change proposed above, and the mutation patch of `feature_registry_f1110` brought up to the changed line of the registry, all tests of the registry pass and that planted fault is still caught. Neither is changed here; the maintainer decides.
+- F4 and the J rows belong to request 2.

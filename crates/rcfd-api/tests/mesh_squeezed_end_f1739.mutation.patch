@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_squeezed_end_f1739 e1_e2_every_solver_ends_the_same_way
+diff --git a/crates/rcfd-api/src/runctl.rs b/crates/rcfd-api/src/runctl.rs
+--- a/crates/rcfd-api/src/runctl.rs
++++ b/crates/rcfd-api/src/runctl.rs
+@@ -670,11 +670,6 @@
+             // turbulence.stop_on_runaway (F-1349, ADR 1425 D2)
+             break finish("diverged", exit::DIVERGED, why);
+         }
+-        let flat = Some(lock_sim(sim)).filter(|g| g.mesh_squeezed());
+-        if let Some(why) = flat.and_then(|g| g.failure().map(String::from)) {
+-            // F-1739, ADR 1795 D2: a gas solver gives no finite residuals for the step that was not made
+-            break finish("failed", exit::FAIL, why);
+-        }
+         if !step.res_u.is_finite() || !step.res_p.is_finite() {
+             // F-1686, ADR 1770 D1: whatever ended the step, such as an error of the moving mesh, is said
+             let why = lock_sim(sim).failure().map(String::from);
