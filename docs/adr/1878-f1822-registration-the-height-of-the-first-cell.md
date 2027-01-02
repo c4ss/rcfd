@@ -91,3 +91,7 @@ Brief: `docs/adr/briefs/f1822-height-of-the-first-cell.md`. The limits are those
 | A5 | refusals at the key, by name | one error each | schema rule of the project | one error each | none | code verification |
 | A6 | continued against uninterrupted run | no bit changes | restart rule of the project | no bit changes | none | code verification |
 | A7 | hint SV333 for first centres from y+ 0.25 to 25 | speaks from 0.5 to 5 only | D2 above | as the limit | none | code verification |
+
+## Amendment 3, 2027-01-02 01:52 UTC: the hint is SV336
+
+SV333 belongs to the hint of F-1815. The hint of D2, which the text above calls SV333, is **SV336** from here on: in the code, in row A7 and in the docs. Nothing but the name changes, neither where it speaks nor what it says. Hosted run 53221469228, made before this amendment, prints and tests it as SV333. In that run T1, T2, A5, A6, A7 and the check of the key at its default passed, and both planted faults were caught; A1 on the stored hashes, A2 to A4 and B1 to B3 are open.

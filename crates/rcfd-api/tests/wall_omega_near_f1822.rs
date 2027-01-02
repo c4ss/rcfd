@@ -1,4 +1,4 @@
-//! F-1822 (ADR 1878): the case key `turbulence.wall_omega_near` and the hint SV333. A1 at its default the key changes no bit, no hash
+//! F-1822 (ADR 1878): the case key `turbulence.wall_omega_near` and the hint SV336. A1 at its default the key changes no bit, no hash
 //! and no text; A5 where it has no form it is refused by name; A6 a stopped and continued run gives the bits of the uninterrupted one;
 //! A7 the hint speaks for first centres between y+ 0.5 and 5 and not beside.
 
@@ -122,7 +122,7 @@ fn a7_the_hint_speaks_between_half_and_five() {
         println!("A7 nu {nu} {key:?}: {:?}", hint.as_ref().map(|d| &d.message));
         assert_eq!(hint.is_some(), speaks, "A7 nu {nu} {key:?}");
         if let Some(d) = hint {
-            assert_eq!(d.id, "SV333");
+            assert_eq!(d.id, "SV336");
             assert!(
                 d.message.contains("ymin") && d.message.contains("ymax"),
                 "{}",

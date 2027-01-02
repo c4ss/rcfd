@@ -3321,7 +3321,7 @@ however much the gas changes. The fix sets a power of ten that passes. Most flow
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
 `pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
-**SV333** (info, `turbulence`, at `turbulence.model`; [ADR 1878](adr/1878-f1822-registration-the-height-of-the-first-cell.md)) is given once, at the end of a run with `k_omega_sst`: on the named walls the mean y+ of the
+**SV336** (info, `turbulence`, at `turbulence.model`; [ADR 1878](adr/1878-f1822-registration-the-height-of-the-first-cell.md)) is given once, at the end of a run with `k_omega_sst`: on the named walls the mean y+ of the
 first cell centres lies between 0.5 and 5, and friction and heat are likely too low. See [Height of the first cell](#height-of-the-first-cell-k_omega_sst-f-1822-adr-1878).
 
 **SV331** (info, `solver`, at `solver.symmetry_face_value`; [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md)) needs a built simulation: with
@@ -4676,7 +4676,7 @@ it is more than half too high, the eddy viscosity there too small.
 
 **y+ 0.3 meets the measured friction partly by chance.** With still thinner cells the model ends 2 to 3 percent above it. "Finer is
 better" holds for the equations of the model, not for the distance to a measurement. To compare two designs, keep the height of the
-first cell in y+ and the growth the same in both. At the end of a run the note SV333 names walls whose centres lie between y+ 0.5 and 5.
+first cell in y+ and the growth the same in both. At the end of a run the note SV336 names walls whose centres lie between y+ 0.5 and 5.
 
 `turbulence.wall_omega_near = "viscous"` is an opt-in correction: in every cell beyond the wall cell whose centre lies below y+ 3.5,
 omega is set to `6 nu / (0.075 d^2)`, with the wall distance `d`. It acts up to a first centre of about y+ 1.1 and does nothing on a

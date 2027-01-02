@@ -1,4 +1,4 @@
-//! The hint SV333 (F-1822, ADR 1878 D2), given on the state at the end of a run: the first cells of `k_omega_sst` lie in the viscous
+//! The hint SV336 (F-1822, ADR 1878 D2), given on the state at the end of a run: the first cells of `k_omega_sst` lie in the viscous
 //! layer, but not low enough for the friction that the equations of the model have.
 
 use crate::case::Case;
@@ -34,7 +34,7 @@ pub(crate) fn rule(case: &Case, mesh: &Mesh, walls: &[String], y_plus: &[f64]) -
         }
     }
     (!found.is_empty()).then(|| RuleDiagnostic {
-        id: "SV333".into(),
+        id: "SV336".into(),
         severity: Severity::Info,
         category: "turbulence".into(),
         path: "turbulence.model".into(),

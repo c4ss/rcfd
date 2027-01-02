@@ -4442,7 +4442,7 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
-    /// First cells of `k_omega_sst` too high for the friction of its equations (SV333, ADR 1878 D2), for the state at hand.
+    /// First cells of `k_omega_sst` too high for the friction of its equations (SV336, ADR 1878 D2), for the state at hand.
     pub fn first_cells(&self) -> Option<crate::rules::RuleDiagnostic> {
         let t = self.turb.as_ref()?;
         crate::first_cell_hint::rule(&self.case, &self.geom.mesh, &t.walls, &t.y_plus_faces())
