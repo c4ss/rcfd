@@ -182,3 +182,32 @@ Approved by the lead. Measurements only; no code that ships, no default changes.
 **Which value is nearer to a measurement: what I expect, written before any comparison.** The second-order schemes (limiter, and van Albada close to it), not first order. First order spreads the edge of the jet behind the port as added viscosity does; a broader jet is contracted less and passes more, so Cd comes out too high. I expect this for every valve whose jet separates at an edge.
 
 It can be tested with [W], the measured valve of F-1814 (ADR 1870, on its own branch). **The runs here cannot be shared with it.** That valve is choked at 268 kPa against the atmosphere, has 45 degree cones and other dimensions, and its coefficient is defined with the smallest ring. The valve here has 2.5 percent of overpressure, flat edges, and a coefficient on the curtain. So no number of [W] is set beside a number of this record. The scheme of a case is not chosen by which one comes nearest there.
+
+## Amendment 5 (2027-01-02): results of A1 to A7, A10, A11 and C1
+
+Hosted run 53185557452, its two jobs of cavity and channel, and run 53206508681, its first job. C2 to C6 are still to come. 30 comparisons of 0.9 with 1.0: cavity, laminar channel and channel with the model, both modes, five pairs of mesh and step each.
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| **A1**, speed of the worst cell over 20 m/s | cavity 1.9e-2 to 5.8e-2; laminar channel 5.7e-3 to 1.3e-2; channel with the model 2.2e-3 to 9.3e-3 | 1e-3 | **missed in all 30** |
+| **A2** | heat in the cavity 2.5 % with 16 cells and 1.2 % with 32 cells and the shortest step, both modes; everything else below 1 %: cavity friction at most 0.69 %, channel pressure at most 0.12 %, channel heat at most 0.07 % | 1 % | **missed** in the cavity |
+| A3, 0.7 | 1.9 to 3.2 times A1; cavity heat up to 4.1 %, friction up to 1.3 % | reported | |
+| A4 | below | reported | |
+| A5 | below | reported | |
+| **A6**, `alpha_u = 1`, 400 passes, 1e-10 | cavity and laminar channel: every step settled. Channel with the model: 1 to 4 steps did not, in 4 of 10 runs (64 cells, and 50 steps per period; both modes) | none | **missed** |
+| A7 | passes with 1.0 over those with 0.9: 0.90 to 1.24. With the defaults of a case file 0 to 9 of 300 steps do not settle, 1 to 3 of them with 1.0 and the model | reported | |
+| A10 | same bits, with one and with two correctors | same bits | met |
+| A11, constant density | `n_outer = 2`, two correctors: 1.9e-3; `n_outer = 30`, one: 6.4e-3 of 20 m/s | reported | |
+| C1, `candidate`, opening | 118 of 121 steps settled, mass error 5.2e-12 | 109; 1e-10 | met |
+
+**In one cell much, in the mean little.** A1 takes the worst cell. The root mean square is 0.05 to 0.7 percent of 20 m/s in the cavity and at most 0.2 percent in the channel. What a user reads off as friction, pressure or heat moves by 0.01 to 0.7 percent, except for the heat of the two coarse cavity cases.
+
+**A4.** It falls with a finer mesh, as expected: in the cavity 5.8, 3.7 and 1.9 percent with 16, 32 and 64 cells, heat 2.5, 0.7 and 0.2. **With a shorter step it rises in the cavity:** 2.5, 3.7 and 5.6 percent with 50, 100 and 200 steps per period. In the channel it has no clear direction.
+
+**A5.** I expected the change from half the step to halve again with 1.0. Friction and heat in the cavity do about that (friction 0.75, then 0.39 percent), and so does the pressure in most channel runs. The worst cell does not (0.81, then 0.70 percent). Below 1 the change of the worst cell in the cavity grows with the shorter step: 1.5 to 1.9 percent with 0.9, and 2.0 to 3.0 with 0.7. So there the speed is not settling on one value.
+
+**By the table of outcomes:** A1 and A2 miss and A6 misses, so `alpha_u = 1` is no general remedy, and a face flux free of `alpha_u`, as in ADR 0811, becomes an item of its own. It is proposed with this record. The docs now say that a shorter step does not help, and give the sizes. In the valve `alpha_u = 1` let no step settle (amendment 3); there it must not be used.
+
+**C1 is met,** so `candidate` goes on to the held valve. Its Cd from 10 to 12 ms is 0.6273, 1.1 percent above `base` (0.6205). Whether that is better or worse is not known.
+
+**What a user of a valve may take from this record so far:** the limiter with `pressure_upwind = "flux"` closes the mass and leaves Cd within 0.11 percent, but it settles **78 percent of the steps, not all**. Shown for one valve, from 3 to 4 mm. C5 can still withdraw the advice.

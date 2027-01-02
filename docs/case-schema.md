@@ -1415,7 +1415,10 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 * `fluid.pressure_upwind` (F-1624, ADR 1705; compressible mode, no effect in low_mach): `predicted` (default) or `flux`. With
   `predicted` the pressure equation can take the old pressure of a face from the other side than its matrix does. A run then
   converges with a small mass error between two neighbouring cells, below 1e-3 of the inlet speed in the cases measured; the
-  total balances. `flux` closes every cell.
+  total balances. `flux` closes the cells to 4e-10 of the largest face flux in a laminar channel from Mach 0.1 to 2.5, in about the
+  same number of passes, and moves the results there by 1e-3 at most. Take it where the mass of single cells counts. It does not
+  close them everywhere: in a shock tube 3e-5 stays open with either value, for a reason not yet known, and at Mach 0.8 one step more
+  did not settle (F-1785, ADR 1841).
 * Real gas (`fluid.density = "real_gas"`, ADR 0007): the same solver with a cubic equation of state. Keys: `fluid.eos`
   (`peng_robinson` default | `redlich_kwong`) and `fluid.species` (`N2`, `O2`, `AR`, `CO2`, `CH4`, `H2`, `H2O`; the
   critical temperature, pressure, acentric factor and molar mass come from a built-in table). Or leave `species` empty and
@@ -1455,8 +1458,11 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   steps only (`solver.max_courant` > 0 is an error); the relaxation factors `solver.alpha_u`, `solver.alpha_p`,
   `energy.relax` apply to the inner iterations (ADR 0009 registers `alpha_p = 1`, `energy.relax = 1` for its tests).
   In time the result depends on `solver.alpha_u` (0.9 by default), also when every step settles and with shorter steps too: the
-  factor then acts on the flow and not only on the iterations. How much that is in an ordinary flow has not been measured.
-  `solver.alpha_u = 1` avoids it; a step may then need more inner iterations or not settle. Compare runs in time only with the same value.
+  factor then acts on the flow and not only on the iterations. Measured with 0.9 against 1 (F-1793, ADR 1849) in a cavity with a moving
+  lid and a channel with a swinging inlet: friction, pressure and heat by at most 0.7 percent, but heat by 2.5 percent in a cavity of 16
+  cells; the speed of the worst cell by 0.2 to 6 percent. A finer mesh makes it smaller. A shorter step does not: in the cavity it made it larger.
+  `solver.alpha_u = 1` avoids it in laminar flow, where every step settled. With turbulence single steps did not settle, and with a
+  moving valve none did: keep 0.9 there. Compare runs in time only with the same value.
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.
   `piso` with `fluid.density` is an error ("use pimple"). The monitors `res_T`, `inner_iterations`, `dt` are recorded
   per step; `convergence.*` conditions work as for the other transient runs.

@@ -55,3 +55,27 @@ Each set-up was tried small with the program on this machine. Two did not run, w
 - **M2.** Runs as registered, with steps of 8e-6 s. Both values give almost the same there.
 - **M6.** With `kept` and SIMPLE the finer mesh still diverged. It converges with SIMPLEC, `alpha_u = 0.8`, `kept` and `solver.simplec_boundary_compensation = true`, laminar on the finer mesh and with the model on the coarser one; with the model on the finer mesh it was still settling after 2000 iterations. So M6 uses that, with at most 12000 iterations.
 - **Steady runs near and above the speed of sound stay open.** That this solver does not reach them in so plain a channel is a finding of its own, with either value. It is not looked into here.
+
+## Amendment 2 (2027-01-02): results of M1 to M6
+
+Hosted run 53185557452. M7 is still to come.
+
+**A deviation of mine:** M2 was registered with an inner tolerance of 1e-11 and ran with 1e-10.
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| M1, `flux`, Mach 0.1, 0.5, 0.8, 1.5, 2.5 | 3.6e-10, 1.4e-10, 1.2e-10, 9.9e-11, 9.1e-11; `predicted` 8.2e-5 to 6.8e-4 | 1e-8 | met |
+| **M2**, shock tube, `flux` | **2.9e-5**; `predicted` 3.2e-5. Every step settled, in 9 passes | 1e-8 | **missed** |
+| **M3**, steps that settle with `predicted` and not with `flux` | Mach 0.8: 1 step does not settle with `predicted`, 2 with `flux`, so at least one. Elsewhere `flux` is as good or better: 5 against 3 steps at Mach 1.5, 11 against 1 at 2.5, none at 0.1, 0.5 and in the tube | none | **missed** |
+| M4, passes `flux` over `predicted` | 1.00, 1.00, 1.06, 0.92, 0.67; tube 1.00 | 1.2 | met |
+| M5, largest difference of pressure, speed or temperature | 7e-8 at Mach 0.1 and 0.5, 4e-7 at 0.8, 1e-4 at 1.5, 1.3e-3 at 2.5; tube 4e-9 | reported | |
+| M5, pressure loss; heat | at most 9.2e-5; 3.4e-4, both at Mach 2.5 | reported | |
+| M6, laminar, both meshes | loss 2.4e-5 and 2.6e-5 apart, heat 3.3e-5 and 1.0e-6; 261 against 262 and 616 against 610 iterations | reported | |
+| M6, model, 100 by 20 | loss 2.4e-5, heat 4.5e-6 apart; 576 against 578 iterations | reported | |
+| M6, model, 200 by 40 | neither converged in 12000 iterations (last change 0.058 and 0.024 m/s), so there is **no second mesh with the model** | reported | open |
+
+No gas flows back through the plane looked at, in any run of M6.
+
+**M2 is a second leak, and by this record it comes first.** It is there with both values alike, so `pressure_upwind` is not its cause. The cause is not known. Reading one pass of the solver did not show it, and the run prints only the worst step, not which one it is. Three candidates: the first step from the jump, the tolerance of the pressure solve (1e-8 of its own start) in a step whose passes stop early, or the way the test forms the balance, although the same function gives 1e-10 in M1. To be measured next: the open mass step by step and by its cell, with an inner tolerance of 1e-10, 1e-11 and 1e-12 and a pressure tolerance of 1e-8 and 1e-12. That is not registered here; it needs its own rows before it runs.
+
+**What follows.** `flux` is not proposed as the default: M2 and M3 missed. It stays the choice where the mass of single cells counts; the docs say so, and no longer that it closes every cell in every flow.
