@@ -256,7 +256,7 @@ pub fn wall_cell_sources_law(
 
 /// Impose the values `wall_eps` in the rows of their cells; with exact rows also in the start vector `x` of the solve, so that
 /// these rows have no residual from the start.
-fn impose_rows(me: &mut rcfd_fv::FvMatrix, rows: WallEpsilonRows, wall_eps: &[Option<f64>], x: &mut [f64]) {
+pub(crate) fn impose_rows(me: &mut rcfd_fv::FvMatrix, rows: WallEpsilonRows, wall_eps: &[Option<f64>], x: &mut [f64]) {
     let scale = match rows {
         WallEpsilonRows::Penalty => 1e8,
         WallEpsilonRows::Exact => 1.0,

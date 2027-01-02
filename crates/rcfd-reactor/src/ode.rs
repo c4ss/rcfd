@@ -172,7 +172,7 @@ pub fn lu_solve(a: &[f64], n: usize, piv: &[usize], b: &mut [f64]) {
 }
 
 /// Real eigenvalue of the inverse Radau IIA(5) coefficient matrix (about 3.6378).
-fn radau_u1(a: &[[f64; 3]; 3]) -> f64 {
+pub(crate) fn radau_u1(a: &[[f64; 3]; 3]) -> f64 {
     // inverse of a 3x3 matrix by cofactors
     let det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
         + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
@@ -203,22 +203,10 @@ fn radau_u1(a: &[[f64; 3]; 3]) -> f64 {
     x
 }
 
-/// Integrate `y' = f(t, y)` from `t0` to `t1` with the 3-stage Radau IIA method of order 5 (Hairer and Wanner,
-/// Solving ODEs II, section IV.8): simplified Newton iteration on the stage values with a forward-difference Jacobian
-/// and dense LU, the embedded error estimate of Radau5 and step-size control. The observer is called after every accepted step.
-pub fn integrate(
-    rhs: &mut dyn FnMut(f64, &[f64], &mut [f64]),
-    t0: f64,
-    t1: f64,
-    y0: &[f64],
-    opt: &Options,
-    observer: &mut dyn FnMut(&Step<'_>) -> Flow,
-) -> Result<(Vec<f64>, Stats), OdeError> {
-    let n = y0.len();
-    let n3 = 3 * n;
+/// Coefficients of the three-stage Radau IIA method.
+pub fn radau_a() -> [[f64; 3]; 3] {
     let s6 = 6.0_f64.sqrt();
-    let c = [(4.0 - s6) / 10.0, (4.0 + s6) / 10.0, 1.0];
-    let a: [[f64; 3]; 3] = [
+    [
         [
             (88.0 - 7.0 * s6) / 360.0,
             (296.0 - 169.0 * s6) / 1800.0,
@@ -230,8 +218,154 @@ pub fn integrate(
             (-2.0 - 3.0 * s6) / 225.0,
         ],
         [(16.0 - s6) / 36.0, (16.0 + s6) / 36.0, 1.0 / 9.0],
-    ];
-    let u1 = radau_u1(&a);
+    ]
+}
+
+/// The linear systems of [`integrate_with`], for a system with `n` unknowns, the derivatives `J` and the coefficients `A` of
+/// [`radau_a`].
+pub trait Linear {
+    /// Take the derivatives `J` at `(t, y)`, where the right-hand side is `f`; returns how often the right-hand side was evaluated.
+    fn derivatives(
+        &mut self,
+        rhs: &mut dyn FnMut(f64, &[f64], &mut [f64]),
+        t: f64,
+        y: &mut [f64],
+        f: &[f64],
+        opt: &Options,
+    ) -> usize;
+    /// Factorise `I - h A x J` (three stages, `3 n` rows) for a step `h`; `false` if that is not possible.
+    fn factor(&mut self, h: f64) -> bool;
+    /// Solve with the factors of [`Linear::factor`].
+    fn solve(&self, g: &mut [f64]);
+    /// Factorise `u / h - J` for the error estimate, `u` being the real eigenvalue of the inverse of `A`.
+    fn factor_error(&mut self, h: f64) -> bool;
+    /// Solve with the factors of [`Linear::factor_error`].
+    fn solve_error(&self, b: &mut [f64]);
+    /// Whether a failed factorisation is worth another try with a shorter step; else it ends the integration.
+    fn shorter_step_helps(&self) -> bool {
+        false
+    }
+}
+
+/// Derivatives by forward differences and dense factors of all three stages at once.
+struct Dense {
+    n: usize,
+    a: [[f64; 3]; 3],
+    u1: f64,
+    jac: Vec<f64>,
+    fpert: Vec<f64>,
+    m3: Vec<f64>,
+    piv3: Vec<usize>,
+    e1: Vec<f64>,
+    piv1: Vec<usize>,
+}
+
+impl Dense {
+    fn new(n: usize) -> Dense {
+        let a = radau_a();
+        Dense {
+            n,
+            u1: radau_u1(&a),
+            a,
+            jac: vec![0.0; n * n],
+            fpert: vec![0.0; n],
+            m3: vec![0.0; 9 * n * n],
+            piv3: vec![0; 3 * n],
+            e1: vec![0.0; n * n],
+            piv1: vec![0; n],
+        }
+    }
+}
+
+impl Linear for Dense {
+    fn derivatives(
+        &mut self,
+        rhs: &mut dyn FnMut(f64, &[f64], &mut [f64]),
+        t: f64,
+        y: &mut [f64],
+        f: &[f64],
+        opt: &Options,
+    ) -> usize {
+        let n = self.n;
+        for j in 0..n {
+            let delta = 1.0e-7 * y[j].abs().max(opt.atol[j] / opt.rtol.max(1e-12)).max(1e-6);
+            let save = y[j];
+            y[j] = save + delta;
+            rhs(t, y, &mut self.fpert);
+            y[j] = save;
+            for i in 0..n {
+                self.jac[i * n + j] = (self.fpert[i] - f[i]) / delta;
+            }
+        }
+        n
+    }
+
+    fn factor(&mut self, h: f64) -> bool {
+        let (n, n3) = (self.n, 3 * self.n);
+        for bi in 0..3 {
+            for bj in 0..3 {
+                for i in 0..n {
+                    for j in 0..n {
+                        self.m3[(bi * n + i) * n3 + bj * n + j] = -h * self.a[bi][bj] * self.jac[i * n + j];
+                    }
+                }
+            }
+        }
+        for i in 0..n3 {
+            self.m3[i * n3 + i] += 1.0;
+        }
+        lu_factor(&mut self.m3, n3, &mut self.piv3)
+    }
+
+    fn solve(&self, g: &mut [f64]) {
+        lu_solve(&self.m3, 3 * self.n, &self.piv3, g);
+    }
+
+    fn factor_error(&mut self, h: f64) -> bool {
+        let n = self.n;
+        for i in 0..n * n {
+            self.e1[i] = -self.jac[i];
+        }
+        for i in 0..n {
+            self.e1[i * n + i] += self.u1 / h;
+        }
+        lu_factor(&mut self.e1, n, &mut self.piv1)
+    }
+
+    fn solve_error(&self, b: &mut [f64]) {
+        lu_solve(&self.e1, self.n, &self.piv1, b);
+    }
+}
+
+/// Integrate `y' = f(t, y)` from `t0` to `t1` with the 3-stage Radau IIA method of order 5 (Hairer and Wanner,
+/// Solving ODEs II, section IV.8): simplified Newton iteration on the stage values with a forward-difference Jacobian
+/// and dense LU, the embedded error estimate of Radau5 and step-size control. The observer is called after every accepted step.
+pub fn integrate(
+    rhs: &mut dyn FnMut(f64, &[f64], &mut [f64]),
+    t0: f64,
+    t1: f64,
+    y0: &[f64],
+    opt: &Options,
+    observer: &mut dyn FnMut(&Step<'_>) -> Flow,
+) -> Result<(Vec<f64>, Stats), OdeError> {
+    integrate_with(rhs, t0, t1, y0, opt, &mut Dense::new(y0.len()), observer)
+}
+
+/// [`integrate`] with other linear algebra.
+pub fn integrate_with(
+    rhs: &mut dyn FnMut(f64, &[f64], &mut [f64]),
+    t0: f64,
+    t1: f64,
+    y0: &[f64],
+    opt: &Options,
+    linear: &mut dyn Linear,
+    observer: &mut dyn FnMut(&Step<'_>) -> Flow,
+) -> Result<(Vec<f64>, Stats), OdeError> {
+    let n = y0.len();
+    let n3 = 3 * n;
+    let s6 = 6.0_f64.sqrt();
+    let c = [(4.0 - s6) / 10.0, (4.0 + s6) / 10.0, 1.0];
+    let a = radau_a();
     let dd = [-(13.0 + 7.0 * s6) / 3.0, (-13.0 + 7.0 * s6) / 3.0, -1.0 / 3.0];
     let mut st = Stats::default();
     let mut t = t0;
@@ -255,15 +389,10 @@ pub fn integrate(
     }
     .min(opt.h_max)
     .max(1e-300);
-    let mut jac = vec![0.0; n * n];
     let mut jac_fresh = false;
     let mut jac_ok = false;
-    let mut m3 = vec![0.0; n3 * n3];
-    let mut piv3 = vec![0usize; n3];
     let mut lu_h = 0.0;
     let mut lu_ok = false;
-    let mut e1 = vec![0.0; n * n];
-    let mut piv1 = vec![0usize; n];
     let mut z = vec![0.0; n3];
     let mut z_prev: Option<(Vec<f64>, f64)> = None;
     let mut ff = vec![0.0; n3];
@@ -272,7 +401,6 @@ pub fn integrate(
     let mut ftmp = vec![0.0; n];
     let mut last_newton = 1usize;
     let mut first_or_rejected = true;
-    let mut fpert = vec![0.0; n];
     let mut fails = 0;
     while (t1 - t) * dir > 1e-14 * t1.abs().max(1e-300) {
         if st.accepted >= opt.max_steps {
@@ -288,37 +416,22 @@ pub fn integrate(
         }
         let hs = hh * dir;
         if !jac_ok || last_newton >= 4 {
-            for j in 0..n {
-                let delta = 1.0e-7 * y[j].abs().max(opt.atol[j] / opt.rtol.max(1e-12)).max(1e-6);
-                let save = y[j];
-                y[j] = save + delta;
-                rhs(t, &y, &mut fpert);
-                y[j] = save;
-                for i in 0..n {
-                    jac[i * n + j] = (fpert[i] - f[i]) / delta;
-                }
-            }
-            st.rhs_evals += n;
+            st.rhs_evals += linear.derivatives(rhs, t, &mut y, &f, opt);
             jac_ok = true;
             jac_fresh = true;
             lu_ok = false;
             last_newton = 1;
         }
         if !lu_ok || (hs / lu_h - 1.0).abs() > 0.05 {
-            for bi in 0..3 {
-                for bj in 0..3 {
-                    for i in 0..n {
-                        for j in 0..n {
-                            m3[(bi * n + i) * n3 + bj * n + j] = -hs * a[bi][bj] * jac[i * n + j];
-                        }
-                    }
+            if !linear.factor(hs) {
+                if !linear.shorter_step_helps() || fails > 40 {
+                    return Err(OdeError::Singular { t });
                 }
-            }
-            for i in 0..n3 {
-                m3[i * n3 + i] += 1.0;
-            }
-            if !lu_factor(&mut m3, n3, &mut piv3) {
-                return Err(OdeError::Singular { t });
+                st.rejected += 1;
+                fails += 1;
+                first_or_rejected = true;
+                h = hh * 0.5;
+                continue;
             }
             lu_h = hs;
             lu_ok = true;
@@ -380,7 +493,7 @@ pub fn integrate(
                     g[s * n + i] = -(z[s * n + i] - hs * acc);
                 }
             }
-            lu_solve(&m3, n3, &piv3, &mut g);
+            linear.solve(&mut g);
             let mut dn = 0.0;
             for s in 0..3 {
                 for i in 0..n {
@@ -428,21 +541,22 @@ pub fn integrate(
             continue;
         }
         // embedded error estimate
-        for i in 0..n * n {
-            e1[i] = -jac[i];
-        }
-        for i in 0..n {
-            e1[i * n + i] += u1 / hs;
-        }
-        if !lu_factor(&mut e1, n, &mut piv1) {
-            return Err(OdeError::Singular { t });
+        if !linear.factor_error(hs) {
+            if !linear.shorter_step_helps() || fails > 40 {
+                return Err(OdeError::Singular { t });
+            }
+            st.rejected += 1;
+            fails += 1;
+            first_or_rejected = true;
+            h = hh * 0.5;
+            continue;
         }
         let mut cont = vec![0.0; n];
         for i in 0..n {
             cont[i] = f[i] + (dd[0] * z[i] + dd[1] * z[n + i] + dd[2] * z[2 * n + i]) / hs;
         }
         let f2: Vec<f64> = cont.clone();
-        lu_solve(&e1, n, &piv1, &mut cont);
+        linear.solve_error(&mut cont);
         let ynew: Vec<f64> = (0..n).map(|i| y[i] + z[2 * n + i]).collect();
         let norm_err = |cont: &[f64]| -> f64 {
             let mut e = 0.0;
@@ -462,7 +576,7 @@ pub fn integrate(
             for i in 0..n {
                 cont[i] = ftmp[i] + (f2[i] - f[i]);
             }
-            lu_solve(&e1, n, &piv1, &mut cont);
+            linear.solve_error(&mut cont);
             err = norm_err(&cont);
         }
         if !err.is_finite() {
