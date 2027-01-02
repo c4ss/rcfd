@@ -77,3 +77,14 @@ The item is done when P1 to P9 and W1 to W3 pass. A missed row is reported as mi
 
 - The balance of the discrete flux: first principles, and ADR 0071 (C5) and ADR 0080 in this repository.
 - The notice of F-1850 (ADR 1906) measures the same sum for the heat.
+
+## Amendment 1, 2027-01-02, before the code was compiled or run
+
+- **Two phases.** `vof.rs` takes the coefficient of the cell beside the face for its forces too, but the solver refuses a mesh with periodic patches, and so does the check of a case. There is nothing to cure.
+- **Where else the two cells differ.** `rAU` depends on the flow as well as on the size of the cell. A turning zone (`type = "mrf"`) puts its force on the faces of a sector's sides, and the flow beside the two sides differs. It does not switch on the mean by itself. So such a case meets the fault also with equal cells.
+- **What a new default can reach.** The default lives in the schema, so only tests that run a case can change. Tests of the library alone build the solver without the schema and keep their default. Found by a text search and by reading, in `crates/rcfd-api/tests`:
+  - force along the flow and cells that differ: `wall_friction_balance_f1751`, `symmetry_face_value_half_f1762`, `corner_wall_f1754`;
+  - turning zone and joined sides: `cyclic_partner_h1_w45c`, `fan_sector`, `frame_change_f1484`, `frame_motion_f1071`, `mesh_interfaces_f1030`, `mixing_plane_run`, `motion_diagnostics_f1077`, `mrf_cyclic_seams_w44c`, `residual_balance_f1428`, `revolved_sector_w45b`, `rotating_foundation`, `rotor_outlet_f1350`, `rotor_outlet_rule_f1345`, `simplec_wall_stall_f1428`, `w36b_limiter`;
+  - a force and equal cells, where only the last digits can change: `baseline_hashes` (its channel cases), `component_diagonal_default_f738`, `component_diagonal_f738`, `init_methods`, `mhd`, `mixing_length_tree`, `periodic_pairs_f1029`, `physics_schema`, `points_across_seam_case_f1777`, `porous_inlet_f1444`, `realizable_a0`, `sources`, `steady_start_in_time_f1620`, `symmetry_sink_f1223`, `turb_models`, `turbulent_restart_f1314`, `wilcox_case_key_f1217`.
+- The shipped fan passages use `type = "rotating_frame"`, which takes the mean already.
+- **The branch with the other default** has to refuse the key only where a case writes it. Otherwise every run in time and every mesh without a pair would be refused.
