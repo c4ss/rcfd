@@ -1456,7 +1456,7 @@ fn join(tm: &TetMesh, c: &Columns, env: &TriSurface, names: &BTreeMap<u32, Strin
         let tris = tm.surface.tris.iter().zip(&tm.surface.tags);
         // a triangle has as many cells as the point with the fewest layers, and the last one reaches the top (ADR 1902 D6)
         let least = |t: &[usize; 3]| t.iter().map(|&v| count[v]).min().unwrap_or(0);
-        let with = tris.filter_map(|(t, &g)| wanted(g).map(|w| (t, g, w.count.min(least(t)))));
+        let with = tris.filter_map(move |(t, &g)| wanted(g).map(|w| (t, g, w.count.min(least(t)))));
         with.filter(|(t, _, _)| t.iter().any(|&v| base[v].is_some()))
     };
     if points.len().max(tm.cells.len() + walls().map(|w| w.2).sum::<usize>()) >= NO as usize {
