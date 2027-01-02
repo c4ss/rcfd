@@ -334,3 +334,20 @@ Run 53245743338: C1, C2, clippy and the planted fault pass. F1 and the run of 15
 **What was tried on that mesh,** at most 100 iterations, one change at a time: laminar, 10 and 30 m/s, and an outlet at 200 and 260 kPa leave the range at iteration 4 to 6. First order for the velocity alone fails at 3, for the density alone at 4; for both it holds 100. `alpha_p` 0.1 alone fails at 6, and relaxation 0.3, 0.1, 0.3 at 77, both first **at the outlet** (x 139 to 140 mm), 0.3 among ordinary prisms with ratios of 1.1 to 1.3.
 
 So turbulence, speed and outlet pressure of the start do not decide it. There are two weak places, in front of the gap and at the outlet. The jumps in cell size may explain the first and cannot explain the second. Neither is shown: a mesh with layers and without such jumps has to be tried first.
+
+## Amendment 5 (2027-01-02, before any further mesh and any stage run): a limit on the jump from cell to cell
+
+**Q4, new: the volumes of two neighbouring cells differ by at most 10 times,** at every inner face of every stage mesh. Without it there is no stage run on that mesh. No other limit changes.
+
+**Why 10.** Free cells whose edges grow by 1.3 from one to the next differ 2.2 times in volume, and by 1.5, already coarse, 3.4 times; the scatter of a free mesh comes on top. Above 10 the edges of neighbours differ more than 2.1 times, which no grading asks for. The limit is not taken from a run that held.
+
+**What it asks at the edge of the layers.** A prism of height `h` under a tetrahedron, both with edge `a`, gives a ratio of `0.27 a / h`. So `a` may be at most 37 times the last layer. By calculation with the registered sizes of amendment 2:
+
+| Mesh | Last layer, mm | Gap | Jet | Port | Cylinder |
+|---|---|---|---|---|---|
+| coarse | 0.070 | 2.1 | 4.6 | 8.5 | **23** |
+| medium | 0.054 | 2.1 | 4.7 | 8.5 | **23** |
+| fine | 0.050 | 1.7 | 3.8 | 6.9 | **19** |
+| F1 | 0.085 | 4.2 | 8.3 | 14 | **38** |
+
+So the registered meshes would miss Q4 at the wall of the cylinder by this alone. Besides, the sizes lie in boxes beside each other, 0.54 mm at the gap next to 6 mm in the cylinder, with nothing between. The sizes have to be graded in steps, and the layers of the cylinder or its size have to change. The new sizes are registered by an amendment of their own before the first stage run, together with the largest ratio measured on each mesh.
