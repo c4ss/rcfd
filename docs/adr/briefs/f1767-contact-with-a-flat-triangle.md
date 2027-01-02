@@ -2,7 +2,7 @@
 
 Issued: 2027-01-01, by the lead, from a finding beside F-1759
 
-Size (lead): not given; not given; not given; not given; 234115
+Size (lead): not given; not given; not given; not given; 183842
 
 ## Task
 
@@ -11,4 +11,6 @@ One very flat triangle in a contact surface keeps the whole contact from settlin
 ## Reading list
 
 - crates/rcfd-fem/src/contact.rs 171818
-- crates/rcfd-api/src/solid_case/bodies.rs 62297
+- crates/rcfd-api/src/solid_case/bodies.rs 12024
+
+Of `bodies.rs` the parts `contact_pairs`, `solve_contacts` and `contact_fields`. Corrected 2027-01-02: the list had the whole file, 62297 bytes, which is over the reading limit.
