@@ -1057,6 +1057,12 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "growth_guard",
+            Schema::enumeration("relax", &["relax", "stop", "off"]).doc("What happens when a carried scalar, a species or the temperature of a laminar run with constant density grows from one iteration or step to the next (F-1797, ADR 1853). The usual cause is steep cells where the diffusivity jumps; the residual does not show it, the smallest and largest value do. relax (default) halves the relaxation of that quantity in a steady run and says so; if it still grows without limit, the run ends (state diverged, exit 6). stop only ends the run. off does not look. A run whose values do not grow keeps every bit")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "periodic_gradient",
             Schema::enumeration("face_value", &["face_value", "partner_cell"]).doc("Least-squares velocity gradient of the steady simple/simplec momentum equation on periodic (cyclic) faces (ADR 0077): face_value uses the interpolated face value at the face centre (historical; not exact for linear fields where the cells are not aligned across the seam), partner_cell uses the partner cell mapped into the owner's frame (exact for linear fields). Only used with a gradient-based convection scheme or non-orthogonal correctors"),
         )
@@ -2848,7 +2854,7 @@ fn scalar_schema(species: bool) -> Schema {
         )
         .field(
             "relax",
-            Schema::float(1.0).doc("Implicit under-relaxation of the sweep (1 for the linear frozen-flow problem)"),
+            Schema::float(1.0).doc("Implicit under-relaxation of the sweep in a steady run. 1 is the fastest and right on most meshes; where steep cells meet a jump of the diffusivity the scalar grows with it and needs 0.5 or less, which solver.growth_guard sets by itself"),
         );
     if !species {
         s = s
