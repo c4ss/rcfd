@@ -145,7 +145,8 @@ impl Settings {
     }
 }
 
-/// What `rcfd check --json` prints, as a dict: `ok`, `exit_code`, `diagnostics`, `rules`, `mesh`. `case` is a `Case` or the path
+/// What `rcfd check --json` prints, as a dict: `ok`, `exit_code`, `diagnostics`, `rules`, `mesh`, and after refusals
+/// `more_may_follow`. `case` is a `Case` or the path
 /// of a case file; a file that does not load gives its diagnostics here and raises nothing.
 #[pyfunction]
 fn check<'py>(case: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
@@ -155,11 +156,16 @@ fn check<'py>(case: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
     };
     let ev = match loaded {
         Ok(c) => runctl::check_only(&c).1,
-        Err(d) => json!({"ok": false, "exit_code": runctl::exit::INVALID, "diagnostics": d, "rules": [], "mesh": null}),
+        Err(d) => {
+            json!({"ok": false, "exit_code": runctl::exit::INVALID, "diagnostics": d, "rules": [], "mesh": null, "more_may_follow": true})
+        }
     };
-    let printed = json!({
+    let mut printed = json!({
         "ok": ev["ok"], "exit_code": ev["exit_code"], "diagnostics": ev["diagnostics"], "rules": ev["rules"], "mesh": ev["mesh"],
     });
+    if ev["more_may_follow"] == true {
+        printed["more_may_follow"] = json!(true);
+    }
     to_py(case.py(), &printed)
 }
 

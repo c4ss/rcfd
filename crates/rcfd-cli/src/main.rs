@@ -403,13 +403,23 @@ fn cmd_version(args: &[String]) -> u8 {
     }
 }
 
+/// The refusals of a case on standard error, and that more may follow (F-1832, ADR 1888).
+fn print_refusals(label: &str, diags: &[rcfd_api::case::Diagnostic]) {
+    for d in diags {
+        eprintln!("{label}: {d}");
+    }
+    print_more(label);
+}
+
+fn print_more(label: &str) {
+    eprintln!("{label}: {}", rcfd_api::setup_refusals::MORE);
+}
+
 fn load_case(path: &str) -> Result<Case, u8> {
     match Case::load(path) {
         Ok(c) => Ok(c),
         Err(diags) => {
-            for d in diags {
-                eprintln!("{path}: {d}");
-            }
+            print_refusals(path, &diags);
             Err(INVALID)
         }
     }
@@ -427,9 +437,7 @@ fn load_case_in(path: &str, dir: &Path) -> Result<Case, u8> {
         Case::parse_toml_with(&text, dir, None)
     };
     parsed.map_err(|diags| {
-        for d in diags {
-            eprintln!("{path}: {d}");
-        }
+        print_refusals(path, &diags);
         INVALID
     })
 }
@@ -469,6 +477,7 @@ fn cmd_validate(args: &[String]) -> u8 {
             }
             eprintln!("{path}: {d}");
         }
+        print_more(path);
         INVALID
     }
 }
@@ -681,6 +690,9 @@ fn cmd_run(args: &[String]) -> u8 {
                     d["message"].as_str().unwrap_or("")
                 );
             }
+            if ev["more_may_follow"] == true {
+                print_more(&label);
+            }
         }
         if !status_json && !flag(args, "--json") && !flag(args, "--quiet") {
             cmd_w19c::print_rule_lines(&label, &ev["rules"]);
@@ -703,9 +715,7 @@ fn cmd_run(args: &[String]) -> u8 {
     let sim = match Simulation::new(&case) {
         Ok(s) => s,
         Err(diags) => {
-            for d in diags {
-                eprintln!("{label}: {d}");
-            }
+            print_refusals(&label, &diags);
             return INVALID;
         }
     };

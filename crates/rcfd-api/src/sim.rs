@@ -192,19 +192,19 @@ pub fn gradient_selected(case: &Case, name: &str) -> Option<rcfd_fv::diffusion::
 const GRADIENT_EQUATIONS: [&str; 4] = ["momentum", "pressure", "turbulence", "electric_potential"];
 
 /// What the built simulation solves, for the rules of ADR 0204 K5.
-struct EquationFacts {
+pub(crate) struct EquationFacts {
     /// The steady (simple, simplec) or transient (piso, pimple) constant-density kernel solves the flow (not prescribed, not the
     /// fractional step).
-    flow_kernel: bool,
+    pub(crate) flow_kernel: bool,
     /// A turbulence model is built and the flow is solved.
-    turbulence: bool,
+    pub(crate) turbulence: bool,
     /// `electric.enabled`.
-    electric: bool,
+    pub(crate) electric: bool,
 }
 
 /// ADR 0204 K5 R5 to R8: the located error of a selector of `solver.gradient_equations` that would act on nothing. Returns
 /// whether any selector is true (ADR 0190's R2 and R3 are then not made).
-fn check_gradient_equations(
+pub(crate) fn check_gradient_equations(
     case: &Case,
     conv: ConvScheme,
     facts: &EquationFacts,
@@ -224,6 +224,7 @@ fn check_gradient_equations(
             "selects an equation for the gradient options, but solver.gradient_face_correction, gradient_secondary_limiter and gradient_boundary all hold their defaults; set one of them or remove the selector",
         ));
     }
+    let mut unsolved = Vec::new();
     // R6: the equation is not solved by a kernel that takes the options
     for n in &on {
         let why = match *n {
@@ -241,8 +242,11 @@ fn check_gradient_equations(
             _ => None,
         };
         if let Some(m) = why {
-            return Err(diag(&path(n), m));
+            unsolved.extend(diag(&path(n), m));
         }
+    }
+    if !unsolved.is_empty() {
+        return Err(unsolved);
     }
     // R7: no explicit non-orthogonal flux to act on
     let correctors = get_i(case, "solver.non_orthogonal_correctors");
@@ -291,7 +295,7 @@ const GRADIENT_LIMITER_K_DEFAULT: f64 = 5.0;
 /// simulation solves an equation that takes them (an `EnergySolver` energy equation without the phase change, or a swept
 /// scalar or species on a solved flow). With a selector of `solver.gradient_equations` (`selected`, checked by
 /// [`check_gradient_equations`]) R2 and R3 are not made (ADR 0204 K5).
-fn check_gradient_options(
+pub(crate) fn check_gradient_options(
     case: &Case,
     conv: ConvScheme,
     takes: bool,
@@ -355,7 +359,7 @@ pub fn pressure_interpolation(case: &Case) -> rcfd_fv::pressure_interp::Pressure
 /// ADR 0193 K3 R2 to R4: the located error of a pressure-interpolation variant that no kernel takes (`steady`: the built engine is
 /// the steady constant-density kernel and the flow is solved), that has no body force to weight with (`body`: the steady kernel can
 /// receive one), or that meets the kernel's own wall-pressure treatment of the trapezoid sources (`trapezoid`).
-fn check_pressure_interpolation(
+pub(crate) fn check_pressure_interpolation(
     case: &Case,
     steady: bool,
     body: bool,
@@ -442,6 +446,16 @@ fn wall_layer_grading(case: &Case) -> std::result::Result<Option<Grading>, Vec<D
     // reject impossible layer stacks with a located message instead of a mesh error
     gen::axis_coords(ny, get_f(case, "mesh.ly"), g).map_err(|e| diag("mesh.wall_layers", e.to_string()))?;
     Ok(Some(g))
+}
+
+/// What the chosen generator refuses before it makes a mesh.
+pub(crate) fn generator_refusals(case: &Case) -> Vec<Diagnostic> {
+    let generator = get_s(case, "mesh.generator");
+    let mut out = check_mesh_options(case, &generator).err().unwrap_or_default();
+    if matches!(generator.as_str(), "box_2d" | "channel_2d") {
+        out.extend(wall_layer_grading(case).err().unwrap_or_default());
+    }
+    out
 }
 
 /// Reject mesh options the chosen generator does not apply (instead of silently ignoring them).
@@ -1701,6 +1715,12 @@ impl Simulation {
                 "a case with [cosim] is a co-simulation fluid participant: host it with rcfd serve --cosim <case>, it is not run on its own",
             ));
         }
+        // F-1832, ADR 1888: every refusal that the case alone shows, wherever the set-up ends
+        Self::set_up(case).map_err(|found| crate::setup_refusals::with_rest(case, found))
+    }
+
+    /// [`Simulation::new`] with the refusals of the stage that ended only.
+    fn set_up(case: &Case) -> std::result::Result<Self, Vec<Diagnostic>> {
         // F-312, ADR 1163 D2: with [mesh.overset] the component moves over the box_2d background (its check refuses the
         // tables below with it)
         if overset::present(case) {
@@ -1752,17 +1772,6 @@ impl Simulation {
             )
         };
         let (limit_t, limit_s) = (limit_of("temperature"), limit_of("scalar"));
-        for (k, l) in [("temperature", limit_t), ("scalar", limit_s)] {
-            if l.0 && l.1 >= l.2 {
-                return Err(diag(
-                    &format!("limits.{k}.min"),
-                    format!("min {} must be below max {}", l.1, l.2),
-                ));
-            }
-        }
-        if limit_t.0 && !get_b(case, "energy.enabled") {
-            return Err(diag("limits.temperature.enabled", "needs energy.enabled = true"));
-        }
         let compressible = comp::enabled(case);
         let vdens = vd::enabled(case);
         let vof_on = vof::enabled(case);
@@ -2226,6 +2235,9 @@ impl Simulation {
         }
         errs.extend(crate::opening::check_mesh(case, &geom.mesh));
         errs.extend(crate::region_report::check_mesh(case, &geom.mesh, cht.as_ref()));
+        // F-1832, ADR 1888: what the case alone refuses
+        let loaded: Vec<String> = udfs.keys().cloned().collect();
+        let errs = crate::setup_refusals::of_set_up(case, &loaded, errs);
         if !errs.is_empty() {
             return Err(errs);
         }
@@ -2235,19 +2247,7 @@ impl Simulation {
         let coupled_alg = alg == "coupled";
         let steady_alg = matches!(alg.as_str(), "simple" | "simplec");
         let speed_scale = get_s(case, "solver.residual_norm") == "speed"; // ADR 1615
-        if speed_scale && (!coupled_alg || compressible || vdens || vof_on) {
-            return Err(diag(
-                "solver.residual_norm",
-                "\"speed\" acts on the incompressible constant-density solver with solver.algorithm = \"coupled\"; this case does not run it",
-            ));
-        }
         let row_sum = get_s(case, "solver.coupled_schur") == "row_sum"; // ADR 1692
-        if row_sum && (!coupled_alg || compressible || vdens || vof_on) {
-            return Err(diag(
-                "solver.coupled_schur",
-                "\"row_sum\" acts on the incompressible constant-density solver with solver.algorithm = \"coupled\"; this case does not run it",
-            ));
-        }
         cancel::point();
         let n_cells = geom.n_cells();
         let p_ref_cell = get_i(case, "solver.p_ref_cell").max(0) as usize;
@@ -2418,12 +2418,6 @@ impl Simulation {
             let bulk = get_f(case, "solver.bulk_velocity");
             if bulk != 0.0 {
                 let dir = get_v(case, "solver.bulk_direction", [1.0, 0.0, 0.0]);
-                if vec3::norm(dir) == 0.0 {
-                    return Err(diag(
-                        "solver.bulk_direction",
-                        "the direction of the bulk velocity must not be zero",
-                    ));
-                }
                 solver.driver = Some(MeanVelocityDriver {
                     dir: vec3::unit(dir),
                     target: bulk,
@@ -2446,12 +2440,6 @@ impl Simulation {
             });
             let ctl = get_s(case, "solver.pseudo_control");
             if ctl == "ser" || ctl == "ser2" {
-                if solver.pseudo.is_none() {
-                    return Err(diag(
-                        "solver.pseudo_control",
-                        "the pseudo-time-step controller needs solver.pseudo_mode = \"auto\", \"local\" or \"physical\"",
-                    ));
-                }
                 let cap = get_f(case, "solver.pseudo_scale_max");
                 solver.pseudo_control = Some(if ctl == "ser2" {
                     rcfd_fv::simple::PseudoController::new_symmetric(cap)
@@ -2558,39 +2546,6 @@ impl Simulation {
             crate::periodic_scheme_opt::apply(case, &geom, &mut s)?;
             Engine::Transient(Box::new(PimpleSolver::new(geom.clone(), u, p, s)))
         };
-        let limiter_engine = matches!(engine, Engine::Steady(_) | Engine::VarDensity(_))
-            || (matches!(engine, Engine::Transient(_)) && get_s(case, "solver.time_advance") != "fractional_step");
-        if get_s(case, "solver.linear_upwind_limiter") != "none"
-            && !(limiter_engine && conv == ConvScheme::LinearUpwind)
-        {
-            return Err(diag(
-                "solver.linear_upwind_limiter",
-                "the limiter applies only to solver.convection = \"linear_upwind\" with solver.algorithm = \"simple\", \"simplec\", \"piso\" or \"pimple\" (constant density, not with solver.time_advance = \"fractional_step\"; or a gas of variable density)",
-            ));
-        }
-        if get_s(case, "solver.velocity_correction") != "gradient" && !matches!(engine, Engine::Steady(_)) {
-            return Err(diag(
-                "solver.velocity_correction",
-                "face_flux applies only to the steady incompressible solver (solver.algorithm = \"simple\" or \"simplec\", constant density)",
-            ));
-        }
-        if get_s(case, crate::wall_force::KEY) == "true" && !matches!(engine, Engine::Steady(_)) {
-            return Err(diag(
-                crate::wall_force::KEY,
-                format!("acts on the steady incompressible solver only (solver.algorithm = \"simplec\" with constant density), not on \"{alg}\" as set up here (ADR 1539)"),
-            ));
-        }
-        let compensates = match &engine {
-            Engine::Steady(_) => true,
-            Engine::VarDensity(v) => v.solver.settings.transient.is_none(),
-            _ => false,
-        };
-        if get_b(case, "solver.simplec_boundary_compensation") && !compensates {
-            return Err(diag(
-                "solver.simplec_boundary_compensation",
-                "the boundary compensation applies only to the steady solvers of constant and of variable density (solver.algorithm = \"simplec\")",
-            ));
-        }
         let steady = steady_alg || coupled_alg || matches!(&engine, Engine::Compressible(c) if c.steady);
         let transient_alg = matches!(alg.as_str(), "piso" | "pimple");
         let energy = if energy_on && !vdens && (steady_alg || transient_alg || coupled_alg) {
@@ -2637,74 +2592,7 @@ impl Simulation {
         }
         let dt = get_f(case, "solver.dt");
         let max_cfl = get_f(case, "solver.max_courant");
-        for (name, role, flag) in [
-            (&udf_momentum, "a momentum source", "momentum_source"),
-            (&udf_viscosity, "a viscosity", "viscosity"),
-            (&udf_conductivity, "a conductivity", "conductivity"),
-            (&udf_energy, "an energy source", "energy_source"),
-        ] {
-            if let Some(n) = name {
-                if !steady_alg {
-                    return Err(diag(
-                        &format!("udf.{n}.{flag}"),
-                        format!("a user function can supply {role} only in steady SIMPLE/SIMPLEC runs"),
-                    ));
-                }
-            }
-        }
-        if let (Some((sc, _)), false) = (udf_scalar.first(), steady_alg) {
-            return Err(diag(
-                &format!("scalars.{sc}.source_udf"),
-                "a user function can supply a scalar source only in steady SIMPLE/SIMPLEC runs",
-            ));
-        }
-        for (name, flag) in [(&udf_conductivity, "conductivity"), (&udf_energy, "energy_source")] {
-            if let Some(n) = name {
-                let path = format!("udf.{n}.{flag}");
-                if !energy_on {
-                    return Err(diag(&path, "needs energy.enabled = true"));
-                }
-                if cht.is_some() || crate::radiation::enabled(case) {
-                    return Err(diag(
-                        &path,
-                        "cannot be combined with conjugate heat transfer or radiation in this version",
-                    ));
-                }
-            }
-        }
-        if let Some(n) = &udf_conductivity {
-            if let Some(b) = case
-                .tree
-                .names("boundaries")
-                .unwrap_or_default()
-                .into_iter()
-                .find(|b| get_s(case, &format!("boundaries.{b}.temperature")) == "heat_flux")
-            {
-                return Err(diag(
-                    &format!("udf.{n}.conductivity"),
-                    format!("cannot be combined with the heat_flux boundary '{b}' (it uses physics.conductivity)"),
-                ));
-            }
-        }
-        if let (Some(n), false) = (&udf_init, crate::init::method(case) == "uniform") {
-            return Err(diag(
-                &format!("udf.{n}.initialise"),
-                "an initialise user function needs initial.method = \"uniform\"",
-            ));
-        }
-        if let (Some(n), true) = (&udf_viscosity, turb.is_some()) {
-            return Err(diag(
-                &format!("udf.{n}.viscosity"),
-                "a user-function viscosity cannot be combined with a turbulence model",
-            ));
-        }
         let stats = Statistics::from_case(case, n_cells);
-        if stats.is_some() && !matches!(engine, Engine::Transient(_)) {
-            return Err(diag(
-                "statistics.enabled",
-                "statistics are collected by the transient incompressible algorithms (piso, pimple)",
-            ));
-        }
         let mut rheology = Rheology::from_case(case);
         // ADR 0212 D4: one viscosity per periodic pair for the viscosity law (R1' allows pair on a laminar run with a law); an
         // error of the pairing is located at the key (R3)
@@ -2734,43 +2622,6 @@ impl Simulation {
             ),
             _ => None,
         };
-        if let (Some(_), Some(n)) = (&rheology, &udf_viscosity) {
-            return Err(diag(
-                &format!("udf.{n}.viscosity"),
-                "a user-function viscosity cannot be combined with rheology.model / rheology.shift",
-            ));
-        }
-        if (compressible || vdens || vof_on) && !udfs.is_empty() {
-            return Err(diag(
-                "udf",
-                "user functions are not supported by the compressible solver",
-            ));
-        }
-        if coupled_alg {
-            for (present, path, what) in [
-                (turb.is_some(), "turbulence.model", "a turbulence model"),
-                (rheology.is_some(), "rheology.model", "non-Newtonian rheology"),
-                (
-                    udf_momentum.is_some() || udf_viscosity.is_some(),
-                    "udf",
-                    "user functions",
-                ),
-                (
-                    crate::sources::enabled(case) && !crate::sources::all_mrf_transient_coupled(case),
-                    "sources",
-                    "momentum sources",
-                ),
-                (crate::lumped::enabled(case), "components", "lumped components"),
-                (crate::radiation::enabled(case), "radiation.model", "radiation"),
-            ] {
-                if present {
-                    return Err(diag(
-                        path,
-                        format!("{what} is not supported by solver.algorithm = \"coupled\" (closed-domain laminar flow only)"),
-                    ));
-                }
-            }
-        }
         let scalars = if compressible || vdens {
             None
         } else {
@@ -2839,22 +2690,6 @@ impl Simulation {
                 _ => {}
             }
         }
-        // F-259, ADR 0191 W2: a transient compressible run moves its mesh too
-        let moving_compressible = matches!(&engine, Engine::Compressible(c) if !c.steady);
-        if dynmesh.is_some() && matches!(engine, Engine::Compressible(_)) && !moving_compressible {
-            return Err(diag(
-                "dynamic_mesh.enabled",
-                "a moving mesh needs compressible.mode = \"transient\" (ADR 0191)",
-            ));
-        }
-        // F-1504, ADR 1663: and the transient variable-density solver
-        let moving_gas = matches!(&engine, Engine::VarDensity(v) if v.solver.settings.transient.is_some());
-        if dynmesh.is_some() && !matches!(engine, Engine::Transient(_)) && !moving_compressible && !moving_gas {
-            return Err(diag(
-                "dynamic_mesh.enabled",
-                "needs a transient incompressible run (solver.algorithm = piso or pimple)",
-            ));
-        }
         if dynmesh.as_ref().is_some_and(|d| d.layered()) && matches!(engine, Engine::Transient(_)) {
             // ADR 0257 D5 N6: a layer event changes the cell and face counts; these objects are sized to the mesh
             let sized = [
@@ -2888,47 +2723,6 @@ impl Simulation {
                 ));
             }
         }
-        if get_s(case, "solver.time_advance") == "fractional_step" {
-            let why = if !matches!(&engine, Engine::Transient(_)) || alg != "piso" {
-                Some("needs solver.algorithm = \"piso\" (a non-iterative step has no outer iterations)")
-            } else if energy.is_some() {
-                Some("is not available with energy.enabled (no body-force term in the projection)")
-            } else if turb.is_some() {
-                Some("is not available with a turbulence model")
-            } else if rheology.is_some() {
-                Some("is not available with rheology")
-            } else if base_body.is_some() {
-                Some("is not available with physics.body_force")
-            } else if dynmesh.is_some() {
-                Some("is not available with dynamic_mesh")
-            } else if get_s(case, "solver.viscous_stress") == "full" {
-                Some("is not available with solver.viscous_stress = \"full\"")
-            } else if get_s(case, "solver.time_scheme") == "bdf2_bounded" {
-                Some("is not available with solver.time_scheme = \"bdf2_bounded\" (use euler or bdf2)")
-            } else {
-                None
-            };
-            if let Some(w) = why {
-                return Err(diag("solver.time_advance", format!("fractional_step {w}")));
-            }
-        }
-        if get_s(case, "solver.corrector_control") == "adaptive" {
-            // ADR 0156 D5: a property of the incompressible PISO/PIMPLE corrector loop
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
-                Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF")
-            } else if get_s(case, "solver.time_advance") == "fractional_step" {
-                Some("is not available with solver.time_advance = \"fractional_step\" (a non-iterative step has no correctors)")
-            } else if dynmesh.is_some() {
-                Some("is not available with dynamic_mesh (the pressure-lag estimate is not defined on a moving mesh)")
-            } else if get_f(case, "solver.error_tolerance") > 0.0 {
-                Some("is not available with solver.error_tolerance (step doubling restores the state of trial steps)")
-            } else {
-                None
-            };
-            if let Some(w) = why {
-                return Err(diag("solver.corrector_control", format!("adaptive {w}")));
-            }
-        }
         // ADR 0193 K3 R4, ADR 1404 D3: what gives the flow a body force
         let body = base_body.is_some()
             || energy
@@ -2958,21 +2752,6 @@ impl Simulation {
             let errs = crate::consistent_opts::refusals(&flags, ctx.as_ref());
             if !errs.is_empty() {
                 return Err(errs);
-            }
-        }
-        if get_b(case, "solver.rhie_chow.step_consistent") {
-            // ADR 0352 T: the combinations the step-consistent face coefficient is not checked or has no effect with
-            let why = if !matches!(&engine, Engine::Transient(_)) || !matches!(alg.as_str(), "piso" | "pimple") {
-                Some("needs the incompressible transient solver: solver.algorithm = \"piso\" or \"pimple\" with constant density, not VOF or compressible")
-            } else if get_s(case, "solver.time_advance") == "fractional_step" {
-                Some("is not available with solver.time_advance = \"fractional_step\" (its face coefficient is uniform, so it would change nothing; ADR 0352 D5)")
-            } else if components.is_some() {
-                Some("is not available with lumped components (their face jumps; ADR 0352)")
-            } else {
-                None
-            };
-            if let Some(w) = why {
-                return Err(diag("solver.rhie_chow.step_consistent", format!("true {w}")));
             }
         }
         {
@@ -3154,22 +2933,10 @@ impl Simulation {
         }
         sim.apply_initial_method(case)?;
         if crate::particles::enabled(case) {
-            if sim.dynmesh.is_some() {
-                return Err(diag(
-                    "particles.enabled",
-                    "particle tracking is not available with dynamic_mesh.enabled (the mesh moves under the tracker)",
-                ));
-            }
             let tracker = crate::particles::build_tracker(case, &sim)?;
             if matches!(sim.engine, Engine::Transient(_)) {
                 sim.particles = Some(crate::particle_run::ParticleRun::new(case, tracker, sim.time()));
             } else if crate::particles::two_way(case) {
-                if !matches!(sim.engine, Engine::Steady(_)) {
-                    return Err(diag(
-                        "particles.two_way",
-                        "two-way coupling is available with the simple, simplec, piso and pimple algorithms",
-                    ));
-                }
                 sim.two_way = Some(crate::particle_coupling::SteadyCoupling::new(
                     case,
                     sim.geom.mesh.n_cells(),
@@ -3177,19 +2944,6 @@ impl Simulation {
             }
         }
         if crate::mixing_run::enabled(case) {
-            // F-126 (ADR 1109): with mixing_plane.transient_coupled also the transient and the coupled engine
-            // F-1206 (ADR 1483): with compressible.mixing_plane also the compressible one
-            let opt_in = match &sim.engine {
-                Engine::Transient(_) | Engine::Coupled(_) => crate::mixing_run::transient_coupled(case),
-                Engine::Compressible(_) => crate::mixing_run::compressible(case),
-                _ => false,
-            };
-            if !matches!(sim.engine, Engine::Steady(_)) && !opt_in {
-                return Err(diag(
-                    "mixing_plane.enabled",
-                    "the mixing plane is available with the steady simple and simplec algorithms",
-                ));
-            }
             sim.mixing = Some(crate::mixing_run::MixingRun::new(case, &sim.geom)?);
         }
         sim.means = sim.new_iteration_means(case)?;
@@ -3410,12 +3164,6 @@ impl Simulation {
         let method = crate::init::method(case);
         if method == "uniform" {
             return Ok(());
-        }
-        if !matches!(self.engine, Engine::Steady(_)) {
-            return Err(diag(
-                "initial.method",
-                format!("initial.method = \"{method}\" is available with the steady algorithms simple and simplec"),
-            ));
         }
         if method == "potential" {
             let Engine::Steady(s) = &mut self.engine else {

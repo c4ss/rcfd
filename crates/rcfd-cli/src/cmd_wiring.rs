@@ -270,7 +270,7 @@ pub fn cmd_sample(args: &[String]) -> u8 {
     let mut sim = match Simulation::new(&case) {
         Ok(s) => s,
         Err(d) => {
-            print_diags(path, &d);
+            super::print_refusals(path, &d);
             return INVALID;
         }
     };

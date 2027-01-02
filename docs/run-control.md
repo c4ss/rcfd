@@ -62,6 +62,11 @@ rcfd check <case> [--json] [--set path=json]...
 | `--restart-from f` | start from the solution in restart file `f`; on another mesh the fields are transferred (`--method`, default `gradient`; `--source-case` for files that do not embed their mesh). `rcfd restart <case> --from f` is the same; its `--mesh m` replaces the case mesh by a mesh file. Not combinable with `--continue-from` (which restores the exact state) |
 | `--no-chain` | ignore `chain.sequence` and run the base case alone |
 
+A refused case names every refused setting that the case alone shows, in one list. What needs the mesh or the built solver is
+checked only after that, so the list ends with a line saying that the later checks have not run and may refuse more. `rcfd check`
+and `rcfd validate` do the same, and `rcfd check --json` has the field `more_may_follow`
+([ADR 1888](adr/1888-f1832-registration-every-refused-setting-is-named-in-one-go.md)).
+
 The plain output of `--check-only` lists the set-up rules that fired, one line each, as `rcfd check` does (not with
 `--quiet`); with `--json` or `--status-json` they are in the `check` event.
 
@@ -126,7 +131,7 @@ within one launch) and `wall_s`. Events:
   swings (below) has `kind = "pressure_mode"`, `iteration`, `since`, `growth`, `cell`, `position`, `patch` and `fix`.
   A run with `solver.algorithm = "coupled"` whose linear solve left the mass balance unsolved, as it can on a mesh one cell deep, has
   `kind = "mass_balance_unsolved"`, the `iteration` and the `tolerance`; its message names `solver.pressure_rel_tol` (F-1482)
-- `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report)
+- `check` (only from `--check-only`): `ok`, `exit_code`, `cells`, `diagnostics`, `rules` (setup-rule diagnostics, `id severity category path message [fix]`), `mesh` (quality report), and `more_may_follow: true` after refused settings (see below)
 - `finish`: `state`, `exit_code`, `ok`, `iterations`, `time`, `reason`, `elapsed_s`. A run stopped by a divergence guard
   (state `diverged`) also has `divergence` (ADR 0077): `solver` (`steady` or `transient`), `kind` (steady: `non_finite`,
   `continuity_growth`, `velocity_runaway`, `pressure_runaway`, `residual_growth`; transient: `non_finite`, `courant`, `lag_amplification`;

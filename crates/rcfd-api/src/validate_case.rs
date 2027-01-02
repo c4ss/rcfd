@@ -74,6 +74,16 @@ pub struct Report {
     pub setup_graph: Value,
 }
 
+impl Report {
+    /// Whether a stage of the checks was refused: the later ones have then not run (F-1832, ADR 1888).
+    pub fn more_may_follow(&self) -> bool {
+        let stages = ["VC100", "VC101", "VC110", "VC120", "VS100", "VS110", "CP007"];
+        self.diagnostics
+            .iter()
+            .any(|d| d["severity"] == "error" && stages.iter().any(|s| d["code"] == *s))
+    }
+}
+
 mod feature_rules;
 mod motion_checks;
 pub mod participation;
@@ -823,6 +833,7 @@ fn flow(input: &Input) -> Report {
     });
     let sem = case.semantic_errors();
     let sem_empty = sem.is_empty();
+    let mut stopped = sem.clone();
     for d in sem {
         out.push(coded("VC101", "semantic", d, input, &atts, &settings));
     }
@@ -850,6 +861,7 @@ fn flow(input: &Input) -> Report {
                 line: None,
                 message,
             };
+            stopped.push(d.clone());
             out.push(coded("VC110", "mesh", d, input, &atts, &settings));
         }
     }
@@ -857,6 +869,7 @@ fn flow(input: &Input) -> Report {
         match catch_unwind(AssertUnwindSafe(|| crate::sim::checked_mesh(&case))) {
             Ok(Ok(m)) => mesh = Some(m),
             Ok(Err(ds)) => {
+                stopped.extend(ds.iter().cloned());
                 for d in ds {
                     out.push(coded("VC110", "mesh", d, input, &atts, &settings));
                 }
@@ -878,6 +891,11 @@ fn flow(input: &Input) -> Report {
     }
     // a cancelled request ends here: the catch above took its unwinding for a panic (ADR 1370 D3)
     cancel::point();
+    // F-1832, ADR 1888: what the set-up refuses from the case alone, which it does not reach now
+    let named = stopped.len();
+    for d in crate::setup_refusals::with_rest(&case, stopped).split_off(named) {
+        out.push(coded("VC120", "simulation", d, input, &atts, &settings));
+    }
     let mut ctx = None;
     let (mut slowed, mut steep, mut pushed, mut inlet) = (None, None, None, None);
     let (mut slips, mut open) = (Vec::new(), Vec::new());
@@ -1589,6 +1607,9 @@ pub fn page(r: &Report, case: &str, offset: usize, limit: usize, budget: usize) 
         "diagnostics_total": r.diagnostics.len(), "diagnostics": r.diagnostics,
         "spec_total": r.spec.len(), "offset": offset, "next_offset": null, "spec": []
     });
+    if r.more_may_follow() {
+        v["more_may_follow"] = json!(true);
+    }
     let len = |v: &Value| v.to_string().len();
     if len(&v) > budget / 2 {
         let mut kept = r.diagnostics.clone();
