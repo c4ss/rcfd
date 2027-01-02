@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test growth_guard_f1797 a7_in_a_flow_on_tetrahedra_the_message_names_the_gradient_of_the_convection
+diff --git a/crates/rcfd-api/src/sim/growth_watch.rs b/crates/rcfd-api/src/sim/growth_watch.rs
+index 2b00983bd..0bb2edabd 100644
+--- a/crates/rcfd-api/src/sim/growth_watch.rs
++++ b/crates/rcfd-api/src/sim/growth_watch.rs
+@@ -34,7 +34,7 @@ impl Simulation {
+                 self.geom.mesh.cell_centres()[n.cell],
+                 self.steepest_face(n.cell),
+             );
+-            if self.four_neighbours(&section) {
++            if self.four_neighbours(&section) && what.is_empty() {
+                 why.push_str(FOUR_NEIGHBOURS);
+             }
+             if n.relax.is_some() {
