@@ -1,0 +1,30 @@
+name: "Run only: F-1771, the closing line of short runs"
+on:
+  push:
+    branches: [gate/f1771c]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  line:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: "1.99.0", components: clippy }
+      - shell: bash
+        run: |
+          set +e; bad=0
+          cargo clippy --locked -p rcfd-api -p rcfd-cli --lib --bins --test solid_cost_condensed_f1771 -- -D warnings > c.log 2>&1 && echo "RESULT clippy ok" || { bad=1; grep -aE '^(error|warning)' -A14 c.log | head -80; echo "RESULT clippy FAILED"; }
+          cargo test --release --locked -p rcfd-cli --test solid_cost_condensed_f1771 m -- --nocapture > m.log 2>&1 && echo "RESULT m ok" || { bad=1; echo "RESULT m FAILED"; }; grep -aE "^M[68] |^test |panicked|^error" -A3 m.log | cut -c1-600 | head -60
+          n=0; for i in 1 2 3 4 5 6 7 8 9 10; do cargo test --release --locked -p rcfd-cli --test solid_max_memory_f1668 b2_ > b.log 2>&1 && grep -q "1 passed" b.log && n=$((n+1)) || tail -40 b.log; done
+          [ $n = 10 ] && echo "RESULT b2 $n of 10 ok" || { bad=1; echo "RESULT b2 $n of 10 FAILED"; }
+          exit $bad
