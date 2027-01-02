@@ -394,8 +394,36 @@ this as `mesh_volume_step` and `mesh_pressure_step`, and `worst_cell_ratio` at e
 In a project every file must lie inside it. `run.json` holds the hash of each file under `settings.later_meshes`. When a file changes,
 a design study runs the case again and does not take over an older result.
 
-Not covered: turbulence, a real gas, the explicit compressible solver, `bdf2`, a body or solved motion, `[mesh.sliding]`, periodic patches, the
+With a gas (`fluid.density = "ideal_gas"`) k-omega SST goes over too (F-1585, ADR 1774): `rho k` and `rho omega` keep their totals.
+
+Not covered: other turbulence and turbulence in the incompressible solver, a real gas, the explicit compressible solver, `bdf2`, a body or solved motion, `[mesh.sliding]`, periodic patches, the
 adaptive time step, velocity expressions and user functions.
+
+### Turbulence in a gas on a moving mesh
+
+`turbulence.model = "k_omega_sst"` with `fluid.density = "ideal_gas"` runs on a mesh that stretches and through a list of meshes
+(F-1585, ADR 1774). It is not finished. Know this before you use a result:
+
+* **Most time steps with a moving valve do not settle.** In the round poppet valve of the checks (22344 cells, steps of 1e-4 s, at
+  most 100 passes) nearly every step used up all its passes with `barth_jespersen`, and about half with `convection = "upwind"`. The
+  valve held still did the same. In a short part of the opening (3 to 4 mm, F-1793) it was the second-order convection of speed and
+  energy with its limiter that kept steps from settling. Three times the passes did not change the flow there.
+* **Advice for now: keep the limiter and set `fluid.pressure_upwind = "flux"`.** It does not settle in every step (78 instead of 51
+  percent in that part), but it closes the mass of every cell, and Cd is unchanged within 0.11 percent in the test case. First-order
+  convection settles nearly every step but gives 6.7 percent more flow; how much of that is its error is being measured. Do not set
+  `solver.alpha_u = 1`: almost no step settled.
+* **The run says so.** `unsettled_steps` counts such steps and names the worst one ([run control](run-control.md)). If it is there, the
+  mass balance and the values of those steps may be wrong. When it was more than half of the steps, the run ends with a warning in the
+  log, the report and the status: how many, how large the last change was, and what to compare before you use the result.
+* **The mass of single cells is not closed to the limit set for it.** The worst error was 6e-9 where 1e-10 was asked for.
+* **What agrees all the same:** the mass flow of the slowly opening valve and of the same valve held still at 4, 6 and 8 mm, within
+  0.5 percent. Meshes finer by 1.5 changed the discharge coefficient by at most 0.43 percent. Both sides of such a comparison share the
+  errors of unsettled steps, so this does not show that the flow is right.
+* **No comparison with a measured valve** has been made, and the friction heat at moving walls is not right (see
+  `energy.viscous_heating` in the [case schema](case-schema.md)).
+
+For your own valve: check `unsettled_steps`, then run a short part again with more `fluid.inner_iterations` and with half the step, and
+see whether the number you need stays.
 
 ### A gap that shuts or opens
 

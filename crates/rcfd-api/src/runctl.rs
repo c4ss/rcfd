@@ -765,6 +765,11 @@ pub fn drive(
     for l in &lagging {
         outcome.reason = format!("{}; {}", outcome.reason, l.message);
     }
+    // F-1585, ADR 1774 amendment 9: said at the end, when it is known that it was most of the steps
+    let most = lock_sim(sim).most_unsettled();
+    if let Some(n) = most.filter(|_| !bad) {
+        sink(&event("warning", &mut seq, outcome.elapsed_s, n.warning()));
+    }
     if let Some(h) = store {
         if let Err(m) = h.finish(&lock_sim(sim)) {
             sink(&event(

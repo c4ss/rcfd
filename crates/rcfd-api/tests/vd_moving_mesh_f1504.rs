@@ -193,7 +193,7 @@ fn r1_what_stays_refused_says_so() {
         ),
         (
             "[reports.mass]",
-            "[turbulence]\nmodel = \"k_omega_sst\"\n[reports.mass]",
+            "[turbulence]\nmodel = \"k_epsilon\"\n[reports.mass]",
             "turbulence.model",
             "turbulence model",
             false,

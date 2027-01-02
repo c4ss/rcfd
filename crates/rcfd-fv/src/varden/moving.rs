@@ -23,6 +23,7 @@ use crate::pressure::{boundary_values_pbc, face_interpolate, impermeable, Pressu
 use crate::uneven::{self, FalsePart, Shift, UnevenSteps};
 use rcfd_core::vec3;
 use rcfd_core::Result;
+use std::sync::PoisonError;
 
 /// Swept flux through a fixed face above which the mesh is said to push through it, over its area times the largest mesh speed.
 const LEAK: f64 = 1e-6;
@@ -58,7 +59,7 @@ impl MovingStep {
 impl VarDensitySolver {
     /// Advance one implicit Euler step of size `dt` while the mesh moves to `step` ([`crate::ale::move_mesh`] of the present
     /// geometry over the same `dt`). The velocity conditions of the walls that follow the mesh are set beforehand by
-    /// [`crate::ale::set_follow_conditions`], whose result is `wall_dpdn` (empty = no such wall). Laminar, without gravity.
+    /// [`crate::ale::set_follow_conditions`], whose result is `wall_dpdn` (empty = no such wall). Without gravity.
     /// On an error of the arguments the state is unchanged.
     pub fn advance_moving(&mut self, dt: f64, step: MeshStep, wall_dpdn: Vec<f64>) -> Result<StepInfo> {
         let refuse = |reason: &str| Err(mismatch("dynamic_mesh.enabled", reason));
@@ -68,9 +69,6 @@ impl VarDensitySolver {
         }
         if vec3::norm(self.settings.gravity) > 0.0 {
             return refuse("the variable-density solver has no gravity on a moving mesh");
-        }
-        if self.closure.is_some() {
-            return refuse("the variable-density solver has no turbulence model on a moving mesh yet");
         }
         if !(dt > 0.0 && dt.is_finite()) {
             return Err(mismatch("solver.dt", "the time step must be positive"));
@@ -99,6 +97,10 @@ impl VarDensitySolver {
             wall_dpdn
         };
         let sealed = self.sealed_faces(&new, &mesh_flux, &wall_dpdn)?;
+        if let Some(closure) = &self.closure {
+            let mut model = closure.lock().unwrap_or_else(PoisonError::into_inner);
+            model.mesh_moves(&new, &mesh_flux)?;
+        }
 
         if self.levels.is_empty() {
             let snap = self.snapshot();
@@ -147,6 +149,23 @@ impl VarDensitySolver {
                 scale(&mut self.p.values);
             }
         }
+        if self.closure.is_some() {
+            // ADR 1774 amendment 5: the closure takes its first pass with this flux, which was relative to the old motion of the faces
+            let rb = self.boundary_density(&self.effective_pbc(), &self.p.values);
+            let rho_f = self.face_values(&self.rho, &rb);
+            for (f, m) in mesh_flux.iter().enumerate() {
+                let shift = self.mesh_flux.get(f).copied().unwrap_or(0.0) - m;
+                if shift == 0.0 {
+                    continue;
+                }
+                if f >= n_int && sealed[f - n_int] {
+                    (self.phi[f], self.vflux[f]) = (0.0, 0.0);
+                } else {
+                    self.phi[f] += rho_f[f] * shift;
+                    self.vflux[f] += shift;
+                }
+            }
+        }
         self.geom = new;
         self.rec_inv = self.build_reconstruction();
         self.moving = Some(MovingStep {
@@ -158,6 +177,9 @@ impl VarDensitySolver {
             shift,
         });
         let info = self.advance(dt);
+        if let Some(closure) = &self.closure {
+            closure.lock().unwrap_or_else(PoisonError::into_inner).mesh_stands();
+        }
         self.wall_work = dt * self.wall_power();
         self.mesh_flux = self.moving.take().map(|m| m.mesh_flux).unwrap_or_default();
         info

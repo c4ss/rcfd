@@ -1479,14 +1479,25 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   128. Refine the mesh before you use the values of single wall faces.
   `solver.linear_upwind_limiter` does not act on k and omega. Errors: other models, `real_gas`,
   `sst_variant = "bsl"`, `wall_omega = "low_re"`, `roughness_height`,
-  `time_fallback = "euler"`, `solver.time_scheme = "bdf2_bounded"`, laminar regions, moving meshes. Settings of a running
+  `time_fallback = "euler"`, `solver.time_scheme = "bdf2_bounded"`, laminar regions. Settings of a running
   simulation cannot be changed. The heat transfer has not been compared with measurements yet.
+  `fluid.density_scheme` is `linear_upwind` by default, without a limiter: in time the density can then keep a step from settling,
+  even in a laminar gas on a mesh at rest. `"upwind"` settles there.
+  **On a moving mesh** (F-1585, ADR 1774; not all of its checks are met) it runs with `deformation = "smoothing"` and implicit Euler,
+  and through `[dynamic_mesh.meshes]`; the wall distance is computed afresh in every step. Other models are refused there.
+  **Known problem: with a moving valve most time steps do not settle.** See
+  [turbulence on a moving mesh](dynamic-mesh.md#turbulence-in-a-gas-on-a-moving-mesh) before you use such results.
 * `energy.viscous_heating` (false): viscous heating in the energy equation, the viscous work `div(tau . u)` of the
   total enthalpy in the compressible mode, the dissipation `tau : grad u` in the low_mach mode; `energy.heat_source`
   (W/m3, 0): a uniform volumetric heat source. Both need `fluid.density = "ideal_gas"` (errors otherwise) and work
   with the steady and the transient solver. With either of them, or in transient runs, an adiabatic wall also removes
   the kinetic-energy diffusion flux through the wall (ADR 0009 section 5); the steady runs without them keep the
   pre-ADR 0009 wall condition so that their results are unchanged.
+  **Gap of the default:** with `viscous_heating = false` the friction heat is missing. An adiabatic wall is then too cold by about
+  `0.18 M^2` of the gas temperature in air: 0.2 percent at Mach 0.1, 1.6 at Mach 0.3, 18 at Mach 1. Switch it on for fast gas.
+  **Gap that remains with the key on:** with k-omega SST the heating is unchecked, and with a wall function the friction heat in the
+  wall layer and the work of a moving wall are not right ([ADR 1778](adr/1778-f1693-proposal-friction-heat-with-turbulence-and-moving-walls.md)).
+  For a gap near the speed of sound use `fluid.mode = "compressible"`: `low_mach` has no speed of sound and cannot choke.
 * `initial.velocity_expression_x`, `_y`, `_z` (m/s, expressions of x, y, z evaluated at the cell centres): a
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
   (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
@@ -3477,7 +3488,7 @@ ADR 1354); with layering it is a located error at `dynamic_mesh.enabled`, as eve
 | `dynamic_mesh.slide.on` | `shape` (default in the table), `faces` | optional table `[dynamic_mesh.slide]` (F-1593, ADR 1678; absent = `faces`), with `deformation = "smoothing"`: the points of a wall that neither moves nor is fixed stay on its true shape (a plane, cylinder or cone recognised from the first points, else the first triangles), or move across the normals of the first faces, which leaves a curved wall. The table records the monitor `wall_distance` in m |
 | `dynamic_mesh.slide.walls.<patch>.shape` | `auto` (default), `plane`, `cylinder`, `cone`, `surface` | the shape of the whole patch, where the recognised one is not right (a round wall of few flat sides). Refused when a first point is farther from it than 1e-3 of the size of the patch |
 | `dynamic_mesh.slide.walls.<patch>.point`, `.axis`, `.radius`, `.half_angle` | list of 3, `[]`; float, 0 | where that shape is: a point on the plane or the axis, the normal or the axis, the radius at the point, the half angle in rad of a cone that opens along the axis. None of them = fitted to the first points |
-| `dynamic_mesh.meshes.<name>.file`, `.time` | string, `""`; time, 0 | optional table of named entries (F-1509, ADR 1673): meshes that the run changes to on the way, in the order of their times, with `deformation = "smoothing"`, a prescribed motion, laminar flow, `piso` / `pimple` or the variable-density solver with an ideal gas. The file is read as `mesh.file`, holds the mesh as it is at its time, with the walls where the motion has them, and has the patches of the first mesh in the same order. The time lies after 0 and before `solver.end_time`; the steps up to it, and from the last change to the end, are of equal length and at most `solver.dt`, so that one of them ends on it. The run records `mesh_volume_step` and `mesh_pressure_step` at each change. See `docs/dynamic-mesh.md` |
+| `dynamic_mesh.meshes.<name>.file`, `.time` | string, `""`; time, 0 | optional table of named entries (F-1509, ADR 1673): meshes that the run changes to on the way, in the order of their times, with `deformation = "smoothing"`, a prescribed motion, laminar flow with `piso` / `pimple`, or the variable-density solver with an ideal gas (laminar or, F-1585, `k_omega_sst`). The file is read as `mesh.file`, holds the mesh as it is at its time, with the walls where the motion has them, and has the patches of the first mesh in the same order. The time lies after 0 and before `solver.end_time`; the steps up to it, and from the last change to the end, are of equal length and at most `solver.dt`, so that one of them ends on it. The run records `mesh_volume_step` and `mesh_pressure_step` at each change. See `docs/dynamic-mesh.md` |
 | `dynamic_mesh.meshes.<name>.closes`, `.opens` | list of two walls, empty | the walls on the sides of a narrow gap that this mesh leaves out, or has again (F-1509, ADR 1673 amendment 5). See `docs/dynamic-mesh.md` |
 | `dynamic_mesh.meshes.<name>.gap_volume` | float, 0 (m3) | volume of that gap, within 1e-6 of the volume of the mesh |
 | `dynamic_mesh.meshes.<name>.separates` | bool, `true` | the gap is the only way between two spaces; `false` = there is a way round it |

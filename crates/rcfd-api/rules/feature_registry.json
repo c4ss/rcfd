@@ -398,6 +398,9 @@
     {"id": "dm_meshes_turbulence", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"count": "dynamic_mesh.meshes", "op": "gt", "value": 0}, {"path": "turbulence.model", "op": "ne", "value": "laminar"}]}, "enforced_by": "dynmesh.rs::check_meshes"},
     {"id": "dm_meshes_real_gas", "feature": "dynamic_mesh", "kind": "conflicts", "when": {"all": [{"count": "dynamic_mesh.meshes", "op": "gt", "value": 0}, {"path": "fluid.density", "op": "eq", "value": "real_gas"}]}, "enforced_by": "dynmesh.rs::check_meshes"}
   ],
+  "narrowed_f1585": [
+    {"id": "dm_meshes_turbulence", "and": {"not": {"all": [{"path": "fluid.density", "op": "eq", "value": "ideal_gas"}, {"path": "turbulence.model", "op": "eq", "value": "k_omega_sst"}]}}}
+  ],
   "conditions": [
     {"id": "tu_energy", "feature": "turbulence", "kind": "conflicts", "when": {"path": "energy.enabled", "op": "eq", "value": true}, "enforced_by": "turb.rs::check"},
     {"id": "tu_nu", "feature": "turbulence", "kind": "requires", "when": {"any": [{"path": "physics.nu", "op": "gt", "value": 0}, {"path": "fluid.density", "op": "ne", "value": "constant"}]}, "enforced_by": "turb.rs::check"},

@@ -173,7 +173,7 @@ pub fn case_schema() -> Schema {
             "grading",
             Schema::float(1.0)
                 .at_least(1e-6)
-                .doc("Last/first cell size ratio in the radial or y direction (1 = uniform)"),
+                .doc("Cell size ratio (1 = uniform). Radial direction: last over first cell. box_2d (x and y) and channel_2d (y): largest over smallest cell, small at both ends"),
         )
         .field(
             "periodic_x",

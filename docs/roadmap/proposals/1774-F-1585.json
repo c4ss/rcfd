@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1774",
+  "item": "F-1585",
+  "base": "04f537b22fb917ae40d9124709ca5a0adbe81684",
+  "status": "partial",
+  "note": "ADR 1774, 2027-01-01, partial: turbulence.model = k_omega_sst with fluid.density = ideal_gas runs on a mesh that stretches and through a list of meshes; the wall distance is computed afresh in every step. Met in hosted run 53103896380: k and omega under compression against the closed form (1.8e-4 and 4.6e-4, limit 1e-3), the same friction and heat for gas and walls moving together (5.9e-8, limit 1e-6, low_mach), the wall distance bit for bit, the totals at a change of mesh (1.1e-15), the mass flow of an opening valve against the valve held still at three lifts (0.25 %, limit 3 %, from steps of which most did not settle). The planted faults were caught. Missed: the mass of every cell in the valve (4.8e-9 opening, 6.0e-9 at worst, limit 1e-10) and the turbulent box through changes of mesh (T1: a step did not settle). A run with mostly unsettled steps ends with a warning.",
+  "gap": "With a moving valve most steps do not settle and the mass of single cells is not closed to 1e-10 (measured in F-1793, ADR 1849). The 1 percent for the turbulent box with and without changes of mesh is not shown. In compressible mode gas and walls moving together differ by up to 1.6e-3 (reported). No measured valve was compared. Friction heat at moving walls is not right (F-1693). Rows S1 to S3, L1, L2 run first in the checks of the request; the full gate has not run.",
+  "follow_ups": []
+}

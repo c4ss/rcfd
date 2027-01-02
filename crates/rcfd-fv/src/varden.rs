@@ -22,6 +22,7 @@ use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
 use crate::gradient::{green_gauss, least_squares, limiter, Limiter};
+use crate::mesh_change::MeshChange;
 use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, level_cells, pressure_bc, PressureBc,
 };
@@ -299,6 +300,8 @@ pub struct VdSettings {
     /// Component-consistent diagonal (ADR 0010): where the component diagonals differ (a symmetry plane puts its
     /// Dirichlet term on the normal component only) the H operator of component `k` gets `(a_P - a_k) u_k`, with `a_P`
     /// the mean of the component diagonals. Off by default (earlier results stay bit-identical).
+    /// **A case file has it on** (`solver.component_diagonal`): switch it on in a solver built by hand too, or a symmetry plane
+    /// beside sheared flow brakes that flow like a wall.
     pub component_diag_correction: bool,
     /// Pressure coupling with each velocity component's own diagonal, `rAU_k = V / a_kk`, in place of the mean of the three
     /// (F-1228, ADR 1479; ADR 1196 for VOF). Needed where the diagonals differ much: a layer that is thin between two symmetry
@@ -408,8 +411,17 @@ pub struct GasState<'a> {
 
 /// An eddy-viscosity model that the solver asks at the start of every (inner) iteration (F-1503, ADR 1646).
 pub trait EddyClosure: Send {
-    /// A time step of size `dt` starts, at the density `rho`; the updates until the next call belong to it.
+    /// A time step of size `dt` starts, at the density `rho`; the updates until the next call belong to it. On a moving mesh
+    /// `rho` is the old mass of the cells over their new volume.
     fn begin_step(&mut self, dt: f64, scheme: TimeScheme, rho: &[f64]) -> Result<()>;
+    /// The mesh moves to `geom`, whose cells and faces are those of the present one, with the flux `mesh_flux` of every face
+    /// (m^3/s, F-1585, ADR 1774). Called before [`Self::begin_step`]; the flux holds until [`Self::mesh_stands`].
+    fn mesh_moves(&mut self, geom: &Arc<FvGeometry>, mesh_flux: &[f64]) -> Result<()>;
+    /// The moving step is over.
+    fn mesh_stands(&mut self);
+    /// Goes over to the mesh of `change` between two steps; `rho` and `rho_b` are the density of the old cells and boundary
+    /// faces, `rho_new` that of the new cells. On an error the model is unchanged.
+    fn change_mesh(&mut self, change: &MeshChange, rho: &[f64], rho_b: &[f64], rho_new: &[f64]) -> Result<()>;
     /// One sweep of the model on the present state; returns its largest relative change.
     fn update(&mut self, gas: &GasState) -> f64;
     /// Dynamic eddy viscosity of the cells (Pa s).
@@ -1517,7 +1529,9 @@ impl VarDensitySolver {
         }
         if let Some(closure) = &self.closure {
             let mut model = closure.lock().unwrap_or_else(PoisonError::into_inner);
-            model.begin_step(dt, tr.scheme, &self.rho)?;
+            // a moving step has scaled the old density by `V0/V1`
+            let moved = self.levels.first().filter(|_| self.moving.is_some());
+            model.begin_step(dt, tr.scheme, moved.map_or(&self.rho, |l| &l.rho))?;
         }
         if self.levels.is_empty() {
             let snap = self.snapshot();

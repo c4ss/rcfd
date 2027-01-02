@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test varden_sst_moving_f1585 q1_gas_squeezed_from_all_sides_and_let_out_follows_the_closed_form
+diff --git a/crates/rcfd-turb/src/sst/variable_density.rs b/crates/rcfd-turb/src/sst/variable_density.rs
+--- a/crates/rcfd-turb/src/sst/variable_density.rs
++++ b/crates/rcfd-turb/src/sst/variable_density.rs
+@@ -447,7 +447,7 @@
+         let mut volume_flux: Vec<f64> = gas.mass_flux.iter().zip(gas.rho_face).map(|(m, r)| m / r).collect();
+         if let Some(moved) = &self.mesh_flux {
+             // the mass flux is the one through the moving faces; the gas itself swells by what the faces sweep too
+-            volume_flux.iter_mut().zip(moved).for_each(|(v, m)| *v += m);
++            volume_flux.iter_mut().zip(moved).for_each(|(v, m)| *v += 0.0 * m);
+         }
+         let dil: Vec<f64> = divergence(&g, &volume_flux)
+             .iter()
