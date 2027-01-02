@@ -29,7 +29,7 @@ const R_GAS: f64 = 287.0;
 /// Total temperature in the cylinder, K, and the pressure behind the port, Pa.
 const T0: f64 = 293.0;
 const OUTLET: f64 = 101_325.0;
-/// The speed along the axis at the start of stage 2, m/s: from rest the first iteration runs away (amendment 3).
+/// Stage 2 starts with this speed at the end of the port, m/s, from rest 40 mm behind the plate; no wall lies across it (amendment 4).
 const START: f64 = 100.0;
 /// The valve is calculated as a quarter.
 const PARTS: f64 = 4.0;
@@ -497,7 +497,7 @@ enabled = true
 viscous_heating = true
 relax = 0.5
 [initial]
-velocity = [{START:?}, 0.0, 0.0]
+velocity_expression_x = "{START:?} [m/s] * min(1.0, max(0.0, (x - 0.04 [m]) / 0.06 [m]))"
 pressure = {p0:?}
 temperature = {T0:?}
 [turbulence]

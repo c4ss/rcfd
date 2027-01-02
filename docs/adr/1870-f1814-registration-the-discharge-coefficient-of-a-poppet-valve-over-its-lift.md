@@ -282,3 +282,35 @@ Hosted runs on `gate/f1814`, Ubuntu. No flow or coefficient was printed, and no 
 So `kept` is needed, as amendment 1 has it. First order settles best, but its error is two thirds of the limit; it is not taken. **A risk stays:** behind the shock the flow along a wall may swing, and then the outlet does not meet the rule of 1e-3. That would be a miss by "Settled" and is not hidden by looking at the inlet alone.
 
 F1 asks for exit code 5, for no value out of range, and for bounded flows and tap pressure. A new ignored test runs the same mesh for 1500 iterations, since two of the starts above broke only late.
+
+## Addendum 2 (2027-01-02): who will meet the runaway from rest
+
+Gas at rest, a total pressure at one end and a much lower pressure at the other is the first thing a user of this solver will try, and it runs away at the first iteration on a regular mesh too, with the default relaxation and with a lower one. It is a fault of the start in this solver and not of this case. F-1839 (ADR 1895, on its branch) lets the warning name the start at rest and `initial.velocity`. It does not cure the runaway.
+
+## Amendment 4 (2027-01-02, before any run that gives a coefficient): the start follows the walls
+
+**The start of amendment 3 does not hold on the valve.** Run 53237498639: C1 and C2 pass and the planted fault is caught, but F1 and the run of 1500 iterations leave the range at the first iteration (density 1.9e4 kg/m3) and end at the fourth. **Amendment 3 concluded wrongly that the mesh plays no part.** What it had shown is that a start at rest runs away on a regular mesh too. From that it took that a start that holds on the nozzle holds on the valve. It does not follow: the walls of the nozzle lie along the flow of 100 m/s, and those of the valve lie across it in several places, with first cells of 0.05 mm. The nozzle had neither, so it could not show this fault.
+
+**The likely cause is a wall across the start.** The cell is at x 2.88 mm, r 21.67 mm, in the first layer (0.05 mm) in front of the ring face of the plate at x 2.90 mm, which 100 m/s along the axis meets head on. The nozzle does the same when its start points at its wall. Laminar, relaxation 0.5, 0.3, 0.5:
+
+| Start | Cells across | Result |
+|---|---|---|
+| 100 m/s along the duct | 24, 120 | holds 50, holds 400 |
+| 100 m/s across, at the wall | 24 | density out of range at iteration 3 |
+| 100 m/s across, at the wall | 120 | density out of range at iteration 1, ends at 8 |
+| 10 m/s across, at the wall | 24, 120 | holds 50, holds 20 |
+| at rest, then along the duct up to 100 m/s before the outlet | 24, 120 | holds 2000, holds 400 |
+
+**Every run of stage 2 now starts at rest up to x = 40 mm, and from there the speed along the axis grows evenly to 100 m/s at x = 100 mm.** There the port is a straight ring, so no wall lies across. Pressure, temperature, outlet and relaxation stay as in amendment 3. No limit changes.
+
+Shown on the valve only when F1 and the run of 1500 iterations pass.
+
+**Tried on the valve itself before the next hosted run.** Lift 4 mm, 38 092 tetrahedra without layers, made from the same surface with `project build-mesh --family surface` (size 6 mm, 0.8 mm at the least). Settings of stage 2 with k-omega SST, without any report of a flow:
+
+| Start | Result |
+|---|---|
+| at rest (amendment 2) | speed out of range at iteration 2, at the outlet; ends at 3 |
+| 100 m/s everywhere (amendment 3) | density out of range at iteration 1, at x 2.87 mm, r 21.87 mm, in front of the same ring face; ends at 3 |
+| this amendment | holds 100 iterations, nothing out of range |
+
+Not shown by it: the layers, and anything after iteration 100.
