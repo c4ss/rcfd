@@ -68,3 +68,12 @@ With a heating of one millionth the default norm cannot reach 1e-8 either: round
 | E4b | walls at 2.02 | as E4 was | D1 | equal | exact | code verification |
 
 The decision rule takes E4a and E4b in the place of E4. The documentation says how weak a heating `balance` still resolves.
+
+## Amendment 2, 2027-01-02: first hosted run, E4b and E5 missed
+
+Run 53241548061 (Linux, at 9daa338dd): clippy and 12 of 14 tests green, E1, E2, E3 and E4a among them. **E4b and E5 missed.** Both compare the default with `balance` inside one program on one machine, so this is no difference between systems. Both runs end as converged at the same iteration (80 and 83), but the recorded `res_T` differ, for two reasons:
+
+1. **A fault of the code.** With `balance` the residual came from `residual_parts`, which sums the rows of the matrix in another order than `normalised_residual`. The last digits differ from iteration 2 on: 2e-15 of the value at first, 1e-6 of it where `res_T` is near 1e-9. Cured: the residual is always that of `normalised_residual`, and `residual_parts` only decides whether it counts as zero.
+2. **A fault of the rows.** D1 makes `res_T` zero below the floor, and a run passes the floor before it ends. In E4b that is from iteration 49 on, where the default gives 2.9e-9; in E5 from iteration 72 on, where it gives 3.7e-11. Both lie below the target of 1e-8, so nothing is decided by it. But "every `res_T` equal" contradicts D1, and cannot hold.
+
+The test stopped at the comparison of `res_T`, so the equality of temperature and velocity has not been judged yet. By the decision rule nothing is merged with this miss. The rows stand as they are until the lead or the maintainer has decided on their wording.

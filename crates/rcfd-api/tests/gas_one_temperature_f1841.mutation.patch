@@ -1,14 +1,14 @@
 # expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gas_one_temperature_f1841 e1_e2_the_key_lets_a_gas_of_one_temperature_converge
 diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
-index 561835390..3554bc8a3 100644
+index 6e0d51bfd..dfc2fc220 100644
 --- a/crates/rcfd-fv/src/varden.rs
 +++ b/crates/rcfd-fv/src/varden.rs
-@@ -1735,7 +1735,7 @@ impl VarDensitySolver {
-                 *b += q * v * scale;
+@@ -1736,7 +1736,7 @@ impl VarDensitySolver {
              }
          }
--        let res = if s.energy_balance_norm && self.coef.is_none() {
-+        let res = if false && s.energy_balance_norm && self.coef.is_none() {
+         let mut res = normalised_residual(&m, &cells);
+-        if s.energy_balance_norm && self.coef.is_none() {
++        if false && s.energy_balance_norm && self.coef.is_none() {
              let parts = residual_parts(&m, &cells);
-             parts.res_balance(parts.scale)
-         } else {
+             // only the zero is taken over: the sums of `parts` run in another order, so its residual has other last digits
+             if parts.res_balance(parts.scale) == 0.0 {

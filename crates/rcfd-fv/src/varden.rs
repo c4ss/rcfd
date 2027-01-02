@@ -1735,12 +1735,14 @@ impl VarDensitySolver {
                 *b += q * v * scale;
             }
         }
-        let res = if s.energy_balance_norm && self.coef.is_none() {
+        let mut res = normalised_residual(&m, &cells);
+        if s.energy_balance_norm && self.coef.is_none() {
             let parts = residual_parts(&m, &cells);
-            parts.res_balance(parts.scale)
-        } else {
-            normalised_residual(&m, &cells)
-        };
+            // only the zero is taken over: the sums of `parts` run in another order, so its residual has other last digits
+            if parts.res_balance(parts.scale) == 0.0 {
+                res = 0.0;
+            }
+        }
         m.relax(s.alpha_h, &cells);
         let mut x = cells;
         m.solve(&mut x, &s.energy_solver);
