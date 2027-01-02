@@ -351,10 +351,11 @@ fn bad_end(sim: &Simulation, step: Option<&crate::sim::StepSummary>) -> Option<(
         return Some((m, true));
     }
     let failure = sim.failure().map(String::from);
-    if step.is_some_and(|s| !s.res_u.is_finite() || !s.res_p.is_finite()) {
-        let guard = failure.filter(|_| sim.diverged());
+    let flat = sim.mesh_squeezed();
+    if !flat && step.is_some_and(|s| !s.res_u.is_finite() || !s.res_p.is_finite()) {
+        // F-1739, ADR 1795 D2: whatever ended the step is said, such as an error of the moving mesh
         return Some((
-            guard.unwrap_or_else(|| "residual is not finite (diverged)".into()),
+            failure.unwrap_or_else(|| "residual is not finite (diverged)".into()),
             true,
         ));
     }

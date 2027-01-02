@@ -185,6 +185,10 @@ enum What {
     Volume(f64),
 }
 
+/// How the message of a cell that is flat or turned over names its volume; a run knows by it what ended its moving mesh
+/// (F-1739, ADR 1795).
+pub const NO_VOLUME: &str = "non-positive volume";
+
 impl std::fmt::Display for CellFault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let c = self.cell;
@@ -196,7 +200,7 @@ impl std::fmt::Display for CellFault {
             ),
             What::Open(a, b) => write!(f, "cell {c} is not closed: edge ({a},{b}) has no matching reverse edge"),
             What::AreaSum => write!(f, "cell {c}: face area vectors do not sum to zero"),
-            What::Volume(v) => write!(f, "cell {c} has non-positive volume {v}"),
+            What::Volume(v) => write!(f, "cell {c} has {NO_VOLUME} {v}"),
         }
     }
 }
