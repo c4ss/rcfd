@@ -106,7 +106,6 @@ pub mod steep_faces;
 pub mod study;
 mod symmetry_face_opt;
 mod symmetry_opt;
-mod thin_wedge_hint;
 pub mod time_watch;
 pub mod timectl;
 pub mod turb;
@@ -124,6 +123,7 @@ pub mod wall_force;
 mod wall_friction_hint;
 pub mod wall_motion;
 pub mod wall_opts;
+mod wedge_hint;
 pub mod workflow;
 pub mod zone_sources;
 

@@ -1141,7 +1141,7 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
     out.extend(crate::upwind_gradient_opt::rule(case, mesh));
     out.extend(mesh.lost_faces().iter().map(|l| lost_faces_rule(case, l)));
     out.extend(crate::wall_friction_hint::rule(case, mesh));
-    out.extend(crate::thin_wedge_hint::rule(case, mesh));
+    out.extend(crate::wedge_hint::rule(case, mesh));
     out
 }
 
