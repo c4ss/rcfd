@@ -61,3 +61,38 @@ The cases were run by hand with the program without the key, so in the form `kep
 | M4, periodic box, `pimple`, 5 steps, start velocity that does not conserve mass | 269.4 and 333.7 K | 3e-6 |
 
 So runs in time have the fault as well, and it is largest where the start does not conserve mass: the temperature then keeps an error of a tenth of its value although the residual at the end looks small. M4 is the row in time that matters most. It gets no new limit; its `kept` side must in addition be above 1e-2, so that the row keeps showing a fault of this size.
+
+## Amendment 2, 2027-01-02: a flow that a user meets, before the first judged run
+
+Another agent compared both values in three flows that had nearly settled. They gave the same digits, as S1 asks. M1 to M4 show the fault, but with settings chosen to show it. So the question was whether an ordinary case has it.
+
+It has. The case is the cylinder in cross-flow at Reynolds number 100 of `example-projects/wind-tunnel`, with its mesh, its time step and its default solver settings. Added are a temperature and a scalar that are the same in the whole flow and at the far field, no heat through the cylinder, and a uniform start velocity of 1 m/s. Run by hand with the program without the key, so in the form `kept`:
+
+| Run | Lowest and highest temperature, 300 K everywhere at the start | Lowest and highest scalar, 1 everywhere | Continuity residual |
+|---|---|---|---|
+| `piso`, 1 step | 85.8 and 545.8 K | within 1.1e-8 | 6e-11 |
+| `piso` and `pimple`, 20 steps (1.25 s) | 231.6 and 313.2 K | within 5e-10 | not above 1e-10 |
+| the start velocity of the example, 80 steps (5 s) | 289.1 and 303.0 K | within 1e-10 | not above 1e-10 |
+| the same, 640 steps (40 s) | 297.0 and 300.6 K | within 1e-10 | not above 1e-10 |
+| `simplec`, stopped after 10 iterations | 299.96 and 300.06 K | within 2.8e-4 | 1.2e-7 |
+| `simplec`, stopped after 200 iterations | 299.9996 and 300.002 K | within 3e-5 | 7e-14 |
+
+**Cause in time.** The temperature is solved before the flow in each step, because buoyancy needs it. It is carried by the flux at the start of the step. In the first step that is the flux of the start velocity, which does not go around the cylinder. Scalars and species are solved after the flow, with a flux that closes. The continuity residual belongs to the flux after the step, so it does not show the fault.
+
+With the cylinder at 310 K, `upwind` and a conductivity of 0.0143 W/(m K) the temperature of step 1 lies between 220 and 427 K. The scalar with the same numbers stays within 300 and 310. The heat of the cylinder has the wrong sign in step 1 (4.3 W into it instead of 1.5 W out), is 12 % too large after 1.25 s, 1.9 % after 5 s and right to 5e-6 after 40 s.
+
+So the key is worth having for runs in time with a temperature. For steady runs the gain is small.
+
+**Design, D5 changed.** `mass_error_heat` must be counted with the flux that carried the temperature. The code so far used the flux after the step, so in time it would have given nearly zero in exactly this case.
+
+New rows. All on the cylinder above with `piso`, 20 steps, uniform start velocity:
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| M5 | uniform temperature, every step: largest relative departure with `removed`; with `kept` | 1e-8; above 1e-2 | as M3 | 1e-10 | 100 | code verification |
+| B2 | cylinder at 310 K, `upwind`, every step: temperature beyond 300 and 310 K with `removed`; with `kept` | 1e-7 K; above 1 K | D1: no new extreme; 1e-8 of the range of 10 K | 1e-9 K | 100 | code verification |
+| S3 | step 1 of B2 with `removed`: heat stored, plus heat out of the cylinder and the far field, minus `mass_error_heat`, over the heat of the cylinder | 1e-6 | one sum by two routes; the heat stored is a difference of sums about 1e5 larger | 1e-8 | 100 | code verification |
+
+The heat of the cylinder with `removed` against the flux of the scalar is printed, not judged: the two use fluxes of different times.
+
+**Not changed:** the default. That an ordinary run in time starts with such a temperature is a fault of the default form too. Its cure would be to carry the temperature by a start flux that closes, or to make `removed` the default in time. Both change results that exist, so that is a question for the maintainer.
