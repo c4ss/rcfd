@@ -22,6 +22,8 @@ jobs:
         with:
           toolchain: "1.99.0"
           components: rustfmt, clippy
+      - name: programs
+        run: cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace --bins
       - name: linear algebra, tool server and workspace
         if: always()
         run: cargo test --release --locked --no-fail-fast -p rcfd-linalg -p rcfd-mcp -p rcfd-workspace
