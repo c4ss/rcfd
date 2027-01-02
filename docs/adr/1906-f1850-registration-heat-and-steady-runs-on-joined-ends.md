@@ -86,3 +86,21 @@ Heat that leaves by openings; runs in time; gases (F-1831); turned pairs; the me
 
 - F-1850, two requests. The rule is in the docs with request 1. Request 2 waits for F-1831.
 - Main refuses a turbulence model with `energy` at constant density, so on main the complaint reaches laminar heat, and scalars, k and omega of any steady run.
+
+## Addendum 1, 2027-01-02: rows S1 to S3, program of main
+
+Half a laminar channel, height 0.5, piece of 0.6 by 0.6 with both pairs of sides joined, `nu` 0.005, heat from `zone_sources`, wall at a fixed temperature, `simplec`, `linear_upwind`, 6000 iterations. The gap is the heat flow of the wall over the source, less 1. Bricks: 833 cells. Slanted: layers at the wall and tetrahedra above them.
+
+| Cells | `energy.relax` | more | gap after 200 | after 1000 | at the end | `res_T` at the end |
+| --- | --- | --- | --- | --- | --- | --- |
+| bricks | 1.0 | | 1.3e-3 | -2.3e-8 | -1.1e-12 | 4e-13 |
+| bricks | 0.9 | | 2.3e-2 | 4.5e-7 | 9.5e-13 | 5e-13 |
+| bricks | 1.0 | conductivity linear in T | 3.3e-4 | -1.8e-8 | -5.9e-13 | 4e-13 |
+| slanted | 1.0 | | 6.0e-3 | 7.9e-4 | 7.7e-4 | 1e-13 |
+| slanted | 0.9 | | 1.0e-1 | 1.9e-3 | 7.7e-4 | 3e-13 |
+| slanted | 1.0 | `barth_jespersen` | 5.9e-3 | 7.9e-4 | 7.8e-4 | 2e-8 |
+| slanted | 1.0 | conductivity linear in T | 5.9e-3 | 7.1e-4 | 7.0e-4 | 1e-13 |
+
+- **S1 met. S3 met on bricks. S2 missed**, and S3 on slanted cells too: these runs are at rest, and a gap of 7 to 8 in ten thousand stays. It is the same at 0.9 and 1.0, so it is not the slowness of this item. Where it comes from (the joined faces or the heat report on slanted cells) is open.
+- `energy.relax = 1` was stable in all of them and never slower than 0.9. The docs may advise it, for laminar runs at constant density, as far as these seven runs go.
+- The limit of D2 stays at 1 percent, 13 times this gap. A coarser slanted mesh may have a larger one, so W2 gets a slanted case as well, and the words of the warning must not claim that slowness is the only cause.
