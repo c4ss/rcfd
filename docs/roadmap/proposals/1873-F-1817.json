@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1873",
+  "item": "F-1817",
+  "base": "377fae422933020d08683109da7a7e47e46454b6",
+  "status": "done",
+  "note": "ADR 1873, 2027-01-02: a cycle of [fatigue.states] with friction goes on from its last written pass with --continue-from and has the bits of a run without a stop, also with condensed bodies, on Linux and Windows. --checkpoint writes the state after every pass, and a cycle that ends as not repeated leaves restart.rcfd. contact_solver.change_at tells the change of each pass at named node sets. The state of a static case now also compares symmetric_points (file form 5). A stop within a pass loses that pass.",
+  "follow_ups": []
+}

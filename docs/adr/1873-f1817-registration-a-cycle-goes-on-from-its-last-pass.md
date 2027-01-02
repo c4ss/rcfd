@@ -83,3 +83,25 @@ The lead asked for it. The state of a static case (ADR 1743 D4) tells its contac
 | C1 a static case saved with and without `symmetric_points`: it goes on with the same choice without a warning, is refused by name with the other one, and a file of form 4 goes on with the warning | met | C1 | met | exact | code verification |
 
 B7 reads the first line of form 5. The decision rule for B names C1 too. In B4 the stop is asked for in pass 3 but may take effect in pass 4 or 5 where a pass is short; the check holds for any of these.
+
+## Addendum 1, 2027-01-02: results
+
+Hosted run 53211400187, on Windows and Linux. **It ran the branch of F-1816 (ADR 1872), commit 47115d097, which holds this branch up to 4a8be5a44 and its own work on top.** There the file of a cycle has a second form, whose lists of changes hold two numbers for each pass and set. The solve, the saved state and the tests of this record are those of this branch.
+
+| Check | Result on both systems | |
+| --- | --- | --- |
+| A1, A2 | change, node, state and number as worked out in the test; the whole mesh has the change of the pass | met |
+| A3, A4 | refused at the key; the same bits with and without it | met |
+| B1, B2, B3 | 3 passes and 3 more have the bits of 6 in one go, for the bar and for the bolted blocks, with and without condensed bodies | met |
+| B4 | stopped by the stop file, and on from `restart.rcfd`: the same bytes of the `.vtu` | met |
+| B5 | 11 changes of the case, each refused by its name | met |
+| B6, B7, B9, C1 | refused with the reason; no file when the cycle repeats; the size by the rule | met |
+| the three planted faults | caught by A1, B1 and B2 | found |
+| B8 | all tests of the library of solids, and those of the solid case, the command line and the run service that are near: 1857 green on Windows, none red; on Linux 1795 green and 62 red, which hold bits recorded on Windows | met for these |
+
+- **Sizes.** The file of the bolted blocks has 132 830 bytes, and 357 598 with condensed bodies; the rule without the contact entries says 128 160. Without condensed bodies the bar with few cells has 18 533 for 16 128.
+- **Before the run** the same was found by hand on Windows with this branch alone: 3 and 3 passes give the bytes of 6, for the bar and the blocks, condensed and not. One of the 11 refusals, one more contact, was then named as another mesh. It was repaired, and B5 above shows it.
+- **Open of B8:** the remaining tests, among them those of the factors (`rcfd-linalg`) and of the tool server, have not run with this item. The checks of the pull request run them.
+- One test near this, `g_a_cycle_that_does_not_repeat_is_no_result`, expects the error of before F-1812 (ADR 1868). It ran with its new wording, which waits for the maintainer and is not on this branch.
+
+**F-1817 is done** if the checks of the pull request hold the rest of B8.
