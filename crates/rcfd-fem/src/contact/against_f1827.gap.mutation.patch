@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --lib b_both_together_is_no_movement
+diff --git a/crates/rcfd-fem/src/contact/against.rs b/crates/rcfd-fem/src/contact/against.rs
+--- a/crates/rcfd-fem/src/contact/against.rs
++++ b/crates/rcfd-fem/src/contact/against.rs
+@@ -187,7 +187,7 @@
+         let centre = mean(places.iter().copied(), if self.area > 0.0 { self.area } else { 1.0 });
+         let turn = nearest(&places, centre, &second).turn.unwrap_or_default();
+         let one = |(p, b): (&Point, &Vec3)| {
+-            let over = cross(turn, sub(p.at[0], p.at[1]));
++            let over = cross(turn, [0.0; 3]);
+             sub(sub(of(&p.carried[0]), *b), over)
+         };
+         Ok(self.points.iter().zip(&second).map(one).collect())

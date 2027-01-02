@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib c_a_swing_that_turns_and_a_mean_that_drifts
+diff --git a/crates/rcfd-api/src/solid_case/swing.rs b/crates/rcfd-api/src/solid_case/swing.rs
+--- a/crates/rcfd-api/src/solid_case/swing.rs
++++ b/crates/rcfd-api/src/solid_case/swing.rs
+@@ -53,7 +53,7 @@
+                     let (a, b) = (pair(now, sign), pair(before, sign));
+                     std::array::from_fn(|c| by * (a[c] - b[c]))
+                 };
+-                let (swing, mean) = (von_mises(&change(-1.0, 1.0)), change(1.0, 0.5));
++                let (swing, mean) = ((von_mises(&pair(now, -1.0)) - von_mises(&pair(before, -1.0))).abs(), change(1.0, 0.5));
+                 let (size, sum) = (von_mises(&mean), (mean[0] + mean[1] + mean[2]).abs());
+                 nodal[n] = nodal[n].max(swing);
+                 for (m, _) in all.iter_mut().zip(of).filter(|(_, p)| p.within.is_none_or(|w| w[n])) {

@@ -623,6 +623,7 @@ impl SolidCase {
             fits: Vec::new(),
             solved: None,
         };
+        self.change_at_errors(&setup.path, model.mesh())?;
         self.place_gaps(&v["contacts"], model, &mut setup)?;
         setup.stages = self.stages(&v["contact_solver"], &setup.contacts);
         if held.is_empty() {

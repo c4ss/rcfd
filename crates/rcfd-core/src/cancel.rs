@@ -9,13 +9,16 @@
 //! looks at [`asked`] (F-1304, ADR 1434): a cancel then unwinds nothing, the work ends by itself with its files written,
 //! and the request gets no answer.
 //!
+//! Work whose steps take long calls [`by_long_steps`]: where the one who stops can do it again ([`Token::stops_twice`]) it
+//! is work by steps, and the second stop, [`Token::cancel_now`], unwinds it after all (F-1812, ADR 1868).
+//!
 //! Without a token on the thread, which is every program but those servers, all of this does nothing.
 
 use std::any::Any;
 use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -24,6 +27,8 @@ const CANCELLED: u8 = 1;
 const BEGUN: u8 = 2;
 const BY_STEPS: u8 = 3;
 const ENDING: u8 = 4;
+/// Asked to end, and writing its files.
+const ENDING_BEGUN: u8 = 5;
 /// Loops look at the token at every step whose number has these bits zero.
 const EVERY: usize = 0xFFF;
 
@@ -32,6 +37,10 @@ struct Shared {
     state: AtomicU8,
     /// When the cancel took effect.
     at: OnceLock<Instant>,
+    /// Whether a second stop can come.
+    twice: AtomicBool,
+    /// Whether the work by steps is one that a second stop ends at once.
+    long: AtomicBool,
 }
 
 /// The state of one request: open, cancelled, or begun to write. Clones are the same token.
@@ -69,12 +78,28 @@ impl Token {
     /// The point of no return; false when the request was cancelled before it. Work by steps that was asked to end goes
     /// on writing and gets no answer all the same.
     pub fn begin_write(&self) -> bool {
-        self.step(BEGUN) || self.change(BY_STEPS, BEGUN) || !self.is_cancelled()
+        self.step(BEGUN) || self.change(BY_STEPS, BEGUN) || self.change(ENDING, ENDING_BEGUN) || !self.is_cancelled()
+    }
+
+    /// The same token, for one who can stop a second time by [`Token::cancel_now`].
+    pub fn stops_twice(self) -> Token {
+        self.0.twice.store(true, Ordering::SeqCst);
+        self
+    }
+
+    /// Whether the work ends after a long step and a second stop would end it at once.
+    pub fn takes_second_stop(&self) -> bool {
+        self.0.long.load(Ordering::SeqCst) && self.0.state.load(Ordering::SeqCst) == ENDING
+    }
+
+    /// The second stop: ends work by long steps at its next look, unless it has begun to write. True when it did.
+    pub fn cancel_now(&self) -> bool {
+        self.0.long.load(Ordering::SeqCst) && self.change(ENDING, CANCELLED)
     }
 
     /// Whether work by steps was asked to end.
     pub fn is_ending(&self) -> bool {
-        self.0.state.load(Ordering::SeqCst) == ENDING
+        matches!(self.0.state.load(Ordering::SeqCst), ENDING | ENDING_BEGUN)
     }
 
     /// Whether the cancel took effect and ends the work at its next look.
@@ -166,6 +191,21 @@ pub fn begin_write() {
 pub fn by_steps() {
     with_current(|t| t.step(BY_STEPS));
     point();
+}
+
+/// [`by_steps`] for work whose steps take long, where a second stop can come; nothing for any other token, so that its
+/// cancel ends the work at once.
+pub fn by_long_steps() {
+    let twice = with_current(|t| {
+        let twice = t.0.twice.load(Ordering::SeqCst);
+        if twice {
+            t.0.long.store(true, Ordering::SeqCst);
+        }
+        twice
+    });
+    if twice == Some(true) {
+        by_steps();
+    }
 }
 
 /// Whether the request of this thread, which works [`by_steps`], was cancelled and shall end at its next step.

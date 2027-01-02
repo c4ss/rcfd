@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_last_pass_f1812 a_the_last_pass_is_a_result_with_its_verdict
+diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
+--- a/crates/rcfd-api/src/solid_case/last_pass.rs
++++ b/crates/rcfd-api/src/solid_case/last_pass.rs
+@@ -349,7 +349,7 @@ impl<'a> Passes<'a> {
+         let ended = if self.repeats() {
+             "repeated"
+         } else if number >= self.max {
+-            "max_passes"
++            "repeated"
+         } else if cancel::asked() {
+             "stopped"
+         } else {

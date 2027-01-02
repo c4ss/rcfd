@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_repeat_judges_f1816 j_l_the_change_of_a_region_by_its_own_swing
+diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
+--- a/crates/rcfd-api/src/solid_case/last_pass.rs
++++ b/crates/rcfd-api/src/solid_case/last_pass.rs
+@@ -416,7 +416,7 @@ impl<'a> Passes<'a> {
+         }
+         let whole = c.swing;
+         for (c, set) in c.sets.iter().zip(&mut self.watched) {
+-            let own = c.value * whole / c.swing.max(self.floor);
++            let own = c.value * whole / whole.max(self.floor);
+             set.changes.push(Some([c.value, own]));
+             let rest = missing(&set.own(), self.max);
+             let mut v = json!({

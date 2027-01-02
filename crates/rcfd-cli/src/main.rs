@@ -205,7 +205,11 @@ COMMANDS:
                                a static case with contacts: --checkpoint saves the state of the solve every 120 s,
                                or every n iterations, and at its end; --continue-from goes on from such a file;
                                --stop-file ends any case when this file appears, with the state saved and no
-                               result (exit 7)
+                               result (exit 7); a cycle of states ends after the pass in hand and writes it, and at
+                               once when the file is written again
+                               exit 5 for a cycle of states that did not repeat: its last pass is written
+                               a cycle of states: --checkpoint saves its state after every pass, without it a cycle
+                               that did not repeat leaves restart.rcfd; --continue-from goes on with the next pass
     shape <file> --unit <length> [--within <l>] [--pull x,y,z] [--between a,b]... [--round <region>]... [--sections <n>]
         [--result <file.vtu>] [--spacing <l>] [--weld <l>] [--json] [--out <file.json>]
                                the shape of a closed surface (.stl, .obj, .gltf, .glb, or the boundary patches of a

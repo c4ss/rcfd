@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_cycle_goes_on_f1817 a1_a2_the_change_at_named_sets
+diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
+index 3a86b260d..a538ebe4d 100644
+--- a/crates/rcfd-api/src/solid_case/last_pass.rs
++++ b/crates/rcfd-api/src/solid_case/last_pass.rs
+@@ -99,7 +99,7 @@ impl Change {
+                 }
+                 above[node] |= d > tolerance * range;
+                 for (most, set) in of_sets.iter_mut().zip(sets) {
+-                    if d > most.0 && set.within[node] {
++                    if d > most.0 && !set.within.is_empty() {
+                         *most = (d, Some((k, node)));
+                     }
+                 }

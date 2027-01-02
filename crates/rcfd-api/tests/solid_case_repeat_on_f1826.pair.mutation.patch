@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib d_no_pair_changes_its_amplitude_by_more
+diff --git a/crates/rcfd-api/src/solid_case/swing.rs b/crates/rcfd-api/src/solid_case/swing.rs
+--- a/crates/rcfd-api/src/solid_case/swing.rs
++++ b/crates/rcfd-api/src/solid_case/swing.rs
+@@ -44,7 +44,7 @@
+             ..Moved::default()
+         })
+         .collect();
+-    for i in 0..now.len() {
++    for i in 0..now.len().min(2) {
+         for j in 0..i {
+             for (p, &n) in node.iter().enumerate() {
+                 let pair =

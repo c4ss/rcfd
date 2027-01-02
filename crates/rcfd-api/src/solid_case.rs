@@ -185,8 +185,13 @@ mod by_material;
 pub use by_material::{cell_labels, with_labels};
 mod progress;
 pub use progress::{watching, write_last_state, SolveLine};
+mod last_pass;
+mod sides;
+mod swing;
+pub use last_pass::{not_repeated, NOT_REPEATED};
 mod place_gaps;
 mod preloads;
+pub mod stop;
 pub use preloads::PreloadSetup;
 mod stress_error;
 pub use stress_error::{stress_error_schema, StressErrorSetup};
@@ -8135,12 +8140,24 @@ fn write_part2(mut run: Part2Run, out: &mut Output) -> Result<Part2Run, Vec<Diag
         if let Some(text) = part2_vtu_string(&run) {
             let text = text
                 .and_then(|text| with_labels(&run.setup, text))
+                .and_then(|text| match states_contact::not_repeated(&run.setup) {
+                    Some(change) => rcfd_io::vtk::with_field_number(&text, NOT_REPEATED, change),
+                    None => Ok(text),
+                })
                 .map_err(|e| vec![diag(&t, "output.vtu", e.to_string())])?;
             let p = out.path(&run.setup.vtu);
             out.write(&p, &text, &t, "output.vtu")?;
             outputs.insert("vtu".into(), json!(p.to_string_lossy()));
             run.written.push(p);
         }
+    }
+    // ADR 1873 B2
+    if let Some((name, state)) = states_contact::left_to_go_on(&run.setup) {
+        out.open()?;
+        let p = out.path(name);
+        checkpoint::replace(&p, &state).map_err(|e| vec![diag(&t, "", format!("{}: {e}", p.display()))])?;
+        outputs.insert("restart".into(), json!(p.to_string_lossy()));
+        run.written.push(p);
     }
     if let (Part2Outcome::Coriolis { campbell: Some(c), .. }, Some(Part2Analysis::Coriolis { table, .. })) =
         (&run.outcome, &run.setup.time_random)

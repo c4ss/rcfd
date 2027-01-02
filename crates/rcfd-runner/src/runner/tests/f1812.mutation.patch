@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-runner --target-dir target/mutation --lib g_a_solver_that_ends_after_its_pass_gets_the_time
+diff --git a/crates/rcfd-runner/src/runner.rs b/crates/rcfd-runner/src/runner.rs
+index 41196f6ba..316f064f7 100644
+--- a/crates/rcfd-runner/src/runner.rs
++++ b/crates/rcfd-runner/src/runner.rs
+@@ -1171,7 +1171,7 @@ impl<S: RunStore> Runner<S> {
+                 if a.stopping && !a.asked_again && self.cancelled_again(&a.id) {
+                     (a.asked_again, a.cancel_at) = (true, Some(Instant::now()));
+                 }
+-                let waits = a.stopping && !a.asked_again;
++                let waits = false;
+                 match a.cancel_at {
+                     None => {
+                         a.cancel_at = Some(Instant::now());

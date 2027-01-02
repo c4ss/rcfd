@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --lib t_u_a_ratio_that_climbs_a_little
+diff --git a/crates/rcfd-api/src/solid_case/last_pass.rs b/crates/rcfd-api/src/solid_case/last_pass.rs
+--- a/crates/rcfd-api/src/solid_case/last_pass.rs
++++ b/crates/rcfd-api/src/solid_case/last_pass.rs
+@@ -265,7 +265,7 @@
+     let [.., a, b, c, d, last] = *changes else { return None };
+     let [first, second, third, r] = [b / a, c / b, d / c, last / d];
+     let falls = [first, second, third, r].iter().all(|r| *r > 0.0 && *r < 1.0);
+-    let raised = r + (r - first.min(second).min(third)).max(0.0) / (1.0 - r);
++    let raised = r + 0.0 * first.min(second).min(third);
+     (falls && raised < 1.0).then(|| last * raised / (1.0 - raised))
+ }
+ 

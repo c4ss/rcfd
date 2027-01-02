@@ -59,6 +59,18 @@ const YIELDING_MEMORY: [f64; 2] = [0.8, 1.25];
 const CONTACT_ENTRY: [u64; 2] = [56, 24];
 /// The usual passes through a cycle of states until it repeats (ADR 1737 D15).
 const CYCLE_PASSES: [usize; 2] = [2, 4];
+/// The same with `repeat_judges = "change_and_missing"`: six at least, and twice that as a guess (ADR 1872, amendment 5); a
+/// cycle that creeps needs many more.
+const JUDGED_PASSES: [usize; 2] = [6, 12];
+
+/// The usual passes of a cycle.
+fn cycle_passes(judges_missing: bool) -> [usize; 2] {
+    if judges_missing {
+        JUDGED_PASSES
+    } else {
+        CYCLE_PASSES
+    }
+}
 
 /// The kind of a factor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -576,9 +588,11 @@ fn condensations(setup: &SolidSetup) -> Option<[usize; 2]> {
     };
     let (order, passes): (Vec<usize>, _) = match &b.path {
         StatePath::Separate => ((0..states.len()).collect(), [1, 1]),
-        StatePath::Cycle { order, .. } => {
+        StatePath::Cycle {
+            order, judges_missing, ..
+        } => {
             let place = |name: &String| states.iter().position(|s| s.name == *name);
-            (order.iter().filter_map(place).collect(), CYCLE_PASSES)
+            (order.iter().filter_map(place).collect(), cycle_passes(*judges_missing))
         }
     };
     Some(passes.map(|p| {
@@ -647,7 +661,7 @@ impl Cost {
             // ADR 1737 D15: tightened once, then each state; a cycle goes through them again until it repeats
             let first = usize::from(!b.preloads.is_empty());
             let passes = match b.path {
-                StatePath::Cycle { .. } => CYCLE_PASSES,
+                StatePath::Cycle { judges_missing, .. } => cycle_passes(judges_missing),
                 StatePath::Separate => [1, 1],
             };
             if b.contacts.is_empty() {

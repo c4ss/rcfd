@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_tightening_f1827 l_m_n_the_numbers_of_the_tightening
+diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
+index 86fd396fa..0550555f3 100644
+--- a/crates/rcfd-api/src/solid_case/states_contact.rs
++++ b/crates/rcfd-api/src/solid_case/states_contact.rs
+@@ -524,7 +524,7 @@ fn same_tightening(a: &OfTightening, b: &OfTightening) -> bool {
+         let mut pairs = a.sections.iter().zip(&b.sections);
+         pairs.all(|(x, y)| (x[k] - y[k]).abs() <= SAME_TIGHTENING * most)
+     };
+-    a.sections.len() == b.sections.len() && near(0) && near(1)
++    a.sections.len() == b.sections.len() || near(0) && near(1)
+ }
+ 
+ /// The number of the mesh of `model` with those of its node sets that `text` names. What names no node set, so those of

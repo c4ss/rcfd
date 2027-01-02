@@ -77,7 +77,7 @@ left and the residual is at most 100 times the tolerance, also a tolerance the c
 | `[bodies.<name>]` | in the place of `[mesh]`: `file` with `quadratic` or `element_order`, or a box (`element`, `origin`, `lengths`, `divisions`); the sets of a body are named `<name>.<set>` ([below](#several-bodies-ties-and-contact)) |
 | `[ties.<name>]` | `surfaces` (two surface sets, required), `method` = `mortar` (default) / `node_to_surface`, `tolerance` (length, default 0.05 of the face size), `interference` (length, default 0) |
 | `[contacts.<name>]` | `surfaces` (two surface sets, required), `interference` or `gap` (length, default 0, or an expression of the place), or `table` (CSV), `axis` with `axis_point` ([below](#a-gap-that-depends-on-the-place)), `drawn_distance` (`"count"`; [`"ignore"`](#several-bodies-ties-and-contact) takes the surfaces as lying on each other in the mesh), `penalty` (N/m^3, default 100 E/h), `friction` (coefficient, default 0) ([below](#friction-and-the-stages-of-a-loading)) |
-| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `sliding` (`"finite"`; [`"small"`](#one-answer-for-bodies-that-slide-little)), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)), `condensed_factor` (`"memory"`; `"file"` keeps the factor of the condensed bodies on the disk, [below](#less-memory-for-condensed-bodies)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3) ([below](#fatigue-with-contacts-friction-and-preloads)) |
+| `[contact_solver]` | `steps` (default 1, in each stage), `stages` (lists of names of loads, default one stage with all), `tolerance` (length, default 1e-6 of the face size), `search_distance` (length), `max_iterations` (30; with friction 200), `sliding` (`"finite"`; [`"small"`](#one-answer-for-bodies-that-slide-little)), `open_start` (default false: a body may touch nothing at the start, [below](#a-body-that-starts-without-touching)), `symmetric_points` (default false: on faces of 10-node tetrahedra 12 points that treat the corners alike, [below](#several-bodies-ties-and-contact)), `condense` (`off`, `on` or `auto`: factor the bodies once and iterate on their contact nodes only, always or where it is estimated to be faster, [ADR 1724](adr/1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md); once for the tightening of the preloads, the loads and all states, and again only where the report says why under `contact_condensation.again`, [ADR 1754](adr/1754-f1672-registration-tightening-and-loads-share-one-condensation.md)), `condensed_factor` (`"memory"`; `"file"` keeps the factor of the condensed bodies on the disk, [below](#less-memory-for-condensed-bodies)); with friction and `[fatigue.states]` also `state_path` = `separate` / `cycle` (required), `cycle` (names of all states), `max_passes` (20), `repeat_tolerance` (1e-3), `repeat_judges` (`change`; `change_and_missing`), `change_at` (sets whose own change is told), `repeat_at` (sets that judge in place of the whole model), `repeat_floor` (1e6 Pa) ([below](#fatigue-with-contacts-friction-and-preloads)) |
 | `[stress_error]` | `limit` (default 0.1); an empty table is enough: the likely error of the stress, and whether the largest one can be trusted ([below](#how-far-the-stress-can-be-trusted)) |
 | `[yielding]` | `materials.<name>` (`yield_strength`, `hardening`, `hardening_rule`), `cycles` (default 1), `cycle_stages` (default all): metal that yields ([below](#metal-that-yields)) |
 | `[growth]` | `surface` (a surface set, required), `by` = `von_mises` (default) / `fatigue`, `target` (stress) or `target_safety`, `keep_volume`, `rounds` (30), `even_within` (0.02), `stay` (surface sets), `smallest_radius`, `smallest_wall`, `largest_move`, `smoothing` (lengths), `continue_from`, `[growth.cases.<name>]` with `loads`: the surface moves until its stress is even ([below](#a-surface-that-grows-where-its-stress-is-high)) |
@@ -1237,12 +1237,99 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   service. The two can differ much: in a bar pulled over a rough floor the amplitude is a third smaller at one place, and zero
   instead of an eighth of the pull at another.
 - **It repeats** when the stress of no state changes from one pass to the next by more than `repeat_tolerance` (default 1e-3) of the
-  largest difference between two states. Without that after `max_passes` (default 20) the run ends with an error: friction can carry a
-  part a little further in every pass, and there is no cycle then.
+  largest difference between two states. After each pass from the second on a line tells this change, the node and the state where
+  it is largest, the nearest contact, and how many nodes are above the tolerance. A change that falls from pass to pass is a part
+  that still creeps; one that goes up and down at one node is a point of a contact that opens and closes.
+  The stress can repeat while a body still walks by the same step in every pass: `change` in `passes.contacts` shows that (F-1827, below).
+- **Without a repeat after `max_passes`** (default 20) the last pass is written all the same, and the run ends with exit 5. Its
+  values are no state of service. The first warning of the report says `NOT REPEATED`, `passes` has `verdict = "not repeated"`, and
+  the `.vtu` has the field number `states_not_repeated` with the last change (-1 after a single pass). Friction can carry a part a
+  little further in every pass, and there is no cycle then. When the changes fall steadily, the line and `still_missing` give the
+  sum of what is to come if they go on so. That is an estimate: in a small case it was three times too low at pass 6 and right to
+  12 % from pass 21 to 61. A small last change does not mean that little is missing:
+  a cycle that counts as repeated while the estimate is above `repeat_tolerance` has a warning with both numbers. The estimate needs
+  three changes, so a cycle that repeats before pass 4 has none and no such warning. The line and
+  `no_estimate` then say why nothing could be estimated.
+- **What has to be small** is the change of the last pass alone by default. That says little when friction lets a part creep: in two small
+  cases that counted as repeated, up to 27 and 112 times the tolerance was still to come. With `repeat_judges = "change_and_missing"`
+  the estimate of what is still to come has to be within `repeat_tolerance` too, in three passes one after another, and the changes must
+  fall no slower than in the pass before (F-1816,
+  [ADR 1872](adr/1872-f1816-registration-a-cycle-repeats-only-when-little-is-missing.md)), or so little slower that the estimate stays
+  within the tolerance when it counts on that going on (F-1826). So it ends in pass 6 at the earliest. In the
+  same two cases at most 2.3 times the tolerance was then still to come. Changes that do not fall count as if they went on for
+  `max_passes` passes. `passes` has the number as `missing`.
+- **It is an estimate and no bound.** At the worst tolerance 1.5 times `repeat_tolerance` was still to come in a row of changes where a slow
+  part lay under a fast one, and 2.3 times in the press fit. **No rule on the changes sees a node that starts to slide after the end**;
+  far more can be to come then. If that is possible in your part, let some more passes run with a smaller `repeat_tolerance` and compare.
+- **Why it goes on:** the line of each pass ends with what holds the cycle up, at each place that judges: the change or the estimate that is
+  above the limit, the passes in a row that are still to come, or changes that fall slower than before, with the estimate if that goes
+  on. In the stream of a run it is `held_up`, a list of `at` and `why`.
+- **It can take many passes:** a bar on a rough floor needed 51 for 2e-4, and a press fit of ten-node tetrahedra was not done after 200.
+  Raise `max_passes`; a cycle that did not repeat goes on from its file. It stays an estimate, and where a small swing counts,
+  `repeat_tolerance` must be smaller as well.
+- **The swing and the mean** (F-1826, [ADR 1882](adr/1882-f1826-registration-the-swing-can-judge-that-a-cycle-repeats.md)). With friction
+  all states can drift together, and then the swing between them, which sets the amplitude of fatigue, settles long before the mean. Each
+  pass tells both: in `swing_of_states` how much the difference of the stress between two states changed, over every pair of states,
+  with its node, its states and the share of the nodes above `repeat_tolerance`; in `mean_of_states` how much half their sum changed, as a
+  von Mises stress and as the sum of its normal stresses, which `equivalent = "sines"` reads. From the fourth pass on each has `missing`, an
+  estimate. Each set of `change_at` and `repeat_at` has the same in `passes.at`.
+- **`repeat_on = "swing"`** lets the swing decide when the cycle repeats, in place of the states (`"states"`, the default). Take it with
+  `repeat_judges = "change_and_missing"`: the swing can creep too. The end then always has a warning with what the mean still did. A
+  life with a mean-stress correction reads that mean. Half the change of the swing is never below the change of the amplitude of
+  any pair of states, so it does not matter which pair the life uses.
+- **One case, not a rule:** in that press fit, held against its pass 500, the place with the largest swing had 0.02 % of the swing still
+  to come after pass 3, and its mean stress 0.7 % of the swing, which took 170 passes to come below 0.1 %. At the worst place of the
+  model it was 0.5 % and 1.7 %.
+- **Whether a body walks** (F-1827, [ADR 1883](adr/1883-f1827-registration-how-the-sides-of-a-contact-move.md)). Friction can carry a ring
+  round its seat or along it by a little in every pass. `passes.contacts.<name>` says for each contact and state how its first side moved
+  against the second: the rigid motion that fits best, each point with its area, as `shift` (m) of the told `centre` and `turn` (rad, a vector
+  about it). `moved` is the rms of that motion at the points and `rest` that of what it leaves, the elastic movement: where `rest` is
+  larger, the surfaces breathe more than they move. `slip` is the largest movement along the surface at a closed point, with the nearest
+  node; it is how far the two places lie from each other, not the length of the way. All are since the unloaded start, and `change` has
+  the same since the pass before. `state` names the state with the largest change, and `changes` has one value a pass. A change that stays the
+  same from pass to pass is a body that walks. The line of a pass tells the contact with the largest change.
+- **It decides nothing.** A body that walks by the same step in every pass can have a stress that repeats, and the cycle then counts as
+  repeated: look at `change`.
+- **On a part of a ring**, as in a quarter model with symmetry planes, a swelling shows as a `shift` along the middle of the arc, since the
+  centre of the surface lies off the axis. Points on one line, or on a strip a thousand times longer than wide, give no `turn`: it is
+  `null`, with `turn_unknown`, and `rest` then holds the turn too. `left_out` counts points with nothing opposite in the undeformed model.
+- **`repeat_at` helps where the place that counts does not creep.** In the bar the place with the largest swing was settled after pass 2,
+  the whole model to 2e-4 after about 55. In the press fit all places crept alike: 300 passes at the place with the largest swing, 400 for
+  the whole model.
+- **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
+  `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
+  while the bolts are tightened ends at once, since there is no pass yet.
+- **What to do with a cycle that was stopped or did not repeat:** let it go on from its file. Where it has to be used as it is, put a
+  margin on the mean stress, in Pa and the same at every node. In one press fit, from pass 8 on, the larger of two numbers was enough:
+  6 times the largest movement of the mean at any node since pass 0.4 n, where n is the last pass, and 4 times the estimate for the
+  whole model times its largest swing. The numbers of one place alone were far too small for it. This is a working margin from one case
+  and no bound ([ADR 1882](adr/1882-f1826-registration-the-swing-can-judge-that-a-cycle-repeats.md), the last note).
+- **The change at a place of your own** (F-1817, [ADR 1873](adr/1873-f1817-registration-a-cycle-goes-on-from-its-last-pass.md)):
+  `change_at = ["seat", "fillet"]` in `[contact_solver]` names node sets, from `[node_sets]` or from the mesh. Each pass then tells the
+  largest change in each of them as well, and `passes.at.<name>` has it with the state, the node, `nodes_above` and the `changes` of all
+  passes. For a point take a small box. The cycle still repeats by the whole model.
+- **A region that decides** (F-1816): the change of the whole model is held against the largest difference between two states anywhere,
+  which can be a peak at an edge that you never read. `repeat_at = ["fillet"]` lets regions decide in place of the whole model: the cycle
+  repeats when the change in each of them is within `repeat_tolerance` of the largest difference **in that region**. Names in `repeat_at`
+  and `change_at` are node sets (also boxes of `[node_sets]`), element sets or surface sets. An element set has all nodes of its elements,
+  so at a joint of two materials the stress of both counts.
+- For each region of both lists the line of a pass and `passes.at.<name>` give `change`, the share of the whole model's largest
+  difference, and `own_change`, the share of the region's own, which is `swing` in Pa. From pass 4 `missing` is the estimate of what is
+  still to come, a share of the own one; changes that do not fall count as if they went on for `max_passes` passes. `judges` says
+  whether the region decides, and `passes.judged` lists who decided (`at`) and who was only watched (`watched`).
+- **A region that hardly swings** would make every change look large. So a swing below `repeat_floor` counts as `repeat_floor`, and the
+  entry of the region then has `floor`. The default of 1e6 Pa (1 MPa) is a choice of this program, made with metals in mind, and not a
+  measured limit. For a part in which less than 1 MPa matters, as of plastic or rubber, set it well below the swing that you care about.
+- When the regions repeat while the whole model does not, a warning says how much still changes and where. What you read outside of the
+  regions can still change then.
+- **Going on after the last pass:** a cycle that did not repeat leaves `restart.rcfd` beside its files. Raise `max_passes`, which counts
+  the passes of both runs, and run `rcfd solid case.toml --out run2 --continue-from run1/restart.rcfd`
+  ([below](#going-on-with-a-cycle-of-load-states)).
 - **A state that comes twice in a pass** needs two names with the same loads. `steps` holds for the way to each state; `stages` is
   refused, since the states are the stages.
 - **The report** has `contacts`, `contact_steps` and `preloads` in the entry of each state, `ties`, and with `"cycle"` `passes` with
-  the `number` and the last `change`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
+  the `number`, the last `change`, the `verdict`, all `changes`, and for the last one `largest` (state, node, position, contact)
+  and `nodes_above`. The `.vtu` has `contact_pressure_<state>` and `contact_status_<state>`.
 - **Time.** Each state is a contact solve, and `"cycle"` goes through all of them two times or more.
 
 Not covered: `[nonlinear]` beside the states, tightening in an order, the stress on the way between two states, a coefficient of
@@ -2214,6 +2301,7 @@ A static case with `[contacts]` can save the state of its solve and go on from i
 - `--continue-from <file>` goes on at the iteration where the state was taken. A finished tightening is not solved again. The
   answer is that of a run without a stop. With `condense` the bodies are condensed once more, which takes about as long as one
   iteration without condensing. The iterations allowed and `condense` may differ from those of the first run.
+- A file saved before F-1817 does not tell `symmetric_points`. It goes on with a warning, since that choice could not be compared.
 - A file saved before `sliding` came (F-1681) goes on as well. With `sliding = "small"` it is refused, since it was made with the
   default.
 - A file of another mesh, material, constraint, tie or contact, of other loads or another `steps` is refused and says which.
@@ -2221,9 +2309,26 @@ A static case with `[contacts]` can save the state of its solve and go on from i
   equilibrium ([ADR 1752](adr/1752-f1670-registration-a-contact-solve-that-starts-from-a-neighbouring-load.md)). Loads of one part
   that belong together go into one case as `[fatigue.states]`: with `condense` they share the condensed bodies.
 
-The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases
+The report of a continued run has `continued`: `from`, `load_steps_before` and `iterations_before`. Other cases but the cycle below
 refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with
 contacts saves its state as `output/restart.rcfd`, also when it is cancelled, and `start_run` with `continue_from` goes on from it.
+
+### Going on with a cycle of load states
+
+With `state_path = "cycle"` the two options work from pass to pass (F-1817):
+
+- `--checkpoint <file>` saves the state after every pass. Without it a cycle that ends as not repeated, at `max_passes` or by a stop, writes
+  `restart.rcfd` beside its other files. The file is replaced in one piece, so a kill while it is written leaves the last good pass.
+- `--continue-from <file>` goes on with the next pass. The result has the bits of a run without a break, on the same machine with the same
+  number of threads, also with `condense`. The preloads are tightened and the bodies condensed once more; that is the price. A file whose tightening ended with other
+  lengths or forces, by more than 1e-6 of the largest, is refused.
+- `max_passes`, `repeat_tolerance`, `repeat_judges`, `repeat_on`, `repeat_at`, `repeat_floor`, `change_at`, `condense`, the iterations allowed, the number of threads, the strengths and the output may be
+  others. Another mesh, material, constraint, tie, contact, preload, load, list or order of the states, or another `steps` is refused by name
+  before anything is solved.
+- **The size of the file** is about 48 bytes for each node, times the number of states plus one: 0.3 GB for a million nodes and five
+  states. Each point of a contact adds 24 bytes for each state. The numbers of the tightening are a few bytes. With condensed bodies come 24 bytes for each pair of unknowns that the contacts couple. The dense factor itself is not in the
+  file; it is made again. Measured with 890 nodes and two states: 133 kB, and 358 kB with condensed bodies.
+- The report has `continued` with `from` and `passes_before`. In a project `start_run` with `continue_from` does the same.
 
 ## A face that stays flat and moves freely
 

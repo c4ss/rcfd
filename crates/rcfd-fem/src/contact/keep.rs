@@ -1,5 +1,7 @@
 //! F-1661 (ADR 1743): the state of the contact solves of a run in bytes, from which another run goes on.
 //!
+//! The state of a cycle of load states between two passes is that of [`cycle`].
+//!
 //! [`Keep`] is a handle in [`ContactOptions::keep`]. The driver gives it the state at the top of every Newton iteration and at
 //! the end of a solve (D1), and asks it where to go on (D4). No factor is in the state (D2). Without the handle nothing is
 //! made for it.
@@ -32,6 +34,8 @@ macro_rules! stored {
         }
     };
 }
+
+pub mod cycle;
 
 fn take<const N: usize>(from: &mut &[u8]) -> Option<[u8; N]> {
     let (first, rest) = from.split_first_chunk::<N>()?;
@@ -125,6 +129,17 @@ impl<A: Stored, B: Stored> Stored for (A, B) {
     }
     fn get(from: &mut &[u8]) -> Option<(A, B)> {
         Some((A::get(from)?, B::get(from)?))
+    }
+}
+
+impl<A: Stored, B: Stored, C: Stored> Stored for (A, B, C) {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.0.put(out);
+        self.1.put(out);
+        self.2.put(out);
+    }
+    fn get(from: &mut &[u8]) -> Option<(A, B, C)> {
+        Some((A::get(from)?, B::get(from)?, C::get(from)?))
     }
 }
 
@@ -308,6 +323,8 @@ pub(super) struct Prints {
     contacts: u64,
     loads: u64,
     friction: bool,
+    /// The contacts without what a file of a form before the fifth does not say.
+    contacts_before: u64,
 }
 stored!(Prints {
     mesh,
@@ -315,7 +332,8 @@ stored!(Prints {
     constraints,
     contacts,
     loads,
-    friction
+    friction;
+    contacts_before
 });
 
 /// Hashes what is written to it.
@@ -329,10 +347,46 @@ impl std::fmt::Write for Hashing {
 }
 
 /// The number of a value by its text, in which every float has all its digits.
-fn print(value: &dyn std::fmt::Debug) -> u64 {
+pub fn print(value: &dyn std::fmt::Debug) -> u64 {
     let mut h = Hashing(Fnv64::new());
     write!(h, "{value:?}").expect("a hash takes everything");
     h.0.finish()
+}
+
+/// The number of the contacts `pairs` with what `o` has that changes their answer.
+pub fn contacts_print(pairs: &[ContactPair], o: &ContactOptions) -> u64 {
+    let before = contacts_before(pairs, o);
+    // the default says nothing, as with `sliding` (F-1817, ADR 1873 amendment 1)
+    if o.symmetric_points {
+        print(&(before, "symmetric points"))
+    } else {
+        before
+    }
+}
+
+/// The same without `symmetric_points`, as a file of form 3 or 4 has it.
+fn contacts_before(pairs: &[ContactPair], o: &ContactOptions) -> u64 {
+    // the default says nothing, as before there was a choice, so that a state of a program before F-1681 fits
+    let sliding = o
+        .small_sliding
+        .then_some("small sliding, covered parts, smooth normals");
+    let solver = (
+        (
+            o.penetration_tolerance,
+            o.search_distance,
+            o.search_method,
+            o.coupled_friction,
+        ),
+        (
+            o.quadratic_contactor,
+            o.newton.residual_tolerance,
+            o.newton.energy_tolerance,
+        ),
+    );
+    match sliding {
+        Some(small) => print(&(pairs, solver, small)),
+        None => print(&(pairs, solver)),
+    }
 }
 
 impl Prints {
@@ -346,23 +400,6 @@ impl Prints {
         let (model, end) = (stages[0].model, &ends[0]);
         let held: Vec<usize> = end.fixed.iter().map(|f| f.0).collect();
         let tied = end.ties.as_ref().map(|t| (t.t(), t.independent()));
-        // the default says nothing, as before there was a choice, so that a state of a program before F-1681 fits
-        let sliding = o
-            .small_sliding
-            .then_some("small sliding, covered parts, smooth normals");
-        let solver = (
-            (
-                o.penetration_tolerance,
-                o.search_distance,
-                o.search_method,
-                o.coupled_friction,
-            ),
-            (
-                o.quadratic_contactor,
-                o.newton.residual_tolerance,
-                o.newton.energy_tolerance,
-            ),
-        );
         let loads: Vec<_> = ends
             .iter()
             .map(|e| (&e.f, &e.fixed, e.ties.as_ref().map(Transformation::g)))
@@ -372,10 +409,8 @@ impl Prints {
             mesh: print(model.mesh()),
             materials: print(&model.materials()),
             constraints: print(&(held, tied)),
-            contacts: match sliding {
-                Some(small) => print(&(pairs, solver, small)),
-                None => print(&(pairs, solver)),
-            },
+            contacts: contacts_print(pairs, o),
+            contacts_before: contacts_before(pairs, o),
             loads: print(&(loads, steps, start)),
             friction: pairs.iter().any(|p| p.friction > 0.0),
         }
@@ -389,7 +424,7 @@ impl Prints {
             (self.constraints != other.constraints, "another constraint or tie"),
             (
                 self.contacts != other.contacts,
-                "another contact (its surfaces, penalty, gap, friction, tolerance, search distance or `sliding`)",
+                "another contact (its surfaces, penalty, gap, friction, tolerance, search distance, `sliding` or `symmetric_points`)",
             ),
         ]
         .into_iter()
@@ -412,12 +447,18 @@ pub struct Continued {
     pub load_steps: usize,
     /// The iterations that were made.
     pub iterations: usize,
+    /// What the state does not tell, so that it could not be compared.
+    pub warning: Option<&'static str>,
 }
 
 /// Is told of every state: whether a solve ended with it, and how to get the bytes. They take time only when they are made.
 pub type Sink = Box<dyn FnMut(bool, &dyn Fn() -> Vec<u8>) + Send>;
 
 struct Kept {
+    /// Why the state given is none for these solves, for the first of them.
+    useless: Option<&'static str>,
+    /// Whether the state given is of a form that does not tell `symmetric_points`.
+    of_before: bool,
     /// The solves of the state given that no solve has asked for yet, in their order.
     from: VecDeque<KeptSolve>,
     done: Vec<KeptSolve>,
@@ -487,9 +528,16 @@ impl KeptSolve {
 }
 
 /// The first bytes of a state, with the number of its form.
-const FIRST: &[u8] = b"rcfd solid checkpoint 4\n";
-/// Those of the form before, which is read as well: it ends where [`Added`] begins.
+const FIRST: &[u8] = b"rcfd solid checkpoint 5\n";
+/// Those of form 4, which is read as well: it has the same content, but its [`Prints`] do not tell `symmetric_points`.
+const FOURTH: &[u8] = b"rcfd solid checkpoint 4\n";
+/// Those of form 3, which is read as well: it ends where [`Added`] begins.
 const BEFORE: &[u8] = b"rcfd solid checkpoint 3\n";
+
+/// Whether `bytes` are of a form that does not tell `symmetric_points`.
+fn of_before(bytes: &[u8]) -> bool {
+    bytes.starts_with(FOURTH) || bytes.starts_with(BEFORE)
+}
 
 fn bytes_of<'a>(solves: impl Iterator<Item = &'a KeptSolve>) -> Vec<u8> {
     let mut body = Vec::new();
@@ -503,7 +551,12 @@ fn bytes_of<'a>(solves: impl Iterator<Item = &'a KeptSolve>) -> Vec<u8> {
     }
     body[..8].copy_from_slice(&n.to_le_bytes());
     added.put(&mut body);
-    let mut out = FIRST.to_vec();
+    framed(FIRST, body)
+}
+
+/// `body` after the line `first` and its length, and before its checksum.
+fn framed(first: &[u8], mut body: Vec<u8>) -> Vec<u8> {
+    let mut out = first.to_vec();
     body.len().put(&mut out);
     let sum = fnv64(&body);
     out.append(&mut body);
@@ -511,10 +564,25 @@ fn bytes_of<'a>(solves: impl Iterator<Item = &'a KeptSolve>) -> Vec<u8> {
     out
 }
 
+/// The body in `rest`, which follows the first line of a file, or why it can not be used (D7).
+fn body_of(mut rest: &[u8]) -> std::result::Result<&[u8], String> {
+    let whole = usize::get(&mut rest)
+        .and_then(|n| n.checked_add(8))
+        .is_some_and(|n| n == rest.len());
+    if !whole {
+        return Err("it is not whole".to_string());
+    }
+    let (body, mut sum) = rest.split_at(rest.len() - 8);
+    if u64::get(&mut sum) != Some(fnv64(body)) {
+        return Err("its checksum is wrong, so it was changed or damaged".to_string());
+    }
+    Ok(body)
+}
+
 /// The solves in `bytes`, or why they can not be read (D7).
 fn solves_in(bytes: &[u8]) -> std::result::Result<VecDeque<KeptSolve>, String> {
     let before = bytes.strip_prefix(BEFORE);
-    let Some(mut rest) = bytes.strip_prefix(FIRST).or(before) else {
+    let Some(rest) = bytes.strip_prefix(FIRST).or(bytes.strip_prefix(FOURTH)).or(before) else {
         return Err(if FIRST.starts_with(bytes) {
             "it is not whole".to_string()
         } else if bytes.starts_with(b"rcfd solid checkpoint ") {
@@ -525,16 +593,7 @@ fn solves_in(bytes: &[u8]) -> std::result::Result<VecDeque<KeptSolve>, String> {
             "it is no checkpoint of a solid run of this version".to_string()
         });
     };
-    let whole = usize::get(&mut rest)
-        .and_then(|n| n.checked_add(8))
-        .is_some_and(|n| n == rest.len());
-    if !whole {
-        return Err("it is not whole".to_string());
-    }
-    let (mut body, mut sum) = rest.split_at(rest.len() - 8);
-    if u64::get(&mut sum) != Some(fnv64(body)) {
-        return Err("its checksum is wrong, so it was changed or damaged".to_string());
-    }
+    let mut body = body_of(rest)?;
     let mut read = || {
         let mut solves: Vec<KeptSolve> = Vec::get(&mut body)?;
         if before.is_none() {
@@ -554,7 +613,14 @@ impl Keep {
     pub fn new(from: Option<&[u8]>, sink: Sink) -> std::result::Result<Keep, String> {
         let continued = from.map(|_| Continued::default());
         Ok(Keep(Some(Arc::new(Mutex::new(Kept {
-            from: from.map_or(Ok(VecDeque::new()), solves_in)?,
+            useless: from
+                .is_some_and(|b| b.starts_with(cycle::ANY))
+                .then_some("it is of a cycle of load states ([fatigue.states]), and this case is none"),
+            of_before: from.is_some_and(of_before),
+            from: match from {
+                Some(b) if !b.starts_with(cycle::ANY) => solves_in(b)?,
+                _ => VecDeque::new(),
+            },
             done: Vec::new(),
             now: None,
             continued,
@@ -594,9 +660,15 @@ impl Keep {
         let Some(mut k) = self.lock() else {
             return Ok(Begin::Anew);
         };
-        let Some(s) = k.from.pop_front() else {
+        if let Some(why) = k.useless {
+            return refuse(why);
+        }
+        let Some(mut s) = k.from.pop_front() else {
             return Ok(Begin::Anew);
         };
+        if k.of_before && s.prints.contacts == prints.contacts_before {
+            s.prints.contacts = prints.contacts;
+        }
         if let Some(why) = s.prints.differs(prints) {
             return refuse(&format!("it is of {why}"));
         }
@@ -614,6 +686,12 @@ impl Keep {
         let continued = k.continued.get_or_insert_with(Continued::default);
         continued.load_steps += s.steps.len();
         continued.iterations += s.iterations + within;
+        if k.of_before {
+            k.continued.get_or_insert_with(Continued::default).warning = Some(
+                "the checkpoint is of an older version and does not tell contact_solver.symmetric_points: it was taken without \
+                 comparing it. With another choice than in the run before, the result belongs to neither",
+            );
+        }
         Ok(Begin::Within(Box::new(s)))
     }
 
