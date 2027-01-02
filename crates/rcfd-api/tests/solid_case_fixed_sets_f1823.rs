@@ -109,10 +109,14 @@ fn r2_one_node_that_drags_is_named() {
     }
 }
 
-/// R3: the same node without a push.
+/// R3: a node without a push, on the plane of symmetry x = 1, where the widening of the pressed block does not move it.
 #[test]
 fn r3_a_node_that_bears_nothing_is_not() {
-    let r = report("r3", &block(0.0, &format!("{NODE}{}{STAGES}", contact(MU))));
+    let middle = NODE
+        .replace("[-0.01, 0.99", "[0.99, 0.99")
+        .replace("[0.01, 1.01", "[1.01, 1.01");
+    let r = report("r3", &block(0.0, &format!("{middle}{}{STAGES}", contact(MU))));
+    close("R3 node", force(&r["reactions"]["node"]), [0.0; 3], PRESS * AREA, 1e-6);
     assert!(warned(&r).is_empty(), "{:?}", warned(&r));
     assert!(r["contact_steps"][0]["reactions"]["node"].is_array());
 }

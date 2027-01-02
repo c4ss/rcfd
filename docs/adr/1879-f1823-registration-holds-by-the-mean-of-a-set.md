@@ -84,3 +84,11 @@ The cases of R1 to R6 were tried by hand as case files with a program without th
 - R4 with friction needs `state_path`, and has `"separate"`. Both strengths of the metal stand in `[fatigue]`, not in the material.
 - R5: without friction nothing holds the block across the push or against turning, and the program refuses it. One side of the block is now guided (`constraints.guide`, across the push only). Along the push the node is still the only hold.
 - What that program reports at the end of each run: R2, the node with 400 445 N and the floor with 399 555 N of 800 000 N; R5, the node with 800 000.6 N, and 0.6 N at the floor, 1.6e-7 of the pressure load. The estimate of 1e-9 for R5 was too low, and the margin is about 6. R6 repeats in pass 13.
+
+## Results of part 1, and amendment 1a to the case of R3 (2027-01-02)
+
+Hosted run 53212140648 (Windows, commit 99f7e71bf): R1, R2, R4, R5 and R6 pass, **R3 failed**. The report warned that the node bears 69 359 N in load step 2, 17.3 % of what friction can bear.
+
+The warning is true, and the case of R3 was wrong. Its source is symmetry, but its node, taken over from R2, sits on the side x = 0 of the block. The pressed block widens towards both sides, the node stops that on one side, and so it drags the block over the floor. R3 now holds the node in the middle of the block, on the plane of symmetry x = 1. Tried by hand before the next run, with a program without this item: that node bears 4e-11 N of 4e6 N of pressure, and the node at the side the same 69 359 N as in the hosted run.
+
+The limit of R3 is as registered, and no code changed. R3 also asks now that the node bears less than 1e-6 of the pressure load. That checks the symmetry itself.
