@@ -113,3 +113,12 @@ No limit, mesh or criterion changes.
 ## Amendment 5 (2027-01-01, after the first run, before the run that judges)
 
 In the first run the friction of K1 still wavered by 1e-4 of itself at 8000 iterations, from the uniform start, so the criterion "a change below 1e-6 per 100 iterations" may never be met. A run now ends at that change or at 8000 iterations. The value it settles at is the mean of its last 200 iterations, and a run that wavers by more than 0.1 % in them fails the check. The band of 0.5 % and all limits stay. The tests also print the friction along the way.
+
+## Amendment 6 (2027-01-02, after the first hosted run, limits unchanged)
+
+Run [53211254419](https://github.com/c4ss/rcfd/actions/runs/53211254419). K1 is met: 64 iterations carried over against 1402, ratio 0.046, the two ends 5.8e-6 apart. K2 and K3 have no result. Both stopped at the test's own criterion for a settled run, before the comparison:
+
+- K2, the fine pipe from the uniform start: the friction swings slowly by more than 0.1 %. It was stopped after 2129 iterations, where the swing happened to have the same value as 100 iterations earlier.
+- K3, the coarse channel: settled after about 100 iterations, so the last 200 of 204 still held the start.
+
+The criterion of amendment 5 compares two single iterations, and a swing passes it by chance. It is replaced, for K1 to K3 alike: a run has settled when its last **500** iterations all lie within 0.1 % of their mean, and that mean is the value. After 8000 iterations without that the check fails. The band of 0.5 %, the ratio of 0.5 and the 0.1 % of K4 stay. K1 is judged again with it.
