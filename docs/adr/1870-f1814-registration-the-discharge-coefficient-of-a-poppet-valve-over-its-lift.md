@@ -314,3 +314,23 @@ Shown on the valve only when F1 and the run of 1500 iterations pass.
 | this amendment | holds 100 iterations, nothing out of range |
 
 Not shown by it: the layers, and anything after iteration 100.
+
+## Addendum 3 (2027-01-02): the start of amendment 4 does not hold on the mesh with layers
+
+Run 53245743338: C1, C2, clippy and the planted fault pass. F1 and the run of 1500 iterations fail: density out of range at iteration 6, k at 8 (exit 6). No coefficient was read or printed.
+
+**It is not the machine.** The mesh of that run, loaded here, leaves the range at the same iteration in the same cell. The mesh on which the start held 100 iterations was another one, without layers:
+
+| | With layers (F1) | Without layers (amendment 4) |
+|---|---|---|
+| Cells | 37 774 | 38 092 |
+| Largest angle | 84.3 | 77.1 |
+| Inner faces above 70 degrees | 383 | 42 |
+| Largest volume ratio of two neighbours | 117 | 28 |
+| Inner faces with a ratio above 10; 30; 100 | 1531; 50; 3 | 38; 0; 0 |
+
+**Where.** The first cell out of range is the outermost prism at the chamfer of the plate, x -0.16 mm, r 25.5 mm; its neighbour is a tetrahedron 17 times as large or as small. Other starts left the range first at x -1.4 and -1.5 mm, r 21.6 to 21.9 mm, in tetrahedra among the faces with the largest ratios (nine of the ten largest lie at x -5.7 to -1.2 mm, r 19.3 to 22.4 mm, in front of the gap). The cells that fail are not themselves the worst of the mesh.
+
+**What was tried on that mesh,** at most 100 iterations, one change at a time: laminar, 10 and 30 m/s, and an outlet at 200 and 260 kPa leave the range at iteration 4 to 6. Lower relaxation (0.3, 0.1, 0.3) holds until 77. First order for the velocity alone fails at 3. First order for velocity and density holds 100.
+
+So turbulence, speed and pressure of the start are not the cause. That the jumps in cell size are, is likely and not shown: a mesh with layers and without such jumps has to hold.
