@@ -435,3 +435,14 @@ Below the 7 to 15 s expected for a and b, but 22 hours is still far above the 6 
 | G-10 | as in amendment 10, on a sheared box of 16 x 20 x 16 cells, thin at two walls (largest over smallest height 50) | equal in every bit; at least 1.2 times as large, as before | as G-8 | equal; 3, as G-1 has 6 on a like mesh | 2.5 | unchanged default output |
 
 The run is this test alone.
+
+## Result of E-8 (2027-01-02, [run 53222403459](https://github.com/c4ss/rcfd/actions/runs/53222403459), Windows)
+
+With the planted fault (entries below 1e-3 dropped) the comparison reports differences, so it can fail:
+
+| Test file | Hierarchies compared, differing | Cycles compared, differing |
+|---|---|---|
+| `amg_contrast` | 8, **1** | 169, **25** |
+| `amg_dominant_rows_f1386` | 15, 0 | 41, 0 |
+
+**E-8 is met.** In the differing hierarchy the number of entries that are not zero is the same as without the fault (7490 on the second level); their values differ, since the fault drops parts of a sum. Only two test files were run with the fault; that the second shows nothing means that the fault does not reach its matrices.
