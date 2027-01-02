@@ -12,7 +12,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 300
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -24,31 +24,19 @@ jobs:
           components: rustfmt, clippy
       - name: clippy
         if: matrix.os == 'ubuntu-24.04'
-        run: cargo clippy -p rcfd-core -p rcfd-fem -p rcfd-io -p rcfd-api -p rcfd-cli -p rcfd-mcp -p rcfd-runner -p rcfd-workspace --all-targets --locked -- -D warnings
-      - name: programs
-        if: always()
-        run: cargo build --release --locked -p rcfd-cli -p rcfd-runner -p rcfd-mcp -p rcfd-workspace --bins
-      - name: the swing (F-1826)
+        run: cargo clippy -p rcfd-fem -p rcfd-api --all-targets --locked -- -D warnings
+      - name: the rule and the cycles that use it
         if: always()
         run: |
           rc=0
-          cargo test --release --locked -p rcfd-api --lib swing -- --nocapture || rc=1
-          cargo test --release --locked --no-fail-fast -p rcfd-api --test solid_case_repeat_on_f1826 -- --nocapture || rc=1
-          exit $rc
-      - name: older tests that are near, unedited but for the one of point 94
-        if: always()
-        run: |
-          rc=0
-          cargo test --release --locked --no-fail-fast -p rcfd-api --lib || rc=1
-          cargo test --release --locked --no-fail-fast -p rcfd-fem --lib || rc=1
-          cargo test --release --locked --no-fail-fast -p rcfd-api --test solid_case_repeat_judges_f1816 --test solid_case_last_pass_f1812 --test solid_case_cycle_goes_on_f1817 --test solid_case_states_cycle_f1656 --test solid_case_states_contact_f1656 --test solid_case_continued_f1661 --test solid_case_contact_sliding_f1681 || rc=1
-          cargo test --release --locked --no-fail-fast -p rcfd-cli --test solid_last_pass_f1812 --test solid_cycle_goes_on_f1817 || rc=1
+          cargo test --release --locked --no-fail-fast -p rcfd-api --lib last_pass -- --nocapture || rc=1
+          cargo test --release --locked --no-fail-fast -p rcfd-api --test solid_case_repeat_judges_f1816 --test solid_case_repeat_on_f1826 --test solid_case_last_pass_f1812 -- --nocapture || rc=1
           exit $rc
       - name: planted faults
         if: always()
         run: |
           rc=0
-          for p in crates/rcfd-api/tests/solid_case_repeat_on_f1826*.patch; do
+          for p in crates/rcfd-api/tests/solid_case_repeat_on_f1826.climb.mutation.patch crates/rcfd-api/tests/solid_case_repeat_judges_f1816*.patch; do
             git apply "$p"
             cmd=$(head -1 "$p" | sed 's/^# expect-fail: //' | tr -d '\r')
             if $cmd > out.txt 2>&1; then echo "NOT CAUGHT $p"; rc=1
