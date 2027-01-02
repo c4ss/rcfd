@@ -62,3 +62,20 @@ The mesh of L1 to L3 is a box of tetrahedra pressed 7 to 1, made by the test. Di
 **Planted faults.** The key of the temperature is not read (L3 must fail). Species take the key of the scalars (L8 or L1 must fail).
 
 **Decision rule.** Done when L1 to L8 hold. A miss of L2 or L6 stops the item. If an existing test fails because of the new warning, that goes to the lead before anything is edited. No limit changes after a run.
+
+## Result by hand, 2027-01-02: the limiter is the whole difference
+
+Before any hosted run of L1 to L8. The program had this item and the key `solver.transport_mass_error` (F-1803) together. The pair of "What was seen", the limiter of the flow on, largest difference between temperature and scalar over the range of the boundary values:
+
+| Mesh, iterations | State of the flow | Scalar `auto` | Scalar `as_flow` | Temperature `none`, scalar `auto` |
+|---|---|---|---|---|
+| 75 degrees, 1500 | hovers, residual of the speed 2.5e-4 | 0.113 | 6e-7 | 3e-7 |
+| 82 degrees, 1500 | settled, 1e-9 | 0.119, before this item | 2e-7 | 2e-12 |
+| 75 degrees, 20 | stopped early | 0.113 | 0.0003 | not run |
+| 82 degrees, 20 | stopped early | 0.119 | 0.0006 | not run |
+
+- **With the same limiter the two agree**, also in a flow that hovers. After 20 iterations the temperature and the scalar themselves have not settled, and 0.0006 is left.
+- **The mass error plays no part here.** `transport_mass_error` `"kept"` and `"removed"` give the same digits in the three flows that are not settled. Their continuity residual is small (1e-8 to 5e-7), so they are no test of a flow with a large one.
+- **The limiter still does not keep the range.** On 82 degrees, settled: 0.812 to 1.076 with it, 0.784 to 1.031 without. The high end gets worse, the low end better.
+
+These runs are not the rows: the mesh is another one than that of L1 to L3. The rows stay open until the hosted run.
