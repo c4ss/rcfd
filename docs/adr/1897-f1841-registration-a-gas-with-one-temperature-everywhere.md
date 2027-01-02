@@ -77,3 +77,16 @@ Run 53241548061 (Linux, at 9daa338dd): clippy and 12 of 14 tests green, E1, E2, 
 2. **A fault of the rows.** D1 makes `res_T` zero below the floor, and a run passes the floor before it ends. In E4b that is from iteration 49 on, where the default gives 2.9e-9; in E5 from iteration 72 on, where it gives 3.7e-11. Both lie below the target of 1e-8, so nothing is decided by it. But "every `res_T` equal" contradicts D1, and cannot hold.
 
 The test stopped at the comparison of `res_T`, so the equality of temperature and velocity has not been judged yet. By the decision rule nothing is merged with this miss. The rows stand as they are until the lead or the maintainer has decided on their wording.
+
+## Amendment 3, 2027-01-02: E4c and E5c, written after a run
+
+E4b and E5 stay **missed** in their first wording, for the reasons in amendment 2. The lead has decided that two new rows take their place in the decision rule, because "every `res_T` equal" contradicts D1 and no code could meet both. **These rows were written after a run had shown the miss.** What the run had not shown is whether temperature and velocity are equal.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E4c | walls at 2.02, `balance` against the default, in one program on one machine | both converge at the same iteration; temperature and velocity bit for bit equal; every `res_T` bit for bit equal, except where `balance` gives 0, and that only where `res_T` of the default is below the target of 1e-8 | D1: nothing is taken for zero that still decides something | equal | exact | code verification |
+| E5c | compressible mode, walls at 4 | as E4c | as E4c | equal | exact | code verification |
+
+**Second planted fault.** The floor lies 1000 times too high. E4c must fail, because `res_T` is then 0 while that of the default is still above the target.
+
+**Decision rule.** A miss of E4c or E5c means that nothing is merged, as it was for E4b and E5. That holds above all for temperature and velocity.

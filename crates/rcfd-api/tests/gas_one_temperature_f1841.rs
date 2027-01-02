@@ -1,5 +1,6 @@
 //! F-1841 (ADR 1897): a gas with one temperature everywhere. The default says why its run ends unconverged (E1), `balance` lets it
-//! converge (E2), also turbulent (E3), and judges a heated gas as before (E4a, E4b, E5). Limits as registered.
+//! converge (E2), also turbulent (E3), and ends a heated gas as before (E4a, E4c, E5c). Limits as registered; E4c and E5c
+//! take the place of E4b and E5, which were missed (amendment 3).
 
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
@@ -97,19 +98,39 @@ fn e3_the_same_with_a_turbulence_model() {
     one_temperature("E3", &channel(&fluid, 0.0, 2.0, sst, 1500, 1e-6), 1e-4);
 }
 
-/// A heated gas gives the same bits with and without the key.
+/// The target of the heated rows.
+const TARGET: f64 = 1e-8;
+
+/// A heated gas takes the same iterations and gives the same bits with and without the key. A `res_T` may differ only by being 0 with the
+/// key, and only where the default is below the target already (ADR 1897, amendment 3).
 fn same(row: &str, text: &str) {
     let (a, b) = (run(text).sim, run(&format!("{text}{BALANCE}")).sim);
-    let bits = |v: Vec<f64>| v.into_iter().map(f64::to_bits).collect::<Vec<_>>();
+    let (ra, rb) = (res_t(&a), res_t(&b));
     println!("{row}: {} and {} iterations", a.iteration(), b.iteration());
     assert!(a.is_converged() && b.is_converged());
     assert_eq!(a.iteration(), b.iteration());
-    assert_eq!(bits(res_t(&a)), bits(res_t(&b)));
-    for field in ["T", "ux", "uy"] {
+    assert_eq!(ra.len(), rb.len());
+    let pairs = || ra.iter().zip(&rb).enumerate();
+    let (zeros, highest) = pairs()
+        .filter(|(_, (_, y))| **y == 0.0)
+        .fold((0, 0.0_f64), |(n, m), (_, (x, _))| (n + 1, m.max(*x)));
+    println!(
+        "{row}: 0 with the key in {zeros} iterations, where the default is at most {highest:.2e}, target {TARGET:e}"
+    );
+    for (i, (x, y)) in pairs() {
+        let taken_for_zero = *y == 0.0 && *x < TARGET;
         assert!(
-            bits(a.field(field).unwrap()) == bits(b.field(field).unwrap()),
-            "{row} {field}"
+            x.to_bits() == y.to_bits() || taken_for_zero,
+            "{row} iteration {}: {x:e}, {y:e}",
+            i + 1
         );
+    }
+    let bits = |sim: &Simulation, name: &str| -> Vec<u64> {
+        let field = sim.field(name).unwrap();
+        field.into_iter().map(f64::to_bits).collect()
+    };
+    for field in ["T", "ux", "uy"] {
+        assert!(bits(&a, field) == bits(&b, field), "{row} {field}");
     }
 }
 
@@ -127,13 +148,13 @@ fn e4a_a_heating_of_one_millionth_stays_right() {
 
 #[test]
 #[cfg_attr(debug_assertions, ignore = "heavy: two channels, run in release")]
-fn e4b_a_heating_of_one_hundredth_is_judged_as_before() {
-    same("E4b", &channel(LOW_MACH, 0.0, 2.02, "", 600, 1e-8));
+fn e4c_a_heating_of_one_hundredth_ends_as_before() {
+    same("E4c", &channel(LOW_MACH, 0.0, 2.02, "", 600, TARGET));
 }
 
 #[test]
 #[cfg_attr(debug_assertions, ignore = "heavy: two channels, run in release")]
-fn e5_a_heated_compressible_gas_is_judged_as_before() {
+fn e5c_a_heated_compressible_gas_ends_as_before() {
     let fluid = "mode = \"compressible\"\ngas_constant = 100.0\nreference_pressure = 300.0\nviscosity = 0.015\n";
-    same("E5", &channel(fluid, 300.0, 4.0, "", 600, 1e-8));
+    same("E5c", &channel(fluid, 300.0, 4.0, "", 600, TARGET));
 }
