@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1845",
+  "item": "F-1789",
+  "base": "44160f1e21469ec601d9def325c081cd3aa08d7a",
+  "status": "partial",
+  "note": "ADR 1845, 2027-01-01, parked: whether the mean of a steady run that swings is the mean of the flow in time is not answered, since a run in time is not affordable: 429 s a step on the bend with 20 cells over the height, about 1490 hours in all. Found on the way: full models with 10 and 14 cells lean to one side too but come to rest, and lose 0.4 percent less and 0.6 percent more than the half model; the swing and the 3 percent come only with 20 cells. Hosted runs 53139323383, 53172070376.",
+  "gap": "The run in time itself (parts B and C), after F-1813. N1 is missed: the program starts a symmetric bend unevenly (1.6e-2 of the mean speed after 200 iterations, limit 1e-3), cause open.",
+  "follow_ups": []
+}
