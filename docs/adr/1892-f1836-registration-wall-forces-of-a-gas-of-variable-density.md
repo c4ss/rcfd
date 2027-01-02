@@ -110,3 +110,14 @@ B6 was written down after its first run by hand, so it explains the miss and doe
 **Two wrong inputs, corrected in the test, limits unchanged.** C2 compared with the area 1, but the face of `box_2d` there is 1 high and 1/8 deep; the test now takes the area from the mesh, as the row says ("times A"). N1 had no conditions on three of its walls, and the check refused the case.
 
 **Decision.** Partial, because of B3.
+
+## Amendment 5, 2027-01-02: a pipe of tetrahedra, checked by the lead
+
+Not a registered row. A pipe of 10,926 tetrahedra, Reynolds number 25,000, `k_omega_sst`, a gas of one temperature in the low-Mach mode against constant density. Both with `linear_upwind_gradient = "point_neighbours"`, `velocity_correction = "face_flux"` (for a gas: F-1830, ADR 1886) and no limiter; constant density with the two values of `solver.wall_loads` of amendment 1. The program is a joined build of F-1830 and this item.
+
+| Wall force along the pipe | Gas | Constant density |
+|---|---|---|
+| The lead's runs | 9.630491034e-2 N | 9.630491033e-2 N |
+| Repeated by the agent, stricter residual target | 9.630491034227e-2 N | 9.630491034225e-2 N |
+
+The repeat agrees to 1.4e-13 in the total force, 1.9e-13 in its viscous part and 1.0e-11 in its pressure part. The gas run stood at `res_u` 5.7e-15 and still ended as not converged, with `res_T` at 1: the temperature is the same everywhere, and its residual is rounding divided by rounding. That is the open point of ADR 1875, not of this item.
