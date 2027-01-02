@@ -4855,8 +4855,9 @@ without buoyancy the temperature does not act on it.
 * **`as_flow` can make a scalar worse.** In that flow (k-omega SST over a floor, the limiter of the flow on, `linear_upwind_gradient =
   "point_neighbours"`, settled) a scalar reached 1.031 with `auto` and 1.076 with `as_flow`. Its lowest value rose from 0.784 to 0.812. So `auto`
   stays nearer to the range there. Use `as_flow` to treat all quantities alike, not to keep a range.
-* `solver.gradient_secondary_limiter = "barth_jespersen"` limits the slanted part of the diffusion. In that flow, together with `as_flow`, the largest
-  value was 1.0001. One mesh; the lowest value fell to 0.733, and what it costs the heat was not measured there.
+* **To keep a range on flat tetrahedra, try `solver.gradient_secondary_limiter = "barth_jespersen"`**, which limits the slanted part of the diffusion:
+  in that flow the largest value fell to 1.002 (1.0001 with `as_flow` too) and the heat of the floor came nearer to that of fine bricks, from 15 to
+  18 % too low to 4 to 5 %. That is one flow on one mesh.
 * Without it a temperature and a scalar with equal numbers and boundaries agree. With `auto` in a turbulent run with the limiter on they do
   not: there they differed by up to 0.12 of the range. The warning SV334 names such a case.
 
