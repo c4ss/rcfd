@@ -68,8 +68,8 @@ jobs:
       - name: the same bytes before and after, and the swing of two cases
         if: always()
         run: |
-          git fetch -q --depth=1 origin 2edfeb512d3160d21856660c33eb838fe5baa2d1
-          git worktree add -q ../before 2edfeb512d3160d21856660c33eb838fe5baa2d1
+          git fetch -q --depth=1 origin f2ad8ee96fedaec5153150fe17a67c63521cecee
+          git worktree add -q ../before f2ad8ee96fedaec5153150fe17a67c63521cecee
           cargo build --release --locked -p rcfd-cli --bin rcfd
           (cd ../before && cargo build --release --locked -p rcfd-cli --bin rcfd)
           x=""; if [ "$RUNNER_OS" = Windows ]; then x=.exe; fi
