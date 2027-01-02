@@ -59,6 +59,9 @@ function traceWindows(): void {
     contexts.add(context);
     context.once('close', () => contexts.delete(context));
     app.once('close', () => contexts.delete(context));
+    // A test may wait for the end of the process and be over before Playwright has heard of it (screens-f1521 K5): the
+    // recorder would then stop the trace of an application that is gone, and fail the test.
+    app.process().once('exit', () => contexts.delete(context));
     await announce.runAfterCreateBrowserContext(context);
     return app;
   };
