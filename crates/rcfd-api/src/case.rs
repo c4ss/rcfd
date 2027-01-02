@@ -541,6 +541,7 @@ impl Case {
         out.extend(crate::outer_opts::check(self));
         out.extend(crate::flow_tol_opt::check(self));
         out.extend(crate::central_opt::check(self));
+        out.extend(crate::periodic_body_force_opt::check(self));
         out.extend(crate::periodic_ddt_opt::check(self));
         out.extend(crate::periodic_scheme_opt::check(self));
         out.extend(crate::upwind_gradient_opt::check(self));

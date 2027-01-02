@@ -2420,6 +2420,7 @@ impl Simulation {
             s.resistance_at_inlets = crate::porous_inlet::on(case);
             s.resistance_at_edges = crate::porous_inlet::edges(case);
             s.p_ref = (p_ref_cell, get_f(case, "solver.p_ref_value"));
+            crate::periodic_body_force_opt::needs_pair(case, &geom)?;
             match get_s(case, "solver.h_operator").as_str() {
                 "from_solution" => s.h_from_solution = true,
                 "previous_iterate" => s.h_from_solution = false,
@@ -5030,7 +5031,9 @@ impl Simulation {
                     s.conv_flux_offset.is_some() || get_s(&self.case, "solver.component_diagonal") == "corrected";
                 s.wall_pressure_trapezoid =
                     src_force.is_some() && self.sources.as_ref().is_some_and(|x| x.wall_pressure_trapezoid);
-                s.coupled_body_pair_mean = s.wall_pressure_trapezoid;
+                // ADR 1908 D2
+                s.coupled_body_pair_mean =
+                    s.wall_pressure_trapezoid || crate::periodic_body_force_opt::pair_mean(&self.case);
                 s.coupled_offdiag_in_h1 =
                     self.sources.as_ref().is_some_and(|x| x.cyclic_seams) || s.cyclic_partner_in_h1_test_only;
                 let tw_force = self.two_way.as_ref().and_then(|t| t.force().cloned());
@@ -6286,8 +6289,15 @@ impl Simulation {
             self.pressure_floor.notice(),
             self.unsettled.notice(),
             steady,
+            self.joined_flow(),
         ];
         others.into_iter().flatten().collect()
+    }
+
+    /// Whether the two ends of each periodic pair of an ended steady run carry the same flow (F-1852, ADR 1908 D1).
+    fn joined_flow(&self) -> Option<crate::held_back::TimeNotice> {
+        let Engine::Steady(s) = &self.engine else { return None };
+        (self.done).then(|| crate::periodic_body_force_opt::notice(s, self.iteration()))?
     }
 
     /// How many steps of this run in time used up their passes, also where no notice says so (F-1756, ADR 1812 D5).

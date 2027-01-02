@@ -1265,6 +1265,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "periodic_body_force",
+            Schema::enumeration("owner", &["owner", "pair_mean"])
+                .doc("Coefficient of a body force (physics.body_force, bulk_velocity, buoyancy, sources) in the flux through the faces of a periodic pair, steady simple and simplec (F-1852, ADR 1908): owner (default) = that of the cell beside the face. Where the cells at the two joined ends differ, the two ends then carry different flows, the surplus ends in the cell that holds the pressure (p_ref_cell), and the flow and the heat depend on the place of that cell. pair_mean = the mean of the two cells, which the pressure part of the same flux takes: both ends carry the same flow. Not for other algorithms, variable density, VOF, frozen_flow, mesh.overset or a mesh without a periodic pair (located errors). In time use periodic_ddt_correction. The sources rotating_frame, acceleration, actuator_disk and lorentz always take the mean")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "periodic_scheme",
             Schema::enumeration("central", &["central", "internal"])
                 .doc("Convection scheme at the faces of a periodic pair, transient piso/pimple solver on a mesh at rest (F-1411, ADR 1544; F-1433, ADR 1562): central = the central value with linear_upwind, quick and most limited schemes, and no non-orthogonal correction there (default); internal = the scheme's own value, the gradients and the non-orthogonal correction (momentum and pressure) that a face inside the mesh has. Use internal together with periodic_ddt_correction = true, and on a sector periodic_partner = implicit: with linear_upwind or quick the place of the seam then does not show in the flow. The limited schemes and linear_upwind_limiter reach that only on translational pairs and at a pitch of 90 or 180 degrees about a coordinate axis. The temperature, scalars and species take the same, and their partner value at the new level; k and omega of k_omega_sst take the scheme when turbulence.convection needs a gradient (with periodic_partner = implicit and turbulence.periodic_seam.diffusivity = pair their seam does not show either). The quantities of the other turbulence models keep their form at the seam. A located error where nothing reads it: other algorithms, time_advance = fractional_step, variable density, VOF, frozen_flow, dynamic_mesh, mesh.sliding (use mesh.sliding.sector_as_annulus), mesh.overset, gradient_equations.momentum or pressure, convection = upwind, central or blended with non_orthogonal_correctors = 0, and a mesh without a periodic pair")

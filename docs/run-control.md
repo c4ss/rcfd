@@ -239,6 +239,16 @@ State, exit code and results stay those of the run. Mass and values may be wrong
 rcfd names no cure, because none has been shown to help in general. The monitor `inner_iterations` of a gas run and `outer_iterations` in the `iteration` events show every step. Nothing is said where the number of passes is fixed: `piso`, `pimple`
 without `solver.outer_tolerance`, two phases, and the `compressible` solver, which has none.
 
+### A steady run whose joined ends carry different flows (ADR 1908)
+
+In a steady run of constant density (`simple`, `simplec`) the two patches of a periodic pair should carry the same flow. If at the end of the run their sum is above 0.1 percent of the largest flow
+through a pair, the run says so: one `warning` event of `kind = "joined_flow"`, the sentence at the end of `reason`, and `joined_flow` in the `finish` event, with `patches`, `net` and `flow` in
+m^3/s, `gap` (one over the other) and `p_ref_cell`. If no side fixes the pressure, `p_ref_cell` is the cell in which the surplus ends, and the flow and the heat depend on the place of that cell;
+otherwise it is null. More iterations do not help.
+
+The cause is most often a force or buoyancy where the cells at the two ends differ. Set [`solver.periodic_body_force = "pair_mean"`](case-schema.md#body-force-across-joined-ends-solverperiodic_body_force-f-1852-adr-1908).
+State, exit code and results stay those of the run.
+
 ### A run whose turbulence quantities ran away (ADR 1415)
 
 k, omega, epsilon or nuTilda can grow without bound while velocity and pressure stay finite, so the run ends as if nothing had

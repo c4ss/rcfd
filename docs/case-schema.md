@@ -4304,6 +4304,41 @@ Without a periodic pair the key changes nothing. Scalars and the temperature kee
 `compressible`, variable density, VOF, `time_advance = "fractional_step"` and the models `k_epsilon`, `spalart_allmaras`,
 `rsm` and `plugin`. The key at its default does not enter the case hash.
 
+## Body force across joined ends (`solver.periodic_body_force`, F-1852, ADR 1908)
+
+A steady run in a piece with joined (periodic) ends, driven by `physics.body_force`, `solver.bulk_velocity` or buoyancy, can carry
+different mass flows through its two ends ([ADR 1908](adr/1908-f1852-registration-the-body-force-across-joined-ends.md)). It happens
+where the cells at the two ends differ: bricks of different size, or slanted cells.
+
+| Value | Meaning |
+| --- | --- |
+| `"owner"` (default) | the force on a joined face takes the coefficient of the cell beside it, which differs between the two ends |
+| `"pair_mean"` | it takes the mean of the two cells, as the pressure on the same face does; both ends carry the same flow |
+
+```toml
+[solver]
+algorithm = "simplec"
+periodic_body_force = "pair_mean"
+```
+
+* **What the default does.** The surplus ends in the cell that holds the pressure (`solver.p_ref_cell`), so the result depends on the place
+  of that cell. Half a laminar channel with bricks that grow four times along the flow:
+
+  | Cells along and across | flows differ by | heat at the wall / heat put in |
+  | --- | --- | --- |
+  | 10 | 0.26 % | 0.875 |
+  | 20 | 0.09 % | 0.955 |
+  | 40 | 0.03 % | 0.986 |
+
+  With 10 cells the mean velocity is 0.970 m/s or 0.900 m/s, depending on that cell. Equal cells at both ends show nothing of it.
+* **The run says so.** Above 0.1 % a steady run of constant density ends with a `warning` event of `kind = "joined_flow"`
+  ([run-control.md](run-control.md#a-steady-run-whose-joined-ends-carry-different-flows-adr-1908)).
+* The sources `rotating_frame`, `acceleration`, `actuator_disk` and `lorentz` always take the mean.
+* **In time** the same part of the flux takes the cell beside the face too; `solver.periodic_ddt_correction = true` sets the mean there.
+* **Refused, at the key:** other algorithms than `simple` and `simplec`, variable density, VOF, `frozen_flow`, `[mesh.overset]` and a mesh
+  without a periodic pair.
+* At its default it does not enter the case hash.
+
 ## Time term on periodic faces (`solver.periodic_ddt_correction`, F-1397, ADR 1505)
 
 A transient `piso` or `pimple` step keeps, on every internal face, the old difference between the face flux and the velocity of its two
