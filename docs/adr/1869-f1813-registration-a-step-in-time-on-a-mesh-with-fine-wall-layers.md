@@ -356,3 +356,23 @@ The same trial build and the same fault on tests whose coarse levels have small 
 | Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
 | E-8 | planted fault, entries below 1e-3 dropped: hierarchies and cycles that differ | at least one each | a comparison that cannot fail proves nothing | thousands | none | code verification |
+
+## Amendment 10, 2027-01-02, before the code and the runs: the existing test of E-3, the callers no test reached, a run in time
+
+**The test of E-3.** `l2_the_hierarchy_has_the_bits_of_the_set_up_of_before` needs one line changed: `Amg::with_stored_zeros(a, s)` instead of `Amg::new(a, s)`. Then it compares what it was written for, the set-up with the loops of before F-1376, zeros included. The line is not in this branch. It is tried on a run-only branch, and the maintainer decides.
+
+**Other existing tests that look at the levels**, searched in all crates for the names of the library's functions that give levels, entries, pivots and operator complexity:
+
+- No other test compares the stored pattern or a number of entries with a recorded value. Two hold an upper limit, 3 times the entries of the first level (`amg_dominant_rows_f1386` U1, `cavitation_dominant_rows_f1386` V2); fewer entries can only help them. `amg_cache_adr1098`, `parallel_kernels_f1185` and the other tests of `amg_dominant_rows_f1386` compare two hierarchies of the same build. All of these passed in run 53195816647.
+- The ignored records `cavitation_cost_f1227` H4/H5 and `amg_definiteness_f474` H print numbers of entries or of rows. H4/H5 would print smaller numbers than ADR 1482 records.
+- The multigrid of the solid solver (`rcfd-fem`) is a code of its own and is not touched.
+
+**The callers not reached in E-4.** All places of the fluid solvers that build a hierarchy outside the overset solver go through one function, which a unit test can switch to the hierarchy with the zeros, as G-8 does today for the coupled solver alone.
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| G-9 | variable density, low-Mach heated cavity of 52 x 44 cells with thin layers, gravity: hydrostatic start and 3 iterations, without and with the stored zeros: pressure iterations, velocity, pressure and temperature; the hierarchy with the zeros has the larger operator complexity | equal in every bit; at least 1.2 times as large | as G-8 | equal; 2 | none | unchanged default output |
+| G-10 | non-symmetric pressure solve (`gmres`) on a sheared mesh of 24 x 20 cells with thin layers, without and with the stored zeros: number of iterations, residual, pressure; operator complexity | equal in every bit; at least 1.2 times as large | as G-8 | equal; 2 | none | unchanged default output |
+| H-1 | `hierarchy_bits_f1376`, the whole file with the one line changed, on Windows and on Linux | every test passes | the maintainer's question must have a known answer | passes | none | unchanged default output |
+| H-2 | with the one line changed, the fault planted for this test on main (`hierarchy_bits_f1376.mutation.patch`), on both systems | `l2` fails in its comparison of bits | the test must keep its power | fails | none | code verification |
+| H-3 | `small_fan_in_time_f1431` `p1`, wall time without and with the stored zeros, three runs each in turn on one machine | reported | the matrices of this test hold 78 percent zeros without any layers | 5 to 30 percent shorter | none | code verification |
