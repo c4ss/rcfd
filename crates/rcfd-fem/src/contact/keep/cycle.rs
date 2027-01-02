@@ -4,13 +4,19 @@ use super::super::condense::FactorOf;
 use super::*;
 
 /// The first bytes of such a file, with the number of its form.
-pub(super) const FIRST: &[u8] = b"rcfd solid cycle checkpoint 2\n";
+pub(super) const FIRST: &[u8] = b"rcfd solid cycle checkpoint 3\n";
+/// Those of the form before, which has no [`Cycle::swings`] (ADR 1882 D7).
+const SECOND: &[u8] = b"rcfd solid cycle checkpoint 2\n";
 /// The same of any form.
 pub(super) const ANY: &[u8] = b"rcfd solid cycle checkpoint ";
 
 /// The name of a set, the number of the list of its nodes, and its change of each pass, as a share of the largest swing of the
 /// whole model and of its own (ADR 1872 D12); `None` for a pass that did not look at it.
 pub type WatchedSet = (String, u64, Vec<Option<[f64; 2]>>);
+
+/// The name of a set, empty for the whole model, the number of the list of its nodes, and how the swing between the states, their
+/// mean and the sum of the normal stresses of the mean changed in each pass, as shares of the swing (ADR 1882).
+pub type SwingSet = (String, u64, Vec<Option<[f64; 3]>>);
 
 /// What the next pass reads of those before it (B3).
 #[derive(Debug, Clone, PartialEq)]
@@ -29,6 +35,8 @@ pub struct Cycle {
     pub stress: Vec<Vec<[f64; 6]>>,
     /// What the last dense factor was made of, where the bodies are condensed (B5).
     pub factor: Option<FactorOf>,
+    /// What the swing did; empty in a file of form 2.
+    pub swings: Vec<SwingSet>,
 }
 stored!(ContactState {
     displacement,
@@ -44,7 +52,8 @@ stored!(Cycle {
     sets,
     end,
     stress,
-    factor
+    factor;
+    swings
 });
 
 impl Cycle {
@@ -52,12 +61,14 @@ impl Cycle {
     pub fn bytes(&self) -> Vec<u8> {
         let mut body = Vec::new();
         self.put(&mut body);
+        self.swings.put(&mut body);
         framed(FIRST, body)
     }
 
     /// The state in `bytes`, or why it can not be read.
     pub fn read(bytes: &[u8]) -> std::result::Result<Cycle, String> {
-        let Some(rest) = bytes.strip_prefix(FIRST) else {
+        let (third, second) = (bytes.strip_prefix(FIRST), bytes.strip_prefix(SECOND));
+        let Some(rest) = third.or(second) else {
             return Err(if FIRST.starts_with(bytes) {
                 "it is not whole".to_string()
             } else if bytes.starts_with(super::FIRST) || of_before(bytes) {
@@ -71,7 +82,15 @@ impl Cycle {
             });
         };
         let mut body = body_of(rest)?;
-        Cycle::get(&mut body)
+        let mut read = || {
+            let mut state = Cycle::get(&mut body)?;
+            if third.is_some() {
+                state.swings = Stored::get(&mut body)?;
+            }
+            Some(state)
+        };
+        let state = read();
+        state
             .filter(|_| body.is_empty())
             .ok_or_else(|| "its content can not be read".to_string())
     }

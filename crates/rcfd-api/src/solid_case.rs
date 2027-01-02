@@ -186,6 +186,7 @@ pub use by_material::{cell_labels, with_labels};
 mod progress;
 pub use progress::{watching, write_last_state, SolveLine};
 mod last_pass;
+mod swing;
 pub use last_pass::{not_repeated, NOT_REPEATED};
 mod place_gaps;
 mod preloads;

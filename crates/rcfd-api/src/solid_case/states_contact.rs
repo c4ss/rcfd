@@ -22,10 +22,12 @@ const KEYS: [&str; 8] = [
     "max_passes",
     "repeat_tolerance",
     "repeat_judges",
+    REPEAT_ON,
     CHANGE_AT,
     REPEAT_AT,
     FLOOR,
 ];
+const REPEAT_ON: &str = "repeat_on";
 const CHANGE_AT: &str = "change_at";
 const REPEAT_AT: &str = "repeat_at";
 const FLOOR: &str = "repeat_floor";
@@ -48,6 +50,8 @@ pub(super) enum StatePath {
         tolerance: f64,
         /// Whether what is missing has to be within it too (F-1816, ADR 1872).
         judges_missing: bool,
+        /// Whether the swing between the states judges, not the states (F-1826, ADR 1882).
+        by_swing: bool,
         /// The sets whose own change each pass tells as well (ADR 1873 A1).
         change_at: Vec<String>,
         /// Those that decide when the cycle repeats, in place of the whole model, and the least swing they are held against.
@@ -142,6 +146,17 @@ pub(super) fn fields(solver: Schema) -> Schema {
                     "What has to be within repeat_tolerance: change = the change of the last pass; change_and_missing = also the \
                      estimate of what the passes to come would still change, in three passes in a row, from pass 6 on. It is an estimate: where a \
                      small swing counts, repeat_tolerance must be smaller as well",
+                )
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
+            REPEAT_ON,
+            Schema::enumeration("states", &["states", "swing"])
+                .doc(
+                    "What repeat_judges looks at: states = the stress of each state; swing = the difference of the stress between \
+                     every two states, which sets the amplitude of fatigue. The mean can then still drift, and a warning says by how \
+                     much",
                 )
                 .hash_omit_default()
                 .write_omit_default(),
@@ -274,6 +289,7 @@ impl SolidCase {
             max_passes: solver["max_passes"].as_i64().map_or(20, |n| n as usize),
             tolerance: f64_at(solver, "repeat_tolerance"),
             judges_missing: str_at(solver, "repeat_judges") == "change_and_missing",
+            by_swing: str_at(solver, REPEAT_ON) == "swing",
             change_at: strings(solver, CHANGE_AT),
             repeat_at: strings(solver, REPEAT_AT),
             floor: least_swing(solver),
@@ -600,6 +616,7 @@ pub(super) fn solve(
             max_passes,
             tolerance,
             judges_missing,
+            by_swing,
             change_at,
             repeat_at,
             floor,
@@ -611,8 +628,9 @@ pub(super) fn solve(
             let names = states.iter().map(|s| s.name.as_str()).collect();
             let watched =
                 Watched::both(repeat_at, change_at, whole.mesh()).map_err(|(_, m)| vec![at_table(t, TABLE, m)])?;
-            let mut passes =
-                Passes::new(names, bodies, *max_passes, *tolerance, watched).judging(*judges_missing, *floor);
+            let mut passes = Passes::new(names, bodies, *max_passes, *tolerance, watched)
+                .judging(*judges_missing, *floor)
+                .by_swing(*by_swing);
             // ADR 1868 D5: from here on there is something to write, so a stop ends after the pass in hand
             cancel::by_long_steps();
             let mut pass = 1;
@@ -650,6 +668,7 @@ pub(super) fn solve(
                     pass,
                     changes,
                     sets,
+                    swings: passes.swings(),
                     end: end.clone(),
                     stress,
                     factor: bodies.options.kept_bodies.factor_of(),
