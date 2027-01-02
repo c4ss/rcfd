@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1872",
+  "item": "F-1816",
+  "base": "3bf79d529efe048fa7e8c708235295724cee0a23",
+  "status": "partial",
+  "note": "ADR 1872, 2027-01-02: with contact_solver.repeat_judges = \"change_and_missing\" a cycle of [fatigue.states] with friction counts as repeated only when its last change and the estimate of what is still missing are within repeat_tolerance in three passes one after another and the changes do not slow down. With repeat_at named sets judge in place of the whole model, each with its own swing, which is not taken below repeat_floor. The default does not change. Partial: in one of two cases up to 2.3 times the tolerance was still to come for tolerances from 6.3e-3 to 7.2e-3 (limit 2).",
+  "follow_ups": []
+}
