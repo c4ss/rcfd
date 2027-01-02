@@ -123,3 +123,31 @@ Search before the code, over all cases, examples and tests on main with `velocit
 | H4 | existing tests of `rcfd-api`, `rcfd-cli`, `rcfd-mcp` that build a case with `velocity = "symmetry"` | none turns red | no default changes | none | none | code verification |
 
 Planted fault: the upper angle set to 0.3 rad; H1 must fail.
+
+## Addendum 2, 2027-01-02 06:35 UTC: hosted rows of SV335 and the older tests
+
+On 82a710804, run 53227539641, Linux. Since then `main` was merged in; the checks of the request judge that state.
+
+| Id | Result | |
+|---|---|---|
+| H1 | given at 0.05, 0.0873, 0.2 and 0.35 rad with `simplec` and at 0.0873 with `simple`, the same from `validate_case` and at the start of a run | pass |
+| H2 | silent in every listed case | pass |
+| H3 | diverged at iteration 17; with the fix applied 300 iterations, largest axial velocity 1.225 | pass |
+| H4 | no test changed by the warning, as far as the run reached; see below | open for `rcfd-mcp` |
+| planted fault | the upper angle 0.3 rad: H1 silent at 0.35 rad, caught | pass |
+
+**H4.** `rcfd-cli`: green. `rcfd-api`: 241 files green, 13 red on Linux. Twelve of them are on the list of tests that are red on Linux. Run 53243826035 ran all 32 files of that list on one system, base 04f537b22 against 82a710804: the same output for every file. Its stored outputs were lost, because the upload refused its path; the log holds the verdicts alone. The thirteenth, `consistent_corrector_keys_f366` (row b0), is not on that list and was not in that run. Its three values equal those of a Linux run of 26 December 2026 without this change, and the roadmap records it as red on Linux.
+
+`rcfd-mcp`: 62 files green and many red, because the workflow did not build the two programs that those tests start. That says nothing for or against the warning. The checks of the request build them.
+
+**The item ends partial.** W3 missed at 0.5 rad and W6 at 0.0873 rad; the limits stay.
+
+For the lead: roadmap entries
+
+Status: partial.
+
+> ADR 1860, 2027-01-02, partial: a pipe as a wedge of one cell between symmetry planes ran away in simple and simplec at 0.05 to 0.35 rad because the pressure acts through the mean of the three diagonals; solver.component_diagonal = per_component cures all four. In: the docs and the warning SV335, which names the key.
+
+Gap:
+
+> W3: at 0.5 rad the friction is 1.2 percent above the quarter pipe (limit 1); the flat outer face explains it, with and without the key. W6: the rotational periodic pair at 0.0873 rad still moved by 8e-4 over the last 500 of 3,000 iterations (limit 1e-4). Not measured: piso, pimple, variable density, more than one cell across.

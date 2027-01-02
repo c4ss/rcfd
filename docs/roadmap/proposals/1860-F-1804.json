@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1860",
+  "item": "F-1804",
+  "base": "c608ab4204320cee680802fe03f04e43d2f183ae",
+  "status": "partial",
+  "note": "ADR 1860, 2027-01-02, partial: a pipe as a wedge of one cell between symmetry planes ran away in simple and simplec at 0.05 to 0.35 rad because the pressure acts through the mean of the three diagonals; solver.component_diagonal = per_component cures all four. In: the docs and the warning SV335, which names the key.",
+  "gap": "W3: at 0.5 rad the friction is 1.2 percent above the quarter pipe (limit 1); the flat outer face explains it, with and without the key. W6: the rotational periodic pair at 0.0873 rad still moved by 8e-4 over the last 500 of 3,000 iterations (limit 1e-4). Not measured: piso, pimple, variable density, more than one cell across.",
+  "follow_ups": []
+}
