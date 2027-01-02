@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test gas_force_source_f1831 -- f1_a_force_gives_the_parabola_of_a_channel
+diff --git a/crates/rcfd-fv/src/varden/drive.rs b/crates/rcfd-fv/src/varden/drive.rs
+index d45770266..7750a42ff 100644
+--- a/crates/rcfd-fv/src/varden/drive.rs
++++ b/crates/rcfd-fv/src/varden/drive.rs
+@@ -41,7 +41,7 @@ impl VarDensitySolver {
+             DensityMode::Compressible => 0.0,
+             DensityMode::LowMach => self.rho_ref,
+         };
+-        match (part(s.gravity, buoyancy), part(s.body_force, 0.0)) {
++        match (part(s.gravity, buoyancy), part(s.body_force, buoyancy)) {
+             (Some(mut a), Some(b)) => {
+                 for (x, y) in a.cell.iter_mut().zip(&b.cell) {
+                     *x = vec3::add(*x, *y);

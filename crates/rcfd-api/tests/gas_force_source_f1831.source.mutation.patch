@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --test gas_force_source_f1831 -- s1_a_source_gives_the_parabola_of_conduction
+diff --git a/crates/rcfd-api/src/vd.rs b/crates/rcfd-api/src/vd.rs
+index b76439cf4..9bb14106f 100644
+--- a/crates/rcfd-api/src/vd.rs
++++ b/crates/rcfd-api/src/vd.rs
+@@ -671,7 +671,7 @@ impl VdState {
+         if let Some(zones) = ZoneSources::from_case(case, geom)? {
+             solver.sources = Some(CellSources {
+                 momentum: vec![[0.0; 3]; geom.n_cells()],
+-                energy: zones.power(0.0),
++                energy: zones.power(0.0).iter().map(|q| q / (get_f(case, "physics.rho") * get_f(case, "physics.cp"))).collect(),
+             });
+         }
+         if get_b(case, "fluid.hydrostatic_init") {
