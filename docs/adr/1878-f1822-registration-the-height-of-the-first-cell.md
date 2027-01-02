@@ -119,3 +119,35 @@ A4 for these runs: the iteration at which friction and heat, as means of two nei
 ## Amendment 5, 2027-01-02 02:50 UTC, before the first run of A2: friction only
 
 This branch stands on a main that refuses heat together with `k_omega_sst` (the heat is in F-1796, not merged). So A2 and A3 run without the energy equation, and the stop rule and A4 look at the friction alone. No limit concerns the heat, none changes. What the key does to the heat stays unmeasured in this item. The first start, with the heat in the case, ended at the check of the case and gave no number.
+
+## Addendum 1, 2027-01-02 03:05 UTC: A2 and A3 pass, and A4 on the pipe
+
+Judge (first centre y+ 0.05, growth 1.1, today's form): friction 1.0211 of the formula; the script said 1.0201.
+
+| first centre, growth | today | with the key | script, with the key | iterations to settle, today / key |
+|---|---|---|---|---|
+| 0.3, 1.2 | -3.7 % | **+0.2 %** | +0.3 % | 7,674 / 7,581 |
+| 0.5, 1.2 | -5.4 % | **-0.2 %** | -0.1 % | 7,474 / 7,405 |
+| 1.0, 1.2 | -8.0 % | **-1.3 %** | -1.2 % | 7,038 / 7,144 |
+| 0.3, 1.35 | -4.9 % | **+0.5 %** | +0.4 % | 7,056 / 6,971 |
+| 0.5, 1.35 | -6.7 % | **-0.1 %** | -0.1 % | 6,831 / 6,843 |
+| 1.0, 1.35 | -8.7 % | **-1.5 %** | -1.5 % | 6,443 / 6,788 |
+| 1.5, 1.2 (A3) | -9.3 % | the same | the same | 6,557 in both |
+| 30, 1.2 (A3) | +3.0 % | the same | | 6,752 in both |
+
+* **A2 passed**: every error within -4 to +1 percent and within 0.1 of a point of the script.
+* **A3 passed**: at 1.5 and at 30 the written fields and the curves are the same byte for byte.
+* **A4 passed on the pipe**: 1.05 times the iterations at most. No cell switched to and fro.
+
+As registered, this is a check of the code and no proof: the limit of 3.5 was found on this pipe. B1 and B2 decide.
+
+## Amendment 6, 2027-01-02 03:05 UTC, before any run of B1 or B2 with the key: their set-ups
+
+Both are one cell thick between two symmetry planes, structured, with the same cells along the flow in every run.
+
+* **B1**: plate from x = 0 to 2, run-up of 0.333 in front, height 1, `nu` 2e-7, speed 1, k 2.25e-7 and omega 125 at the inlet (the values of the Resource for Mach 0.2), constant density. 130 cells along x. Growth 1.2 from the wall until 3e-4, then even to y = 0.03, then 1.2. First centre for a friction velocity of 0.038: 0.5 and 1.0. Judge: 0.05 with growth 1.1, the rest the same. Stations: x = 0.4, **0.97**, 1.4, 1.8. Speed by `linear_upwind`.
+* **B2**: channel of height 1, periodic over a length of 5; the lower wall rises as a cosine to 0.15 and falls again, the upper one is flat. Mean speed 1 at the seam, `nu` 2e-5. 100 cells along x, 24 over the core between two stacks of growth 1.2 up to 0.02. First centre 0.5 and 1.0 for a friction velocity of 0.05; judge 0.05 with growth 1.1.
+* **B2 takes `upwind` for the speed.** A first try with today's form showed that `linear_upwind`, with and without limiter, at less relaxation and with a fixed force in place of the mean speed, and `tvd_van_leer` do not settle on it (changes of 0.2 to 0.8 after 2,000 iterations); `upwind` does. The scheme is the same in the judge, so the height of the first cell stays what is compared. Why the others do not settle there is not looked into here.
+* With today's form at 1.0 the friction on the lower wall varies by a factor of 2.5 and nowhere changes sign, so the flow is attached and every place counts.
+* Friction at a place: `nu` times the speed along the wall of the wall cell over its wall distance. Its sum agrees with the force the program reports within 0.02 percent.
+* Each run ends by the stop rule, on the friction force of each wall, not before 6,000 iterations.
