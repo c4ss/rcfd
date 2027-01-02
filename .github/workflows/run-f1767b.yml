@@ -1,0 +1,32 @@
+name: "Run only: F-1767 rows, planted faults, the two known misses of F-601"
+on:
+  push:
+    branches: [gate/f1767b]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+          components: clippy, rustfmt
+      - run: |
+          cargo clippy --keep-going --locked -p rcfd-fem -p rcfd-api --tests -- -D warnings > c.log 2>&1 && echo "RESULT clippy ok" || { grep -aE '^(error|warning)' -A12 c.log | head -150; echo "RESULT clippy FAILED"; touch lint; }
+          set +e; bad=0; T="cargo test --release --locked -p rcfd-api --test"; F=solid_case_flat_triangle_contact_f1767
+          cargo fmt --all --check > fmt.log 2>&1 && echo "RESULT fmt ok" || { bad=1; echo "RESULT fmt FAILED"; head -30 fmt.log; }
+          $T $F -- --nocapture 2>&1 | tee rows.log; [ ${PIPESTATUS[0]} = 0 ] || { bad=1; echo "RESULT rows FAILED"; }
+          for p in crates/rcfd-api/tests/$F.*.mutation.patch; do
+            name=$(head -1 $p | awk '{print $NF}'); git apply $p || { bad=1; echo "RESULT $p does not apply"; continue; }
+            $T $F $name -- --exact --nocapture > fault.log 2>&1; c=$?; grep -E "panicked|test result|error(\[|:)" -A1 fault.log | cut -c1-400
+            if [ $c != 0 ] && grep -q "test result: FAILED. 0 passed; 1 failed" fault.log; then echo "RESULT $p caught by $name"; else bad=1; echo "RESULT $p NOT caught"; fi
+            git apply -R $p
+          done
+          timeout 3600 cargo test --release --locked -p rcfd-fem --test sa_contact_faces_f601 -- --ignored 2>&1 | grep -E "^test |not met after" | cut -c1-300
+          [ -f lint ] && bad=1; exit $bad
