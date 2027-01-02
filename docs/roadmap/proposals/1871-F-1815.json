@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1871",
+  "item": "F-1815",
+  "base": "2a3333ccd3a466cccda29b9c2942f9871b17a119",
+  "status": "done",
+  "note": "ADR 1871, 2027-01-01: warning SV333 names a patch that lets fluid in while the energy equation is on and nothing gives the temperature there. Before, the fluid took the temperature of the cells beside the patch without a word. Nothing of a run changes.",
+  "follow_ups": []
+}

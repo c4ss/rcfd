@@ -3336,6 +3336,8 @@ by more than an estimated 5 %, for `simple`, `simplec`, `piso` and `pimple`.
   It is silent where the key is not available.
 * **SV317** (`rotor`, path `sources.<name>.angular_velocity`): on the mesh of `axial_fan_sector` the frame turns the blades with their trailing edge first. A mesh file does not carry the stagger, so there the rule is silent.
 
+**SV333** (warning, `boundary`, path `boundaries.<patch>.temperature`; [ADR 1871](adr/1871-f1815-registration-an-inflow-without-a-temperature-says-so.md)) needs a built simulation: the energy equation is solved, fluid flows in through the patch and nothing gives its temperature. With the default `zero_gradient` it comes in with the temperature of the cells beside the patch and drifts with them. Set `temperature = "fixed"` and `temperature_value`. The rule sees a patch with a prescribed velocity, `freestream`, `mass_flow` and `total_pressure_inlet`, with constant and with variable density. It cannot see an inlet that is given by its pressure alone.
+
 **SV307** (warning, `solver`, at the key that gives the motion: `motions.<name>.angle_expression` or `.angular_velocity`, `mesh.sliding.angular_velocity`, `mesh.sliding.planar.slide_velocity`; ADR 1398) needs the case only: the motion of a sector pair or of the planar slider passes more than one image in a step, or is not finite, after the first and within the first 100 000 steps
 of a fixed `solver.dt`. The run starts and would stop there; the message names the step, the time, the `end_time` that ends before it and, where one was found, a `solver.dt` that avoids it. No fix.
 
@@ -3362,6 +3364,9 @@ turn and drift apart, also with `simplec_boundary_compensation = true`. The limi
 **SV323** (warning, `solver`, at `solver.linear_upwind_limiter`; [ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)) needs the mesh: a gas of variable density with `convection = "linear_upwind"` and
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
+
+**SV324** (warning, `mesh`, at `boundaries.<patch>` or `mesh.file`; [ADR 1832](adr/1832-f1776-registration-a-warning-for-a-surface-that-lost-faces-to-another-group-of-the-file.md)) needs the mesh: the mesh file puts an outside face into several surface groups. A face has one
+boundary condition, so the group that comes first in the file has it, and the others go without. The message gives the numbers and the groups that have the faces. Put each face into one group in the program that made the mesh.
 
 **SV327** (info, `output`, at `solver.wall_loads`; [ADR 1807](adr/1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md)) needs the mesh: a `force`, `force_coefficient` or `moment` report on a wall whose
 cells do not stand upright on it, as tetrahedra do, without both keys of `solver.wall_loads`. The friction shown is then not the one that the flow feels. See "Friction on tetrahedra". Reports with `component = "pressure"` are left alone.

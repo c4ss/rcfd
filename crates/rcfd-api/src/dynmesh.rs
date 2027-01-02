@@ -908,6 +908,17 @@ pub(crate) fn wall_motions(case: &Case) -> Vec<String> {
     case.tree.names(WALL_MOTIONS).unwrap_or_default()
 }
 
+/// The patches that move with the mesh, under one motion or several.
+pub(crate) fn moving_patches(case: &Case) -> Vec<String> {
+    let own = wall_motions(case)
+        .into_iter()
+        .map(|n| format!("{WALL_MOTIONS}.{n}.patches"));
+    std::iter::once("dynamic_mesh.moving_patches".to_string())
+        .chain(own)
+        .flat_map(|path| strings(case, &path))
+        .collect()
+}
+
 /// F-1554, ADR 1662: the static checks of `[dynamic_mesh.wall_motions]` (the section is enabled).
 fn check_wall_motions(case: &Case, out: &mut Vec<Diagnostic>) {
     let names = wall_motions(case);
