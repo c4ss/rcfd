@@ -671,6 +671,14 @@ impl TurbulenceModel for SstModel {
             };
             return Ok(());
         }
+        if name == "second_cell_omega" {
+            self.m.set_second_cells(match value {
+                "equation" => false,
+                "viscous" => true,
+                other => return Err(format!("second_cell_omega = '{other}': use equation or viscous")),
+            });
+            return Ok(());
+        }
         if name == "time_fallback" {
             self.m.time_fallback = match value {
                 "none" => false,

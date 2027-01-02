@@ -1116,6 +1116,13 @@ impl TurbState {
                 .map_err(|e| vec![diag("turbulence.wall_omega_rows", e)])?;
         }
 
+        // F-1844, ADR 1900
+        if get_s(case, crate::wall_opts::SECOND_KEY) == "viscous" {
+            model
+                .set_option("second_cell_omega", "viscous")
+                .map_err(|e| vec![diag(crate::wall_opts::SECOND_KEY, e)])?;
+        }
+
         // F-1490, ADR 1619
         if get_s(case, TIME_FALLBACK_KEY) == "euler" {
             model

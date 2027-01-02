@@ -124,6 +124,28 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
     }
 }
 
+/// The key of F-1844 (ADR 1900).
+pub(crate) const SECOND_KEY: &str = "turbulence.second_cell_omega";
+
+/// Where `viscous` of [`SECOND_KEY`] has no form.
+fn check_second_cell_omega(case: &Case, o: &WallOptions, out: &mut Vec<Diagnostic>) {
+    if get_s(case, SECOND_KEY) != "viscous" {
+        return;
+    }
+    let model = get_s(case, "turbulence.model");
+    let why = if model != "k_omega_sst" {
+        format!("applies to k_omega_sst only, not to {model}")
+    } else if crate::turb::is_transient(case) {
+        "is available with the steady algorithms (simple, simplec) only".into()
+    } else if o.roughness_height > 0.0 {
+        "needs smooth walls: near a rough wall omega does not follow the viscous law (turbulence.roughness_height)"
+            .into()
+    } else {
+        return;
+    };
+    out.push(diag(SECOND_KEY, format!("{SECOND_KEY} = \"viscous\" {why} (ADR 1900)")));
+}
+
 /// Validation of the wall options (located errors).
 pub fn check(case: &Case) -> Vec<Diagnostic> {
     let mut out = Vec::new();
@@ -187,6 +209,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
             "turbulence.wall_omega_rows = \"exact\" needs turbulence.wall_omega = \"automatic\": with \"low_re\" no wall cell has its omega imposed (ADR 1850)",
         ));
     }
+    check_second_cell_omega(case, &o, &mut out);
     if sst && o.wall_omega == SstWallMode::LowRe && get_s(case, "turbulence.wall_omega_production") != "limited" {
         out.push(diag(
             "turbulence.wall_omega_production",

@@ -1365,6 +1365,9 @@ advanced = "Numerics of the nuTilda equation; the converged solution is the same
 [keys."turbulence.sa.wall_switch"]
 advanced = "Wall treatment of the nuTilda equation between y+ 5 and 30."
 
+[keys."turbulence.second_cell_omega"]
+advanced = "Corrects omega in the cells next to the wall cells of a wall-resolved mesh; the default is every earlier result."
+
 [keys."turbulence.sst_variant"]
 advanced = "A model variant or wall treatment; the default is the standard form."
 

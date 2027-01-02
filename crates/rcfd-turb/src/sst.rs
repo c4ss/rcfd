@@ -144,6 +144,23 @@ pub fn wall_omega(nu: f64, y: f64) -> f64 {
     10.0 * 6.0 * nu / (BETA[0] * y * y)
 }
 
+/// y+ of the centre of a second cell up to which [`KOmegaSst::set_second_cells`] gives omega its viscous value, and from which on it
+/// leaves the cell to the equation (F-1844, ADR 1900).
+pub const SECOND_CELL_Y_PLUS: [f64; 2] = [3.5, 6.0];
+
+/// Weight of the viscous value of omega in a second cell: 1 up to the first of [`SECOND_CELL_Y_PLUS`], 0 from the second one on, a
+/// straight line between.
+pub fn second_cell_weight(y_plus: f64) -> f64 {
+    let [full, none] = SECOND_CELL_Y_PLUS;
+    ((none - y_plus) / (none - full)).clamp(0.0, 1.0)
+}
+
+/// What the diagonal `diagonal` of a row gains, and times `value` its right-hand side, so that the row reads
+/// `(1 - weight) (row) + weight diagonal (x - value) = 0`, divided by `1 - weight`. At most 1e8 times the diagonal.
+fn drawing_diagonal(diagonal: f64, weight: f64) -> f64 {
+    diagonal.abs().max(1e-30) * (weight / (1.0 - weight).max(1e-30)).min(1e8)
+}
+
 /// Time levels of a transient run (F-286, ADR 0199 D1).
 #[derive(Clone)]
 struct SstTime {
@@ -201,6 +218,9 @@ pub struct KOmegaSst {
     /// Whether a cell whose old levels sum below zero in a BDF2 step takes the implicit Euler step (F-1490, ADR 1619), for k and
     /// for omega each by its own levels. `false` (default): BDF2 in every cell, clipped when the solve gives a value below zero.
     pub time_fallback: bool,
+    /// The cells next to the wall cells, each with its nearest wall face (an index into `wall_faces`), when their omega is drawn to
+    /// its viscous value ([`KOmegaSst::set_second_cells`], F-1844, ADR 1900). Empty (default): left to the equation.
+    second_cells: Vec<(usize, usize)>,
     /// Cells of the last solve of k and of omega that took that step.
     fallbacks: [usize; 2],
     /// Gradient options of the explicit non-orthogonal flux of the transport equations' diffusion term (ADR 0204, case value
@@ -287,6 +307,7 @@ impl KOmegaSst {
             bounded_wall_production: false,
             wall_omega_rows: WallEpsilonRows::Penalty,
             time_fallback: false,
+            second_cells: Vec::new(),
             fallbacks: [0; 2],
             gradient: None,
             wall_names: walls.iter().map(|w| w.to_string()).collect(),
@@ -508,6 +529,64 @@ impl KOmegaSst {
         self.equal_walls = on.then(|| crate::corner::EqualWalls::of_wall_cells(&self.geom, &self.wall_faces));
     }
 
+    /// Draw omega of the cells next to the wall cells to `6 nu / (beta_1 d^2)`, with [`second_cell_weight`] (F-1844, ADR 1900). There
+    /// omega falls as `1/d^2`, and the flux between two cell centres carries half as much again into the second cell. Default off.
+    pub fn set_second_cells(&mut self, on: bool) {
+        self.second_cells = if on {
+            self.cells_next_to_wall_cells()
+        } else {
+            Vec::new()
+        };
+    }
+
+    fn cells_next_to_wall_cells(&self) -> Vec<(usize, usize)> {
+        let (mesh, own) = (&self.geom.mesh, self.geom.mesh.owner());
+        let (centres, faces) = (mesh.cell_centres(), mesh.face_centres());
+        let mut of_wall_cell = vec![usize::MAX; self.geom.n_cells()];
+        for (i, &f) in self.wall_faces.iter().enumerate() {
+            if self.cell_wall_face[own[f]] == f {
+                of_wall_cell[own[f]] = i;
+            }
+        }
+        let mut near = std::collections::BTreeMap::<usize, usize>::new();
+        for (&a, &b) in own.iter().zip(mesh.neighbour()) {
+            for (wall, second) in [(a, b), (b, a)] {
+                let i = of_wall_cell[wall];
+                if i == usize::MAX || self.cell_wall_face[second] != usize::MAX {
+                    continue;
+                }
+                let far = |i: usize| vec3::norm(vec3::sub(centres[second], faces[self.wall_faces[i]]));
+                near.entry(second)
+                    .and_modify(|j| {
+                        if far(i).total_cmp(&far(*j)).then(i.cmp(j)).is_lt() {
+                            *j = i;
+                        }
+                    })
+                    .or_insert(i);
+            }
+        }
+        near.into_iter().collect()
+    }
+
+    /// The second cells that the option acts on for the velocity `u`: cell, weight, viscous value of omega.
+    fn second_cell_omega(&self, u: &VectorField, ub: &[vec3::Vec3]) -> Vec<(usize, f64, f64)> {
+        let (g, nu) = (&self.geom, self.nu);
+        let all = map_costly(self.second_cells.len(), |k| {
+            let (c, i) = self.second_cells[k];
+            let (f, d) = (self.wall_faces[i], self.wall_dist[c]);
+            let u_tau = self
+                .law
+                .u_tau(nu, self.tangential_speed(u, ub, f), g.dn[f - g.n_internal]);
+            let weight = if u_tau > 0.0 {
+                second_cell_weight(u_tau * d / nu)
+            } else {
+                0.0
+            };
+            (c, weight, 6.0 * nu / (BETA[0] * d * d))
+        });
+        all.into_iter().filter(|&(_, w, _)| w > 0.0).collect()
+    }
+
     /// Tangential speed of the wall cell relative to the wall (ADR 0075: the cell velocity minus the face boundary velocity, so a
     /// moving wall is treated in its own frame; a wall at rest has the boundary velocity 0 exactly and is unchanged).
     fn tangential_speed(&self, u: &VectorField, ub: &[vec3::Vec3], f: usize) -> f64 {
@@ -709,6 +788,12 @@ impl KOmegaSst {
             mw.b[c] += src * vol_src[c];
             mw.a.diag[c] += coef * vol_src[c];
         }
+        // F-1844, ADR 1900: with the diagonal of the balance itself, before the relaxation enlarges it
+        let drawn: Vec<_> = self
+            .second_cell_omega(u, &ub)
+            .into_iter()
+            .map(|(c, weight, value)| (c, mw.a.diag[c], weight, value))
+            .collect();
         match &self.time {
             Some(t) => {
                 let cells;
@@ -716,6 +801,11 @@ impl KOmegaSst {
                 self.fallbacks[1] = cells;
             }
             None => mw.relax(self.relax_turb, &wv),
+        }
+        for &(c, diagonal, weight, value) in &drawn {
+            let add = drawing_diagonal(diagonal, weight);
+            mw.a.diag[c] += add;
+            mw.b[c] += add * value;
         }
         let mut wnew = wv.clone();
         impose_rows(&mut mw, self.wall_omega_rows, &wall_w, &mut wnew);
@@ -1003,5 +1093,18 @@ mod tests {
             0.5,
             "zero gradient takes the cell value"
         );
+    }
+
+    /// T1 of F-1844 (ADR 1900): the drawn row reads `(1 - weight) (row) + weight diagonal (x - value) = 0`.
+    #[test]
+    fn a_drawn_row_is_the_weighted_balance() {
+        let (diagonal, right, value) = (7.0, 3.0, 20.0);
+        for weight in [0.2, 0.5, 0.8] {
+            let add = drawing_diagonal(diagonal, weight);
+            let x = (right + add * value) / (diagonal + add);
+            let rest = (1.0 - weight) * (diagonal * x - right) + weight * diagonal * (x - value);
+            assert!(rest.abs() < 1e-12, "{weight}: {rest}");
+        }
+        assert_eq!(drawing_diagonal(diagonal, 1.0), 1e8 * diagonal);
     }
 }
