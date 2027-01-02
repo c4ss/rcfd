@@ -98,7 +98,7 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
 }
 
 /// Names that `output.fields` may list besides the statistics fields.
-pub const OUTPUT_FIELDS: [&str; 12] = [
+pub const OUTPUT_FIELDS: [&str; 14] = [
     "U",
     "p",
     "speed",
@@ -111,6 +111,8 @@ pub const OUTPUT_FIELDS: [&str; 12] = [
     "y_plus",
     "rho",
     "mach",
+    "wall_heat_flux",
+    "film_coefficient",
 ];
 
 /// Variables selected by `output.fields` (empty = all).

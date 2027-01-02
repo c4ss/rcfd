@@ -130,7 +130,7 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
 pub(crate) const INNER_TOLERANCE: f64 = 1e-8;
 
 /// Turbulent Prandtl number of the heat flux (ADR 1646).
-const PRANDTL_TURBULENT: &str = "fluid.prandtl_turbulent";
+const PRANDTL_TURBULENT: &str = crate::wall_heat::PRANDTL_KEY;
 
 /// ADR 1646: the turbulence models and options this solver does not take, and the key of the turbulent heat flux without a model.
 fn check_turbulence(case: &Case, out: &mut Vec<Diagnostic>) {
@@ -183,15 +183,15 @@ fn check_turbulence(case: &Case, out: &mut Vec<Diagnostic>) {
     }
 }
 
-/// `fluid.*` keys and their defaults (a different value with `density = constant` is an error).
-const FLUID_DEFAULT_FLOATS: [(&str, f64); 11] = [
+/// `fluid.*` keys and their defaults (a different value with `density = constant` is an error). `fluid.prandtl_turbulent` is not
+/// among them: runs of constant density read it too (`wall_heat::check`, ADR 1852).
+const FLUID_DEFAULT_FLOATS: [(&str, f64); 10] = [
     ("fluid.gas_constant", 287.058),
     ("fluid.gamma", 1.4),
     ("fluid.viscosity", 1.8e-5),
     ("fluid.sutherland_t_ref", 273.0),
     ("fluid.sutherland_s", 110.5),
     ("fluid.prandtl", 0.71),
-    (PRANDTL_TURBULENT, 0.9),
     ("fluid.conductivity", 0.0),
     ("fluid.reference_pressure", 101325.0),
     ("fluid.relax_density", 1.0),

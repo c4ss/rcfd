@@ -16,13 +16,15 @@ use rcfd_post::derived::{self, SampleSet};
 use std::path::{Path, PathBuf};
 
 /// Names accepted by `postprocessing.derived`.
-pub const DERIVED: [&str; 6] = [
+pub const DERIVED: [&str; 8] = [
     "vorticity",
     "q_criterion",
     "total_pressure",
     "mach",
     "wall_shear",
     "wall_y_plus",
+    "wall_heat_flux",
+    "film_coefficient",
 ];
 
 fn d(path: &str, message: impl Into<String>) -> Diagnostic {
@@ -317,7 +319,7 @@ pub fn wall_patch_names(case: &Case, mesh: &Mesh) -> Vec<String> {
     }
 }
 
-/// Write `wall_<patch>.vtp` for each wall patch when `wall_shear` or `wall_y_plus` is requested.
+/// Write `wall_<patch>.vtp` for each wall patch when `wall_shear` or `wall_y_plus` is requested, or a wall field of the heat.
 pub fn write_wall_files(sim: &Simulation, dir: &Path) -> Result<Vec<PathBuf>, String> {
     use rcfd_io::vtk::{VtkField, VtkValues};
     let list = derived_list(&sim.case);
@@ -325,14 +327,33 @@ pub fn write_wall_files(sim: &Simulation, dir: &Path) -> Result<Vec<PathBuf>, St
         list.iter().any(|n| n == "wall_shear"),
         list.iter().any(|n| n == "wall_y_plus"),
     );
+    // F-1796, ADR 1852 D6: the face values, with every model
+    let mut heat = Vec::new();
+    for name in [crate::wall_heat::FLUX, crate::wall_heat::FILM] {
+        if list.iter().any(|n| n == name) {
+            heat.push((name, sim.boundary_field(name).map_err(|e| e.to_string())?));
+        }
+    }
     let mut written = Vec::new();
-    if !(want_tau || want_yp) {
+    if !(want_tau || want_yp) && heat.is_empty() {
         return Ok(written);
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     for patch in wall_patch_names(&sim.case, &sim.geom.mesh) {
-        let (tau, yp) = wall_arrays(sim, &patch)?;
-        let mut fields = Vec::new();
+        let (tau, yp) = if want_tau || want_yp {
+            wall_arrays(sim, &patch)?
+        } else {
+            Default::default()
+        };
+        let faces = sim.geom.mesh.patch(&patch).map(|p| p.faces()).unwrap_or_default();
+        let at = sim.geom.n_internal;
+        let mut fields: Vec<VtkField> = heat
+            .iter()
+            .map(|(name, v)| VtkField {
+                name,
+                values: VtkValues::Scalar(&v[faces.start - at..faces.end - at]),
+            })
+            .collect();
         if want_tau {
             fields.push(VtkField {
                 name: "wall_shear",

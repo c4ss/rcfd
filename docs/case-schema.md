@@ -184,6 +184,104 @@ Boundary values: `turbulence_spec = values` takes `k_value` and `omega_value`; t
 
 Outputs add the field `omega`.
 
+### Temperature in a run with `k_omega_sst` (F-1796, ADR 1852)
+
+A steady run of constant density (`simple` or `simplec`) carries a temperature with the turbulent flow:
+
+```toml
+[energy]
+enabled = true
+buoyancy = false                      # must be written: the temperature does not act on a turbulent flow
+film_reference_temperature = 300.0    # optional: gives the field film_coefficient
+
+[fluid]
+prandtl_turbulent = 0.9               # the default
+
+[boundaries.wall]
+velocity = "fixed"
+temperature = "fixed"                 # or "heat_flux" with heat_flux_value
+temperature_value = 350.0
+
+[reports.heat_of_the_hot_end]
+type = "heat_flow"
+patch = "wall"
+
+[reports.heat_of_the_hot_end.region]
+shape = "box"
+box_min = [0.0, -1.0, -1.0]
+box_max = [0.1, 1.0, 1.0]
+```
+
+- This section is about a fluid of constant density. A gas with `fluid.density = "ideal_gas"` has its own solver with the same law of the
+  wall and the same key `prandtl_turbulent` (F-1503); `wall_heat_flux`, `film_coefficient` and a `heat_flow` over a region are not there yet.
+- In the flow the heat diffuses with `physics.conductivity / (rho cp) + nu_t / prandtl_turbulent`.
+- The equation is solved without the mass error of the flow: a flow that is not settled yet does not heat or cool the fluid, and a
+  uniform temperature stays uniform. The price is that the heat balance over the domain closes to the mass error only. The monitor
+  `mass_error_heat` (W) is the heat that is missing in it, counted from the mean temperature; compare it with the heat of the walls.
+- At a wall the heat flux is that of the law of the wall for heat of [ADR 1646](adr/1646-f1503-registration-sst-in-the-variable-density-solver.md).
+  It follows the y+ of the cell, as the friction does: conduction at y+ 1, a wall function at y+ 30. With `turbulence.wall_omega = "low_re"`
+  there is conduction only, so the wall has to be resolved.
+- **What to expect.** Measured in straight pipes against the correlation of Gnielinski, which is good to about 10 % itself, at a Prandtl
+  number near 0.7:
+  - Bricks with a wall function (y+ about 30): 1 to 10 % high. Bricks with fine layers from y+ 1: 4 % low far down the pipe, 11 to 13 % low
+    at 17 diameters.
+  - Tetrahedra in the core with a wall function and `linear_upwind`: 8 % low with four prism layers, 4 % low with seven.
+  - **Tetrahedra in the core with fine prism layers from y+ 1: up to a quarter too low**, and the friction 8 % low. The heat balance closes
+    all the same, so nothing in the run shows it. In a developed pipe at a Reynolds number of 50 000 the friction was about 9 % and the
+    heat about 15 % lower than on bricks with the same layers: k and the eddy viscosity drop in the first tetrahedra above the layers. The
+    likely cause, not proven, is false transport of k there; second order for k and omega (`turbulence.convection = "tvd_van_leer"`) takes back
+    only a part (F-1808).
+  - On bricks too, a first cell with its centre at y+ 1 gave about 7 % too little friction and 4 % too little heat. Finer cells
+    at the wall should help, which has not been measured with this program yet.
+
+  Until then use bricks where the value itself matters. On tetrahedra with fine layers read only the ratio of two places, and only where
+  both have the same kind of mesh. Flow that separates or turns sharply was not tried.
+- A wall with `heat_flux` gets this flux, whatever its y+.
+- `solver.convection` is that of the flow. With `"linear_upwind"` the temperature can go beyond the temperatures of the boundaries where it
+  changes fast. `solver.linear_upwind_limiter = "barth_jespersen"` limits it together with the flow.
+- **`wall_heat_flux`** [W/m2] is the conducted heat through the wall, positive out of the fluid like the report `heat_flow`.
+  **`film_coefficient`** [W/(m2 K)] is `wall_heat_flux / (T_ref - T_wall)` with `T_ref = energy.film_reference_temperature`, and 0 where the
+  two temperatures are equal. Both are in `solution.vtu` in the cells at the walls (0 elsewhere), face by face in `wall_<patch>.vtp` with
+  `postprocessing.derived`, and a `field` of the area reports. Laminar runs of constant density have them too; their `solution.vtu` gets
+  them when the reference temperature is set.
+- On very slanted cells (about 80 degrees between the normal of a face and the line between its cells) the temperature can grow from iteration
+  to iteration. Such a run ends with a message that names the place. **Set `solver.velocity_correction = "face_flux"` on such layers**: with the
+  default the flow itself diverges there, with or without temperature. Two cases with faces of 80 and 82 degrees failed with the default and
+  settled with `"face_flux"`. On tetrahedra with `linear_upwind` set `solver.linear_upwind_gradient = "point_neighbours"` as well
+  ([ADR 1670](adr/1670-f1570-registration-why-steady-flow-on-tetrahedra-does-not-settle.md)). A lower `energy.relax` can help too.
+- A restart file holds the temperature. A file of the same flow without temperature can start a run that has it: the flow is then settled
+  from the first iteration on, and the temperature starts from its initial value, which the run says in a warning.
+
+**Developed flow on a short piece of a pipe.** The ends can be a [periodic pair](#periodic-pairs-of-a-mesh-file-meshperiodic_pairsname-f-1029-adr-1021):
+a body force drives the flow, and a heat source that follows the speed stands for the heat which the fluid would carry along a long pipe. The
+profile here is an estimate of that speed. For a pipe of radius 0.5 m along x, with the mesh 1 m long:
+
+```toml
+[mesh.periodic_pairs.ends]
+a = "inlet"
+b = "outlet"
+type = "translational"
+offset = [1.0, 0.0, 0.0]
+
+[physics]
+body_force = [0.01, 0.0, 0.0]         # m/s2; balances the friction at the wall
+
+[zone_sources.heating]
+target = "temperature"
+value_expression = "1000 [W/m^3] * (1 - sqrt(y^2 + z^2) / 0.5 [m])^(1/7)"
+
+[boundaries.wall]
+velocity = "fixed"
+temperature = "fixed"                 # the heat has to leave somewhere
+temperature_value = 300.0
+```
+
+When the run has settled, the wall gives off what the source puts in.
+
+Refused at `turbulence.model`: other turbulence models, other algorithms, `energy.buoyancy = true`, `[solids]`,
+`temperature = "convection"`, `solver.frozen_flow`, radiation, phase change, chemistry, `[properties]`, a conductivity from a user function, and
+`turbulence.roughness_height`. Refused at the report: a `conductivity` of its own on `heat_flow`.
+
 ### `spalart_allmaras`
 
 Spalart-Allmaras one-equation model, SA-noft2 form of the NASA Turbulence Modeling Resource page
@@ -600,6 +698,10 @@ sector, and `L` is that of the one sector.
 
 The types `volume_average`, `mass_average` (the mean of `field` weighted by the mass of the cells) and `angular_momentum` take a part
 of the volume with the table `[reports.<n>.region]`. Without it they take every cell.
+
+The types `area_average`, `area_integral`, `area_min`, `area_max` and `heat_flow` take the part of their `patch` in the region (F-1796,
+ADR 1852). A face on the edge of a box or a cylinder counts with the part of its area that is inside, a face that lies in a side of the box
+is inside, and a zone takes the faces of its cells. A region without a face of the patch is refused.
 
 | `shape` | Keys |
 |---|---|
@@ -1580,7 +1682,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   (`tolerance_u`, `tolerance_p`, and `res_nut` with a turbulence model), and any run stops at `max_iterations` or
   `end_time`. For a fixed iteration count, set the residual targets below what the run reaches and let `max_iterations`
   end it (`docs/run-control.md`, ADR 0164 amendment 1).
-* New fields in `report.field` and the GUI field list: `y_plus`, `rho`, `mach`.
+* New fields in `report.field` and the GUI field list: `y_plus`, `rho`, `mach`; later `wall_heat_flux` and `film_coefficient` (F-1796).
 
 Energy (`energy.*`) and pseudo-transient (`solver.pseudo_*`) settings were already in the schema
 and are unchanged.
@@ -2643,14 +2745,14 @@ method `mesh.partition` returns the same report (`with_parts` adds the part vect
 
 | Key | Meaning |
 |---|---|
-| `derived` | list of `vorticity`, `q_criterion`, `total_pressure` (array `p_total`), `mach`, `wall_shear`, `wall_y_plus` |
-| `wall_patches` | wall patches for `wall_shear` and `wall_y_plus` (default: every wall patch) |
+| `derived` | list of `vorticity`, `q_criterion`, `total_pressure` (array `p_total`), `mach`, `wall_shear`, `wall_y_plus`, `wall_heat_flux`, `film_coefficient` (the last two with every model that has a temperature at constant density) |
+| `wall_patches` | wall patches for the wall quantities (default: every wall patch) |
 | `samples.<name>` | `type = "line"` (`p0`, `p1`, `points`) or `"plane"` (`origin`, `e1`, `e2`, `extent1`, `extent2`, `n1`, `n2`); `fields` (default `speed`, `p`; also `ux`, `uy`, `uz`, and for variable density `T`, `rho`, `mach`, ...); `gradient` (default true: linear reconstruction from the cell gradient) |
 
 Outputs:
 
 * `vorticity`, `q_criterion`, `p_total` and `mach` are cell arrays in `solution.vtu`
-* wall quantities are written to `wall_<patch>.vtp` (arrays `wall_shear`, `wall_y_plus`)
+* wall quantities are written to `wall_<patch>.vtp` (arrays `wall_shear`, `wall_y_plus`, `wall_heat_flux`, `film_coefficient`)
 * `wall_shear` is `rho nu` times the normal derivative of the velocity along the wall. A curved wall that turns in the frame of the run
   (a shaft, the casing of a fan in the rotating frame) also has the part `rho nu Omega` from its own turning, which is left out: 37.5 % of the
   stress between cylinders of radii 1 and 2 (ADR 1313). A wall at rest is right. With
@@ -4171,7 +4273,9 @@ the other solvers the key has no effect; see the two guards beside this one.
 with constant density (F-1797, ADR 1853), in `simple`, `simplec`, `coupled`, `piso` and `pimple`.
 
 It does **not** look at the temperature of a gas of variable density (`fluid.density`), of the compressible solver or of a turbulent
-run; the key changes nothing there.
+run; the key changes nothing there. The temperature of a turbulent run of constant density has
+[a rule of its own](#temperature-in-a-run-with-k_omega_sst-f-1796-adr-1852), which ends the run and lowers nothing. Scalars and species of
+such a run are looked at as everywhere.
 
 **What can happen.** The diffusion through a face has a part along the line between the two cells and a slanted part, taken from the
 iteration before. On steep cells (that line is far off the normal of the face) the slanted part is large. If the diffusivity also
@@ -4759,7 +4863,8 @@ moves every `linear_upwind` result.
 `barth_jespersen` multiplies the least-squares gradient of each velocity component by its Barth-Jespersen factor before
 the face extrapolation `u_U + grad(u)_U . (x_f - x_U)`, so the face value stays within the range of the upwind cell's own
 and neighbour values (boundary values included). The explicit non-orthogonal correction of the momentum Laplacian keeps
-the unlimited gradient. Turbulence, scalar and energy equations are not limited at constant density.
+the unlimited gradient. Turbulence, scalar and energy equations are not limited at constant density, except the temperature of a run
+with `k_omega_sst` (ADR 1852).
 
 With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
 takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and

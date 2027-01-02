@@ -210,6 +210,8 @@ pub fn report_dimension(kind: &str, field: &str) -> Dimension {
         "nut" => Dimension::KINEMATIC_VISCOSITY,
         "wall_distance" => Dimension::LENGTH,
         "rho" => Dimension::DENSITY,
+        "wall_heat_flux" => Dimension::HEAT_FLUX,
+        "film_coefficient" => Dimension::HEAT_FLUX / Dimension::TEMPERATURE,
         _ => Dimension::NONE,
     };
     match kind {
