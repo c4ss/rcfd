@@ -7076,11 +7076,13 @@ impl Simulation {
                 }
                 // conductive heat flow out of the domain; a report-level conductivity overrides physics.conductivity
                 match &self.props {
-                    Some(pr) if pr.has_conductivity() => en.solver.heat_flow_out_var(&r.patch, &|t| pr.conductivity(t)),
+                    Some(pr) if pr.has_conductivity() => {
+                        en.solver.solved_heat_flow_out(&r.patch, &|t| pr.conductivity(t))
+                    }
                     _ if en.turbulent.is_some() => ig::patch_integral(g, &r.patch, &self.wall_heat_flux_faces()?)?,
                     _ => en
                         .solver
-                        .heat_flow_out(&r.patch, if r.conductivity > 0.0 { r.conductivity } else { en.k }),
+                        .solved_heat_flow_out_k(&r.patch, if r.conductivity > 0.0 { r.conductivity } else { en.k }),
                 }
             }
             ReportKind::ScalarFlux => {
