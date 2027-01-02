@@ -48,3 +48,23 @@ Done when every row holds. A miss of E4, E5 or B1 means that nothing is merged. 
 None outside the repository: ADR 1565, ADR 1875, ADR 1892.
 
 Size (actual): filled in at the end.
+
+## Amendment 1, 2027-01-02: E4 could not hold, seen before any run of the new code
+
+The case texts of the rows with the default norm, run by hand with a program without this item (F-1836 at 924329973, Windows):
+
+| Row | Ends | Last `res_T` |
+|---|---|---|
+| E1 | 600 iterations, not converged; `res_u` and `res_p` below 1e-8 from iteration 80 on | 1 |
+| E3 | 1500 iterations, not converged; the others below 1e-6 from iteration 74 on | 1 |
+| E4 | 600 iterations, **not converged** | 2.9e-8 |
+| E5 | converged after 83 | 5.2e-12 |
+
+With a heating of one millionth the default norm cannot reach 1e-8 either: rounding of the temperature itself leaves 2.9e-8. And the floor of D1 acts there earlier. It lies at 1e-12 of the terms, which is about `1e-10 / heating` in `res_T` in this channel: 1e-4 for one millionth, 1e-8 for one hundredth. So a weak heating is judged less sharply with `balance`, and "equal bits" holds only from about one hundredth on. E4 becomes two rows, the limits set now:
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E4a | walls at 2.000002, `balance` against the default after 600 iterations | converges; largest difference of the temperature over the heating of 2e-6 at most 1e-3 | the floor of 1e-4 in `res_T`, ten times for the error against the residual | 1e-6 | 1000 | code verification |
+| E4b | walls at 2.02 | as E4 was | D1 | equal | exact | code verification |
+
+The decision rule takes E4a and E4b in the place of E4. The documentation says how weak a heating `balance` still resolves.

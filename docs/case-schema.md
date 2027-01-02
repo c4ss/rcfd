@@ -1892,7 +1892,8 @@ warning that a residual has grown leaves such a component out too.
 A steady run of a gas (`fluid.density = "ideal_gas"` or `"real_gas"`) with one temperature everywhere stalls in the same way: `res_T` stays near 1.
 With `balance` an imbalance of the energy equation below 1e-12 of its terms counts as zero, and the run converges (F-1841,
 [ADR 1897](adr/1897-f1841-registration-a-gas-with-one-temperature-everywhere.md)). A run that only this keeps from converging names the key at its end.
-`balance` does nothing else for a gas: `res_u` and `res_p` are judged as before, and `auto` stays `reference`.
+A weak heating is judged less sharply with it: in a channel the floor lay near `res_T = 1e-10 / h` for walls warmer by the part `h` of the gas temperature, so for
+walls 0.3 K warmer than a gas of 300 K near 1e-7. `balance` does nothing else for a gas: `res_u` and `res_p` are judged as before, and `auto` stays `reference`.
 
 **When a closed box of one row of cells never converges with `algorithm = "coupled"`: `solver.residual_norm = "speed"` (F-1487, ADR 1615).** `res_p` of this solver is the missing mass over the flux through the faces. In a box one cell deep whose
 walls let nothing through there is no flux, so `res_p` stays near 0.1 to 1 however well the case is solved. With `speed` the divisor is at least 1e-4 of what the largest speed would carry through all faces. Where the flux is larger than that, nothing

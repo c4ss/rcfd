@@ -1,5 +1,5 @@
 //! F-1841 (ADR 1897): a gas with one temperature everywhere. The default says why its run ends unconverged (E1), `balance` lets it
-//! converge (E2), also turbulent (E3), and judges a heated gas as before (E4, E5). Limits as registered.
+//! converge (E2), also turbulent (E3), and judges a heated gas as before (E4a, E4b, E5). Limits as registered.
 
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
@@ -115,8 +115,20 @@ fn same(row: &str, text: &str) {
 
 #[test]
 #[cfg_attr(debug_assertions, ignore = "heavy: two channels, run in release")]
-fn e4_a_heating_of_one_millionth_is_judged_as_before() {
-    same("E4", &channel(LOW_MACH, 0.0, 2.000002, "", 600, 1e-8));
+fn e4a_a_heating_of_one_millionth_stays_right() {
+    let text = channel(LOW_MACH, 0.0, 2.000002, "", 600, 1e-8);
+    let (a, b) = (run(&text).sim, run(&format!("{text}{BALANCE}")).sim);
+    let (ta, tb) = (a.field("T").unwrap(), b.field("T").unwrap());
+    let most = ta.iter().zip(&tb).fold(0.0_f64, |m, (x, y)| m.max((x - y).abs()));
+    println!("E4a apart by {:.2e} of the heating, limit 1e-3", most / 2e-6);
+    assert!(b.is_converged());
+    assert!(most / 2e-6 <= 1e-3, "{most}");
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore = "heavy: two channels, run in release")]
+fn e4b_a_heating_of_one_hundredth_is_judged_as_before() {
+    same("E4b", &channel(LOW_MACH, 0.0, 2.02, "", 600, 1e-8));
 }
 
 #[test]
