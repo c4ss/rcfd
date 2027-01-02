@@ -166,3 +166,27 @@ The same two cases were recorded pass by pass, the bar to pass 300 and the ring 
 | ring, node of the largest swing | 7.3e-3 | 1.9e-4 | 3.9e-3 | 5.9e-5 | 300 | 3 |
 
 After pass 20 only every fifth, later every tenth and fiftieth pass was recorded, so the large pass numbers are rounded up. It is an observation on two cases and no check. Nothing in the code uses it.
+
+## Results, 2027-01-02: the hosted run on both systems
+
+Hosted run 53211400187, commit 47115d097, Windows and Linux. Clippy is clean (on Linux). The commit has F-1817 in it, and its tests passed as well.
+
+| Check | Result | Limit |
+| --- | --- | --- |
+| C the largest distance from pass 200, `repeat_tolerance = 2e-4` | 2.0036e-4 | 4e-4 |
+| C2 the same with 1e-4 | 1.0314e-4 | 2e-4 |
+| D the same by the change alone | 1.1595e-3 | above 4e-4 |
+| H the rule against the sum of the rest | 2.2e-16 | 1e-12 |
+| R what was still to come, over the tolerance: the bar at 1e-3, 4e-4, 2e-4, 1.5e-4, 5e-5, 2e-5 | 0.80, 1.01, 1.02, 0.98, 0.98, 0.93 | 2 |
+| R the press fit at 1e-2, 5e-3, 4e-3, 3e-3, 2e-3 | 1.46, 0.40, 0.50, 0.67, 0.95 | 2 |
+| **R2 the same at every tolerance, bar and press fit** | **1.67 and 2.32: missed by the press fit** | 2 |
+| the other checks of this record | passed | |
+| older tests near this | Windows 0 failed of 1857; Linux 62 failed of 1857 | 0 |
+| the five planted faults | caught on both systems | |
+
+- **R2 is a known miss,** as amendment 5 says: for tolerances from 6.3e-3 to 7.2e-3 the press fit ends with up to 2.3 times the tolerance to come. Its test is ignored and stays.
+- **The 62 that fail on Linux** compare with bits recorded on Windows. Each is on the list of tests that hold on Windows only (`docs/investigations/f1311-linux-gate/skip-list.tsv`), which my run did not take out.
+
+**Decision: partial,** since R2 is missed.
+
+Size, actual: partial; 0; 0; 0; about 900.
