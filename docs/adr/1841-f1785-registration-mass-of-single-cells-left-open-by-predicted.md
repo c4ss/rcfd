@@ -79,3 +79,40 @@ No gas flows back through the plane looked at, in any run of M6.
 **M2 is a second leak, and by this record it comes first.** It is there with both values alike, so `pressure_upwind` is not its cause. The cause is not known. Reading one pass of the solver did not show it, and the run prints only the worst step, not which one it is. Three candidates: the first step from the jump, the tolerance of the pressure solve (1e-8 of its own start) in a step whose passes stop early, or the way the test forms the balance, although the same function gives 1e-10 in M1. To be measured next: the open mass step by step and by its cell, with an inner tolerance of 1e-10, 1e-11 and 1e-12 and a pressure tolerance of 1e-8 and 1e-12. That is not registered here; it needs its own rows before it runs.
 
 **What follows.** `flux` is not proposed as the default: M2 and M3 missed. It stays the choice where the mass of single cells counts; the docs say so, and no longer that it closes every cell in every flow.
+
+## Amendment 3 (2027-01-02), before the second half of M7 has ended: what fails with today's default
+
+The half with `predicted`, today's default, of hosted run 53185557452 has ended. Its job is green whatever its tests do, so the counts are read from its log. Four tests fail there, for reasons that have nothing to do with the default:
+
+| Test | Reason |
+|---|---|
+| `varden_sst_moving_f1585`, `t1_...` | known miss T1 of ADR 1774, a step does not settle |
+| `mesh_list_f1509`, `w4_...` | expects the refusal of `k_omega_sst` on a moving mesh, which F-1585 lifts |
+| `vd_moving_mesh_f1504`, `r1_what_stays_refused_says_so` | the same |
+| `vd_sst_case_f1503`, `r_what_is_refused_says_so` | the same |
+
+The last three rows are changed on the branch of F-1585. So M7 counts only what fails with `flux` and is not in this list, and T1 is compared by how far its step gets.
+
+## Amendment 4 (2027-01-02): M7 with `flux`, not complete
+
+The half with `flux` of hosted run 53185557452 was cancelled by its time limit after 5 hours 50 minutes. The tests of the gas solver and of its turbulence model ended; those of the cases did not.
+
+| Part | With `predicted` | With `flux` |
+|---|---|---|
+| tests in `rcfd-fv` | none fails | one: `varden_ideal_hash`, `ideal_gas_nozzle_matches_registered_hash`. It compares bits, and was expected |
+| tests in `rcfd-turb` | T1 | T1, and it stops at the same place: 2.4e-5 after 400 passes |
+| tests in `rcfd-api` | the three of amendment 3 | **not known.** The job prints this part only when all of it has ended |
+
+When the job was cancelled, the test program `field_units_f1435` was running. With `predicted` each of the first programs of this part, this one among them, took less than two minutes. So with `flux` a test there seems to run without end, or very slowly. Which test it is and why is not known, and that `flux` is the cause is likely but not shown. Its one case with a gas of variable density is a small heated box, closed on all sides, in compressible mode, three steps in time. That case is to be run with both values and a time limit before anything else of `flux` is measured.
+
+**What follows.** M7 is reported as incomplete. `flux` stays an option and is not proposed as the default, as in amendment 2, now for one reason more.
+
+## Amendment 5 (2027-01-02): amendment 4 suspected the wrong thing
+
+`flux` does not hang. The small heated box was run on this machine with both values, in both sets of units of the test: each run ends in about a second, and the residuals printed for its last two steps are the same.
+
+The fault was in the set-up of M7. It turned the default in the solver and in the schema, but `crates/rcfd-api/src/vd.rs` holds a list of default values of its own and refuses any other value when the density is constant. So in the build with `flux` every case of constant density was refused. The same refusal was seen here with the key set by hand. The test `u5_the_units_are_those_of_this_store_or_none` runs such a case while a second thread reads its store until a mark is set. A refused case ends in a panic before the mark is set, and the thread then never stops. This last step is read in the code; the test was not run again.
+
+**What this changes.** The `rcfd-api` part of M7 with `flux` is not valid, whatever it would have printed. The parts in `rcfd-fv` and `rcfd-turb` do not go through that check and stand. The "one reason more" at the end of amendment 4 is withdrawn: `flux` is not proposed as the default because M2 and M3 missed, and for no other reason. A repeat has to turn the default in all three places, print the result of each file as it ends, and give each file a time limit.
+
+**The `rcfd-api` part is not repeated** (the lead, 2027-01-02), since `flux` is not proposed as the default. Its result with `flux` is unknown, because the set-up was wrong. Whoever proposes `flux` as the default later runs it first, with the default turned in all three places: `VdSettings` in `crates/rcfd-fv/src/varden.rs`, the key in `crates/rcfd-api/src/schema.rs`, and `FLUID_DEFAULT_STRINGS` in `crates/rcfd-api/src/vd.rs`. The same holds for the other `fluid` keys in the two lists there.

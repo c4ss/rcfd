@@ -211,3 +211,57 @@ Hosted run 53185557452, its two jobs of cavity and channel, and run 53206508681,
 **C1 is met,** so `candidate` goes on to the held valve. Its Cd from 10 to 12 ms is 0.6273, 1.1 percent above `base` (0.6205). Whether that is better or worse is not known.
 
 **What a user of a valve may take from this record so far:** the limiter with `pressure_upwind = "flux"` closes the mass and leaves Cd within 0.11 percent, but it settles **78 percent of the steps, not all**. Shown for one valve, from 3 to 4 mm. C5 can still withdraw the advice.
+
+## Amendment 6 (2027-01-02): results of C2 to C6, and two runs that never ran
+
+Hosted run 53206508681, its six held jobs, all green. Valve at 4 mm, 250 steps, value and swing over the last 10 ms.
+
+**Two runs are missing.** `upwind_rho` on the coarser and the present mesh shared a job with `flux`, found its results file and read that in place of running. Its numbers are those of `flux` to the last digit. The job was green because it only asked whether the program ended well. This is a fault of my workflow. It hits no other run: every other job had one scheme.
+
+| Run | Mesh | Cd | Swing | Drift | Steps settled | Mass error |
+|---|---|---|---|---|---|---|
+| `base` | coarser | 0.6348 | 0.81 % | +0.32 % | 218 of 250 | 6.6e-10 |
+| `flux` | coarser | 0.6339 | 0.76 % | +0.27 % | 242 | 1.5e-11 |
+| `flux` | present | 0.6255 | 0.27 % | +0.09 % | 112 | 1.5e-11 |
+| `flux` | finer | 0.6260 | 0.22 % | +0.04 % | 1 | 1.4e-10 |
+| `candidate` | coarser | 0.6376 | 0.32 % | +0.14 % | 249 | 2.1e-12 |
+| `candidate` | present | 0.6274 | 0.23 % | +0.10 % | 162 | 4.2e-11 |
+| `candidate` | finer | 0.6269 | 0.16 % | +0.06 % | 7 | 6.1e-11 |
+| `upwind_rho` | finer | 0.5889 | 0.39 % | +0.17 % | 50 | 2.9e-10 |
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| **C2** | settled: 65 percent on the present mesh, 3 percent on the finer one; mass 4.2e-11 and 6.1e-11 | nine in ten; 1e-10 | **missed**, the mass alone is met |
+| C3 | 0.09 percent, not told apart from the swing (0.20) | 0.43 percent | met |
+| C4 | finer mesh: first order 5.9 percent **below** the limiter; the other two meshes were not run | reported | open |
+| C5 | present mesh 0.09 percent, finer 0.04 percent | 0.3 percent | met |
+| C6 | above. No observed order: between the present and the finer mesh neither `flux` nor `candidate` can be told apart from its swing | reported | |
+
+- **`candidate` is no cure** (C2). It settled the short opening, but not the valve held on finer meshes. It does not become an item.
+- **The advice stands** (C5): limiter with `flux`. But `flux` keeps the mass within 1e-10 on the two coarser meshes only, and on the finer mesh one step in 250 settles. "Closes the mass" holds to 1.4e-10 here.
+- **Finer meshes settle less,** with every scheme. That was not expected and has no explanation yet.
+- **First order does not simply give more flow.** Amendment 3 had 6.7 percent more in the opening valve on the present mesh; here it is 5.9 percent less, held, on the finer mesh. Either the mesh or the way the valve is opened turns the sign. The two missing runs can tell the mesh part. Until then neither number may be used as the error of first order, and my expectation that first order gives too much flow has no support here.
+
+**Needed:** the two missing runs, each in a job of its own.
+
+**Open finding, "finer meshes settle less".** In the held valve the part of settled steps falls as the mesh gets finer, with both schemes that ran on three meshes: `flux` 97, 45 and 0.4 percent, `candidate` 99.6, 65 and 3 percent. The step, the 100 passes and the tolerance were the same on all three. The cause was not looked for. It stays open and belongs to no item yet.
+
+**Could other runs have read stored results?** Checked on 2027-01-02. In run 53185557452 no: the short openings store nothing and read nothing, and the two halves of row M7 of ADR 1841 run on separate machines.
+
+## Amendment 7 (2027-01-02): the two missing runs, C4 and C6 complete
+
+Hosted run 53253393502, each run in a job of its own, both with 250 steps and with their own results.
+
+| Cd, held at 4 mm | `flux` | `upwind_rho` | First order over the limiter | Steps settled, first order | Swing, first order | Drift | Mass error |
+|---|---|---|---|---|---|---|---|
+| coarser mesh | 0.6339 | 0.6752 | **+6.5 %** | 248 of 250 | 0.57 % | +0.31 % | 3.8e-11 |
+| present mesh | 0.6255 | 0.6110 | **-2.3 %** | 191 | 0.58 % | +0.27 % | 1.3e-10 |
+| finer mesh | 0.6260 | 0.5889 | **-5.9 %** | 50 | 0.39 % | +0.17 % | 2.9e-10 |
+
+- **C4: first order does not come nearer to the limiter as the mesh gets finer.** It falls through the limiter's value and moves on away from it, while the limiter stays at 0.626. By the table of amendment 4 the schemes then differ for another reason than the plain error of the mesh. That reason is not known. I expected +6 and +4 percent on the present and the finer mesh; both are wrong in sign.
+- **C6, observed order.** The three values of first order go one way, and their differences (10.5 and 3.8 percent) are far above the swings. They give an order of 2.6, where 1 was expected. So these meshes are not yet in the range where the error of first order falls regularly, and no value for an endless fine mesh is drawn from them.
+- **The sign of the earlier 6.7 percent.** On the present mesh first order gives 2.3 percent less when the valve is held, and gave 6.7 percent more while it opened (amendment 3). The mesh is the same, so the way the valve is opened matters too.
+- **For a user:** the discharge of a valve with first order depends on the mesh by 15 percent over these three meshes, with the limiter by 1.3 percent. First order is not to be used for it, in either direction. Which value is nearer to a measurement is still not shown here.
+- **Open finding "finer meshes settle less":** it holds for first order too, 99, 76 and 20 percent of the steps.
+
+With this every row of this record has its result.
