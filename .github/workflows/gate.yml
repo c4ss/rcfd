@@ -34,7 +34,9 @@ jobs:
         run: |
           bad=0
           for p in crates/rcfd-api/tests/gas_force_source_f1831*.mutation.patch crates/rcfd-fv/tests/gas_seam_f1831*.mutation.patch; do
-            git apply "$p"; c=$(head -1 "$p" | sed 's/^# expect-fail: //; s/ --release/ --release --locked/')
+            c=$(head -1 "$p" | sed 's/^# expect-fail: //; s/ --release/ --release --locked/')
+            if $c > m.txt 2>&1 && grep -q " [1-9][0-9]* passed" m.txt; then echo "passes without the fault: $p"; else echo "HOLLOW $p"; bad=1; continue; fi
+            git apply "$p"
             if $c > m.txt 2>&1; then echo "NOT CAUGHT $p"; bad=1; else tail -15 m.txt; grep -q "test result: FAILED" m.txt && echo "CAUGHT $p" || { echo "NO TEST RAN $p"; bad=1; }; fi
             git checkout -q -- crates
           done
