@@ -46,6 +46,8 @@ model = \"k_epsilon\"
 k_initial = 0.01
 epsilon_initial = 0.01" > ke.toml
 echo "$M$W$P" > piso.toml
+# the moving lid asks the two models for a turbulence length
+sed -i "s/^velocity_value.*/&\nturbulence_length = 0.07/" sst.toml ke.toml
 bad=0
 for c in laminar energy sst ke piso; do
   for p in old new; do ./$p.exe run $c.toml --max-steps 10 --out $c.$p > $c.$p.log 2>&1; echo "$c $p exit $?"; done
