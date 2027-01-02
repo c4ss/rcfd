@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1851",
+  "item": "F-1795",
+  "base": "15f580ba681ca89ffa227289f9f109cbd1491139",
+  "status": "partial",
+  "note": "ADR 1851, 2027-01-01: TetOptions::by_triangle recovers a surface with needle triangles, where halving runs away. Run 53143839296: 160 of 160 boxes with needles have a mesh within 1.5 s, an end with the place, both planted faults caught. Missed: 43 of them have a face above 85 degrees, at needles thinner than about a twentieth of their length. Follow-up, no number yet: the flat cells beside such needles.",
+  "follow_ups": []
+}

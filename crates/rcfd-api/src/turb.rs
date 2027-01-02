@@ -1109,6 +1109,13 @@ impl TurbState {
                 .map_err(|e| vec![diag("turbulence.wall_omega_production", e)])?;
         }
 
+        // F-1794, ADR 1850
+        if get_s(case, "turbulence.wall_omega_rows") == "exact" {
+            model
+                .set_option("wall_omega_rows", "exact")
+                .map_err(|e| vec![diag("turbulence.wall_omega_rows", e)])?;
+        }
+
         // F-1490, ADR 1619
         if get_s(case, TIME_FALLBACK_KEY) == "euler" {
             model
