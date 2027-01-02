@@ -1097,13 +1097,6 @@ impl TurbState {
                 .map_err(|e| vec![diag("turbulence.wall_omega_production", e)])?;
         }
 
-        // F-1822, ADR 1878 D3
-        if get_s(case, crate::wall_opts::NEAR_KEY) == "viscous" {
-            model
-                .set_option("wall_omega_near", "viscous")
-                .map_err(|e| vec![diag(crate::wall_opts::NEAR_KEY, e)])?;
-        }
-
         // F-1490, ADR 1619
         if get_s(case, TIME_FALLBACK_KEY) == "euler" {
             model

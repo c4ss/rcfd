@@ -192,3 +192,13 @@ The registration named this danger and its remedy: a cell that has been set stay
 **Today's form on new flows.** With a first centre near 1 the friction is 5.5 percent low on the plate and 8 percent in the channel; near 0.5 it is 3.6 and 5.4 percent. These numbers go into D1 and D2.
 
 B3 was not run: it does not decide, and the key it would describe is not offered.
+
+## Addendum 3, 2027-01-02 04:21 UTC: F-1822 closes as a diagnosis with its advice
+
+The lead's decision on addendum 2. What goes into main: **D1**, the section "Height of the first cell" in `docs/case-schema.md` with the losses measured on three flows, and **D2**, the hint SV336, which warns and changes no result.
+
+**D3, the key `turbulence.wall_omega_near`, does not go in.** A2, A3, B1 and B2 passed, A4 was missed, and the hold of the registration was not built, so its effect is unknown. Code, schema entry and tests T1, T2, A1 in part, A5 and A6 are taken out of the branch and kept on a local branch of their own. Form D3 that fades out between two values of y+ in place of ending is F-1844, ADR 1900.
+
+With the key gone, row A7 is checked without it, in `crates/rcfd-api/tests/first_cell_hint_f1822.rs`: silent at y+ 0.25 and 25, speaking at 0.62 and 2.2, silent with `k_epsilon`. New planted fault: the band begins at 0.7 in place of 0.5, and A7 must fail. The fault of amendment 1, the hint without regard to the key, has lost its object.
+
+Two rows of the table in the docs are calculated and not run: 0.2 (-2.8 percent) and 0.1 (-1.5 percent, growth 1.2), by the script. On the seven rows of today's form that were run, the script is 0.5 to 1.5 points lower than the program.

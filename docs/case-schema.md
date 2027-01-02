@@ -83,7 +83,6 @@ Example cases (all run in seconds to a minute in a debug build):
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
 | `corner_wall` | `first` | which wall counts when two are equally near a cell: `first` or `faster`, see [below](#two-walls-equally-near-a-cell-turbulencecorner_wall-f-1754-adr-1810) |
 | `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step; `time_fallback` is for that. Opt-in; not with `low_re` |
-| `wall_omega_near` | `first_cell` | k_omega_sst with a wall-resolved mesh, `simple` or `simplec`, smooth walls: `viscous` sets omega to its viscous law in the cells just above the wall cell (centre below y+ 3.5), see [Height of the first cell](#height-of-the-first-cell-k_omega_sst-f-1822-adr-1878). `first_cell` is every earlier result. Opt-in |
 | `time_fallback` | `none` | k_omega_sst with `solver.time_scheme = "bdf2"`: `none` (every earlier result) takes `bdf2` in every cell. Where k or omega fell to less than a quarter in one step, the two old values then sum below zero; the result can be negative, is cut to a tiny value, and omega can run away from there. `euler` takes the implicit Euler step in such a cell, for k and for omega each by its own old values, and `bdf2` in all others (ADR 1619). In the sliding cases of ADR 1616 all sixteen refined runs stayed in range with it and `wall_omega_production = "bounded"`. A cell that takes the Euler step is first order in time for that step; the run gives one warning (`time_fallback`) at the first step with such cells, with their number. Opt-in |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
 | `kappa`, `e_wall` | 0.41, 9.8 | log-law constants |
@@ -4661,26 +4660,32 @@ it. `barth_jespersen` removes it in every run tried (300 iterations at 0, 6 and 
 
 y+ here always means that of the **centre** of the first cell, which is half of its height.
 
-On a wall-resolved mesh friction and heat of `k_omega_sst` depend strongly on that height. In a developed round pipe of bricks at a
-Reynolds number of 50,000 the friction was
+On a wall-resolved mesh friction and heat of `k_omega_sst` depend strongly on that height. What the friction loses against the same case
+with the centre at y+ 0.05 (growth 1.1), everything measured with this program except the two rows marked:
 
-| centre of the first cell | growth of the layers | friction over the smooth-pipe formula |
-| --- | --- | --- |
-| y+ 0.97 | 1.35 | 0.933 |
-| y+ 0.30 | 1.35 | 0.970 |
-| y+ 0.30 | 1.15 | 0.988 |
-| toward 0 (the equations alone) | | 1.03 |
+| centre of the first cell | flat plate | channel that narrows and widens, mean of the walls | round pipe, Reynolds number 50,000 |
+| --- | --- | --- | --- |
+| y+ 1.5 | | | 9 percent |
+| y+ 1.0 | 5.5 percent | 8 percent | 8 to 9 percent |
+| y+ 0.5 | 3.5 percent | 5.5 percent | 5.5 to 7 percent |
+| y+ 0.3 | | | 3.5 to 5 percent |
+| y+ 0.2 | | | 3 percent (calculated) |
+| y+ 0.1 | | | 1.5 percent (calculated) |
+
+The layers grow by 1.2 from cell to cell; where a range is given, its larger number is for 1.35. The plate is taken at four places between
+x = 0.4 and 1.8 at a Reynolds number of 5 million per length. "Calculated" comes from a script that solves the equations of the model along
+the radius; it met every computed row of the pipe with layers growing by 1.2 or 1.35 up to y+ 1 within 1.5 points. The heat was not measured here.
+
+What to do today: put the first cell **centre** at y+ 0.3 or below when the friction itself is wanted, let the layers grow by 1.2 or less,
+and add the loss of the table to the uncertainty of the result. There is no setting that takes the loss away.
 
 The cause: omega falls as 1/y^2 at the wall, and the flux between two cell centres carries too much of it outwards. In the second cell
-it is more than half too high, the eddy viscosity there too small.
+it is about half too high with a first centre at y+ 1, the eddy viscosity there too small.
 
-**y+ 0.3 meets the measured friction partly by chance.** With still thinner cells the model ends 2 to 3 percent above it. "Finer is
-better" holds for the equations of the model, not for the distance to a measurement. To compare two designs, keep the height of the
-first cell in y+ and the growth the same in both. At the end of a run the note SV336 names walls whose centres lie between y+ 0.5 and 5.
-
-`turbulence.wall_omega_near = "viscous"` is an opt-in correction: in every cell beyond the wall cell whose centre lies below y+ 3.5,
-omega is set to `6 nu / (0.075 d^2)`, with the wall distance `d`. It acts up to a first centre of about y+ 1.1 and does nothing on a
-mesh for wall functions. It needs `simple` or `simplec` and smooth walls. The limit of 3.5 was found on round pipes.
+**A thinner first cell brings the model to its own answer, which is not the measured one.** In the pipe the friction was 0.94 of the
+smooth-pipe formula with the centre at y+ 1, 0.98 at 0.3 and 1.02 at 0.05; the formula agrees with measurements within a percent there. So
+agreement near y+ 0.2 is partly chance. To compare two designs, keep the height of the first cell in y+ and the growth the same in both.
+At the end of a run the note SV336 names walls whose centres lie between y+ 0.5 and 5. It changes no result.
 
 ## Two walls equally near a cell (`turbulence.corner_wall`, F-1754, ADR 1810)
 

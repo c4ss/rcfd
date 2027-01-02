@@ -10,15 +10,11 @@ use rcfd_mesh::mesh::Mesh;
 /// The area means of y+ (of the cell centre) for which the hint is given.
 const BAND: std::ops::RangeInclusive<f64> = 0.5..=5.0;
 
-/// With `wall_omega_near = "viscous"` the second cell still lies below its limit of y+ 3.5 up to this y+ of the first one (growth 1.2).
-const COVERED: f64 = 1.1;
-
 /// `y_plus`: one value per wall face, patch after patch in the order of `walls`.
 pub(crate) fn rule(case: &Case, mesh: &Mesh, walls: &[String], y_plus: &[f64]) -> Option<RuleDiagnostic> {
     if get_s(case, "turbulence.model") != "k_omega_sst" {
         return None;
     }
-    let covered = get_s(case, crate::wall_opts::NEAR_KEY) == "viscous";
     let mut values = y_plus.iter();
     let mut found = Vec::new();
     for patch in walls.iter().filter_map(|w| mesh.patch(w)) {
@@ -29,7 +25,7 @@ pub(crate) fn rule(case: &Case, mesh: &Mesh, walls: &[String], y_plus: &[f64]) -
             area += size;
         }
         let mean = sum / area;
-        if BAND.contains(&mean) && !(covered && mean <= COVERED) {
+        if BAND.contains(&mean) {
             found.push(format!("{} (y+ {mean:.2})", patch.name));
         }
     }
@@ -40,9 +36,10 @@ pub(crate) fn rule(case: &Case, mesh: &Mesh, walls: &[String], y_plus: &[f64]) -
         path: "turbulence.model".into(),
         message: format!(
             "the centres of the first cells lie in the viscous layer, but not close to the wall: {}, mean over the wall. With \
-             k_omega_sst friction and heat are then likely too low: in a developed pipe the friction was 4 percent low with the \
-             centre at y+ 0.5 and 7 percent at y+ 1 (ADR 1878). y+ here is that of the centre, half the height of the cell. Thinner \
-             first cells raise both; see \"Height of the first cell\" in the case schema for what to expect",
+             k_omega_sst friction and heat are then likely too low: against a mesh with the centre at y+ 0.05 the friction was 3.5 to \
+             7 percent low with the centre near y+ 0.5 and 5 to 9 percent near y+ 1, on a flat plate, in a channel and in a pipe \
+             (ADR 1878). y+ here is that of the centre, half the height of the cell. Thinner first cells raise both; see \"Height of \
+             the first cell\" in the case schema for what to expect",
             found.join(", ")
         ),
         fix: None,

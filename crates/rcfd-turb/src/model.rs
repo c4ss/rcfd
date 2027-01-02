@@ -663,14 +663,6 @@ impl TurbulenceModel for SstModel {
             };
             return Ok(());
         }
-        if name == "wall_omega_near" {
-            self.m.set_viscous_omega(match value {
-                "first_cell" => false,
-                "viscous" => true,
-                other => return Err(format!("wall_omega_near = '{other}': use first_cell or viscous")),
-            });
-            return Ok(());
-        }
         if name == "time_fallback" {
             self.m.time_fallback = match value {
                 "none" => false,
