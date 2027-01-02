@@ -533,6 +533,8 @@ pub struct SimpleSolver {
     pub phi: Vec<f64>,
     /// Diagnostics of every iteration performed so far.
     pub history: Vec<IterationInfo>,
+    /// How the pressure solve of the last iteration ended (F-1647, ADR 1728 D5).
+    pub pressure_end: Option<crate::pressure::PressureEnd>,
     /// Effective kinematic viscosity at every face (laminar plus turbulent); `None` uses `settings.nu`.
     pub nu_face: Option<Vec<f64>>,
     /// Body acceleration (buoyancy, ...), applied with balanced-force treatment.
@@ -832,6 +834,7 @@ impl SimpleSolver {
             p,
             phi,
             history: Vec::new(),
+            pressure_end: None,
             nu_face: None,
             body_force: None,
             sink: None,
@@ -1112,7 +1115,8 @@ impl SimpleSolver {
             let bvals: Vec<f64> = ub.iter().map(|v| v[k]).collect();
             let pk: Vec<(usize, Vec3, f64)> = partners.iter().map(|&(i, d, v)| (i, d, v[k])).collect();
             // ADR 1670 amendment 3 (opt-in): the convection's gradient over the point neighbours
-            let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &pk);
+            let turned = crate::gradient::turned_component(&g, |c| u_old[c], k);
+            let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned);
             let grad = if s.convection.needs_gradient() || s.non_orth_correctors > 0 {
                 Some(least_squares_partner(&g, &cells, &bvals, &pk))
             } else {
@@ -1600,6 +1604,7 @@ impl SimpleSolver {
                 Some(o),
             ),
         };
+        self.pressure_end = crate::pressure::last_end();
         let throughput = || {
             let through = (0..mesh.n_faces()).filter(|&f| !g.empty[f]);
             through.map(|f| phi_hby_a[f].abs()).sum::<f64>() * 0.5

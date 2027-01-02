@@ -327,3 +327,13 @@ Until now only the list of the solver refused a turbulence model here. F-1503 ta
 **Planted fault:** `heat_flow_out` without the second part; G21 must fail.
 
 **Name of the row** (added the same day): G21 is taken already, by the row of amendment 6. The row of amendment 8 is G22 in the test and from here on.
+
+## Amendment 9, 2027-01-02: what main has gained since, before any run of the merged state
+
+`main` has gained a turbulence model, a change of mesh, separate spaces, sources and two keys in this solver. Beside species:
+
+- `turbulence.model` stays refused by name (amendment 7). `dynamic_mesh` is refused, and the library refuses a change of mesh.
+- `fluid.convective_diagonal = "kept"` is refused: the equations of the species and of their energy do not hold anything back. One more line in G12.
+- `fluid.pressure_upwind` (ADR 1705) is the repair of the pressure equation that amendment 4 made for several species only. The two are now one: several species always take `flux`, and the key has no effect. The open question of Addendum 1 on the side of `p*` is thereby answered by main's key.
+
+No row and no limit changes. The hosted runs of the pull request are made again on the merged state.

@@ -19,7 +19,7 @@ use crate::convection::face_flux;
 use crate::ddt::TimeScheme;
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::pressure::{boundary_values_pbc, face_interpolate, PressureBc, PressureControls};
+use crate::pressure::{boundary_values_pbc, face_interpolate, impermeable, PressureBc, PressureControls};
 use crate::uneven::{self, FalsePart, Shift, UnevenSteps};
 use rcfd_core::vec3;
 use rcfd_core::Result;
@@ -71,6 +71,9 @@ impl VarDensitySolver {
         }
         if self.settings.mixture.is_some() {
             return refuse("a gas of several species has no moving mesh yet (ADR 1693)");
+        }
+        if self.closure.is_some() {
+            return refuse("the variable-density solver has no turbulence model on a moving mesh yet");
         }
         if !(dt > 0.0 && dt.is_finite()) {
             return Err(mismatch("solver.dt", "the time step must be positive"));
@@ -132,14 +135,19 @@ impl VarDensitySolver {
         for (r, v) in self.levels[0].rho.iter_mut().zip(&ratio) {
             *r *= v;
         }
-        if self.is_closed() {
+        for s in self.without_level(&self.effective_pbc()) {
             // first guess: the same mass in the new volume at the old temperature
-            let total = |v: &[f64]| v.iter().sum::<f64>();
+            let mine: Vec<bool> = (0..old.n_cells()).map(|c| self.space_of(c) == s).collect();
+            let total = |v: &[f64]| v.iter().zip(&mine).filter(|(_, m)| **m).map(|(v, _)| v).sum::<f64>();
             let r = total(&vol_old) / total(new.mesh.cell_volumes());
-            self.p_th *= r;
-            self.rho.iter_mut().for_each(|x| *x *= r);
+            self.set_level(s, self.level(s) * r);
+            let scale = |q: &mut [f64]| {
+                let q = q.iter_mut().zip(&mine).filter(|(_, m)| **m);
+                q.for_each(|(x, _)| *x *= r);
+            };
+            scale(&mut self.rho);
             if self.settings.mode == DensityMode::Compressible {
-                self.p.values.iter_mut().for_each(|x| *x *= r);
+                scale(&mut self.p.values);
             }
         }
         self.geom = new;
@@ -211,7 +219,7 @@ impl VarDensitySolver {
         let given = self.set_flow_faces();
         let mut sealed: Vec<bool> = wall_dpdn.iter().map(|g| g.is_finite()).collect();
         for (pi, patch) in new.mesh.patches().iter().enumerate() {
-            let slip = self.u.bc(pi).type_name() == "symmetry";
+            let slip = impermeable(self.u.bc(pi).type_name());
             let inlet = self.settings.inlets.iter().any(|i| i.patch == patch.name);
             for f in patch.faces() {
                 let i = f - n_int;
@@ -287,7 +295,10 @@ impl VarDensitySolver {
         let g = &self.geom;
         let pb: Vec<f64> = match self.settings.mode {
             DensityMode::Compressible => self.wall_pressure(),
-            DensityMode::LowMach => vec![self.p_th; g.mesh.n_boundary_faces()],
+            DensityMode::LowMach => {
+                let own = &g.mesh.owner()[g.n_internal..];
+                own.iter().map(|&c| self.level_at(c)).collect()
+            }
         };
         pb.iter().zip(&mv.mesh_flux[g.n_internal..]).map(|(p, m)| p * m).sum()
     }

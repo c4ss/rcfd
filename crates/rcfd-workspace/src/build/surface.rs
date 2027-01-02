@@ -2,11 +2,12 @@
 //! named regions become the patches of a mesh of tetrahedra. The chain is `rcfd_mesh::surface_volume::volume_mesh`; here
 //! are its parameters, the files read with their hashes, the refusals with their places and the answer.
 
-use super::{cad, Built, Refusal, RCFD_VERSION};
+use super::{cad, script, Built, Refusal, RCFD_VERSION};
 use crate::{RpcError, Workspace};
 use rcfd_io::common::SurfaceImport;
 use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_io::{gltf, obj, stl};
+use rcfd_mesh::narrow::{narrow_places, Bounds};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface_remesh::SizeField;
 use rcfd_mesh::surface_volume::{
@@ -53,7 +54,7 @@ pub(crate) fn is_cad_file(path: &str) -> bool {
     file_type(path).is_some_and(cad::is_cad)
 }
 
-fn at(p: &str) -> String {
+pub(super) fn at(p: &str) -> String {
     format!("/params/{p}")
 }
 
@@ -229,7 +230,7 @@ fn read(ws: &Workspace, file: &str, unit: &str, (size, angle): (f64, f64)) -> Re
     let no = |m: String| vec![(at("file"), m)];
     let Some(kind) = file_type(file) else {
         return Err(no(format!(
-            "file '{file}' is not a surface file; valid: .{}",
+            "file '{file}' is not a surface file; valid: .{}, and .geo for a Gmsh script",
             EXTENSIONS.join(", .")
         )));
     };
@@ -273,7 +274,7 @@ fn read(ws: &Workspace, file: &str, unit: &str, (size, angle): (f64, f64)) -> Re
 }
 
 /// The native file of a mesh with its recipe.
-fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<Refusal>> {
+pub(super) fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<Refusal>> {
     let nm = NativeMesh {
         mesh: Some(mesh.clone()),
         recipe: Some(recipe.clone()),
@@ -282,7 +283,7 @@ fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<Refusal>> {
     native_mesh::to_bytes(&nm).map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
 }
 
-fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
+pub(super) fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
     let q = check_mesh(mesh);
     if !q.is_ok() {
         return Err(vec![(
@@ -304,6 +305,13 @@ fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
 
 /// Build the family with `params`; the cell limit of `ws` is judged before the mesh is made and on the mesh (D7).
 pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> Result<SurfaceBuild, RpcError> {
+    if params
+        .get("file")
+        .and_then(Value::as_str)
+        .is_some_and(script::is_script)
+    {
+        return script::build(ws, what, params);
+    }
     let refused = |l| super::refused("refused", l);
     let (opt, recorded) = options(params).map_err(refused)?;
     // a CAD file has no `unit` here
@@ -336,8 +344,17 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         ),
         Some(fewest_cells(s.area(), size)),
     )?;
-    let made = volume_mesh(&s, &read.patch_names(), &opt)
-        .map_err(|e| refused(vec![("/params".into(), format!("the mesher: {e}"))]))?;
+    // ADR 1821 D6: places far narrower than the cells, told also where the mesher fails, as they may be the cause
+    let narrow = narrow_places(&s, names, Bounds::Fluid, size, opt.remesh.feature_angle_deg);
+    let made = volume_mesh(&s, &read.patch_names(), &opt).map_err(|e| {
+        let place = narrow.worst().map_or(String::new(), |p| {
+            format!(
+                "; the surface has {}, which is narrow for cells of {size} m",
+                p.say("m")
+            )
+        });
+        refused(vec![("/params".into(), format!("the mesher: {e}{place}"))])
+    })?;
     ws.within_limit(what, Some(made.mesh.n_cells() as u64))?;
     let quality = quality(&made.mesh).map_err(refused)?;
     let mut recipe = json!({
@@ -369,6 +386,13 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     });
     if !converter.is_null() {
         surface["converter"] = converter;
+    }
+    if narrow.total > 0 {
+        surface["narrow"] = json!(narrow);
+    }
+    if let Some(h) = made.finest {
+        // the first surface gave no mesh (ADR 1760 D9)
+        surface["refined"] = json!({"tries": made.tries, "smallest_edge": h});
     }
     Ok(SurfaceBuild {
         surface,

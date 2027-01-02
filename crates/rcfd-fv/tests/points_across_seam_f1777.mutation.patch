@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fv --test points_across_seam_f1777 p2_
+diff --git a/crates/rcfd-fv/src/point_fit.rs b/crates/rcfd-fv/src/point_fit.rs
+--- a/crates/rcfd-fv/src/point_fit.rs
++++ b/crates/rcfd-fv/src/point_fit.rs
+@@ -329,7 +329,7 @@
+         }
+         map_indexed(self.images.all.len(), |i| {
+             let i = &self.images.all[i];
+-            rotate(&i.turn, at(i.cell as usize))[k]
++            at(i.cell as usize)[k]
+         })
+     }
+ 

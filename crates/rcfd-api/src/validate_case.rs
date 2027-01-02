@@ -90,6 +90,67 @@ pub fn validate(input: &Input) -> Report {
     report
 }
 
+/// [`validate`] of the case as a run with the entries `set` (`dotted.path=<JSON value>`) sees it (F-1685, ADR 1769): a rule
+/// that asks whether a key is written finds the entries written. Lines are those of the file. A solid case takes no
+/// entries; an entry that does not apply is left out, and the caller refuses it.
+pub fn validate_as_run(input: &Input, set: &[String]) -> Report {
+    let written = if input.solid { None } else { with_entries(input, set) };
+    let Some((text, is_json)) = written else {
+        return validate(input);
+    };
+    let mut report = validate(&Input {
+        text: &text,
+        is_json,
+        ..*input
+    });
+    for d in &mut report.diagnostics {
+        let line = d["path"].as_str().and_then(|p| locate_line(input.text, p));
+        if let Some(o) = d.as_object_mut() {
+            o.remove("line");
+        }
+        if let Some(l) = line.filter(|_| !input.is_json) {
+            d["line"] = json!(l);
+        }
+    }
+    report
+}
+
+/// The case text with `set` written into it, and whether it is JSON: in the file's own lines, else as a JSON document,
+/// whichever reads to the settings of the run. `None` without an entry that applies.
+fn with_entries(input: &Input, set: &[String]) -> Option<(String, bool)> {
+    let read = |text: &str, is_json| read_flow(text, is_json, input.base_dir, Some(input.root)).ok();
+    let mut want = read(input.text, input.is_json)?;
+    let mut entries = Vec::new();
+    for e in set {
+        // ADR 1769 amendment 1; on a copy, for an entry that fails can leave a new name behind
+        let mut next = want.clone();
+        if let (Ok(()), Ok(entry)) = (crate::chain::apply_set(&mut next, e), crate::chain::split_set(e)) {
+            want = next;
+            entries.push(entry);
+        }
+    }
+    if entries.is_empty() {
+        return None;
+    }
+    let want = want.tree.to_json();
+    let same = |(text, is_json): &(String, bool)| read(text, *is_json).is_some_and(|c| c.tree.to_json() == want);
+    let lines = || {
+        let entries = entries.iter().map(|(p, v)| (*p, v));
+        Some((
+            crate::case_text::apply_sets(input.text, input.is_json, entries)?,
+            input.is_json,
+        ))
+    };
+    let document = || {
+        let mut doc = raw_of(input.text, input.is_json)?;
+        for (p, v) in &entries {
+            crate::case_text::json_set(&mut doc, p, v)?;
+        }
+        Some((doc.to_string(), true))
+    };
+    lines().filter(same).or_else(|| document().filter(same))
+}
+
 /// A diagnostic object (ADR 1007 D9).
 fn diag(
     code: &str,
@@ -774,25 +835,25 @@ fn flow(input: &Input) -> Report {
     // the mesh, its quality and the simulation set-up (ADR 1007 D2), a panic reported as VC120 at `mesh`
     let get = |p: &str| walk(&settings, p).map(text_of).unwrap_or_default();
     let mut mesh: Option<Mesh> = None;
-    let refused = if get("mesh.source") == "file" {
-        (input.confine)("mesh.file", &get("mesh.file")).err()
-    } else {
-        None
-    };
-    if let Some(m) = refused {
-        out.push(coded(
-            "VC110",
-            "mesh",
-            Diagnostic {
-                path: "mesh.file".into(),
+    let mut files = Vec::new();
+    if get("mesh.source") == "file" {
+        files.push(("mesh.file".to_string(), get("mesh.file")));
+    }
+    // F-1509 (ADR 1673 amendment 4): the simulation reads the meshes that the run changes to
+    files.extend(crate::dynmesh::later_mesh_files(&case));
+    let mut refused = false;
+    for (path, file) in files {
+        if let Err(message) = (input.confine)(&path, &file) {
+            refused = true;
+            let d = Diagnostic {
+                path,
                 line: None,
-                message: m,
-            },
-            input,
-            &atts,
-            &settings,
-        ));
-    } else {
+                message,
+            };
+            out.push(coded("VC110", "mesh", d, input, &atts, &settings));
+        }
+    }
+    if !refused {
         match catch_unwind(AssertUnwindSafe(|| crate::sim::checked_mesh(&case))) {
             Ok(Ok(m)) => mesh = Some(m),
             Ok(Err(ds)) => {
@@ -928,6 +989,20 @@ fn flow(input: &Input) -> Report {
             .map(|p| p.name.clone())
             .collect();
         unassigned(&regions, &named, &skip, &mut out);
+        // F-1509, ADR 1673 amendment 5: what is not known before the run
+        out.extend(crate::dynmesh::low_mach_openings(&case).into_iter().map(|key| {
+            diag(
+                "VC270",
+                "info",
+                "solver",
+                &key,
+                None,
+                "when this gap opens, the low-Mach mode has one uniform pressure for the two spaces that join: the run stops there if \
+                 they differ by more than 1 percent"
+                    .to_string(),
+                "use fluid.mode = \"compressible\" if the two sides may have different pressures by then".into(),
+            )
+        }));
         pairs(m, &mut out);
         cancel::point();
         topology_flow(m, &settings, crate::sim::join_patches(&case), &mut out);

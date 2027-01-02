@@ -700,6 +700,12 @@ fn refresh(e: &mut Entry, ctx: &StepCtx) {
 }
 
 impl ScalarState {
+    /// Every transported field.
+    pub(crate) fn fields_mut(&mut self) -> impl Iterator<Item = &mut rcfd_fv::ScalarField> {
+        let all = self.passive.iter_mut().chain(&mut self.species);
+        all.map(|e| &mut e.transport.field)
+    }
+
     /// Build from the case; `None` when nothing is configured.
     pub fn from_case(
         case: &Case,

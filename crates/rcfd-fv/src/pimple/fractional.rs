@@ -236,7 +236,16 @@ impl PimpleSolver {
             } else {
                 None
             };
-            let wide = crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, &bv, &[]);
+            // F-1777: the same for the whole vector, which a turned periodic side mixes
+            let convected = |c: usize| match (extrap, &self.hist_u[k].older) {
+                (Some(r), Some(_)) => [0, 1, 2].map(|j| {
+                    let h = &self.hist_u[j];
+                    (1.0 + r) * h.old[c] - r * h.older.as_ref().map_or(h.old[c], |o| o[c])
+                }),
+                _ => u_old[c],
+            };
+            let turned = crate::gradient::turned_component(&g, convected, k);
+            let wide = crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, &bv, &turned);
             let mut m = convection(
                 &g,
                 &phi_conv,
@@ -395,6 +404,7 @@ impl PimpleSolver {
             self.p.values.clone()
         };
         let (res_p, p_iters) = solve_pressure(&g, &gamma_p, bc_q, &phi_star, &mut q, &controls);
+        self.pressure_ends = crate::pressure::last_end().into_iter().collect();
         self.phi = corrected_flux(&g, &gamma_p, bc_q, &phi_star, &q, &ub_phys, s.non_orth_correctors > 0);
         let bq = boundary_values_pbc(&g, bc_q, &q);
         let grad_q = green_gauss(&g, &q, &bq, 0);

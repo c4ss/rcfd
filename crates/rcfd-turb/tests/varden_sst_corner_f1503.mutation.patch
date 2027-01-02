@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-turb --target-dir target/mutation --test varden_sst_solver_f1503 n2_rounding_does_not_choose_the_wall_of_a_corner_cell
+diff --git a/crates/rcfd-turb/src/sst/variable_density.rs b/crates/rcfd-turb/src/sst/variable_density.rs
+--- a/crates/rcfd-turb/src/sst/variable_density.rs
++++ b/crates/rcfd-turb/src/sst/variable_density.rs
+@@ -195,7 +195,7 @@
+ }
+ 
+ /// Two distances that differ by less than this part of the smaller one are the same distance (ADR 1810).
+-const SAME_DISTANCE: f64 = 1e-6;
++const SAME_DISTANCE: f64 = 0.0;
+ 
+ /// Of every cell with a wall face, `(cell, entries of walls)` of the nearest one and of those equally near.
+ fn nearest_walls(geom: &FvGeometry, walls: &[WallFace]) -> Vec<(usize, Vec<usize>)> {

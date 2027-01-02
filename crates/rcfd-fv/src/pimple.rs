@@ -1582,6 +1582,9 @@ pub struct PimpleSolver {
     /// The pressure solves repeated with incomplete-Cholesky CG by `PimpleSettings::pressure_ic_fallback` (F-466, ADR 0363
     /// amendment 1): (step, outer iteration, corrector). Empty while the setting is off.
     pub pressure_fallbacks: Vec<(usize, usize, usize)>,
+    /// How the pressure solves of the present step ended, in their order (F-1646, ADR 1727 D1); not for the solves of the
+    /// pressure-lag estimate.
+    pub pressure_ends: Vec<crate::pressure::PressureEnd>,
     /// The pressure-lag map with the second-order immersed face flux (F-363, ADR 0374 D1, diagnostic): when `true` and the
     /// forcing has flux faces, the map of the pressure-lag estimate (`pressure_lag_check`, `corrector_control`, `lag_preflight`,
     /// `lag_trial`) reconstructs the flux of those faces and solves the pressure with the source of the solid cells, as the step
@@ -1699,6 +1702,7 @@ impl PimpleSolver {
             correctors: CorrectorRecord::default(),
             pressure_capture: None,
             pressure_fallbacks: Vec::new(),
+            pressure_ends: Vec::new(),
             immersed_lag: false,
             lag_fluid: None,
             lag_mode: None,
@@ -1749,6 +1753,7 @@ impl PimpleSolver {
             correctors: CorrectorRecord::default(),
             pressure_capture: None,
             pressure_fallbacks: Vec::new(),
+            pressure_ends: Vec::new(),
             immersed_lag: self.immersed_lag,
             lag_fluid: self.lag_fluid,
             lag_mode: None,
@@ -2056,6 +2061,7 @@ impl PimpleSolver {
     pub fn step_with(&mut self, dt: f64, mut hook: Option<&mut OuterHook>) -> StepInfo {
         // ADR 0162 D2: the landing mark holds for this step only
         let landing = std::mem::take(&mut self.correctors.landing);
+        self.pressure_ends.clear();
         if let Some(d) = &self.diverged {
             // the guard has stopped this run (ADR 0067): do no work
             return d.info;
@@ -2560,8 +2566,17 @@ impl PimpleSolver {
                     None
                 };
                 // ADR 1670 amendment 4 (opt-in): the convection's gradient over the point neighbours
+                // F-1777: the same for the whole vector, which a turned periodic side mixes
+                let convected = |c: usize| match (extrap, &self.hist_u[k].older) {
+                    (Some(r), Some(_)) => [0, 1, 2].map(|j| {
+                        let h = &self.hist_u[j];
+                        (1.0 + r) * h.old[c] - r * h.older.as_ref().map_or(h.old[c], |o| o[c])
+                    }),
+                    _ => u_iter[c],
+                };
+                let turned = crate::gradient::turned_component(&g, convected, k);
                 let fitted =
-                    |b: &[f64]| crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, b, &[]);
+                    |b: &[f64]| crate::gradient::point_neighbour_gradient(&g, s.convection, &conv_cells, b, &turned);
                 let wide = fitted(&bv);
                 // F-885 (ADR 0824, opt-in): the convection gradient with the extrapolated field's boundary values
                 let grad_e: Option<Vec<Vec3>> = match (&grad, &ub_extrapolated) {
@@ -3151,6 +3166,7 @@ impl PimpleSolver {
                     }
                 };
                 p_iters += it;
+                self.pressure_ends.extend(crate::pressure::last_end());
                 if corr == 0 {
                     res_p = r0;
                 }

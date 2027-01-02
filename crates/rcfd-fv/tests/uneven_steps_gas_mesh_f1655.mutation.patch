@@ -1,0 +1,11 @@
+# expect-fail: cargo test -p rcfd-fv --release --target-dir target/mutation --test uneven_steps_gas_mesh_f1655 r9_the_first_step_of_a_gas_on_another_mesh
+--- a/crates/rcfd-fv/src/varden/mesh_change.rs
++++ b/crates/rcfd-fv/src/varden/mesh_change.rs
+@@ -118,7 +118,6 @@
+         }
+         // F-1655, ADR 1736: the length of the last step stays, the wall fluxes belong to the old faces
+         next.uneven = std::mem::take(&mut self.uneven);
+-        next.uneven.faces_changed();
+         next.inflow_seen = self.inflow_seen;
+         next.rho_ref = self.rho_ref;
+         next.time = self.time;

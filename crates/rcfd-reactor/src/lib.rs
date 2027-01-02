@@ -10,6 +10,8 @@ pub mod cell;
 pub mod cluster;
 pub mod drg;
 pub mod equil;
+pub mod flame;
+pub mod flame_table;
 pub mod flamelet;
 pub mod flamelet_file;
 pub mod isat;
@@ -21,7 +23,9 @@ pub mod ode;
 pub mod pollutants;
 pub mod progress;
 pub mod reactors;
+pub mod sparse;
 pub mod toy;
+pub mod transport;
 
 pub use mech::{MechError, Mechanism, R_GAS};
 

@@ -310,6 +310,9 @@ pub(super) fn prepare(s: &VdSettings, g: &FvGeometry, y: &mut [ScalarField]) -> 
     if s.mode != DensityMode::Compressible || s.real.is_some() || s.transient.is_none() || !s.inlets.is_empty() {
         return refuse("needs the compressible mode, an ideal gas, a transient run and no inlet".into());
     }
+    if s.keep_diagonal {
+        return refuse("does not go with VdSettings::keep_diagonal, which its energy equation does not have".into());
+    }
     if y.iter().any(|y| y.values.len() != g.n_cells()) {
         return refuse("the mass fractions need one value for each cell".into());
     }

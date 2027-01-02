@@ -116,6 +116,11 @@ fn refusals(case: &Case, names: &[String]) -> Vec<Diagnostic> {
         "needs a conductivity [W/m/K]: 0 would take mu cp / Pr with the heat capacity of a gas that is not in the case",
     );
     no(
+        get_s(case, "fluid.convective_diagonal") == "kept",
+        "fluid.convective_diagonal",
+        "knows \"net\" only: its energy and species equations do not hold anything back",
+    );
+    no(
         !section_names(case, "scalars").is_empty(),
         "scalars",
         "does not carry passive scalars",

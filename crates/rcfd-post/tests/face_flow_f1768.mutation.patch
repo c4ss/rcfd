@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-post --target-dir target/mutation --test face_flow_f1768 a_a_uniform_velocity_through_any_plane
+diff --git a/crates/rcfd-post/src/face_flow.rs b/crates/rcfd-post/src/face_flow.rs
+index 92d9a9c1a..c4cc278e6 100644
+--- a/crates/rcfd-post/src/face_flow.rs
++++ b/crates/rcfd-post/src/face_flow.rs
+@@ -43,7 +43,7 @@ pub fn through(mesh: &Mesh, phi: &[f64], (place, normal): (Vec3, Vec3), cells: &
+         for &f in mesh.cell_faces(c) {
+             let out = if mesh.owner()[f] == c { phi[f] } else { -phi[f] };
+             let share = after(mesh, f, height);
+-            sum += if before { share * out } else { (share - 1.0) * out };
++            sum += if before { share * out } else { 0.0 };
+         }
+     }
+     sum

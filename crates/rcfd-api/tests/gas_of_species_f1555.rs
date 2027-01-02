@@ -778,7 +778,8 @@ fn g12_what_a_gas_of_several_species_does_not_take_is_refused_at_its_key() {
     let he = "[species.HE]\n";
     let co2 = "remainder = true\n";
     let data = inline_data();
-    let rows: Vec<(&str, String)> = vec![
+    let rows: Vec<(&str, String)> =
+        vec![
         ("solver.algorithm", changed(&[("\"pimple\"", "\"simplec\"")], "")),
         (
             "fluid.mode",
@@ -804,6 +805,10 @@ fn g12_what_a_gas_of_several_species_does_not_take_is_refused_at_its_key() {
         (
             "turbulence.model",
             changed(&[], "[turbulence]\nmodel = \"k_omega_sst\"\n"),
+        ),
+        (
+            "fluid.convective_diagonal",
+            changed(&[(ideal, "density = \"ideal_gas\"\nconvective_diagonal = \"kept\"")], ""),
         ),
         ("scalars", changed(&[], "[scalars.dye]\ndiffusivity = 1e-5\n")),
         (

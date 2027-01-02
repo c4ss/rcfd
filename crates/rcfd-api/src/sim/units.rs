@@ -20,6 +20,17 @@ impl Simulation {
             (Engine::VarDensity(_) | Engine::Compressible(_), "T") => Some("K"),
             // F-1555, ADR 1693: a mass fraction of the gas
             (Engine::VarDensity(v), n) if v.species().any(|(s, _)| s == n) => Some(NONE),
+            (Engine::VarDensity(v), "k" | "omega" | "nut" | "wall_distance" | "y_plus")
+                if v.solver.closure.is_some() =>
+            {
+                Some(match name {
+                    "k" => KINEMATIC,
+                    "omega" => "1/s",
+                    "nut" => "m^2/s",
+                    "wall_distance" => "m",
+                    _ => NONE,
+                })
+            }
             _ => None,
         };
         if own.is_some() {

@@ -35,13 +35,36 @@ the Python functions, output formats or default numerical results; a patch versi
   * To get the old result, remove the key or write `method = "direct"`; every number stays the same.
   * To use `cg` for fatigue, name the load states under `[fatigue.states]`; each state is then a static solve that follows
     `[solver]`.
+* **Results change for flows beside a tilted or curved symmetry plane.** No fluid passes such a plane any more. Before, a boundary of
+  `velocity = "symmetry"`, `"shear"`, `"partial_slip"` or `"marangoni"` was tight only where it lay along a coordinate axis; through
+  any other part of it fluid could leave or enter, and the run could still finish as converged. A channel turned by 45 degrees lost
+  1.9 percent of its flow. `solver.oblique_symmetry` is now `"closed"` when a case does not write it; it was `"open"`. This concerns
+  `simple`, `simplec`, `piso`, `pimple` and the variable-density solver. Cases whose symmetry planes all lie along the axes keep every bit.
+  * To repeat an old result, write `oblique_symmetry = "open"` under `[solver]`. The run then warns (SV308) and names the open planes.
+  * The settings hash of a case that does not write the key stays the same although its result can change. Run cases with a tilted
+    plane anew, and do not continue a study that was begun before this change.
+  * `algorithm = "coupled"` refuses a tilted plane, as before; the message now names `solver.oblique_symmetry`.
 
 ### Added
 
+* `solver.symmetry_face_value = "face_centre"` for `simple` and `simplec`: on tetrahedra a symmetry plane takes the speed, the turbulence
+  quantities, the temperature and scalars at the centre of its face, not in front of the cell centre. The default is unchanged (F-1762, ADR 1818).
+* `rcfd post <results folder> --along <points>` shows where along a duct the total pressure is lost, from a run that has ended. It cuts
+  the duct square to a smooth line through your points and gives for each cut the total pressure weighted with the mass flow, the
+  flow, and how much flows back; `--against` compares with another run at the same places. The line may run through a solid part
+  in the duct, such as a stem. The project tool `sample_field` and
+  `rcfd project sample` give the same with `line: {points, mean: "flow"}`. See "Where along a duct the total pressure is lost" in
+  [docs/run-control.md](docs/run-control.md).
 * `build_mesh` with the family `surface`, and `rcfd project build-mesh`, take STEP and IGES files (`.step`, `.stp`, `.igs`, `.iges`) and
   turn them into triangles with the Gmsh that you have installed. rcfd neither contains nor downloads Gmsh. The unit comes from the
   file, and the recipe names Gmsh's version. IGES files with curved faces are mostly refused as open. See "STEP and IGES files" in
   [docs/meshing.md](docs/meshing.md).
+* `build_mesh` with the family `surface` makes a coarse surface finer where it crosses itself, in place of an error about Steiner points
+  after a minute. The reply says so in `surface.refined`; if there is still no mesh, the message names the place. An input that
+  crosses itself is refused with the place. Surfaces that gave a mesh before give the same one.
+* **The coupled solver on meshes one cell deep.** With `solver.algorithm = "coupled"`, `solver.coupled_schur = "row_sum"` lets a flow
+  settle that diverges today in cells taller than about 1.34 times their length at a large viscosity. The converged flow is the
+  same, the number of iterations changes. The default, `"diagonal"`, keeps every bit.
 * A solid case can have several bodies: `[bodies.<name>]` in the place of `[mesh]`, joined by `[ties.<name>]` or pressed together by
   `[contacts.<name>]`, with an interference or a gap. `[preloads.<name>]` tightens a section of a body, a bolt for example, to a force
   and locks it under the loads. See "Several bodies, ties and contact" and "Preload on a section" in
@@ -54,20 +77,39 @@ the Python functions, output formats or default numerical results; a patch versi
   fatigue, endurance, ultimate and yield strength as tables. The safety against fatigue and against yield are fields in the `.vtu`,
   with the smallest values in the report. See "Fatigue and yield of a hot part" in
   [docs/solid-case-file.md](docs/solid-case-file.md).
+* The result of a solid case with several materials or bodies says which material, body and element set each cell has: whole numbers in
+  the `.vtu` with their names in the same file, and the same numbers in the report. The report has the largest stress and the smallest
+  safeties of each material and body, and the values of the whole part name their material. A case with one material keeps every byte.
 * `fatigue.equivalent = "sines"` in the solid case file: the mean stress of a fatigue check is the sum of the three normal stresses.
   It does not jump where a part turns from pulled to pressed, as the default does. The report names both means at the weakest
   place and counts the nodes where they differ. The default is as before.
+* A design study can vary the numbers of a Gmsh script, and can keep limits on the shape: a constraint may be the extent, the area,
+  the volume or the thickness of a candidate's surface. A shape that breaks such a limit is recorded with the measured value and
+  costs no run. The script is a `.geo` file of the mesh family `surface`. A Gmsh script can start any program, so none runs until
+  you allow its folder in `RCFD_GMSH_SCRIPTS`. See [docs/meshing.md](docs/meshing.md) and [docs/design-loop.md](docs/design-loop.md).
 
 ## 0.1.0 - not yet released
 
 The first release. Everything in it is new.
 
 rcfd is early-stage software. It has not been validated for engineering decisions, must not be used for safety-critical work, and
-comes with no warranty. Of the 1473 roadmap items, 879 are done, 335 partly done and 259 not started; a partly done item works for some
+comes with no warranty. Of the 1505 roadmap items, 879 are done, 335 partly done and 291 not started; a partly done item works for some
 cases and its roadmap note states the gap.
 
 ### Fixed
 
+* The report `heat_flow` of a gas (`fluid.density = "ideal_gas"` or `"real_gas"`) was wrong at walls of slanted cells such as tetrahedra,
+  while the run itself was right. In two measured cases on coarse tetrahedra it was 7.7 and 25 percent off; other meshes can differ more or
+  less. It is now the heat of the energy equation. This holds for `solver.convection = "linear_upwind"`, the default, and the TVD schemes.
+  The printed value changes on such meshes; on boxes of bricks no bit does (F-1741).
+* **Results change for a start from a run on another mesh of tetrahedra.** Where the neighbours of a tetrahedron lie nearly in one
+  plane with it, as at an edge of a body, the slope of the field was wrong without bound and the value put on the new mesh was
+  clipped to the highest or lowest one near by. It now takes the slope from more cells. This concerns a restart on another mesh
+  (`gradient` and `conservative`), `--interpolate-case` and the coarse start. A steady run converges to the same result from
+  either start. In the Rust library `rcfd_post::surfaces::cell_gradients` and what is built on it had errors of any size there.
+* The check of a case no longer sends users with a mesh of tetrahedra to `turbulence.convection = "tvd_van_leer"`. On such meshes
+  this and the other limited schemes ran away within a few iterations. For a mesh from a file the fix of rule SV309 is now
+  `"upwind"`, and the message of a run that ran away on tetrahedra names it. The schemes themselves are unchanged (F-1764).
 * A run that diverged no longer ends with exit code 0 or 5 as if it had finished. Runs with variable density, and runs in which a
   temperature or a scalar was no longer finite while velocity and pressure still were, could end as `finished`, `converged` or
   `not_converged`; they now end as `diverged` with exit code 6 and a message that names the cause. The same holds for the service,

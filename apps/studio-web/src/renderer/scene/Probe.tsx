@@ -1,6 +1,5 @@
 // F-1422 (ADR 1543 D6): the parts that the picture's marks and the window of curves share: a probe's value and the
 // person's pin.
-import { useState } from 'react';
 import { runsOf, type RunWorth, type SceneProbe, type SceneWindow, type SceneWindows } from '../../shared/windows.js';
 import { fmtGlance } from '../../shared/glance.js';
 import { pinWindow } from '../project/door.js';
@@ -9,6 +8,7 @@ import { StateMark } from '../ui/index.js';
 import { IconToggle } from '../ui/IconToggle.js';
 import { SlotValue } from '../ui/slots.js';
 import { RUN_STATES, RUNNER_STATES, type MarkState } from '../ui/pictogramPaths.js';
+import { useAsked } from './asked.js';
 
 const markOf = (s: string | null | undefined): MarkState | null => [...RUN_STATES, ...RUNNER_STATES].find((m) => m === s) ?? null;
 
@@ -65,7 +65,6 @@ export function RunMarks({ win, states }: { readonly win: SceneWindow | undefine
 
 /** The person's pin of window `name`, and what the engine said when it refused. */
 export function usePin(name: string, pinned: boolean) {
-  const [refused, setRefused] = useState<string | null>(null);
-  const pin = (on: boolean) => void pinWindow(name, on).then((r) => setRefused(r.ok ? null : r.message));
-  return { refused, toggle: <IconToggle icon="pin" label="Keep this window open" isSelected={pinned} onChange={pin} /> };
+  const pin = useAsked(pinned, (on) => pinWindow(name, on));
+  return { refused: pin.refused, toggle: <IconToggle icon="pin" label="Keep this window open" isSelected={pin.on} onChange={() => pin.press()} /> };
 }
