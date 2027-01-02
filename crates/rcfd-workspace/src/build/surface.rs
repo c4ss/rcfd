@@ -7,22 +7,44 @@ use crate::{RpcError, Workspace};
 use rcfd_io::common::SurfaceImport;
 use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_io::{gltf, obj, stl};
+use rcfd_mesh::boundary_layers::{
+    boundary_surface, layers_on_whole_mesh, BarePlace, GroupReport, LayerLimit, LimitedPoints, Made, RegionLayers,
+    WallLayers, BARE,
+};
 use rcfd_mesh::narrow::{narrow_places, Bounds};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface_remesh::SizeField;
 use rcfd_mesh::surface_volume::{
     extent, fewest_cells, orient_shells, surface_faults, volume_mesh, FaultKind, SurfaceFault, VolumeOptions,
 };
+use rcfd_mesh::tetmesh::TetOptions;
 use rcfd_mesh::Mesh;
 use rcfd_project::records::hash_bytes;
 use serde_json::{json, Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The family's name.
 pub(super) const NAME: &str = "surface";
 
 /// The parameters in the order of ADR 1623 D1; the first three are required.
-const PARAMS: [&str; 6] = ["file", "unit", "size", "size_min", "curvature_angle", "feature_angle"];
+const PARAMS: [&str; 7] = [
+    "file",
+    "unit",
+    "size",
+    "size_min",
+    "curvature_angle",
+    "feature_angle",
+    LAYERS,
+];
+
+/// Prism layers on named groups (F-1749, ADR 1805 D8): recorded only when they are given.
+const LAYERS: &str = "layers";
+
+/// The key of a group in `layers` that says what to do with a place without layers (F-1788, ADR 1844 D1).
+const INCOMPLETE: &str = "incomplete";
+
+/// The mesh files that `file` may name: one file each, as a case reads it.
+const MESHES: [&str; 7] = ["msh", "cas", "cgns", "exo", "e", "inp", "rcfdmesh"];
 
 /// The file types of `file`.
 pub(crate) const EXTENSIONS: [&str; 8] = ["stl", "obj", "gltf", "glb", "step", "stp", "igs", "iges"];
@@ -56,6 +78,78 @@ pub(crate) fn is_cad_file(path: &str) -> bool {
 
 pub(super) fn at(p: &str) -> String {
     format!("/params/{p}")
+}
+
+/// Whether `path` has the ending of a finished mesh.
+fn is_mesh_file(path: &str) -> bool {
+    let ext = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    ext.is_some_and(|e| MESHES.contains(&e.as_str()))
+}
+
+/// The stacks by group, and the groups that must have layers at every point.
+type Stacks = (BTreeMap<String, WallLayers>, BTreeSet<String>);
+
+/// The stack for each group that `v` names.
+fn wall_layers(v: &Value) -> Result<Stacks, Vec<Refusal>> {
+    let form = "an object with an entry for each group, {\"wall\": {\"first\": 1e-4, \"growth\": 1.2, \"count\": 8}}";
+    let Some(groups) = v.as_object().filter(|o| !o.is_empty()) else {
+        return Err(vec![(at(LAYERS), format!("{LAYERS}: {form}, not {v}"))]);
+    };
+    let (mut out, mut whole, mut bad) = (BTreeMap::new(), BTreeSet::new(), Vec::new());
+    for (name, w) in groups {
+        let keys = ["first", "growth", "count", INCOMPLETE];
+        let known = |o: &&Map<String, Value>| o.keys().all(|k| keys.contains(&k.as_str()));
+        // without the key a place without layers stops the build (ADR 1844 D1)
+        let stop = match w.get(INCOMPLETE).map(Value::as_str) {
+            None | Some(Some("stop")) => Some(true),
+            Some(Some("allow")) => Some(false),
+            _ => None,
+        };
+        let stack = w.as_object().filter(known).and_then(|o| {
+            stop?;
+            Some(WallLayers {
+                first: o.get("first")?.as_f64().filter(|x| *x > 0.0)?,
+                growth: o.get("growth")?.as_f64().filter(|x| *x >= 1.0)?,
+                count: usize::try_from(o.get("count")?.as_u64().filter(|n| *n > 0)?).ok()?,
+            })
+        });
+        match stack {
+            Some(s) => {
+                out.insert(name.clone(), s);
+                if stop == Some(true) {
+                    whole.insert(name.clone());
+                }
+            }
+            None => bad.push((
+                format!("{}/{}", at(LAYERS), name.replace('~', "~0").replace('/', "~1")),
+                format!(
+                    "{LAYERS}: '{name}': first (the height of the cell at the wall, above 0), growth (at least 1), count (at \
+                     least 1) and, if wanted, {INCOMPLETE} (\"stop\" or \"allow\"), not {w}"
+                ),
+            )),
+        }
+    }
+    if bad.is_empty() {
+        Ok((out, whole))
+    } else {
+        Err(bad)
+    }
+}
+
+/// The refusals of a mesher's message at `path`: one for each place without layers, or the message.
+fn no_layers(path: &str, said: &str) -> Vec<Refusal> {
+    let Some((_, places)) = said.split_once(BARE) else {
+        return vec![(path.to_string(), said.to_string())];
+    };
+    let mut out: Vec<Refusal> = places.lines().map(|l| (at(LAYERS), l.to_string())).collect();
+    let n = out.len();
+    if let Some(last) = out.last_mut() {
+        last.1.push_str(&format!(
+            " (places without layers: {n}; to get the mesh all the same, give the group with the layers \"{INCOMPLETE}\": \
+             \"allow\")"
+        ));
+    }
+    out
 }
 
 /// The options with every default filled in, and the parameters as the recipe records them. An option that is added later
@@ -147,6 +241,9 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
         h_max: size,
     });
     opt.remesh.feature_angle_deg = feature;
+    if let Some(v) = params.get(LAYERS) {
+        (opt.layers, opt.whole) = wall_layers(v)?;
+    }
     let values = [
         params["file"].clone(),
         params.get("unit").cloned().unwrap_or(Value::Null),
@@ -154,6 +251,7 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
         json!(size_min),
         json!(theta),
         json!(feature),
+        params.get(LAYERS).cloned().unwrap_or(Value::Null),
     ];
     let recorded = PARAMS
         .iter()
@@ -283,6 +381,14 @@ pub(super) fn native_bytes(mesh: &Mesh, recipe: &Value) -> Result<Vec<u8>, Vec<R
     native_mesh::to_bytes(&nm).map_err(|e| vec![(String::new(), format!("the native mesh file: {e}"))])
 }
 
+/// What helps where a mesh with layers is refused (ADR 1844 D9).
+fn beside_layers(mut list: Vec<Refusal>) -> Vec<Refusal> {
+    for (_, m) in &mut list {
+        m.push_str("; where the layers leave little room for the cells beside them, ask for thinner layers or shorter edges there");
+    }
+    list
+}
+
 pub(super) fn quality(mesh: &Mesh) -> Result<Value, Vec<Refusal>> {
     let q = check_mesh(mesh);
     if !q.is_ok() {
@@ -313,6 +419,9 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         return script::build(ws, what, params);
     }
     let refused = |l| super::refused("refused", l);
+    if let Some(file) = params.get("file").and_then(Value::as_str).filter(|f| is_mesh_file(f)) {
+        return on_mesh(ws, what, file, params);
+    }
     let (opt, recorded) = options(params).map_err(refused)?;
     // a CAD file has no `unit` here
     let text = |k: &str| {
@@ -353,10 +462,13 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
                 p.say("m")
             )
         });
-        refused(vec![("/params".into(), format!("the mesher: {e}{place}"))])
+        refused(match e.to_string() {
+            m if m.contains(BARE) => no_layers("/params", &m),
+            m => vec![("/params".into(), format!("the mesher: {m}{place}"))],
+        })
     })?;
     ws.within_limit(what, Some(made.mesh.n_cells() as u64))?;
-    let quality = quality(&made.mesh).map_err(refused)?;
+    let quality = quality(&made.mesh).map_err(|e| refused(if made.layers.is_some() { beside_layers(e) } else { e }))?;
     let mut recipe = json!({
         "form": 1,
         "steps": [{
@@ -387,6 +499,9 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     if !converter.is_null() {
         surface["converter"] = converter;
     }
+    if let Some(r) = &made.layers {
+        surface[LAYERS] = told(r, &read.patch_names());
+    }
     if narrow.total > 0 {
         surface["narrow"] = json!(narrow);
     }
@@ -399,6 +514,168 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         quality,
         built: Built {
             mesh: made.mesh,
+            params: recorded,
+            recipe,
+            bytes,
+        },
+    })
+}
+
+/// What became of the layers (ADR 1805 D7): for each wall the area with the full stack and where and why it is lower, and for
+/// each plane beside them how far its points are from it.
+fn told(r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
+    let name = |t: &u32| names.get(t).cloned().unwrap_or_default();
+    let wall = |((asked, g), made): (&(WallLayers, RegionLayers), &Made)| {
+        let limits: Vec<Value> = g
+            .limits
+            .iter()
+            .map(|l| {
+                let mut v = json!({"reason": l.reason.text(), "points": l.points, "stopped": l.stopped, "least": l.least,
+                    "place": l.place});
+                if !l.beside.is_empty() {
+                    v["beside"] = json!(l.beside.iter().map(name).collect::<Vec<_>>());
+                }
+                v
+            })
+            .collect();
+        json!({"group": name(&g.tag), "asked": {"first": asked.first, "growth": asked.growth, "count": asked.count},
+            "area": g.area, "area_full": g.area_full, "area_count": g.area_count, "first": g.first, "total": g.total, "limits": limits,
+            "first_cell": {"least": made.first[0], "largest": made.first[1], "place": made.highest},
+            "step_to_free": {"median": made.step[0], "largest": made.step[1], "place": made.step_at}})
+    };
+    let mut v = json!({
+        "walls": r.walls.iter().zip(&r.made).map(wall).collect::<Vec<_>>(),
+        "planes": r.planes.iter().map(|(t, d)| json!({"group": name(t), "largest_distance": d})).collect::<Vec<_>>(),
+        "tetrahedra": r.tets, "layer_cells": r.layer_cells,
+        "kink": {"most": r.lever.most, "place": r.lever.place, "faces_above_1": r.lever.above_one},
+    });
+    if let Some(why) = &r.inside {
+        v["inside"] = json!(why);
+    }
+    let close = |l: &&LimitedPoints| matches!(l.reason, LayerLimit::Gap | LayerLimit::Crossing);
+    let close: usize = r
+        .walls
+        .iter()
+        .flat_map(|(_, g)| &g.limits)
+        .filter(close)
+        .map(|l| l.points)
+        .sum();
+    if close > 0 {
+        v["narrowed"] = json!({"points": close, "advice": "the layers are lower in a narrow place: a run there can need \
+            solver.velocity_correction = \"face_flux\" with solver.linear_upwind_gradient = \"point_neighbours\""});
+    }
+    let bent: BTreeSet<u32> = r
+        .walls
+        .iter()
+        .flat_map(|(_, g)| &g.limits)
+        .flat_map(|l| l.beside.clone())
+        .collect();
+    let mut notes: Vec<String> = Vec::new();
+    if !r.bare.is_empty() {
+        let place = |p: &BarePlace| {
+            let of = |t: &BTreeSet<u32>| t.iter().map(name).collect::<Vec<_>>();
+            let mut v = json!({"groups": of(&p.groups), "reason": p.reason.text(), "points": p.points, "place": p.place,
+                "size": p.size});
+            if !p.beside.is_empty() {
+                v["beside"] = json!(of(&p.beside));
+            }
+            v
+        };
+        v["without"] = json!(r.bare.iter().map(place).collect::<Vec<_>>());
+        notes.push(format!(
+            "warning: {} place(s) have no layers, and the wall cells round them are as high as the whole stack: y+, friction and \
+             heat flux there are not to be trusted; see `without`",
+            r.bare.len()
+        ));
+    }
+    if !bent.is_empty() {
+        let note = |t| {
+            format!(
+                "the layers stop at the edge of '{}', because that group is not plane; if it is made of several plane faces, one group \
+                 for each of them gives the full stack there",
+                name(t)
+            )
+        };
+        notes.extend(bent.iter().map(note));
+    }
+    if !notes.is_empty() {
+        v["notes"] = json!(notes);
+    }
+    v
+}
+
+/// Layers in a finished mesh (ADR 1805 D1, D8): its groups stay, its inside is made anew.
+fn on_mesh(ws: &Workspace, what: &str, file: &str, params: &Map<String, Value>) -> Result<SurfaceBuild, RpcError> {
+    let refused = |l| super::refused("refused", l);
+    let mut bad: Vec<Refusal> = params
+        .keys()
+        .filter(|k| !["file", LAYERS].contains(&k.as_str()))
+        .map(|k| {
+            let m = match PARAMS.contains(&k.as_str()) {
+                true => format!("{file} is a finished mesh, whose surface stays as it is: leave {k} out"),
+                false => format!("unknown parameter '{k}' of family {NAME}; valid with a mesh: file, {LAYERS}"),
+            };
+            (at(k), m)
+        })
+        .collect();
+    let (mut wanted, mut whole) = (BTreeMap::new(), BTreeSet::new());
+    match params.get(LAYERS).map(wall_layers) {
+        Some(Ok(w)) => (wanted, whole) = w,
+        Some(Err(l)) => bad.extend(l),
+        None => bad.push((
+            at(LAYERS),
+            format!("{file} is a finished mesh: {LAYERS} is required, the prism layers for each group by its name"),
+        )),
+    }
+    if !bad.is_empty() {
+        return Err(refused(bad));
+    }
+    let no = |m: String| refused(vec![(at("file"), m)]);
+    let path = ws.project.resolve(file).map_err(|e| no(e.to_string()))?;
+    let bytes = std::fs::read(&path).map_err(|e| no(format!("{file}: {e}")))?;
+    let sources = vec![json!({"path": file, "hash": hash_bytes(&bytes)})];
+    drop(bytes);
+    // the readers of a case's mesh file
+    let text = format!("[mesh]\nsource = \"file\"\nfile = {}\n", json!(path.to_string_lossy()));
+    let said = |d: Vec<rcfd_api::case::Diagnostic>| {
+        let m: Vec<String> = d.into_iter().map(|d| d.message).collect();
+        no(m.join("; "))
+    };
+    let brought = rcfd_api::case::Case::parse_toml(&text)
+        .and_then(|c| rcfd_api::sim::build_mesh(&c))
+        .map_err(said)?;
+    ws.within_limit(what, Some(brought.n_cells() as u64))?;
+    let (surface, names) = boundary_surface(&brought).map_err(|e| no(e.to_string()))?;
+    let (mesh, r) = layers_on_whole_mesh(&brought, &wanted, &whole, &TetOptions::default())
+        .map_err(|e| refused(no_layers(&at(LAYERS), &e.to_string())))?;
+    ws.within_limit(what, Some(mesh.n_cells() as u64))?;
+    let quality = quality(&mesh).map_err(|e| refused(beside_layers(e)))?;
+    let recorded: Map<String, Value> = params
+        .iter()
+        .map(|(k, v)| (k.clone(), json!({"value": v, "default": false})))
+        .collect();
+    let recipe = json!({
+        "form": 1,
+        "steps": [{
+            "kind": "build",
+            "family": NAME,
+            "params": Value::Object(recorded.clone()),
+            "sources": sources,
+            "rcfd_version": RCFD_VERSION,
+        }],
+    });
+    let bytes = native_bytes(&mesh, &recipe).map_err(refused)?;
+    let (lo, hi) = extent(&surface.points);
+    let note = "the inside was made anew: its cells follow the edge lengths that the mesh had at each place, and are not its cells";
+    let surface = json!({
+        "sources": sources, "triangles": surface.n_tris(), "area": surface.area(), "volume": surface.enclosed_volume(),
+        "bounds": {"min": lo, "max": hi}, "cells_brought": brought.n_cells(), "notes": [note], LAYERS: told(&r, &names),
+    });
+    Ok(SurfaceBuild {
+        surface,
+        quality,
+        built: Built {
+            mesh,
             params: recorded,
             recipe,
             bytes,

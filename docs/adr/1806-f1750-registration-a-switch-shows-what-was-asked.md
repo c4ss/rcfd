@@ -49,3 +49,7 @@ The switches of the windows of a scene, of curves and of a chart, all of them:
 
 - The switches of the settings pages, which are not in these windows.
 - Two people at one project: the last request counts, as today.
+
+## Addendum 1 (2027-01-01): the results
+
+Commit 08cf0a5f4, runs 53052651316 (Studio on Linux and Windows) and 53052651377 (tests and planted faults): **S1, S2 and S3 are met on both systems.** Both planted faults are caught: with M1 S2 fails, with M2 two cases of S1. No existing test was edited. The item is **done**.

@@ -2,14 +2,18 @@
 //! their places, the orientation of its shells, remeshing ([`crate::surface_remesh`]), tetrahedra ([`crate::tetmesh`])
 //! and the solver mesh with one patch per region.
 
+use crate::boundary_layers::{
+    by_tag, layers_on_whole_groups, tags_of, BarePlace, GroupReport, LayerLimit, WallLayers, BARE,
+};
 use crate::crossings::crossings;
 use crate::overset::triangle_solid_angle;
+use crate::quality::{compute_metrics, Thresholds};
 use crate::surface::{diagnose, edge_groups, DiagOptions, EdgeUse, TriSurface};
-use crate::surface_remesh::{remesh, RemeshOptions, RemeshReport, SizeField};
+use crate::surface_remesh::{remesh, RemeshOptions, RemeshReport, SizeField, SurfaceQuery};
 use crate::tetmesh::{tetrahedralize_bounded, TetOptions, TetReport};
 use crate::Mesh;
 use rcfd_core::vec3::{norm, scale, sub, Vec3};
-use rcfd_core::{Error, Result};
+use rcfd_core::{rcfd_info, Error, Result};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The options of [`volume_mesh`]. Make them with [`VolumeOptions::new`]: later options are added as fields.
@@ -21,6 +25,10 @@ pub struct VolumeOptions {
     pub remesh: RemeshOptions,
     /// The tetrahedral mesher's options.
     pub tet: TetOptions,
+    /// Prism layers by the name of the patch (F-1749, ADR 1805 D8).
+    pub layers: BTreeMap<String, WallLayers>,
+    /// Those of them that must have layers at every point (F-1788, ADR 1844 D3).
+    pub whole: BTreeSet<String>,
     /// Tries with smaller edges where the first surface gives no mesh (ADR 1760); [`VolumeOptions::new`] allows 8.
     pub more_tries: usize,
 }
@@ -30,6 +38,8 @@ impl VolumeOptions {
     pub fn new(size: SizeField) -> Self {
         VolumeOptions {
             size,
+            layers: BTreeMap::new(),
+            whole: BTreeSet::new(),
             remesh: RemeshOptions {
                 refuse_collinear: true,
                 ..RemeshOptions::default()
@@ -51,6 +61,8 @@ pub struct Volume {
     pub remesh: RemeshReport,
     /// The tetrahedral mesher's counters.
     pub tet: TetReport,
+    /// What became of the layers, where some were asked for.
+    pub layers: Option<GroupReport>,
     /// Surfaces that were made; more than 1 if the first gave no mesh (ADR 1760).
     pub tries: usize,
     /// The least edge length that the later tries asked for, where they did; `None` after one try.
@@ -330,6 +342,9 @@ pub fn fewest_cells(area: f64, size: f64) -> u64 {
 /// More places than this and the whole surface gets finer (ADR 1760 D2).
 const MAX_PLACES: usize = 100;
 
+/// Surfaces on which layers are tried; what has steep faces or vanishing heights then is refused (ADR 1844 D9).
+const LAYER_TRIES: usize = 3;
+
 /// What stopped a try, and where.
 struct Stop {
     why: String,
@@ -351,7 +366,7 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
     let mut most = usize::MAX;
     let mut poor: Option<Volume> = None;
     let mut failed = None;
-    let mut tries = 0;
+    let (mut tries, mut layered) = (0, 0);
     loop {
         let (surface, report) = remesh(s, &size, &opt.remesh)?;
         if let Some(e) = failed.filter(|_| surface.n_tris() > most) {
@@ -362,6 +377,8 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
             most = 8 * surface.n_tris() + 2000;
         }
         let longest = |i: &usize| longest_edge(surface.tri_points(*i));
+        // where the layers need shorter edges, and the refusal if none come (ADR 1844 D9)
+        let (mut coarse, mut bare) = (BTreeSet::new(), None);
         let crossed: BTreeSet<usize> = crossings(&surface).into_iter().flat_map(|(a, b)| [a, b]).collect();
         let stop = if let Some(&i) = crossed.first() {
             if tries == 1 {
@@ -373,7 +390,6 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
             }
         } else {
             match tetrahedralize_bounded(&surface, &opt.tet) {
-                // prism layers that shrink the surface belong before this
                 Ok(tm) => match tm.to_mesh(names) {
                     Ok(mesh) => {
                         let good = tm.report.angle_left == 0;
@@ -384,11 +400,33 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
                             tet: tm.report,
                             tries,
                             finest,
+                            layers: None,
                         };
-                        if good {
-                            return Ok(v);
+                        if opt.layers.is_empty() {
+                            if good {
+                                return Ok(v);
+                            }
+                            poor.get_or_insert(v);
+                        } else {
+                            // on the surface that could be filled (F-1749, ADR 1805 D8), the inside made anew
+                            let with = |(mesh, r): (Mesh, GroupReport)| Volume {
+                                mesh,
+                                tet: r.tet.clone(),
+                                layers: Some(r),
+                                ..v
+                            };
+                            match with_layers(&surface, names, opt)? {
+                                Layered::Good(m) => return Ok(with(*m)),
+                                Layered::Steep(m, tris) => {
+                                    poor.get_or_insert(with(*m));
+                                    coarse = tris;
+                                }
+                                Layered::Bare(e, tris) => {
+                                    bare = Some(e);
+                                    coarse = tris;
+                                }
+                            }
                         }
-                        poor.get_or_insert(v);
                         Stop {
                             why: String::new(),
                             at: None,
@@ -406,28 +444,93 @@ pub fn volume_mesh(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOp
             }
         };
         let all = (0..surface.n_tris()).map(|i| longest(&i)).fold(0.0, f64::max);
-        let error = no_volume(&stop, &surface, all, tries);
-        if tries > opt.more_tries {
+        let error = bare.unwrap_or_else(|| no_volume(&stop, &surface, all, tries));
+        layered += usize::from(!coarse.is_empty());
+        if tries > opt.more_tries || layered == LAYER_TRIES {
             // a mesh with steep faces is better than none
             return poor.ok_or(error);
         }
         failed = Some(error);
-        let finer: Vec<SizeField> = if (1..=MAX_PLACES).contains(&crossed.len()) {
+        let places = if crossed.is_empty() { &coarse } else { &crossed };
+        let finer: Vec<SizeField> = if (1..=MAX_PLACES).contains(&places.len()) {
             let near = |i: &usize| {
                 let (lo, hi) = extent(&surface.tri_points(*i));
                 let h = 0.5 * longest(i);
-                SizeField::Box { lo, hi, h }
+                // what lies across a narrow room, or round a corner, is as coarse
+                let more = if crossed.is_empty() { h } else { 0.0 };
+                SizeField::Box {
+                    lo: lo.map(|x| x - more),
+                    hi: hi.map(|x| x + more),
+                    h,
+                }
             };
-            crossed.iter().map(near).collect()
+            places.iter().map(near).collect()
         } else {
             vec![SizeField::Uniform(0.5 * all)]
         };
+        rcfd_info!(
+            "try {tries} gave no good mesh with {} triangles ({}); the surface is made finer {}",
+            surface.n_tris(),
+            if coarse.is_empty() {
+                stop.why.as_str()
+            } else {
+                "the cells beside the layers"
+            },
+            if finer.len() == places.len() {
+                format!("at {} of them", places.len())
+            } else {
+                "everywhere".into()
+            }
+        );
         for f in &finer {
             if let SizeField::Box { h, .. } | SizeField::Uniform(h) = f {
                 finest = Some(finest.map_or(*h, |x| x.min(*h)));
             }
         }
         size = SizeField::Min(std::iter::once(size).chain(finer).collect());
+    }
+}
+
+/// What became of the layers on one surface.
+enum Layered {
+    Good(Box<(Mesh, GroupReport)>),
+    /// Faces above the error limit of the mesh check, and the triangles nearest to them.
+    Steep(Box<(Mesh, GroupReport)>, BTreeSet<usize>),
+    /// Refused, since heights vanished where a cell would turn over, and the triangles there.
+    Bare(Error, BTreeSet<usize>),
+}
+
+fn with_layers(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOptions) -> Result<Layered> {
+    let (wanted, whole) = (by_tag(names, &opt.layers)?, tags_of(names, &opt.whole));
+    let layers = |whole: &BTreeSet<u32>| layers_on_whole_groups(s, &wanted, whole, &opt.tet, names);
+    match layers(&whole) {
+        Ok((mesh, report)) => {
+            let limit = Thresholds::default().non_orthogonality_error;
+            let angles = compute_metrics(&mesh).non_orthogonality;
+            let near = SurfaceQuery::new(s);
+            let steep = (0..angles.len()).filter(|&f| angles[f] > limit);
+            let tris: BTreeSet<usize> = steep.map(|f| near.closest(mesh.face_centres()[f]).1).collect();
+            let made = Box::new((mesh, report));
+            Ok(if tris.is_empty() {
+                Layered::Good(made)
+            } else {
+                Layered::Steep(made, tris)
+            })
+        }
+        Err(e) if e.to_string().contains(BARE) => {
+            // the same without the refusal tells the places; only a cell that turns over may come from long edges
+            let (_, report) = layers(&BTreeSet::new())?;
+            if report.bare.iter().any(|p| p.reason != LayerLimit::InvalidCell) {
+                return Err(e);
+            }
+            let touches = |i: &usize| {
+                let t = s.tri_points(*i);
+                let of = |p: &BarePlace| t.iter().any(|&x| norm(sub(x, p.place)) <= 0.5 * p.size);
+                report.bare.iter().any(of)
+            };
+            Ok(Layered::Bare(e, (0..s.n_tris()).filter(touches).collect()))
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -449,7 +552,7 @@ fn refuse_crossed_input(s: &TriSurface) -> Result<()> {
 /// The message after the last try (ADR 1760 D8).
 fn no_volume(stop: &Stop, surface: &TriSurface, longest: f64, tries: usize) -> Error {
     let place = stop.at.map_or(String::new(), |p| {
-        let (at, i, _) = crate::surface_remesh::SurfaceQuery::new(surface).closest(p);
+        let (at, i, _) = SurfaceQuery::new(surface).closest(p);
         format!(
             " near ({:.5e}, {:.5e}, {:.5e}) m, where an edge is {:.3e} m long",
             at[0],
