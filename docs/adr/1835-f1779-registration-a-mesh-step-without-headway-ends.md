@@ -140,3 +140,12 @@ E1 stays as it is. The size of `d` gets a row that looks at it directly, in the 
 | E6 | the distance that `first_try` names in E2 with 40 edges | at most a millionth of the shortest edge of the surface, and 5 percent for the two digits of the message | H2 | 3e-17 | 1e8 | code verification |
 
 With M2 the try ends at the first distance below a tenth of that edge. The distances of a runaway shrink from round to round, so this is expected far above a millionth of it; the run has to show it, on Ubuntu and on Windows.
+
+## Addendum 4 (2027-01-02): row E6, run 53233850118 (`ubuntu-24.04` and `windows-latest`)
+
+| System | Distance at the end of the first try | Limit | With the fault M2 | With the fault M1 |
+|---|---|---|---|---|
+| Ubuntu | 1.4e-17 m | 3.8e-8 m | 3.1e-3 m, caught | caught |
+| Windows | 1.8e-16 m | 3.8e-8 m | 5.5e-4 m, caught | caught |
+
+**E6 is met,** and both faults are caught on both systems. The two systems do take other points, as the places and the numbers of cells differ (26,776 and 26,465 cells for the same pipe). The item stays **done.**
