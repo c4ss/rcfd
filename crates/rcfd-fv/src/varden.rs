@@ -21,14 +21,12 @@ use crate::diffusion::laplacian;
 use crate::field::{ScalarField, VectorField};
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::gradient::{
-    green_gauss, least_squares, limiter, limiter_joined, point_neighbour_gradient, turned_component, Limiter,
-};
+use crate::gradient::{green_gauss, least_squares, point_neighbour_gradient, turned_component, Limiter};
 use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, level_cells, pressure_bc, PressureBc,
 };
 use crate::realgas::RealGas;
-use crate::seam::{Seam, SeamFace};
+use crate::seam::{limiter, Seam, SeamFace};
 use crate::simple::{normalised_residual, BodyForce, Coupling};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
@@ -1195,25 +1193,22 @@ impl VarDensitySolver {
     fn limited(&self, linear_upwind: bool, cells: &[f64], bvals: &[f64], grad: Option<&[Vec3]>) -> Option<Vec<Vec3>> {
         let kind = self.settings.linear_upwind_limiter.filter(|_| linear_upwind)?;
         let grad = grad?;
-        let psi = match &self.seam {
-            Some(s) => {
-                let across = s.cells_across(&self.geom, cells, bvals);
-                limiter_joined(&self.geom, cells, &across, grad, kind, &s.points)
-            }
-            None => limiter(&self.geom, cells, bvals, grad, kind),
-        };
+        let psi = limiter(&self.geom, cells, bvals, grad, kind);
         Some(grad.iter().zip(psi).map(|(g, k)| vec3::scale(*g, k)).collect())
     }
 
     /// Density at the faces for the explicit mass flux, upwinded with the sign of `q`.
     fn density_faces(&self, q: &[f64], rho_b: &[f64]) -> Vec<f64> {
+        let least_squares = |_: &FvGeometry, cells: &[f64], bvals: &[f64]| self.slope(cells, bvals);
         let g = &self.geom;
-        let mesh = &g.mesh;
         // ADR 1886: over the point neighbours where the geometry asks for it
-        let mut grad = (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| {
-            point_neighbour_gradient(g, ConvScheme::LinearUpwind, &self.rho, rho_b, &[])
-                .unwrap_or_else(|| self.slope(&self.rho, rho_b))
-        });
+        let least_squares = |g: &FvGeometry, cells: &[f64], bvals: &[f64]| {
+            point_neighbour_gradient(g, ConvScheme::LinearUpwind, cells, bvals, &[])
+                .unwrap_or_else(|| least_squares(g, cells, bvals))
+        };
+        let mesh = &g.mesh;
+        let mut grad =
+            (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| least_squares(g, &self.rho, rho_b));
         if let Some(limited) = self.limited(true, &self.rho, rho_b, grad.as_deref()) {
             grad = Some(limited);
         }
@@ -1732,9 +1727,13 @@ impl VarDensitySolver {
         let bvals: Vec<f64> = (0..field_bc.len())
             .map(|i| field_bc[i].value(cells[mesh.owner()[g.n_internal + i]]))
             .collect();
-        let grad = s.energy_convection.needs_gradient().then(|| self.slope(&cells, &bvals));
-        // ADR 1886: the convection's gradient over the point neighbours
-        let wide = point_neighbour_gradient(&g, s.energy_convection, &cells, &bvals, &[]);
+        let least_squares = |_: &FvGeometry, cells: &[f64], bvals: &[f64]| self.slope(cells, bvals);
+        let mut grad = s
+            .energy_convection
+            .needs_gradient()
+            .then(|| least_squares(&g, &cells, &bvals));
+        // ADR 1886: over the point neighbours where the geometry asks for it; the diffusion keeps the one over the faces
+        let near = point_neighbour_gradient(&g, s.energy_convection, &cells, &bvals, &[]).and_then(|w| grad.replace(w));
         // diffusivity k/cp at faces
         let tb = self.t.boundary_values(&g);
         let tf = self.face_values(&self.t.values, &tb);
@@ -1743,7 +1742,7 @@ impl VarDensitySolver {
             s.energy_convection == ConvScheme::LinearUpwind,
             &cells,
             &bvals,
-            wide.as_deref().or(grad.as_deref()),
+            grad.as_deref(),
         );
         // the eddy part of the heat diffusivity
         let mut gamma = gamma;
@@ -1758,19 +1757,18 @@ impl VarDensitySolver {
             &cells,
             &field_bc,
             s.energy_convection,
-            limited.as_deref().or(wide.as_deref()).or(grad.as_deref()),
+            limited.as_deref().or(grad.as_deref()),
         );
-        m.add(&laplacian(&g, &gamma, &field_bc, grad.as_deref()));
+        m.add(&laplacian(&g, &gamma, &field_bc, near.as_deref().or(grad.as_deref())));
         if let Some(seam) = &self.seam {
-            let used = limited.as_deref().or(wide.as_deref()).or(grad.as_deref());
             seam.add_explicit(
                 &mut m.b,
                 &self.phi,
                 &gamma,
                 &cells,
                 s.energy_convection,
-                used,
-                grad.as_deref(),
+                limited.as_deref().or(grad.as_deref()),
+                near.as_deref().or(grad.as_deref()),
             );
         }
         let div = divergence(&g, &self.phi);
@@ -1814,15 +1812,12 @@ impl VarDensitySolver {
             Some(seam) => {
                 let links = seam.links(&self.phi, &gamma);
                 let res = seam.residual(&m, &links, &cells);
-                seam.relax(&mut m, s.alpha_h, &cells, &links);
+                seam.dominate(&mut m, &cells, &links);
                 res
             }
-            None => {
-                let res = normalised_residual(&m, &cells);
-                m.relax(s.alpha_h, &cells);
-                res
-            }
+            None => normalised_residual(&m, &cells),
         };
+        m.relax(s.alpha_h, &cells);
         let mut x = cells;
         m.solve(&mut x, &s.energy_solver);
         if compressible {
@@ -1947,15 +1942,16 @@ impl VarDensitySolver {
                 bvals[i] = v[k];
             }
             self.note_inflow(&bc, &rho_b);
-            let grad = s.convection.needs_gradient().then(|| self.slope(&cells, &bvals));
-            // ADR 1886: the convection's gradient over the point neighbours
+            let mut grad = s.convection.needs_gradient().then(|| self.slope(&cells, &bvals));
+            // ADR 1886: as in the energy equation
             let turned = turned_component(&g, |c| u_old[c], k);
-            let wide = point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned);
+            let near =
+                point_neighbour_gradient(&g, s.convection, &cells, &bvals, &turned).and_then(|w| grad.replace(w));
             let limited = self.limited(
                 s.convection == ConvScheme::LinearUpwind,
                 &cells,
                 &bvals,
-                wide.as_deref().or(grad.as_deref()),
+                grad.as_deref(),
             );
             let mut m = convection(
                 &g,
@@ -1963,12 +1959,19 @@ impl VarDensitySolver {
                 &cells,
                 &bc,
                 s.convection,
-                limited.as_deref().or(wide.as_deref()).or(grad.as_deref()),
+                limited.as_deref().or(grad.as_deref()),
             );
-            m.add(&laplacian(&g, &mu_f, &bc, grad.as_deref()));
+            m.add(&laplacian(&g, &mu_f, &bc, near.as_deref().or(grad.as_deref())));
             if let Some(seam) = &seam {
-                let used = limited.as_deref().or(wide.as_deref()).or(grad.as_deref());
-                seam.add_explicit(&mut m.b, &self.phi, &mu_f, &cells, s.convection, used, grad.as_deref());
+                seam.add_explicit(
+                    &mut m.b,
+                    &self.phi,
+                    &mu_f,
+                    &cells,
+                    s.convection,
+                    limited.as_deref().or(grad.as_deref()),
+                    near.as_deref().or(grad.as_deref()),
+                );
             }
             let held = self.balance_diagonal(&mut m, &cells, &bc, &div_phi);
             if n_active == 1.0 {
@@ -1980,6 +1983,9 @@ impl VarDensitySolver {
                 for (b, (q, v)) in m.b.iter_mut().zip(src.momentum.iter().zip(vol)) {
                     *b += q[k] * v;
                 }
+            }
+            if let Some(seam) = &seam {
+                seam.dominate(&mut m, &cells, &links);
             }
             if let Some((_c0, c1, c2)) = coef {
                 // V [c1 rho^n (u^n - u) + c2 rho^(n-1) (u^(n-1) - u)]: the accumulation with the continuity error removed
@@ -1995,10 +2001,7 @@ impl VarDensitySolver {
                     q.add_to(&mut m, vol, k, -1.0 / c1);
                 }
             }
-            match &seam {
-                Some(seam) => seam.relax(&mut m, s.alpha_u, &cells, &links),
-                None => m.relax(s.alpha_u, &cells),
-            }
+            m.relax(s.alpha_u, &cells);
             if s.component_diag_correction {
                 comp_diag[k] = m.a.diag.clone();
             }
@@ -2144,7 +2147,10 @@ impl VarDensitySolver {
         let open_part: Option<Vec<f64>> = (s.boundary_compensation && s.coupling == Coupling::Simplec).then(|| {
             (n_int..mesh.n_faces())
                 .map(|f| {
-                    if g.empty[f] || pbc.fixed_u[f - n_int] || self.joined(f).is_some() {
+                    if g.empty[f] || pbc.fixed_u[f - n_int] {
+                        return 0.0;
+                    }
+                    if self.joined(f).is_some() {
                         return 0.0;
                     }
                     let o = mesh.owner()[f];
@@ -2182,14 +2188,14 @@ impl VarDensitySolver {
                 q[f] += r_au_f[f] * (-c1 * d1[f] - d2.as_ref().map_or(0.0, |d| c2 * d[f]));
             }
         }
+        if let Some(seam) = &seam {
+            seam.same_flux(&mut q);
+        }
         if let Some(mv) = &self.moving {
             // ADR 1663: from here on every flux is that through the moving faces
             for (q, m) in q.iter_mut().zip(&mv.mesh_flux) {
                 *q -= m;
             }
-        }
-        if let Some(seam) = &seam {
-            seam.same_flux(&mut q);
         }
         // explicit mass flux and compressibility convection
         let rho_ho = self.density_faces(&q, &rho_b);
@@ -2420,12 +2426,12 @@ impl VarDensitySolver {
                     let dq = -gamma * g.lap_coeff[f] * (dp[nb] - dp[o]);
                     vec3::axpy(&mut r[o], dq / vol[o], vec3::sub(cf[f], cc[o]));
                     vec3::axpy(&mut r[nb], -dq / vol[nb], vec3::sub(cf[f], cc[nb]));
-                } else if let Some(e) = self.joined(f) {
-                    let dq = -gamma * e.lap * (dp[e.other] - dp[o]);
-                    vec3::axpy(&mut r[o], dq / vol[o], vec3::sub(cf[f], cc[o]));
                 } else if !pbc.fixed_u[f - n_int] {
                     let co = &pbc.coeffs[f - n_int];
-                    let dq = -gamma * vec3::norm(sf[f]) * (co.gradient(p_new[o]) - co.gradient(p_old[o]));
+                    let mut dq = -gamma * vec3::norm(sf[f]) * (co.gradient(p_new[o]) - co.gradient(p_old[o]));
+                    if let Some(e) = self.joined(f) {
+                        dq = -gamma * e.lap * (dp[e.other] - dp[o]);
+                    }
                     vec3::axpy(&mut r[o], dq / vol[o], vec3::sub(cf[f], cc[o]));
                 }
             }
@@ -2536,6 +2542,10 @@ impl VarDensitySolver {
 }
 
 #[cfg(test)]
+#[path = "../tests/tetrahedra_box/mod.rs"]
+mod tetrahedra_box;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2597,6 +2607,47 @@ mod tests {
                 });
                 assert_eq!(ok, inside, "{limiter:?}, flow {q}: {:?}", &faces[..geom.n_internal]);
             }
+        }
+    }
+
+    /// G1 of ADR 1886: on tetrahedra the gradient over the point neighbours meets linear fields, and the density it carries to the
+    /// faces is theirs.
+    #[test]
+    fn a_linear_density_reaches_the_faces_of_tetrahedra() {
+        let mesh = Arc::new(tetrahedra_box::tetrahedra(4));
+        let gas = IdealGas {
+            r: 287.0,
+            cp: 3.5 * 287.0,
+        };
+        let none = Property::Constant(0.0);
+        let slope = [0.3, -0.7, 0.5];
+        let at = |x: &Vec3| 2.0 + vec3::dot(slope, *x);
+        let geom = Arc::new(FvGeometry::new(mesh).unwrap().with_point_fit());
+        let s = VdSettings::new(gas, none, none, Coupling::Simplec);
+        let u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
+        let (p, t) = (
+            ScalarField::uniform("p", &geom, 1e5),
+            ScalarField::uniform("T", &geom, 300.0),
+        );
+        let mut solver = VarDensitySolver::new(geom.clone(), u, p, t, s).unwrap();
+        solver.rho = geom.mesh.cell_centres().iter().map(at).collect();
+        let want: Vec<f64> = geom.mesh.face_centres().iter().map(at).collect();
+        let sides = &want[geom.n_internal..];
+        for wide in [0, 1, 2].map(|k| {
+            // the velocity `(rho, 2 rho, 3 rho)` and the temperature go the same way: a component, no turned side
+            let cells: Vec<f64> = solver.rho.iter().map(|r| (k + 1) as f64 * r).collect();
+            let sides: Vec<f64> = sides.iter().map(|r| (k + 1) as f64 * r).collect();
+            let turned = turned_component(&geom, |c| [1.0, 2.0, 3.0].map(|m| m * solver.rho[c]), k);
+            let g = point_neighbour_gradient(&geom, ConvScheme::LinearUpwind, &cells, &sides, &turned).unwrap();
+            let want = vec3::scale(slope, (k + 1) as f64);
+            g.iter().map(|g| vec3::norm(vec3::sub(*g, want))).fold(0.0, f64::max)
+        }) {
+            assert!(wide < 1e-10, "{wide:e}");
+        }
+        for q in [1.0, -1.0] {
+            let faces = solver.density_faces(&vec![q; geom.mesh.n_faces()], sides);
+            let d = faces.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            assert!(d < 1e-10, "{d:e}");
         }
     }
 }

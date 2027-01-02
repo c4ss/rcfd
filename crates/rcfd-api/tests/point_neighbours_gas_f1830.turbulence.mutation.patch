@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test point_neighbours_gas_f1830 g2_k_and_omega_take_the_gradient
+diff --git a/crates/rcfd-turb/src/sst/variable_density.rs b/crates/rcfd-turb/src/sst/variable_density.rs
+index 5cfc6a59a..98ad9737f 100644
+--- a/crates/rcfd-turb/src/sst/variable_density.rs
++++ b/crates/rcfd-turb/src/sst/variable_density.rs
+@@ -132,7 +132,7 @@ impl CarriedScalar {
+         let bvals = self.field.boundary_values(g);
+         let grad = (self.convection.needs_gradient()).then(|| least_squares(g, &old, &bvals));
+         // ADR 1886: the convection's gradient over the point neighbours
+-        let wide = point_neighbour_gradient(g, self.convection, &old, &bvals, &[]);
++        let wide = None::<Vec<rcfd_core::vec3::Vec3>>;
+         let wide = wide.as_deref().or(grad.as_deref());
+         let mut m = convection(g, mass_flux, &old, &bc, self.convection, wide);
+         m.add(&laplacian(g, gamma, &bc, grad.as_deref()));

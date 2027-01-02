@@ -1823,7 +1823,8 @@ the pressure change while the face flux is corrected with its orthogonal part on
 linear instability of the converged state. On the channel the converged state is stable and the instability is that of the
 start-up states.
 
-`solver.velocity_correction` (`gradient` default, `face_flux`; steady `simple` / `simplec` only, a located error otherwise):
+`solver.velocity_correction` (`gradient` default, `face_flux`; steady `simple` / `simplec` only, also for a gas of variable density
+without gravity ([ADR 1886](adr/1886-f1830-registration-the-gradient-over-point-neighbours-for-gases.md)); a located error otherwise):
 `face_flux` corrects the cell velocity with the reconstruction of the face flux correction,
 `(1/V) sum_f dphi_f (x_f - x_c)`, so the cell carries only the pressure change the faces carry. The converged solution is the
 same (measured to 2e-9 in velocity on the ADR 0084 cases). With `face_flux`, SIMPLEC at `alpha_p` 0.7, 0.5 and 1.0 is stable
@@ -4788,8 +4789,15 @@ keep the value of the cell.
 It acts on the convection of the momentum and of each quantity whose own scheme is `linear_upwind`; `turbulence.convection` is
 `upwind` by default and then stays as it is. The diffusion, the pressure gradient, the sources of the turbulence model and the
 neighbour values that bound the limiter do not change. Every algorithm but `compressible` takes it, on a moving mesh too, where
-the fit follows the cells. It is refused with variable density, `multiphase`, `mesh.overset`, `solids`,
-`periodic_scheme = "internal"` and `mesh.sliding.sector_as_annulus`.
+the fit follows the cells. It is refused with `multiphase`, `mesh.overset`, `solids`, `periodic_scheme = "internal"` and
+`mesh.sliding.sector_as_annulus`.
+
+With a gas of variable density ([ADR 1886](adr/1886-f1830-registration-the-gradient-over-point-neighbours-for-gases.md)) it acts on
+the velocity, the energy and the density at the faces (`fluid.density_scheme`, `linear_upwind` by default), and on k and omega with
+`turbulence.convection = "linear_upwind"`.
+With `linear_upwind_limiter = "none"` a gas of one temperature then gives the result of constant density. `"barth_jespersen"` is not
+the same limiter in both: a gas takes its bounds from all cells that share a point, constant density from the cells across the faces.
+On a pipe of tetrahedra that alone moved the pressure drop by 0.6 percent.
 
 The set-up rule SV320 names this key before a run with `convection = "linear_upwind"` when at least half of the cells are
 tetrahedra.
