@@ -22,7 +22,7 @@ fn hot(x: Vec3) -> f64 {
 #[test]
 fn h7_conduction_and_rosseland_through_all_sides_are_the_source() {
     let case = Case::parse_toml(
-        "[physics]\nrho = 1.0\ncp = 1.0\n[radiation]\nmodel = \"rosseland\"\nabsorption_coefficient = 100.0\n",
+        "[physics]\nrho = 1.0\ncp = 1.0\n[energy]\nenabled = true\n[radiation]\nmodel = \"rosseland\"\nabsorption_coefficient = 100.0\n",
     )
     .unwrap();
     let geom = Arc::new(FvGeometry::new(Arc::new(tetrahedra_box::tetrahedra(4))).unwrap());
