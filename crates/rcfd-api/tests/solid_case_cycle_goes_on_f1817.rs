@@ -217,7 +217,10 @@ fn goes_on(tag: &str, text: impl Fn(usize) -> String) {
     // F-1827: 24 bytes for each point of a contact in each of the two states
     let contacts = whole.0.report["passes"]["contacts"].as_object().unwrap();
     let points: u64 = contacts.values().map(|c| c["points"].as_u64().unwrap()).sum();
-    let (size, rule) = (state(&whole.1).len(), 16 * values + (48 * places + 24 * points as usize) * 2);
+    let (size, rule) = (
+        state(&whole.1).len(),
+        16 * values + (48 * places + 24 * points as usize) * 2,
+    );
     println!("B9 {tag}: {size} bytes, {rule} by the rule without the contact entries");
     let condensed = tag.ends_with("on");
     assert!(
