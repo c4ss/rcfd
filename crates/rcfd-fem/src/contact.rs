@@ -2735,6 +2735,25 @@ fn linear_solve(
                 // The full tangent has no energy: the residual must fall.
                 friction::falling_share(rn, |s| Ok(seen(&residual(s)?)))?
             };
+            let share = if std::env::var("F1787_WHOLE").is_ok() {
+                1.0
+            } else {
+                share
+            };
+            if std::env::var("F1787_TRACE").is_ok() && (it < 12 || it + 6 > o.max_iterations) {
+                let along = |v: &[f64]| v.iter().zip(&step).map(|(a, b)| a * b).sum::<f64>();
+                let (half, whole) = (residual(0.5)?, residual(1.0)?);
+                println!(
+                    "TRACE aug {augmentation} it {it}: r {r:.3e} e {e:.3e} share {share:.3e} slopes {:.3e} {:.3e} {:.3e} \
+                     r(1) {:.3e} searches {} symmetric {}",
+                    along(&rfull),
+                    along(&half),
+                    along(&whole),
+                    seen(&whole) / reference,
+                    set.searches(),
+                    set.symmetric(),
+                );
+            }
             du.iter_mut().for_each(|d| *d *= share);
         }
         match ties {

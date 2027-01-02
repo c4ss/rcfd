@@ -787,7 +787,15 @@ fn same_at_both(what: &str, [thin, thick]: [AtAngle; 2]) {
 /// O: contact does not depend on the angle of the layer.
 #[test]
 fn o_contact_does_not_depend_on_the_angle() {
-    for kind in KINDS {
+    let bad: Vec<_> = KINDS
+        .iter()
+        .filter(|&&kind| std::panic::catch_unwind(|| o_of(kind)).is_err())
+        .collect();
+    assert!(bad.is_empty(), "{bad:?}");
+}
+
+fn o_of(kind: FlatKind) {
+    {
         let fits = [LAYER_DEGREES, 1.0].map(|degrees| {
             let (m, pair, options) = press_fit(kind, degrees, NU, OVERLAP, 0.0, 0.0);
             let r = contact::solve(&m, &[], &[], std::slice::from_ref(&pair), &options).unwrap();
@@ -815,6 +823,20 @@ fn o_contact_does_not_depend_on_the_angle() {
             values
         });
         same_at_both(&format!("{kind:?} seat that is partly open"), seats);
+    }
+}
+
+#[test]
+fn zz_trace() {
+    std::env::set_var("F1787_TRACE", "1");
+    for (degrees, whole) in [(1.0, false), (1.0, true), (0.5, false), (2.0, false)] {
+        match whole {
+            true => std::env::set_var("F1787_WHOLE", "1"),
+            false => std::env::remove_var("F1787_WHOLE"),
+        }
+        println!("== {degrees} whole {whole}");
+        let r = std::panic::catch_unwind(|| push_out(FlatKind::Tri3, degrees).3.steps.len());
+        println!("== {degrees} whole {whole}: {:?}", r.is_ok());
     }
 }
 
