@@ -145,3 +145,17 @@ P8 and P9 were not run by hand.
 | uneven bricks, `simple` | 1.8 | 1.1e-10 |
 
 So this channel is another case of F-1755, laminar this time, and needs no item of its own. The default residual still reads about 0.5 with `damped`, since it divides the rounding noise of the cross flow by itself. With `solver.residual_norm = "balance"` both `simple` runs end by their tolerance of 1e-9 after about 650 iterations; `simplec` keeps noise just above what that norm leaves out. The two `bulk_velocity` runs of P1 stay at 300 iterations until F-1755 is on main; then they may take the key, and the page on `bulk_velocity` gets one line on it.
+
+**Both keys together, 2027-01-02.** Run with a scratch program that joins this branch (at fdea5f692) and flow-stack-0101. All runs have `damped` and hold the pressure once in cell 0 and once in cell 99. Heat is the heat at the wall over the heat put in; the last column is the largest change of the speed in any cell between the two places, with a mean speed of 1 m/s.
+
+| Case | Key of this record | Heat at the wall | Change with the place of the pressure |
+|---|---|---|---|
+| equal bricks, `simplec` and `simple` | either | 1.00000000 | below 1e-10 |
+| uneven bricks, `simplec` | `owner` | 0.8798 and 0.8780 | 8.8e-2 |
+| uneven bricks, `simplec` | `pair_mean` | 1.00000000 | 1.2e-12 |
+| uneven bricks, `simple` | `owner` | 0.8950 and 0.8937 | 7.3e-2 |
+| uneven bricks, `simple` | `pair_mean` | 1.00000000 | 9.4e-11 |
+
+With `pair_mean` the two ends differ by less than 1e-17 m^3/s, and every run has settled to 1.3e-10 over 7 iterations. So the two keys cure two faults that do not touch each other: `damped` makes the run settle, `pair_mean` makes what it settles to right.
+
+**W4 by hand,** same program: `owner` says 0.32 percent and names a porous zone and the key; `pair_mean` says nothing.
