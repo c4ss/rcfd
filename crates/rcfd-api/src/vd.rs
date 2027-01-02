@@ -580,6 +580,7 @@ impl VdState {
         s.per_component_rau = crate::component_opt::per_component(case);
         s.keep_diagonal = get_s(case, "fluid.convective_diagonal") == "kept";
         s.boundary_compensation = get_b(case, "solver.simplec_boundary_compensation");
+        s.energy_balance_norm = get_s(case, "solver.residual_norm") == "balance";
         s.pressure_upwind_of_flux = get_s(case, "fluid.pressure_upwind") == "flux";
         let (mt, mi) = (
             get_f(case, "solver.momentum_rel_tol"),

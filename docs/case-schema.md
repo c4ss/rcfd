@@ -1889,6 +1889,11 @@ A run that this stall keeps from converging says so at its end and names the key
 1e-9 of the largest speed, as across a wedge or along an axis on which nothing happens, while the other components are below `solver.tolerance_u`. The
 warning that a residual has grown leaves such a component out too.
 
+A steady run of a gas (`fluid.density = "ideal_gas"` or `"real_gas"`) with one temperature everywhere stalls in the same way: `res_T` stays near 1.
+With `balance` an imbalance of the energy equation below 1e-12 of its terms counts as zero, and the run converges (F-1841,
+[ADR 1897](adr/1897-f1841-registration-a-gas-with-one-temperature-everywhere.md)). A run that only this keeps from converging names the key at its end.
+`balance` does nothing else for a gas: `res_u` and `res_p` are judged as before, and `auto` stays `reference`.
+
 **When a closed box of one row of cells never converges with `algorithm = "coupled"`: `solver.residual_norm = "speed"` (F-1487, ADR 1615).** `res_p` of this solver is the missing mass over the flux through the faces. In a box one cell deep whose
 walls let nothing through there is no flux, so `res_p` stays near 0.1 to 1 however well the case is solved. With `speed` the divisor is at least 1e-4 of what the largest speed would carry through all faces. Where the flux is larger than that, nothing
 changes. The value is an error with any other algorithm. It does not help a fluid at rest, nor a run that `res_u` keeps open.

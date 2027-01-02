@@ -1,5 +1,6 @@
 //! A velocity component that is zero in the whole flow of a steady run (F-1819, ADR 1875). The default residual norm divides its
-//! imbalance by its own size, rounding by rounding, so `res_u` stays near 1 although the flow has settled.
+//! imbalance by its own size, rounding by rounding, so `res_u` stays near 1 although the flow has settled. The same for `res_T` of a
+//! gas with one temperature everywhere (F-1841, ADR 1897).
 
 use crate::held_back::TimeNotice;
 use rcfd_core::vec3::Vec3;
@@ -97,6 +98,46 @@ impl RestWatch {
     }
 }
 
+/// How long only an even temperature has kept a steady run of a gas from converging.
+#[derive(Debug, Clone, Default)]
+pub struct EvenWatch {
+    held: usize,
+    last: Option<([f64; 2], f64)>,
+}
+
+impl EvenWatch {
+    /// Takes an iteration: whether everything but `res_t` has met its target, and the `range` of what the energy equation is solved
+    /// for.
+    pub fn add(&mut self, rest_met: bool, res_t: f64, tolerance: f64, range: [f64; 2]) {
+        let [low, high] = range;
+        if rest_met && res_t >= tolerance && high - low <= REST * high.abs().max(low.abs()) {
+            self.held += 1;
+            self.last = Some((range, res_t));
+        } else {
+            self.held = 0;
+        }
+    }
+
+    /// The notice of a run that ended at iteration `last` without converging.
+    pub fn notice(&self, last: usize) -> Option<TimeNotice> {
+        let ([low, high], res_t) = self.last.filter(|_| self.held >= WINDOW)?;
+        let part = (high - low) / high.abs().max(low.abs()).max(f64::MIN_POSITIVE);
+        let message = format!(
+            "The gas has one temperature everywhere, and that alone keeps the run from converging: it varies by {part:.1e} of its value, so \
+             res_T = {res_t:.1e} is rounding divided by rounding; the other residuals are below their targets; set \
+             solver.residual_norm = \"balance\" (ADR 1897)"
+        );
+        Some(TimeNotice {
+            key: "even_temperature",
+            first_step: last,
+            fields: json!({
+                "variation": part, "res_T": res_t, "set_key": "solver.residual_norm", "set_value": "balance", "message": message,
+            }),
+            message,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -112,6 +153,20 @@ mod tests {
         assert_eq!(split(&r, &[[0.0; 3]]), None);
         assert_eq!(split(&[Some(1e-9), Some(2e-9), None], &u(0.0)), None);
         assert_eq!(split(&[Some(f64::NAN), Some(2e-9), Some(0.5)], &u(0.0)), None);
+    }
+
+    #[test]
+    fn an_even_temperature_is_told_only_when_it_alone_holds_the_run_up() {
+        let told = |met: bool, res_t: f64, high: f64| {
+            let mut w = EvenWatch::default();
+            (0..WINDOW).for_each(|_| w.add(met, res_t, 1e-8, [300.0, high]));
+            w.notice(40).map(|n| n.message)
+        };
+        assert!(told(true, 1.0, 300.0 + 1e-10).is_some_and(|m| m.contains("res_T") && m.contains("balance")));
+        assert_eq!(told(false, 1.0, 300.0), None);
+        assert_eq!(told(true, 1e-9, 300.0), None);
+        assert_eq!(told(true, 1.0, 300.001), None);
+        assert_eq!(told(true, 1.0, f64::NAN), None);
     }
 
     #[test]

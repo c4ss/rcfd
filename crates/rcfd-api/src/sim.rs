@@ -1661,6 +1661,8 @@ pub struct Simulation {
     steady_floor: crate::pressure_floor::SteadyFloor,
     /// Whether only a velocity component that is zero keeps a steady run from converging (F-1819, ADR 1875).
     at_rest: crate::at_rest::RestWatch,
+    /// The same for the one temperature of a gas (F-1841, ADR 1897).
+    even: crate::at_rest::EvenWatch,
     flow_tol: Option<(f64, f64)>,
     /// The watch of the period-two pressure mode of a steady run (F-1346, ADR 1421).
     mode: crate::pressure_mode::ModeWatch,
@@ -3135,6 +3137,7 @@ impl Simulation {
             pressure_floor: crate::pressure_floor::PressureFloor::new(get_f(case, "solver.pressure_abs_tol") > 0.0),
             steady_floor: Default::default(),
             at_rest: Default::default(),
+            even: Default::default(),
             flow_tol: crate::flow_tol_opt::settings(case),
             mode: Default::default(),
             start_speed: 0.0,
@@ -5447,11 +5450,12 @@ impl Simulation {
                         )
                     ));
                 }
-                let converged = finite
+                let others = finite
                     && i.res_u < self.tol_u
                     && i.res_p < self.tol_p
-                    && i.res_h < self.tol_u
                     && (v.solver.closure.is_none() || v.solver.closure_change() < self.tol_u);
+                let converged = others && i.res_h < self.tol_u;
+                self.even.add(others, i.res_h, self.tol_u, v.solver.energy_range());
                 self.monitors.push("res_T", "", i.iteration as f64, i.res_h);
                 StepSummary {
                     index: i.iteration,
@@ -6164,6 +6168,7 @@ impl Simulation {
             self.growth = Default::default();
             self.standing = Default::default();
             self.at_rest = Default::default();
+            self.even = Default::default();
         }
         self.standing.push(step.res_u, step.res_p);
         // ADR 1875 D3: the residual of a component that is zero in the whole flow tells nothing
@@ -6266,7 +6271,9 @@ impl Simulation {
         let held = self.lagging.as_ref().map(|l| l.notice());
         let unsolved = self.is_steady() && self.is_done() && !self.is_converged();
         let norm = matches!(self.engine, Engine::Steady(_));
-        let rest = unsolved.then(|| self.at_rest.notice(self.iteration(), norm)).flatten();
+        let rest = unsolved
+            .then(|| (self.at_rest.notice(self.iteration(), norm)).or_else(|| self.even.notice(self.iteration())))
+            .flatten();
         // ADR 1875 D4: another floor does not help such a run
         let steady = (unsolved && rest.is_none())
             .then(|| self.steady_floor.notice(self.iteration()))
@@ -7260,7 +7267,7 @@ impl Simulation {
         }
         for l in self.time_notices() {
             let what = match l.key {
-                "steady_floor" | "component_at_rest" => "Not converged",
+                "steady_floor" | "component_at_rest" | "even_temperature" => "Not converged",
                 "unsettled_steps" => "Steps not settled",
                 _ => "Wrong in time",
             };

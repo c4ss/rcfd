@@ -26,7 +26,7 @@ use crate::pressure::{
     boundary_hby_a, boundary_values_pbc, divergence, face_interpolate, level_cells, pressure_bc, PressureBc,
 };
 use crate::realgas::RealGas;
-use crate::simple::{normalised_residual, BodyForce, Coupling};
+use crate::simple::{normalised_residual, residual_parts, BodyForce, Coupling};
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_core::{Error, Result};
 use rcfd_linalg::SolveControl;
@@ -319,6 +319,9 @@ pub struct VdSettings {
     /// (ADR 0102; here F-1623, ADR 1704 D4), so that the fixed point is that of SIMPLE with the same `alpha_u`. Off by default
     /// (earlier results stay bit-identical).
     pub boundary_compensation: bool,
+    /// Steady runs: an imbalance of the energy equation that rounding cannot resolve counts as zero, as in
+    /// `ResidualNorm::Balance` (F-1841, ADR 1897). Off by default.
+    pub energy_balance_norm: bool,
     /// Stagnation inlets.
     pub inlets: Vec<StagnationInlet>,
     /// Linear solver controls for momentum.
@@ -367,6 +370,7 @@ impl VdSettings {
             keep_diagonal: false,
             pressure_upwind_of_flux: false,
             boundary_compensation: false,
+            energy_balance_norm: false,
             inlets: Vec::new(),
             momentum_solver: SolveControl {
                 tol_abs: 1e-12,
@@ -1640,6 +1644,16 @@ impl VarDensitySolver {
         })
     }
 
+    /// Smallest and largest cell value of what the energy equation is solved for: the temperature (low-Mach) or the total enthalpy.
+    pub fn energy_range(&self) -> [f64; 2] {
+        let x = match self.settings.mode {
+            DensityMode::Compressible => &self.h.values,
+            DensityMode::LowMach => &self.t.values,
+        };
+        x.iter()
+            .fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], &v| [a.min(v), b.max(v)])
+    }
+
     /// One energy sweep (total enthalpy or temperature); returns the normalised residual.
     fn solve_energy(&mut self) -> f64 {
         let g = self.geom.clone();
@@ -1721,7 +1735,12 @@ impl VarDensitySolver {
                 *b += q * v * scale;
             }
         }
-        let res = normalised_residual(&m, &cells);
+        let res = if s.energy_balance_norm && self.coef.is_none() {
+            let parts = residual_parts(&m, &cells);
+            parts.res_balance(parts.scale)
+        } else {
+            normalised_residual(&m, &cells)
+        };
         m.relax(s.alpha_h, &cells);
         let mut x = cells;
         m.solve(&mut x, &s.energy_solver);
