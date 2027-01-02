@@ -14,7 +14,9 @@
 use crate::bc::FaceCoeffs;
 use crate::convection::{convection, ConvScheme};
 use crate::ddt::{add_ddt, History, TimeScheme};
-use crate::diffusion::{laplacian_opt, uniform_gamma, GradientOptions};
+use crate::diffusion::{
+    laplacian_opt, secondary_boundary_gradient, secondary_cell_gradient, uniform_gamma, GradientOptions,
+};
 use crate::field::ScalarField;
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
@@ -22,6 +24,7 @@ use crate::gradient::least_squares;
 use crate::pressure::CoupledNonOrth;
 use crate::simple::normalised_residual;
 use rcfd_core::vec3;
+use rcfd_linalg::vecops::map_indexed;
 use rcfd_linalg::{bicgstab, CsrMatrix, Ilu0, SolveControl};
 use std::sync::Arc;
 
@@ -235,7 +238,8 @@ impl PatchFlux {
     }
 }
 
-/// Boundary fluxes per patch, evaluated with the boundary coefficients that [`sweep`] assembles.
+/// Boundary fluxes per patch, evaluated with the boundary coefficients that [`sweep`] assembles. The part of the diffusion along a
+/// slanted face is not in it; [`ScalarTransport::boundary_flux`] has it.
 /// Empty (2-D) patches are skipped.
 pub fn boundary_flux(geom: &FvGeometry, phi: &[f64], gamma: &[f64], field: &ScalarField) -> Vec<PatchFlux> {
     let bc: Vec<FaceCoeffs> = field.boundary_coeffs(geom);
@@ -265,6 +269,39 @@ pub fn boundary_flux(geom: &FvGeometry, phi: &[f64], gamma: &[f64], field: &Scal
             }
         })
         .collect()
+}
+
+/// The part `k . g` of the slope through each boundary face (index `f - n_internal`) that runs along the face, as
+/// [`crate::diffusion::laplacian_with`] has it on a slanted cell with a given value: `k = S - d |S|^2 / (S . d)` and `g` the gradient
+/// the equation takes (F-1805, ADR 1861). Zero on every other face and where the slant is below 1e-12 of the area. Times the
+/// diffusivity of the face it is the flux into the domain that the slope from the cell centre leaves out. For an equation whose
+/// scheme has a gradient.
+pub fn slanted_boundary_slopes(
+    geom: &FvGeometry,
+    field: &ScalarField,
+    gradient: Option<GradientOptions>,
+    coupled: bool,
+) -> Vec<f64> {
+    let (cells, bc, bvals) = (&field.values, field.boundary_coeffs(geom), field.boundary_values(geom));
+    let grad = if coupled {
+        CoupledNonOrth::build(geom, |pi| field.bc(pi).is_coupled()).scalar_gradient(geom, cells, &bvals)
+    } else {
+        least_squares(geom, cells, &bvals)
+    };
+    let opts = gradient.unwrap_or_default();
+    let grad = secondary_cell_gradient(geom, cells, &bvals, &grad, &opts).unwrap_or(grad);
+    map_indexed(bc.len(), |i| {
+        let f = geom.n_internal + i;
+        if geom.empty[f] || bc[i].a != 0.0 {
+            return 0.0;
+        }
+        let (s, d) = (geom.mesh.face_area_vectors()[f], geom.delta[f]);
+        let k = vec3::sub(s, vec3::scale(d, vec3::dot(s, s) / vec3::dot(s, d)));
+        if vec3::norm(k) <= 1e-12 * vec3::norm(s) {
+            return 0.0;
+        }
+        secondary_boundary_gradient(geom, f, &grad, cells, &bvals, opts.boundary).map_or(0.0, |g| vec3::dot(k, g))
+    })
 }
 
 /// A transported scalar with constant or per-face diffusivity.
@@ -384,9 +421,19 @@ impl ScalarTransport {
         res
     }
 
-    /// Boundary fluxes per patch for the current field.
+    /// Boundary fluxes per patch for the current field, as the equation has them: with the part of the diffusion along a slanted face
+    /// of a given value where the scheme has a gradient (F-1805, ADR 1861). A face with a slant below 1e-12 counts as square.
     pub fn boundary_flux(&self, phi: &[f64]) -> Vec<PatchFlux> {
-        boundary_flux(&self.geom, phi, &self.gamma(), &self.field)
+        let gamma = self.gamma();
+        let mut out = boundary_flux(&self.geom, phi, &gamma, &self.field);
+        if self.convection.needs_gradient() {
+            let along = slanted_boundary_slopes(&self.geom, &self.field, self.gradient, self.coupled);
+            for p in &mut out {
+                let faces = self.geom.mesh.patch(&p.patch).expect("a patch of this mesh").faces();
+                p.diffusive = faces.fold(p.diffusive, |q, f| q - gamma[f] * along[f - self.geom.n_internal]);
+            }
+        }
+        out
     }
 
     /// Net outflow through all boundaries minus the integrated source: zero for a converged,

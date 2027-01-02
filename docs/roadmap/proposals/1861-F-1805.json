@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1861",
+  "item": "F-1805",
+  "base": "84db5addd8f9c5373dfc241dff2058ddaca7c567",
+  "status": "done",
+  "note": "ADR 1861, 2027-01-01: the scalar_flux report has the part of the diffusion along slanted wall faces, as the equation that was solved. Printed values change only on slanted cells at a wall whose given value changes along it, with a scheme that has a gradient; no field changes.",
+  "follow_ups": []
+}

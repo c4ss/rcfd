@@ -6,6 +6,7 @@ use crate::sources::{gf, gs};
 use rcfd_fv::diffusion::uniform_gamma;
 use rcfd_fv::energy::EnergySolver;
 use rcfd_fv::radiation::{self as rad, P1Solver, WallRadiation};
+use rcfd_fv::scalar::slanted_boundary_slopes;
 use rcfd_fv::FvGeometry;
 use std::sync::Arc;
 
@@ -204,6 +205,22 @@ impl Radiation {
                     .sum::<f64>()
             }
         }
+    }
+
+    /// [`Radiation::wall_flow_out`] as the equation has it: for Rosseland with the part of the diffusion along slanted faces of a given
+    /// temperature, where the scheme has a gradient (F-1806, ADR 1862). The wall condition of P1 has no such part.
+    pub fn solved_wall_flow_out(&self, patch: &str, en: &EnergySolver) -> f64 {
+        let straight = self.wall_flow_out(patch, en);
+        let geom = &en.geom;
+        let (Model::Rosseland, true, Some(pt)) = (&self.model, en.convection.needs_gradient(), geom.mesh.patch(patch))
+        else {
+            return straight;
+        };
+        let tb = en.t.boundary_values(geom);
+        let alpha = rad::rosseland_alpha_faces(geom, &en.t.values, &tb, self.beta, self.index, self.rho_cp);
+        let along = slanted_boundary_slopes(geom, &en.t, en.gradient, en.coupled);
+        pt.faces()
+            .fold(straight, |q, f| q - alpha[f] * self.rho_cp * along[f - geom.n_internal])
     }
 
     /// Net radiative absorption `integral a (G - 4 sigma n^2 T^4) dV` (W) (P1 only).

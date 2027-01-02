@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1862",
+  "item": "F-1806",
+  "base": "84db5addd8f9c5373dfc241dff2058ddaca7c567",
+  "status": "partial",
+  "note": "ADR 1862, 2027-01-01: the heat through a wall with constant density, and the Rosseland radiation through it, can be read as the solved equation has them on slanted cells (EnergySolver::solved_heat_flow_out, Radiation::solved_wall_flow_out). Open: the printed reports still use the forms of before, until the maintainer decides.",
+  "follow_ups": []
+}

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test scalar_flux_slanted_f1805 f1_a_linear_value_gives_the_exact_flux
+diff --git a/crates/rcfd-fv/src/scalar.rs b/crates/rcfd-fv/src/scalar.rs
+index 2ea88162e..3231ed0eb 100644
+--- a/crates/rcfd-fv/src/scalar.rs
++++ b/crates/rcfd-fv/src/scalar.rs
+@@ -430,7 +430,7 @@ impl ScalarTransport {
+             let along = slanted_boundary_slopes(&self.geom, &self.field, self.gradient, self.coupled);
+             for p in &mut out {
+                 let faces = self.geom.mesh.patch(&p.patch).expect("a patch of this mesh").faces();
+-                p.diffusive = faces.fold(p.diffusive, |q, f| q - gamma[f] * along[f - self.geom.n_internal]);
++                p.diffusive = faces.fold(p.diffusive, |q, f| q + gamma[f] * along[f - self.geom.n_internal]);
+             }
+         }
+         out
