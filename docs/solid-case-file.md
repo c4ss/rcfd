@@ -1224,6 +1224,7 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
   largest difference between two states. After each pass from the second on a line tells this change, the node and the state where
   it is largest, the nearest contact, and how many nodes are above the tolerance. A change that falls from pass to pass is a part
   that still creeps; one that goes up and down at one node is a point of a contact that opens and closes.
+  The stress can repeat while a body still walks by the same step in every pass: `change` in `passes.contacts` shows that (F-1827, below).
 - **Without a repeat after `max_passes`** (default 20) the last pass is written all the same, and the run ends with exit 5. Its
   values are no state of service. The first warning of the report says `NOT REPEATED`, `passes` has `verdict = "not repeated"`, and
   the `.vtu` has the field number `states_not_repeated` with the last change (-1 after a single pass). Friction can carry a part a
