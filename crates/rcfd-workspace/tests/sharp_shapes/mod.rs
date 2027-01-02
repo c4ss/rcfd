@@ -251,3 +251,64 @@ pub fn rounded(sign: f64) -> Soup {
     line.extend([[1.0 + edge, 0.0], [2.0, 0.0]]);
     profile(&line)
 }
+
+/// A pipe along x with 24 sides and the radius of `line`, [x, radius].
+pub fn pipe(line: &[[f64; 2]]) -> Soup {
+    const N: usize = 24;
+    let turn = std::f64::consts::TAU / N as f64;
+    let mut s = Soup::new(&["wall", "inlet", "outlet"]);
+    let at = |[x, r]: [f64; 2], k: usize| {
+        let a = (k % N) as f64 * turn;
+        [x, r * a.cos(), r * a.sin()]
+    };
+    let (first, last) = (line[0], line[line.len() - 1]);
+    for k in 0..N {
+        let a = (k as f64 + 0.5) * turn;
+        for w in line.windows(2) {
+            let (dx, dr) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+            let ring = [at(w[0], k), at(w[1], k), at(w[1], k + 1), at(w[0], k + 1)];
+            s.quad("wall", ring, [-dr, dx * a.cos(), dx * a.sin()]);
+        }
+        s.tri(
+            "inlet",
+            [[first[0], 0.0, 0.0], at(first, k), at(first, k + 1)],
+            [-1.0, 0.0, 0.0],
+        );
+        s.tri(
+            "outlet",
+            [[last[0], 0.0, 0.0], at(last, k), at(last, k + 1)],
+            [1.0, 0.0, 0.0],
+        );
+    }
+    s
+}
+
+/// A channel 4 long and 1 wide whose height falls from 1 to 0.1.
+pub fn closing() -> Soup {
+    let mut s = Soup::new(&["wall", "inlet", "outlet", "left", "right"]);
+    s.quad(
+        "wall",
+        [[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [4.0, 1.0, 0.0], [0.0, 1.0, 0.0]],
+        [0.0, 0.0, -1.0],
+    );
+    s.quad(
+        "wall",
+        [[0.0, 0.0, 1.0], [4.0, 0.0, 0.1], [4.0, 1.0, 0.1], [0.0, 1.0, 1.0]],
+        [0.0, 0.0, 1.0],
+    );
+    for (x, h, g, out) in [(0.0, 1.0, "inlet", -1.0), (4.0, 0.1, "outlet", 1.0)] {
+        s.quad(
+            g,
+            [[x, 0.0, 0.0], [x, 1.0, 0.0], [x, 1.0, h], [x, 0.0, h]],
+            [out, 0.0, 0.0],
+        );
+    }
+    for (y, g, out) in [(0.0, "left", -1.0), (1.0, "right", 1.0)] {
+        s.quad(
+            g,
+            [[0.0, y, 0.0], [4.0, y, 0.0], [4.0, y, 0.1], [0.0, y, 1.0]],
+            [0.0, out, 0.0],
+        );
+    }
+    s
+}

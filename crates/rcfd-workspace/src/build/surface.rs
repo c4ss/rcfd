@@ -44,6 +44,9 @@ const LAYERS: &str = "layers";
 /// The key of a group in `layers` that says what to do with a place without layers (F-1788, ADR 1844 D1).
 const INCOMPLETE: &str = "incomplete";
 
+/// The key of a group in `layers` that says what gives way where there is less room (F-1846, ADR 1902 D5).
+const NARROW: &str = "narrow";
+
 /// The mesh files that `file` may name: one file each, as a case reads it.
 const MESHES: [&str; 7] = ["msh", "cas", "cgns", "exo", "e", "inp", "rcfdmesh"];
 
@@ -87,8 +90,8 @@ fn is_mesh_file(path: &str) -> bool {
     ext.is_some_and(|e| MESHES.contains(&e.as_str()))
 }
 
-/// The stacks by group, and the groups that must have layers at every point.
-type Stacks = (BTreeMap<String, WallLayers>, BTreeSet<String>);
+/// The stacks by group, the groups that must have layers at every point, and those with fewer layers where there is less room.
+type Stacks = (BTreeMap<String, WallLayers>, BTreeSet<String>, BTreeSet<String>);
 
 /// The stack for each group that `v` names.
 fn wall_layers(v: &Value) -> Result<Stacks, Vec<Refusal>> {
@@ -97,8 +100,9 @@ fn wall_layers(v: &Value) -> Result<Stacks, Vec<Refusal>> {
         return Err(vec![(at(LAYERS), format!("{LAYERS}: {form}, not {v}"))]);
     };
     let (mut out, mut whole, mut bad) = (BTreeMap::new(), BTreeSet::new(), Vec::new());
+    let mut fewer = BTreeSet::new();
     for (name, w) in groups {
-        let keys = ["first", "growth", "count", INCOMPLETE];
+        let keys = ["first", "growth", "count", INCOMPLETE, NARROW];
         let known = |o: &&Map<String, Value>| o.keys().all(|k| keys.contains(&k.as_str()));
         // without the key a place without layers stops the build (ADR 1844 D1)
         let stop = match w.get(INCOMPLETE).map(Value::as_str) {
@@ -106,8 +110,14 @@ fn wall_layers(v: &Value) -> Result<Stacks, Vec<Refusal>> {
             Some(Some("allow")) => Some(false),
             _ => None,
         };
+        let count_gives_way = match w.get(NARROW).map(Value::as_str) {
+            None | Some(Some("growth")) => Some(false),
+            Some(Some("count")) => Some(true),
+            _ => None,
+        };
         let stack = w.as_object().filter(known).and_then(|o| {
             stop?;
+            count_gives_way?;
             Some(WallLayers {
                 first: o.get("first")?.as_f64().filter(|x| *x > 0.0)?,
                 growth: o.get("growth")?.as_f64().filter(|x| *x >= 1.0)?,
@@ -120,18 +130,21 @@ fn wall_layers(v: &Value) -> Result<Stacks, Vec<Refusal>> {
                 if stop == Some(true) {
                     whole.insert(name.clone());
                 }
+                if count_gives_way == Some(true) {
+                    fewer.insert(name.clone());
+                }
             }
             None => bad.push((
                 format!("{}/{}", at(LAYERS), name.replace('~', "~0").replace('/', "~1")),
                 format!(
                     "{LAYERS}: '{name}': first (the height of the cell at the wall, above 0), growth (at least 1), count (at \
-                     least 1) and, if wanted, {INCOMPLETE} (\"stop\" or \"allow\"), not {w}"
+                     least 1) and, if wanted, {INCOMPLETE} (\"stop\" or \"allow\") and {NARROW} (\"growth\" or \"count\"), not {w}"
                 ),
             )),
         }
     }
     if bad.is_empty() {
-        Ok((out, whole))
+        Ok((out, whole, fewer))
     } else {
         Err(bad)
     }
@@ -243,7 +256,7 @@ fn options(params: &Map<String, Value>) -> Result<(VolumeOptions, Map<String, Va
     });
     opt.remesh.feature_angle_deg = feature;
     if let Some(v) = params.get(LAYERS) {
-        (opt.layers, opt.whole) = wall_layers(v)?;
+        (opt.layers, opt.whole, opt.fewer) = wall_layers(v)?;
     }
     let values = [
         params["file"].clone(),
@@ -656,9 +669,9 @@ fn on_mesh(ws: &Workspace, what: &str, file: &str, params: &Map<String, Value>) 
             (at(k), m)
         })
         .collect();
-    let (mut wanted, mut whole) = (BTreeMap::new(), BTreeSet::new());
+    let (mut wanted, mut whole, mut fewer) = Stacks::default();
     match params.get(LAYERS).map(wall_layers) {
-        Some(Ok(w)) => (wanted, whole) = w,
+        Some(Ok(w)) => (wanted, whole, fewer) = w,
         Some(Err(l)) => bad.extend(l),
         None => bad.push((
             at(LAYERS),
@@ -684,7 +697,7 @@ fn on_mesh(ws: &Workspace, what: &str, file: &str, params: &Map<String, Value>) 
         .map_err(said)?;
     ws.within_limit(what, Some(brought.n_cells() as u64))?;
     let (surface, names) = boundary_surface(&brought).map_err(|e| no(e.to_string()))?;
-    let (mesh, r) = layers_on_whole_mesh(&brought, &wanted, &whole, &TetOptions::default())
+    let (mesh, r) = layers_on_whole_mesh(&brought, &wanted, &whole, &fewer, &TetOptions::default())
         .map_err(|e| refused(no_layers(&at(LAYERS), &e.to_string())))?;
     ws.within_limit(what, Some(mesh.n_cells() as u64))?;
     let quality = quality(&mesh).map_err(|e| refused(beside_layers(e)))?;

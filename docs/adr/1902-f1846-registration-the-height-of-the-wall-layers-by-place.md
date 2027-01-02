@@ -102,3 +102,27 @@ If the groove gets no warning, the lead is asked before anything is changed. In 
 **T4** also compares the text of `check-mesh`, made by the same function, in its number of warnings.
 
 **Planted faults of part 1:** M1 (`area`) and M5 (`middle`). M2, M3 and M4 belong to part 2.
+
+## Amendment 3 (2027-01-02, with the code of part 2, before it was compiled or run)
+
+**D5, a low stack.** The smallest number of layers whose full stack reaches the height is kept, and the growth is lowered until it ends there. Just above the first height that is not possible: two layers would need a second one of almost nothing. So the growth goes down to **0.6** at the least. This is enough for three layers and more: just above a full stack of n - 1 layers the growth of n layers is at least 0.61 for every growth asked of 1 and above. Between the first height and 1.6 times of it there are two equal layers. So the first height is kept from **1.6 times the first height** on, and nowhere is it larger than asked. 0.6 is set by choice.
+
+Where a group with `"count"` meets one without it, the points on the common edge keep the count.
+
+**D6 is replaced.** Closing the upper layers at the point with fewer of them gives flat tetrahedra on top of the stack, and nobody can tell them from free cells in a finished mesh. Instead a wall triangle has as many layers as its corner with the fewest. The last one reaches the top at each corner, so over a corner with more layers it takes the rest of them. Where the next triangle has more layers, the side between them is split. This is what one cell beside a point without layers does today. For the table a prism may therefore have split sides.
+
+**D7, a single layer.** With a count of 1 the total is the first height, so it passes over with it.
+
+**Rows.** P2, P3, P5 and P6 need the height at single points. They move to `crates/rcfd-mesh/tests/stack_by_place_f1846.rs` with surfaces divided regularly in the test: the closing walls with edges of 0.2, and a box whose floor has a strip of its own group. They look at the plane floor, where the direction is the normal. P1, P4, P7 and P8 are in `crates/rcfd-workspace/tests/stack_by_place_f1846.rs`.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| P2 | `"count"` in the closing walls: first height at every floor point with a total of at least 1.6 times the first | 1e-9 relative to the one asked | D5 | 1e-15 | 1e6 | code verification |
+| P3 | the same: the layers over a floor triangle against the smallest count by hand of its corners, from their heights | equal | D5, D6 | equal | exact | code verification |
+| P5 | change of the total height along the edges of the floor, in the closing walls with both words and in the box with a strip | 0.5 of the edge length, to 1e-9 | the limit that is there | 0.5 | 1e-9 | code verification |
+| P6 | box with a strip that has half the first height of the rest, and a quarter of it: ratio of the first heights of two neighbouring floor points | 1.5, to 1e-9, and above 1.4 somewhere | D7 | 1.5 | 1e-9 | code verification |
+| P8 | as before; halved edges with layers of half the height and twice as many | none, reported | | not known | | solution verification (measured only) |
+
+P1 compares with the state before by the `content_hash` that a hosted run prints for both states.
+
+**Planted fault M4:** a triangle has as many layers as its corner with the most (P3 must fail).

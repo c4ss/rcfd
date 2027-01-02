@@ -121,7 +121,8 @@ fn opposite(mesh: &Mesh, c: usize, f: usize) -> Option<usize> {
     let faces = mesh.cell_faces(c);
     let sides = |g: usize| mesh.face_points(g).len();
     let layer = match foot.len() {
-        3 => faces.len() == 5,
+        // a side is split where the next column has more layers
+        3 => faces.len() >= 5 && faces.iter().filter(|&&g| sides(g) == 3).count() == 2,
         4 => faces.len() == 6 && faces.iter().all(|&g| sides(g) == 4),
         _ => false,
     };
@@ -131,6 +132,19 @@ fn opposite(mesh: &Mesh, c: usize, f: usize) -> Option<usize> {
         (true, Some(g), None) => Some(g),
         _ => None,
     }
+}
+
+/// The layers over the boundary face `wall` from the wall on: each cell with its face on the far side.
+pub fn column(mesh: &Mesh, wall: usize) -> Vec<(usize, usize)> {
+    let (mut f, mut c, mut out) = (wall, mesh.owner()[wall], Vec::new());
+    while let Some(g) = opposite(mesh, c, f) {
+        out.push((c, g));
+        if g >= mesh.n_internal_faces() || out.len() > mesh.n_cells() {
+            break;
+        }
+        (f, c) = (g, mesh.owner()[g] + mesh.neighbour()[g] - c);
+    }
+    out
 }
 
 /// Whether `c` is a tetrahedron or a pyramid on a quadrilateral.
@@ -155,19 +169,18 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
         for wall in faces {
             let a = norm(areas[wall]);
             area += a;
-            let (mut f, mut c) = (wall, mesh.owner()[wall]);
-            let (mut height, mut count, mut free) = (0.0, 0, None);
-            while let Some(g) = opposite(mesh, c, f) {
+            let (mut f, mut free) = (wall, None);
+            let (mut height, mut count) = (0.0, 0);
+            for (c, g) in column(mesh, wall) {
                 height += 2.0 * away(f, c);
                 count += 1;
-                if g >= inner || count > mesh.n_cells() {
-                    break;
+                if g < inner {
+                    let next = mesh.owner()[g] + mesh.neighbour()[g] - c;
+                    if free_cell(mesh, next) {
+                        free = Some((2.0 * away(g, next) / away(g, c), g));
+                    }
                 }
-                let next = mesh.owner()[g] + mesh.neighbour()[g] - c;
-                if free_cell(mesh, next) {
-                    free = Some((2.0 * away(g, next) / away(g, c), g));
-                }
-                (f, c) = (g, next);
+                f = g;
             }
             if count == 0 {
                 without += a;

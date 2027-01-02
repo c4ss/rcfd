@@ -3,7 +3,7 @@
 //! and the solver mesh with one patch per region.
 
 use crate::boundary_layers::{
-    by_tag, layers_on_whole_groups, tags_of, BarePlace, GroupReport, LayerLimit, WallLayers, BARE,
+    by_tag, layers_on_whole_groups, tags_of, BarePlace, GroupReport, LayerLimit, LayerRules, WallLayers, BARE,
 };
 use crate::crossings::crossings;
 use crate::overset::triangle_solid_angle;
@@ -29,6 +29,8 @@ pub struct VolumeOptions {
     pub layers: BTreeMap<String, WallLayers>,
     /// Those of them that must have layers at every point (F-1788, ADR 1844 D3).
     pub whole: BTreeSet<String>,
+    /// Those of them that have fewer layers where there is less room (F-1846, ADR 1902 D5).
+    pub fewer: BTreeSet<String>,
     /// Tries with smaller edges where the first surface gives no mesh (ADR 1760); [`VolumeOptions::new`] allows 8.
     pub more_tries: usize,
 }
@@ -47,6 +49,7 @@ impl VolumeOptions {
             size,
             layers: BTreeMap::new(),
             whole: BTreeSet::new(),
+            fewer: BTreeSet::new(),
             remesh: RemeshOptions {
                 refuse_collinear: true,
                 ..RemeshOptions::default()
@@ -521,9 +524,15 @@ enum Layered {
 }
 
 fn with_layers(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOptions) -> Result<Layered> {
-    let (wanted, whole) = (by_tag(names, &opt.layers)?, tags_of(names, &opt.whole));
-    let layers = |whole: &BTreeSet<u32>| layers_on_whole_groups(s, &wanted, whole, &opt.tet, names);
-    match layers(&whole) {
+    let wanted = by_tag(names, &opt.layers)?;
+    let layers = |whole: BTreeSet<u32>| {
+        let rules = LayerRules {
+            whole,
+            fewer: tags_of(names, &opt.fewer),
+        };
+        layers_on_whole_groups(s, &wanted, &rules, &opt.tet, names)
+    };
+    match layers(tags_of(names, &opt.whole)) {
         Ok((mesh, report)) => {
             let limit = Thresholds::default().non_orthogonality_error;
             let angles = compute_metrics(&mesh).non_orthogonality;
@@ -539,7 +548,7 @@ fn with_layers(s: &TriSurface, names: &BTreeMap<u32, String>, opt: &VolumeOption
         }
         Err(e) if e.to_string().contains(BARE) => {
             // the same without the refusal tells the places; only a cell that turns over may come from long edges
-            let (_, report) = layers(&BTreeSet::new())?;
+            let (_, report) = layers(BTreeSet::new())?;
             if report.bare.iter().any(|p| p.reason != LayerLimit::InvalidCell) {
                 return Err(e);
             }

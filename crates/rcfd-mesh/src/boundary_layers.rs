@@ -34,6 +34,11 @@ const LEAST: f64 = 1.0 / 64.0;
 /// Halvings of all heights when the inside of the envelope cannot be meshed.
 const RETRIES: usize = 4;
 const MAX_LAYERS: usize = 1000;
+/// The most by which the first height grows from one point of a wall to the next, between two stacks (ADR 1902 D7).
+const FIRST_STEP: f64 = 1.5;
+/// With fewer layers where there is less room, the smallest growth; two layers of a growth of this are the lowest stack that
+/// keeps its first height (ADR 1902, amendment 3).
+const LEAST_GROWTH: f64 = 0.6;
 /// The points of a plane group lie within this part of its extent from its plane.
 const PLANE: f64 = 1e-9;
 /// Sweeps over the points of a plane, and the change over the largest displacement at which they end.
@@ -101,7 +106,21 @@ impl WallLayers {
                 count,
             };
         }
-        let (mut lo, mut hi) = (1.0, all.iter().map(|w| w.growth).fold(1.0, f64::max));
+        WallLayers::to_total(first, all.iter().map(|w| w.growth).fold(1.0, f64::max), count, total)
+    }
+
+    /// The same total and count over a smaller first height.
+    fn with_first(&self, first: f64) -> WallLayers {
+        if self.count == 1 {
+            return WallLayers { first, ..*self };
+        }
+        WallLayers::to_total(first, self.growth, self.count, self.total())
+    }
+
+    /// The stack of `count` layers from `first` with the height `total`, above `count` times the first; `hi` is a guess of its
+    /// growth.
+    fn to_total(first: f64, mut hi: f64, count: usize, total: f64) -> WallLayers {
+        let mut lo = 1.0;
         while *heights(first, hi, count).last().unwrap_or(&0.0) < total {
             hi *= 2.0;
         }
@@ -130,7 +149,12 @@ impl WallLayers {
         if height <= n as f64 * self.first {
             return heights(height / n as f64, 1.0, n);
         }
-        let (mut lo, mut hi) = (1.0, self.growth);
+        heights(self.first, self.growth_to(1.0, height, n), n)
+    }
+
+    /// The growth between `lo` and that of the stack with which `n` layers are `height` high.
+    fn growth_to(&self, mut lo: f64, height: f64, n: usize) -> f64 {
+        let mut hi = self.growth;
         for _ in 0..80 {
             let mid = 0.5 * (lo + hi);
             if *heights(self.first, mid, n).last().unwrap_or(&0.0) > height {
@@ -139,7 +163,26 @@ impl WallLayers {
                 lo = mid;
             }
         }
-        heights(self.first, lo, n)
+        lo
+    }
+
+    /// [`WallLayers::levels`] where the count gives way: as few layers as reach `height` with the growth asked, which is then
+    /// lowered until they end there (ADR 1902 D5 and amendment 3).
+    fn fewer_levels(&self, height: f64) -> Vec<f64> {
+        let all = heights(self.first, self.growth, self.count);
+        if height >= self.total() * (1.0 - 1e-12) {
+            return all;
+        }
+        let n = all
+            .iter()
+            .position(|z| *z >= height * (1.0 - 1e-12))
+            .unwrap_or(self.count)
+            .max(1);
+        match height {
+            h if h <= self.first => vec![0.0, h],
+            h if h < (1.0 + LEAST_GROWTH) * self.first => heights(0.5 * h, 1.0, 2),
+            h => heights(self.first, self.growth_to(LEAST_GROWTH, h, n), n),
+        }
     }
 }
 
@@ -616,6 +659,9 @@ struct Columns<'a> {
     height: Vec<f64>,
     limit: Vec<Option<LayerLimit>>,
     levels: Vec<Vec<f64>>,
+    /// Whether the count gives way at the point where there is less room, and the layers it has; `levels` goes on with the last.
+    fewer: Vec<bool>,
+    used: Vec<usize>,
     edges: Vec<(usize, usize, f64)>,
     /// Edges between two points of the walls that lie in a plane.
     chords: Vec<(usize, usize, f64)>,
@@ -664,6 +710,8 @@ impl<'a> Columns<'a> {
             height: vec![0.0; n],
             limit: vec![None; n],
             levels: vec![Vec::new(); n],
+            fewer: vec![false; n],
+            used: Vec::new(),
             edges: Vec::new(),
             chords: Vec::new(),
         };
@@ -830,12 +878,19 @@ impl<'a> Columns<'a> {
                 break;
             }
         }
+        self.used = self.asked.iter().map(|w| w.count).collect();
         for v in 0..self.height.len() {
-            self.levels[v] = if self.height[v] > 0.0 {
-                self.asked[v].levels(self.height[v])
-            } else {
-                vec![0.0; self.asked[v].count + 1]
+            let (h, n) = (self.height[v], self.asked[v].count);
+            self.levels[v] = match h > 0.0 {
+                true if self.fewer[v] => self.asked[v].fewer_levels(h),
+                true => self.asked[v].levels(h),
+                false => vec![0.0; n + 1],
             };
+            if self.fewer[v] {
+                self.used[v] = if h > 0.0 { self.levels[v].len() - 1 } else { 1 };
+                let top = self.levels[v].last().copied().unwrap_or(0.0);
+                self.levels[v].resize(n + 1, top);
+            }
         }
     }
 
@@ -895,6 +950,33 @@ impl<'a> Columns<'a> {
         Ok(bad)
     }
 
+    /// Lets the first height pass over from one stack to the next by [`FIRST_STEP`] at most; the total and the count of each
+    /// point stay (ADR 1902 D7).
+    fn pass_over(&mut self) {
+        let mut first: Vec<f64> = self.asked.iter().map(|w| w.first).collect();
+        loop {
+            let mut changed = false;
+            for &(a, b, _) in &self.edges {
+                for (v, w) in [(a, b), (b, a)] {
+                    if first[v] > FIRST_STEP * first[w] * (1.0 + 1e-12) {
+                        first[v] = FIRST_STEP * first[w];
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        for (v, f) in first.into_iter().enumerate() {
+            if f < self.asked[v].first {
+                self.asked[v] = self.asked[v].with_first(f);
+                // a single layer is as high as its first
+                self.height[v] = self.height[v].min(self.asked[v].total());
+            }
+        }
+    }
+
     fn halve(&mut self, points: &BTreeSet<usize>, why: LayerLimit) {
         for &v in points {
             self.lower(v, 0.5 * self.height[v], why);
@@ -932,9 +1014,11 @@ impl<'a> Columns<'a> {
                 if closed == [true; 3] {
                     continue;
                 }
-                let above = |v: usize, k: usize| if k == w.count { self.top(v) } else { self.point(v, k) };
-                let wrong = (0..w.count)
-                    .any(|k| !cell_positive(*t, t.map(|v| self.point(v, k)), t.map(|v| above(v, k + 1)), closed));
+                // the last cell reaches the top from the level before it, as `join` makes them
+                let n = t.iter().map(|&v| self.used[v]).min().unwrap_or(0).min(w.count);
+                let above = |v: usize, k: usize| if k == n { self.top(v) } else { self.point(v, k) };
+                let wrong =
+                    (0..n).any(|k| !cell_positive(*t, t.map(|v| self.point(v, k)), t.map(|v| above(v, k + 1)), closed));
                 if wrong {
                     bad.extend(t.iter().copied().filter(|&v| self.height[v] > 0.0));
                 }
@@ -1345,6 +1429,9 @@ fn join(tm: &TetMesh, c: &Columns, env: &TriSurface, names: &BTreeMap<u32, Strin
     };
     for (v, w) in from.iter().enumerate() {
         let Some(w) = w else { continue };
+        // no more than the layers of the points that it lies between
+        let used = w.iter().filter(|x| x.1 != 0.0).map(|x| c.used[x.0]).max();
+        count[v] = count[v].min(used.unwrap_or(0));
         if count[v] == 0 || !w.iter().any(|&(p, x)| x != 0.0 && c.height[p] > 0.0) {
             continue;
         }
@@ -1367,7 +1454,9 @@ fn join(tm: &TetMesh, c: &Columns, env: &TriSurface, names: &BTreeMap<u32, Strin
     };
     let walls = || {
         let tris = tm.surface.tris.iter().zip(&tm.surface.tags);
-        let with = tris.filter_map(|(t, &g)| wanted(g).map(|w| (t, g, w.count)));
+        // a triangle has as many cells as the point with the fewest layers, and the last one reaches the top (ADR 1902 D6)
+        let least = |t: &[usize; 3]| t.iter().map(|&v| count[v]).min().unwrap_or(0);
+        let with = tris.filter_map(|(t, &g)| wanted(g).map(|w| (t, g, w.count.min(least(t)))));
         with.filter(|(t, _, _)| t.iter().any(|&v| base[v].is_some()))
     };
     if points.len().max(tm.cells.len() + walls().map(|w| w.2).sum::<usize>()) >= NO as usize {
@@ -1562,7 +1651,7 @@ fn report(c: &Columns, regions: &BTreeSet<u32>) -> Vec<RegionLayers> {
             if t.iter().all(|&v| full(v)) {
                 r.area_full += a;
             }
-            if t.iter().all(|&v| c.height[v] > 0.0) {
+            if t.iter().all(|&v| c.height[v] > 0.0 && c.used[v] == c.asked[v].count) {
                 r.area_count += a;
             }
             points.extend(t);
@@ -1856,7 +1945,17 @@ pub fn layers_on_groups(
     opt: &TetOptions,
     names: &BTreeMap<u32, String>,
 ) -> Result<(Mesh, GroupReport)> {
-    layers_on_whole_groups(surface, wanted, &BTreeSet::new(), opt, names)
+    layers_on_whole_groups(surface, wanted, &LayerRules::default(), opt, names)
+}
+
+/// How groups with layers meet too little room (F-1788, F-1846).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LayerRules {
+    /// The groups that must have layers at every point.
+    pub whole: BTreeSet<u32>,
+    /// The groups whose stack has fewer layers where it is lower, and keeps its first height and about its growth; in the
+    /// others the growth gives way and the count stays (ADR 1902 D5).
+    pub fewer: BTreeSet<u32>,
 }
 
 /// [`layers_on_groups`], where the groups `whole` must have layers at every point: a mesh is refused with a message that
@@ -1864,7 +1963,7 @@ pub fn layers_on_groups(
 pub fn layers_on_whole_groups(
     surface: &TriSurface,
     wanted: &BTreeMap<u32, WallLayers>,
-    whole: &BTreeSet<u32>,
+    rules: &LayerRules,
     opt: &TetOptions,
     names: &BTreeMap<u32, String>,
 ) -> Result<(Mesh, GroupReport)> {
@@ -1883,6 +1982,14 @@ pub fn layers_on_whole_groups(
     check_crossings(surface)?;
     let over: Vec<Option<WallLayers>> = surface.tags.iter().map(|t| wanted.get(t).copied()).collect();
     let mut c = Columns::new(surface, &over, true);
+    c.pass_over();
+    // where groups of both kinds meet, the count stays
+    c.fewer = vec![!rules.fewer.is_empty(); surface.points.len()];
+    for (t, tag) in surface.tris.iter().zip(&surface.tags) {
+        if wanted.contains_key(tag) && !rules.fewer.contains(tag) {
+            t.iter().for_each(|&v| c.fewer[v] = false);
+        }
+    }
     // the room between layers has needles even where the wall has none, and the usual recovery runs away there (ADR 1851,
     // ADR 1844 D10 and amendment 7)
     let opt = &TetOptions {
@@ -1891,7 +1998,7 @@ pub fn layers_on_whole_groups(
         nearly_flat: 0.0,
         ..opt.clone()
     };
-    let (mesh, layer_cells, tm) = fill(&mut c, opt, names, whole)?;
+    let (mesh, layer_cells, tm) = fill(&mut c, opt, names, &rules.whole)?;
     let mut planes = Vec::new();
     // the patches of the mesh are the tags in order
     let tags: BTreeSet<u32> = surface.tags.iter().copied().collect();
@@ -1954,7 +2061,7 @@ pub fn layers_on_mesh(
     wanted: &BTreeMap<String, WallLayers>,
     opt: &TetOptions,
 ) -> Result<(Mesh, GroupReport)> {
-    layers_on_whole_mesh(mesh, wanted, &BTreeSet::new(), opt)
+    layers_on_whole_mesh(mesh, wanted, &BTreeSet::new(), &BTreeSet::new(), opt)
 }
 
 /// [`layers_on_mesh`], where the patches `whole` must have layers at every point, as in [`layers_on_whole_groups`].
@@ -1962,11 +2069,15 @@ pub fn layers_on_whole_mesh(
     mesh: &Mesh,
     wanted: &BTreeMap<String, WallLayers>,
     whole: &BTreeSet<String>,
+    fewer: &BTreeSet<String>,
     opt: &TetOptions,
 ) -> Result<(Mesh, GroupReport)> {
     let (surface, names) = boundary_surface(mesh)?;
     let wanted = by_tag(&names, wanted)?;
-    let whole = tags_of(&names, whole);
+    let rules = LayerRules {
+        whole: tags_of(&names, whole),
+        fewer: tags_of(&names, fewer),
+    };
     // a refinement that runs away stops at a number of points that this mesh cannot need
     let points = (4 * mesh.n_points()).div_ceil(surface.points.len()).max(10);
     let opt = TetOptions {
@@ -1974,5 +2085,5 @@ pub fn layers_on_whole_mesh(
         max_steiner_factor: opt.max_steiner_factor.min(points),
         ..opt.clone()
     };
-    layers_on_whole_groups(&surface, &wanted, &whole, &opt, &names)
+    layers_on_whole_groups(&surface, &wanted, &rules, &opt, &names)
 }
