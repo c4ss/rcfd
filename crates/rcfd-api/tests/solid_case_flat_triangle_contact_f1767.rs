@@ -47,6 +47,9 @@ fn blocks(share: f64) -> (SolidMesh, usize) {
     first
         .add_element_set("all", flat.element_set("all").unwrap().to_vec())
         .unwrap();
+    for set in flat.node_set_names() {
+        first.add_node_set(set, flat.node_set(set).unwrap().to_vec()).unwrap();
+    }
     for set in flat.surface_set_names() {
         first
             .add_surface_set(set, flat.surface_set(set).unwrap().to_vec())
@@ -151,6 +154,21 @@ fn filed(name: &str, share: f64, tolerance: Option<f64>) -> Result<Box<SolidRun>
     }
 }
 
+/// The node of the tip of [`blocks`] in a run of the case file, whose mesh numbers the nodes in another way. `share` below 1,
+/// since the whole triangle has a node of the second block at the same place.
+fn tip_in(run: &SolidRun, share: f64) -> usize {
+    let (mesh, tip) = blocks(share);
+    let to = mesh.nodes()[tip];
+    let near = |p: &[f64; 3]| (0..3).all(|k| (p[k] - to[k]).abs() < 1e-9);
+    let all: Vec<usize> = (0..)
+        .zip(run.setup.model.mesh().nodes())
+        .filter(|n| near(n.1))
+        .map(|n| n.0)
+        .collect();
+    assert_eq!(all.len(), 1, "one node at the tip: {all:?}");
+    all[0]
+}
+
 fn passes(r: &Value) -> u64 {
     r["contact_steps"][0]["solves"].as_u64().expect("the solves") - 1
 }
@@ -200,18 +218,18 @@ fn p1_p2_p4_it_settles_and_the_report_says_what_it_took() {
             assert!(many.is_empty(), "P4: {many:?}");
         }
         if share == 0.01 {
-            let tip = blocks(share).1;
+            let tip = tip_in(&r, share);
             assert!(
                 many[0].contains(&format!("node {tip} at (")) && many[0].contains("contacts.joint"),
                 "P4: {many:?}"
             );
-            let force = |r: &Value| r["contacts"]["joint"]["normal_force"].as_f64().unwrap();
-            let fine = filed("p2", share, Some(1e-10)).unwrap();
-            let off = (force(&r.report) / force(&fine.report) - 1.0).abs();
-            println!(
-                "P2 normal force off by {off:.3e} (limit 1e-3), {} passes",
-                passes(&fine.report)
-            );
+            // the limit of 100 passes of a case file is too low for this tolerance, a call from a program has 400
+            let fine = called(share, 1.0, Some(1e-10), 400, 0).unwrap();
+            let exact: f64 = fine.nodes.iter().map(|n| n.force).sum();
+            let ours = r.report["contacts"]["joint"]["normal_force"].as_f64().unwrap();
+            let off = (ours / exact - 1.0).abs();
+            let n = fine.steps[0].solves.len() - 1;
+            println!("P2 normal force {ours:?} for {exact:?}, off by {off:.3e} (limit 1e-3), {n} passes");
             assert!(off <= 1e-3);
         }
     }
@@ -226,7 +244,7 @@ fn p3_a_triangle_of_no_area_settles_or_is_named() {
         }
         Err(e) => {
             println!("P3 {e}");
-            let tip = blocks(1e-4).1;
+            let tip = tip_in(&filed("p3_number", 0.5, None).unwrap(), 0.5);
             assert!(e.contains(&format!("node {tip}, which has")), "{e}");
         }
     }

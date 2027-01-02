@@ -48,3 +48,15 @@ After each Newton solve the force of a node is raised by `eps A g`: penalty, are
 **Planted faults.** (1) The option is not set by the solid case: P1 must fail. (2) The passes go on whether the gap falls or not: P5 must fail.
 
 **Decision rule.** Done if K1, P1 to P5, R1 and R2 hold. If K2 is missed, the cause is open and the item is partial, whatever the other rows say.
+
+## Addendum 1 (2027-01-02): the first run with rows, and four faults of the tests
+
+Run 53240631824 on Linux. Two runs before it ended at clippy without a row.
+
+- **Met:** P3, settled, in 1 pass; P5, an error after 20 passes. Both planted faults are caught, by P1 and by P5. The two known misses of F-601 miss as before, after 20 augmentations.
+- **P1 in values:** `s` = 1, 0.1 and 0.01 settle in 1, 3 and 31 passes, and the warning names the node with its place, 2.7e-3 of the mean area. The test ended red at P4, since it took the number of the node from its own mesh; the reader of the mesh file numbers the nodes in another way. The place is that of the tip.
+- **K1, K2 and R1 did not run:** the mesh that the test puts together had no node sets to hold it at.
+- **P2 could not have run.** In P1 the gap at the tip goes from 4.12e-9 m after 20 passes to below 3.48e-9 after 31, about 1.5 percent a pass and not the 20 percent estimated above. So 1e-10 needs some hundred passes, and a case file ends at 100. The reference now comes from a call from a program with 400 passes, with the same mesh, penalty and contactor. The check and its limit are as registered.
+- **What this says of D1:** a fall of 1.5 percent a pass is close to the 1 percent at which the passes end. A flatter or stiffer case than `s` = 0.01 that is still pressed can end with the error, which then names the node.
+
+No limit and no code outside the test is changed. All rows run again.
