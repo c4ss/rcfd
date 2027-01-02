@@ -1,0 +1,70 @@
+name: "Run only: F-1822 rows, planted faults, older k-omega SST tests"
+on:
+  push:
+    branches: [gate/f1822]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  rows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+          components: clippy, rustfmt
+      - run: |
+          f=0; cargo fmt --all --check || f=1
+          cargo clippy --keep-going --locked -p rcfd-turb -p rcfd-api -p rcfd-cli --all-targets -- -D warnings || f=1
+          exit $f
+      - run: |
+          set +e; bad=0
+          t() { cargo test --release --locked -p $1 --test $2 -- --nocapture --test-threads=1 2>&1 | tee $2.log; [ ${PIPESTATUS[0]} = 0 ] && echo "RESULT $2 ok" || { bad=1; echo "RESULT $2 FAILED"; }; }
+          t rcfd-turb sst_viscous_omega_f1822; t rcfd-api wall_omega_near_f1822
+          for p in crates/rcfd-*/tests/*_f1822.mutation.patch; do
+            name=$(head -1 $p | awk '{print $NF}'); f=$(basename $p | cut -d. -f1); c=$(echo $p | cut -d/ -f2)
+            git apply $p || { bad=1; echo "RESULT $p does not apply"; continue; }
+            cargo test --release --locked -p $c --test $f $name -- --exact --nocapture > fault.log 2>&1; r=$?; grep -E "panicked|test result|error(\[|:)" -A1 fault.log | cut -c1-400
+            if [ $r != 0 ] && grep -q "test result: FAILED. 0 passed; 1 failed" fault.log; then echo "RESULT $p caught by $name"; else bad=1; echo "RESULT $p NOT caught"; fi
+            git apply -R $p
+          done
+          exit $bad
+  older:
+    needs: rows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { crate: rcfd-turb, n: 1, k: 0 }
+          - { crate: rcfd-api, n: 4, k: 0 }
+          - { crate: rcfd-api, n: 4, k: 1 }
+          - { crate: rcfd-api, n: 4, k: 2 }
+          - { crate: rcfd-api, n: 4, k: 3 }
+          - { crate: rcfd-cli, n: 1, k: 0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - run: |
+          set +e; bad=0
+          for f in $(grep -lE "k_omega_sst|KOmegaSst|case-schema|inventory.json|schema_ui" crates/${{ matrix.crate }}/tests/*.rs | awk 'NR % ${{ matrix.n }} == ${{ matrix.k }}'); do t=$(basename $f .rs); cargo test --release --locked -p ${{ matrix.crate }} --test $t > t.log 2>&1 && echo "RESULT $t ok $(grep -ao '[0-9]* passed' t.log)" || { bad=1; echo "RESULT $t FAILED"; grep -aE "panicked|FAILED|^error" -A2 t.log | head -20; }; rm -f target/release/deps/${t}-*; done
+          exit $bad
+  program:
+    needs: rows
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - run: cargo build --release --locked -p rcfd-cli
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: rcfd-f1822, path: target/release/rcfd.exe, retention-days: 7 }
