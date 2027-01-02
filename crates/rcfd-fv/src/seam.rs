@@ -264,23 +264,19 @@ impl Seam {
     /// pass before, heat and momentum would go along a short piece once per pass and no faster, whatever the relaxation.
     pub fn solve(&self, m: &FvMatrix, links: &[f64], x: &mut [f64], ctl: &SolveControl) -> SolveStats {
         let (a, b) = self.implicit(m, links, x);
-        let start = x.to_vec();
-        let stats = bicgstab(&a, &b, x, &Ilu0::new(&a), ctl);
-        // from a settled state only rounding is left to solve, and the steps can lead away from it by orders of magnitude
-        if stats.final_residual.is_nan() || stats.final_residual > stats.initial_residual {
-            x.copy_from_slice(&start);
-        }
-        stats
+        or_the_start(&a, &b, x, |x| bicgstab(&a, &b, x, &Ilu0::new(&a), ctl))
     }
 
     /// Solves `m` with the partner cells in the matrix for a change `x`, whose right-hand side knows no partner value.
     pub fn solve_change(&self, m: &FvMatrix, links: &[f64], x: &mut [f64], ctl: &SolveControl) -> SolveStats {
         let a = self.implicit(m, links, x).0;
-        if m.a.is_symmetric() {
-            cg(&a, &m.b, x, &Amg::new(&a, AmgSettings::default()), ctl)
-        } else {
-            bicgstab(&a, &m.b, x, &Ilu0::new(&a), ctl)
-        }
+        or_the_start(&a, &m.b, x, |x| {
+            if m.a.is_symmetric() {
+                cg(&a, &m.b, x, &Amg::new(&a, AmgSettings::default()), ctl)
+            } else {
+                bicgstab(&a, &m.b, x, &Ilu0::new(&a), ctl)
+            }
+        })
     }
 
     /// Largest sum of the fluxes of a pair over the largest flux through the joined faces.
@@ -290,6 +286,24 @@ impl Seam {
             .map(|e| (flux[e.f] + flux[e.g]).abs() / most)
             .fold(0.0, f64::max)
     }
+}
+
+/// Runs `solve`, and puts the start back where it ended without meeting a tolerance and its residual did not fall. From a settled state
+/// only rounding is left to solve, and the steps can lead away from it by orders of magnitude. The residual is formed anew from `x`, as
+/// that of the solver is an estimate. A start without a finite residual is not kept: what is wrong has to show.
+fn or_the_start(a: &CsrMatrix, b: &[f64], x: &mut [f64], solve: impl FnOnce(&mut [f64]) -> SolveStats) -> SolveStats {
+    let start = x.to_vec();
+    let mut stats = solve(x);
+    if !stats.converged && stats.initial_residual.is_finite() {
+        let mut r = vec![0.0; b.len()];
+        a.matvec(x, &mut r);
+        let end = r.iter().zip(b).map(|(r, b)| (b - r) * (b - r)).sum::<f64>().sqrt();
+        if end.is_nan() || end >= stats.initial_residual {
+            x.copy_from_slice(&start);
+            stats.final_residual = stats.initial_residual;
+        }
+    }
+    stats
 }
 
 /// [`crate::gradient::limiter`], on a piece with joined ends with the cells across in the range of a cell.
@@ -311,6 +325,34 @@ mod tests {
     use crate::pressure::divergence;
     use rcfd_mesh::gen::{box_2d_graded, Grading};
     use std::sync::Arc;
+
+    /// ADR 1887, amendment 6: a solve that ends worse than it began leaves the start, and one that began with what is no number does not
+    /// hide it.
+    #[test]
+    fn a_solve_that_ends_worse_leaves_the_start() {
+        let a = CsrMatrix::from_triplets(2, vec![(0, 0, 2.0), (1, 1, 4.0)]);
+        let b = [2.0, 4.0];
+        let told = |initial, converged| SolveStats {
+            iterations: 1,
+            initial_residual: initial,
+            final_residual: 1e-9, // what the steps believe
+            converged,
+        };
+        let end = |start: [f64; 2], to: [f64; 2], stats: SolveStats| {
+            let mut x = start;
+            let stats = or_the_start(&a, &b, &mut x, |x| {
+                x.copy_from_slice(&to);
+                stats
+            });
+            (x, stats.final_residual)
+        };
+        // residuals: 0.2 from the start 1.1, 2 from 2.0, 0.02 from 1.01
+        let start = [1.1, 1.0];
+        assert_eq!(end(start, [2.0, 1.0], told(0.2, false)), (start, 0.2));
+        assert_eq!(end(start, [f64::NAN, 1.0], told(0.2, false)), (start, 0.2));
+        assert_eq!(end(start, [1.01, 1.0], told(0.2, false)), ([1.01, 1.0], 1e-9));
+        assert!(end(start, [f64::NAN, 1.0], told(f64::NAN, false)).0[0].is_nan());
+    }
 
     /// On a piece with joined ends the operators give the same in every column, which an inner face and a joined one both bound.
     #[test]

@@ -153,12 +153,12 @@ These are trials on a local machine that show the cause. L6 and L7 are checks wi
 
 ## Amendment 6 (2027-01-02, before the run that judges it)
 
-`Seam::solve` keeps its start when the solve ends with a larger residual than it began with. Nothing else changes, and a gas without joined ends does not pass here. It has the same solver and may have the same bursts; that is not part of this item. New row, with its limit fixed before the corrected program was built:
+Every solve across joined ends (momentum, energy, pressure) puts its start back where it met no tolerance and its residual did not fall. That residual is formed anew from the result, since the one the solver carries along is an estimate. A start whose own residual is no finite number is not kept, so that a broken system still shows. Nothing else changes, and a gas without joined ends does not pass here. It has the same solvers, none of which keeps its start; whether it has such bursts is asked outside this item. New row, with its limit fixed before the corrected program was built:
 
 | Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
 |---|---|---|---|---|---|---|
 | L8 | J1 over 6000 iterations, both modes: largest heat rest of any iteration after the 300th, over the source | 1e-4 | ten times the largest rest of the first 300 iterations | 1e-5 | 10 | pass/fail |
 
-Planted fault: the result of the worse solve is taken. The burst grows out of rounding, so on another system the fault may not show; then it is recorded as not caught there.
+Planted fault: the start is not put back. A unit test of that step, with solves made up for it, has to fall; the bursts grow out of rounding and need not show on every system, so L8 is no test of the fault.
 
 Seen and not part of this item: in a channel with straight walls the velocity across and the pressure correction are zero, and `res_u` and `res_p` measure rounding against rounding. Such a run never stops as converged, in the gas and at constant density on the main branch alike, and the gas says "the run has left its solution" about a flow at rest.
