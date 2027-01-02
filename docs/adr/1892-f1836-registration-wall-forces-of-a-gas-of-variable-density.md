@@ -83,3 +83,30 @@ R1 changes from a refusal to this, and N3 joins it:
 |---|---|---|
 | R1 | a gas with both reports: the check accepts it and gives SV337 once at each key with its reason; without them no SV337 | exact |
 | N3 | the same case runs; each of the two is told once, in step 1, with its reason, and stands in `report.html` | exact |
+
+## Amendment 4, 2027-01-02: first results, one miss, and two wrong inputs of the tests
+
+The case texts of the rows, run by hand with the program built from 924329973 (Windows, one thread). The tests themselves run with the checks of the pull request.
+
+| Row | Result | Limit | |
+|---|---|---|---|
+| B1 | 3.0e-13 | 1e-8 | holds |
+| B2 | 5.0e-13 | 1e-8 | holds |
+| **B3** | **4.1e-5** | 1e-8 | **missed** |
+| B4 | 2.4e-13 | 1e-8 | holds |
+| C1 | 2e-12 at most, of total, viscous, molecular, force across and moment | 1e-8 | holds |
+| C2 | 9e-13 | 1e-6 | holds |
+| M1 | 2.7e-16 | 1e-12 | holds |
+| R1, R2, N1, N2, N3 | as said | exact | hold |
+
+**Why B3 misses.** Not by the force. In the compressible mode a settled run with the default `fluid.pressure_upwind = "predicted"` does not close the mass of its cells ([ADR 1705](1705-f1624-registration-the-old-upwind-pressure-of-the-variable-density-solver.md)). Here the continuity error stands at 9.4e-4 from iteration 10 to 6000, and that mass takes its momentum with it. The limit stays, and so does the miss. A new row shows the force without that error:
+
+| ID | What is measured | Limit | Result |
+|---|---|---|---|
+| B6 | B3 with `fluid.pressure_upwind = "flux"` | 1e-8, as B3 | 1.1e-15, continuity 4e-13 |
+
+B6 was written down after its first run by hand, so it explains the miss and does not replace B3.
+
+**Two wrong inputs, corrected in the test, limits unchanged.** C2 compared with the area 1, but the face of `box_2d` there is 1 high and 1/8 deep; the test now takes the area from the mesh, as the row says ("times A"). N1 had no conditions on three of its walls, and the check refused the case.
+
+**Decision.** Partial, because of B3.

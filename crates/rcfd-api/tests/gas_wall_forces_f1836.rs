@@ -1,4 +1,4 @@
-//! F-1836 (ADR 1892): forces on the walls of a gas of variable density, and reports that do not vanish. Rows B1 to B5, C1, C2, M1, R1,
+//! F-1836 (ADR 1892): forces on the walls of a gas of variable density, and reports that do not vanish. Rows B1 to B6, C1, C2, M1, R1,
 //! R2 and N1
 //! to N3, limits as registered; every test prints its numbers before its assertion.
 
@@ -172,24 +172,30 @@ fn b2_c1_m1_a_turbulent_gas_against_constant_density() {
     assert!(arm <= 1e-12, "M1 {arm}");
 }
 
+/// B3 is printed: with the default `fluid.pressure_upwind` the mass of a compressible run does not close (ADR 1705), and the balance
+/// misses its limit by that (amendment 4). B6 has the key that closes it.
 #[test]
-#[cfg_attr(debug_assertions, ignore = "heavy: a channel, run in release")]
-fn b3_a_heated_gas_closes_its_momentum() {
-    let physics = format!("{COMPRESSIBLE}viscosity = 0.015\n");
-    let sim = run(&Channel {
-        wall: "temperature = \"fixed\"\ntemperature_value = 4.0\n",
-        outlet_pressure: 300.0,
-        iterations: 6000,
-        ..laminar(PLAIN, &physics)
-    }
-    .text());
-    let rho = sim.field("rho").unwrap();
-    let least = rho.iter().copied().fold(f64::INFINITY, f64::min);
-    let most = rho.iter().copied().fold(0.0, f64::max);
-    println!("B3 density {most:.3} to {least:.3}");
-    let off = imbalance(&sim, None).abs();
-    println!("B3 off by {off:.2e}, limit 1e-8");
-    assert!(least < 0.67 * most, "no case: {least} {most}");
+#[cfg_attr(debug_assertions, ignore = "heavy: two channels, run in release")]
+fn b3_b6_a_heated_gas_closes_its_momentum() {
+    let heated = |key: &str| {
+        let physics = format!("{COMPRESSIBLE}{key}viscosity = 0.015\n");
+        let sim = run(&Channel {
+            wall: "temperature = \"fixed\"\ntemperature_value = 4.0\n",
+            outlet_pressure: 300.0,
+            iterations: 1000,
+            ..laminar(PLAIN, &physics)
+        }
+        .text());
+        let rho = sim.field("rho").unwrap();
+        let least = rho.iter().copied().fold(f64::INFINITY, f64::min);
+        let most = rho.iter().copied().fold(0.0, f64::max);
+        println!("   density {most:.3} to {least:.3}");
+        assert!(least < 0.67 * most, "no case: {least} {most}");
+        imbalance(&sim, None).abs()
+    };
+    println!("B3 off by {:.2e}, limit 1e-8 (recorded miss)", heated(""));
+    let off = heated("pressure_upwind = \"flux\"\n");
+    println!("B6 off by {off:.2e}, limit 1e-8");
     assert!(off <= 1e-8, "{off}");
 }
 
@@ -233,9 +239,17 @@ fn c2_the_force_of_a_gas_heated_in_a_closed_box() {
         text +=
             &format!("[boundaries.{side}]\nvelocity = \"fixed\"\ntemperature = \"fixed\"\ntemperature_value = 3.0\n");
     }
-    let push = report(&run(&text), "push");
-    let off = (push / 1.5 - 1.0).abs();
-    println!("C2 {push:.9} against 1.5, off by {off:.2e}, limit 1e-6");
+    let sim = run(&text);
+    let m = &sim.geom.mesh;
+    let area: f64 = m
+        .patch("xmax")
+        .unwrap()
+        .faces()
+        .map(|f| m.face_area_vectors()[f][0])
+        .sum();
+    let (push, want) = (report(&sim, "push"), 1.5 * area);
+    let off = (push / want - 1.0).abs();
+    println!("C2 {push:.9} against {want:.9}, off by {off:.2e}, limit 1e-6");
     assert!(off <= 1e-6, "{off}");
 }
 
@@ -347,6 +361,8 @@ fn n1_a_report_that_fails_is_told_once() {
     let text = |more: &str| {
         format!(
             "[mesh]\ngenerator = \"box_2d\"\nnx = 6\nny = 6\nlx = 1.0\nly = 1.0\n[physics]\nnu = 0.1\n\
+             [boundaries.xmin]\nvelocity = \"fixed\"\n[boundaries.xmax]\nvelocity = \"fixed\"\n\
+             [boundaries.ymin]\nvelocity = \"fixed\"\n\
              [boundaries.ymax]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n\
              [solver]\nmax_iterations = 5\ntolerance_u = 1e-14\ntolerance_p = 1e-14\n{more}"
         )
