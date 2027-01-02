@@ -74,3 +74,4 @@ For the lead: roadmap entries
 - **The names in the report** under `passes.contacts.<name>`: `centre`, `area`, `points`, `left_out`, `state`, `states` and at the end of the cycle `changes` with `shift`, `turn` and `slip`. A state has `shift`, `turn`, `moved`, `rest`, `slip` (`length`, `node`, `position`) and `change` with the same, which is `null` in the first pass. `turn_unknown` stands at the contact.
 - **F3** reads the line of the pass that the program gives to whoever watches the run.
 - **The test of F-1826** was changed as announced: it asks the state for its bytes with both lists empty.
+- **Check K** runs on the hosted runners, with the program built from 2edfeb512, the last commit before F-1827, and the one of this branch: the bar and a press fit of ten-node tetrahedra, four passes each. So do R and S of ADR 1882.
