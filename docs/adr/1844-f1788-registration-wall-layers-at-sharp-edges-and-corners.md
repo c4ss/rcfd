@@ -240,3 +240,27 @@ Planted faults: "limit" is caught. "stop" failed its test, but after 795 s. "hei
 Planted faults: "limit" and "stop" are caught, and the three of ADR 1805. "height" was **not caught** by the short ridge. It changes a height only where the faces of a point do not all turn equally far from the best direction, and that is so on the cone, not on this ridge. The patch names the test of the cone now; the job of the pull request has to show it.
 
 By the decision rule the item is **partial**. Places without layers, and meshes with a steep face, are refused with their place and never silent.
+
+## Addendum 4 (2027-01-02): what an improvement of the free cells would give
+
+Another user improved the free tetrahedra after the layers were in, with other tools, and saw the lowest quality rise from 0.053 to 0.15 and the steepest angle fall from 81.5 to 72 degrees. Here the layers get their final height first and the room between them is filled after that, but the filling is not improved. The mesher has a pass for it (`quality_sweeps`, [ADR 0104](0104-wave41d-tet-sliver-removal.md)), which is off, and no setting reaches it with layers. A program outside the repository switched it on, in a trial merge with the branch of ADR 1835, on Windows with 2 threads. Edges of 0.1, six layers from 0.004. "Lowest quality" is 1 less the largest inverse orthogonal quality of the mesh check.
+
+| Shape | Lowest quality, 0 / 3 / 10 sweeps | Steepest angle, 0 / 3 / 10 | Time in s, 0 / 3 / 10 |
+|---|---|---|---|
+| groove of 30 degrees | 0.076 / 0.076 / 0.076 | 80.8 / 80.8 / 80.8 | 2.5 / 4.1 / 5.5 |
+| ridge of 330 degrees | 0.076 / 0.076 / 0.076 | 84.0 / 84.0 / 84.0 | 1.7 / 2.9 / 6.6 |
+| cone of 30 degrees | 0.047 / 0.047 / 0.047 | 84.0 / 84.0 / 84.0 | 3.8 / 5.2 / 9.0 |
+| short ridge of 330 degrees | 0.185 / 0.210 / 0.210 | 73.7 / 73.7 / 73.7 | 1.1 / 2.2 / 4.0 |
+| ridge of 300 degrees | 0.052 / 0.167 / 0.181 | 84.6 / 65.7 / 77.6 | 1.3 / 2.6 / 4.9 |
+| short ridge of 270 degrees | 0.208 / 0.327 / 0.324 | 66.0 / 65.7 / 64.9 | 1.4 / 2.7 / 4.5 |
+| rounded ridge of 270 degrees | 0.166 / 0.339 / 0.347 | 70.8 / 63.6 / 63.6 | 1.2 / 2.4 / 4.4 |
+| rounded groove of 90 degrees | 0.220 / 0.291 / 0.296 | 70.5 / 63.8 / 63.8 | 4.0 / 4.2 / 6.8 |
+| cone of 60 degrees | 0.094 / 0.146 / 0.142 | 82.8 / 76.2 / 76.2 | 3.1 / 6.0 / 16.6 |
+
+A tenth shape, a narrow groove, is refused at this size with and without the pass, because layers would cross.
+
+- The gentler shapes gain in lowest quality, and most of them in the steepest angle. In the three sharpest neither worst value moves.
+- Three sweeps do better than ten: ten cost more, and on the ridge of 300 degrees the angle got worse again.
+- **No flow was measured.** Whether friction, heat or the number of iterations gain is not known.
+
+The pass becomes an item of its own, F-1833 (ADR 1889), off by default. Nothing of it is in this record's code.
