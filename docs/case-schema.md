@@ -3454,7 +3454,7 @@ no limiter, on a mesh with an internal face of 72 degrees or more between its no
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
 
 **SV334** (warning, `solver`, at the first key it names; [ADR 1880](adr/1880-f1824-registration-a-limiter-for-what-the-flow-carries.md)) needs the case only: constant density, `solver.linear_upwind_limiter = "barth_jespersen"`, and a
-temperature, scalar or species that the flow carries without this limiter. It names each of them and [its key](#a-limiter-for-what-the-flow-carries-f-1824-adr-1880). The fix sets the first key to `as_flow`. It is silent when the key says `none`, and for a scalar that the flow does not carry.
+temperature, scalar or species that the flow carries without this limiter. It names each of them and [its key](#a-limiter-for-what-the-flow-carries-f-1824-adr-1880). It offers no fix, since the limiter can also take a quantity further out of its range. It is silent when the key says `none`, and for a scalar that the flow does not carry.
 
 **SV327** (info, `output`, at `solver.wall_loads`; [ADR 1807](adr/1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md)) needs the mesh: a `force`, `force_coefficient` or `moment` report on a wall whose
 cells do not stand upright on it, as tetrahedra do, without both keys of `solver.wall_loads`. The friction shown is then not the one that the flow feels. See "Friction on tetrahedra". Reports with `component = "pressure"` are left alone.
@@ -4852,6 +4852,11 @@ without buoyancy the temperature does not act on it.
   largest value in the result with the boundary values.
 * **The limiter is no promise either.** It bounds what convection takes to a face, not the slanted part of the diffusion. On 4374 tetrahedra of
   82 degrees with boundary values 0 and 1 the largest temperature was 1.076 with it and 1.036 without.
+* **`as_flow` can make a scalar worse.** In that flow (k-omega SST over a floor, the limiter of the flow on, `linear_upwind_gradient =
+  "point_neighbours"`, settled) a scalar reached 1.031 with `auto` and 1.076 with `as_flow`. Its lowest value rose from 0.784 to 0.812. So `auto`
+  stays nearer to the range there. Use `as_flow` to treat all quantities alike, not to keep a range.
+* `solver.gradient_secondary_limiter = "barth_jespersen"` limits the slanted part of the diffusion. In that flow, together with `as_flow`, the largest
+  value was 1.0001. One mesh; the lowest value fell to 0.733, and what it costs the heat was not measured there.
 * Without it a temperature and a scalar with equal numbers and boundaries agree. With `auto` in a turbulent run with the limiter on they do
   not: there they differed by up to 0.12 of the range. The warning SV334 names such a case.
 

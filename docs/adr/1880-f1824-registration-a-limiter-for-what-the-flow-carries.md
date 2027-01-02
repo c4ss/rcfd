@@ -79,3 +79,10 @@ Before any hosted run of L1 to L8. The program had this item and the key `solver
 - **The limiter still does not keep the range.** On 82 degrees, settled: 0.812 to 1.076 with it, 0.784 to 1.031 without. The high end gets worse, the low end better.
 
 These runs are not the rows: the mesh is another one than that of L1 to L3. The rows stay open until the hosted run.
+
+## Amendment 1, 2027-01-02: the cost of `as_flow`, and SV334 offers no fix
+
+In the settled flow on 82 degrees with the limiter of the flow on, the scalar reached 1.031 with `auto` and 1.076 with `as_flow`, for boundary values 0 and 1. The key carries the worse high end of the limited temperature over to the scalar. That is a cost of the key. It is stated in the documentation, and it is one more reason against `as_flow` as a default.
+
+- **SV334 had a fix that set the first key to `as_flow`.** A tool that applies fixes would then make such a result worse. The fix goes, and the message says that the limiter can take the values further out of the range. D4 and L8 do not change: which quantities are named, and when it is silent.
+- With `solver.gradient_secondary_limiter = "barth_jespersen"` as well, which limits the slanted part of the diffusion, the scalar stayed within 1.0001 (ADR 1858, F-1802). Tried after the fact, on one mesh.

@@ -4,7 +4,6 @@ use crate::case::{Case, Diagnostic};
 use crate::rules::{RuleDiagnostic, Severity};
 use crate::sim::{get_b, get_s};
 use rcfd_fv::gradient::Limiter;
-use serde_json::json;
 
 const FLOW: &str = crate::flat_cells::KEY;
 
@@ -137,10 +136,11 @@ pub(crate) fn rule(case: &Case) -> Option<RuleDiagnostic> {
         message: format!(
             "{FLOW} = \"barth_jespersen\" limits the velocity, but not {}: linear_upwind carries them without a limiter and \
              can take them outside the range of their boundary values (ADR 1880). Set {} = \"as_flow\" to limit them too, or \
-             \"none\" to keep this and silence the warning. The limiter changes the result and does not always narrow the range",
+             \"none\" to keep this and silence the warning. The limiter changes the result and can take the values further out of the range",
             names.join(", "),
             keys.join(", ")
         ),
-        fix: Some(json!({"path": first.key(), "value": "as_flow"})),
+        // no fix: the limiter can take a quantity further out of its range (ADR 1880, amendment 1)
+        fix: None,
     })
 }
