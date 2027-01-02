@@ -1416,7 +1416,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   `predicted` the pressure equation can take the old pressure of a face from the other side than its matrix does. A run then
   converges with a small mass error between two neighbouring cells, below 1e-3 of the inlet speed in the cases measured; the
   total balances. `flux` closes the cells to 4e-10 of the largest face flux in a laminar channel from Mach 0.1 to 2.5, in about the
-  same number of passes, and moves the results there by 1e-3 at most. Take it where the mass of single cells counts. It does not
+  same number of passes, and moves the results there by 1.3e-3 at most. Take it where the mass of single cells counts. It does not
   close them everywhere: in a shock tube 3e-5 stays open with either value, for a reason not yet known, and at Mach 0.8 one step more
   did not settle (F-1785, ADR 1841).
 * Real gas (`fluid.density = "real_gas"`, ADR 0007): the same solver with a cubic equation of state. Keys: `fluid.eos`
@@ -1459,8 +1459,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   `energy.relax` apply to the inner iterations (ADR 0009 registers `alpha_p = 1`, `energy.relax = 1` for its tests).
   In time the result depends on `solver.alpha_u` (0.9 by default), also when every step settles and with shorter steps too: the
   factor then acts on the flow and not only on the iterations. Measured with 0.9 against 1 (F-1793, ADR 1849) in a cavity with a moving
-  lid and a channel with a swinging inlet: friction, pressure and heat by at most 0.7 percent, but heat by 2.5 percent in a cavity of 16
-  cells; the speed of the worst cell by 0.2 to 6 percent. A finer mesh makes it smaller. A shorter step does not: in the cavity it made it larger.
+  lid and a channel with a swinging inlet: friction, pressure and heat by at most 0.7 percent, but heat in the cavity by 2.5 percent
+  with 16 cells and by 1.2 percent with 32 cells and the shortest step; the speed of the worst cell by 0.2 to 6 percent. A finer mesh makes it smaller. A shorter step does not: in the cavity it made it larger.
   `solver.alpha_u = 1` avoids it in laminar flow, where every step settled. With turbulence single steps did not settle, and with a
   moving valve none did: keep 0.9 there. Compare runs in time only with the same value.
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.

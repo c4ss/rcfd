@@ -200,11 +200,11 @@ Hosted run 53185557452, its two jobs of cavity and channel, and run 53206508681,
 | A11, constant density | `n_outer = 2`, two correctors: 1.9e-3; `n_outer = 30`, one: 6.4e-3 of 20 m/s | reported | |
 | C1, `candidate`, opening | 118 of 121 steps settled, mass error 5.2e-12 | 109; 1e-10 | met |
 
-**In one cell much, in the mean little.** A1 takes the worst cell. The root mean square is 0.05 to 0.7 percent of 20 m/s in the cavity and at most 0.2 percent in the channel. What a user reads off as friction, pressure or heat moves by 0.01 to 0.7 percent, except for the heat of the two coarse cavity cases.
+**In one cell much, in the mean little.** A1 takes the worst cell. The root mean square is 0.05 to 0.7 percent of 20 m/s in the cavity and at most 0.2 percent in the channel. What a user reads off as friction, pressure or heat moves by at most 0.7 percent, except for the two cases of cavity heat in the table.
 
 **A4.** It falls with a finer mesh, as expected: in the cavity 5.8, 3.7 and 1.9 percent with 16, 32 and 64 cells, heat 2.5, 0.7 and 0.2. **With a shorter step it rises in the cavity:** 2.5, 3.7 and 5.6 percent with 50, 100 and 200 steps per period. In the channel it has no clear direction.
 
-**A5.** I expected the change from half the step to halve again with 1.0. Friction and heat in the cavity do about that (friction 0.75, then 0.39 percent), and so does the pressure in most channel runs. The worst cell does not (0.81, then 0.70 percent). Below 1 the change of the worst cell in the cavity grows with the shorter step: 1.5 to 1.9 percent with 0.9, and 2.0 to 3.0 with 0.7. So there the speed is not settling on one value.
+**A5.** I expected the change from half the step to halve again with 1.0. Friction and heat in the cavity do about that (friction 0.75, then 0.39 percent), and so does the pressure in the channel in `low_mach`; in compressible mode it falls more slowly (3.2, then 2.0 percent; with the model 3.3, then 2.5). The worst cell does not (0.81, then 0.70 percent). Below 1 the change of the worst cell in the cavity grows with the shorter step: 1.5 to 1.9 percent with 0.9, and 2.0 to 3.0 with 0.7. So there the speed is not settling on one value.
 
 **By the table of outcomes:** A1 and A2 miss and A6 misses, so `alpha_u = 1` is no general remedy, and a face flux free of `alpha_u`, as in ADR 0811, becomes an item of its own. It is proposed with this record. The docs now say that a shorter step does not help, and give the sizes. In the valve `alpha_u = 1` let no step settle (amendment 3); there it must not be used.
 
