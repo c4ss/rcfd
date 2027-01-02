@@ -191,3 +191,16 @@ By its abstract, as the lead gave it, the first would show separation by lift. I
 > Proposed status: todo.
 
 > Note: ADR 1870, 2027-01-01, registered: the discharge coefficient of a poppet valve at lifts of 2, 4 and 6 mm against Winroth, Ford and Alfredsson 2018 (CC BY 4.0), limit 3 %. Stage 1 without friction can start now; stage 2 with k-omega SST waits for F-1503. No run yet.
+
+## Amendment 1 (2027-01-02, before any code and any run): settings of stage 2
+
+F-1503 reached main on this day (pull request 1572), so k-omega SST exists in a gas of variable density. Its item is partial: its heat transfer is not compared with measurements ([case schema](../case-schema.md)). The walls here are adiabatic. No check, limit, lift or decision changes.
+
+- **Solver:** `solver.algorithm = "simplec"`, `fluid.density = "ideal_gas"`, `fluid.mode = "compressible"`, `turbulence.model = "k_omega_sst"`. `linear_upwind` for velocity and density with `linear_upwind_limiter = "barth_jespersen"` (F-1649); `k` and `omega` at their defaults.
+- **Closing each cell:** `fluid.pressure_upwind = "flux"` (F-1624), `fluid.convective_diagonal = "kept"` with `solver.simplec_boundary_compensation = true` (F-1623). The jet widens suddenly behind the seat, the case those keys are for.
+- **Energy:** `energy.viscous_heating = true`, adiabatic walls.
+- **Inlet:** `inlet = "stagnation"`, which asks for `turbulence_spec = "values"`. 1 % and 1 mm at 5.6 m/s, the speed in the cylinder at 4 mm, give `k` = 4.7e-3 m2/s2 and `omega` = 125 1/s (`sqrt(k) / (0.09^0.25 L)`). The same values are used at all lifts.
+- **Outlet:** the registered pressure from the start. If the coarse 4 mm run does not settle so, one further attempt starts at 200 kPa and goes down to the registered pressure in three parts, each continued from the last. Only the end state is judged, and the record names the way that was taken. What works there is used for all other runs.
+- **Not known before the first run:** whether this solver settles a choked flow on tetrahedra with wall layers; what an iteration costs with SST, so the hours above stay a guess; and whether a run continued from its checkpoint gives the same bits with SST in this gas. The last is checked on a small case before the fine run is split.
+
+Stage 1 comes first, as registered: a miss of E1 or E3 holds stage 2.
