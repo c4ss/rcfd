@@ -282,3 +282,7 @@ Hosted runs on `gate/f1814`, Ubuntu. No flow or coefficient was printed, and no 
 So `kept` is needed, as amendment 1 has it. First order settles best, but its error is two thirds of the limit; it is not taken. **A risk stays:** behind the shock the flow along a wall may swing, and then the outlet does not meet the rule of 1e-3. That would be a miss by "Settled" and is not hidden by looking at the inlet alone.
 
 F1 asks for exit code 5, for no value out of range, and for bounded flows and tap pressure. A new ignored test runs the same mesh for 1500 iterations, since two of the starts above broke only late.
+
+## Addendum 2 (2027-01-02): who will meet the runaway from rest
+
+Gas at rest, a total pressure at one end and a much lower pressure at the other is the first thing a user of this solver will try, and it runs away at the first iteration on a regular mesh too, with the default relaxation and with a lower one. It is a fault of the start in this solver and not of this case. F-1839 (ADR 1895, on its branch) lets the warning name the start at rest and `initial.velocity`. It does not cure the runaway.
