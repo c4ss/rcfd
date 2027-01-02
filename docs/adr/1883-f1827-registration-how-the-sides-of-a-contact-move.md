@@ -119,3 +119,28 @@ That run was stopped before its Windows half began, since the faults below would
 ## Amendment 5, 2027-01-02: check I, the stop after one pass
 
 The cycle that is stopped in its first pass (amendment 2) ended without a result on Linux in run 53266831914, in which another item had joined this branch: "i_1: stopped without a result". The fault is in the test. It made its token without `stops_twice`, and such a token ends the run at once and not after the pass in hand. The program makes it with `stops_twice` (ADR 1868 D5), and now the test does too. What is checked stays.
+
+## Results, 2027-01-02: the hosted run on both systems
+
+Hosted run 53291599258, commit bb1792441, Windows and Linux: every step passed on both, with clippy clean on both. The numbers are the same on both systems to the digits given.
+
+| Check | Result | Limit |
+| --- | --- | --- |
+| A, B, C, D, E, F3, G, H, I | passed | |
+| F the change of the shift against the displacements, passes 3 to 6, four states | at most 7.0e-16 | 1e-9 |
+| F2 the same against the formula | 4.43 % in every pass and state | 5 % |
+| J the near tests in that run | 282 passed, 0 failed on each system | 0 failed |
+| K the `.vtu` of the program of f2ad8ee96 and of this one, the bar and the press fit | 15188 and 236994 bytes, the same | the same |
+| L the numbers of the tightening in the file | the same bits as in the report | the same bits |
+| M changed by 1e-5, a length and a force | refused, the tightening named | refused |
+| M changed by 1e-8, a length and a force | goes on, 0 apart | 1e-6 |
+| N on from the unchanged file | the same bits | the same bits |
+| the four planted faults | caught on both systems | |
+
+- **F2 is near its limit:** the estimate was 1 %. The formula is for rigid blocks and for a force that the bar takes at the middle of the block. Nothing was changed for it.
+- **J in full:** the tests of the linear algebra, the tool server and the workspace ran in 53261031493. One failed on Windows and five on Linux: `s2_e1_built_file_equals_the_generator_mesh` on both, which is of F-1663 and of which this branch had an older state, and four that compare with numbers recorded on Windows (`docs/investigations/f1311-linux-gate/skip-list.tsv`). **All other tests of the repository run with the pull request,** and a failure there that comes from this item takes the decision back.
+- **The size of the file,** by hand: the bolted blocks of check B3 of ADR 1873, 890 nodes, 63 points of contact, two states, after four passes: 136 kB, and 361 kB with condensed bodies. Before D10 it was 133 and 358.
+
+**Decision: done,** with the word on J above.
+
+Size, actual: done; 0; 0; 0; about 1200.

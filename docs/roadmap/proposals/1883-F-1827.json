@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1883",
+  "item": "F-1827",
+  "base": "3bf79d529efe048fa7e8c708235295724cee0a23",
+  "status": "done",
+  "note": "ADR 1883, 2027-01-02: each pass of a cycle of [fatigue.states] with friction tells for every contact by which shift and turn its first side moved against the second, since the start and since the pass before, what elastic movement is left, and the largest slip with its node (passes.contacts). It decides nothing. The file of a cycle also has the numbers of the tightening of [preloads], and a file with another tightening is refused. A body that walks by the same step in every pass can still count as a cycle that repeats.",
+  "follow_ups": []
+}
