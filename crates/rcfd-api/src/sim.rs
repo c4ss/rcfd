@@ -4552,6 +4552,12 @@ impl Simulation {
         slips
     }
 
+    /// First cells of `k_omega_sst` too high for the friction of its equations (SV336, ADR 1878 D2), for the state at hand.
+    pub fn first_cells(&self) -> Option<crate::rules::RuleDiagnostic> {
+        let t = self.turb.as_ref()?;
+        crate::first_cell_hint::rule(&self.case, &self.geom.mesh, &t.walls, &t.y_plus_faces())
+    }
+
     /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.
     pub fn slow_inlet(&self) -> Option<crate::porous_inlet::SlowInlet> {
         let held = crate::porous_inlet::on(&self.case)

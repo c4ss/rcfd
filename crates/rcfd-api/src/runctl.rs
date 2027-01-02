@@ -776,6 +776,13 @@ pub fn drive(
         }
     }
     if !matches!(outcome.state, "diverged" | "failed") {
+        let first_cells = lock_sim(sim).first_cells();
+        let mut say = |d: crate::rules::RuleDiagnostic| {
+            let mut w = crate::rules::warnings_json(std::slice::from_ref(&d))[0].clone();
+            w["message"] = json!(format!("found on the state at the end of the run: {}", d.message));
+            w["fix"] = d.fix.unwrap_or(Value::Null);
+            sink(&event("warning", &mut seq, outcome.elapsed_s, w));
+        };
         let (slowed, pushed) = {
             let g = lock_sim(sim);
             (
@@ -784,10 +791,11 @@ pub fn drive(
             )
         };
         for d in slowed.into_iter().chain(pushed) {
-            let mut w = crate::rules::warnings_json(std::slice::from_ref(&d))[0].clone();
-            w["message"] = json!(format!("found on the state at the end of the run: {}", d.message));
-            w["fix"] = d.fix.unwrap_or(Value::Null);
-            sink(&event("warning", &mut seq, outcome.elapsed_s, w));
+            say(d);
+        }
+        // F-1822, ADR 1878 D2
+        if let Some(d) = first_cells {
+            say(d);
         }
     }
     let mut body = outcome.to_json();

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test first_cell_hint_f1822 a7_the_hint_speaks_between_half_and_five
+diff --git a/crates/rcfd-api/src/first_cell_hint.rs b/crates/rcfd-api/src/first_cell_hint.rs
+index 1fe2305dd..60e1c7bfa 100644
+--- a/crates/rcfd-api/src/first_cell_hint.rs
++++ b/crates/rcfd-api/src/first_cell_hint.rs
+@@ -8,7 +8,7 @@ use rcfd_core::vec3;
+ use rcfd_mesh::mesh::Mesh;
+ 
+ /// The area means of y+ (of the cell centre) for which the hint is given.
+-const BAND: std::ops::RangeInclusive<f64> = 0.5..=5.0;
++const BAND: std::ops::RangeInclusive<f64> = 0.7..=5.0;
+ 
+ /// `y_plus`: one value per wall face, patch after patch in the order of `walls`.
+ pub(crate) fn rule(case: &Case, mesh: &Mesh, walls: &[String], y_plus: &[f64]) -> Option<RuleDiagnostic> {
