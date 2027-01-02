@@ -121,8 +121,24 @@ F1 in `compressible` was met with 5.8e-4, but its estimate is 2.4e-4. F1 and F3 
 
 J3, R1, and mass and pairs of J6 were met. P3 showed nothing, since J5 fell without the fault too.
 
-**Cause of J1, J2, F4.** The runs had not settled. Momentum, energy and the turbulence equations took the partner cell across the joined ends from the iteration before. So the flow crossed the piece about once per iteration, and the heat needed as many iterations as the flow makes passes while heat spreads over the height: about 4e4 by hand here, against the 6000 of the test. J4 and J5 may have the same cause, or that of amendment 3; the next run tells.
+**Cause of J1, J2, F4.** The runs had not settled. Momentum, energy and the turbulence equations took the partner cell across the joined ends from the iteration before. So the flow crossed the piece about once per iteration, and the heat needed as many iterations as the flow makes passes while heat spreads over the height: about 2.5e4 by hand here for every factor e of the error (amendment 5), against the 6000 of the test. J4 and J5 may have the same cause, or that of amendment 3; the next run tells.
 
 **Change.** The partner cell stands in the matrix of these equations, as it did in the one of the pressure. The settled state is the same. Only a gas on joined ends takes this path.
 
 **No limit changes**, and the rows are judged again, each mode for itself. If J4 misses again, its run is continued to a tighter residual as the decision above says.
+
+## Amendment 5 (2027-01-02, before the trial): is the lagged partner the cause?
+
+The case of J1: 4 cells along a piece of 0.0625 m, a source of heat, walls of one temperature. With the partner of the iteration before, the heat goes through the piece once per iteration, which is `L / u_mean` = 0.0625 / 0.667 = 0.094 s. Heat spreads over the height in `H^2 / (pi^2 alpha)` = 2360 s, with `alpha = k / (rho cp)` = 4.3e-5 m2/s. So the error falls by e in 2360 / 0.094 = 2.5e4 iterations. Registered before any of these runs:
+
+| Row | Run | Expected |
+|---|---|---|
+| L1 | partner lagged, `compressible` and `low_mach`: iterations for a factor e in the heat rest | 2.5e4, within 30 % |
+| L2 | partner lagged: temperature error after 6000 iterations | 0.79, within 0.05 |
+| L3 | partner in the matrix, both modes: iterations until the heat rest is below 1e-6 of the source | 300 at most |
+| L4 | constant density, steady, program of the main branch, the same piece: as L1, if its energy lags too | 2.5e4, within 30 % |
+| L5 | lagged, with the tolerances of a user (1e-5): does the run stop as converged, and how wrong is its temperature then | it stops; above 0.5 |
+| L6 | a gas without joined ends, program before the change against the program after it: `solution.vtu` | equal bytes |
+| L7 | partner in the matrix, 1 and 2 threads, a piece large enough for the solver to share its work: `solution.vtu` | equal bytes |
+
+These are trials on a local machine that show the cause. L6 and L7 are checks with a limit; they are also made in the hosted run.
