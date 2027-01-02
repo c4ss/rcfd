@@ -1283,6 +1283,11 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
 - **A stop** (`--stop-file`, or the cancel of a run of a project) ends after the pass in hand and writes it in the same way, with
   `ended = "stopped"` and exit 7. A second stop ends at once without a result: write the stop file again, or cancel again. A stop
   while the bolts are tightened ends at once, since there is no pass yet.
+- **What to do with a cycle that was stopped or did not repeat:** let it go on from its file. Where it has to be used as it is, put a
+  margin on the mean stress, in Pa and the same at every node. In one press fit, from pass 8 on, the larger of two numbers was enough:
+  6 times the largest movement of the mean at any node since pass 0.4 n, where n is the last pass, and 4 times the estimate for the
+  whole model times its largest swing. The numbers of one place alone were far too small for it. This is a working margin from one case
+  and no bound ([ADR 1882](adr/1882-f1826-registration-the-swing-can-judge-that-a-cycle-repeats.md), the last note).
 - **The change at a place of your own** (F-1817, [ADR 1873](adr/1873-f1817-registration-a-cycle-goes-on-from-its-last-pass.md)):
   `change_at = ["seat", "fillet"]` in `[contact_solver]` names node sets, from `[node_sets]` or from the mesh. Each pass then tells the
   largest change in each of them as well, and `passes.at.<name>` has it with the state, the node, `nodes_above` and the `changes` of all

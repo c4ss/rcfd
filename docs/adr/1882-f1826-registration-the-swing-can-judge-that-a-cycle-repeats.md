@@ -92,3 +92,33 @@ For the lead: roadmap entries
 | --- | --- | --- | --- | --- | --- |
 | W each reason of D9 on rows by hand; over all passes of the two recorded cycles at four tolerances a reason is there exactly when the cycle does not end | met | D9 | met | exact | code verification |
 | X the bar with `"change_and_missing"`: every line but the last has a reason, the last has none | met | D9 | met | exact | code verification |
+
+## Note to amendment 2: a working margin for the mean of a cycle that was stopped early
+
+Worked out by a script from the records of ADR 1872 (the bar to pass 300, the press fit to pass 500), with no new run. **It is an observation on two cases and no check, and nothing in the code uses it.**
+
+- The mean of a node is half the sum of the two states between which its swing is largest. A distance is the von Mises stress of the difference of two tensors.
+- **A** is how far the mean moved from pass 0.4 n to pass n, **B** how far it moved from pass n to the last. Both are in per cent of the node's own mean in the table.
+- The estimate is that of the whole model in pass n (ADR 1872 D2) times the largest swing of the model.
+- Looked at are the nodes with more than a quarter of the largest swing or mean: 92 of 112 in the bar, all 882 in the press fit. About 0.02 % was still to come after pass 500 of the press fit.
+
+| Case, pass n | largest A | B, largest and 95 % | B over A of one node, largest and 95 % | largest B over largest A | largest B over the estimate |
+| --- | --- | --- | --- | --- | --- |
+| press fit, 8 | 1.41 | 7.75, 4.17 | 89, 21 | 5.5 | 2.2 |
+| press fit, 10 | 1.52 | 7.31, 4.03 | 84, 18 | 4.8 | 2.1 |
+| press fit, 15 | 1.81 | 6.44, 3.74 | 74, 13 | 3.6 | 2.5 |
+| press fit, 20 | 2.00 | 5.75, 3.47 | 48, 11 | 2.9 | 1.05 |
+| press fit, 30 | 2.27 | 4.65, 3.02 | 32, 7.3 | 2.2 | 1.5 |
+| bar, 8 | 0.048 | 0.155, 0.145 | 3.2, 3.2 | 3.2 | 2.2 |
+| bar, 15 | 0.054 | 0.117, 0.109 | 3.0, 3.0 | 2.2 | 1.8 |
+| bar, 30 | 0.061 | 0.070, 0.066 | 1.2, 1.2 | 1.2 | 1.3 |
+
+**The margin:** for a stop in pass 8 or later the larger of 6 times the largest A of any node and 4 times the estimate, in Pa, the same value for every node. Over passes 8 to 20, 25 and 30 of both cases the first half needed at most 5.5 (pass 8) and the second at most 3.8 (pass 13), so each half alone would have held.
+
+**What it is not:**
+
+- **It is from one case in practice.** The mean of the bar moves by less than 0.2 %, so the press fit sets both factors, and they were chosen with the table known.
+- **The numbers of one node or one place do not carry it.** For a node and its neighbours in pass 15 up to 20 times their own A and 14 times their own estimate were still to come. In the press fit the largest B is at nodes away from the joint, twice that on it.
+- **The von Mises stress does not see a change of the pressure part.** With all six components the first half held (5.4 at most). The second did not: 5.0 in pass 13 and 4.2 in pass 14.
+- **A part that falls slowly enough escapes.** In pass 15 the first half covers one that falls by 0.983 a pass. The late passes of the press fit fall by about 0.99, and it held there only since quicker parts moved as well.
+- A place that starts to slide after the stop is seen by neither half.
