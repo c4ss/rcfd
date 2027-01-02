@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gas_one_temperature_f1841 e1_e2_the_key_lets_a_gas_of_one_temperature_converge
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 561835390..3554bc8a3 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1735,7 +1735,7 @@ impl VarDensitySolver {
+                 *b += q * v * scale;
+             }
+         }
+-        let res = if s.energy_balance_norm && self.coef.is_none() {
++        let res = if false && s.energy_balance_norm && self.coef.is_none() {
+             let parts = residual_parts(&m, &cells);
+             parts.res_balance(parts.scale)
+         } else {
