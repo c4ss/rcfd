@@ -215,4 +215,4 @@ For the lead: roadmap entries
 
 Status: done, as a diagnosis.
 
-> ADR 1878, 2027-01-02: diagnosis. With the centre of the first cell at y+ 1 the friction of k_omega_sst is 5.5 (plate), 8 (channel) and 8 to 9 percent (pipe) below that at y+ 0.05, at 0.5 still 3.5 to 7. In: the table in the docs and the hint SV336. A key that sets omega there passed its rows for friction, but two runs did not settle (A4), so it is not in; F-1844 tries one that fades out.
+> ADR 1878, 2027-01-02, done: a diagnosis. With the centre of the first cell at y+ 1 the friction of k_omega_sst is 5.5 (plate), 8 (channel) and 8 to 9 percent (pipe) below that at y+ 0.05, at 0.5 still 3.5 to 7. In: the table in the docs and the hint SV336. A key that sets omega there passed its rows for friction, but two runs did not settle (A4), so it is not in; F-1844 tries one that fades out.
