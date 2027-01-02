@@ -115,3 +115,7 @@ Friction is taken over the smooth-pipe formula at the run's own Reynolds number,
 A2 passes when each error of the program with the key lies within -4 to +1 percent and within 1 percentage point of the right column. The judge has an error of its own: the script ends at about 1.031 on a grid without end, so the judge is about 1 percent low, and that falls on the key's side. It stays the judge, as registered.
 
 A4 for these runs: the iteration at which friction and heat, as means of two neighbouring iterations, have moved by less than 1e-4 over the last 1,500, read from the stored curve without the floor of 6,000 iterations.
+
+## Amendment 5, 2027-01-02 02:50 UTC, before the first run of A2: friction only
+
+This branch stands on a main that refuses heat together with `k_omega_sst` (the heat is in F-1796, not merged). So A2 and A3 run without the energy equation, and the stop rule and A4 look at the friction alone. No limit concerns the heat, none changes. What the key does to the heat stays unmeasured in this item. The first start, with the heat in the case, ended at the check of the case and gave no number.
