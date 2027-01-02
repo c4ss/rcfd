@@ -86,4 +86,20 @@ Hosted run 53240808197 (Ubuntu), a branch for measuring only, with the callers c
 - Today's error on the straight field does not get smaller with finer cells. The repaired report has none there, and its error on the curved field falls with every finer mesh.
 - **The repaired value is not nearer in every row.** On the curved field it is further off at the bottom on every mesh, and at the top on the coarsest tetrahedra. What is reported then is the flux that was solved, with the error of the solution on that mesh; today two errors cancel in part.
 
-**H8.** Twenty test files that read a printed wall heat, or run cases that do, ran unedited with the callers changed, with the new tests of this item: 129 of 132 tests passed. `numbers_f1806` fails on purpose. `h7_...` failed on its own case text, which did not switch the temperature on; H7 and H7c are not judged yet. `f249_default_bits::v0b_default_maps` failed too: it compares recorded bits, and ADR 1143 lists it among the tests whose bits differ on Linux without any change. One of its two values comes from a case without temperature, so the callers cannot be the cause there. In the other the cells are square and the scheme is `upwind`, where the new function returns today's bits (H4); its wall heat is -0.0599458236053065 W there and -0.0599458236053065 W by hand with today's report on Windows, equal to 15 digits. The test on Windows has not run with the callers changed.
+**H8.** Twenty test files that read a printed wall heat, or run cases that do, ran unedited with the callers changed, with the new tests of this item: 129 of 132 tests passed. `numbers_f1806` fails on purpose. `h7_...` failed on its own case text, which did not switch the temperature on; H7 and H7c are not judged yet. `f249_default_bits::v0b_default_maps` failed too, in both of its recorded values, and only one of the two is known:
+
+- The k-epsilon channel has no temperature. Its value is that of the full Linux gate 49811006578 of 2026-12-16 (0xe1140eaea17d0544), before this item; ADR 1143 lists the test for it.
+- **The heated channel moved.** In that older run it had the recorded value, 0x6c29bcc114a1784d; with the callers changed it has 0x78f1175cbd5d67fd. Its cells are square and its scheme is `upwind`. For a constant conductivity today's report multiplies the sum over the faces by it, and the new function multiplies each face. The wall heat is -0.0599458236053065 W instead of -0.059945823605306474 W. So the table above, "no test is expected to move", does not hold for the callers as they were, and H8 is missed.
+
+## Amendment 3 (2027-01-02): a constant conductivity keeps the order of today's sum
+
+Registered before its code. H4 compared only with `heat_flow_out_var`, so it could not see this.
+
+- **D6.** `EnergySolver::solved_heat_flow_out_k(patch, k)` starts from `heat_flow_out(patch, k)` and adds the same part along the face. The callers take it where the conductivity is one number.
+- **D7.** The patch for the callers is split: conduction (`heat_flow`) and the radiative flow of Rosseland (`radiative_heat_flow`), which waits for H7.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| H4b | the cases of H4, constant conductivity: `solved_heat_flow_out_k` against `heat_flow_out` | the same bits | D3 | exact | unchanged default output |
+| H9 | tetrahedra of H1, constant conductivity: `solved_heat_flow_out_k` against `solved_heat_flow_out` | 1e-12 of the largest heat | rounding of two orders of one sum | not stated | code verification |
+| H8b | H8 again with the new callers; on Linux the heated channel of `v0b_default_maps` by its value | green; 0x6c29bcc114a1784d | H8 | exact | unchanged default output |
