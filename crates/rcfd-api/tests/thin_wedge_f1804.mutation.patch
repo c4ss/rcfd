@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --test thin_wedge_f1804 h1_the_warning_names_the_angle_and_the_key
+diff --git a/crates/rcfd-api/src/thin_wedge_hint.rs b/crates/rcfd-api/src/thin_wedge_hint.rs
+index c910f2cad..73f3b97eb 100644
+--- a/crates/rcfd-api/src/thin_wedge_hint.rs
++++ b/crates/rcfd-api/src/thin_wedge_hint.rs
+@@ -11,7 +11,7 @@ use std::collections::HashMap;
+ 
+ /// The angles in rad between the two planes for which the hint is given: 0.35 is the largest that ran away, 0.5 settled; below the
+ /// lower one the planes count as parallel.
+-const ANGLES: std::ops::RangeInclusive<f64> = 0.01..=0.350001;
++const ANGLES: std::ops::RangeInclusive<f64> = 0.01..=0.3;
+ 
+ /// The smallest angle within [`ANGLES`] between two symmetry faces of one cell.
+ fn thin_wedge(case: &Case, mesh: &Mesh) -> Option<f64> {
