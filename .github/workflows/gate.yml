@@ -1,6 +1,6 @@
-# Run-only branch, never for main: F-1781 (ADR 1837), loss of a round 90 degree pipe bend, R/D 1.0 on the finer mesh.
+# Run-only branch, never for main: F-1781 (ADR 1837), loss of a round 90 degree pipe bend, R/D 1.0 tvd_van_leer on the finer mesh.
 name: Full gate
-run-name: F-1781 round pipe bends, R/D 1.0 on the finer mesh
+run-name: F-1781 round pipe bends, R/D 1.0 tvd_van_leer on the finer mesh
 on:
   workflow_dispatch:
 permissions:
@@ -27,7 +27,7 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - {radius: "1.0", scheme: upwind, fine: "1.4"}
+          - {radius: "1.0", scheme: tvd_van_leer, fine: "1.4"}
     name: pipe ${{ matrix.radius }} ${{ matrix.scheme }} ${{ matrix.fine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
