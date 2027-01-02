@@ -4839,10 +4839,19 @@ hovers and never settles they stay.
 
 `transport_mass_error = "removed"` leaves that source out of the equations of the temperature, the scalars and the species, in steady runs
 and in time. A uniform value then stays uniform, and a settled result is the same as with `kept`. The price is that the balance over the
-domain closes to the mass error only. With the
-key a steady run also solves the temperature to 1e-13 in every iteration, as it does the scalars; with `kept` it stops at 1e-4, which
-alone can carry a value a few 1e-4 of the range beyond its bounds. Two monitors give what is missing in it, counted from the mean value: `mass_error_heat` (W) for the
+domain closes to the mass error only. Two monitors give what is missing in it, counted from the mean value: `mass_error_heat` (W) for the
 temperature and `mass_error_<name>` for a scalar or species. Compare them with the heat or the flow that you read from the run.
+
+**What it costs.** Nothing without the key. With it a steady run solves the temperature to 1e-13 in every iteration, as it does the scalars,
+where `kept` stops at 1e-4; that alone can carry a value a few 1e-4 of the range beyond its bounds. Measured in a laminar channel with a
+wavy wall, 200,000 bricks, thin layers at both walls (40 times longer than thick), `simplec`, 50 iterations:
+
+| `energy.relax` | Inner iterations for the temperature, `kept` and `removed` | Whole iteration dearer by |
+| --- | --- | --- |
+| 0.9 (default) | 4.6 and 13.4 | 7 % with one scalar, about 10 % without |
+| 1 | 24.0 and 37.8 | 10 % with one scalar, about 14 % without |
+
+Runs in time solve the temperature as tightly with either value, so there the solve costs no more.
 
 Runs in time with a temperature gain most. There the temperature is carried by the flux at the start of the step, so in the first step by
 that of the start velocity. Such a start rarely goes around the bodies in the flow: a uniform start past a cylinder turns a uniform 300 K

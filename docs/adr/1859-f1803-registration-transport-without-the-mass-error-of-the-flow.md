@@ -139,3 +139,24 @@ No other iteration leaves the range by more than 1.6e-15 with `removed` when sol
 **M4: the case was too weak for its control.** The 1e-2 of amendment 1 was measured on the temperature. Scalar and species are carried by the flux after the pressure solve, so they see only what that solve leaves. The case now has `pressure_rel_tol = 0.5` in place of 1e-2, and the start velocity varies along the flow by 4 in place of 0.5 of its mean. By hand with the program without the key, `kept` then gives 0.81 for the temperature and 0.13 for scalar and species. **This case was changed after a run.** Its limits, 1e-8 and above 1e-2, were not.
 
 F-1803 stays open until both rows have run again.
+
+## Amendment 5, 2027-01-02: what the tight solve costs
+
+Measured by hand, reported, no row and no limit. The case: a channel with a wavy lower wall, 200,000 bricks (100 x 50 x 40), layers at both walls with a first cell of 1e-3 of the height and an aspect of 40, laminar at Reynolds number 500, `simplec`, `linear_upwind`, one hot wall, one scalar; 50 iterations, 2 threads. The program is a8e74d5c8 with printed counters and times, on Windows. Each pair ran twice, in turn.
+
+| `energy.relax` | `kept`, inner iterations mean (largest) | `removed` | Temperature over the rest of the iteration, `kept` | `removed` | Whole iteration dearer by |
+|---|---|---|---|---|---|
+| 0.9 (default) | 4.6 (5) | 13.4 (15) | 0.081, 0.083 | 0.152, 0.155 | 6.6 %, 6.7 % |
+| 1 | 24.0 (33) | 37.8 (41) | 0.237, 0.237 | 0.358, 0.355 | 9.8 %, 9.5 % |
+
+Other calculations ran on the machine at the same time, and the seconds of an iteration scattered by up to a half. So the cost is taken from the time of the temperature over the time of everything else in the same run, which repeats to 3 % or better. Without the scalar, whose time is taken out by calculation and not by a run, it is about 10 % and 14 %.
+
+**Is 1e-13 a need or a habit?** B1 in the program, all 40 iterations, beyond 0 and 1 (limit 1e-10):
+
+| Solved to | 1e-4 | 1e-8 | 1e-10 | 1e-11 | 1e-12 | 1e-13 |
+|---|---|---|---|---|---|---|
+| beyond | 3.2e-4 | 4.8e-9 | 6.9e-10 | 2.5e-11 | 0 | 0 |
+
+A tight solve is a need: 1e-10 misses. 1e-11 would hold with a margin of 4 and save 2 of 13 inner iterations on the channel (5 of 38 at `relax = 1`). 1e-13 stays, the value of the scalars.
+
+Without the key nothing changes, neither results nor cost. In time the temperature is solved to 1e-10 with either value, so D9 costs nothing there, and the default asked about in F-1845, which is for runs in time, does not carry this price. A default for steady runs would.
