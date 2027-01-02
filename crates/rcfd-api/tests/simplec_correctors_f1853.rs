@@ -18,7 +18,8 @@ fn sim(t: &str) -> Simulation {
     Simulation::new(&c).unwrap_or_else(|e| panic!("{e:?}\n{t}"))
 }
 
-/// 10 by 10 by 10 bricks in 0.6 x 0.5 x 0.6 that lean along x by `lean` degrees.
+/// 10 by 10 by 10 bricks in 0.6 x 0.5 x 0.6 that lean along x by `lean` degrees, or, below zero, to and fro
+/// from row to row.
 fn bricks(lean: f64) -> PathBuf {
     let id = |i: usize, j: usize, k: usize| 1 + i + (N + 1) * (j + (N + 1) * k);
     let mut nodes = String::new();
@@ -27,7 +28,8 @@ fn bricks(lean: f64) -> PathBuf {
             for i in 0..=N {
                 let at = |x: usize, l: f64| l * x as f64 / N as f64;
                 let y = at(j, 0.5);
-                let x = at(i, 0.6) + y * lean.to_radians().tan();
+                let up = if lean < 0.0 { at(j % 2, 0.5) } else { y };
+                let x = at(i, 0.6) + up * lean.abs().to_radians().tan();
                 nodes += &format!("{} {x:?} {y:?} {:?}\n", id(i, j, k), at(k, 0.6));
             }
         }
@@ -107,15 +109,6 @@ fn channel(lean: f64, solver: &str) -> String {
     )
 }
 
-/// The pipe of ADR 0050, with up to 35 degrees between its core and its ring.
-fn pipe(solver: &str) -> String {
-    format!(
-        "[mesh]\ngenerator = \"pipe_sweep\"\nnx = 17\nny = 12\nnz = 4\nr_out = 1.0\nlz = 1.0\nperiodic_z = true\n\
-         [physics]\nnu = 0.1\nbody_force = [0.0, 0.0, 1.0]\n[boundaries.wall]\nvelocity = \"fixed\"\n\
-         [solver]\nconvection = \"upwind\"\n{solver}"
-    )
-}
-
 /// What SV341 says about the case `t`.
 fn rule(t: &str) -> Option<Value> {
     let mut found = sim(t)
@@ -133,7 +126,7 @@ fn rule(t: &str) -> Option<Value> {
 fn s1_s3_the_rule_names_the_key_and_the_key_is_the_cure() {
     for (what, t) in [
         ("bricks", channel(30.0, &format!("{SIMPLEC}{ONE}"))),
-        ("pipe", pipe(&format!("{SIMPLEC}{ONE}"))),
+        ("to and fro", channel(-35.0, &format!("{SIMPLEC}{ONE}"))),
     ] {
         let d = rule(&t).unwrap_or_else(|| panic!("S1 {what}"));
         println!("S1 {what}: {}", d["message"]);
@@ -155,7 +148,7 @@ fn s2_what_is_silent() {
         ("10 degrees", channel(10.0, &format!("{SIMPLEC}{ONE}"))),
         (
             "pimple",
-            pipe(&format!("algorithm = \"pimple\"\n{ONE}")).replace("body_force = [0.0, 0.0, 1.0]\n", ""),
+            channel(30.0, &format!("algorithm = \"pimple\"\n{ONE}")).replace("body_force = [0.06, 0.0, 0.0]\n", ""),
         ),
     ] {
         assert_eq!(rule(&t), None, "S2 {what}");

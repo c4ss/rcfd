@@ -78,4 +78,5 @@ The item is done when M1 to M3, S1 to S3 and E1 pass. A missed row is reported a
 ## Amendment 1, 2027-01-02, before the code was compiled or run
 
 - **The angle is 15 degrees, not 20.** `docs/case-schema.md` already says that `simplec` with two correctors and without the key is unstable from 15 degrees ([ADR 0084](0084-wave37a-sheared-mesh-simplec-linearisation.md), sheared boxes). I had not read that table when I chose 20. My leaning bricks settled at 15 and 18, so the limit is on the safe side for them. The rows stay as they are: S1 uses 30 and 35 degrees, S2 uses 10.
+- **S1 without the pipe.** The built-in pipe mesh is being removed from rcfd (ADR 1638), so no new test may use it. In its place: bricks that lean to and fro by 35 degrees, made by the test.
 - **Silent too with `solver.frozen_flow = true`**, which solves no flow.
