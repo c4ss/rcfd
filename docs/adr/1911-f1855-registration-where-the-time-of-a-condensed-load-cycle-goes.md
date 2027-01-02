@@ -54,3 +54,62 @@ From the passes after the first, `T` being their seconds together:
 - **C2** compares the last pass alone, since the report has the dense steps and factors of each state of the last pass and not of all passes.
 - **The first pass** counts the condensation when nothing was condensed before it, so the seconds of condensing are a part of their own.
 - **The large ring is run three times:** in memory, with the file, and in memory again. A1 and A2 are judged by the run with the smaller saving of the two in memory; M2 takes the faster of them.
+
+## Amendment 1 (2027-01-02): the count, run 53266831914
+
+**The large ring,** 74 100 free unknowns, 4940 of them at the contact. The cycle repeats after 3 passes. Seconds, 4 threads; the Linux and Windows machines are different computers, so only the shares compare.
+
+| Linux, in memory | Pass 1 | Pass 2 | Pass 3 |
+| --- | --- | --- | --- |
+| all | 36.2 | 58.8 | 57.6 |
+| dense part | 24.1 | 50.4 | 49.7 |
+| factor of the bodies | 1.3 | 2.1 | 1.9 |
+| contact search | 2.7 | 3.7 | 3.5 |
+| condensing | 6.1 | 0 | 0 |
+| writing | 0.07 | 0.06 | 0.05 |
+| linear solves, and those begun below the limit | 43, 12 | 67, 7 | 62, 9 |
+| dense steps, dense factors | 339, 8 | 502, 19 | 575, 18 |
+
+| Row | Linux | Windows | |
+| --- | --- | --- | --- |
+| **A1, saving of A** | 0.324 and 0.324 | 0.333 and 0.339 | limit 0.15: **A is built** |
+| **A2, saving of B** | 0.025 and 0.026 | 0.028 and 0.028 | limit 0.15: **B is not built** |
+| C1, C3 | equal in 6 passes; the parts are 73 to 77 % of a pass of 0.2 s | the same; 75 to 79 % | met |
+| C4 | report and `.vtu` byte for byte | the same | met |
+| C2 | not run: the test asked the report for a key that is called otherwise | the same | open |
+| M2, a pass with the file over one in memory | 1.014 | 1.074 | told |
+| planted fault | caught by C1 | caught by C1 | |
+
+- **The dense part is 86 % of a pass after the first,** 85 % on Windows. In the large ring the parts that are counted make 97 %. I had expected B to be the larger of the two; it is not, since a solve that begins below the limit is one of the cheap ones.
+- **How the dense part goes with the threads** is not known: every run had 4.
+- **M1, the peak is not at the condensation, as I had estimated, but in the first solve after it** and grows a little in each pass. Most memory in GB, Linux:
+
+| | before condensing | bodies condensed | after state 1 | end | Windows, end |
+| --- | --- | --- | --- | --- | --- |
+| in memory | 0.46 | 0.82 | 1.06 | 1.09 | 0.92 |
+| factor in a file | 0.41 | 0.41 | 0.72 | 0.75 | 0.59 |
+
+- **What holds it.** Counted from the arrays: the factor of the bodies 0.34 GB, the matrix seen from the contacts 0.10 GB, its dense factor 0.10 GB. The model and the program held 0.32 GB before the condensing. The rest of the rise in the first solve, about 0.15 GB, was not taken apart; the columns for changes of a dense factor (ADR 1866 D6) are of that size.
+- **The file** takes 0.34 GB off the peak, which is the factor whole: 31 % on Linux, 36 % on Windows. Nothing else of a cycle grows with it.
+- **Older tests** of cycles, condensed bodies and the told cost: green, but for seven that do not fail by this code. Four have hashes that are known to differ on Linux. `solid_case_together_f1660` G1 waits for an edit that is with the maintainer (ADR 1866). `solid_case_sides_f1827` check I failed by its own test, which is repaired since (ADR 1883 amendment 5). `solid_continue_f1661` of `rcfd-workspace` did not find the runner, which the workflow had not built.
+
+## Amendment 2 (2027-01-02, before its code): idea A, the dense steps end when they have done enough
+
+- **D3, the key.** `[contact_solver] dense_steps = "exact"` (default) or `"enough"`, left out of hashes and written files at its default; in the library `ContactOptions::dense_steps`. With `"enough"` the conjugate gradients at the contact unknowns end at the share of part 1: 0.03 of the right-hand side, 0.0003 once the residual of the contact solve is below 1e-6 of its first value. A try that gives up early (ADR 1751, amendment 2) is judged by that share too.
+- **D4, what stays exact.** A new dense factor is used as it is. The residual that accepts a contact solve is the true one, with its limit as before.
+- **D5,** refused beside `condense = "off"`, where there are no such steps. With `"auto"` it does nothing where the run does not condense.
+- **D6.** The result is not the same in every bit as with `"exact"`. A run that goes on from a file of a cycle has the bits of one without a break, as before, if both have the same key.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| E1 | the large ring: seconds of the passes after the first, with the key over without; without it twice, the faster counts; Linux decides | at most 0.85 | the lead's 15 % | 0.68, from A1 | 1.25 | code verification (performance) |
+| E2 | the same runs: the number of passes; of each state the largest displacement and von Mises stress, the normal and the friction force and the largest pressure of the contact, each over its own value | equal; 1e-6 | the lead | equal; 1e-9 | 1e3 | code verification |
+| E3 | a small ring, no key and `"exact"` | the same report | D3 | equal | exact | unchanged default output |
+| E4 | the same with `"enough"`: fewer dense steps than without, and the results of E2 | met; 1e-6 | D3 | half the steps; 1e-9 | 2 | code verification |
+| E5, **the counter-case** | the same ring with friction 1 and a pressure of 0.1 MPa, so that hardly anything slides and the old factor fits well: dense steps, and linear solves, of the passes after the first, with the key over without | at most 1.1 each | nothing may get worse where there is little to gain | 1.0 | 1.1 | code verification (robustness) |
+| E6 | the small ring with the key, factor in memory and in a file; and stopped after pass 2 and gone on with | the same `.vtu` | D6 | equal | exact | code verification |
+| E7 | the key beside `condense = "off"` | refused at the key | D5 | met | exact | code verification |
+| E8 | C2 of part 1 with its key put right; the older tests as in C5 | as there | as there | as there | as there | code verification |
+
+- **Planted faults.** (2) The key is read and not handed on: E4 must fail. (3) The steps end early without the key too: E3 must fail, by a check that without the key some time is spent beyond the share that would do.
+- **Decision rule.** E1 at most 0.85 and E2 to E7 met: the key stays, off by default. E1 above 0.85 on Linux: the code is not merged, and the count of part 1 stays. If E5 is missed alone, the key stays and its guide says when it does harm.
