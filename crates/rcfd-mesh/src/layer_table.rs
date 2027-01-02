@@ -183,7 +183,7 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
         let most = ratios.iter().copied().max_by(|a, b| a.0.total_cmp(&b.0))?;
         let above = ratios.iter().filter(|r| r.0 > FREE_LIMIT * middle).map(|r| r.1);
         let wanted = wanted.get(name).copied();
-        let below = |w: f64| heights.iter().filter(|h| h.0 < HEIGHT_LIMIT * w).map(|h| h.1).sum();
+        let below = |w: f64| heights.iter().filter(|h| h.0 < HEIGHT_LIMIT * w).map(|h| h.1).sum::<f64>() + 0.0;
         Some(GroupLayers {
             name: name.clone(),
             area,
@@ -195,7 +195,8 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
                 middle,
                 largest: most.0,
                 place: centres[most.2],
-                above: above.sum(),
+                // an empty sum is -0.0
+                above: above.sum::<f64>() + 0.0,
             },
             layers: Spread::of(counts)?,
             height: Spread::of(heights)?,
