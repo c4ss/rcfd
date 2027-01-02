@@ -50,7 +50,7 @@ pub fn period(y: &[f64]) -> Result<(usize, f64), String> {
         if !apart {
             apart = r > APART;
         } else if r <= REPEAT_LIMIT {
-            if best.is_none_or(|b| r < b.1) {
+            if best.map_or(true, |b| r < b.1) {
                 best = Some((lag, r));
             }
         } else if best.is_some() {
