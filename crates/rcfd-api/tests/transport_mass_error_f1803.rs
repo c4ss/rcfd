@@ -1,5 +1,5 @@
 //! F-1803 (ADR 1859): `solver.transport_mass_error`. A uniform temperature, scalar and species in a flow that has not settled (M), a
-//! scalar between its bounds (B1), the settled answer and its balance (S), the default (A1) and the refusals (R1). Limits as registered.
+//! scalar between its bounds (B1, B2), the cylinder of the wind tunnel example (M5, B2, S3), the settled answer and its balance (S), the default (A1) and the refusals (R1). Limits as registered.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -137,6 +137,79 @@ fn b1_a_scalar_stays_between_its_bounds() {
     let (removed, kept) = (beyond(REMOVED), beyond(""));
     println!("B1 beyond 0 and 1: removed {removed:.1e}, limit 1e-10; kept {kept:.1e}");
     assert!(removed <= 1e-10, "{removed}");
+}
+
+/// The cylinder of `example-projects/wind-tunnel/cases/cylinder-re100.toml` from a uniform velocity: same mesh, step and solver settings,
+/// 20 steps, with a temperature of 300 K; `wall` is the text of the cylinder.
+fn cylinder(wall: &str, convection: &str, key: &str) -> Simulation {
+    build(&format!(
+        "[mesh]\ngenerator = \"cylinder_ogrid\"\nnx = 64\nny = 48\nr_in = 0.5\nr_out = 15.0\ngrading = 100.0\ndepth = 0.1\n\
+         [physics]\nnu = 0.01\nrho = 1.0\ncp = 1.0\nconductivity = 0.0143\n\
+         [initial]\nvelocity = [1.0, 0.0, 0.0]\ntemperature = 300.0\n\
+         [energy]\nenabled = true\nbuoyancy = false\n\
+         [boundaries.cylinder]\nvelocity = \"fixed\"\n{wall}\
+         [boundaries.farfield]\nvelocity = \"freestream\"\nvelocity_value = [1.0, 0.0, 0.0]\npressure = \"freestream\"\n\
+         temperature = \"fixed\"\ntemperature_value = 300.0\n\
+         [solver]\nalgorithm = \"piso\"\nconvection = \"{convection}\"\ndt = 0.0625\nend_time = 1.25\n{key}\
+         [reports.wall]\ntype = \"heat_flow\"\npatch = \"cylinder\"\n[reports.far]\ntype = \"heat_flow\"\npatch = \"farfield\"\n"
+    ))
+}
+
+/// How far the temperature leaves `lo..hi` (K) in any step.
+fn leaves(mut sim: Simulation, lo: f64, hi: f64) -> f64 {
+    let mut beyond: f64 = 0.0;
+    while !sim.is_done() {
+        sim.step();
+        for t in sim.field("T").unwrap() {
+            assert!(t.is_finite());
+            beyond = beyond.max(lo - t).max(t - hi);
+        }
+    }
+    assert_eq!(sim.failure(), None);
+    beyond
+}
+
+#[test]
+fn m5_a_uniform_temperature_past_a_cylinder_in_time() {
+    let [removed, kept] = [REMOVED, ""].map(|key| leaves(cylinder("", "linear_upwind", key), 300.0, 300.0) / 300.0);
+    println!("M5 removed {removed:.1e}, limit 1e-8; kept {kept:.1e}, above 1e-2");
+    assert!(kept > 1e-2, "the fault is not there: {kept}");
+    assert!(removed <= 1e-8, "{removed}");
+}
+
+const HOT: &str = "temperature = \"fixed\"\ntemperature_value = 310.0\n";
+
+#[test]
+fn b2_the_flow_past_a_hot_cylinder_stays_between_its_temperatures() {
+    let [removed, kept] = [REMOVED, ""].map(|key| leaves(cylinder(HOT, "upwind", key), 300.0, 310.0));
+    println!("B2 beyond 300 and 310 K: removed {removed:.1e}, limit 1e-7; kept {kept:.1e}, above 1");
+    assert!(kept > 1.0, "the fault is not there: {kept}");
+    assert!(removed <= 1e-7, "{removed}");
+}
+
+#[test]
+fn s3_the_heat_of_the_first_step_closes_with_the_monitor() {
+    let mut sim = cylinder(HOT, "upwind", REMOVED);
+    let start = sim.flux().to_vec(); // carries the temperature in the first step
+    sim.step();
+    let g = &sim.geom;
+    let (t, vol) = (sim.field("T").unwrap(), g.mesh.cell_volumes());
+    let over = t.iter().zip(vol).map(|(t, v)| (t - 300.0) * v).sum::<f64>();
+    let mean = over / vol.iter().sum::<f64>();
+    let net: f64 = start[g.n_internal..].iter().sum();
+    let heat = |name: &str| {
+        let (_, v) = sim.report_values().into_iter().find(|(n, _)| n == name).unwrap();
+        v.unwrap().value
+    };
+    // counted from 300 K, the value of every open face
+    let given = sim.monitors.last("mass_error_heat").unwrap();
+    let open = (over / 0.0625 + heat("wall") + heat("far") - mean * net - given) / heat("wall");
+    println!(
+        "S3 heat {:.6} W, mass error {given:.3e} W, open {:.1e}, limit 1e-6",
+        heat("wall"),
+        open.abs()
+    );
+    assert!(open.abs() <= 1e-6, "{open}");
 }
 
 #[test]

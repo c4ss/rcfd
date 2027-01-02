@@ -5987,8 +5987,9 @@ impl Simulation {
         if let Some(en) = &self.energy {
             self.monitors.push("res_T", "", x, en.res_t);
             if en.solver.advective {
-                let open = rcfd_fv::scalar::mass_error(&self.geom, &en.solver.t.values, self.flux());
-                self.monitors.push("mass_error_heat", "W", x, en.rho_cp * open);
+                // ADR 1859 D5: counted with the flux that carried the temperature, in time that of the start of the step
+                self.monitors
+                    .push("mass_error_heat", "W", x, en.rho_cp * en.solver.mass_error);
             }
         }
         if let Some(t) = &self.turb {

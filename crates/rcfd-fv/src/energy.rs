@@ -57,6 +57,8 @@ pub struct EnergySolver {
     pub limiter: Option<crate::gradient::Limiter>,
     /// Without the mass error of the flow, see [`SweepExtras::advective`]; `false` from [`EnergySolver::new`].
     pub advective: bool,
+    /// With [`EnergySolver::advective`]: [`scalar::mass_error`] of the last solve, with the flux that carried it.
+    pub mass_error: f64,
 }
 
 impl EnergySolver {
@@ -84,6 +86,7 @@ impl EnergySolver {
             coupled: false,
             limiter: None,
             advective: false,
+            mass_error: 0.0,
         }
     }
 
@@ -96,7 +99,7 @@ impl EnergySolver {
             Some(a) => a.clone(),
             None => uniform_gamma(&g, self.alpha),
         };
-        scalar::sweep_ext(
+        let res = scalar::sweep_ext(
             &g,
             &mut self.t,
             &SweepInputs {
@@ -117,7 +120,9 @@ impl EnergySolver {
                 limiter: self.limiter,
                 advective: self.advective,
             },
-        )
+        );
+        self.note_mass_error(phi);
+        res
     }
 
     /// One transient step of size `dt` on the face flux `phi` (the flux of the new time level): implicit Euler or BDF2
@@ -151,8 +156,15 @@ impl EnergySolver {
                 advective: self.advective,
             },
         );
+        self.note_mass_error(phi);
         self.history.push(self.t.values.clone(), dt);
         res
+    }
+
+    fn note_mass_error(&mut self, phi: &[f64]) {
+        if self.advective {
+            self.mass_error = scalar::mass_error(&self.geom, &self.t.values, phi);
+        }
     }
 
     /// Outward-normal temperature gradient at the faces of `patch` (one value per patch face).

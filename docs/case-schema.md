@@ -4839,6 +4839,11 @@ and in time. A uniform value then stays uniform, and a settled result is the sam
 domain closes to the mass error only. Two monitors give what is missing in it, counted from the mean value: `mass_error_heat` (W) for the
 temperature and `mass_error_<name>` for a scalar or species. Compare them with the heat or the flow that you read from the run.
 
+Runs in time with a temperature gain most. There the temperature is carried by the flux at the start of the step, so in the first step by
+that of the start velocity. Such a start rarely goes around the bodies in the flow: a uniform start past a cylinder turns a uniform 300 K
+into 86 to 546 K in the first step, and the last of it leaves with the flow. The `continuity` monitor does not show this, because it
+belongs to the flux after the step. Scalars and species are carried by that later flux.
+
 The key is for constant density. It is refused with `fluid.density`, `multiphase.enabled`, `phase_change.enabled` and the compressible solver,
 and where a case carries nothing. The temperature of a [`k_omega_sst` run](#temperature-in-a-run-with-k_omega_sst-f-1796-adr-1852) has this
 form always. See [ADR 1859](adr/1859-f1803-registration-transport-without-the-mass-error-of-the-flow.md).
