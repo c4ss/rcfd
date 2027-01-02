@@ -129,14 +129,15 @@ impl CarriedScalar {
     ) -> f64 {
         let old = self.field.values.clone();
         let vol = g.mesh.cell_volumes();
-        let bc = self.field.boundary_coeffs(g);
-        let bvals = self.field.boundary_values(g);
         // the joined ends of a piece (ADR 1887); turned pairs keep the plain condition
         let seam = Seam::of(g).ok().flatten();
-        let grad = (self.convection.needs_gradient()).then(|| match &seam {
-            Some(seam) => seam.gradient(g, &old, &bvals),
-            None => least_squares(g, &old, &bvals),
-        });
+        let least_squares = |g: &FvGeometry, cells: &[f64], bvals: &[f64]| match &seam {
+            Some(seam) => seam.gradient(g, cells, bvals),
+            None => least_squares(g, cells, bvals),
+        };
+        let bc = self.field.boundary_coeffs(g);
+        let bvals = self.field.boundary_values(g);
+        let grad = (self.convection.needs_gradient()).then(|| least_squares(g, &old, &bvals));
         // ADR 1886: the convection's gradient over the point neighbours
         let wide = point_neighbour_gradient(g, self.convection, &old, &bvals, &[]);
         let wide = wide.as_deref().or(grad.as_deref());

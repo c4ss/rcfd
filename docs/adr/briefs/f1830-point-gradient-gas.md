@@ -6,7 +6,7 @@ ADR: 1886
 Rules version: 10
 Model: Claude Opus 5.6
 Issued: 2027-01-02
-Size (lead): not given; not given; not given; not given; 203130
+Size (lead): not given; not given; not given; not given; 158697
 
 The lead gave this work as a message; the agent filed it here. The reading list and its sizes are the agent's.
 
@@ -20,7 +20,6 @@ The lead gave this work as a message; the agent filed it here. The reading list 
 - crates/rcfd-fv/src/varden.rs 101704
 - crates/rcfd-fv/src/gradient.rs 36344
 - crates/rcfd-api/src/upwind_gradient_opt.rs 4136
-- docs/adr/1670-f1570-registration-why-steady-flow-on-tetrahedra-does-not-settle.md 44433
 
 ## Task
 

@@ -6,7 +6,7 @@
 use crate::convection::ConvScheme;
 use crate::fvmatrix::FvMatrix;
 use crate::geometry::FvGeometry;
-use crate::gradient::least_squares_partner;
+use crate::gradient::{least_squares_partner, limiter_joined, Limiter};
 use crate::simple::normalised_residual_csr;
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_linalg::{bicgstab, cg, Amg, AmgSettings, CsrMatrix, Ilu0, SolveControl, SolveStats};
@@ -230,14 +230,15 @@ impl Seam {
         }
     }
 
-    /// [`FvMatrix::relax`] with the entries `links` counted in the rows.
-    pub fn relax(&self, m: &mut FvMatrix, alpha: f64, old: &[f64], links: &[f64]) {
+    /// Raises each diagonal to the sum over its row with the entries `links` counted, where it is smaller, and takes the rise off again
+    /// with the values `old`. [`FvMatrix::relax`] after it does what it does where no cell lies across a seam.
+    pub fn dominate(&self, m: &mut FvMatrix, old: &[f64], links: &[f64]) {
         let mut off = m.a.off_diag_abs_sum();
         self.add_off(&mut off, links);
-        for c in 0..off.len() {
-            let relaxed = m.a.diag[c].max(off[c]) / alpha;
-            m.b[c] += (relaxed - m.a.diag[c]) * old[c];
-            m.a.diag[c] = relaxed;
+        for (c, off) in off.into_iter().enumerate() {
+            let rise = (off - m.a.diag[c]).max(0.0);
+            m.b[c] += rise * old[c];
+            m.a.diag[c] += rise;
         }
     }
 
@@ -275,6 +276,17 @@ impl Seam {
         (self.faces.iter())
             .map(|e| (flux[e.f] + flux[e.g]).abs() / most)
             .fold(0.0, f64::max)
+    }
+}
+
+/// [`crate::gradient::limiter`], on a piece with joined ends with the cells across in the range of a cell.
+pub fn limiter(geom: &FvGeometry, cells: &[f64], bvals: &[f64], grad: &[Vec3], kind: Limiter) -> Vec<f64> {
+    match Seam::of(geom) {
+        Ok(Some(seam)) => {
+            let across = seam.cells_across(geom, cells, bvals);
+            limiter_joined(geom, cells, &across, grad, kind, &seam.points)
+        }
+        _ => crate::gradient::limiter(geom, cells, bvals, grad, kind),
     }
 }
 
