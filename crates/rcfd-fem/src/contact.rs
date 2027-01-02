@@ -59,6 +59,7 @@ use std::hash::{Hash, Hasher};
 #[macro_use]
 pub mod keep;
 
+pub mod against;
 pub mod approach;
 pub mod condense;
 mod covered;

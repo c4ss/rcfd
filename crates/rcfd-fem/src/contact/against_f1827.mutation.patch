@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --lib d_a_fine_patch_counts_by_its_area
+diff --git a/crates/rcfd-fem/src/contact/against.rs b/crates/rcfd-fem/src/contact/against.rs
+--- a/crates/rcfd-fem/src/contact/against.rs
++++ b/crates/rcfd-fem/src/contact/against.rs
+@@ -126,7 +126,7 @@
+             let equation = |(v, s): (usize, f64)| (self.dofs.equation(v, 0).expect("checked node"), s);
+             Some(Point {
+                 entry,
+-                area: pair.areas[entry],
++                area: pair.areas[entry].signum(),
+                 at,
+                 carried: shares.map(|side| side.into_iter().map(equation).collect()),
+                 normal: kin.normal.map(|n| n / square.sqrt()),

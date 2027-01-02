@@ -179,9 +179,11 @@ fn g_h_it_goes_on_from_both_forms() {
 
     let bytes = std::fs::read(&file).unwrap();
     let first = b"rcfd solid cycle checkpoint 2\n";
-    // the rows of the swing are the end of the body: their number, then the name, the print and the two passes of the model
-    let rows = 8 + 8 + 8 + 8 + 2 * (1 + 3 * 8);
-    let body = &bytes[first.len() + 8..bytes.len() - 8 - rows];
+    // what the form before does not have is the end of the body: two lists, whose length alone is left when they are empty
+    let mut state = Cycle::read(&bytes).unwrap();
+    (state.swings, state.moves) = (Vec::new(), Vec::new());
+    let bytes = state.bytes();
+    let body = &bytes[first.len() + 8..bytes.len() - 8 - 16];
     let sum = rcfd_core::hash::fnv64(body).to_le_bytes();
     let length = (body.len() as u64).to_le_bytes();
     let old = [&first[..], &length[..], body, &sum[..]].concat();

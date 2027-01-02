@@ -4,10 +4,11 @@
 use super::bodies::BodiesSetup;
 use super::fatigue_states::SolvedState;
 use super::places::Places;
+use super::sides::Moves;
 use super::swing::{moved, trail, Moved, Place, Row};
 use super::*;
 use rcfd_core::cancel;
-use rcfd_fem::contact::keep::cycle::{Cycle, SwingSet, WatchedSet};
+use rcfd_fem::contact::keep::cycle::{Cycle, MovedSides, SwingSet, WatchedSet};
 use rcfd_fem::contact::keep::print;
 use rcfd_fem::contact::{ContactPair, Target};
 use rcfd_fem::recover::von_mises;
@@ -312,6 +313,8 @@ pub(super) struct Passes<'a> {
     entries: Option<[Value; 2]>,
     /// What moved in the last pass: in the whole model, then in each set; empty before the second pass.
     moved: Vec<Moved>,
+    /// How the sides of the contacts moved (F-1827); empty without contacts.
+    sides: Moves<'a>,
 }
 
 /// What the passes of a cycle say in the report.
@@ -349,7 +352,30 @@ impl<'a> Passes<'a> {
             swing: Vec::new(),
             entries: None,
             moved: Vec::new(),
+            sides: Moves::default(),
         }
+    }
+
+    /// Follows the sides of the contacts.
+    pub(super) fn sides(mut self, sides: Moves<'a>) -> Passes<'a> {
+        self.sides = sides;
+        self
+    }
+
+    /// Takes how the sides of the contacts moved in the pass `now`, whose points are `closed` state by state; before
+    /// [`Passes::after`], which tells it.
+    pub(super) fn moved(
+        &mut self,
+        now: &[SolvedState],
+        closed: &[&[Vec<bool>]],
+        mesh: &SolidMesh,
+    ) -> rcfd_fem::Result<()> {
+        self.sides.take(now, closed, mesh)
+    }
+
+    /// How they moved so far, for the state of the cycle.
+    pub(super) fn moves(&self) -> Vec<MovedSides> {
+        self.sides.so_far()
     }
 
     /// Lets the swing judge if `yes`.
@@ -417,6 +443,7 @@ impl<'a> Passes<'a> {
             of.map_or_else(|| vec![None; state.changes.len()], |s| s.2.clone())
         };
         self.swing = row("", 0);
+        self.sides.go_on(&state.moves, state.changes.len());
         for set in &mut self.watched {
             set.swing = row(&set.name, print(&set.within));
         }
@@ -544,6 +571,7 @@ impl<'a> Passes<'a> {
             "; in the whole model {}",
             c.moved.line(&self.swing, self.max, &self.names)
         );
+        text += &self.sides.line();
         self.entries = Some(c.moved.entries(&self.swing, self.max, &self.names, mesh));
         let mut entry = self.entry(number);
         entry["tolerance"] = json!(self.tolerance);
@@ -596,6 +624,9 @@ impl<'a> Passes<'a> {
         if !self.at.is_empty() {
             v["at"] = Value::Object(self.at.clone());
         }
+        if let Some(contacts) = self.sides.entry() {
+            v["contacts"] = contacts;
+        }
         v
     }
 
@@ -621,6 +652,7 @@ impl<'a> Passes<'a> {
             entry["at"][&set.name]["own_changes"] = share(1);
             add(&mut entry["at"][&set.name], &set.swing);
         }
+        self.sides.add_changes(&mut entry);
         if let Some(why) = no_estimate(&self.changes).filter(|_| repeated && !self.told_by_kind()) {
             entry["no_estimate"] = json!(why);
         }

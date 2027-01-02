@@ -5,7 +5,7 @@ use super::*;
 
 /// The first bytes of such a file, with the number of its form.
 pub(super) const FIRST: &[u8] = b"rcfd solid cycle checkpoint 3\n";
-/// Those of the form before, which has no [`Cycle::swings`] (ADR 1882 D7).
+/// Those of the form before, which has no [`Cycle::swings`] (ADR 1882 D7) and no [`Cycle::moves`] (ADR 1883 D10).
 const SECOND: &[u8] = b"rcfd solid cycle checkpoint 2\n";
 /// The same of any form.
 pub(super) const ANY: &[u8] = b"rcfd solid cycle checkpoint ";
@@ -17,6 +17,10 @@ pub type WatchedSet = (String, u64, Vec<Option<[f64; 2]>>);
 /// The name of a set, empty for the whole model, the number of the list of its nodes, and how the swing between the states, their
 /// mean and the sum of the normal stresses of the mean changed in each pass, as shares of the swing (ADR 1882).
 pub type SwingSet = (String, u64, Vec<Option<[f64; 3]>>);
+
+/// Of a contact: the movement of its first side against the second at each point in each state, and of each pass the largest
+/// change of the shift, the turn and the slip (ADR 1883).
+pub type MovedSides = (Vec<Vec<Vec3>>, Vec<Option<[f64; 3]>>);
 
 /// What the next pass reads of those before it (B3).
 #[derive(Debug, Clone, PartialEq)]
@@ -37,6 +41,8 @@ pub struct Cycle {
     pub factor: Option<FactorOf>,
     /// What the swing did; empty in a file of form 2.
     pub swings: Vec<SwingSet>,
+    /// How the sides of each contact moved; empty in a file of form 2.
+    pub moves: Vec<MovedSides>,
 }
 stored!(ContactState {
     displacement,
@@ -53,7 +59,8 @@ stored!(Cycle {
     end,
     stress,
     factor;
-    swings
+    swings,
+    moves
 });
 
 impl Cycle {
@@ -62,6 +69,7 @@ impl Cycle {
         let mut body = Vec::new();
         self.put(&mut body);
         self.swings.put(&mut body);
+        self.moves.put(&mut body);
         framed(FIRST, body)
     }
 
@@ -86,6 +94,7 @@ impl Cycle {
             let mut state = Cycle::get(&mut body)?;
             if third.is_some() {
                 state.swings = Stored::get(&mut body)?;
+                state.moves = Stored::get(&mut body)?;
             }
             Some(state)
         };

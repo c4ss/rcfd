@@ -1256,6 +1256,19 @@ cycle = ["fired", "idle"]       # all states, in the order of one pass
 - **One case, not a rule:** in that press fit, held against its pass 500, the place with the largest swing had 0.02 % of the swing still
   to come after pass 3, and its mean stress 0.7 % of the swing, which took 170 passes to come below 0.1 %. At the worst place of the
   model it was 0.5 % and 1.7 %.
+- **Whether a body walks** (F-1827, [ADR 1883](adr/1883-f1827-registration-how-the-sides-of-a-contact-move.md)). Friction can carry a ring
+  round its seat or along it by a little in every pass. `passes.contacts.<name>` says for each contact and state how its first side moved
+  against the second: the rigid motion that fits best, each point with its area, as `shift` (m) of the told `centre` and `turn` (rad, a vector
+  about it). `moved` is the rms of that motion at the points and `rest` that of what it leaves, the elastic movement: where `rest` is
+  larger, the surfaces breathe more than they move. `slip` is the largest movement along the surface at a closed point, with the nearest
+  node; it is how far the two places lie from each other, not the length of the way. All are since the unloaded start, and `change` has
+  the same since the pass before. `state` names the state with the largest change, and `changes` has one value a pass. A change that stays the
+  same from pass to pass is a body that walks. The line of a pass tells the contact with the largest change.
+- **It decides nothing.** A body that walks by the same step in every pass can have a stress that repeats, and the cycle then counts as
+  repeated: look at `change`.
+- **On a part of a ring**, as in a quarter model with symmetry planes, a swelling shows as a `shift` along the middle of the arc, since the
+  centre of the surface lies off the axis. Points on one line, or on a strip a thousand times longer than wide, give no `turn`: it is
+  `null`, with `turn_unknown`, and `rest` then holds the turn too. `left_out` counts points with nothing opposite in the undeformed model.
 - **`repeat_at` helps where the place that counts does not creep.** In the bar the place with the largest swing was settled after pass 2,
   the whole model to 2e-4 after about 55. In the press fit all places crept alike: 300 passes at the place with the largest swing, 400 for
   the whole model.
@@ -2255,7 +2268,7 @@ With `state_path = "cycle"` the two options work from pass to pass (F-1817):
   others. Another mesh, material, constraint, tie, contact, preload, load, list or order of the states, or another `steps` is refused by name
   before anything is solved.
 - **The size of the file** is about 48 bytes for each node, times the number of states plus one: 0.3 GB for a million nodes and five
-  states. With condensed bodies come 24 bytes for each pair of unknowns that the contacts couple. The dense factor itself is not in the
+  states. Each point of a contact adds 24 bytes for each state. With condensed bodies come 24 bytes for each pair of unknowns that the contacts couple. The dense factor itself is not in the
   file; it is made again. Measured with 890 nodes and two states: 133 kB, and 358 kB with condensed bodies.
 - The report has `continued` with `from` and `passes_before`. In a project `start_run` with `continue_from` does the same.
 

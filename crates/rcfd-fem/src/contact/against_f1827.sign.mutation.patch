@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --lib a_a_ring_shifted_and_turned_in_its_hole
+diff --git a/crates/rcfd-fem/src/contact/against.rs b/crates/rcfd-fem/src/contact/against.rs
+--- a/crates/rcfd-fem/src/contact/against.rs
++++ b/crates/rcfd-fem/src/contact/against.rs
+@@ -188,7 +188,7 @@
+         let turn = nearest(&places, centre, &second).turn.unwrap_or_default();
+         let one = |(p, b): (&Point, &Vec3)| {
+             let over = cross(turn, sub(p.at[0], p.at[1]));
+-            sub(sub(of(&p.carried[0]), *b), over)
++            sub(sub(*b, of(&p.carried[0])), over)
+         };
+         Ok(self.points.iter().zip(&second).map(one).collect())
+     }

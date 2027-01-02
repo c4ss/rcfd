@@ -67,3 +67,10 @@ The carrier of F and G: a long bar, held at one end and resting on rollers, carr
 For the lead: roadmap entries
 
 > F-1827: each pass of a cycle of states tells for every contact by which shift and turn its first side moved against the second, since the start and since the pass before, what elastic movement is left, and the largest slip with its node.
+
+## Amendment 1, 2027-01-02: with the code written and nothing compiled
+
+- **Check D** moves the face by `x^2` along its normal, not along x: only then does the movement have a turn. The integrals over x from 0 to 2 give the shift 4/3 and the turn -2 about y.
+- **The names in the report** under `passes.contacts.<name>`: `centre`, `area`, `points`, `left_out`, `state`, `states` and at the end of the cycle `changes` with `shift`, `turn` and `slip`. A state has `shift`, `turn`, `moved`, `rest`, `slip` (`length`, `node`, `position`) and `change` with the same, which is `null` in the first pass. `turn_unknown` stands at the contact.
+- **F3** reads the line of the pass that the program gives to whoever watches the run.
+- **The test of F-1826** was changed as announced: it asks the state for its bytes with both lists empty.

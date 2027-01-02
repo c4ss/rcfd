@@ -6,6 +6,7 @@
 use super::bodies::{at_table, circles, contact_fields, name_bodies, BodiesSetup, ContactFields};
 use super::damage::heats;
 use super::last_pass::{Passes, Stress, Told, Watched};
+use super::sides::Moves;
 use super::*;
 use rcfd_core::cancel;
 use rcfd_fem::contact::approach::{self, Until};
@@ -67,6 +68,8 @@ struct Found {
     sections: Vec<SectionState>,
     /// How a body that starts open came to touch (ADR 1742).
     opened: Vec<Value>,
+    /// Whether each point of each contact is closed, in the order of the pairs.
+    closed: Vec<Vec<bool>>,
 }
 
 /// What the solves of all states found.
@@ -470,6 +473,10 @@ impl Shared<'_> {
             }
             None => None,
         };
+        let mut closed = vec![Vec::new(); pairs.len()];
+        for n in solution.contact().iter().flat_map(|c| &c.nodes) {
+            closed[n.pair].push(n.force > 0.0);
+        }
         let sections = match (&self.tightened, &cut) {
             (Some(t), Some(cut)) => t.sections(cut, solution.result())?,
             _ => Vec::new(),
@@ -483,6 +490,7 @@ impl Shared<'_> {
             contact,
             sections,
             opened,
+            closed,
         };
         Ok((solved, found, end))
     }
@@ -630,7 +638,8 @@ pub(super) fn solve(
                 Watched::both(repeat_at, change_at, whole.mesh()).map_err(|(_, m)| vec![at_table(t, TABLE, m)])?;
             let mut passes = Passes::new(names, bodies, *max_passes, *tolerance, watched)
                 .judging(*judges_missing, *floor)
-                .by_swing(*by_swing);
+                .by_swing(*by_swing)
+                .sides(Moves::new(&whole, bodies, &shared.pairs, states).map_err(|e| failed("the contacts", e))?);
             // ADR 1868 D5: from here on there is something to write, so a stop ends after the pass in hand
             cancel::by_long_steps();
             let mut pass = 1;
@@ -659,6 +668,10 @@ pub(super) fn solve(
                 }
                 now.sort_by_key(|(k, _, _)| *k);
                 let (now, found): (Vec<_>, Vec<_>) = now.into_iter().map(|(_, s, f)| (s, f)).unzip();
+                let closed: Vec<&[Vec<bool>]> = found.iter().map(|f| &f.closed[..]).collect();
+                passes
+                    .moved(&now, &closed, whole.mesh())
+                    .map_err(|e| failed("the contacts", e))?;
                 let told = passes.after(pass, before.as_deref(), &now, whole.mesh(), &shared.places);
                 let stress: Vec<Stress> = now.iter().map(|s| s.stress.clone()).collect();
                 let (changes, sets) = passes.so_far();
@@ -669,6 +682,7 @@ pub(super) fn solve(
                     changes,
                     sets,
                     swings: passes.swings(),
+                    moves: passes.moves(),
                     end: end.clone(),
                     stress,
                     factor: bodies.options.kept_bodies.factor_of(),
