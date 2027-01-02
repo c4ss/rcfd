@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-io --target-dir target/mutation --test lost_faces_f1776 b_all_lost_lost_to_two_and_a_face_twice_in_a_group
+diff --git a/crates/rcfd-io/src/common.rs b/crates/rcfd-io/src/common.rs
+--- a/crates/rcfd-io/src/common.rs
++++ b/crates/rcfd-io/src/common.rs
+@@ -242,7 +242,7 @@
+                         owner.insert(k, i);
+                         bnd.push(f);
+                     }
+-                    Some(&o) if names[o] != g.name => {
++                    Some(&o) if o <= i => {
+                         elsewhere.entry(o).or_default().insert(k);
+                     }
+                     Some(_) => {}

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-io --target-dir target/mutation --test lost_faces_f1776 a_the_box_in_three_formats
+diff --git a/crates/rcfd-io/src/common.rs b/crates/rcfd-io/src/common.rs
+--- a/crates/rcfd-io/src/common.rs
++++ b/crates/rcfd-io/src/common.rs
+@@ -260,7 +260,7 @@
+             lost.push(LostFaces {
+                 group: g.name.clone(),
+                 kept: bnd.len(),
+-                taken: elsewhere.iter().map(|(&o, f)| (names[o].clone(), f.len())).collect(),
++                taken: elsewhere.iter().map(|(_, f)| (g.name.clone(), f.len())).collect(),
+             });
+         }
+         if !bnd.is_empty() {
