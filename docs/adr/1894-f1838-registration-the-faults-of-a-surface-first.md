@@ -4,7 +4,7 @@ Status: **REGISTERED 2027-01-02, before any code of F-1838 and before any run.**
 
 Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1838-faults-of-a-surface-first.md` ([the brief](briefs/f1838-faults-of-a-surface-first.md)). Rules: `docs/process/agent-rules.md`, version 10.
 
-Size (agent): todo; 0; 0; 0; 30955
+Size (agent): done; 0; 0; 0; 30955
 
 ## What there is (read from the code, not run)
 
@@ -52,3 +52,14 @@ New test: `crates/rcfd-mesh/tests/surface_faults_first_f1838.rs`, on a box.
 "What there is" was wrong in one point, found while reading on: open edges and edges with more than two triangles do not run through nine tries. The remesher refuses them before the first filling, with "remesh needs a closed manifold surface (every edge used by exactly two triangles)". That is quick, but has no number and no place. The nine tries are for triangles turned to different sides, sheets that touch in a point, and inside out.
 
 So D1 also holds where the remesher refuses the surface at the first try: `volume_mesh` then ends with the faults in the words of D3. `remesh` itself keeps its message. Row F1 is as it was.
+
+## Addendum 1 (2027-01-02): results of run 53238254590 (`ubuntu-24.04`, on the join of the branches of ADR 1745, 1835 and 1844)
+
+| Row | Result |
+|---|---|
+| F1 | **met:** all five surfaces are refused after 1 try with their number, place and advice. |
+| F2 | **met:** 4 edges. |
+| F3 | **met.** |
+| F4 | **met:** none of the existing tests was edited. |
+
+Both planted faults are caught. With M1 the same triangle took 9 tries until the refusal, with M2 the box that is inside out took 5 and was told to use a smaller size. The item is **done**.
