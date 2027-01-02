@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test gas_wall_forces_f1836 b2_c1_m1_a_turbulent_gas_against_constant_density
+diff --git a/crates/rcfd-fv/src/varden/loads.rs b/crates/rcfd-fv/src/varden/loads.rs
+index 9414de20b..a52961d1a 100644
+--- a/crates/rcfd-fv/src/varden/loads.rs
++++ b/crates/rcfd-fv/src/varden/loads.rs
+@@ -34,7 +34,7 @@ impl VarDensitySolver {
+         for (mu, t) in mu[g.n_internal..].iter_mut().zip(self.t.boundary_values(g)) {
+             *mu = self.settings.mu.at(t);
+         }
+-        if let Some(closure) = self.closure.as_ref().filter(|_| turbulent) {
++        if let Some(closure) = self.closure.as_ref().filter(|_| turbulent && false) {
+             let added = closure.lock().unwrap_or_else(PoisonError::into_inner).mu_t_faces();
+             for (mu, t) in mu.iter_mut().zip(added).skip(g.n_internal) {
+                 *mu += t;
