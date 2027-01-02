@@ -135,13 +135,18 @@ fn diag(path: &str, message: impl Into<String>) -> Diagnostic {
     }
 }
 
-/// Read a text given as a file (confined to the sandbox when there is one) or inline.
-fn text_of(case: &Case, file_key: &str, text_key: &str) -> Result<Option<(String, String)>, Diagnostic> {
-    let file = gs(case, &format!("chemistry.{file_key}"));
-    let inline = gs(case, &format!("chemistry.{text_key}"));
+/// Read a text given as a file (confined to the sandbox when there is one) or inline; both keys are in `section`.
+pub(crate) fn text_of(
+    case: &Case,
+    section: &str,
+    file_key: &str,
+    text_key: &str,
+) -> Result<Option<(String, String)>, Diagnostic> {
+    let file = gs(case, &format!("{section}.{file_key}"));
+    let inline = gs(case, &format!("{section}.{text_key}"));
     if !file.is_empty() && !inline.is_empty() {
         return Err(diag(
-            &format!("chemistry.{text_key}"),
+            &format!("{section}.{text_key}"),
             format!("give either {file_key} or {text_key}, not both"),
         ));
     }
@@ -152,36 +157,36 @@ fn text_of(case: &Case, file_key: &str, text_key: &str) -> Result<Option<(String
                 Ok(true) => {}
                 Ok(false) => {
                     return Err(diag(
-                        &format!("chemistry.{file_key}"),
+                        &format!("{section}.{file_key}"),
                         format!("file '{file}' is outside the sandbox"),
                     ))
                 }
-                Err(e) => return Err(diag(&format!("chemistry.{file_key}"), e)),
+                Err(e) => return Err(diag(&format!("{section}.{file_key}"), e)),
             }
         }
         return match std::fs::read_to_string(&path) {
-            Ok(t) => Ok(Some((format!("chemistry.{file_key}"), t))),
+            Ok(t) => Ok(Some((format!("{section}.{file_key}"), t))),
             Err(e) => Err(diag(
-                &format!("chemistry.{file_key}"),
+                &format!("{section}.{file_key}"),
                 format!("cannot read {}: {e}", path.display()),
             )),
         };
     }
     if !inline.is_empty() {
-        return Ok(Some((format!("chemistry.{text_key}"), inline)));
+        return Ok(Some((format!("{section}.{text_key}"), inline)));
     }
     Ok(None)
 }
 
 /// Read and parse the mechanism of the case. The error carries the key and, for syntax errors, the line.
 fn load_mechanism(case: &Case) -> Result<(Mechanism, String), Diagnostic> {
-    let Some((key, mech_text)) = text_of(case, "mechanism", "mechanism_text")? else {
+    let Some((key, mech_text)) = text_of(case, "chemistry", "mechanism", "mechanism_text")? else {
         return Err(diag(
             "chemistry.mechanism",
             "a chemistry model needs a mechanism (chemistry.mechanism file or chemistry.mechanism_text)",
         ));
     };
-    let thermo = text_of(case, "thermo", "thermo_text")?;
+    let thermo = text_of(case, "chemistry", "thermo", "thermo_text")?;
     Mechanism::from_chemkin(&mech_text, thermo.as_ref().map(|(_, t)| t.as_str()))
         .map(|m| (m, key.clone()))
         .map_err(|e| Diagnostic {

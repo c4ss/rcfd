@@ -29,6 +29,9 @@ impl VarDensitySolver {
         if self.settings.real.is_some() {
             return refuse("the variable-density solver changes its mesh with an ideal gas only");
         }
+        if self.settings.mixture.is_some() {
+            return refuse("a gas of several species is not carried to another mesh yet (ADR 1693)");
+        }
         if self.closure.is_some() || self.sources.is_some() {
             return refuse(
                 "the variable-density solver does not carry a turbulence model or given sources to another mesh yet",
@@ -102,6 +105,7 @@ impl VarDensitySolver {
             self.t.on_mesh(t, faces),
             settings,
             levels,
+            Vec::new(),
         )?;
         next.rho = rho;
         next.mass = next.total_mass();
