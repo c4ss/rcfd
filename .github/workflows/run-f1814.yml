@@ -9,9 +9,11 @@ env:
 jobs:
   mesh:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 60
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.99.0"
@@ -20,18 +22,25 @@ jobs:
           set +e; bad=0
           cargo fmt --all --check || { bad=1; echo "RESULT fmt FAILED"; }
           t() { timeout 4000 cargo test --release --locked -p rcfd-cli --test valve_discharge_f1814 $1 -- --exact --include-ignored --nocapture > t.log 2>&1; r=$?; grep -vE "Compiling|Downloaded|Downloading" t.log | cut -c1-3000 | tail -60; [ $r = 0 ] && echo "RESULT $1 ok" || { bad=1; echo "RESULT $1 FAILED $r"; }; }
-          mkdir -p keep; ( while sleep 2; do cp /tmp/rcfd-f1814-fast-*/valve.rcfdmesh keep/ 2>/dev/null; done ) & copy=$!
-          t c1_the_ring_and_the_coefficient_of_a_known_flow
-          t c2_the_surface_of_the_quarter_is_closed
-          t f1_the_path_from_the_surface_to_the_coefficient
-          t the_start_of_stage_2_holds
-          cargo clippy --locked -p rcfd-cli --test valve_discharge_f1814 -- -D warnings || { bad=1; echo "RESULT clippy FAILED"; }
-          git apply crates/rcfd-cli/tests/valve_discharge_f1814.mutation.patch && ! cargo test --release --locked -p rcfd-cli --test valve_discharge_f1814 c1_ > m.log 2>&1 && grep -q "0 passed; 1 failed" m.log && echo "RESULT fault caught" || { bad=1; echo "RESULT fault NOT caught"; }
-          kill $copy; ls -l keep
+          mkdir -p keep
+          t() { ( while sleep 2; do cp /tmp/rcfd-f1814-*/valve.rcfdmesh keep/$2.rcfdmesh 2>/dev/null; done ) & copy=$!
+            timeout 2400 cargo test --release --locked -p rcfd-cli --test valve_discharge_f1814 $1 -- --exact --include-ignored --nocapture > t.log 2>&1; r=$?
+            sleep 3; kill $copy; cp /tmp/rcfd-f1814-*/valve.rcfdmesh keep/$2.rcfdmesh 2>/dev/null; rm -rf /tmp/rcfd-f1814-*
+            grep -vE "Compiling|Downloaded|Downloading" t.log | cut -c1-3500 | tail -40
+            [ $r = 0 ] && echo "RESULT $2 ok" || { bad=1; echo "RESULT $2 FAILED $r"; }
+            [ -f keep/$2.rcfdmesh ] && { echo "MESH ratios of $2"; python3 .github/mesh_ratio.py keep/$2.rcfdmesh 2>&1 | sed "s/^/MESH /"; }; }
+          t c1_the_ring_and_the_coefficient_of_a_known_flow c1
+          t c2_the_surface_of_the_quarter_is_closed c2
+          t mesh_proof_fast fast
+          t mesh_proof_4mm coarse
+          t mesh_proof_4mm_medium medium
+          cargo clippy --locked -p rcfd-cli --test valve_discharge_f1814 -- -D warnings && echo "RESULT clippy ok" || { bad=1; echo "RESULT clippy FAILED"; }
+          git show 0df5d54a2:crates/rcfd-cli/tests/valve_discharge_f1814.rs > crates/rcfd-cli/tests/valve_discharge_f1814.rs
+          t mesh_proof_4mm old_coarse
           exit $bad
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: fast-valve-mesh
-          path: keep/valve.rcfdmesh
+          name: valve-meshes
+          path: keep/*.rcfdmesh
           retention-days: 7
