@@ -1,0 +1,54 @@
+name: "Run only: F-1855, dense steps that end when they have done enough"
+on:
+  push:
+    branches: [gate/f1855b]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  small:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: "1.99.0", components: clippy }
+      - shell: bash
+        run: |
+          set +e; bad=0; T=solid_cycle_spent_f1855
+          cargo clippy --keep-going --locked -p rcfd-fem -p rcfd-api -p rcfd-cli --lib --bins --test $T -- -D warnings > c.log 2>&1 && echo "RESULT clippy ok" || { bad=1; grep -aE '^(error|warning)' -A14 c.log | head -120; echo "RESULT clippy FAILED"; }
+          t() { cargo test --release --locked -p rcfd-cli --test $T "$@" -- --nocapture --test-threads=1 > t.log 2>&1; }
+          t && echo "RESULT small rows ok" || { bad=1; echo "RESULT small rows FAILED"; }; grep -aE "^[CE][1-7]|^test |panicked|^error" -A3 t.log | cut -c1-400 | head -150
+          for p in crates/rcfd-cli/tests/$T*.mutation.patch; do n=$(head -1 $p | awk '{print $NF}'); git apply $p && { t $n; grep -aq "0 passed; 1 failed" t.log && echo "RESULT $p caught: $(grep -a 'panicked' -A2 t.log | tr -d '\n' | cut -c1-300)" || { bad=1; echo "RESULT $p NOT caught"; }; git apply -R $p; }; done
+          # C4: the program of the base and this one, the same case from the same folder
+          cargo build --release --locked -p rcfd-cli; d=$(find target -type d -path "*f1855/small" | head -1); mkdir -p c4 prog; cp target/release/rcfd* prog/
+          one() { rm -rf c4/x; mkdir c4/x; cp $d/case.toml $d/m.msh c4/x/; (cd c4/x; ../../$1 solid case.toml > out.txt 2> log.txt; echo "exit $?"); mv c4/x c4/$2; }
+          one prog/rcfd ours; git worktree add -q base d60c7edcec3b5d3143fc28a9cf9511efe1f21538; (cd base; cargo build --release --locked -p rcfd-cli --target-dir ../target-base); one target-base/release/rcfd base
+          ls -l c4/ours c4/base; for f in r.json r.vtu; do cmp c4/ours/$f c4/base/$f && [ -s c4/ours/$f ] && echo "RESULT C4 $f ok" || { bad=1; echo "RESULT C4 $f differs"; diff c4/ours/$f c4/base/$f | cut -c1-200 | head; }; done
+          grep "cycle: pass" c4/ours/log.txt
+          # the older tests of cycles, condensed bodies and the told cost
+          cargo build --release --locked -p rcfd-runner
+          for c in rcfd-fem rcfd-api rcfd-cli rcfd-workspace; do for f in $(grep -lE "state_path|[cC]ondense|say_took|took:" crates/$c/tests/*.rs | grep -v f1855); do n=$(basename $f .rs); cargo test --release --locked -p $c --test $n > o.log 2>&1 && echo "RESULT $n ok" || { bad=1; echo "RESULT $n FAILED"; grep -aE "panicked|FAILED|^error" -A2 o.log | cut -c1-300 | head -20; }; rm -f target/release/deps/$n-*; done; done
+          exit $bad
+  large:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 340
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with: { toolchain: "1.99.0" }
+      - shell: bash
+        run: cargo test --release --locked -p rcfd-cli --test solid_cycle_spent_f1855 e1_ -- --ignored --nocapture
