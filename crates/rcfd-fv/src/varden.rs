@@ -2243,6 +2243,24 @@ impl VarDensitySolver {
         let grad_corr = green_gauss(&g, &p_new, &bv_new, 0);
         // body force present: u = HbyA0 + Rec(rAU f.S - (rAU - rAtU) snGrad p_old |S| - rAtU snGrad p_new |S|)
         let face_corr: Option<Vec<Vec3>> = body.as_ref().map(|bf| {
+            if let (Some(source), true) = (&balanced, vec3::norm(s.body_force) > 0.0) {
+                // ADR 1887 amendment 3: with the coefficients of the cell, as the momentum equation has them. Those of the faces
+                // leave a settled state off its balance wherever the coefficient changes from cell to cell, as at an opening.
+                let mut change = vec![0.0; mesh.n_faces()];
+                for f in (0..mesh.n_faces()).filter(|&f| !g.empty[f]) {
+                    let o = mesh.owner()[f];
+                    if f < n_int {
+                        change[f] = g.lap_coeff[f] * (dp[mesh.neighbour()[f]] - dp[o]);
+                    } else if !pbc.fixed_u[f - n_int] {
+                        let co = &pbc.coeffs[f - n_int];
+                        change[f] = vec3::norm(sf[f]) * (co.gradient(p_new[o]) - co.gradient(p_old[o]));
+                    }
+                }
+                let change = self.reconstruct(&change);
+                return (0..n)
+                    .map(|c| vec3::sub(vec3::scale(source[c], r_au[c]), vec3::scale(change[c], r_atu[c])))
+                    .collect();
+            }
             let r_au_f = face_interpolate(&g, &r_au);
             let r_atu_f = face_interpolate(&g, &r_atu);
             let mut ssf = vec![0.0; mesh.n_faces()];

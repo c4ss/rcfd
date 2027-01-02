@@ -78,3 +78,21 @@ Three rows of `crates/rcfd-api/tests/feature_registry_f1109.rs` expect today's r
 | S3 | S1 with a rise of 0.01 K, `low_mach`: temperature rise against the same case at constant density with the density and heat capacity of the gas | 1e-4 | as F5 | 1e-6 | 100 | code verification |
 
 - **`bc_kind = "pressure_outlet"`** with a gas stays refused. It is not the plain outlet under another name. Where the flow turns back it sets the velocity along the normal by default, and the plain outlet does not; and its `bc_pressure` is divided by `physics.rho`.
+
+## Amendment 3 (2027-01-02, after the first judged run of request 1)
+
+**Missed in that run** (Windows, before the change below):
+
+| Row | Value | Limit |
+|---|---|---|
+| F3, `compressible` | 4.3e-4 | 1e-6 |
+| F5, mass flow | 3.3e-4 | 1e-4 |
+| F5, friction | 4.3e-4 | 1e-4 |
+
+F1 in `compressible` was met with 5.8e-4, but its estimate is 2.4e-4. F1 and F3 in `low_mach` were not judged, since the test ended at the first miss. For the same reason P1 showed nothing in that run: F1 fell without the fault too. S1, S2, S3, F2, B1, R1 and P2 were met.
+
+**Cause.** With a force, the solver corrects the cell velocity by quantities of the faces, `Rec(rAU_f (f . S - grad p . S))`, with the momentum coefficient `rAU` interpolated to the face. The momentum equation has `rAU_c Rec(f . S - grad p . S)`, the coefficient of the cell. Where it changes from cell to cell along the force, as in the column at an opening, the two differ, and the run settles off its balance: the residual of the momentum stays at 1.1e-3. A trial in the same channel showed it: the same gas driven by a pressure drop, and the constant density with the force, are right to 1e-7; `fluid.pressure_upwind = "flux"` changes nothing; the error sits at the openings and shrinks with the length of the channel.
+
+**Change.** With `physics.body_force` the correction is `rAU_c Rec(f . S - grad p_old . S) - rAtU_c Rec(grad(p_new - p_old) . S)`. In a settled state the second part vanishes and the first is that of the momentum equation. A column at rest keeps its exact zero. Runs with gravity alone keep the old form and every bit; they have the same error, and F-1847 is the item for it.
+
+**No limit changes.** F3 and F5 stay recorded as missed in the first run and are judged again. Every row now judges each mode for itself, and a planted fault counts as caught only if its test passes without the fault in the same run.
