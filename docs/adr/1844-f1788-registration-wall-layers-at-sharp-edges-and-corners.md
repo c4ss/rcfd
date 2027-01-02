@@ -264,3 +264,7 @@ A tenth shape, a narrow groove, is refused at this size with and without the pas
 - **No flow was measured.** Whether friction, heat or the number of iterations gain is not known.
 
 The pass becomes an item of its own, F-1833 (ADR 1889), off by default. Nothing of it is in this record's code.
+
+## Amendment 8 (2027-01-02, at the join with the branch of ADR 1745, before any run of both)
+
+ADR 1745 D32 lets the filling turn edges between triangles that are only nearly flat, where a surface cannot be filled as it is. The points stay, but the surface moves between them. `volume_mesh` has that on. Under layers it is off: this record promises that walls and the faces beside them stay, and all its rows were measured without it. The filling without layers, which comes first at each try, has it as ADR 1745 wants.

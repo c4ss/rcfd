@@ -1887,6 +1887,8 @@ pub fn layers_on_whole_groups(
     // ADR 1844 D10 and amendment 7)
     let opt = &TetOptions {
         by_triangle: true,
+        // the walls stay as they are: no edge is turned where that moves the surface (ADR 1745 D32)
+        nearly_flat: 0.0,
         ..opt.clone()
     };
     let (mesh, layer_cells, tm) = fill(&mut c, opt, names, whole)?;
