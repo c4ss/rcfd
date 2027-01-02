@@ -85,7 +85,8 @@ fn run(tag: &str, passes: usize, from: Option<PathBuf>) -> Run {
     };
     let lines: Rc<RefCell<Vec<Value>>> = Rc::default();
     let kept = lines.clone();
-    let token = cancel::Token::new();
+    // as the program makes it: the first stop then ends after the pass in hand
+    let token = cancel::Token::new().stops_twice();
     let stop = token.clone();
     let note = move |l: &SolveLine| {
         if passes == 1 && l.value.get("iteration").is_some() {
