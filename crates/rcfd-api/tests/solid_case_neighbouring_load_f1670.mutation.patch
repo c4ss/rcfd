@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_neighbouring_load_f1670 s1_
+diff --git a/crates/rcfd-fem/src/contact/keep.rs b/crates/rcfd-fem/src/contact/keep.rs
+index 9d7e33934..6ab095d24 100644
+--- a/crates/rcfd-fem/src/contact/keep.rs
++++ b/crates/rcfd-fem/src/contact/keep.rs
+@@ -525,7 +525,7 @@ impl Keep {
+         if let Some(why) = s.prints.differs(prints) {
+             return refuse(&format!("it is of {why}"));
+         }
+-        if s.prints.loads != prints.loads {
++        if s.prints.loads != prints.loads && prints.friction {
+             return refuse(if prints.friction {
+                 "it is of other loads, and with friction the result depends on the way of the loading"
+             } else {

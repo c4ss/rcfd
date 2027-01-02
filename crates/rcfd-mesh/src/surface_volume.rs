@@ -26,8 +26,15 @@ pub struct VolumeOptions {
 }
 
 impl VolumeOptions {
-    /// The defaults with the edge lengths `size`; `refuse_collinear` is on (ADR 1477).
+    /// The defaults with the edge lengths `size`; `refuse_collinear` (ADR 1477) and `nearly_flat` (ADR 1745) are on.
     pub fn new(size: SizeField) -> Self {
+        let mut options = Self::flat_only(size);
+        options.tet.nearly_flat = 40.0;
+        options
+    }
+
+    /// [`VolumeOptions::new`] without `nearly_flat`.
+    fn flat_only(size: SizeField) -> Self {
         VolumeOptions {
             size,
             remesh: RemeshOptions {

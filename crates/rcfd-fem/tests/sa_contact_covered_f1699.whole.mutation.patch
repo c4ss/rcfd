@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_covered_f1699 o1
+diff --git a/crates/rcfd-fem/src/contact/covered.rs b/crates/rcfd-fem/src/contact/covered.rs
+--- a/crates/rcfd-fem/src/contact/covered.rs
++++ b/crates/rcfd-fem/src/contact/covered.rs
+@@ -455,7 +455,7 @@
+     let mut lists = Vec::with_capacity(n);
+     for (sum, a) in sums.into_iter().zip(&mut areas) {
+         if !sum.is_empty() {
+-            *a = sum.values().sum();
++            *a = f64::max(*a, sum.values().sum());
+         }
+         lists.push(sum.into_iter().map(|(g, w)| (g, w / *a)).collect());
+     }

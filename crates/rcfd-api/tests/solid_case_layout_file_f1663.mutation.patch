@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_layout_file_f1663 f2_another_mesh_is_refused
+diff --git a/crates/rcfd-api/src/solid_case/layout.rs b/crates/rcfd-api/src/solid_case/layout.rs
+index e97ec3071..ade0d987c 100644
+--- a/crates/rcfd-api/src/solid_case/layout.rs
++++ b/crates/rcfd-api/src/solid_case/layout.rs
+@@ -362,7 +362,7 @@ fn box_of(mesh: &SolidMesh) -> Option<(Vec3, Vec3, [usize; 3])> {
+     };
+     let equal = block.kind() == ElementKind::Hex8
+         && block.connectivity() == same.blocks()[0].connectivity()
+-        && nodes == same.nodes();
++        && nodes.len() == same.nodes().len();
+     equal.then_some((origin, lengths, n))
+ }
+ 

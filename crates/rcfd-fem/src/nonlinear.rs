@@ -1742,7 +1742,7 @@ pub struct DriverExtensions<'a> {
 }
 
 /// Adds `triplets` to `a`: entries on the pattern in place, in triplet order; if any entry is off the pattern, the matrix
-/// is rebuilt on the union pattern by [`CsrMatrix::from_triplets`] of every entry (ADR 0440 D7).
+/// is rebuilt on the union pattern, with the sums of [`CsrMatrix::from_triplets`] of every entry (ADR 0440 D7, ADR 1788).
 pub fn add_triplets(a: &mut CsrMatrix, triplets: &[(usize, usize, f64)]) {
     let mut outside = Vec::new();
     for &(r, c, v) in triplets {
@@ -1758,15 +1758,33 @@ pub fn add_triplets(a: &mut CsrMatrix, triplets: &[(usize, usize, f64)]) {
     if outside.is_empty() {
         return;
     }
+    // by rows, within a row by columns; the sort keeps the order of the values that are added up
+    outside.sort_by_key(|&(r, c, _)| (r, c));
     let n = a.row_ptr.len() - 1;
-    let mut all = Vec::with_capacity(a.val.len() + outside.len());
+    let room = a.col.len() + outside.len();
+    let (mut col, mut val) = (Vec::with_capacity(room), Vec::with_capacity(room));
+    let mut row_ptr = Vec::with_capacity(n + 1);
+    row_ptr.push(0);
+    let mut more = outside.into_iter().peekable();
     for r in 0..n {
-        for k in a.row_ptr[r]..a.row_ptr[r + 1] {
-            all.push((r, a.col[k], a.val[k]));
+        let (mut k, end) = (a.row_ptr[r], a.row_ptr[r + 1]);
+        while let Some((_, c, first)) = more.next_if(|t| t.0 == r) {
+            let before = k + a.col[k..end].partition_point(|&own| own < c);
+            col.extend_from_slice(&a.col[k..before]);
+            val.extend_from_slice(&a.val[k..before]);
+            k = before;
+            let mut sum = first;
+            while let Some((_, _, v)) = more.next_if(|t| t.0 == r && t.1 == c) {
+                sum += v;
+            }
+            col.push(c);
+            val.push(sum);
         }
+        col.extend_from_slice(&a.col[k..end]);
+        val.extend_from_slice(&a.val[k..end]);
+        row_ptr.push(col.len());
     }
-    all.extend(outside);
-    *a = CsrMatrix::from_triplets(n, all);
+    *a = CsrMatrix::rect(n, n, row_ptr, col, val);
 }
 
 /// The contributions at `u` and `load_factor`: the force added to `fint` and the triplets to `k` (if given). Returns the

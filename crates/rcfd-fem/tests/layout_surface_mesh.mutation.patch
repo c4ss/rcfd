@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_surface_mesh s9_a_part_with_a_bore
+# MS2 (ADR 1745, amendment 8): the try with turned edges gets the surface as it was given.
+--- a/crates/rcfd-mesh/src/tetmesh.rs
++++ b/crates/rcfd-mesh/src/tetmesh.rs
+@@ -1294,7 +1294,7 @@
+     let as_given = recovered(surface, &few, spaced).map(|c| (c, 0));
+     let made = as_given.or_else(|e| {
+         let (s, turned) = delaunay(surface, Some(opt.nearly_flat.to_radians().cos())).ok_or(e)?;
+-        recover_as_given(&s, &few, spaced, 0.0).map(|c| (c, turned))
++        recover_as_given(if turned > 0 { surface } else { &s }, &few, spaced, 0.0).map(|c| (c, turned))
+     });
+     let Ok((mut c, turned)) = made else {
+         return recovered(surface, opt, spaced);

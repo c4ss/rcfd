@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test sa_contact_friction_iterations_f1673 s_a_run_goes_on_within_a_newton_solve_with_its_bits
+diff --git a/crates/rcfd-fem/src/contact/friction.rs b/crates/rcfd-fem/src/contact/friction.rs
+index 7e70baf19..d18cc449a 100644
+--- a/crates/rcfd-fem/src/contact/friction.rs
++++ b/crates/rcfd-fem/src/contact/friction.rs
+@@ -884,7 +884,7 @@ impl ContactSet {
+             t.work.clone_from(&s.work);
+             t.unknown.clone_from(&s.unknown);
+             t.adrift.clone_from(&s.adrift);
+-            t.dual.clone_from(&s.dual);
++            t.dual.iter_mut().zip(&s.dual).for_each(|(a, b)| a.resize(b.len(), None));
+         }
+     }
+ 

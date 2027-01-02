@@ -189,6 +189,46 @@ pub fn envelope_size(a: &CsrMatrix, order: Option<&[usize]>) -> usize {
     first_columns(a, &inv).iter().enumerate().map(|(i, &f)| i - f).sum()
 }
 
+/// [`envelope_size`] in the order of [`SkylineOrdering::Rcm`], and the multiply-adds of the factorisation there, `w^2/2` for
+/// a row of width `w` (F-1632, ADR 1713 D2, D3).
+pub fn rcm_envelope(a: &CsrMatrix) -> (usize, f64) {
+    let first = first_columns(a, &inverse_permutation(&rcm_of(a)));
+    let widths = first.iter().enumerate().map(|(i, &f)| i - f);
+    widths.fold((0, 0.0), |(n, ops), w| (n + w, ops + 0.5 * (w as f64) * (w as f64)))
+}
+
+/// The multiply-adds in a second of the row loop of [`SkylineLdlt`] on rows of `width`, timed here for at most `seconds` or
+/// `most` multiply-adds (F-1632, ADR 1713 D3).
+pub fn row_rate(width: usize, seconds: f64, most: f64) -> f64 {
+    rate_of(width, seconds, most, 1e-3, dot4)
+}
+
+/// [`row_rate`] with the dot product `dot` on values `v`. The finished rows take the memory of a window of the envelope, at
+/// most 256 MB, because the rate falls with it.
+pub(crate) fn rate_of<T: Copy>(width: usize, seconds: f64, most: f64, v: T, dot: impl Fn(&[T], &[T]) -> T) -> f64 {
+    use std::hint::black_box;
+    let w = width.max(8);
+    let rows = ((256 << 20) / (w * std::mem::size_of::<T>())).clamp(1, w);
+    let (done, row) = (vec![v; rows * w], vec![v; w]);
+    let most = most.max(1e6);
+    let t0 = std::time::Instant::now();
+    let mut made = 0.0;
+    loop {
+        for j in 1..w {
+            let l = (j % rows) * w;
+            black_box(dot(black_box(&row[..j]), &done[l..l + j]));
+            made += j as f64;
+            if j % 256 == 0 && (made >= most || t0.elapsed().as_secs_f64() >= seconds) {
+                break;
+            }
+        }
+        let s = t0.elapsed().as_secs_f64();
+        if made >= most || s >= seconds {
+            return made / s.max(1e-9);
+        }
+    }
+}
+
 pub(crate) fn rcm_of(a: &CsrMatrix) -> Vec<usize> {
     let (mut lower, mut upper) = (Vec::new(), Vec::new());
     for r in 0..a.n {

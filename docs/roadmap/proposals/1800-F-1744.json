@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1800",
+  "item": "F-1744",
+  "base": "2bb18f9e3bd2a934d472e08626d4fb6e15ee91cd",
+  "status": "done",
+  "note": "ADR 1800, 2027-01-01, done: with sliding = \"small\" the normals of a round surface of flat faces come from a quadratic surface through its nodes, for the pressure and the friction alike. A ring that slides 50 um on 12 irregular cells round the quarter bears 2.2 % too much friction in place of 25 %, and 2.7 in place of 39 % with other cells opposite; a push of 1.1 times the friction is refused with the reason. Edges of 30 degrees and more keep the normals of their faces. Off by default. Known limit: an edge flatter than 30 degrees that is meant is taken as round, with up to 2.3 % in the pressure beside it and no warning yet (F-1757). The whole gate has not run with it.",
+  "follow_ups": [
+    {
+      "key": "flat-edge-in-a-contact",
+      "title": "A contact names a flat edge inside its surface that is taken as round",
+      "deps": [
+        "F-1744"
+      ],
+      "acceptance": "The check and the run of a contact with sliding = \"small\" name the number and a place of edges between 5 and 30 degrees whose angle stands far above that of the edges next to them, by a registered factor. Roofs of 10, 20 and 29 degrees have the message. Rings of 6, 12 and 24 cells round the quarter, regular and irregular, a sphere and a plane have none. A planted fault is caught."
+    }
+  ]
+}

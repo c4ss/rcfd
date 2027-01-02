@@ -115,9 +115,10 @@ they come from [`[shell_sections.<name>]`](solid-case-file.md#shell-sections) (F
 - a surface element in two shell groups.
 
 Mixed linear and quadratic volume elements, 27-node hexahedra and pyramids are refused too, and so are prisms unless the
-solid case sets `mesh.prisms = true` (6- and 15-node prisms, F-1160). A solid case with
+solid case sets `mesh.prisms = true` (6- and 15-node prisms, F-1160) or `mesh.element_order = "file"` (F-1651). A solid case with
 `[shell_sections.<name>]` tables uses this reader, with the element sets of the tables as the shell groups. A solid case
-without them, the flow case and the command line read Gmsh files as before.
+without them, the flow case and the command line read Gmsh files as before; the solid case warns where that leaves out nodes
+of the file's cells ([second-order cells](solid-case-file.md#a-mesh-file-with-second-order-cells), F-1651).
 
 ## The native mesh file `.rcfdmesh` (F-1087)
 

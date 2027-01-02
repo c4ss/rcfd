@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_continued_f1661 k1_k2_k3_stopped_in_each_phase_and_continued
+diff --git a/crates/rcfd-fem/src/contact.rs b/crates/rcfd-fem/src/contact.rs
+index d30c7e335..9b3fb3a21 100644
+--- a/crates/rcfd-fem/src/contact.rs
++++ b/crates/rcfd-fem/src/contact.rs
+@@ -3039,7 +3039,7 @@ fn drive(
+             inside: None,
+             told: None,
+         });
+-        set.begin_step(&u);
++        set.begin_step(within.as_ref().map_or(&u, |s: &keep::InStep| &s.newton.u));
+         let pres_step: Vec<Prescribed> = prescribed
+             .iter()
+             .map(|p| Prescribed::new(p.node, p.component, lf * p.value))

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_states_cycle_f1656 d_e_the_way_to_a_state_counts
+diff --git a/crates/rcfd-api/src/solid_case/states_contact.rs b/crates/rcfd-api/src/solid_case/states_contact.rs
+index 13682b75a..861c054b0 100644
+--- a/crates/rcfd-api/src/solid_case/states_contact.rs
++++ b/crates/rcfd-api/src/solid_case/states_contact.rs
+@@ -410,7 +410,7 @@ pub(super) fn solve(
+             loop {
+                 let mut now = Vec::with_capacity(states.len());
+                 for &k in &order {
+-                    let (s, f, end) = shared.solve(k, at.as_ref(), Some(pass)).map_err(|e| in_state(k, e))?;
++                    let (s, f, end) = shared.solve(k, None, Some(pass)).map_err(|e| in_state(k, e))?;
+                     at = end;
+                     now.push((k, s, f));
+                 }

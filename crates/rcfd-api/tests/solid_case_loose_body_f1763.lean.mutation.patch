@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release --locked --target-dir target/mutation -p rcfd-api --test solid_case_loose_body_f1763
+diff --git a/crates/rcfd-fem/src/contact/fields.rs b/crates/rcfd-fem/src/contact/fields.rs
+--- a/crates/rcfd-fem/src/contact/fields.rs
++++ b/crates/rcfd-fem/src/contact/fields.rs
+@@ -367,7 +367,7 @@ fn free_motions(
+         let normals: Vec<f64> = (0..m * m).map(|k| inner(&open[k / m], &images[k % m])).collect();
+         let free = match m {
+             0 => Vec::new(),
+-            _ => held_least(&normals, m, tolerance * largest)?,
++            _ => held_least(&normals, m, 1e-5 * tolerance * largest)?,
+         };
+         let sum = |c: &Vec<f64>| {
+             (0..n)

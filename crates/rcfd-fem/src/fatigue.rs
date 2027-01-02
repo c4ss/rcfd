@@ -11,7 +11,8 @@
 //!   [`equivalent_history`].
 //! * Fields (D3): [`FatigueSpec`], [`PointFatigue`], [`FatigueField`] (life, damage per cycle and per second, safety factor at
 //!   every point of a mean and a harmonic stress field), [`StatesFatigue`] (the same from two or more stress states in turn,
-//!   by the worst pair at each point; F-1628, ADR 1709).
+//!   by the worst pair at each point; F-1628, ADR 1709). [`StrengthTable`]: strength and slope of the curve over temperature,
+//!   and [`evaluate_lines`], the worst of them on the way between two temperatures (F-1658, ADR 1740).
 //! * Counting (D4): [`turning_points`], [`rainflow`] (the four-point closing of hysteresis loops; residue reported),
 //!   [`rainflow_periodic`] (rotated to the turning point of largest modulus; no residue), [`miner`] (Palmgren-Miner sum).
 //! * Narrow band (D5): [`narrow_band_damage_rate`] `nu0 (sqrt 2 s)^m Gamma(1 + m/2)/c`, [`gamma`], [`ln_gamma`].
@@ -19,6 +20,7 @@
 //! Voigt order xx, yy, zz, xy, yz, zx with tensor shear (as [`crate::recover`]). Every loop is sequential in a fixed order.
 
 use crate::error::{FemError, Result};
+use crate::mat_table::interpolate;
 use crate::recover::{principal, von_mises};
 use rcfd_core::vec3::Vec3;
 use std::borrow::Cow;
@@ -337,6 +339,20 @@ impl SnCurve {
     /// The endurance limit, if any.
     pub fn endurance(&self) -> Option<f64> {
         self.endurance
+    }
+
+    /// The same curve going on below its endurance limit with the same slope.
+    pub fn without_endurance(mut self) -> SnCurve {
+        self.endurance = None;
+        self
+    }
+
+    /// `(sigma_f, b)` of a curve by [`SnCurve::basquin`]; `None` for another one.
+    pub fn basquin_numbers(&self) -> Option<(f64, f64)> {
+        match self.law {
+            Law::Basquin { sigma_f, b } => Some((sigma_f, b)),
+            _ => None,
+        }
     }
 
     /// The life in cycles of a fully reversed amplitude `s >= 0`; `f64::INFINITY` at zero or at or below the endurance limit.
@@ -726,6 +742,13 @@ pub struct PointFatigue {
     pub safety_factor: Option<f64>,
 }
 
+impl PointFatigue {
+    /// Whether the life is shorter than that of `other`, or as long with a larger corrected amplitude.
+    pub fn is_worse_than(&self, other: &PointFatigue) -> bool {
+        self.life < other.life || (self.life == other.life && self.equivalent_amplitude > other.equivalent_amplitude)
+    }
+}
+
 impl FatigueSpec {
     /// A specification without a design life.
     pub fn new(curve: SnCurve, mean: MeanStressCorrection, equivalent: Equivalent) -> FatigueSpec {
@@ -760,19 +783,25 @@ impl FatigueSpec {
     /// of the tensors and the amplitude half their difference (F-1628, ADR 1709 D3). The result of
     /// [`FatigueSpec::evaluate_harmonic`] for these two without an imaginary part.
     pub fn evaluate_pair(&self, a: &[f64; 6], b: &[f64; 6]) -> Result<PointFatigue> {
+        let (amplitude, mean) = self.pair_stress(a, b);
+        self.judge(amplitude, mean)
+    }
+
+    /// The equivalent amplitude and the equivalent mean of [`FatigueSpec::evaluate_pair`].
+    fn pair_stress(&self, a: &[f64; 6], b: &[f64; 6]) -> (f64, f64) {
         let mean: [f64; 6] = std::array::from_fn(|k| 0.5 * (a[k] + b[k]));
         let half: [f64; 6] = std::array::from_fn(|k| 0.5 * (a[k] - b[k]));
         let zero = [0.0; 6];
         match self.equivalent {
-            Equivalent::VonMises => self.judge(harmonic_von_mises_amplitude(&half, &zero), signed_von_mises(&mean)),
-            Equivalent::Sines => self.judge(
+            Equivalent::VonMises => (harmonic_von_mises_amplitude(&half, &zero), signed_von_mises(&mean)),
+            Equivalent::Sines => (
                 harmonic_von_mises_amplitude(&half, &zero),
                 sum_of_normal_stresses(&mean),
             ),
             Equivalent::MaxPrincipal => {
                 // the phase of the largest value is that of the start
                 let (amplitude, n) = principal_extreme(&half, &zero, 0.0);
-                self.judge(amplitude, normal_stress(&mean, n))
+                (amplitude, normal_stress(&mean, n))
             }
         }
     }
@@ -795,6 +824,112 @@ impl FatigueSpec {
             safety_factor,
         })
     }
+}
+
+/// The strengths of a material over temperature with a slope of its own at each one (F-1658, ADR 1740 D10). A column holds
+/// a value for each temperature, linear between them, or one constant value; an empty one is not there.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct StrengthTable {
+    /// The temperatures, strictly increasing; empty where every column is constant.
+    pub temperatures: Vec<f64>,
+    /// The fatigue strength: `sigma_f`, or the strength at `cycles`.
+    pub strength: Vec<f64>,
+    /// The number of cycles at which `strength` holds.
+    pub cycles: Option<f64>,
+    /// The exponent `b` of the Basquin curve.
+    pub exponent: Vec<f64>,
+    /// The endurance limit.
+    pub endurance: Vec<f64>,
+    /// The strength of the mean-stress correction; empty for that of the specification.
+    pub mean_strength: Vec<f64>,
+}
+
+/// The specification of a point at one temperature.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StrengthLine {
+    /// The temperature.
+    pub temperature: f64,
+    /// The specification there.
+    pub spec: FatigueSpec,
+}
+
+impl StrengthTable {
+    fn at(&self, column: &[f64], t: f64) -> Result<Option<f64>> {
+        match column {
+            [] => Ok(None),
+            [constant] => Ok(Some(*constant)),
+            _ => interpolate(&self.temperatures, column, t).map(Some),
+        }
+    }
+
+    /// The lines on the way between the temperatures `a` and `b`: at both ends and at each temperature of the table between
+    /// them. The shortest life on the way is that of one of them (ADR 1740 D11). `base` gives what the table does not.
+    pub fn lines(&self, base: &FatigueSpec, a: f64, b: f64) -> Result<Vec<StrengthLine>> {
+        let (lo, hi) = (a.min(b), a.max(b));
+        let mut on_the_way = vec![hi];
+        if !self.temperatures.is_empty() && lo < hi {
+            on_the_way.extend(self.temperatures.iter().rev().filter(|t| **t > lo && **t < hi));
+            on_the_way.push(lo);
+        }
+        let line = |t: f64| {
+            let mut spec = base.clone();
+            let missing = |what: &str| invalid(CURVE, format!("the table has no {what}"));
+            let strength = self.at(&self.strength, t)?.ok_or_else(|| missing("strength"))?;
+            let b = self.at(&self.exponent, t)?.ok_or_else(|| missing("exponent"))?;
+            let sigma_f = self.cycles.map_or(strength, |n| strength / (2.0 * n).powf(b));
+            spec.curve = SnCurve::basquin(sigma_f, b)?;
+            if let Some(e) = self.at(&self.endurance, t)? {
+                spec.curve = spec.curve.with_endurance(e)?;
+            }
+            if let Some(own) = self.at(&self.mean_strength, t)? {
+                match &mut spec.mean.kind {
+                    MeanStress::None => {}
+                    MeanStress::Goodman { ultimate: s }
+                    | MeanStress::Gerber { ultimate: s }
+                    | MeanStress::Soderberg { yield_strength: s } => *s = own,
+                }
+            }
+            Ok(StrengthLine { temperature: t, spec })
+        };
+        on_the_way.into_iter().map(line).collect()
+    }
+}
+
+/// The result of [`evaluate_lines`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LinesResult {
+    /// The result of the line with the shortest life, with the smallest safety factor of all lines.
+    pub point: PointFatigue,
+    /// The index of the line with the shortest life.
+    pub line: usize,
+    /// The index of the line with the smallest safety factor; that of the life without a design life.
+    pub safety_line: usize,
+}
+
+/// The result of a pair of stresses judged by each of `lines`: the shortest life, of equal ones that with the larger
+/// corrected amplitude, and the smallest safety factor (F-1658, ADR 1740 D11). Refuses what one of them refuses.
+pub fn evaluate_lines(lines: &[StrengthLine], a: &[f64; 6], b: &[f64; 6]) -> Result<LinesResult> {
+    let mut worst: Option<LinesResult> = None;
+    for (k, line) in lines.iter().enumerate() {
+        let r = line.spec.evaluate_pair(a, b)?;
+        let Some(w) = &mut worst else {
+            worst = Some(LinesResult {
+                point: r,
+                line: k,
+                safety_line: k,
+            });
+            continue;
+        };
+        let (mut safety, least) = (w.point.safety_factor, w.point);
+        if r.safety_factor < safety {
+            (safety, w.safety_line) = (r.safety_factor, k);
+        }
+        if r.is_worse_than(&least) {
+            (w.point, w.line) = (r, k);
+        }
+        w.point.safety_factor = safety;
+    }
+    worst.ok_or_else(|| invalid(CURVE, "no line given".into()))
 }
 
 /// The fatigue result at every point of a mean and a harmonic stress field (ADR 0449 D3).
@@ -905,6 +1040,29 @@ impl StatesFatigue {
         states: &[(&str, &[[f64; 6]])],
         frequency_hz: f64,
     ) -> Result<StatesFatigue> {
+        let judge = |p: usize, pair: [usize; 2], a: &[f64; 6], b: &[f64; 6]| spec_of(p, pair)?.evaluate_pair(a, b);
+        let differ = |p: usize, one: [usize; 2], other: [usize; 2]| Ok(spec_of(p, one)? != spec_of(p, other)?);
+        StatesFatigue::run(judge, differ, states, frequency_hz)
+    }
+
+    /// As [`StatesFatigue::evaluate_with`], with the result of a point and pair of states from `judge`, which gets the two
+    /// stresses: for more than one line for a pair, as by [`evaluate_lines`] (F-1658, ADR 1740). The shorter life is the
+    /// worse one.
+    pub fn evaluate_by(
+        judge: impl Fn(usize, [usize; 2], &[f64; 6], &[f64; 6]) -> Result<PointFatigue>,
+        states: &[(&str, &[[f64; 6]])],
+        frequency_hz: f64,
+    ) -> Result<StatesFatigue> {
+        StatesFatigue::run(judge, |_, _, _| Ok(true), states, frequency_hz)
+    }
+
+    /// `differ`: whether two pairs of a point have different strengths.
+    fn run(
+        judge: impl Fn(usize, [usize; 2], &[f64; 6], &[f64; 6]) -> Result<PointFatigue>,
+        differ: impl Fn(usize, [usize; 2], [usize; 2]) -> Result<bool>,
+        states: &[(&str, &[[f64; 6]])],
+        frequency_hz: f64,
+    ) -> Result<StatesFatigue> {
         if !(frequency_hz.is_finite() && frequency_hz >= 0.0) {
             return Err(invalid(
                 "frequency",
@@ -929,8 +1087,7 @@ impl StatesFatigue {
             for i in 0..states.len() {
                 for j in i + 1..states.len() {
                     let (a, b) = (&states[i], &states[j]);
-                    let spec = spec_of(p, [i, j])?;
-                    let r = spec.evaluate_pair(&a.1[p], &b.1[p]).map_err(|e| match e {
+                    let r = judge(p, [i, j], &a.1[p], &b.1[p]).map_err(|e| match e {
                         FemError::InvalidValue { key, reason } => FemError::InvalidValue {
                             key,
                             reason: format!("states '{}' and '{}', point {p}: {reason}", a.0, b.0),
@@ -939,7 +1096,7 @@ impl StatesFatigue {
                     })?;
                     // with other strengths than those of the worst pair so far the lives decide, not the amplitudes
                     let by_life = match worst {
-                        Some((w, pair)) if r.life != w.life && spec_of(p, pair)? != spec => Some(w.life),
+                        Some((w, pair)) if r.life != w.life && differ(p, pair, [i, j])? => Some(w.life),
                         _ => None,
                     };
                     match by_life {

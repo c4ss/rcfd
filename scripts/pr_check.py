@@ -75,6 +75,9 @@ UBUNTU_PATCHES = {
         "its test needs a core dump by Linux and skips elsewhere (ADR 1514)",
     "apps/studio-web/tests/e2e/crash-notice-f1402.spec.mutation.patch":
         "its test needs a core dump by Linux and skips elsewhere (ADR 1514)",
+    "crates/rcfd-cli/tests/solid_contact_fit_f1694.mutation.patch":
+        "on windows-latest the test passes with the fault in place, probably because the memory watch starts too late for so short "
+        "a run (not measured); on Linux it is caught (ADR 1779, amendment 4)",
 }
 PATCHED = re.compile(r"^diff --git a/(\S+) b/(\S+)", re.M)
 

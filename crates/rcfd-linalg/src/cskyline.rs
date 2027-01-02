@@ -15,7 +15,7 @@
 use crate::complex::C64;
 use crate::matrix::CsrMatrix;
 use crate::reorder::{inverse_permutation, rcm_order};
-use crate::skyline::SkylineOrdering;
+use crate::skyline::{rate_of, SkylineOrdering};
 use rcfd_core::cancel::{point, step};
 use std::fmt;
 
@@ -285,6 +285,11 @@ fn cdot4(a: &[C64], b: &[C64]) -> C64 {
         s[0] += *x * *y;
     }
     (s[0] + s[1]) + (s[2] + s[3])
+}
+
+/// [`crate::skyline::row_rate`] of the complex row loop, in complex multiply-adds (F-1632, ADR 1713 D3).
+pub fn row_rate(width: usize, seconds: f64, most: f64) -> f64 {
+    rate_of(width, seconds, most, C64::new(1e-3, 1e-3), cdot4)
 }
 
 fn first_columns(a: &ComplexCsr, inv: &[usize]) -> Vec<usize> {

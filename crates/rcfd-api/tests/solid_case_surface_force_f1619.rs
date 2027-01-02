@@ -478,6 +478,10 @@ fn j_validate_case_shows_the_kind_of_the_file() {
 #[test]
 fn l_the_schema_gains_the_kind_and_two_texts() {
     let mut v = schema().to_json_schema();
+    v["properties"]["node_sets"]["additionalProperties"]["properties"]
+        .as_object_mut()
+        .unwrap()
+        .remove("body");
     let p = &mut v["properties"]["loads"]["additionalProperties"]["properties"];
     assert_eq!(
         p["kind"]["enum"].as_array_mut().unwrap().pop(),

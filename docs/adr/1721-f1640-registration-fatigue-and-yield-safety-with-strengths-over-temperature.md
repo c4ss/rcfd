@@ -132,3 +132,7 @@ A to I and K to M held in this run again. The item stays partial until the whole
 ## Results 4 (2026-12-28, Windows, hosted run 52244283171): beside contacts and preloads
 
 The trial merge with contacts, preloads and F-1645 (466ed6257) ran 67 test files by name, those of this item and of F-1575 among them. 323 tests passed, 35 are ignored in the source and 6 failed, the digests of the schemas with the values that ADR 1726 computed. J stays open for the files that no run has named.
+
+## Amendment 3 (2026-12-30, by F-1665): different materials at a node are judged each on its own
+
+D6 says that joined materials with different properties are refused by the average at the nodes. From F-1665 on, registered in [ADR 1747](1747-f1665-registration-fatigue-at-a-node-where-two-materials-meet.md), each material at such a node is judged with its own stress and its own strengths, and the node shows the lower of both. The rule for two entries with equal elastic data stays: the smaller of each strength. No check and no limit of this ADR changes.

@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_yield_verdict_f1759 v2_v3_v5_a_neck_that_yields_away_from_the_cut_is_found
+--- a/crates/rcfd-api/src/solid_case/yield_verdict.rs
++++ b/crates/rcfd-api/src/solid_case/yield_verdict.rs
+@@ -98,7 +98,7 @@
+         let beyond = |q: usize, n: usize| {
+             layer.as_ref().is_none_or(|l| {
+                 let own = l[self.yielded.cells[q]];
+-                own == 0 || own > n
++                own > 99 * n
+             })
+         };
+         let (rest, verdict) = self.region(&|q| beyond(q, LAYERS));
