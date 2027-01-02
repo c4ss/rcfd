@@ -77,3 +77,22 @@ The same case repeated by hand (Windows), and printed here at the lead's request
 So each of these reports is independent of the norm. The guard of F-1797 compares the values of the scalar, not a residual. It looks at carried quantities only; a flow without one is left to the divergence guard and to the warning about the pressure.
 
 Row F1 stays: by the functions, a growth after a long quiet time is hidden by the noise. No whole run has shown that.
+
+## Amendment 2, 2027-01-02: results
+
+Hosted run 53208990878 (the code of 32460b7b1, Ubuntu, release): every test passed.
+
+| Row | Result |
+|---|---|
+| G1, G2 | pass: the residual rises more than 10 times after its lowest value, no growth is reported, the message names z and the key |
+| N1, N2 | pass: the run stalls and names the key; with the key it converges, and the two velocities agree within 1e-6 |
+| N3 | pass: the same with periodic ends |
+| B1, three of four | `residual_growth_f1315`, `flow_abs_tol_f1647`, `residual_balance_f1428` pass, unedited; five of their tests are marked as ignored and did not run |
+
+The runner prints no output of tests that pass, so how far the numbers of G2, N2 and N3 stay from their limits is not known from this run.
+
+**Not run yet:** F1 and F2 (tests inside the library), `baseline_hashes` of B1 and the planted fault. The checks of the pull request run them. After the hosted run came only this text, the proposal and a merge of main with F-1503.
+
+**Decision.** Done, if those checks are green. By the rule above, a miss of F1 or of `baseline_hashes` means that nothing is merged.
+
+Size (actual): small; 2 amendments; 0 heavy runs; 1 question (the default norm, kept for the maintainer); the bytes read were not measured.
