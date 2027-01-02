@@ -1514,7 +1514,8 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
 ## Other solver and physics settings
 
 * `physics.body_force` (m/s^2); steady incompressible algorithms only (rejected with piso, pimple and compressible).
-* `solver.bulk_velocity` and `solver.bulk_direction`: mean-velocity driver for periodic channels (steady algorithms only).
+* `solver.bulk_velocity` and `solver.bulk_direction`: mean-velocity driver for periodic channels (steady algorithms only). In turbulent
+  flow set `solver.bulk_velocity_control = "damped"`, see [below](#a-given-mean-speed-solverbulk_velocity_control-f-1755-adr-1811).
 * `solver.h_operator` = `default` | `from_solution` | `previous_iterate`.
 * `solver.component_diagonal` = `corrected` (default) | `averaged` (ADR 0010, 1386) | `per_component` (below): `corrected` makes the H operator consistent
   with the component-averaged diagonal where a symmetry plane (or any component-specific condition) gives the velocity
@@ -3370,6 +3371,12 @@ boundary condition, so the group that comes first in the file has it, and the ot
 **SV327** (info, `output`, at `solver.wall_loads`; [ADR 1807](adr/1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md)) needs the mesh: a `force`, `force_coefficient` or `moment` report on a wall whose
 cells do not stand upright on it, as tetrahedra do, without both keys of `solver.wall_loads`. The friction shown is then not the one that the flow feels. See "Friction on tetrahedra". Reports with `component = "pressure"` are left alone.
 
+**SV330** (warning, `solver`, at `turbulence.model`; [ADR 1848](adr/1848-f1792-registration-a-warning-for-tetrahedra-at-a-wall-with-a-wall-function.md)) needs the mesh: a wall function acts on tetrahedra, or on a single layer of cells with
+tetrahedra behind it, with `convection = "linear_upwind"`. The speed of the flow itself can then be wrong, also with `solver.linear_upwind_gradient = "point_neighbours"`, which SV320 asks for: in a straight test channel the mean speed came out 10 to
+28 percent too high on tetrahedra and 10 to 17 percent with a single layer of prisms. Put layers of prisms on the wall from y+ 1; there it was within 1 percent. The rule speaks for `k_omega_sst`, `k_epsilon` and `spalart_allmaras` where they use a
+wall function, when a quarter of a wall has such cells and y+ is 11.5 or more, estimated from the largest speed at the start. It is silent when the start has no speed, for triangles in a plane case and for two or more coarse layers: those were
+not measured.
+
 **SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
 silent for a frozen flow, with pseudo-time, with variable density, and where the start is already the flow (air at rest, or a uniform stream that every patch repeats). A lower `alpha_u` with `alpha_p` 1 was not measured, and the rule does not speak there.
@@ -4748,19 +4755,73 @@ changed the friction of a whole wall by half a per cent with `k_omega_sst` and b
 corner can change more. Nothing changes where no cell has two equally near walls. See
 [ADR 1810](adr/1810-f1754-registration-two-walls-equally-near-a-cell.md).
 
+## A given mean speed (`solver.bulk_velocity_control`, F-1755, ADR 1811)
+
+`solver.bulk_velocity` drives a periodic channel at a given mean speed: after every iteration the solver corrects a uniform force until
+the speed is right. `solver.bulk_velocity_control` says how:
+
+- `plain` (default): today's correction. In turbulent flow the force and the speed can swing with a period of six iterations for as long as
+  the run lasts. The mean speed looks right while the wall friction is wrong, and the residual stays near 0.5. Laminar channels settle.
+- `damped`: the correction follows the solved momentum equation and takes back the last step of the speed. The force it ends with is the
+  one that holds the flow at the given speed.
+
+With `damped`, `solver.h_operator` acts as it does without a drive; `plain` always takes the velocity of the last iteration there. The key
+does nothing without `bulk_velocity`. See [ADR 1811](adr/1811-f1755-registration-a-channel-driven-at-a-fixed-mean-speed-does-not-settle.md).
+
 ## Limited linear-upwind extrapolation (`solver.linear_upwind_limiter`)
 
-`solver.linear_upwind_limiter` (`none` default, `barth_jespersen`) applies to `solver.convection = "linear_upwind"` with
+`solver.linear_upwind_limiter` (`none` default, `barth_jespersen`, `barth_jespersen_points`) applies to `solver.convection = "linear_upwind"` with
 `solver.algorithm = "simple"` or `"simplec"` (ADR 0081 part L) and with `"piso"` or `"pimple"`, the moving-mesh step of
 `dynamic_mesh` included (ADR 0183 P-A), with constant density, and to a gas of variable density, steady, in time and on a moving mesh
 ([ADR 1730](adr/1730-f1649-registration-a-limiter-for-linear-upwind-in-the-variable-density-solver.md)). With any other algorithm or scheme, and with
 `solver.time_advance = "fractional_step"`, a value other than `none` is a located error. The limiter is opt-in because it
 moves every `linear_upwind` result.
 
+**Which value to take**, at constant density (F-1766, [ADR 1822](adr/1822-f1766-registration-a-limiter-that-leaves-a-curved-profile-alone.md)):
+
+- `barth_jespersen_points` is good for smooth profiles on tetrahedra, as in ducts and channels. In a turbulent channel with 8 and with 16
+  cells across, its mean speed was 0.01 percent from the one without a limiter.
+- `barth_jespersen` is the safer one when a run is hard to keep stable. In a laminar fan sector of very flat, slanted bricks the run
+  without a limiter ended at iteration 7. Both limiters carried it on and neither settled, but the peaks of the continuity error were
+  about 2.7 times as high with `barth_jespersen_points`.
+- `barth_jespersen` also holds a sharp layer better, see the table.
+- Neither is a sure cure for a run that ends as diverged. In a box of ever flatter tetrahedra the same cases ended early with
+  `none` and with both limiters, and `none` settled best.
+
+Behind an inlet with a step of the speed from 1 to 2, on a coarse mesh of tetrahedra, the speed went too far by this part of the step:
+
+| Inlet | `none` | `barth_jespersen` | `barth_jespersen_points` |
+|---|---|---|---|
+| fast half | 0.16 | 0.09 | 0.12 |
+| fast quarter | 0.23 | 0.13 | 0.19 |
+
+In a turbulent channel with layers of prisms at the walls `barth_jespersen_points` settled (velocity residual 1e-8) where `barth_jespersen`
+stalled near 1e-4. Behind the inlets of the table both stalled, between 1e-4 and 6e-4.
+
+Checks of ADR 1822 that were missed, so the item is still open:
+
+| Row | What | Result | Limit |
+|---|---|---|---|
+| K3c | overshoot without a limiter, fast half; the control that the check can fail | 0.164 | at least 0.20 |
+| K3d | overshoot with `barth_jespersen_points`, fast quarter | 0.188 | 0.15 |
+| K4c | laminar fan sector with `barth_jespersen_points`, largest continuity error of iterations 200 to 300 | 1.25e-3 | 6.7e-4, its value at iteration 10 |
+| K5 | channel of bricks, `barth_jespersen_points` against `none` | 5.5e-3 | 1e-6 |
+
+K5 is missed because `linear_upwind_gradient = "point_neighbours"` is wrong beside periodic sides (F-1777), which shifts the run without
+a limiter.
+
 `barth_jespersen` multiplies the least-squares gradient of each velocity component by its Barth-Jespersen factor before
 the face extrapolation `u_U + grad(u)_U . (x_f - x_U)`, so the face value stays within the range of the upwind cell's own
 and neighbour values (boundary values included). The explicit non-orthogonal correction of the momentum Laplacian keeps
 the unlimited gradient. Turbulence, scalar and energy equations are not limited at constant density.
+
+**`barth_jespersen` has two meanings.** At constant density the neighbours are the cells across the faces of a cell. For a gas of variable
+density they are all cells that share a point with it.
+
+`barth_jespersen_points` (F-1766, [ADR 1822](adr/1822-f1766-registration-a-limiter-that-leaves-a-curved-profile-alone.md)) takes the cells that share
+a point in both. On tetrahedra, which have only four neighbours across faces, `barth_jespersen` also cuts smooth curved profiles, and that
+error does not fall with the mesh: in a turbulent channel the mean speed was 3.5 percent too low with 16 cells across and 3.8 percent with
+24, against 1.1 percent without a limiter. For a gas of variable density the two values are the same.
 
 With variable density the limiter acts on momentum, on the energy equation and on the density at the faces. Its range
 takes in every cell that shares a point with the cell, not only those across a face, so that a smooth flow on triangles and
@@ -4780,6 +4841,55 @@ Measured (ADR 0081):
 * Second order is kept on the Kovasznay flow (L2 order 2.17 on the finest pair, error within 1 % of the unlimited scheme).
 
 Not checked: smooth flows with interior extrema of a velocity component, where the limiter clips.
+
+## Convection of omega near walls (`turbulence.omega_face_value`, F-1760, ADR 1816)
+
+Near a wall `omega` falls like one over the distance. On tetrahedra a flow along the wall crosses slanted faces, and the value of
+`omega` that it carries through them is far off. In a channel with 8 cells across and wall functions this makes `omega` 1.4 to 2 times
+too high near the wall and the eddy viscosity too low.
+
+- `omega` (default): the value at a face is taken from `omega` of the cells upstream, in the scheme of `turbulence.convection`.
+- `omega_times_distance`: it is taken from `omega` times the distance to the wall, divided by the distance of the face. Near a wall that
+  product is nearly the same in neighbouring cells. Far from walls there is hardly a difference. On bricks along a straight wall
+  nothing changes.
+
+Set it together with `solver.linear_upwind_gradient = "point_neighbours"`. Each of the two alone leaves about 9 percent:
+
+| channel, free mesh of tetrahedra without layers, wall functions, `simplec`, `linear_upwind` | mean speed against bricks |
+|---|---|
+| 8 cells across, neither | +14.5 percent |
+| 8 cells, `point_neighbours` alone | +9.8 percent |
+| 8 cells, `omega_times_distance` alone | +9.1 percent |
+| 8 cells, both | -3.4 percent |
+| 16 cells, both | -1.1 percent |
+
+The channel is driven by a given force, and its Reynolds number is 1000 with the half height and the friction velocity
+([ADR 1816](adr/1816-f1760-registration-the-convection-of-omega-near-walls.md)).
+
+**How the mesh is made matters.** On bricks that are split into tetrahedra, each brick the mirror image of its neighbours, both settings
+together still leave +13 percent at 8 cells across (+20 percent without this key). The mass flux on tetrahedra has an error of its
+own there, which needs no turbulence: a laminar channel is 6 percent too slow on a free mesh and 9 percent on such bricks, also when
+the mesh is made finer ([ADR 1825](adr/1825-f1769-registration-a-laminar-channel-that-does-not-converge-on-tetrahedra.md)). This key
+does not cure that. Use a free mesh or, better, layers of prisms at the walls.
+
+**What it costs.** Behind a backward-facing step it is no improvement. Measured, the flow comes back to the wall at 6.26 step heights:
+
+| mesh of tetrahedra, `point_neighbours` | without this key | with it |
+|---|---|---|
+| free, cells of 0.12 step heights | 6.91 | 5.70 |
+| free, 0.08 | 6.89 | 5.63 |
+| split bricks, 112 992 cells | 6.2 to 6.3 | 5.9 to 6.0 |
+
+So near walls with attached flow the key helps, and where the length of a separation counts it can make the result worse. Compare both there.
+
+What it does not do: it cures no loss by separation at edges that a mesh without layers does not resolve. And where `omega` is still
+uniform beside a wall, as just behind an inlet, the product is not smooth: in a uniform stream along a wall that moves with it, `omega` was
+off by 14 percent with `turbulence.convection = "upwind"` and by 0.9 percent with `"linear_upwind"` (0.6 and 0.5 percent without the key).
+If a large part of the flow lies just behind an inlet, `turbulence.convection = "linear_upwind"` has less of this error. But it can run
+away on tetrahedra: in a kinked duct with an inlet it did so within ten iterations, with this key and without it, while `"upwind"` ran through.
+
+The key acts with every scheme. It is for `simple` and `simplec` with constant density and the
+model `k_omega_sst`. It is refused elsewhere, also with `solver.periodic_scheme = "internal"`, because it was not tried there.
 
 ## Value at symmetry planes (`solver.symmetry_face_value`, F-1762, ADR 1818)
 

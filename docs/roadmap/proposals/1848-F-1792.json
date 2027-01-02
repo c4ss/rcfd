@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1848",
+  "item": "F-1792",
+  "base": "4e8d1b769b0a75554d1e1f163e1baaf2b03af5b9",
+  "status": "todo",
+  "note": "ADR 1848, 2027-01-01, registered and written, checks not read yet: the warning SV330 says before a run that the speed of the flow itself can be wrong when a wall function acts on tetrahedra, or on a single layer of cells with tetrahedra behind it, also with solver.linear_upwind_gradient = \"point_neighbours\", and asks for layers of prisms from y+ 1. Measured in a straight test channel: 10 to 28 percent too fast on tetrahedra, 10 to 17 with one layer. No result of a run changes.",
+  "follow_ups": []
+}

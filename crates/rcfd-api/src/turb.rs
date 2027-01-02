@@ -1109,6 +1109,13 @@ impl TurbState {
                 .map_err(|e| vec![diag("turbulence.wall_omega_production", e)])?;
         }
 
+        // F-1760, ADR 1816
+        if crate::omega_face_opt::times_distance(case) {
+            model
+                .set_option("omega_face_value", "omega_times_distance")
+                .map_err(|e| vec![diag(crate::omega_face_opt::KEY, e)])?;
+        }
+
         // F-1794, ADR 1850
         if get_s(case, "turbulence.wall_omega_rows") == "exact" {
             model

@@ -539,6 +539,11 @@ pub fn wall_distance(mesh: &Mesh, wall_patches: &[&str]) -> Result<Vec<f64>> {
     distance_to(mesh, &wall_triangles(mesh, wall_patches)?)
 }
 
+/// The distance of each of `points` from the nearest wall face, by the search of [`wall_distance`].
+pub(crate) fn wall_distance_at(mesh: &Mesh, wall_patches: &[&str], points: &[Vec3]) -> Result<Vec<f64>> {
+    Ok(distances(&wall_triangles(mesh, wall_patches)?, points))
+}
+
 /// [`wall_distance`] on a mesh with periodic patches, to the wall faces and their images one period forward and back (F-1046,
 /// ADR 1273 D3); without periodic patches the same as [`wall_distance`].
 pub fn wall_distance_periodic(geom: &rcfd_fv::FvGeometry, wall_patches: &[&str]) -> Result<Vec<f64>> {
@@ -594,13 +599,13 @@ fn wall_triangles(mesh: &Mesh, wall_patches: &[&str]) -> Result<Vec<[Vec3; 3]>> 
 
 /// Exact distance of every cell centre to the nearest of the triangles `tris` (F-1442, ADR 1578: a tree picks the candidates).
 fn distance_to(mesh: &Mesh, tris: &[[Vec3; 3]]) -> Result<Vec<f64>> {
+    Ok(distances(tris, mesh.cell_centres()))
+}
+
+fn distances(tris: &[[Vec3; 3]], points: &[Vec3]) -> Vec<f64> {
     let walls = search::WallSearch::new(tris);
     let mut scratch = search::Scratch::default();
-    Ok(mesh
-        .cell_centres()
-        .iter()
-        .map(|&p| walls.distance(p, &mut scratch))
-        .collect())
+    points.iter().map(|&p| walls.distance(p, &mut scratch)).collect()
 }
 
 /// `y+ = u_tau y / nu` of every given wall face from the wall-adjacent cell velocity (log-law `u_tau`),

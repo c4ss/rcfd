@@ -1057,7 +1057,7 @@ pub fn case_schema() -> Schema {
         )
         .field(
             "linear_upwind_limiter",
-            Schema::enumeration("none", &["none", "barth_jespersen"]).doc("Slope limiter of the linear_upwind face extrapolation of the momentum equation of simple/simplec (ADR 0081) and of piso/pimple, the moving-mesh step included (ADR 0183 P-A; not with time_advance = fractional_step), and of momentum, energy and face density with a gas of variable density (ADR 1730): none (default) extrapolates with the unlimited least-squares cell gradient; barth_jespersen multiplies the gradient of each velocity component (of variable density: also of enthalpy or temperature and density) by its Barth-Jespersen factor (the face values stay within the cell's own and neighbour values) in the convection term only. Measured stable on the FAN-01 sector mesh (laminar and SST, steady) where the unlimited scheme diverges, and second order on the Kovasznay flow (ADR 0081). Any other algorithm or scheme is an error"),
+            Schema::enumeration("none", &["none", "barth_jespersen", "barth_jespersen_points"]).doc("Slope limiter of the linear_upwind face extrapolation of the momentum equation of simple/simplec (ADR 0081) and of piso/pimple, the moving-mesh step included (ADR 0183 P-A; not with time_advance = fractional_step), and of momentum, energy and face density with a gas of variable density (ADR 1730): none (default) extrapolates with the unlimited least-squares cell gradient; barth_jespersen multiplies the gradient of each velocity component (of variable density: also of enthalpy or temperature and density) by its Barth-Jespersen factor (the face values stay within the cell's own and neighbour values) in the convection term only. Measured stable on the FAN-01 sector mesh (laminar and SST, steady) where the unlimited scheme diverges, and second order on the Kovasznay flow (ADR 0081). At constant density these neighbours are the cells across the faces, which on tetrahedra cuts smooth profiles too; barth_jespersen_points (F-1766, ADR 1822) takes every cell that shares a point with the cell. For a gas of variable density barth_jespersen takes those cells as well, and both values are the same. Any other algorithm or scheme is an error"),
         )
         .field(
             "linear_upwind_gradient",
@@ -1498,6 +1498,13 @@ pub fn case_schema() -> Schema {
         .field(
             "bulk_direction",
             vec3([1.0, 0.0, 0.0], "Flow direction of bulk_velocity (empty list = [1, 0, 0])"),
+        )
+        .field(
+            "bulk_velocity_control",
+            Schema::enumeration("plain", &["plain", "damped"])
+                .doc("How the force of bulk_velocity is corrected after every iteration (F-1755, ADR 1811): plain (default, every earlier result) = in turbulent flow the force and the speed can swing for ever, and the wall friction is wrong although the mean speed is right; damped = the correction follows the solved momentum equation and takes back the last step of the speed. Use damped for turbulent channels. Without bulk_velocity it does nothing")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "momentum_rel_tol",
@@ -2019,6 +2026,13 @@ pub fn case_schema() -> Schema {
         .field(
             "convection",
             Schema::enumeration("upwind", CONVECTION_SCHEMES).doc("Convection scheme of k and epsilon"),
+        )
+        .field(
+            "omega_face_value",
+            Schema::enumeration("omega", &["omega", "omega_times_distance"])
+                .doc("What the value of omega that the flow carries through a face is taken from (F-1760, ADR 1816): omega (default, every earlier result) = omega of the cells upstream; omega_times_distance = omega times the distance to the wall, which is nearly the same in neighbouring cells near a wall, so that the false change of omega along a wall on tetrahedra goes away. Set it together with solver.linear_upwind_gradient = point_neighbours; each alone leaves about 9 percent in a channel with 8 cells across. For simple and simplec with constant density and k_omega_sst; refused elsewhere")
+                .hash_omit_default()
+                .write_omit_default(),
         )
         .field(
             "stop_on_runaway",

@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test bulk_velocity_control_f1755 r1_r2_r3_turbulent_bricks
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1734,7 +1734,7 @@
+                 };
+                 let resistance = (0..n).map(held).sum::<f64>() / vt;
+                 let before = (0..n).map(|c| vol[c] * vec3::dot(u_old[c], d.dir)).sum::<f64>() / vt;
+-                d.accel += resistance * ((d.target - ub) - (ub - before));
++                d.accel += resistance * ((d.target - ub) - 0.0 * (ub - before));
+             } else {
+                 d.accel += (d.target - ub) / ra.max(1e-300);
+             }

@@ -95,6 +95,16 @@ pub(crate) fn diag(path: &str, message: impl Into<String>) -> Vec<Diagnostic> {
     }]
 }
 
+/// The limiter of `linear_upwind` at constant density: the range across faces, or around points (F-1766, ADR 1822).
+fn linear_upwind_limiter(case: &Case) -> Option<rcfd_fv::gradient::Limiter> {
+    use rcfd_fv::gradient::Limiter;
+    match get_s(case, "solver.linear_upwind_limiter").as_str() {
+        "barth_jespersen" => Some(Limiter::BarthJespersen),
+        "barth_jespersen_points" => Some(Limiter::BarthJespersenPoints),
+        _ => None,
+    }
+}
+
 pub(crate) fn get_f(c: &Case, path: &str) -> f64 {
     c.tree.get(path).ok().and_then(|v| v.as_f64()).unwrap_or(0.0)
 }
@@ -2436,9 +2446,7 @@ impl Simulation {
             // ADR 0077 F-H0 (opt-in): the momentum gradient takes the partner cell on periodic faces
             solver.periodic_gradient_partner = get_s(case, "solver.periodic_gradient") == "partner_cell";
             // ADR 0081 part L (opt-in): Barth-Jespersen-limited linear-upwind extrapolation of the momentum equation
-            if get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
-                solver.linear_upwind_limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
-            }
+            solver.linear_upwind_limiter = linear_upwind_limiter(case);
             // ADR 0084 (opt-in): cell velocity correction reconstructed from the face flux correction
             solver.reconstructed_correction = get_s(case, "solver.velocity_correction") == "face_flux";
             // ADR 0102 (opt-in): SIMPLEC flux compensation on fixed-pressure and periodic boundary faces
@@ -2465,6 +2473,7 @@ impl Simulation {
                     target: bulk,
                     accel: 0.0,
                 });
+                solver.driver_damped = get_s(case, "solver.bulk_velocity_control") == "damped";
             }
             solver.pseudo = match get_s(case, "solver.pseudo_mode").as_str() {
                 "auto" => Some(PseudoMode::Auto),
@@ -2587,9 +2596,7 @@ impl Simulation {
             }
             s.amg_pressure = geom.n_cells() > 2000;
             // ADR 0183 P-A (opt-in): the Barth-Jespersen-limited linear-upwind extrapolation of the momentum convection
-            if get_s(case, "solver.linear_upwind_limiter") == "barth_jespersen" {
-                s.linear_upwind_limiter = Some(rcfd_fv::gradient::Limiter::BarthJespersen);
-            }
+            s.linear_upwind_limiter = linear_upwind_limiter(case);
             // ADR 1544 D1: the scheme on periodic faces (checked in `periodic_scheme_opt::check`)
             crate::periodic_scheme_opt::apply(case, &geom, &mut s)?;
             Engine::Transient(Box::new(PimpleSolver::new(geom.clone(), u, p, s)))
@@ -4520,7 +4527,12 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
-    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597; SV333, ADR 1871), from the state at hand, and SV323 (ADR 1730).
+    /// Set-ups that run but cannot be meant, from the state at hand. One rule per line:
+    /// - SV315, SV316, SV317 (ADR 1597)
+    /// - SV323 (ADR 1730)
+    /// - SV330 (ADR 1848)
+    /// - SV331 (ADR 1818)
+    /// - SV333 (ADR 1871)
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
         let mut slips = match &self.engine {
             Engine::Steady(s) => {

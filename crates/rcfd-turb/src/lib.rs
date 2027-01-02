@@ -7,6 +7,7 @@ pub mod kepsilon;
 pub mod komega_wilcox;
 pub mod les;
 pub mod model;
+mod omega_face;
 pub mod restart;
 pub mod rsm;
 pub mod sa;
