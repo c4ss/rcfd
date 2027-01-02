@@ -1,0 +1,79 @@
+# ADR 1908: F-1852 registration: the body force across joined ends
+
+- Status: registered 2027-01-02, before any code of F-1852. The runs below used programs that exist
+- Item: F-1852
+- Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead, under `docs/process/agent-rules.md`
+- Branch `f1852-force-across-joined-ends`
+
+Size (agent): small, one pull request; the change of the default is an item of its own
+
+Brief: [docs/adr/briefs/f1852-force-across-joined-ends.md](briefs/f1852-force-across-joined-ends.md)
+
+## What is wrong
+
+A steady run of constant density in a piece with joined (periodic) ends, driven by a force, can carry different mass flows through its two ends. It was seen on slanted cells. The cause is another one.
+
+The flux through a face gets a part from the pressure and a part from the force. Both are multiplied by `rAU`, the inverse of the diagonal of the momentum equation. On joined faces the pressure part takes the mean of the two cells. The force part takes the cell that owns the face. So the two fluxes of a pair differ by `(rAU_a - rAU_b) f . S` wherever the two cells differ. That needs no slanted cells: bricks of different size at the two ends are enough.
+
+[ADR 0071](0071-wave33d-rotating-frame-foundation.md) found this in rotating frames and [ADR 0080](0080-wave36a-transient-seam-body-force-pair-mean.md) in the solver in time. Both gave the library a switch, `coupled_body_pair_mean`. In a steady case it is on only with the sources `rotating_frame`, `acceleration`, `actuator_disk` and `lorentz`. A case with `physics.body_force`, `solver.bulk_velocity` or buoyancy cannot set it.
+
+## What it does to a result
+
+Half a laminar channel, 0.6 by 0.5 by 0.6 m, wall at 1 K, a heat source of 0.05 K/s, force along x, `simplec`, `linear_upwind`. Bricks whose steps grow four times from one end to the other, 4000 iterations:
+
+| Mesh | Sum of the pair / flow | Heat at the wall, W (put in: 0.009) |
+|---|---|---|
+| 10 x 10 x 2 | 2.6e-3 | 0.00787 |
+| 20 x 20 x 2 | 8.8e-4 | 0.00860 |
+| 40 x 40 x 2 | 2.8e-4 | 0.00887 |
+| 20 x 20 x 2, equal steps | 1e-12 | 0.00900 |
+| 2895 prisms and tetrahedra, 1000 iterations | 1.5e-5 | 0.00901 |
+
+**Where the mass goes.** The sum over each cell, from the flux in the restart file of the 10 x 10 x 2 run: 7.457e-4 in one cell and below 2e-15 in every other. The one cell is the one that holds the pressure (`solver.p_ref_cell`). Nothing in such a case fixes the pressure, so the equation has no solution for a surplus and leaves it in that cell. The slanted mesh shows the same: -4.125e-6 in that cell, below 4e-11 elsewhere.
+
+**So the result depends on that cell.** With `p_ref_cell` at 0 the mean velocity of the 10 x 10 x 2 run is 0.970 m/s, at 95 it is 0.900. No user expects that from a pressure reference.
+
+More iterations and tighter solves do not help, a finer mesh does. `simple` has it (2.2e-3) and `bulk_velocity` too (7.1e-4). The same force given as a source of `type = "acceleration"` has a sum of 0 and the right heat on the uneven and on the slanted mesh. That source also switches on the wall pressure treatment (`wall_pressure_trapezoid`), so it does not prove which of the two does it. Row P5 does.
+
+## Decision
+
+- **D1, the warning (part 1, no result changes).** A steady run of constant density looks at each pair of joined patches when it ends. Said if the sum of the two flows is above 1e-3 of the largest flow through a pair. Not judged: a pair flow that is rounding, below 1e-9 of the largest face flux. One `warning` event with `kind = "joined_flow"`, the sentence in `reason`, and `joined_flow` in the `finish` event. It names the key of D2, and the cell of `p_ref_cell` if no side fixes the pressure. State and exit code stay. The flows come from `FvGeometry::joined_flows`, the function that the heat notice of F-1850 uses, with the same text in both branches.
+- **D2, the key (part 2).** `solver.periodic_body_force = "owner" | "pair_mean"`, default `owner`. `pair_mean` sets `coupled_body_pair_mean`. It is for `simple` and `simplec` of constant density. Refused at the key, as nothing reads it there: other algorithms, `fluid.density`, `multiphase`, `solver.frozen_flow`, `mesh.overset`, and a mesh without a periodic pair. The default does not enter the hash of the case.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| P1 | uneven bricks with `pair_mean`, `simple` and `simplec`, `body_force` and `bulk_velocity`: sum of the pair over the flow, and the largest sum over a cell over the flow, the cell of the pressure included | 1e-9 | the pressure solve; equal bricks reach 1e-12 | 1e-12 | 1000 | code verification (balance) |
+| P2 | the same with `p_ref_cell` at 0, 5, 95 and 199, `pair_mean`: largest difference of the velocity over the largest speed | 1e-8 | the place of a pressure reference has no meaning | 1e-10 | 100 | code verification |
+| P2o | P2 with `owner` | above 1e-2 | 7 % measured above | 7e-2 | 7 | code verification (control) |
+| P3 | P1 with `body_force`: heat at the wall against the heat put in | 1e-6 | balance; 1e-8 seen with `acceleration` | 1e-8 | 100 | code verification (balance) |
+| P4 | P1 with `body_force`: largest difference of the velocity along x over the largest speed | 1e-8 | the flow does not change along x | 1e-10 | 100 | code verification |
+| P5 | the key against `type = "acceleration"`, force along the channel: largest difference of the velocity over the largest speed | 1e-8 | no wall lies across the force, so the wall treatment has nothing to do | 1e-10 | 100 | code verification |
+| P5t | P5 with a force that also pushes against the wall: the differences between the key, the source and today | reported | what the wall treatment adds | not stated | not stated | code verification (comparison) |
+| P6 | slanted bricks (40 degrees along the flow), `pair_mean`: the sums of P1 | 1e-9 | as P1 | 1e-12 | 1000 | code verification (balance) |
+| P7 | equal bricks, `pair_mean` against `owner`: largest difference of the velocity over the largest speed | 1e-9 | both cells have the same `rAU` but for rounding | 1e-12 | 1000 | code verification |
+| P8 | the key absent against `owner`, uneven and equal bricks, and `baseline_hashes` | equal bits | nothing is read | equal | exact | unchanged default output |
+| P9 | each refused combination | an error at the key | D2 | all | exact | code verification (behaviour) |
+| W1 | the warning on uneven bricks with `owner`; its event, `reason`, the key and the cell | said once | D1; 2.6e-3 | said | 2.6 | code verification (behaviour) |
+| W2 | no warning: uneven with `pair_mean`, equal bricks, a flow at rest | silent | D1 | silent | exact | code verification (behaviour) |
+| W3 | the sentence where a side fixes the pressure | names no cell | there the surplus leaves through that side | none | exact | code verification (behaviour) |
+
+P7 is not equal bits: the two `rAU` are equal only to rounding, and a mean of them is a further rounding. The default is what keeps its bits.
+
+**Planted faults.** The joined face takes the `rAU` of the other cell in place of the mean: P1 must fail. The warning measures the flow through the pair and not the sum: W2 must fail.
+
+## The same part elsewhere
+
+- **In time** (`piso`, `pimple`): the same term is there. `solver.periodic_ddt_correction = true` sets the mean; without it the fault is there (ADR 0080). `physics.body_force` is refused in time, so it takes buoyancy or a source to meet it. Not changed here.
+- **Gas** (`varden.rs`): the force part of the face flux takes the cell that owns the face too, on main. The work on joined ends of a gas (F-1831) gives those faces the mean. Not changed here.
+- Multiphase flow was not looked at.
+
+## Decision rule
+
+The item is done when P1 to P9 and W1 to W3 pass. A missed row is reported as missed; no limit changes after a run. If P2 or P8 misses, the key is not merged. The warning can be merged alone.
+
+**The default.** `pair_mean` should become the default: with `owner` the answer depends on the place of the pressure reference. That changes results, so it is not done here. A branch that is never merged, `gate/f1852-default`, carries the other default, and the gate counts which existing tests change. The maintainer gets the count with the numbers.
+
+## Sources
+
+- The balance of the discrete flux: first principles, and ADR 0071 (C5) and ADR 0080 in this repository.
+- The notice of F-1850 (ADR 1906) measures the same sum for the heat.
