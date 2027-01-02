@@ -4230,7 +4230,8 @@ between 30 and 38 diameters against a quarter pipe of bricks:
   64/Re.
 - The key does not change the friction: at 0.5 rad both forms give the same. The friction rises with the angle because the outer face of
   the wedge is flat: the wedge behaves as a round pipe whose radius is the distance from the axis to that face, `R cos(angle/2)`. At
-  0.5 rad that is 3.1 % less than `R`.
+  0.5 rad that is 3.1 % less than `R`. The lower Reynolds number of that pipe makes about half of the rise by the formula for smooth
+  pipes; the other half was not separated.
 - Sides as a rotational periodic pair do not run away with the default and do not need the key, but a thin wedge settles slowly: at
   0.0873 rad the pressure still moved by 8e-4 over the last 500 of 3,000 iterations, with and without the key. The friction was 0.2 %
   above that of the symmetry planes. At 0.35 rad it settled.
