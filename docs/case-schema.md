@@ -3362,6 +3362,9 @@ turn and drift apart, also with `simplec_boundary_compensation = true`. The limi
 no limiter, on a mesh with an internal face of 72 degrees or more between its normal and the line between its two cell centres. Of 46 runs on such meshes in the ADR 16 ended early, and none of 68 on milder ones. Set the limiter, or `"tvd_minmod"`, or `"upwind"` (first order).
 A run that diverges on such a mesh says the same instead of asking for a smaller time step.
 
+**SV324** (warning, `mesh`, at `boundaries.<patch>` or `mesh.file`; [ADR 1832](adr/1832-f1776-registration-a-warning-for-a-surface-that-lost-faces-to-another-group-of-the-file.md)) needs the mesh: the mesh file puts an outside face into several surface groups. A face has one
+boundary condition, so the group that comes first in the file has it, and the others go without. The message gives the numbers and the groups that have the faces. Put each face into one group in the program that made the mesh.
+
 **SV327** (info, `output`, at `solver.wall_loads`; [ADR 1807](adr/1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md)) needs the mesh: a `force`, `force_coefficient` or `moment` report on a wall whose
 cells do not stand upright on it, as tetrahedra do, without both keys of `solver.wall_loads`. The friction shown is then not the one that the flow feels. See "Friction on tetrahedra". Reports with `component = "pressure"` are left alone.
 

@@ -755,6 +755,7 @@ fn read(data: &[u8], failed: &mut Option<MeshTopology>) -> Result<(Mesh, ExodusR
     }
 
     let mut mesh = build_mesh_keeping(points, cells, surfaces, groups.into_iter().collect(), failed)?;
+    report.notes.extend(mesh.lost_faces().iter().map(|l| l.say(None)));
     for (name, ids) in node_sets {
         mesh.add_node_set(&name, ids)?;
     }
