@@ -113,3 +113,21 @@ Proposed status of F-1688: partial. The same entries are in `docs/roadmap/propos
 Gap:
 
 > The limit of the control of P1, which shows that the default fails on the poppet, was changed after a run: 0.010 on Linux where below 0 was registered, now at most 0.1. The default is still laplacian; inverse_volume as default would move stored results and is a question to the maintainer. No method is safe on every mesh. solves = "once" with inverse_distance is still refused at the key. The coupled solid and [mesh.sliding] stay silent when laplacian misses its aim.
+
+## Amendment 4 (2027-01-01): `solves = "once"` is accepted with `inverse_distance`
+
+Question 1 is answered: **yes.** The maintainer approved on 2027-01-01 that the test `one_solve_key_f1600.rs` expects "inverse distance" to be accepted instead of refused (point 74). The lead decided on the same day to lift the refusal at the key. `solves = "once"` stays a choice, and no default changes.
+
+- The refusal of [ADR 1685](1685-f1600-registration-one-smoothing-solve-per-direction-of-motion.md), amendment 3, is removed. Its cause was the solve that ended too early; P4 shows the two ways 1.3e-14 m apart at most since the repair.
+- The existing test loses the row "inverse distance" among the refused ones and gains it among the accepted ones. Nothing else in it changes. No other existing test expects the refusal.
+- `rcfd check --motion` never applied this refusal. Its exception for it is no longer needed and is removed; what it refuses stays the same.
+
+P4 tests the library. One check is added for a whole case, before any run of it:
+
+| Id | Check | Limit | Source |
+|---|---|---|---|
+| P6 | a case with `piso`, a wall that shifts and turns, `inverse_distance` with exponent 1 and 2: farthest point of the mesh after five steps with `"once"` from the one with `"every_step"`, over the way | 1e-9, and not 0 | C8 of ADR 1685 |
+
+Planted fault, `one_solve_inverse_distance_f1688.mutation.patch`: the refusal is back. P6 must fail.
+
+Question 2, the default method, stays open.

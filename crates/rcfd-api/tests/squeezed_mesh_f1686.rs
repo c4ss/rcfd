@@ -88,7 +88,7 @@ displacement_expression_x = "-0.05 [m] * t / 0.02 [s]"
 fn m1_the_guard_keeps_its_message() {
     // a twentieth of the length per step: the mesh of step 20 would be at 0
     let (out, warnings) = run(&closing());
-    assert_eq!(out.exit_code, 6);
+    assert_eq!((out.state, out.exit_code), ("failed", 1));
     has(
         &out.reason,
         &[

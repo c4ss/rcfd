@@ -173,6 +173,20 @@ pub fn check(case: &Case) -> Vec<Diagnostic> {
         sst,
         "k_omega_sst",
     );
+    non_default(
+        "wall_omega_rows",
+        "SST wall omega rows",
+        "penalty",
+        &mut out,
+        sst,
+        "k_omega_sst",
+    );
+    if sst && o.wall_omega == SstWallMode::LowRe && get_s(case, "turbulence.wall_omega_rows") != "penalty" {
+        out.push(diag(
+            "turbulence.wall_omega_rows",
+            "turbulence.wall_omega_rows = \"exact\" needs turbulence.wall_omega = \"automatic\": with \"low_re\" no wall cell has its omega imposed (ADR 1850)",
+        ));
+    }
     if sst && o.wall_omega == SstWallMode::LowRe && get_s(case, "turbulence.wall_omega_production") != "limited" {
         out.push(diag(
             "turbulence.wall_omega_production",
