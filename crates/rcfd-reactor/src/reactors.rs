@@ -2,7 +2,8 @@
 //! constant-area plug flow. State vector everywhere: `[T, Y_1 .. Y_n]` (plus the residence time for plug flow).
 
 use crate::mech::{Mechanism, R_GAS};
-use crate::ode::{integrate, Flow, OdeError, Options, Step};
+use crate::ode::{integrate, integrate_with, Flow, OdeError, Options, Stats, Step};
+use crate::sparse::SparseBatch;
 use std::fmt;
 
 /// Energy treatment.
@@ -235,6 +236,35 @@ pub fn run_batch(
     tol: Tol,
     stop: Stop,
 ) -> Result<Trajectory, ReactorError> {
+    run_batch_with(mech, kind, energy, p, y0, t_end, tol, stop, Matrix::Auto).map(|r| r.0)
+}
+
+/// Linear algebra of a batch reactor (ADR 1785).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Matrix {
+    /// Sparse for more than [`SPARSE_ABOVE`] species, else dense.
+    Auto,
+    /// Derivatives by differences, dense factors.
+    Dense,
+    /// Derivatives from the rate laws, sparse factors.
+    Sparse,
+}
+
+/// Number of species above which [`Matrix::Auto`] is sparse. No mechanism that the repository uses reaches it.
+pub const SPARSE_ABOVE: usize = 200;
+
+/// [`run_batch`] with a choice of the linear algebra; also returns the counts of the integrator.
+pub fn run_batch_with(
+    mech: &Mechanism,
+    kind: BatchKind,
+    energy: Energy,
+    p: f64,
+    y0: &[f64],
+    t_end: f64,
+    tol: Tol,
+    stop: Stop,
+    matrix: Matrix,
+) -> Result<(Trajectory, Stats), ReactorError> {
     let ns = mech.species.len();
     if y0.len() != ns + 1 {
         return Err(ReactorError::Input(format!(
@@ -269,8 +299,15 @@ pub fn run_batch(
         }
         Flow::Continue
     };
-    integrate(&mut rhs, 0.0, t_end, y0, &tol.options(ns + 1), &mut obs)?;
-    Ok(traj)
+    let opt = tol.options(ns + 1);
+    let sparse = matrix == Matrix::Sparse || (matrix == Matrix::Auto && ns > SPARSE_ABOVE);
+    let (_, stats) = if sparse {
+        let mut linear = SparseBatch::new(mech, kind, energy, param);
+        integrate_with(&mut rhs, 0.0, t_end, y0, &opt, &mut linear, &mut obs)?
+    } else {
+        integrate(&mut rhs, 0.0, t_end, y0, &opt, &mut obs)?
+    };
+    Ok((traj, stats))
 }
 
 /// Ignition delay of a batch run by the maximum-dT/dt definition. `None` if the run did not ignite.

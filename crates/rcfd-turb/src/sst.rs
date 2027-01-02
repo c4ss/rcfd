@@ -52,6 +52,7 @@ use std::sync::Arc;
 
 mod heat;
 mod moving;
+pub mod variable_density;
 
 /// `beta*` (and `C_mu` of the k-epsilon family).
 pub const BETA_STAR: f64 = 0.09;
