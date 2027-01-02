@@ -61,3 +61,32 @@ W2 passes. I expect the rotational pair to settle as well, since no component is
 * W2 and W6 judge "settled" by the spread of the pressure and that of the axial velocity over the volume (standard deviation), within 1e-4 over the last 500 of 3,000 iterations. `res_u` has no component of its own in the output, and the component across the wedge keeps it up where that is near zero.
 * Friction in W3 and W6: pressure drop between 30 and 38 diameters, over the hydraulic diameter of each mesh with its flat faces. The quarter pipe has eight cells in angle and symmetry planes along the axes.
 * W7 uses `nu` 2e-3, Reynolds number 500.
+
+## Addendum 1, 2027-01-02 00:59 UTC: the 22 runs
+
+Friction is the Darcy factor between 30 and 38 diameters; the quarter pipe of bricks gives 0.02139. "Moved" is the larger of the changes of the two spreads over the last 500 of 3,000 iterations.
+
+| Angle, rad | Today: growth, end | `per_component`, `simplec`: growth, friction | over bricks | `per_component`, `simple`: growth, friction |
+|---|---|---|---|---|
+| 0.05 | 2.9, stopped at 16 | 0.836, 0.02135 | -0.2 % | 0.858, 0.02135 |
+| 0.0873 | 5.0, stopped at 17 | 0.842, 0.02135 | -0.2 % | 0.871, 0.02135 |
+| 0.2 | 4.3, stopped at 23 | 0.857, 0.02139 | 0.0 % | 0.874, 0.02139 |
+| 0.35 | 1.77, stopped at 120 | 0.874, 0.02149 | +0.5 % | 0.880, 0.02149 |
+| 0.5 | 0.88, settled, 0.02164 | 0.881, 0.02164 | +1.2 % | 0.889, 0.02164 |
+
+| Id | Result | |
+|---|---|---|
+| W1 | above 1 for the first four, 0.88 at 0.5 rad | pass |
+| W2 | all ten settled, moved below 1e-12 | pass |
+| W3 | -0.2, -0.2, 0.0, +0.5, **+1.2 %** against a limit of 1 % | **miss at 0.5 rad**, the other four pass |
+| W4 | core cut out at 0.2: 0.0873 rad does not settle in 3,000 iterations (moved 1.1), 0.2 rad settles | both suspects have a share, see below |
+| W5 | turned wedge 2.1 against 5.0 | the turned one does not grow faster: S3 refuted |
+| W6 | periodic pair: 0.35 rad settled (moved 5e-11), friction 0.02149 as in W2; **0.0873 rad moved 8.0e-4** against a limit of 1e-4, friction 0.02139, 0.2 % above W2 | **miss at 0.0873 rad** |
+| W7 | 0.12906 over 0.128: +0.8 % | pass |
+
+* **S1, the mean diagonal, is the cause by its own test:** with each component's own diagonal, and nothing else changed, all four angles settle that ran away. In the thinnest wedge with the slanted cells taken out (W4) today's form still does not settle.
+* S2 is not excluded as a contribution: taking out the innermost cells makes the wedge of 0.2 rad settle with the mean diagonal. Those cells are both the most slanted and the thinnest, so W4 cannot separate the two there.
+* The miss of W3 at 0.5 rad is not one of the key: today's form gives the same 0.02164 there. The difference grows with the angle, as one of the flat outer face would; that was not tested separately.
+* The expectation for the periodic pair was wrong at 0.0873 rad: it does not run away, but it does not come to rest to the limit in 3,000 iterations either (growth 0.984).
+
+**What the rule says.** It asks for W1 to W3, and W3 misses at one angle. So the rule does not open the way to the hint by itself. Nothing is built until the lead has decided.
