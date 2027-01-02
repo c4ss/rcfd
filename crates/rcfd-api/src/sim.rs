@@ -56,6 +56,7 @@ mod adapt;
 mod breakdown;
 mod dynmesh_turb;
 mod overset;
+mod report_faults;
 mod restart;
 mod sliding;
 pub(crate) mod sliding_deforming;
@@ -1546,6 +1547,8 @@ pub struct Simulation {
     reports: Vec<ReportDef>,
     /// The reports that have no value at the last step because the flow through their patch cancels (F-1735, ADR 1791).
     no_value: Vec<String>,
+    /// The reports whose failure has been told (F-1836, ADR 1892).
+    told_faults: Vec<String>,
     expr_bcs: Vec<ExprBc>,
     /// Patches with a thermocapillary stress (`marangoni`): patch name and d sigma/d T.
     marangoni: Vec<(String, f64)>,
@@ -3050,6 +3053,7 @@ impl Simulation {
             wall_cell_offset: crate::wall_opts::wall_cell_offset(case),
             monitors: MonitorStore::new(if steady { "iteration" } else { "time" }),
             no_value: Vec::new(),
+            told_faults: Vec::new(),
             reports,
             expr_bcs,
             marangoni,
@@ -5990,7 +5994,9 @@ impl Simulation {
         }
         let in_window = self.means.as_mut().is_some_and(|m| m.begin(summary.index));
         self.no_value.clear();
-        for (r, v) in self.reports.clone().iter().zip(self.eval_all_reports()) {
+        let values = self.eval_all_reports();
+        self.tell_report_faults(&values, summary.index, summary.done);
+        for (r, v) in self.reports.clone().iter().zip(values) {
             if let Ok(v) = v {
                 self.monitors.push(&r.name, &r.unit(), x, v);
                 if let (true, Some(m)) = (in_window, &mut self.means) {
@@ -6874,16 +6880,12 @@ impl Simulation {
         if let Engine::VarDensity(v) = &self.engine {
             match r.kind {
                 ReportKind::Force | ReportKind::Moment | ReportKind::ForceCoefficient => {
-                    return Err(Error::Other(
-                        "force and moment reports are not available with the variable-density solver".into(),
-                    ))
+                    return self.eval_gas_load(v, r)
                 }
                 ReportKind::MassFlow => return v.solver.mass_flow(&r.patch),
                 ReportKind::HeatFlow => return v.solver.heat_flow_out(&r.patch),
                 ReportKind::VectorFlux => {
-                    return Err(Error::Other(
-                        "vector_flux is not available with the variable-density solver".into(),
-                    ))
+                    return Ok(vec3::dot(v.solver.momentum_out(&r.patch)?, vec3::unit(r.direction)))
                 }
                 _ => {}
             }
@@ -7249,12 +7251,14 @@ impl Simulation {
         if let Some(f) = self.rotor_outlet() {
             summary.push(("Not settled".to_string(), f.message()));
         }
-        for r in self.reports.iter().filter(|r| self.flow_cancels(r)) {
-            if let Err(e) = self.eval_report(r) {
-                summary.push((format!("Report {}", r.name), e.to_string()));
+        let mut values = Vec::new();
+        for (name, v) in self.report_values() {
+            match v {
+                Ok(v) => values.push(v),
+                // ADR 1791 and ADR 1892 D7
+                Err(e) => summary.push((format!("Report {name}"), e)),
             }
         }
-        let values: Vec<ReportValue> = self.report_values().into_iter().filter_map(|(_, v)| v.ok()).collect();
         rcfd_post::monitors::html_report(&get_s(&self.case, "title"), &summary, &self.monitors, &values)
     }
 

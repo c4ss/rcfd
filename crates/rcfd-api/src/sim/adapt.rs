@@ -708,7 +708,9 @@ impl Simulation {
                 self.monitors.push("res_p", "", x, summary.res_p);
                 self.monitors.push("continuity", "", x, summary.continuity);
                 self.no_value.clear();
-                for (rep, v) in self.reports.clone().iter().zip(self.eval_all_reports()) {
+                let values = self.eval_all_reports();
+                self.tell_report_faults(&values, summary.index, true);
+                for (rep, v) in self.reports.clone().iter().zip(values) {
                     if let Ok(v) = v {
                         self.monitors.push(&rep.name, &rep.unit(), x, v);
                     } else if self.flow_cancels(rep) {

@@ -48,3 +48,11 @@ A case with `fluid.density = "ideal_gas"` and a report of type `force` passes `r
 ## Sources
 
 None outside the repository: ADR 0164, 0166, 1583, 1646, 1791. The stress is that of a Newtonian fluid.
+
+## Amendment 1, 2027-01-02: the gradient along the wall, before any run
+
+The integral of constant density adds the transposed gradient `grad(u)^T n` to the shear and takes its part along the wall from the wall cell. At a resting wall that part is zero, but the wall cell of a developing flow does not have it at zero, and the momentum equation does not have it at all. B1 to B4 could not close with it.
+
+- **D4 goes further.** The gas takes that part from the velocity of the wall itself ([ADR 1313](1313-f1271-registration-the-wall-velocity-stress-in-loads-reports-and-wall-files.md)) always. Its force is the one that constant density gives with `solver.wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }`. The constant-density default can differ where the flow develops, turns or meets slanted cells.
+- **C1** sets these two values in the run of constant density. Its limit stays.
+- At an inlet of uniform velocity the report holds the normal part twice (`dn + n (n . dn)`), the momentum equation once. B1 to B4 therefore take half of the viscous force reported there.

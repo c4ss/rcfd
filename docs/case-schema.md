@@ -534,6 +534,33 @@ rakes, point clouds and case difference fields are library objects (`rcfd_post::
 case-tree keys. `rcfd post` cuts a finished run along a line, see
 [where along a duct the total pressure is lost](run-control.md#where-along-a-duct-the-total-pressure-is-lost).
 
+### Forces on the walls of a gas (F-1836, ADR 1892)
+
+`force` and `moment` work with `fluid.density = "ideal_gas"` and `"real_gas"` too, in both modes, laminar and with `k_omega_sst`:
+
+```toml
+[reports.friction]
+type = "force"
+patch = "wall"
+direction = [0.0, 0.0, 1.0]
+component = "viscous"        # or "total" (the default), "pressure", "viscous_molecular"
+```
+
+- The shear takes the viscosity of the gas at the wall temperature, and with the model the eddy or wall-function viscosity that the
+  flow has there.
+- The pressure counts from `fluid.reference_pressure`, in both modes. So the force is that of the gas inside against a surrounding at
+  this pressure.
+- **To compare with a run of constant density**, give that run `solver.wall_loads = { stress = "wall_velocity", cell_offset = "corrected" }`.
+  The gas always takes the shear in this form, which is the shear in its momentum equation. The default of constant density can differ on
+  slanted cells, which tetrahedra meshes have at their walls, and where the flow develops or turns.
+- `vector_flux` gives the momentum that the gas carries through a patch. Over all patches, pressure, momentum and friction add up to
+  zero in a settled run without gravity.
+- `force_coefficient` is refused: its reference pressure needs a density, and a gas has more than one. Divide the `force` by your own
+  `0.5 rho u^2 A` in an `expression` report.
+
+A report that a run cannot work out is refused by the check where this is known before. Otherwise the run warns once, with the name of the
+report and the reason, and `report.html` lists it.
+
 ### Flow through an opening (`[reports.<n>.opening]`, F-1499, ADR 1624)
 
 Two report types measure the flow through an opening, such as an orifice, a nozzle, a valve or a grille. They read a patch by
