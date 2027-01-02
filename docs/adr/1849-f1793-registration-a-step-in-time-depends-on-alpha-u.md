@@ -247,3 +247,21 @@ Hosted run 53206508681, its six held jobs, all green. Valve at 4 mm, 250 steps, 
 **Open finding, "finer meshes settle less".** In the held valve the part of settled steps falls as the mesh gets finer, with both schemes that ran on three meshes: `flux` 97, 45 and 0.4 percent, `candidate` 99.6, 65 and 3 percent. The step, the 100 passes and the tolerance were the same on all three. The cause was not looked for. It stays open and belongs to no item yet.
 
 **Could other runs have read stored results?** Checked on 2027-01-02. In run 53185557452 no: the short openings store nothing and read nothing, and the two halves of row M7 of ADR 1841 run on separate machines.
+
+## Amendment 7 (2027-01-02): the two missing runs, C4 and C6 complete
+
+Hosted run 53253393502, each run in a job of its own, both with 250 steps and with their own results.
+
+| Cd, held at 4 mm | `flux` | `upwind_rho` | First order over the limiter | Steps settled, first order | Swing, first order | Drift | Mass error |
+|---|---|---|---|---|---|---|---|
+| coarser mesh | 0.6339 | 0.6752 | **+6.5 %** | 248 of 250 | 0.57 % | +0.31 % | 3.8e-11 |
+| present mesh | 0.6255 | 0.6110 | **-2.3 %** | 191 | 0.58 % | +0.27 % | 1.3e-10 |
+| finer mesh | 0.6260 | 0.5889 | **-5.9 %** | 50 | 0.39 % | +0.17 % | 2.9e-10 |
+
+- **C4: first order does not come nearer to the limiter as the mesh gets finer.** It falls through the limiter's value and moves on away from it, while the limiter stays at 0.626. By the table of amendment 4 the schemes then differ for another reason than the plain error of the mesh. That reason is not known. I expected +6 and +4 percent on the present and the finer mesh; both are wrong in sign.
+- **C6, observed order.** The three values of first order go one way, and their differences (10 and 3.7 percent) are far above the swings. They give an order of 2.6, where 1 was expected. So these meshes are not yet in the range where the error of first order falls regularly, and no value for an endless fine mesh is drawn from them.
+- **The sign of the earlier 6.7 percent.** On the present mesh first order gives 2.3 percent less when the valve is held, and gave 6.7 percent more while it opened (amendment 3). The mesh is the same, so the way the valve is opened matters too.
+- **For a user:** the discharge of a valve with first order depends on the mesh by 15 percent over these three meshes, with the limiter by 1.3 percent. First order is not to be used for it, in either direction. Which value is nearer to a measurement is still not shown here.
+- **Open finding "finer meshes settle less":** it holds for first order too, 99, 76 and 20 percent of the steps.
+
+With this every row of this record has its result.
