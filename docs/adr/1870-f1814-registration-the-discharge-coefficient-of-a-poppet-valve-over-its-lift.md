@@ -286,3 +286,21 @@ F1 asks for exit code 5, for no value out of range, and for bounded flows and ta
 ## Addendum 2 (2027-01-02): who will meet the runaway from rest
 
 Gas at rest, a total pressure at one end and a much lower pressure at the other is the first thing a user of this solver will try, and it runs away at the first iteration on a regular mesh too, with the default relaxation and with a lower one. It is a fault of the start in this solver and not of this case. F-1839 (ADR 1895, on its branch) lets the warning name the start at rest and `initial.velocity`. It does not cure the runaway.
+
+## Amendment 4 (2027-01-02, before any run that gives a coefficient): the start follows the walls
+
+**The start of amendment 3 does not hold on the valve.** Run 53237498639: C1 and C2 pass and the planted fault is caught, but F1 and the run of 1500 iterations leave the range at the first iteration (density 1.9e4 kg/m3) and end at the fourth. Amendment 3 says that the mesh is not the cause of the runaway. That holds for the start at rest only. It was wrong to conclude from the nozzle that 100 m/s would hold here: the walls of the nozzle lie along that flow.
+
+**The likely cause is a wall across the start.** The cell is at x 2.88 mm, r 21.67 mm, in the first layer (0.05 mm) in front of the ring face of the plate at x 2.90 mm, which 100 m/s along the axis meets head on. The nozzle does the same when its start points at its wall. Laminar, relaxation 0.5, 0.3, 0.5:
+
+| Start | Cells across | Result |
+|---|---|---|
+| 100 m/s along the duct | 24, 120 | holds 50, holds 400 |
+| 100 m/s across, at the wall | 24 | density out of range at iteration 3 |
+| 100 m/s across, at the wall | 120 | density out of range at iteration 1, ends at 8 |
+| 10 m/s across, at the wall | 24, 120 | holds 50, holds 20 |
+| at rest, then along the duct up to 100 m/s before the outlet | 24, 120 | holds 2000, holds 400 |
+
+**Every run of stage 2 now starts at rest up to x = 40 mm, and from there the speed along the axis grows evenly to 100 m/s at x = 100 mm.** There the port is a straight ring, so no wall lies across. Pressure, temperature, outlet and relaxation stay as in amendment 3. No limit changes.
+
+Shown on the valve only when F1 and the run of 1500 iterations pass.
