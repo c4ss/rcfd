@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test solid_cycle_spent_f1855 e3_e4_e6_the_steps_of_a_small_cycle_end_when_they_do
+diff --git a/crates/rcfd-fem/src/contact/condense.rs b/crates/rcfd-fem/src/contact/condense.rs
+index d859bffd2..c02737c0e 100644
+--- a/crates/rcfd-fem/src/contact/condense.rs
++++ b/crates/rcfd-fem/src/contact/condense.rs
+@@ -763,7 +763,7 @@ impl Condensed {
+         let condensed = Instant::now();
+         let mut enough = Enough {
+             share: enough,
+-            ends: self.steps == DenseSteps::Enough,
++            ends: self.steps == DenseSteps::Enough || self.steps == DenseSteps::Exact,
+             at: None,
+         };
+         let schur = self.bodies.factor.schur();

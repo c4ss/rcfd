@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test solid_cycle_spent_f1855 e3_e4_e6_the_steps_of_a_small_cycle_end_when_they_do
+diff --git a/crates/rcfd-api/src/solid_case/bodies.rs b/crates/rcfd-api/src/solid_case/bodies.rs
+index de0ad25d7..2d7b722af 100644
+--- a/crates/rcfd-api/src/solid_case/bodies.rs
++++ b/crates/rcfd-api/src/solid_case/bodies.rs
+@@ -771,7 +771,7 @@ impl SolidCase {
+             });
+         }
+         if solver["dense_steps"] == "enough" {
+-            options.dense_steps = DenseSteps::Enough;
++            options.dense_steps = DenseSteps::Exact;
+         }
+         if self.given("contact_solver.search_distance") {
+             options = options.search_distance(f64_at(solver, "search_distance"));
