@@ -106,3 +106,11 @@ The half with `flux` of hosted run 53185557452 was cancelled by its time limit a
 When the job was cancelled, the test program `field_units_f1435` was running. With `predicted` each of the first programs of this part, this one among them, took less than two minutes. So with `flux` a test there seems to run without end, or very slowly. Which test it is and why is not known, and that `flux` is the cause is likely but not shown. Its one case with a gas of variable density is a small heated box, closed on all sides, in compressible mode, three steps in time. That case is to be run with both values and a time limit before anything else of `flux` is measured.
 
 **What follows.** M7 is reported as incomplete. `flux` stays an option and is not proposed as the default, as in amendment 2, now for one reason more.
+
+## Amendment 5 (2027-01-02): amendment 4 suspected the wrong thing
+
+`flux` does not hang. The small heated box was run on this machine with both values, in both sets of units of the test: each run ends in about a second, and the residuals printed for its last two steps are the same.
+
+The fault was in the set-up of M7. It turned the default in the solver and in the schema, but `crates/rcfd-api/src/vd.rs` holds a list of default values of its own and refuses any other value when the density is constant. So in the build with `flux` every case of constant density was refused. The same refusal was seen here with the key set by hand. The test `u5_the_units_are_those_of_this_store_or_none` runs such a case while a second thread reads its store until a mark is set. A refused case ends in a panic before the mark is set, and the thread then never stops. This last step is read in the code; the test was not run again.
+
+**What this changes.** The `rcfd-api` part of M7 with `flux` is not valid, whatever it would have printed. The parts in `rcfd-fv` and `rcfd-turb` do not go through that check and stand. The "one reason more" at the end of amendment 4 is withdrawn: `flux` is not proposed as the default because M2 and M3 missed, and for no other reason. A repeat has to turn the default in all three places, print the result of each file as it ends, and give each file a time limit.
