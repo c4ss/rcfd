@@ -72,3 +72,22 @@ Written without a build, since none was to be had on the machine. Details the re
 * The key is refused for models other than `k_omega_sst`, for `piso` and `pimple`, and with wall roughness.
 
 Rows added, code checks only: T1, the cells below the limit hold the viscous value within 1e-5 and those above do not; T2, off or without such cells not a bit changes; A5, refusals by name; A6, continued runs; A7, where the hint speaks. Planted faults: the limit at 2.0 in place of 3.5, T1 must fail; the hint without regard to the key, A7 must fail. A2, B1 and B2 follow with the built program.
+
+## Amendment 2, 2027-01-02 00:07 UTC, before the first build: the table of checks in full
+
+Brief: `docs/adr/briefs/f1822-height-of-the-first-cell.md`. The limits are those of the registration, unchanged; source, margin and kind are added. Margin: limit over expected value.
+
+| Id | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| A1 | key at its default: stored hashes and baselines | no bit changes | opt-in rule of the project | no bit changes | none | unchanged default output |
+| A2 | pipe, error against the fine mesh, centre 0.3 to 1.0 | -4 to +1 percent; 1 percent from the script | the script's table above | -2.6 percent at worst | 1.5 | solution verification |
+| B1 | flat plate, error at four stations | 3 percent, and half of today's | the script's table above | 2 percent | 1.5 | solution verification |
+| B2 | channel that narrows and widens, error along both walls | 4 percent mean, 8 worst, mean half of today's | the script's table above, doubled for the worst place | 3 percent mean | 1.3 | solution verification |
+| B3 | the same, separated: place of separation | no farther from the fine mesh than today's, plus one cell | today's form on the same mesh; does not decide | no farther | none | solution verification |
+| A3 | pipe, first centre at 1.5 and at y+ 30 | 0.1 percent; no bit changes | no second cell below the limit | no bit changes in both | none | unchanged default output |
+| A4 | iterations to the same tolerance | 1.5 times those of today's form | today's form on the same mesh | 1.0 | 1.5 | solution verification |
+| T1 | omega of the cells below the limit over the viscous value, less one | 1e-5 | weight 1e8 of the diagonal, and the tolerance 1e-6 of the linear solve | 4e-6 | 2.5 | code verification |
+| T2 | option off, or no cell below the limit | no bit changes | opt-in rule of the project | no bit changes | none | unchanged default output |
+| A5 | refusals at the key, by name | one error each | schema rule of the project | one error each | none | code verification |
+| A6 | continued against uninterrupted run | no bit changes | restart rule of the project | no bit changes | none | code verification |
+| A7 | hint SV333 for first centres from y+ 0.25 to 25 | speaks from 0.5 to 5 only | D2 above | as the limit | none | code verification |
