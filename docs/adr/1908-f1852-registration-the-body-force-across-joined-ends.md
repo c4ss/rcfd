@@ -126,3 +126,22 @@ P8 and P9 were not run by hand.
 **P5t answers the open question.** The `acceleration` source gives the right flow because it takes the mean, not because of its wall treatment. In `simplec` today's default already balances the force at a wall (ADR 1539). `simple` was not compared.
 
 **A finding beside it: `bulk_velocity` does not settle on this channel.** The velocity swings without end, and `simplec` ends in a divergence: after 924 iterations with equal bricks, in the program of main to the same iteration, and after 5139 with uneven ones and the key. So it is neither this fault nor the key. It settles with ten times the viscosity. With `alpha_u = 0.5` or `upwind` the heat is right, but the residual still does not fall. P1 holds in every iteration, so its two `bulk_velocity` runs now take 300 iterations in the test and not 4000 and 6000; the limit stays. The cause was not looked for.
+
+## Amendment 3, 2027-01-02, written after the rows by hand
+
+**The run's sentence must fit equal bricks too.** P10o shows the fault with equal bricks and a porous block at one end, but the sentence of the run and both pages named only "cells that differ". They now name the resistance as well, and a row covers it:
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| W4 | the two runs of P10: with `owner` the run says so and names a porous zone and the key; with `pair_mean` it says nothing | said, silent | the limit of the notice, 1e-3 of the flow | gap 3.2e-3 (P10o by hand) | 3 | code verification |
+
+**`bulk_velocity` on this channel: the cure exists.** F-1755 (ADR 1811) has the key `solver.bulk_velocity_control = "damped"`, which is not on main yet. It was run here with a program that has it and not the key of this record. Same cases as in the finding above, speed in m/s where the mean is 1:
+
+| Case | `plain`, the default: change of the speed over the last 7 iterations | `damped` |
+|---|---|---|
+| equal bricks, `simplec` | diverged after 924 iterations | 3.5e-11 |
+| equal bricks, `simple` | 2.0 | 5.9e-11 |
+| uneven bricks, `simplec` | 28 | 1.3e-10 |
+| uneven bricks, `simple` | 1.8 | 1.1e-10 |
+
+So this channel is another case of F-1755, laminar this time, and needs no item of its own. The default residual still reads about 0.5 with `damped`, since it divides the rounding noise of the cross flow by itself. With `solver.residual_norm = "balance"` both `simple` runs end by their tolerance of 1e-9 after about 650 iterations; `simplec` keeps noise just above what that norm leaves out. The two `bulk_velocity` runs of P1 stay at 300 iterations until F-1755 is on main; then they may take the key, and the page on `bulk_velocity` gets one line on it.

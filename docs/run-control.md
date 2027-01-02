@@ -246,7 +246,8 @@ through a pair, the run says so: one `warning` event of `kind = "joined_flow"`, 
 m^3/s, `gap` (one over the other) and `p_ref_cell`. If no side fixes the pressure, `p_ref_cell` is the cell in which the surplus ends, and the flow and the heat depend on the place of that cell;
 otherwise it is null. More iterations do not help.
 
-The cause is most often a force or buoyancy where the cells at the two ends differ. Set [`solver.periodic_body_force = "pair_mean"`](case-schema.md#body-force-across-joined-ends-solverperiodic_body_force-f-1852-adr-1908).
+The cause is most often a force or buoyancy in a piece whose two ends differ: in the size or shape of their cells, or, also with equal cells, in
+their resistance, as with a porous zone at one end only. Set [`solver.periodic_body_force = "pair_mean"`](case-schema.md#body-force-across-joined-ends-solverperiodic_body_force-f-1852-adr-1908).
 State, exit code and results stay those of the run.
 
 ### A run whose turbulence quantities ran away (ADR 1415)

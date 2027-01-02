@@ -1,7 +1,7 @@
 // ADR 1908: the record of this file, the primary ADR of its tests.
 //! F-1852 (ADR 1908): a force across joined (periodic) ends whose cells differ. With `solver.periodic_body_force = "pair_mean"`
 //! both ends carry the same flow and the answer does not depend on the cell that holds the pressure (P1 to P10); a steady run
-//! whose ends carry different flows says so (W1 to W3).
+//! whose ends carry different flows says so (W1 to W4).
 
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{drive, RunOptions};
@@ -260,16 +260,22 @@ fn p6_p7_slanted_and_equal_bricks() {
 
 /// P10: equal bricks, and a porous block that touches one end only, so that the two cells differ by their resistance.
 #[test]
-fn p10_a_porous_block_at_one_end() {
+fn p10_w4_a_porous_block_at_one_end() {
     let block =
         "[sources.block]\ntype = \"porous\"\nzone = \"box\"\nbox_min = [0.0, 0.2, -1.0]\nbox_max = [0.3, 0.3, 1.0]\n\
                  model = \"darcy_forchheimer\"\npermeability = 5e-4\ninertial_resistance = 0.0\n";
     let mesh = bricks(1.0, 0.0);
     let run = |key: &str| ended(&channel(&mesh, FORCE, block, &format!("{SIMPLEC}{key}")));
-    let (owner, mean) = (sums(&run("")), sums(&run(MEAN)));
+    let (owner_run, mean_run) = (run(""), run(MEAN));
+    let (owner, mean) = (sums(&owner_run), sums(&mean_run));
     println!("P10: owner {owner:?}, pair_mean {mean:?}");
     assert!(owner.0 > 1e-4, "P10: no case: {:e}", owner.0);
     assert!(mean.0 <= 1e-9 && mean.1 <= 1e-9, "P10: {mean:?}");
+    let told = said(&owner_run).expect("W4: equal bricks, and nothing said");
+    assert!(told["gap"].as_f64().unwrap() > 1e-3, "W4: {told}");
+    let text = told["message"].as_str().unwrap();
+    assert!(text.contains("porous") && text.contains(KEY), "W4: {text}");
+    assert_eq!(said(&mean_run), None, "W4 with the key");
 }
 
 /// P8: the default written is the default left out, in every bit, in the hash and in the text.

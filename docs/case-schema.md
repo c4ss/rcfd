@@ -4308,7 +4308,8 @@ Without a periodic pair the key changes nothing. Scalars and the temperature kee
 
 A steady run in a piece with joined (periodic) ends, driven by `physics.body_force`, `solver.bulk_velocity` or buoyancy, can carry
 different mass flows through its two ends ([ADR 1908](adr/1908-f1852-registration-the-body-force-across-joined-ends.md)). It happens
-where the cells at the two ends differ: bricks of different size, slanted cells, or a porous zone that touches one end only.
+where the cells at the two ends differ in size or shape, and also with equal cells where their resistance differs, as with a porous zone that
+touches one end only.
 
 | Value | Meaning |
 | --- | --- |
@@ -4330,7 +4331,7 @@ periodic_body_force = "pair_mean"
   | 20 | 0.09 % | 0.955 |
   | 40 | 0.03 % | 0.986 |
 
-  With 10 cells the mean velocity is 0.970 m/s or 0.900 m/s, depending on that cell. Equal cells with the same flow and resistance at both ends show nothing of it.
+  With 10 cells the mean velocity is 0.970 m/s or 0.900 m/s, depending on that cell. Ends with equal cells, the same flow and the same resistance show nothing of it.
 * **The run says so.** Above 0.1 % a steady run of constant density ends with a `warning` event of `kind = "joined_flow"`
   ([run-control.md](run-control.md#a-steady-run-whose-joined-ends-carry-different-flows-adr-1908)).
 * The sources `rotating_frame`, `acceleration`, `actuator_disk` and `lorentz` always take the mean.

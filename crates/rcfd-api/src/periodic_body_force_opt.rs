@@ -95,7 +95,7 @@ pub(crate) fn notice(s: &SimpleSolver, iteration: usize) -> Option<TimeNotice> {
         );
     }
     if !s.coupled_body_pair_mean {
-        message += "; with a force or buoyancy and cells that differ at the two ends, set solver.periodic_body_force = \"pair_mean\" (ADR 1908)";
+        message += "; with a force or buoyancy and ends that differ in their cells or in their resistance (a porous zone at one end), set solver.periodic_body_force = \"pair_mean\" (ADR 1908)";
     }
     Some(TimeNotice {
         key: "joined_flow",
