@@ -632,7 +632,6 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
 fn ignored_start_patches(case: &Case) -> Vec<RuleDiagnostic> {
     let text = |path: &str| crate::sim::get_s(case, path);
     let density_based = text("solver.algorithm") == "compressible";
-    let gas = crate::vd::enabled(case);
     let mut out = Vec::new();
     for name in case.tree.names("initial.patches").unwrap_or_default() {
         let path = format!("initial.patches.{name}.variable");
@@ -641,10 +640,6 @@ fn ignored_start_patches(case: &Case) -> Vec<RuleDiagnostic> {
             "velocity" | "pressure" | "temperature" if density_based => {
                 "solver.algorithm = \"compressible\" takes its start from compressible.initial alone; give the part of the mesh \
                  there, with compressible.initial.mode = \"expression\""
-            }
-            "pressure" if gas => {
-                "a gas of variable density starts at one pressure everywhere, and no key gives a part of the mesh another one; \
-                 take the patch out"
             }
             _ => continue,
         };

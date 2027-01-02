@@ -1744,7 +1744,12 @@ impl Simulation {
         let mut u = VectorField::uniform("U", &geom, uinit);
         // VOF has a switch of its own and closes these planes with either value (ADR 1538)
         u.oblique_closed = get_s(case, "solver.oblique_symmetry") == "closed" && !vof::enabled(case);
-        let mut p = ScalarField::uniform("p", &geom, get_f(case, "initial.pressure"));
+        let p_start = if vd::enabled(case) {
+            vd::start_pressure(case)
+        } else {
+            get_f(case, "initial.pressure")
+        };
+        let mut p = ScalarField::uniform("p", &geom, p_start);
         let energy_on = get_b(case, "energy.enabled");
         let limit_of = |k: &str| {
             (

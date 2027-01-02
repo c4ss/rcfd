@@ -134,14 +134,34 @@ fn a2_the_warning_names_the_patch_and_the_field() {
         ];
         said(&case(&format!("{}{}", all[i].1, patches.concat())))
     };
-    let gas = text(1);
-    println!("A2 {gas:?}");
-    let paths: Vec<&str> = gas.iter().map(|d| d.path.as_str()).collect();
-    assert_eq!(paths, ["initial.patches.high.variable", "initial.patches.low.variable"]);
-    assert!(gas[0].message.contains("'high' sets the pressure and has no effect"));
+    // a gas takes all three
+    assert!(text(1).is_empty(), "{:?}", text(1));
     let density_based = text(5);
     assert_eq!(density_based.len(), 3, "{density_based:?}");
+    let paths: Vec<&str> = density_based.iter().map(|d| d.path.as_str()).collect();
+    assert!(paths.contains(&"initial.patches.high.variable"), "{paths:?}");
     assert!(density_based.iter().all(|d| d.message.contains("compressible.initial")));
+}
+
+/// D4: the pressure patch of a gas acts on its cells alone, the density follows it, and a pressure of 0 is refused.
+#[test]
+fn c1_the_pressure_patch_of_a_gas_acts() {
+    let gas = &solvers()[1].1;
+    let sim = Simulation::new(&case(&format!("{gas}{}", patch("high", "pressure", "2e5"))))
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let (p, rho) = (sim.field("p_abs").unwrap(), sim.field("rho").unwrap());
+    let centres = sim.geom.mesh.cell_centres();
+    for (c, x) in centres.iter().enumerate() {
+        let want = if x[0] > 0.4 { 2e5 } else { 1e5 };
+        assert_eq!(p[c], want, "cell {c}");
+        assert!(
+            (rho[c] / (want / (287.058 * 300.0)) - 1.0).abs() < 1e-12,
+            "cell {c}: {}",
+            rho[c]
+        );
+    }
+    let refused = Simulation::new(&case(&format!("{gas}{}", patch("none", "pressure", "0.0"))));
+    assert!(refused.is_err_and(|e| e[0].message.contains("above 0 Pa")));
 }
 
 /// The nozzle of ADR 1870, amendment 3, with the start `speed`.

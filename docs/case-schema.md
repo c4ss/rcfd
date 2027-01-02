@@ -3340,7 +3340,7 @@ the patch in `moving_patches`). The matched layer keeps the normal it has at the
 however much the gas changes. The fix sets a power of ten that passes. Most flows change by less and need less; [the run itself](run-control.md) says so when that is so.
 
 **SV338** (warning, `solver`, at `initial.patches.<name>.variable`; [ADR 1895](adr/1895-f1839-registration-a-start-patch-that-a-solver-ignores-says-so.md)) needs the case only: a start patch that the solver
-ignores. A gas of variable density ignores a patch of the pressure and takes those of the velocity, the temperature, `k` and `omega`; the density-based solver ignores patches of all three and has `compressible.initial` instead. No fix.
+ignores: the density-based solver ignores patches of all three and has `compressible.initial` instead. No fix.
 
 **SV318** (warning, `solver`, at `boundaries.<patch>.loss_coefficient`; [ADR 1609](adr/1609-f1477-registration-why-a-strong-vent-fails-with-simplec.md)) needs the case only: a `vent` with `loss_coefficient` K above `3 / solver.alpha_u`
 (3.33 at the default) in a `simplec` case with `pseudo_mode = "off"`. Every face of a vent takes its pressure from the velocity of its own cell, lagged with the weight 0.5; above the limit neighbouring rows of cells can overshoot in

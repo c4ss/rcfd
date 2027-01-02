@@ -24,6 +24,17 @@ pub fn enabled(case: &Case) -> bool {
     matches!(get_s(case, "fluid.density").as_str(), "ideal_gas" | "real_gas")
 }
 
+/// The start pressure of a gas: absolute in compressible mode, dynamic (zero) in low-Mach mode.
+pub(crate) fn start_pressure(case: &Case) -> f64 {
+    if get_s(case, "fluid.mode") == "low_mach" {
+        return 0.0;
+    }
+    match get_f(case, "initial.pressure") {
+        p if p > 0.0 => p,
+        _ => get_f(case, "fluid.reference_pressure"),
+    }
+}
+
 /// Is the real-gas equation of state selected (ADR 0007)?
 pub fn real_gas(case: &Case) -> bool {
     get_s(case, "fluid.density") == "real_gas"
@@ -620,18 +631,12 @@ impl VdState {
             let _ = t.set_bc(geom, &n, Box::new(rcfd_fv::bc::FixedValue::scalar(t0)));
             s.inlets.push(StagnationInlet { patch: n, p0, t0 });
         }
-        // initial pressure: absolute in compressible mode, dynamic (zero) in low-Mach mode
-        let p_init = if low_mach {
-            0.0
-        } else {
-            let pi = get_f(case, "initial.pressure");
-            if pi > 0.0 {
-                pi
-            } else {
-                s.reference_pressure
-            }
-        };
-        p.values.iter_mut().for_each(|v| *v = p_init);
+        // the cells have it already, but for those of a start patch (F-1839, ADR 1895 D4)
+        let p_init = start_pressure(case);
+        if !low_mach && p.values.iter().any(|v| v.is_nan() || *v <= 0.0) {
+            let why = "a start pressure of a gas in compressible mode is absolute and must be above 0 Pa";
+            return Err(vec![diag("initial.patches", why)]);
+        }
         let sst = if takes_sst(case) {
             // the gas of a patch at the pressure of the start; without a temperature of its own, at that of the start
             let pressure = if low_mach { s.reference_pressure } else { p_init };
