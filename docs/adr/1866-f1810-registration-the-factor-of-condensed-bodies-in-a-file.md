@@ -134,6 +134,8 @@ At 125 000 unknowns a solve reads 3012 times, in place of about 170 000, and tak
 
 **What is left, on Windows.** The reading added up over the threads doubles from 1 to 4 threads, 94 to 192 ms; on Linux it grows by half, 77 to 118 ms. So the calls still wait for each other there, although each thread has an open file of its own. Where they wait was not measured. With one thread the ratio is 1.69 already, so that is not all of it. No further cure now, by the decision of the lead. The test of T2 on Windows is ignored as a known miss, with its limit unchanged.
 
+**In memory nothing changes.** The code before this item and the final code give the same bits in all 78 solves that were compared, 60 with a condensed factor of up to 46 656 unknowns and 18 with a dense one, with 1 and with 4 threads, on Linux and on Windows (run 53214110438).
+
 **Older tests (D1): open.** D9 and D10 took the code of every solve with a dense or condensed factor apart into blocks of columns. The older tests of the factors, of contact and of the estimate ran before that, in run 53181291329 on Linux, and have to run again on the code as it is now, before the request is released. What is known from before: G1 of `solid_case_together_f1660` holds the estimate of before D6 and is red; its edit waits for the maintainer and is not part of this branch.
 
 **F-1810 is partial,** for T2 on Windows.
