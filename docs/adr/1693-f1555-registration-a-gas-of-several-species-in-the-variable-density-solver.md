@@ -339,3 +339,5 @@ Until now only the list of the solver refused a turbulence model here. F-1503 ta
 No row and no limit changes. The hosted runs of the pull request are made again on the merged state.
 
 **After the merge, 2027-01-02.** The first run of this state, [53230650940](https://github.com/c4ss/rcfd/actions/runs/53230650940), did not compile, so no test ran. The table of files in `rcfd-runner` had gained one row on each side and was counted as 12 in place of 13. By reading, a second error was found in `varden.rs`: a check that had come with `main` asked for the speed of sound without naming the cell. Both are corrected; no row, limit or result changes.
+
+Run [53247602209](https://github.com/c4ss/rcfd/actions/runs/53247602209) (Windows, dc7ba42d3) is green: clippy of the whole workspace and 57 tests in 12 files, `gas_of_species_f1555`, `varden_bits_f1555` and `baseline_hashes` among them. After it `main` was merged once more (#1840, #1846, #1855), with one conflict, in the list of modules; that state has not run yet.
