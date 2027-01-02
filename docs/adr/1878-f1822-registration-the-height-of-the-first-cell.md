@@ -210,3 +210,9 @@ Two rows of the table in the docs are calculated and not run: 0.2 (-2.8 percent)
 * **The same five and the rest of that list, base c2652723b against 23750b8ba on one system** (run 53243826035): the same output on both sides, except that the sliding file prints 1,173 rows of the inventory in place of 1,172. That was the row of the key, which is out again. The stored outputs were lost, because the upload refused its path; the log holds the verdicts alone.
 
 So D1 and D2 go into main and change no result.
+
+For the lead: roadmap entries
+
+Status: done, as a diagnosis.
+
+> ADR 1878, 2027-01-02: diagnosis. With the centre of the first cell at y+ 1 the friction of k_omega_sst is 5.5 (plate), 8 (channel) and 8 to 9 percent (pipe) below that at y+ 0.05, at 0.5 still 3.5 to 7. In: the table in the docs and the hint SV336. A key that sets omega there passed its rows for friction, but two runs did not settle (A4), so it is not in; F-1844 tries one that fades out.
