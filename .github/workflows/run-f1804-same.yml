@@ -1,0 +1,41 @@
+name: "Run only: tests of the Linux list, base against F-1804 and F-1822"
+on:
+  push:
+    branches: [gate/f1804-same]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  same:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { item: f1804, base: 04f537b22fb917ae40d9124709ca5a0adbe81684, head: 82a71080454326e942dea2020491aede9244a8bb }
+          - { item: f1822, base: c2652723b47ea38e464e83e74898ff503224fff6, head: 23750b8baf17624d656076732eecae593e5c49bd }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ matrix.head }}", fetch-depth: 0 }
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+      - run: |
+          set +e; bad=0; mkdir -p ../o
+          tests="f249_default_bits f286_default_bits f294_default_bits f295_default_bits f295_seam_diffusivity f296_default_bits f296_seam_diffusivity f297_default_bits f300_default_bits f302_default_bits f302_seam_diffusivity f616_superelement_case_default_bits f716_stall_precheck f727_rerun_sample f733_restart_second_function f735_gp_zero_mean f758_repetition_trigger f885_kept_gradient_lag motion_mesh_bits_f1065 naca0012_17_degrees_steady_f884 si_solid_case_default_bits si_solid_case_dynamic_default_bits sliding_named_interface_f1031 sliding_sector_named_interface_f1092 solid_case_advanced_default_bits_f435 solid_case_cauchy_stress_f1011 solid_case_hyperelastic_default_bits_f621 solid_case_nl_transient_f1142 solid_case_nonlinear_default_bits_f973 solid_case_part2_default_bits_f435 solid_case_ply_results_default_bits_f1041 turning_wall_shaft_f1224 "
+          for side in head base; do
+            [ $side = base ] && git checkout -q ${{ matrix.base }}; git log -1 --format="$side %H"
+            for t in $tests; do
+              timeout 1800 cargo test --release --locked -p rcfd-api --test $t -- --nocapture --test-threads=1 > raw.log 2>&1; echo "exit $?" >> raw.log
+              grep -avE "Compiling|Finished|Running|Downloaded|Downloading|Updating|Locking|Blocking" raw.log | sed -E "s/' \([0-9]+\) panicked/' panicked/; s/finished in [0-9.]+s//; s/[0-9.]+ ?(s|ms|seconds)\b//g" > ../o/$t.$side
+            done
+          done
+          for t in $tests; do
+            if cmp -s ../o/$t.head ../o/$t.base; then echo "RESULT $t same, $(tail -1 ../o/$t.head)"; else bad=1; echo "RESULT $t DIFFERENT"; diff ../o/$t.base ../o/$t.head | cut -c1-300 | head -30; fi
+          done
+          exit $bad
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "same-${{ matrix.item }}", path: ../o, retention-days: 7 }
