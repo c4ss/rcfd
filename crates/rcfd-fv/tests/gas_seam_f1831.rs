@@ -140,7 +140,10 @@ fn cut_twice(kind: Kind) {
     for mode in [DensityMode::Compressible, DensityMode::LowMach] {
         let (a, b) = (piece(mode, kind, 0), piece(mode, kind, 5));
         let d = apart(&a, &b);
-        println!("J5 {mode:?} {kind:?}: u, v, p, T apart by {d:.1e?} (the last: p over its range)");
+        println!(
+            "J5 {mode:?} {kind:?}: u, v, p, T apart by {} (the last: p over its range)",
+            d.map(|x| format!("{x:.1e}")).join(", ")
+        );
         assert!(a.iter().flatten().all(|x| x.is_finite()));
         assert!(d[..4].iter().all(|&x| x <= 1e-8), "{mode:?} {kind:?}: {d:?}");
     }
