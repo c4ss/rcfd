@@ -1,5 +1,5 @@
-//! F-1861, ADR 1917: the wall heat of leaning layer cells in an inner corner against an exact heat. Rows C1 to C5, F1 to F3 and S1 to
-//! S5 and their limits are those of the registration. The conductivity is 1 everywhere.
+//! F-1861, ADR 1917: the wall heat of leaning layer cells in an inner corner and at an outer edge against an exact heat. Rows C1 to
+//! C5, F1 to F3, S1 to S5 and E1 to E5 and their limits are those of the registration. The conductivity is 1 everywhere.
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::bc::{FixedValue, Profile};
@@ -27,11 +27,12 @@ fn height(j: usize) -> f64 {
     0.0005 * (1.3f64.powi(j as i32) - 1.0) / 0.3
 }
 
-/// Layers on the wall y = 0 and, with `corner`, on the wall x = 0 too; the lines between the cells lean by `lean(i)`. Cell
-/// `LAYERS * i + j` is the cell `i` along the wall y = 0 in layer `j`.
-fn layers(corner: bool, lean: fn(usize) -> f64) -> Arc<FvGeometry> {
-    let walls = if corner { 2 } else { 1 };
-    // the first line of the second wall is that of the first one, the diagonal
+/// Layers on the wall y = 0 and, with `second`, on a wall from the origin in that direction too; the lines between the cells lean by
+/// `lean(i)`. Cell `LAYERS * i + j` is the cell `i` along the wall y = 0 in layer `j`.
+fn layers(second: Option<[f64; 2]>, lean: fn(usize) -> f64) -> Arc<FvGeometry> {
+    let walls = if second.is_some() { 2 } else { 1 };
+    let way = second.unwrap_or_default();
+    // the first line of the second wall is that of the first one, the bisector
     let line = |w: usize, i: usize| if i == 0 { 0 } else { w * N + i };
     let lines = walls * N + 1;
     let id = |w: usize, i: usize, j: usize, z: usize| (z * lines + line(w, i)) * (LAYERS + 1) + j;
@@ -41,7 +42,11 @@ fn layers(corner: bool, lean: fn(usize) -> f64) -> Arc<FvGeometry> {
         for (i, j, z) in (0..=N).flat_map(|i| (0..=LAYERS).flat_map(move |j| [(i, j, 0), (i, j, 1)])) {
             let (s, h) = (ALONG * i as f64 + lean(i) * height(j), height(j));
             let depth = ALONG * z as f64;
-            points[id(w, i, j, z)] = if w == 0 { [s, h, depth] } else { [h, s, depth] };
+            points[id(w, i, j, z)] = if w == 0 {
+                [s, h, depth]
+            } else {
+                [s * way[0] + h * way[1], s * way[1] - h * way[0], depth]
+            };
         }
         for (i, j) in (0..N).flat_map(|i| (0..LAYERS).map(move |j| (i, j))) {
             let ring = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
@@ -61,7 +66,7 @@ fn layers(corner: bool, lean: fn(usize) -> f64) -> Arc<FvGeometry> {
             if j + 1 == LAYERS {
                 sides[2].push(around[2].clone());
             }
-            if i == 0 && !corner {
+            if i == 0 && walls == 1 {
                 sides[2].push(around[3].clone());
             }
             sides[3].extend([back.clone(), front.clone()]);
@@ -88,12 +93,21 @@ fn layers(corner: bool, lean: fn(usize) -> f64) -> Arc<FvGeometry> {
     Arc::new(FvGeometry::new(Arc::new(mesh)).unwrap())
 }
 
+fn bisector(i: usize) -> f64 {
+    [1.0, 2.0 / 3.0, 1.0 / 3.0].get(i).copied().unwrap_or(0.0)
+}
+
 fn corner() -> Arc<FvGeometry> {
-    layers(true, |i| [1.0, 2.0 / 3.0, 1.0 / 3.0].get(i).copied().unwrap_or(0.0))
+    layers(Some([0.0, 1.0]), bisector)
+}
+
+/// Two walls with the fluid on 270 degrees.
+fn edge() -> Arc<FvGeometry> {
+    layers(Some([0.0, -1.0]), |i| -bisector(i))
 }
 
 fn flat() -> Arc<FvGeometry> {
-    layers(false, |_| 1.0)
+    layers(None, |_| 1.0)
 }
 
 /// `value` in the cells and given on every face that is not empty.
@@ -108,10 +122,33 @@ fn field(geom: &FvGeometry, value: fn(Vec3) -> f64) -> ScalarField {
     t
 }
 
-/// The field of the corner: no source, no heat made; the heat through the wall y = 0 is `x` per area.
-fn product(x: Vec3) -> f64 {
-    x[0] * x[1]
+/// A field without sources, 0 on both walls, and its gradient. The heat through the wall y = 0 is the second part of it per area.
+struct Exact {
+    value: fn(Vec3) -> f64,
+    grad: fn(Vec3) -> Vec3,
 }
+
+const CORNER: Exact = Exact {
+    value: |x| x[0] * x[1],
+    grad: |x| [x[1], x[0], 0.0],
+};
+
+/// Distance from the edge and angle from the wall y = 0, which is 270 degrees at the other wall.
+fn polar(x: Vec3) -> (f64, f64) {
+    (x[0].hypot(x[1]), x[1].atan2(x[0]).rem_euclid(std::f64::consts::TAU))
+}
+
+const EDGE: Exact = Exact {
+    value: |x| {
+        let (r, t) = polar(x);
+        r.powf(2.0 / 3.0) * (2.0 * t / 3.0).sin()
+    },
+    grad: |x| {
+        let (r, t) = polar(x);
+        let size = 2.0 / 3.0 * r.powf(-1.0 / 3.0);
+        [-size * (t / 3.0).sin(), size * (t / 3.0).cos(), 0.0]
+    },
+};
 
 /// The flow out of the owner of every face: the part from the difference of the two values, and the slanted part.
 struct Flows {
@@ -190,20 +227,24 @@ fn layer_face(geom: &FvGeometry, i: usize, j: usize) -> (usize, f64) {
     (f.expect("neighbours"), -1.0)
 }
 
-/// Heat through the wall face of column `i` over the exact one, minus 1, for the field of the corner.
-fn off(geom: &FvGeometry, flows: &Flows, i: usize) -> f64 {
+/// The heat of `exact` towards the wall y = 0 through the face `f`, which is parallel to it.
+fn heat(geom: &FvGeometry, exact: &Exact, f: usize) -> f64 {
+    area(geom, f) * (exact.grad)(geom.mesh.face_centres()[f])[1]
+}
+
+/// Heat through the wall face of column `i` over the exact one, minus 1.
+fn off(geom: &FvGeometry, exact: &Exact, flows: &Flows, i: usize) -> f64 {
     let f = wall_face(geom, i);
-    flows.full(f) / (area(geom, f) * geom.mesh.face_centres()[f][0]) - 1.0
+    flows.full(f) / heat(geom, exact, f) - 1.0
 }
 
 /// S4 and S5: for every layer face of column `i` the heat towards the wall as the equation has it, with its two parts, over the exact
 /// one; and what comes into the cell below it through its other faces, over the exact heat at the wall. Where the heat is right and the
 /// slope is not, `full` is 1 and `straight` is above it. Returns the largest error of the balance of a cell.
-fn print_column(geom: &FvGeometry, flows: &Flows, i: usize) -> f64 {
+fn print_column(geom: &FvGeometry, exact: &Exact, flows: &Flows, i: usize) -> f64 {
     let at = |j: usize| {
         let (f, sign) = layer_face(geom, i, j);
-        let exact = area(geom, f) * geom.mesh.face_centres()[f][0];
-        (f, sign, exact)
+        (f, sign, heat(geom, exact, f))
     };
     let (_, _, wall) = at(0);
     let mut open = 0.0f64;
@@ -241,20 +282,20 @@ fn print_column(geom: &FvGeometry, flows: &Flows, i: usize) -> f64 {
 #[test]
 fn c1_to_c5_held_in_the_corner() {
     let g = corner();
-    let t = field(&g, product);
+    let t = field(&g, CORNER.value);
     for key in KEYS {
         let flows = Flows::of(&g, &t, key);
-        let first: Vec<f64> = (0..4).map(|i| off(&g, &flows, i)).collect();
+        let first: Vec<f64> = (0..4).map(|i| off(&g, &CORNER, &flows, i)).collect();
         println!(
             "C held, {key:?}: corner cell {:+.2} %, second {:+.2} %, third {:+.2} %",
             100.0 * first[0],
             100.0 * first[1],
             100.0 * first[2]
         );
-        print_column(&g, &flows, 0);
+        print_column(&g, &CORNER, &flows, 0);
         if key == BoundaryGradient::Owner {
             for i in 3..N {
-                let upright = off(&g, &flows, i);
+                let upright = off(&g, &CORNER, &flows, i);
                 assert!(upright.abs() <= 1e-9, "C1, cell {i}: {upright:e}");
             }
             println!("C2 shown: {}", first[0] <= -0.1);
@@ -327,8 +368,7 @@ fn candidate(geom: &FvGeometry, t: &ScalarField, i: usize) -> f64 {
 fn f3_the_candidate() {
     let g = corner();
     let f = wall_face(&g, 0);
-    let exact = area(&g, f) * g.mesh.face_centres()[f][0];
-    let off = candidate(&g, &field(&g, product), 0) / exact - 1.0;
+    let off = candidate(&g, &field(&g, CORNER.value), 0) / heat(&g, &CORNER, f) - 1.0;
     println!("F3 corner cell: {:+.2} %", 100.0 * off);
     assert!(off.abs() <= 0.02, "F3, corner: {off}");
     let g = flat();
@@ -339,9 +379,9 @@ fn f3_the_candidate() {
     }
 }
 
-/// The corner solved with `key` on the walls, from the exact values, until the heat through the corner cell stands still.
-fn solved(geom: &Arc<FvGeometry>, key: BoundaryGradient) -> ScalarField {
-    let mut en = EnergySolver::new(geom.clone(), field(geom, product), 1.0);
+/// `exact` solved with `key` on the walls, from the exact values, until the heat through the first cell stands still.
+fn solved(geom: &Arc<FvGeometry>, exact: &Exact, key: BoundaryGradient) -> ScalarField {
+    let mut en = EnergySolver::new(geom.clone(), field(geom, exact.value), 1.0);
     en.gradient = Some(GradientOptions {
         boundary: key,
         ..Default::default()
@@ -350,7 +390,7 @@ fn solved(geom: &Arc<FvGeometry>, key: BoundaryGradient) -> ScalarField {
     let mut last = f64::INFINITY;
     for n in 1..=5000 {
         let left = en.iterate(&still);
-        let heat = off(geom, &Flows::of(geom, &en.t, key), 0);
+        let heat = off(geom, exact, &Flows::of(geom, &en.t, key), 0);
         if (heat - last).abs() < 1e-9 && left < 1e-10 {
             println!("solved in {n} sweeps, residual {left:.1e}");
             return en.t;
@@ -360,37 +400,34 @@ fn solved(geom: &Arc<FvGeometry>, key: BoundaryGradient) -> ScalarField {
     panic!("{key:?}: not settled");
 }
 
-#[test]
-fn s1_s2_s4_s5_solved_in_the_corner() {
-    let g = corner();
+/// `exact` solved with every key and printed column by column, with the row S5; the error of the first cell for each key.
+fn solved_with_each_key(geom: &Arc<FvGeometry>, exact: &Exact) -> Vec<f64> {
     let mut heats = Vec::new();
     for key in KEYS {
-        let t = solved(&g, key);
-        let flows = Flows::of(&g, &t, key);
-        let first = [0, 1, 2].map(|i| off(&g, &flows, i));
+        let t = solved(geom, exact, key);
+        let flows = Flows::of(geom, &t, key);
+        let first = [0, 1, 2].map(|i| off(geom, exact, &flows, i));
         println!(
-            "S solved, {key:?}: corner cell {:+.2} %, second {:+.2} %, third {:+.2} %",
+            "solved, {key:?}: first cell {:+.2} %, second {:+.2} %, third {:+.2} %",
             100.0 * first[0],
             100.0 * first[1],
             100.0 * first[2]
         );
         for i in 0..3 {
-            let open = print_column(&g, &flows, i);
+            let open = print_column(geom, exact, &flows, i);
             assert!(open <= 1e-6, "S5 {key:?}, column {i}: {open:e}");
         }
         heats.push(first[0]);
     }
-    println!("S1 shown: {}", heats[0] <= -0.1);
-    println!("S2 dropped within 5 %: {}", heats[2].abs() <= 0.05);
+    heats
 }
 
-#[test]
-fn s3_solved_with_the_exact_gradient() {
-    let g = corner();
-    let mut t = field(&g, product);
-    let grad: Vec<Vec3> = g.mesh.cell_centres().iter().map(|x| [x[1], x[0], 0.0]).collect();
+/// `exact` solved with its own gradient given to every face; the error of the first cell.
+fn solved_with_the_exact_gradient(g: &FvGeometry, exact: &Exact) -> f64 {
+    let mut t = field(g, exact.value);
+    let grad: Vec<Vec3> = g.mesh.cell_centres().iter().map(|x| (exact.grad)(*x)).collect();
     let one = vec![1.0; g.mesh.n_faces()];
-    let matrix = laplacian(&g, &one, &t.boundary_coeffs(&g), Some(&grad));
+    let matrix = laplacian(g, &one, &t.boundary_coeffs(g), Some(&grad));
     let mut values = t.values.clone();
     let tight = SolveControl {
         tol_abs: 1e-16,
@@ -399,10 +436,46 @@ fn s3_solved_with_the_exact_gradient() {
     };
     matrix.solve(&mut values, &tight);
     t.values = values;
-    let flows = Flows::with_gradient(&g, &t, &grad);
-    let first = off(&g, &flows, 0);
-    println!("S3: corner cell {:+.2} %", 100.0 * first);
-    let open = print_column(&g, &flows, 0);
+    let flows = Flows::with_gradient(g, &t, &grad);
+    let first = off(g, exact, &flows, 0);
+    println!("solved, exact gradient: first cell {:+.2} %", 100.0 * first);
+    let open = print_column(g, exact, &flows, 0);
     assert!(open <= 1e-6, "S5, exact gradient: {open:e}");
+    first
+}
+
+#[test]
+fn s1_s2_s4_s5_solved_in_the_corner() {
+    let heats = solved_with_each_key(&corner(), &CORNER);
+    println!("S1 shown: {}", heats[0] <= -0.1);
+    println!("S2 dropped within 5 %: {}", heats[2].abs() <= 0.05);
+}
+
+#[test]
+fn s3_solved_with_the_exact_gradient() {
+    let first = solved_with_the_exact_gradient(&corner(), &CORNER);
     assert!(first.abs() <= 0.02, "S3: {first}");
+}
+
+#[test]
+fn e1_to_e3_held_at_the_edge() {
+    let g = edge();
+    let t = field(&g, EDGE.value);
+    for key in KEYS {
+        let flows = Flows::of(&g, &t, key);
+        let first = off(&g, &EDGE, &flows, 0);
+        println!("E held, {key:?}: edge cell {:+.2} %", 100.0 * first);
+        print_column(&g, &EDGE, &flows, 0);
+        match key {
+            BoundaryGradient::Owner => println!("E1 shown: {}", first <= -0.1),
+            BoundaryGradient::Dropped => assert!(first.abs() <= 0.02, "E3: {first}"),
+            BoundaryGradient::Corrected => {}
+        }
+    }
+}
+
+#[test]
+fn e4_e5_solved_at_the_edge() {
+    solved_with_each_key(&edge(), &EDGE);
+    solved_with_the_exact_gradient(&edge(), &EDGE);
 }

@@ -127,3 +127,33 @@ For every face between two layers and for the wall face, the test prints the hea
 Two limits. The state must be settled, or the balance is open by what still changes. And a file of results (`.vtu`) is not enough by itself: it has no patches and no mass flux. A reader has a check of its own: its heat through each patch must be the value of the report `heat_flow`.
 
 Test: `crates/rcfd-fv/tests/inner_corner_f1861.rs`, with the planted fault beside it.
+
+## Amendment 2 (2027-01-02): the outer edge, before any run of the test
+
+The list above said that outer corners are not covered, because the heat has no finite value at their edge. That was the wrong reason to leave them out. At the centre of the wall face beside the edge the exact heat is finite, and the fault should be there too: the neighbour round an *outer* edge lies behind the plane of the wall, and by symmetry it has the same temperature again. The layers at an outer edge lean out over it, so the lean has the other sign, and so has the false slope. The product is the same.
+
+The fit by hand, as above, for two walls with the angle `a` between them on the side of the fluid. The direction to the neighbour round the corner is `(-sin(a/2), cos(a/2))`, and each wall has one even temperature. Error of the heat at the wall face, for cells that lean along the bisector of a symmetric corner:
+
+| Angle on the side of the fluid | Lean | `owner` | `corrected` |
+|---|---|---|---|
+| 90 degrees (inner) | 5/6 | -25 % | -30 % |
+| 270 degrees (outer) | -5/6 | -25 % | -30 % |
+| 270 degrees | -3/2 | -38 % | -49 % |
+| 200 degrees (shallow, outer) | -1 | -9 % | -9 % |
+| 200 degrees | -1/6, the lean of its own bisector | about -1 % | about -1 % |
+
+So the two corners are alike, and a shallow turn matters only if its cells lean far more than its own bisector does.
+
+**Case "edge".** The mesh of the corner with the walls at 270 degrees: the first line leans by -1, the next two by -2/3 and -1/3. Exact field `T = r^(2/3) sin(2 t / 3)`, `t` the angle from the wall y = 0, both walls at 0, exact values on all other boundaries. Exact heat through a wall face: its area times the slope at its centre, `(2/3) x^(-1/3)`.
+
+| Row | Check | Limit | Source of the limit | Margin | Kind |
+|---|---|---|---|---|---|
+| E1 | held, edge cell, `owner` | reported; "shown" if 10 % or more too low | as C2 | expected 25 % | solution verification (question, no limit) |
+| E2 | held, edge cell, `corrected` | reported | | expected 30 % too low | solution verification (question, no limit) |
+| E3 | held, edge cell, `dropped` | 2 % | the cell centre lies 0.8 % nearer to the edge than the face, which is 0.3 % of the slope | 1.7 % | code verification |
+| E4 | solved, edge cell: `owner`, `corrected`, `dropped`, and the exact gradient given to every face, with the columns of S4 | reported | the slope grows without limit at the edge, so this coarse mesh has an error of its own; the exact gradient shows it | not known | solution verification (question, no limit) |
+| E5 | S5 for the runs of E4 | 1e-6 | as S5 | as there | code verification |
+
+The limits above stay. The decision rule stays too, and E1 adds to it: if E1 is shown, the item is about every sharp turn of a wall and not only about inner corners, and a cure has to work at both. E3 missed means that this explanation is wrong for the edge.
+
+Still not covered: a shallow turn with strongly leaning cells. The estimate above is all there is for it.
