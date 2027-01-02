@@ -440,7 +440,7 @@ fn k8_known_miss_diagnostic_line_inside_mechanism() {
 SPECIES A B END
 REACTIONS
 A => B  5.0 0.0 0.0
- PLOG / 1.0 1.0 0.0 0.0 /
+ SRI / 1.0 1.0 0.0 0.0 /
 END
 ";
     let d = diags(&channel(
@@ -509,7 +509,7 @@ fn k8_located_errors() {
     assert!(has(&d, "chemistry.mechanism"), "{d:?}");
     // CHEMKIN syntax error with its line
     let bad_mech =
-        "ELEMENTS X/20.0/ END\nSPECIES A B END\nREACTIONS\nA => B  5.0 0.0 0.0\n PLOG / 1.0 1.0 0.0 0.0 /\nEND\n";
+        "ELEMENTS X/20.0/ END\nSPECIES A B END\nREACTIONS\nA => B  5.0 0.0 0.0\n SRI / 1.0 1.0 0.0 0.0 /\nEND\n";
     let d = diags(&channel(
         "upwind",
         10,

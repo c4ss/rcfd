@@ -23,6 +23,7 @@ pub mod ode;
 pub mod pollutants;
 pub mod progress;
 pub mod reactors;
+pub mod sparse;
 pub mod toy;
 pub mod transport;
 

@@ -2311,7 +2311,7 @@ pub fn case_schema() -> Schema {
             "prandtl_turbulent",
             Schema::float(0.9)
                 .at_least(1e-6)
-                .doc("Turbulent Prandtl number of the heat flux with turbulence.model = k_omega_sst and energy.enabled (fluid.density = constant: F-1796, ADR 1852): the eddy diffusivity of heat is nu_t / Pr_t, and the law of the wall for heat uses it too")
+                .doc("Turbulent Prandtl number with turbulence.model = k_omega_sst and energy.enabled: the eddy viscosity over the eddy diffusivity of heat, in the flow and in the law of the wall for heat; with fluid.density = ideal_gas (F-1503, ADR 1646) and in steady runs of constant density (F-1796, ADR 1852)")
                 .hash_omit_default()
                 .write_omit_default(),
         )

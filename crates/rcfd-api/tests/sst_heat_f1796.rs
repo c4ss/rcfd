@@ -712,6 +712,17 @@ fn r1_what_is_refused_names_its_key() {
     let laminar = good.replace("model = \"k_omega_sst\"", "model = \"laminar\"");
     let found = refused(&format!("{laminar}[fluid]\nprandtl_turbulent = 0.8\n"));
     assert!(found.iter().any(|(p, _)| p == "fluid.prandtl_turbulent"), "{found:#?}");
+    // amendment 12: a gas keeps its own refusals, and has no heat flow over a part of a wall
+    let gas = format!("{good}{region}[fluid]\ndensity = \"ideal_gas\"\nmode = \"low_mach\"\nprandtl_turbulent = 0.8\n");
+    let found = refused(&gas);
+    assert!(found.iter().all(|(_, why)| !why.contains(WITH)), "{found:#?}");
+    assert!(found.iter().all(|(p, _)| p != "fluid.prandtl_turbulent"), "{found:#?}");
+    assert!(
+        found
+            .iter()
+            .any(|(p, why)| p == "reports.ymin.region" && why.contains("constant density")),
+        "{found:#?}"
+    );
 }
 
 #[test]

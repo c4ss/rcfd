@@ -55,6 +55,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "narrowed_f1504",
     "narrowed_f1796",
     "conditions_f1504",
+    "narrowed_f1503",
     "conditions_f1509",
 ];
 
@@ -469,6 +470,7 @@ impl FeatureRegistry {
         merge_group_conditions(&doc, "conditions_f1413", "F-1110", &mut features)?;
         narrow_conflicts(&doc, "narrowed_f1504", &mut features)?;
         merge_group_conditions(&doc, "conditions_f1504", "F-1111", &mut features)?;
+        narrow_conflicts(&doc, "narrowed_f1503", &mut features)?;
         merge_group_conditions(&doc, "conditions_f1509", "F-1111", &mut features)?;
         narrow_conflicts(&doc, "narrowed_f1796", &mut features)?;
         Ok(FeatureRegistry { features, not_features })
