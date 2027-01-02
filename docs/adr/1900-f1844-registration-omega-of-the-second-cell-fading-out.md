@@ -80,3 +80,57 @@ What stays open in either case: the heat (one row follows once F-1796 is in main
 The drawn row is checked against the weighted balance in a unit test beside the code (`a_drawn_row_is_the_weighted_balance`), on a row with given numbers, because the coefficients of a solve are not open to a test outside. The solved second cell near y+ 4.8 is only required to lie between the viscous value and today's, by a share from 0.01 to 0.99. The planted fault "weight 1 up to y+ 6" puts that share at zero. Limits unchanged.
 
 `w` is applied after the under-relaxation of the balance, with the diagonal before it. The settled solution is the same as in the form above; the steps to it are not.
+
+## Addendum 1, 2027-01-02 08:04 UTC: every flow row passes
+
+Program of run 53248553013 (Windows, commit 24f21f7e3 with the code of the key and amendment 1), today's form and this form with the same file, two runs side by side. Error of the friction against the first centre at y+ 0.05. Every run settled by the stop rule.
+
+**Pipe** (A2, A3, A4). "Script" is the forecast of the registration.
+
+| first centre, growth | today | this form | script | iterations over today's |
+|---|---|---|---|---|
+| 0.3, 1.2 | -3.7 % | -1.8 % | -1.8 % | 1.00 |
+| 0.3, 1.35 | -4.9 % | -2.7 % | -2.8 % | 1.00 |
+| 0.5, 1.2 | -5.4 % | -2.3 % | -2.3 % | 1.00 |
+| 0.5, 1.35 | -6.7 % | -3.2 % | -3.2 % | 1.01 |
+| 1.0, 1.2 | -8.0 % | -1.3 % | -1.2 % | 1.01 |
+| 1.0, 1.35 | -8.7 % | -1.5 % | -1.5 % | 1.05 |
+| 1.25, 1.2 | -8.7 % | -3.0 % | -3.8 % | 1.11 |
+| 1.5, 1.2 | -9.3 % | -5.5 % | -7.0 % | 1.12 |
+| 1.75, 1.2 | -9.3 % | -7.8 % | -9.4 % | 1.10 |
+| 2.0 and 3.0, 1.2 | -9.3 and -8.7 % | the same bytes of the result file | | 1.00 |
+
+**Flat plate** (B1, B5), at x = 0.4, 0.97, 1.4, 1.8:
+
+| first centre | today | this form | share of today's | largest change over six cells | iterations |
+|---|---|---|---|---|---|
+| 1.0 | -5.7, -5.5, -5.3, -5.3 % | -0.6, -1.1, -1.3, -1.4 % | 0.10 to 0.26 | 0.56 | 2,186 against 2,129 |
+| 0.5 | -3.8, -3.6, -3.5, -3.4 % | -1.5, -1.6, -1.6, -1.6 % | 0.41 to 0.47 | 0.12 | 2,194 against 2,169 |
+
+**Channel that narrows and widens** (B2, B5), lower and upper wall:
+
+| first centre | today, mean | this form, mean | worst | share of today's mean | largest change over six cells | iterations |
+|---|---|---|---|---|---|---|
+| 1.0 | 8.3, 7.9 % | 2.1, 1.5 % | -3.5, -2.2 % | 0.25, 0.19 | 0.74, 0.38 | 5,493 against 5,620 |
+| 0.5 | 5.6, 5.3 % | 2.6, 2.4 % | -3.4, -2.8 % | 0.47, 0.45 | 0.37, 0.16 | 5,575 against 5,684 |
+
+**Bend** (B4, B5), not seen before. The rule "more than a fifth of its largest along that wall" was not clear: the largest lies at the inlet, outside the counted stretch, and then only 12 of 120 places count on the outer wall and 53 on the inner one. So both readings were formed, the second with the largest of the counted stretch (102 and 93 places). Both pass.
+
+| first centre, reading | today, mean: outer, inner | this form, mean | worst | share of today's mean | largest change over six cells |
+|---|---|---|---|---|---|
+| 1.0, as written | 6.3, 7.8 % | 1.9, 3.6 % | -5.3, -5.6 % | 0.30, 0.46 | 0.56, 2.29 |
+| 1.0, largest of the counted stretch | 7.3, 7.0 % | 1.8, 2.3 % | -5.3, -5.6 % | 0.25, 0.33 | 2.06, 2.29 |
+| 0.5, as written | 4.3, 5.4 % | 1.9, 2.1 % | -3.8, -3.4 % | 0.44, 0.39 | 0.71, 1.81 |
+| 0.5, largest of the counted stretch | 4.9, 4.6 % | 2.2, 1.7 % | -4.1, -3.4 % | 0.45, 0.38 | 1.63, 1.81 |
+
+Iterations: 1,663 against 1,660, 1,687 against 1,683.
+
+* A2, A3, A4, B1, B2, B4 and B5 **pass**. T1, A5 and A6 and both planted faults: run 53248553013, pass. A1 holds in its own test; the stored baselines are still to be run.
+* The narrowest margins: "half of today's" at a first centre of 0.5 (0.47 on the plate and in the channel), and the jump in the bend (2.29 of 2.5). In the bend today's form jumps more at the same place (3.8 and 4.1): the large changes sit near the inlet and at the end of the bend, not where the fade begins.
+* At 0.5 the gain is smaller than at 1.0, as forecast: only the second cell is mended, and the third to fifth cell lose their part as today.
+
+## Amendment 2, before its code: what the key still needs to go in
+
+* The gas solver with `k_omega_sst` (F-1503) came into `main` after the registration. It has its own omega equation, in which the key does not act. So `fluid.density = "ideal_gas"` refuses it by name. `algorithm = "coupled"` is refused too, as the registration says "only `simple` and `simplec`"; the code so far refused `piso` and `pimple` alone. Both are added to row A5.
+* The hint SV336 of F-1822 names the key. With the key set it speaks for mean y+ between 1.1 and 5 only, where the loss comes back. New row A7: with the key on, silent at y+ 0.62 and speaking at 2.2. Planted fault: the key left out of the condition.
+* The docs get the measured rows beside today's.

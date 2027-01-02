@@ -4752,7 +4752,22 @@ x = 0.4 and 1.8 at a Reynolds number of 5 million per length. "Calculated" comes
 the radius; it met every computed row of the pipe with layers growing by 1.2 or 1.35 up to y+ 1 within 1.5 points. The heat was not measured here.
 
 What to do today: put the first cell **centre** at y+ 0.3 or below when the friction itself is wanted, let the layers grow by 1.2 or less,
-and add the loss of the table to the uncertainty of the result. There is no setting that takes the loss away.
+and add the loss of the table to the uncertainty of the result. In steady runs with smooth walls `turbulence.second_cell_omega =
+"viscous"` takes most of the loss away (F-1844, [ADR 1900](adr/1900-f1844-registration-omega-of-the-second-cell-fading-out.md)):
+
+| centre of the first cell | flat plate | channel that narrows and widens | channel with a bend of 90 degrees | round pipe |
+| --- | --- | --- | --- | --- |
+| y+ 1.0 | 5.5, with the key 1 percent | 8, with the key 2 percent | 7, with the key 2 percent | 8 to 9, with the key 1.5 percent |
+| y+ 0.5 | 3.5, with the key 1.5 percent | 5.5, with the key 2.5 percent | 5, with the key 2 percent | 5.5 to 7, with the key 2 to 3 percent |
+| y+ 0.3 | | | | 3.5 to 5, with the key 2 to 3 percent |
+| y+ 1.25 | | | | 8.5, with the key 3 percent |
+| y+ 1.5 | | | | 9.5, with the key 5.5 percent |
+| y+ 1.75 | | | | 9.5, with the key 8 percent |
+
+The channels give the mean over their walls; the largest loss at one place was 3.5 percent in the first and 5.5 in the second, near its inlet. From
+y+ 2 on the key changes nothing. Between y+ 1.1 and 1.75 the loss comes back fast, so a wall whose first cells lie there gets differences
+in friction that come from the mesh: keep the centres at 1 or below with this key. The key changes omega in the cells next to the wall
+cells alone and asks for no more iterations up to y+ 1, about a tenth more above. It was not measured for heat, on tetrahedra at the wall or in separated flow.
 
 The cause: omega falls as 1/y^2 at the wall, and the flux between two cell centres carries too much of it outwards. In the second cell
 it is about half too high with a first centre at y+ 1, the eddy viscosity there too small.

@@ -71,10 +71,16 @@ fn a5_the_key_is_refused_where_it_has_no_form() {
     let ke = channel(NU, STEADY, ON)
         .replace("k_omega_sst", "k_epsilon")
         .replace("omega_initial", "epsilon_initial");
+    let gas = channel(NU, STEADY, ON) + "[fluid]\ndensity = \"ideal_gas\"\n";
     for (t, why) in [
         (channel(NU, transient, ON), "steady algorithms"),
         (channel(NU, STEADY, &rough), "smooth walls"),
         (ke, "applies to k_omega_sst only, not to k_epsilon"),
+        (
+            channel(NU, "algorithm = \"coupled\"\nmax_iterations = 10\n", ON),
+            "steady algorithms",
+        ),
+        (gas, "fluid.density"),
     ] {
         let d = match Case::parse_toml(&t) {
             Err(d) => d,
@@ -102,4 +108,15 @@ fn a6_a_continued_run_gives_the_bits_of_the_uninterrupted_one() {
     step(&mut a, 3);
     step(&mut b, 3);
     assert_eq!(bits(&a), bits(&b), "A6");
+}
+
+#[test]
+fn a7_with_the_key_the_hint_waits_until_the_loss_comes_back() {
+    for (nu, speaks) in [(NU, false), (0.01, true)] {
+        let mut s = sim(&channel(nu, STEADY, ON));
+        step(&mut s, 200);
+        let found = s.first_cells();
+        println!("A7 nu {nu}: {:?}", found.as_ref().map(|d| &d.message));
+        assert_eq!(found.is_some(), speaks, "A7 nu {nu}");
+    }
 }

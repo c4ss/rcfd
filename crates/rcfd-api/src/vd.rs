@@ -166,6 +166,7 @@ fn check_turbulence(case: &Case, out: &mut Vec<Diagnostic>) {
         ("turbulence.sst_variant", "sst"),
         ("turbulence.wall_omega", "automatic"),
         ("turbulence.time_fallback", "none"),
+        (crate::wall_opts::SECOND_KEY, "equation"),
     ] {
         let v = get_s(case, key);
         refuse(v != default, key, &format!("{key} = \"{v}\""));

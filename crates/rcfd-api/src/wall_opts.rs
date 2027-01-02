@@ -135,7 +135,7 @@ fn check_second_cell_omega(case: &Case, o: &WallOptions, out: &mut Vec<Diagnosti
     let model = get_s(case, "turbulence.model");
     let why = if model != "k_omega_sst" {
         format!("applies to k_omega_sst only, not to {model}")
-    } else if crate::turb::is_transient(case) {
+    } else if !matches!(get_s(case, "solver.algorithm").as_str(), "simple" | "simplec") {
         "is available with the steady algorithms (simple, simplec) only".into()
     } else if o.roughness_height > 0.0 {
         "needs smooth walls: near a rough wall omega does not follow the viscous law (turbulence.roughness_height)"
