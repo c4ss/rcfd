@@ -380,6 +380,6 @@ fn a1_the_default_is_the_old_file() {
         std::fs::read(&file).unwrap()
     });
     assert!(files[0] == files[1], "the files differ");
-    let held = Container::read_file(&dir.file("a.rcfd")).unwrap();
+    let held = Container::read_file(dir.file("a.rcfd")).unwrap();
     assert!(held.names().iter().all(|n| !n.starts_with("scalar")));
 }
