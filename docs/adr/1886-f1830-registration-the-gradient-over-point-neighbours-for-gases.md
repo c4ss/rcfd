@@ -129,3 +129,23 @@ So the two were never compared, and the limit of 1e-6 is neither met nor missed.
 - The cells are n by n by n bricks, each cut into six tetrahedra. n is the **smallest of 4, 6, 8 and 10 with which the old correction alone** settles to 1e-10 in both modes within 3000 iterations.
 - `face_flux` is not run on these boxes before the hosted run. Known is only the trial with n = 10 in the compressible mode: 3.3e-8 in speed.
 - The limits stay: 1e-6 for the comparison, 1e-9 for the residuals. If `face_flux` does not settle there, or differs by more, F1 is a miss and stays one.
+
+## Amendment 5, 2027-01-02 13:03 UTC: the new box of F1, and why the old one stood still
+
+**The box.** The rule of amendment 4 picks the smallest, n = 4, 384 tetrahedra: the old correction settles there to 1e-10 after 106 iterations in both modes. It also settles with 6, 8 and 10. `face_flux` was not run on any of them, apart from the trial with 10 that amendment 4 names. The test now has this set-up; its limits are unchanged.
+
+**The old box** was run again with the release program of 7bfd2f8b9, one thread, at most 3000 iterations, target 1e-10. It gives the residuals of the hosted run. Compressible mode; both corrections do the same in every row:
+
+| Sides without walls | `alpha_u` | `face_neighbours` | `point_neighbours` |
+|---|---|---|---|
+| no condition, as in the test | 0.9 | **runs away**, 74 and 80 iterations | **stands still** near 2e-5 |
+| no condition | 0.8 | **runs away**, 48 and 73 | settles, 109 and 111 |
+| symmetry | 0.9 | settles, 263 and 256 | settles, 218 and 223 |
+| symmetry | 0.8 | settles, 139 and 133 | **stands still** near 2e-6 |
+
+With `low_mach` and `alpha_u` 0.9 `point_neighbours` behaves the same: it stands still with open sides and settles with symmetry. With `upwind` the box with open sides settles, after 225 iterations.
+
+- **Two causes, not one.** The open sides are one: the old gradient runs away with them and settles without them.
+- **The other is the key itself on this coarse box.** With symmetry and `alpha_u` 0.8 `point_neighbours` stands still where the old gradient settles. So the key does not always help a run to settle, not even on a closed box without a limiter. What holds it up was not looked for.
+- `face_flux` is the cause of none of this.
+- These are trials on one mesh of 384 cells. They say nothing about how often this happens on larger ones.

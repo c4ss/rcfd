@@ -6,7 +6,7 @@ mod tetrahedra_box;
 
 use rcfd_core::vec3::{self, Vec3};
 use rcfd_fv::ale::move_mesh;
-use rcfd_fv::bc::FixedValue;
+use rcfd_fv::bc::{FixedValue, Symmetry};
 use rcfd_fv::convection::ConvScheme;
 use rcfd_fv::ddt::TimeScheme;
 use rcfd_fv::simple::Coupling;
@@ -171,13 +171,37 @@ fn g6_the_fit_follows_a_moving_mesh() {
     }
 }
 
-/// The settled flow with either correction, or how far it came.
-fn settled(geom: &Arc<FvGeometry>, mut s: VdSettings, from_flux: bool, speed: f64) -> (VarDensitySolver, VdInfo) {
+/// The flow of F1 with either correction after it settled, or how far it came: 20 m/s past two walls, one of them 10 K warmer, and
+/// two symmetry planes. Set-up and box follow the rule of amendment 4 of ADR 1886.
+fn settled(mode: DensityMode, from_flux: bool) -> (VarDensitySolver, VdInfo) {
+    let level = 101_325.0;
+    let box_of_384 = warp(&tetrahedra(4), |x| [0.2 * x[0], 0.1 * x[1], 0.1 * x[2]]).unwrap();
+    let geom = Arc::new(plain(box_of_384).with_point_fit());
+    let gas = IdealGas {
+        r: 287.058,
+        cp: 3.5 * 287.058,
+    };
+    let (mu, k) = (Property::Constant(0.02), Property::Constant(0.02 * gas.cp / 0.71));
+    let mut s = VdSettings::new(gas, mu, k, Coupling::Simplec);
+    (s.mode, s.reference_pressure, s.alpha_u) = (mode, level, 0.8);
     s.reconstructed_correction = from_flux;
-    let mut solver = flow(geom, speed, 330.0, s);
+    let start = if mode == DensityMode::LowMach { 0.0 } else { level };
+    let mut u = VectorField::uniform("U", &geom, [20.0, 0.0, 0.0]);
+    let mut p = ScalarField::uniform("p", &geom, start);
+    let mut t = ScalarField::uniform("T", &geom, T);
+    for (patch, v, warm) in [("xmin", 20.0, T), ("ymin", 0.0, 310.0), ("zmin", 0.0, T)] {
+        u.set_bc(&geom, patch, Box::new(FixedValue::vector([v, 0.0, 0.0])))
+            .unwrap();
+        t.set_bc(&geom, patch, Box::new(FixedValue::scalar(warm))).unwrap();
+    }
+    for plane in ["ymax", "zmax"] {
+        u.set_bc(&geom, plane, Box::new(Symmetry)).unwrap();
+    }
+    p.set_bc(&geom, "xmax", Box::new(FixedValue::scalar(start))).unwrap();
+    let mut solver = VarDensitySolver::new(geom, u, p, t, s).unwrap();
     let end = solver.run_until(3000, 1e-10);
     println!(
-        "from the fluxes {from_flux}: {} iterations, residuals {:.1e} {:.1e} {:.1e}",
+        "{mode:?}, from the fluxes {from_flux}: {} iterations, residuals {:.1e} {:.1e} {:.1e}",
         end.iteration, end.res_u, end.res_p, end.res_h
     );
     (solver, end)
@@ -186,12 +210,8 @@ fn settled(geom: &Arc<FvGeometry>, mut s: VdSettings, from_flux: bool, speed: f6
 /// F1, on a mesh on which both settle.
 #[test]
 fn f1_both_corrections_settle_to_one_solution() {
-    let geom = Arc::new(plain(tetrahedra(4)).with_point_fit());
     for mode in [DensityMode::Compressible, DensityMode::LowMach] {
-        let mut s = settings(0.1);
-        (s.mode, s.convection, s.energy_convection) = (mode, ConvScheme::LinearUpwind, ConvScheme::LinearUpwind);
-        s.density_scheme = DensityScheme::LinearUpwind;
-        let [a, b] = [false, true].map(|on| settled(&geom, s.clone(), on, 20.0));
+        let [a, b] = [false, true].map(|on| settled(mode, on));
         for end in [&a.1, &b.1] {
             assert!(end.res_u < 1e-9 && end.res_p < 1e-9 && end.res_h < 1e-9);
         }
