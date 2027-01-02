@@ -11,6 +11,8 @@ pub const FREE_LIMIT: f64 = 3.0;
 pub const HEIGHT_LIMIT: f64 = 0.5;
 /// The share of a group's area from which on that is a warning.
 pub const AREA_LIMIT: f64 = 0.01;
+/// The ratios of the free cell to the last layer for which the table always has the area above (ADR 1902, amendment 3).
+pub const STEPS: [f64; 2] = [5.0, 10.0];
 
 /// The smallest, the tenth, the middle and the largest value by area.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -58,6 +60,8 @@ pub struct FreeStep {
     pub place: Vec3,
     /// The area with a ratio above [`FREE_LIMIT`] times the middle.
     pub above: f64,
+    /// The areas with a ratio above each of [`STEPS`].
+    pub over: [f64; 2],
 }
 
 /// The layers over one group.
@@ -195,7 +199,8 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
         }
         let middle = Spread::of(ratios.iter().map(|r| (r.0, r.1)).collect())?.middle;
         let most = ratios.iter().copied().max_by(|a, b| a.0.total_cmp(&b.0))?;
-        let above = ratios.iter().filter(|r| r.0 > FREE_LIMIT * middle).map(|r| r.1);
+        // an empty sum is -0.0
+        let beyond = |x: f64| ratios.iter().filter(|r| r.0 > x).map(|r| r.1).sum::<f64>() + 0.0;
         let wanted = wanted.get(name).copied();
         let below = |w: f64| {
             heights
@@ -216,8 +221,8 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
                 middle,
                 largest: most.0,
                 place: centres[most.2],
-                // an empty sum is -0.0
-                above: above.sum::<f64>() + 0.0,
+                above: beyond(FREE_LIMIT * middle),
+                over: STEPS.map(beyond),
             },
             layers: Spread::of(counts)?,
             height: Spread::of(heights)?,

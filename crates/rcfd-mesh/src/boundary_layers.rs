@@ -37,7 +37,7 @@ const MAX_LAYERS: usize = 1000;
 /// The most by which the first height grows from one point of a wall to the next, between two stacks (ADR 1902 D7).
 const FIRST_STEP: f64 = 1.5;
 /// With fewer layers where there is less room, the smallest growth; two layers of a growth of this are the lowest stack that
-/// keeps its first height (ADR 1902, amendment 3).
+/// keeps its first height (ADR 1902, amendment 4).
 const LEAST_GROWTH: f64 = 0.6;
 /// The points of a plane group lie within this part of its extent from its plane.
 const PLANE: f64 = 1e-9;
@@ -167,7 +167,7 @@ impl WallLayers {
     }
 
     /// [`WallLayers::levels`] where the count gives way: as few layers as reach `height` with the growth asked, which is then
-    /// lowered until they end there (ADR 1902 D5 and amendment 3).
+    /// lowered until they end there (ADR 1902 D5 and amendment 4).
     fn fewer_levels(&self, height: f64) -> Vec<f64> {
         let all = heights(self.first, self.growth, self.count);
         if height >= self.total() * (1.0 - 1e-12) {

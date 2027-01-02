@@ -103,7 +103,21 @@ If the groove gets no warning, the lead is asked before anything is changed. In 
 
 **Planted faults of part 1:** M1 (`area`) and M5 (`middle`). M2, M3 and M4 belong to part 2.
 
-## Amendment 3 (2027-01-02, with the code of part 2, before it was compiled or run)
+## Amendment 3 (2027-01-02, before any hosted run of part 1)
+
+Asked for by users of a trial build: a wall that is coarse everywhere gets no warning, because nothing stands out, and the middle and the largest ratio alone do not say how much of it is coarse.
+
+**D2, two more values.** `free_over_last` gets `over_5` and `over_10`, each with the `area` where the free cell is more than 5 and more than 10 times as high as the last layer, and its `share` of the whole area of the group. They are always there, in the replies, in `check-mesh` and in its `--json`. They are no limits and give no warning: by amendment 1 a fixed limit would speak on almost every mesh. 5 and 10 are set by choice.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| T7 | by hand: ratios of 4.9, 5.1, 9.9 and 10.1 over 30, 10, 25 and 15 percent of a wall, the rest without layers | 0.5 and 0.15 of the area to 1e-12; no warning. A wall with a ratio of 2 has 0 and 0 | by hand | 1e-15 | 1e3 | code verification |
+
+**D4, the words of the second warning.** It now says that a place stands out on this wall, and gives the largest ratio, its place, the middle of the wall and the area. What it asks for is unchanged.
+
+**Tried by hand before this amendment:** eight meshes of the shapes of T5 and T6 on Windows, with the code of both parts. T5 and T6 held there.
+
+## Amendment 4 (2027-01-02, with the code of part 2, before it was compiled or run)
 
 **D5, a low stack.** The smallest number of layers whose full stack reaches the height is kept, and the growth is lowered until it ends there. Just above the first height that is not possible: two layers would need a second one of almost nothing. So the growth goes down to **0.6** at the least. This is enough for three layers and more: just above a full stack of n - 1 layers the growth of n layers is at least 0.61 for every growth asked of 1 and above. Between the first height and 1.6 times of it there are two equal layers. So the first height is kept from **1.6 times the first height** on, and nowhere is it larger than asked. 0.6 is set by choice.
 

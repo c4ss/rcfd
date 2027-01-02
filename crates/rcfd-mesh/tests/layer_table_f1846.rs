@@ -91,6 +91,26 @@ fn t1_the_table_by_hand() {
     assert_eq!(table(&m, None).below_half, None);
 }
 
+/// T7: how much of a wall has a free cell of more than 5 and of more than 10 times the last layer.
+#[test]
+fn t7_the_area_over_five_and_ten() {
+    let one: &[f64] = &[0.1];
+    let m = columns(&[
+        (0.2, &[], 1.0),
+        (0.3, one, 0.49),
+        (0.1, one, 0.51),
+        (0.25, one, 0.99),
+        (0.15, one, 1.01),
+    ]);
+    let t = table(&m, None);
+    near("more than 5", t.free.over[0], 0.5);
+    near("more than 10", t.free.over[1], 0.15);
+    // a wall that is coarse everywhere has no place that stands out
+    assert!(t.warnings().is_empty(), "{:?}", t.warnings());
+    let fine = table(&columns(&[(1.0, one, 0.2)]), None);
+    assert_eq!(fine.free.over.map(f64::to_bits), [0, 0]);
+}
+
 #[test]
 fn t2_no_layers_no_table() {
     let g = gen::Grading::Uniform;
