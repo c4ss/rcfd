@@ -3,7 +3,7 @@
 //! are its parameters, the files read with their hashes, the refusals with their places and the answer.
 
 use super::{cad, script, Built, Refusal, RCFD_VERSION};
-use crate::{RpcError, Workspace};
+use crate::{layer_report, RpcError, Workspace};
 use rcfd_io::common::SurfaceImport;
 use rcfd_io::native_mesh::{self, NativeMesh};
 use rcfd_io::{gltf, obj, stl};
@@ -11,6 +11,7 @@ use rcfd_mesh::boundary_layers::{
     boundary_surface, layers_on_whole_mesh, BarePlace, GroupReport, LayerLimit, LimitedPoints, Made, RegionLayers,
     WallLayers, BARE,
 };
+use rcfd_mesh::layer_table::layers_by_group;
 use rcfd_mesh::narrow::{narrow_places, Bounds};
 use rcfd_mesh::quality::{check_mesh, compute_metrics};
 use rcfd_mesh::surface_remesh::SizeField;
@@ -508,7 +509,7 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
         surface["converter"] = converter;
     }
     if let Some(r) = &made.layers {
-        surface[LAYERS] = told(r, &read.patch_names());
+        surface[LAYERS] = with_table(told(r, &read.patch_names()), &made.mesh, r, &read.patch_names());
     }
     if let Some(first) = &made.tet.first_try {
         // the second try gave the mesh (ADR 1835 H4)
@@ -531,6 +532,31 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
             bytes,
         },
     })
+}
+
+/// `v` of [`told`] with the table by area for each wall and its warnings (ADR 1902 D2, D4).
+fn with_table(mut v: Value, mesh: &Mesh, r: &GroupReport, names: &BTreeMap<u32, String>) -> Value {
+    let wanted = r
+        .walls
+        .iter()
+        .filter_map(|(w, g)| Some((names.get(&g.tag)?.clone(), w.total())));
+    let table = layers_by_group(mesh, &wanted.collect());
+    for wall in v["walls"].as_array_mut().into_iter().flatten() {
+        if let Some(g) = table.iter().find(|g| wall["group"] == json!(g.name)) {
+            wall["reached"] = layer_report::reached(g);
+        }
+    }
+    let asked = table.iter().filter(|g| g.wanted.is_some());
+    let more: Vec<Value> = asked
+        .flat_map(|g| g.warnings())
+        .map(|w| json!(format!("warning: {w}; see `reached`")))
+        .collect();
+    if !more.is_empty() {
+        let mut notes = v["notes"].as_array().cloned().unwrap_or_default();
+        notes.extend(more);
+        v["notes"] = json!(notes);
+    }
+    v
 }
 
 /// What became of the layers (ADR 1805 D7): for each wall the area with the full stack and where and why it is lower, and for
@@ -681,7 +707,7 @@ fn on_mesh(ws: &Workspace, what: &str, file: &str, params: &Map<String, Value>) 
     let note = "the inside was made anew: its cells follow the edge lengths that the mesh had at each place, and are not its cells";
     let surface = json!({
         "sources": sources, "triangles": surface.n_tris(), "area": surface.area(), "volume": surface.enclosed_volume(),
-        "bounds": {"min": lo, "max": hi}, "cells_brought": brought.n_cells(), "notes": [note], LAYERS: told(&r, &names),
+        "bounds": {"min": lo, "max": hi}, "cells_brought": brought.n_cells(), "notes": [note], LAYERS: with_table(told(&r, &names), &mesh, &r, &names),
     });
     Ok(SurfaceBuild {
         surface,

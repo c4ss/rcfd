@@ -29,6 +29,7 @@ use rcfd_io::datapack::{FileState, Manifest};
 use rcfd_mesh::quality::check_mesh;
 use rcfd_mesh::Mesh;
 use rcfd_post::monitors::{html_report, MonitorStore};
+use rcfd_workspace::layer_report;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Mutex;
@@ -1022,8 +1023,21 @@ fn cmd_check_mesh(args: &[String]) -> u8 {
         Ok(case) if is_case => rcfd_api::dynmesh::check_case_mesh(&case, &mesh),
         _ => check_mesh(&mesh),
     };
+    // the height asked of the layers, from the mesh file (ADR 1902 D3)
+    let wanted = || match Case::load(path) {
+        Ok(case) if is_case => layer_report::wanted_of_case(&case),
+        _ => layer_report::wanted_of_file(Path::new(path), 1.0),
+    };
     if flag(args, "--json") {
-        println!("{}", serde_json::to_string_pretty(&q).unwrap_or_default());
+        let text = match layer_report::layers(&mesh, wanted) {
+            // without layers the text is what it was, in the order of the report
+            None => serde_json::to_string_pretty(&q),
+            Some(l) => serde_json::to_value(&q).and_then(|mut v| {
+                v["layers"] = l;
+                serde_json::to_string_pretty(&v)
+            }),
+        };
+        println!("{}", text.unwrap_or_default());
     } else {
         println!(
             "cells {}  faces {} ({} internal)  patches {}",
@@ -1050,6 +1064,9 @@ fn cmd_check_mesh(args: &[String]) -> u8 {
             "ortho-skew max {:.3}  inverse orthogonal quality max {:.3}  size change max {:.2}",
             ms.max_ortho_skew, ms.max_inverse_orthogonal, ms.max_size_change
         );
+        for l in layer_report::lines(&mesh, wanted) {
+            println!("{l}");
+        }
         for w in &q.warnings {
             println!("warning: {w}");
         }

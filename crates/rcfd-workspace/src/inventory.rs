@@ -20,6 +20,7 @@
 //! features that attach to it ([`rcfd_api::validate_case::participation`]), and a solid case is taken too.
 
 use crate::create::invalid;
+use crate::layer_report;
 use crate::meshes::{refused_file, resolve_mesh_file};
 use crate::{
     err, project_error as perr, text_len, RpcError, Workspace, NOT_FOUND, PARAMS, REFUSED, TEXT_BUDGET, VALIDATION,
@@ -951,6 +952,8 @@ struct Inspected {
     roles: Option<Participation>,
     /// The cell zones a flow case excludes (ADR 1281 D8).
     excluded: Vec<String>,
+    /// The height of the layers asked for, by group (ADR 1902 D3).
+    wanted: BTreeMap<String, f64>,
 }
 
 /// Places of `inspect_mesh` that are narrow.
@@ -1006,10 +1009,13 @@ impl Workspace {
             solid,
             roles,
             excluded,
+            wanted,
         } = match (case, path) {
             (Some(c), None) => self.inspect_case(c)?,
             (None, Some(p)) => {
                 let (mesh, source, tags, native) = self.inspect_path(p)?;
+                let recipe = native.as_ref().and_then(|n| n.recipe.as_ref());
+                let wanted = recipe.map(layer_report::wanted).unwrap_or_default();
                 Inspected {
                     mesh,
                     source,
@@ -1018,6 +1024,7 @@ impl Workspace {
                     solid: None,
                     roles: None,
                     excluded: Vec::new(),
+                    wanted,
                 }
             }
             _ => return Err(err(PARAMS, "inspect_mesh: give exactly one of case and path")),
@@ -1049,6 +1056,9 @@ impl Workspace {
         whole["origin"] = json!(fr.origin);
         if let Some(n) = mesh.as_ref().and_then(narrow_of) {
             whole["narrow"] = json!(n);
+        }
+        if let Some(l) = mesh.as_ref().and_then(|m| layer_report::layers(m, || wanted)) {
+            whole["layers"] = l;
         }
         whole["regions_total"] = json!(regions.len());
         whole["offset"] = json!(offset);
@@ -1141,6 +1151,10 @@ impl Workspace {
                 .and_then(|b| native_mesh::from_bytes(&b, &at).ok())
         });
         let roles = Some(derive(&case.tree.to_json(), RegionMesh::Flow(&mesh)));
+        let wanted = native
+            .as_ref()
+            .map(|n| layer_report::wanted_of(n, layer_report::scale(&case)));
+        let wanted = wanted.unwrap_or_default();
         Ok(Inspected {
             mesh: Some(mesh),
             source,
@@ -1149,6 +1163,7 @@ impl Workspace {
             solid: None,
             roles,
             excluded: rcfd_api::mesh_exclude::zones(&case),
+            wanted,
         })
     }
 
@@ -1185,6 +1200,7 @@ impl Workspace {
             solid: Some(solid),
             roles,
             excluded: Vec::new(),
+            wanted: BTreeMap::new(),
         })
     }
 

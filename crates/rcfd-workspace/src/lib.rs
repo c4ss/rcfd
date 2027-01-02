@@ -50,6 +50,7 @@ pub mod import_report;
 mod init;
 pub mod inventory;
 pub mod journal;
+pub mod layer_report;
 pub mod making;
 pub mod meshes;
 pub mod person;

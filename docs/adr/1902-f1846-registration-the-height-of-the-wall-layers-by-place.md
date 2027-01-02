@@ -92,3 +92,13 @@ The warning names the group, which of the two it is, the share of area, and the 
 | T6 | straight pipe of radius 1, same edges and stack: no warning. Step in a bore: what it says | none; reported | at radius 1 and 0.4 a third of the way across is more than the 0.130 asked | none | | code verification |
 
 If the groove gets no warning, the lead is asked before anything is changed. In the pipe the groove and the rest are one group in T5, so that the share of area is tested too. Planted fault M5: the height is compared with the group's own middle instead of half of the height asked (T3 must fail).
+
+## Amendment 2 (2027-01-02, with the code of part 1, before it was compiled or run)
+
+**D1, what a free cell is.** Only a tetrahedron or a pyramid on a quadrilateral counts as the free cell behind the layers, since only for these the measure is registered. A group is in the table if at least one of its columns ends at such a cell. So a mesh of hexahedra alone, one cut from a tree of boxes and a mesh of polyhedra have no table. Where single columns of a group run through to another boundary, their height counts and they have no ratio.
+
+**D3, which height was asked.** `inspect_mesh`, `check_case_mesh` and `check-mesh` read it from the recipe of the `.rcfdmesh` file, for a case times its `mesh.scale`. A group that a case has given another shape or that came from another mesher has only what was measured. At most 20 groups are in a reply. `check-mesh --json` gets a key `layers` for a mesh with layers, and its text is as before for every other mesh.
+
+**T4** also compares the text of `check-mesh`, made by the same function, in its number of warnings.
+
+**Planted faults of part 1:** M1 (`area`) and M5 (`middle`). M2, M3 and M4 belong to part 2.

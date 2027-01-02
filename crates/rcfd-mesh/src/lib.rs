@@ -21,6 +21,7 @@ pub mod fan_mesh;
 pub mod fan_offset;
 pub mod gen;
 pub mod inflate;
+pub mod layer_table;
 pub mod layering;
 pub mod layers;
 pub mod measures;

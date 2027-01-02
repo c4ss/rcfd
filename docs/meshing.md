@@ -712,6 +712,15 @@ the same with both. `surface.layers.narrowed` tells that layers are lower in a n
 - **Heights as made:** `first_cell` of each wall has the least and the largest height of a cell at the wall, measured in the mesh, with the place of the
   largest. At a few sharp edges it was up to 8 percent above the one asked. `step_to_free` has the median and the largest ratio of the free cell above a
   stack to the last layer: with a growth of 1.2 a ratio far above 1.2 is a jump, which more layers or shorter edges make smaller.
+- **What was reached, by area** (F-1846, [ADR 1902](adr/1902-f1846-registration-the-height-of-the-wall-layers-by-place.md)): `reached` of each wall has the
+  height of all layers and their number, each as the smallest, the tenth, the middle and the largest value by area (`tenth`: a tenth of the area has this
+  or less), the height asked, the area `without` layers, and `free_over_last`, the free cell over the last layer: middle, largest and place. Usual advice
+  for that ratio is 2 to 3, which has no source that we could find. Shorter wall edges or more layers bring it down.
+  `inspect_mesh` and `check_case_mesh` have the same under `layers`, and `rcfd check-mesh` prints it, for every mesh whose walls have prisms or hexahedra
+  under tetrahedra or pyramids, also from another mesher. The height asked is known only for a file that `build_mesh` wrote.
+- **Two warnings** name the worst place. One comes where over more than 1 percent of a wall less than half of the height asked is reached, as in a groove or a
+  narrow bore: a stack that fits the open wall does not fit there. The other comes where over more than 1 percent the free cell over the last layer is more
+  than 3 times as large as in the middle of that wall.
 - **Sharp edges and corners** (F-1788, ADR 1844) have the full count where one direction is within 80 degrees of every face: an edge with 20 to 340
   degrees on the side of the flow, and most corners. The heights go down step by step towards an inner edge, and the count stays; `area_count` is the area
   with the full count. At a corner whose faces turn far no first cell is higher than asked, and some are lower ("one direction for faces that turn far").

@@ -23,6 +23,7 @@ use crate::create::invalid;
 use crate::import_report::{self, DEFAULT_LENGTH_UNIT, LENGTH_UNITS, SIDECAR_SUFFIX};
 use crate::inventory::{exodus_tags, file_tags, inventory, Frame, Tags};
 use crate::journal::{append, reason_arg};
+use crate::layer_report;
 use crate::making::Making;
 use crate::{
     err, project_error as perr, str_arg, text_len, u64_arg, Answer, RpcError, Workspace, INTERNAL, NOT_FOUND, PARAMS,
@@ -406,6 +407,9 @@ impl Workspace {
         if !nearly.is_empty() {
             v["nearly_plane"] = json!(nearly);
             cut_to(&mut v, "nearly_plane", TEXT_BUDGET / 4);
+        }
+        if let Some(l) = layer_report::layers(&mesh, || layer_report::wanted_of_case(&case)) {
+            v["layers"] = l;
         }
         if let Some(m) = motion(&case, mesh.n_cells()) {
             v["motion"] = m;
