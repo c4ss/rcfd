@@ -32,6 +32,7 @@ jobs:
         if: always()
         run: |
           rc=0
+          cargo test --release --locked -p rcfd-api --lib last_pass -- --nocapture || rc=1
           cargo test --release --locked -p rcfd-api --lib swing -- --nocapture || rc=1
           cargo test --release --locked --no-fail-fast -p rcfd-api --test solid_case_repeat_on_f1826 -- --nocapture || rc=1
           exit $rc
@@ -55,7 +56,7 @@ jobs:
         if: always()
         run: |
           rc=0
-          for p in crates/rcfd-fem/src/contact/against_f1827*.patch crates/rcfd-api/tests/solid_case_repeat_on_f1826*.patch; do
+          for p in crates/rcfd-fem/src/contact/against_f1827*.patch crates/rcfd-api/tests/solid_case_repeat_on_f1826*.patch crates/rcfd-api/tests/solid_case_repeat_judges_f1816*.patch; do
             git apply "$p"
             cmd=$(head -1 "$p" | sed 's/^# expect-fail: //' | tr -d '\r')
             if $cmd > out.txt 2>&1; then echo "NOT CAUGHT $p"; rc=1
