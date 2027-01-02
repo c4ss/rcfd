@@ -148,6 +148,30 @@ fn j1_a_force_and_a_source_give_the_two_parabolas() {
     missed.none();
 }
 
+/// L8: the settled state of J1 stays settled. Once no solve has anything left to do, each of them still starts, from rounding.
+#[test]
+fn l8_a_settled_state_stays_settled() {
+    let mut missed = Missed::default();
+    for mode in MODES {
+        let heat = format!("[zone_sources.q]\nvalue = {:?}\n", 8.0 * K * 20.0);
+        let mut s = Simulation::new(&case(&piece(&gas(mode), &walls(T, T), &heat))).unwrap();
+        let (mut most, mut at) = (0.0f64, 0);
+        while !s.is_done() {
+            s.step();
+            if s.iteration() > 300 {
+                let rest = s.status_json()["energy_balance"]["rest"].as_f64().unwrap().abs();
+                if rest.is_nan() || rest > most {
+                    (most, at) = (rest, s.iteration());
+                }
+            }
+        }
+        assert_eq!(s.failure(), None);
+        println!("L8 {mode}: largest rest at iteration {at}");
+        missed.judge(format!("L8 {mode}"), most / (8.0 * K * 20.0 * whole(&s, |_| 1.0)), 1e-4);
+    }
+    missed.none();
+}
+
 /// The speed between two walls at rest under the force per volume `f(y)`, integrated on a grid far finer than the mesh.
 fn profile(f: impl Fn(f64) -> f64) -> impl Fn(f64) -> f64 {
     let n = 20_000;

@@ -121,8 +121,44 @@ F1 in `compressible` was met with 5.8e-4, but its estimate is 2.4e-4. F1 and F3 
 
 J3, R1, and mass and pairs of J6 were met. P3 showed nothing, since J5 fell without the fault too.
 
-**Cause of J1, J2, F4.** The runs had not settled. Momentum, energy and the turbulence equations took the partner cell across the joined ends from the iteration before. So the flow crossed the piece about once per iteration, and the heat needed as many iterations as the flow makes passes while heat spreads over the height: about 4e4 by hand here, against the 6000 of the test. J4 and J5 may have the same cause, or that of amendment 3; the next run tells.
+**Cause of J1, J2, F4.** The runs had not settled. Momentum, energy and the turbulence equations took the partner cell across the joined ends from the iteration before. So the flow crossed the piece about once per iteration, and the heat needed as many iterations as the flow makes passes while heat spreads over the height: about 2.5e4 by hand here for every factor e of the error (amendment 5), against the 6000 of the test. J4 and J5 may have the same cause, or that of amendment 3; the next run tells.
 
 **Change.** The partner cell stands in the matrix of these equations, as it did in the one of the pressure. The settled state is the same. Only a gas on joined ends takes this path.
 
 **No limit changes**, and the rows are judged again, each mode for itself. If J4 misses again, its run is continued to a tighter residual as the decision above says.
+
+## Amendment 5 (2027-01-02, before the trial): is the lagged partner the cause?
+
+The case of J1: 4 cells along a piece of 0.0625 m, a source of heat, walls of one temperature. With the partner of the iteration before, the heat goes through the piece once per iteration, which is `L / u_mean` = 0.0625 / 0.667 = 0.094 s. Heat spreads over the height in `H^2 / (pi^2 alpha)` = 2360 s, with `alpha = k / (rho cp)` = 4.3e-5 m2/s. So the error falls by e in 2360 / 0.094 = 2.5e4 iterations. Registered before any of these runs:
+
+| Row | Run | Expected |
+|---|---|---|
+| L1 | partner lagged, `compressible` and `low_mach`: iterations for a factor e in the heat rest | 2.5e4, within 30 % |
+| L2 | partner lagged: temperature error after 6000 iterations | 0.79, within 0.05 |
+| L3 | partner in the matrix, both modes: iterations until the heat rest is below 1e-6 of the source | 300 at most |
+| L4 | constant density, steady, program of the main branch, the same piece: as L1, if its energy lags too | 2.5e4, within 30 % |
+| L5 | lagged, with the tolerances of a user (1e-5): does the run stop as converged, and how wrong is its temperature then | it stops; above 0.5 |
+| L6 | a gas without joined ends, program before the change against the program after it: `solution.vtu` | equal bytes |
+| L7 | partner in the matrix, 1 and 2 threads, a piece large enough for the solver to share its work: `solution.vtu` | equal bytes |
+
+These are trials on a local machine that show the cause. L6 and L7 are checks with a limit; they are also made in the hosted run.
+
+**L4, made first, since it needs no new build: missed its band, and shows the cause.** The constant-density solver lags too. The heat rest falls by e in 33 200 iterations against the 2.5e4 registered, 33 % more where 30 % was allowed; the estimate took the mean speed for every height. Not registered before, made to settle the question: a piece of twice the length needs 16 600, half as many, as a lagged partner must. `res_T` says little about the rest: it was below 1e-4 after 14 600 iterations with 45 % of the heat missing at the walls, and below 1e-5 after 59 500 with 12 % missing. So a small residual does not show a settled flow where a part of the equation takes its values from the iteration before: each iteration changes little, and there are many to go. This may hold for other lagged parts.
+
+**L1, L2, L5 (a build of this branch with the partner lagged again).** L1 missed its band narrowly: 32 600 to 32 900 iterations in both modes, where 32 500 was the upper edge; the estimate took the mean speed for every height, and L4 shows the same number. L2 met: the temperature error after 6000 iterations is 0.816. L5: the expectation was wrong. With tolerances of 1e-5 the gas run does not stop as converged: after 60 000 iterations `res_T` is still 3e-3, with 11.3 % of the heat missing. So the gas does not call this unsettled run settled, while constant density does (L4).
+
+**L3: the partner in the matrix is the cure.** The heat rest is 8e-7 (`compressible`) and 4e-7 (`low_mach`) of the source after one iteration, where the lagged partner leaves 0.96, and stays below 1.4e-5 and 4e-7 over the next 300. So the lagged partner was the cause of the misses of J1.
+
+**Found on the way: a settled `compressible` run does not stay settled.** Single iterations threw the temperature off, 7e-4 of the heat near iteration 1100 and 34 % at iteration 5084; the next iteration repaired it. A build that printed the linear solves shows why: the energy equation of a settled gas starts at a residual of 4e-11, which is rounding for an enthalpy of 3e5 but above the absolute tolerance of 1e-14. BiCGStab then takes its 500 steps on rounding and can lead away: that solve ended at 4.5e-3, and its result was taken.
+
+## Amendment 6 (2027-01-02, before the run that judges it)
+
+Every solve across joined ends (momentum, energy, pressure) puts its start back where it met no tolerance and its residual did not fall. That residual is formed anew from the result, since the one the solver carries along is an estimate. A start whose own residual is no finite number is not kept, so that a broken system still shows. Nothing else changes, and a gas without joined ends does not pass here. It has the same solvers, none of which keeps its start; whether it has such bursts is asked outside this item. New row, with its limit fixed before the corrected program was built:
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| L8 | J1 over 6000 iterations, both modes: largest heat rest of any iteration after the 300th, over the source | 1e-4 | ten times the largest rest of the first 300 iterations | 1e-5 | 10 | pass/fail |
+
+Planted fault: the start is not put back. A unit test of that step, with solves made up for it, has to fall; the bursts grow out of rounding and need not show on every system, so L8 is no test of the fault.
+
+Seen and not part of this item: in a channel with straight walls the velocity across and the pressure correction are zero, and `res_u` and `res_p` measure rounding against rounding. Such a run never stops as converged, in the gas and at constant density on the main branch alike, and the gas says "the run has left its solution" about a flow at rest.

@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-fv --release --lib -- seam::tests::a_solve_that_ends_worse_leaves_the_start
+diff --git a/crates/rcfd-fv/src/seam.rs b/crates/rcfd-fv/src/seam.rs
+index aea813f7c..ef1c3392e 100644
+--- a/crates/rcfd-fv/src/seam.rs
++++ b/crates/rcfd-fv/src/seam.rs
+@@ -299,7 +299,7 @@ fn or_the_start(a: &CsrMatrix, b: &[f64], x: &mut [f64], solve: impl FnOnce(&mut
+         a.matvec(x, &mut r);
+         let end = r.iter().zip(b).map(|(r, b)| (b - r) * (b - r)).sum::<f64>().sqrt();
+         if end.is_nan() || end >= stats.initial_residual {
+-            x.copy_from_slice(&start);
++            let _ = &start;
+             stats.final_residual = stats.initial_residual;
+         }
+     }
