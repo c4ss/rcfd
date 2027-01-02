@@ -1119,9 +1119,11 @@ pub fn dynamic_diagnostics(case: &Case, facts: &SimFacts, mesh: &rcfd_mesh::mesh
     out
 }
 
-/// [`dynamic_diagnostics`] of a built simulation and its own mesh.
+/// [`dynamic_diagnostics`] of a built simulation and its own mesh, and SV340 of a run that goes on from a file (ADR 1907).
 pub fn dynamic_setup_diagnostics(sim: &crate::sim::Simulation) -> Vec<RuleDiagnostic> {
-    dynamic_diagnostics(&sim.case, &SimFacts::of(sim), &sim.geom.mesh)
+    let mut out = dynamic_diagnostics(&sim.case, &SimFacts::of(sim), &sim.geom.mesh);
+    out.extend(sim.changed_settings());
+    out
 }
 
 /// Every set-up diagnostic of a case about to run (ADR 0172 D2): the static rules ([`check_case`], with the mesh quality `q`)

@@ -13,9 +13,12 @@
 //! own, written only when the case reads it. An older rcfd ignores them; a file without them is continued with a warning. The
 //! state of a further equation (`Simulation::not_held`) is not in the file: `meta.not_held` names it, and it starts anew.
 //!
+//! `meta.settings` has the settings of the run (the module `settings`, F-1851, ADR 1907).
+//!
 //! A run on a sliding mesh adds the sections `sliding.*` (the module `sliding`, F-1452, ADR 1591).
 
 mod same_mesh;
+mod settings;
 mod sliding;
 
 use super::{Engine, Simulation};
@@ -874,6 +877,7 @@ impl Simulation {
         }
         self.put_sliding(&mut c, &mut meta)?;
         self.put_lagged(&mut c, &mut meta);
+        self.put_settings(&mut meta);
         c.put("meta", meta.to_string().into_bytes());
         c.put("mesh", mesh_to_bytes(&self.geom.mesh));
         if let Some(dir) = path.parent() {
@@ -891,7 +895,9 @@ impl Simulation {
         let meta = meta_of(&c)?;
         let turbulent = self.check_turbulence(&meta)?;
         if self.meets_sliding(&meta) {
-            return self.load_sliding(&c, &meta).map(|_| ());
+            self.load_sliding(&c, &meta)?;
+            self.note_changed_settings(&meta);
+            return Ok(());
         }
         if self.motion_without_file().is_some() {
             if meta["engine"] == "transient" {
@@ -899,7 +905,9 @@ impl Simulation {
             }
             self.check_continues_motion(meta["engine"].as_str().unwrap_or("steady"))?;
         }
-        self.load_same_mesh(path, &c, &meta, turbulent)
+        self.load_same_mesh(path, &c, &meta, turbulent)?;
+        self.note_changed_settings(&meta);
+        Ok(())
     }
 
     /// [`load_restart`](Self::load_restart) for a file that is not of a sliding run, whatever moves in this one.
@@ -1128,6 +1136,7 @@ impl Simulation {
                 report["mesh_rounding"] = json!(d);
             }
             self.note_settings(&meta, &mut report);
+            self.report_settings(&meta, &mut report);
             return Ok(report);
         }
         if self.overset.is_some() {
@@ -1181,6 +1190,7 @@ impl Simulation {
                 report["mesh_rounding"] = json!(d);
             }
             self.note_settings(&meta, &mut report);
+            self.report_settings(&meta, &mut report);
             return Ok(report);
         }
         // fields of the file

@@ -1696,6 +1696,8 @@ pub struct Simulation {
     corrector_reported: usize,
     /// `short_last_step` warnings not handed out yet (ADR 0145 D4).
     landing_warnings: Vec<serde_json::Value>,
+    /// SV340 of the file the run goes on from (F-1851, ADR 1907).
+    changed_settings: Option<crate::rules::RuleDiagnostic>,
     /// The reported end of a fixed-step run that stopped within the end tolerance of `solver.end_time` (ADR 0160 D2): the bits
     /// of the solver's own time at that end and `solver.end_time`; [`Simulation::time`] reports the second while the solver's
     /// time still has those bits.
@@ -3165,6 +3167,7 @@ impl Simulation {
             lag_reported: 0,
             corrector_reported: 0,
             landing_warnings: Vec::new(),
+            changed_settings: None,
             time_snap: None,
             limit_t,
             limit_s,

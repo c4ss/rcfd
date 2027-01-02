@@ -3365,6 +3365,9 @@ A run that diverges on such a mesh says the same instead of asking for a smaller
 **SV327** (info, `output`, at `solver.wall_loads`; [ADR 1807](adr/1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md)) needs the mesh: a `force`, `force_coefficient` or `moment` report on a wall whose
 cells do not stand upright on it, as tetrahedra do, without both keys of `solver.wall_loads`. The friction shown is then not the one that the flow feels. See "Friction on tetrahedra". Reports with `component = "pressure"` are left alone.
 
+**SV340** (warning, `setup`, at the first key that differs; [ADR 1907](adr/1907-f1851-registration-a-run-that-goes-on-names-the-settings-that-changed.md)) needs a run that goes on from a restart file with `--continue-from`: it names every
+setting that differs from the run that wrote the file, with both values, or says that the file does not tell its settings. Which settings may change without it is in [run-control.md](run-control.md#checkpoints). No fix.
+
 **SV319** (warning, `solver`, at `solver.alpha_p`; [ADR 1672](adr/1672-f1590-registration-simple-at-the-default-pressure-relaxation-warns.md)) needs the case only: `algorithm = "simple"` with `alpha_p` at its default of 1 and
 `alpha_u` of 0.9 or more. The defaults suit `simplec`; with `simple` the pressure correction is about ten times too large, and every flow on record that had to develop ran away. Try `alpha_u = 0.7` with `alpha_p = 0.3`, or `simplec`. The rule is
 silent for a frozen flow, with pseudo-time, with variable density, and where the start is already the flow (air at rest, or a uniform stream that every patch repeats). A lower `alpha_u` with `alpha_p` 1 was not measured, and the rule does not speak there.

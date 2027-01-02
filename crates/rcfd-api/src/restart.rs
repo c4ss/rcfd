@@ -19,6 +19,34 @@ pub const METHODS: &[&str] = &[
     "conservative_overlap",
 ];
 
+/// Settings that a run going on from a file may change without the warning SV340 (F-1851, ADR 1907): a path and all below it,
+/// but not the times on which a step lands (`output.write_times`, `output.write_time_interval`). None of them can change the
+/// state after an iteration or step which ends neither the run nor at the end time. They are not in the file. The list is of the
+/// free ones, so that a new key is named until somebody has measured it.
+pub const FREE_SETTINGS: &[&str] = &[
+    "title",
+    "reports",
+    "convergence",
+    "iteration_means",
+    "postprocessing",
+    "decomposition",
+    "restart",
+    "chain",
+    "study",
+    "output",
+    // the file holds the mesh itself, and another one is refused
+    "mesh.file",
+    "solver.max_iterations",
+    "solver.min_iterations",
+    "solver.tolerance_u",
+    "solver.tolerance_p",
+    "solver.stop_when",
+    "solver.end_time",
+    "solver.steady_divergence_guard",
+    "solver.divergence_courant_limit",
+    "solver.pressure_lag_check",
+];
+
 /// Schema of the `restart` section.
 pub fn schema() -> Schema {
     Schema::object()

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test saved_settings_f1851 c1_one_changed_key_is_named_with_both_values
+diff --git a/crates/rcfd-api/src/sim/restart/settings.rs b/crates/rcfd-api/src/sim/restart/settings.rs
+index f54b4baba..c8d88fb10 100644
+--- a/crates/rcfd-api/src/sim/restart/settings.rs
++++ b/crates/rcfd-api/src/sim/restart/settings.rs
+@@ -69,7 +69,7 @@ fn compare(s: &Schema, path: &str, then: Option<&Value>, now: Option<&Value>, ou
+         (_, None, None) => {}
+         (_, a, b) if a == b => {}
+         (Kind::Object(fields), a, b) if !s.optional || (a.is_some() && b.is_some()) => {
+-            for f in fields {
++            for f in fields.iter().filter(|f| f.name != "solver") {
+                 let [x, y] = [a, b].map(|v| v.and_then(|v| v.get(&f.name)));
+                 compare(&f.schema, &join(path, &f.name), x, y, out);
+             }
