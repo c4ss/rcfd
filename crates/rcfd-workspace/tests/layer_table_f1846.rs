@@ -40,7 +40,10 @@ fn made(root: &Path, ws: &Workspace, name: &str, s: &Soup) -> (Value, Value) {
     let mesh = native_mesh::read_file(&file).unwrap().mesh.unwrap();
     let text = layer_report::lines(&mesh, || layer_report::wanted_of_file(&file, 1.0));
     assert!(text[0].starts_with("layers at 'wall': height "), "{text:?}");
-    assert!(text[0].contains("more than 5 over ") && text[0].contains("more than 10 over "), "{text:?}");
+    assert!(
+        text[0].contains("more than 5 over ") && text[0].contains("more than 10 over "),
+        "{text:?}"
+    );
     assert_eq!(
         text.len() - 1,
         seen["warnings"].as_array().map_or(0, Vec::len),
