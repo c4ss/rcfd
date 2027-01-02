@@ -4846,6 +4846,8 @@ Runs in time with a temperature gain most. There the temperature is carried by t
 that of the start velocity. Such a start rarely goes around the bodies in the flow: a uniform start past a cylinder turns a uniform 300 K
 into 86 to 546 K in the first step, and the last of it leaves with the flow. The `continuity` monitor does not show this, because it
 belongs to the flux after the step. Scalars and species are carried by that later flux. The warning SV339 names such a start.
+After a start from another mesh (`restart.from` with a file of another mesh) the first steps of a run in time may have the same error,
+and the key helps there too; SV339 does not look at `restart.from`.
 
 The key is for constant density. It is refused with `fluid.density`, `multiphase.enabled`, `phase_change.enabled` and the compressible solver,
 and where a case carries nothing. The temperature of a [`k_omega_sst` run](#temperature-in-a-run-with-k_omega_sst-f-1796-adr-1852) has this
