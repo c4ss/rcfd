@@ -90,3 +90,11 @@ Friction is the Darcy factor between 30 and 38 diameters; the quarter pipe of br
 * The expectation for the periodic pair was wrong at 0.0873 rad: it does not run away, but it does not come to rest to the limit in 3,000 iterations either (growth 0.984).
 
 **What the rule says.** It asks for W1 to W3, and W3 misses at one angle. So the rule does not open the way to the hint by itself. Nothing is built until the lead has decided.
+
+## Amendment 2, 2027-01-02 01:01 UTC: decision of the lead on the hint, and one more run
+
+Decision (lead): the hint and the passage in the docs are built although W3 missed. Reason: W3 asked whether the key harms the friction, and today's form gives the same 0.02164 at 0.5 rad, so the miss belongs to the wedge and not to the key. The limits stay, W3 and W6 stay misses, and the item ends partial.
+
+**The friction that rises with the angle.** With one cell across, every face and volume of the wedge with a flat outer face equals that of a round pipe of radius `R cos(angle/2)`, times one common factor. Table W3 already divides by the hydraulic diameter of the flat face, so what is left should be the lower Reynolds number alone: by the formula of the smooth pipe +0.72 % from 0.05 to 0.5 rad. Measured: +1.36 %. By that estimate about half stays open.
+
+Run `0.0873+pc+eq`: the wedge of 0.0873 rad with all radii times `cos(0.25)/cos(0.04365)`, the same inner radius to the flat face as at 0.5 rad. Limit: 0.02164 within 0.1 %. If met, the rise is explained by the flat face; if not, the docs give the numbers and no cause.
