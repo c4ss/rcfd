@@ -2276,12 +2276,13 @@ With `state_path = "cycle"` the two options work from pass to pass (F-1817):
 - `--checkpoint <file>` saves the state after every pass. Without it a cycle that ends as not repeated, at `max_passes` or by a stop, writes
   `restart.rcfd` beside its other files. The file is replaced in one piece, so a kill while it is written leaves the last good pass.
 - `--continue-from <file>` goes on with the next pass. The result has the bits of a run without a break, on the same machine with the same
-  number of threads, also with `condense`. The preloads are tightened and the bodies condensed once more; that is the price.
+  number of threads, also with `condense`. The preloads are tightened and the bodies condensed once more; that is the price. A file whose tightening ended with other
+  lengths or forces, by more than 1e-6 of the largest, is refused.
 - `max_passes`, `repeat_tolerance`, `repeat_judges`, `repeat_on`, `repeat_at`, `repeat_floor`, `change_at`, `condense`, the iterations allowed, the number of threads, the strengths and the output may be
   others. Another mesh, material, constraint, tie, contact, preload, load, list or order of the states, or another `steps` is refused by name
   before anything is solved.
 - **The size of the file** is about 48 bytes for each node, times the number of states plus one: 0.3 GB for a million nodes and five
-  states. Each point of a contact adds 24 bytes for each state. With condensed bodies come 24 bytes for each pair of unknowns that the contacts couple. The dense factor itself is not in the
+  states. Each point of a contact adds 24 bytes for each state. The numbers of the tightening are a few bytes. With condensed bodies come 24 bytes for each pair of unknowns that the contacts couple. The dense factor itself is not in the
   file; it is made again. Measured with 890 nodes and two states: 133 kB, and 358 kB with condensed bodies.
 - The report has `continued` with `from` and `passes_before`. In a project `start_run` with `continue_from` does the same.
 
