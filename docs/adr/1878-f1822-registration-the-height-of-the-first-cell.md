@@ -151,3 +151,9 @@ Both are one cell thick between two symmetry planes, structured, with the same c
 * With today's form at 1.0 the friction on the lower wall varies by a factor of 2.5 and nowhere changes sign, so the flow is attached and every place counts.
 * Friction at a place: `nu` times the speed along the wall of the wall cell over its wall distance. Its sum agrees with the force the program reports within 0.02 percent.
 * Each run ends by the stop rule, on the friction force of each wall, not before 6,000 iterations.
+
+## Amendment 7, 2027-01-02 03:08 UTC, before the result of B1 and B2: one row with heat later
+
+If B1 and B2 pass, one row with heat follows once F-1796 is in main: the pipe of A2 with the first centre at 1.0 and growth 1.2, today and with the key, heated evenly, against the judge mesh. It is reported and does not decide, since no limit of this item concerns the heat.
+
+That B2 settles neither with `linear_upwind` nor with `tvd_van_leer` in today's form is followed in F-1840, ADR 1896.
