@@ -384,7 +384,7 @@ The same trial build and the same fault on tests whose coarse levels have small 
 | Id | Measured | Limit | Verdict |
 |---|---|---|---|
 | G-1 | operator complexity 1.92, with the zeros 11.71 | 3 | passed; G-2 to G-4 passed too |
-| G-5 | the planted fault of the repair makes G-1 fail | fails | passed |
+| – | the planted fault of the repair makes G-1 fail | fails | passed |
 | G-8 | same path and fields, 120 linear iterations; complexity 1.33, with the zeros 1.61 | equal; 1.2 times | passed |
 | G-9 | same path and fields; complexity 1.67, with the zeros 2.15 | equal; 1.2 times | passed |
 | G-10 | complexity 1.54, with the zeros 1.78, which is 1.16 times | 1.2 times | **missed**; the test stops there and compares nothing |
