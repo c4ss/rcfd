@@ -83,6 +83,7 @@ Example cases (all run in seconds to a minute in a debug build):
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
 | `corner_wall` | `first` | which wall counts when two are equally near a cell: `first` or `faster`, see [below](#two-walls-equally-near-a-cell-turbulencecorner_wall-f-1754-adr-1810) |
 | `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step; `time_fallback` is for that. Opt-in; not with `low_re` |
+| `wall_omega_rows` | `penalty` | k_omega_sst with `wall_omega = automatic`: how the omega of the wall cells above y+ 5 is imposed: `penalty` (a diagonal 1e8 times larger, every earlier result; while the wall values move, the linear solve can stop before the other cells are solved) or `exact` (the imposed value alone). Where a run comes to rest both give the same. **Choose `exact`** when a steady run with wall functions stands still above its residual targets: in a bend of bricks that never came to rest the loss was 0.3 % too high with `penalty`, and the velocity residual fell below 1e-4 after 166 iterations in place of 2849. It does not make such a run settle, and it does nothing where all wall cells lie below y+ 5, see [ADR 1850](adr/1850-f1794-registration-the-omega-solve-stops-before-the-interior-is-solved.md) |
 | `time_fallback` | `none` | k_omega_sst with `solver.time_scheme = "bdf2"`: `none` (every earlier result) takes `bdf2` in every cell. Where k or omega fell to less than a quarter in one step, the two old values then sum below zero; the result can be negative, is cut to a tiny value, and omega can run away from there. `euler` takes the implicit Euler step in such a cell, for k and for omega each by its own old values, and `bdf2` in all others (ADR 1619). In the sliding cases of ADR 1616 all sixteen refined runs stayed in range with it and `wall_omega_production = "bounded"`. A cell that takes the Euler step is first order in time for that step; the run gives one warning (`time_fallback`) at the first step with such cells, with their number. Opt-in |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
 | `kappa`, `e_wall` | 0.41, 9.8 | log-law constants |
@@ -1387,7 +1388,7 @@ pressure and density dimensions (the pressure is the absolute pressure, not kine
 
 `fluid.density = "constant"` (default) keeps the incompressible solvers. `fluid.density = "ideal_gas"` selects the
 steady pressure-based variable-density SIMPLE/SIMPLEC solver (`rcfd_fv::varden`): density rho = p/(R T), momentum
-with the density-weighted mass flux, a total-enthalpy energy equation, laminar. It requires
+with the density-weighted mass flux, a total-enthalpy energy equation, laminar or with k-omega SST (below). It requires
 `solver.algorithm = "simple"` or `"simplec"` (steady) or `"pimple"` (transient, below) and `energy.enabled = true`.
 The temperature carries the thermal boundary conditions and `energy.relax` is the enthalpy relaxation. `energy.buoyancy`
 and the Boussinesq `physics` settings are ignored: buoyancy follows from the density with `physics.gravity`.
@@ -1454,9 +1455,32 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   [says so](run-control.md) and names the tolerance (ADR 1725). Fixed time
   steps only (`solver.max_courant` > 0 is an error); the relaxation factors `solver.alpha_u`, `solver.alpha_p`,
   `energy.relax` apply to the inner iterations (ADR 0009 registers `alpha_p = 1`, `energy.relax = 1` for its tests).
+  In time the result depends on `solver.alpha_u` (0.9 by default), also when every step settles and with shorter steps too: the
+  factor then acts on the flow and not only on the iterations. How much that is in an ordinary flow has not been measured.
+  `solver.alpha_u = 1` avoids it; a step may then need more inner iterations or not settle. Compare runs in time only with the same value.
   A closed compressible domain keeps its mass through the equation of state, so no pressure level is pinned.
   `piso` with `fluid.density` is an error ("use pimple"). The monitors `res_T`, `inner_iterations`, `dt` are recorded
   per step; `convergence.*` conditions work as for the other transient runs.
+* Turbulence (F-1503, ADR 1646): `turbulence.model = "k_omega_sst"` with `density = "ideal_gas"`, both modes, steady and
+  `pimple`. The averages are weighted with the density, and k and omega feel the compression of the gas. The eddy viscosity over
+  `fluid.prandtl_turbulent` (0.9; an error without the model) carries heat, and the law of the wall gives friction and wall
+  heat from a resolved to a logarithmic first cell. `physics.nu` is not read. `turbulence.kappa`, `e_wall`, `convection`,
+  `relax`, `relax_nut`, the start values and the inlet specifications mean what they mean at constant density; a viscosity ratio
+  takes `mu/rho` of the start. An `inlet` of `stagnation` or `mass_flow` needs `turbulence_spec = "values"`, because its speed is
+  a result. Fields `k`, `omega`, `nut`, `wall_distance`, `y_plus`; report `y_plus`; monitor `res_nut`, which a steady run holds
+  against `solver.tolerance_u` too. The production of omega in the wall cells is always the `bounded` one of
+  `turbulence.wall_omega_production`, whatever that key says. A cell with two walls equally near takes the one along which the
+  gas moves faster. In time, with `linear_upwind` and no limiter, single steps can use up `fluid.inner_iterations` with the eddy
+  viscosity of a wall cell still changing by some percent or more; `unsettled_steps` counts them ([run control](run-control.md)). `barth_jespersen` or upwind
+  convection avoided it in the box studied. `fluid.convective_diagonal = "kept"` is no cure: a step still did not settle, and in a
+  coarse compressible box it changed the friction of a wall face by 11 percent of the largest (ADR 1646, amendment 14).
+  On a coarse mesh the friction and heat of a single wall face can hang on the pressure-damping term of the face flux: two forms of it
+  differed by 4 to 20 percent of the largest friction in a compressible box of 32 by 32 cells and by 0.3 to 0.5 percent with 128 by
+  128. Refine the mesh before you use the values of single wall faces.
+  `solver.linear_upwind_limiter` does not act on k and omega. Errors: other models, `real_gas`,
+  `sst_variant = "bsl"`, `wall_omega = "low_re"`, `roughness_height`,
+  `time_fallback = "euler"`, `solver.time_scheme = "bdf2_bounded"`, laminar regions, moving meshes. Settings of a running
+  simulation cannot be changed. The heat transfer has not been compared with measurements yet.
 * `energy.viscous_heating` (false): viscous heating in the energy equation, the viscous work `div(tau . u)` of the
   total enthalpy in the compressible mode, the dissipation `tau : grad u` in the low_mach mode; `energy.heat_source`
   (W/m3, 0): a uniform volumetric heat source. Both need `fluid.density = "ideal_gas"` (errors otherwise) and work
@@ -1467,7 +1491,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   non-uniform initial velocity, for example a start that is consistent with an imposed boundary profile
   (`boundaries.<patch>.velocity_expression_*`, which follows the time in transient runs). The
   compressible transient solver diverges from a start that contradicts an imposed end profile (ADR 0009 results).
-* Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models,
+* Diagnosed as errors (with the setting path): piso, coupled and compressible algorithms, turbulence models other than k-omega SST,
   `rheology`, `properties`, `scalars`/`species`, `sources`, user-function momentum/viscosity, `solver.bulk_velocity`,
   `physics.body_force` (use `physics.gravity`), pseudo-transient modes, periodic meshes, `statistics`,
   `energy.enabled = false`, heat-flux temperature boundaries, stagnation inlets in low_mach mode, `solver.max_courant`
@@ -1477,7 +1501,7 @@ and the Boussinesq `physics` settings are ignored: buoyancy follows from the den
   met and the run then stops at `max_iterations`. Stop on `convergence.*` conditions (a window on `res_p`, `res_T` or a
   report) or set `tolerance_u` near the floor. `fluid.*` keys are flagged with `density = "constant"` only when they
   differ from their defaults.
-* Limits: laminar, no non-orthogonal pressure correctors; choked or shock-containing flows need smaller relaxation
+* Limits: no non-orthogonal pressure correctors; choked or shock-containing flows need smaller relaxation
   factors and a back-pressure start-up (see ADR 0005 and the heavy nozzle test); no shock-tube or choked transient
   benchmark is claimed (ADR 0009).
 
@@ -3434,7 +3458,7 @@ ADR 1354); with layering it is a located error at `dynamic_mesh.enabled`, as eve
 | `dynamic_mesh.smoothing.exponent` | float, 1 | exponent of the inverse-distance or inverse-volume diffusivity (0 to 10) |
 | `dynamic_mesh.smoothing.substeps` | int, 1 | reserved; only 1 is accepted |
 | `dynamic_mesh.smoothing.tolerance` | float, 1e-12 | relative tolerance of the displacement solve |
-| `dynamic_mesh.smoothing.solves` | `every_step` (default), `once` | `once`: one solve for each direction of a prescribed motion, at most five in a run, added up at every step (F-1600, ADR 1685); the points agree to the tolerance of the solve. Refused for `six_dof`, solved motions, `smoothing.method = "inverse_distance"`, `[mesh.sliding]` and every other `deformation` |
+| `dynamic_mesh.smoothing.solves` | `every_step` (default), `once` | `once`: one solve for each direction of a prescribed motion, at most five in a run, added up at every step (F-1600, ADR 1685); the points agree to the tolerance of the solve. Refused for `six_dof`, solved motions, `[mesh.sliding]` and every other `deformation` |
 | `dynamic_mesh.compressible.time_step` | `absolute` (default), `mesh_speed` | optional table `[dynamic_mesh.compressible]` (ADR 0257): the explicit step of a moving compressible run from `abs(u.n) + c`, or from `abs(u.n - w_n) + c` with the normal mesh speed `w_n` of the last step |
 | `dynamic_mesh.remeshing.generator` | `tetrahedral` (default, the only value) | optional table `[dynamic_mesh.remeshing]` (F-305, ADR 1165), needed by and only allowed with `deformation = "remeshing"`: the `box_3d` mesh becomes the Delaunay tetrahedral mesh of the box `[0, lx] x [0, ly] x [0, lz]` whose surface is cut into `nx x ny x nz` squares, with size `h0` and 3 quality sweeps (ADR 0215 M0); patches `xmin`, `xmax`, `ymin`, `ymax`, `zmin`, `zmax`, all walls. A case without the table keeps its mesh, text and hash |
 | `dynamic_mesh.remeshing.h0` | float, 0 | target edge length in m (`> 0`, a located error otherwise): an event runs when a cell's mean ratio falls below 0.3 or an edge leaves `[0.5 h0, 2 h0]` (ADR 0215 S1). Refused with remeshing (located): another solver than `compressible`, another generator or a mesh file, `moving_patches` other than `["xmax"]`, a y or z displacement or a rotation, `fixed_patches`, `[mesh.box_3d] section`, a `[mesh.transform]` rotation |

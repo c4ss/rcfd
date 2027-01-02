@@ -170,3 +170,335 @@ Looked for and not obtained: the simulations of evenly compressed turbulence by 
 2. **The full stress in the momentum equation.** Left out here, as in both solvers today. Recommended: a follow-up before E11, because swirl and tumble in a squeezed cylinder feel it, and it changes nothing in the checks above.
 
 3. **The limits of C1, C2 and C4** are for agreement with measurements. The tolerance table has no number for that; it says the maintainer sets one per case. I took the uncertainty the source itself states, 11 and 20 percent. Recommended: let them stand.
+
+## Amendment 1 (2026-12-27, before any code and before any run)
+
+**The questions are answered.**
+
+1. By the lead: yes. "The low-Mach heated case equals the incompressible SST result within 1 percent" is judged on friction and velocity. **Heat is not compared code to code, because the incompressible path has no turbulent temperature.**
+2. By the lead: yes, as an item of its own, F-1547 with ADR 1653, for both solvers and before E11. It is a follow-up in `docs/roadmap/proposals/1646-F-1503.json`.
+3. By the maintainer, 2026-12-27: "yes, set the heat transfer limits to 11% and 20%". The limits of C1 and C2 (11 percent) and of C4 (20 percent) stand as registered. Their runs wait for the lead's word.
+
+**A new row, at the lead's request.** B1 and B3 switch the shear part off when the gas is squeezed from one side, so nothing with a limit checked what it makes there.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| B5 | B1 from one side with the shear part on, `omega0 t_c` 1, 10, 100, BDF2 with 1600 steps: k and omega at the end against the equations below, integrated in the test by the classical Runge-Kutta method, whose results with 40000 and 80000 steps agree to 1e-10 | `<= 1e-3` | tolerances.md, closed form of the continuum, as B1 | 2e-4 | 5 | code verification |
+
+    d omega/dt = -2/3 D omega - beta omega^2 + gamma Q,   dk/dt = k (-2/3 D - beta* omega + Q/omega)
+    D = -1/(t_c - t),   Q = min(4/3 D^2, 10 beta* omega^2),   beta = 0.0828, gamma = 0.44 (F1 = 0, F2 = 0)
+
+It belongs to the decision rule beside B1, and to the first pull request.
+
+**Corrected estimates of B1 and B2.** My script had integrated k and omega themselves. The solver differences `rho^n (q - q^n)`, the form of ADR 0009, and that has a larger error. Repeated in that form: at most 1.9e-4 for B1 (margin 5, not 18), orders 1.86 to 1.99 for BDF2 and 0.99 to 1.08 for Euler, 7.9e-4 for B5 with 800 steps. That last number is why B5 takes 1600: it was chosen before any run of the code. The limits stay.
+
+**M1 and M2.** The order that is judged is that of the two finest meshes, 80 and 160, in the root mean square; the others are printed.
+
+## Amendment 2 (2026-12-27, with the second pull request, before any run of its rows)
+
+The table leaves some choices open. They are fixed here. No limit changes.
+
+- **A1, D: the channel** is 20 long and 1 high, Reynolds number 25000 on the height, with a wall on both sides. The 40 cells grow by 60 from the lower to the upper wall, so that one run has a resolved wall and one with the first cell in the logarithmic layer. The inlet density is 1.5, not 1, so that a lost density shows. For D both walls are 1.5 times as hot as the inlet (absolute temperature).
+- **B3** runs in both modes, `low_mach` and `compressible`. The gas that enters has the state of the gas inside.
+- **D1 to D3 in B3**: "what stays" is the time difference of the scheme (Euler in the first step, then BDF2), summed over the steps. That is the sum the solver conserves; the content at the end less that at the start differs from it by the error of the scheme.
+- **M2** is judged on `u`, `v`, `p`, `T`, k and omega. The gas leaves through a side of given pressure, and the density varies by 2 with the temperature.
+- **H1** also compares the integral for Pr 0.71 with Simpson's rule on 20000 pieces, to 1e-9, and its wall end with `Pr y+`.
+- **Viscous heating**, when it is switched on, uses the laminar and the eddy viscosity (S1, energy equation). It is off by default and no row has it on.
+- In a time step the changes of k, omega and `mu_t` count for the inner stopping tolerance, beside those of pressure, temperature and velocity.
+
+## Amendment 3 (2026-12-27, after two runs of the first pull request, before the run that judges M1)
+
+**A mismatch between the test and this record.** The decision rule says when a run has settled: the last ten changes below 1e-9 of the largest value, within 20000 iterations. The test of M1 asked for something else: one change below 1e-10, `mu_t` included, within 2000 sweeps. In run 52132723899 the mesh of 160 by 160 did not get there, and the test stopped without printing an error. **That run did not meet M1.** The other rows of the first pull request met their limits in it, and the planted fault was caught.
+
+**The cause**, from the diagnostic run 52139625913: slow, steady decay. On 160 by 160 the changes of k, omega and T fall by a constant factor per sweep, T slowest, by 0.22 percent, until they are exactly zero after 9930 sweeps. There is no stall and no cycle. The sweeps needed by the registered rule are 148, 482, 1692 and 6049 on the four meshes: under-relaxation by 0.9 acts like a time step, and it shrinks with the square of the cell size.
+
+**What changes.** The test now uses the registered rule and prints the errors of every mesh before it can stop. No limit, no mesh and no registered number changes.
+
+**Known before the judging run.** The diagnostic run printed the errors too, so M1 is no longer judged blind. Orders of the two finest meshes with everything settled: k 1.97, omega 1.96, T 1.98. At the point where the registered rule stops, T still lacks 5 percent of its error on the finest mesh (4.40e-6 against 4.64e-6), which makes its order 2.05 there. Both are far from the limit of 1.5.
+
+**What this item is for.** Turbulence in a gas whose density varies is a general capability: heated and cooled flows, gas that is compressed or expands. Where this record speaks of an engine or of E9 to E11, that is an example of use, not the purpose.
+
+## Results of the first pull request (2026-12-27)
+
+Run 52144156990, `ubuntu-24.04`, release build, 6 of 6 tests pass; the first run was 52132723899, see amendment 3.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| B1 | 1.93e-4, the worst of six cases (one side, `omega0 t_c` = 1) | `<= 1e-3` | yes |
+| B2 | BDF2 1.88 to 1.99, Euler 1.00 to 1.08 | `>= 1.5`; `>= 0.5` | yes |
+| B5 | 2.00e-4, the worst of three cases | `<= 1e-3` | yes |
+| M1 | order of the two finest meshes: k 1.97, omega 1.96, T 2.05 (1.98 with T fully settled); 148, 482, 1692 and 6049 sweeps | `>= 1.5` | yes, in the third run and not blind (amendment 3) |
+| F1 | with the planted fault B1 is off by 2.25 | caught | yes |
+
+These rows check the model on a given density and mass flux. They say nothing yet about the solver around it, walls, heat or real flows.
+
+## Results of the second pull request (2026-12-27)
+
+Run 52155320945, the first and only run of these rows, on the code of both pull requests merged with main (56ed41d39). `ubuntu-24.04`, release build; row U on Windows, where the hashes are judged. No registered limit was missed or changed.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| A1 | u 2.6e-10, k 2.3e-10, omega 1.5e-11, `mu_t/rho` 1.0e-9; y+ in the middle of the channel 1.05 on one wall and 66.7 on the other; settled after 660 (constant density) and 543 iterations | `<= 1e-8` | yes, margin 10 |
+| B3 low_mach | k 1.25e-4, omega 1.31e-4, pressure 2.36e-4 | `<= 1e-3` | yes |
+| B3 compressible | k 1.52e-4, omega 1.60e-4, pressure 4.99e-4 | `<= 1e-3` | yes; pressure with a margin of 2, not the 10 estimated |
+| D1 | channel 2.2e-16; B3 3.6e-14 and 1.4e-14 | `<= 1e-10` | yes |
+| D2 | channel 7.3e-12; B3 1.16e-10 in both modes | `<= 1e-8` | yes |
+| D3 balance | channel 1.8e-14; B3 1.8e-14 and 9.6e-15 | `<= 1e-8` | yes |
+| D3 uniform | channel 0; B3 4.4e-15 in both modes | `<= 1e-12` | yes |
+| D4 | 1.2e-11 | `<= 1e-8` | yes |
+| H1 | 1.0e-15 | `<= 1e-9` | yes |
+| M2 | orders of the two finest meshes: u 1.99, v 2.01, p 1.69, T 1.98, k 2.06, omega 1.97 | `>= 1.5` | yes, see below |
+| F2 | `c_D = gamma`: B1 off by 0.56; no volume part in k: B1 off by 0.79; no turbulent heat flux: D4 off by 0.23 | caught | 3 of 3; the fourth belongs to C4 and has not run |
+| U | `baseline_hashes` 3 of 3, `varden_ideal_hash`, `varden_limits`, `varden_transient`, all unedited | equal bits | yes for these; the rest of the tests has not run |
+
+**The order of the pressure in M2 falls** with the mesh: 1.81, 1.76, 1.69. It meets the limit on the registered meshes, but it is not settled at 2, and this run does not show where it ends. The cause is not known.
+
+**Printed nowhere, only asserted by the test:** in H1 the comparison with Simpson's rule (below 1e-9) and the wall end `Pr y+` (below 1e-6). Neither is a registered limit.
+
+**Not measured yet:** A2, C1 to C5, R, and B4, the reported ratio to the linear theory, which the plan gave to no pull request.
+
+**Plan:** B4 goes to the third pull request (the lead, 2026-12-27).
+
+## Open point: why the order of the pressure in M2 falls (2026-12-27, by reading and arithmetic, not a finding)
+
+| Candidate | Order of the error in p it would give | Where | Judgement |
+|---|---|---|---|
+| viscous flux at a side of given velocity, two-point difference `(u_b - u_c)/(h/2)` | 1 in the cells beside the side, so 1.5 in the root mean square | side `x = 0`, where `u` is curved | likeliest |
+| pressure at such a side taken from the cell | 2: the exact solution has no slope across it, the face value is off by order h^2 | beside those sides | does not explain it |
+| source at the cell centre in place of the cell mean | 2 | everywhere | does not explain it |
+| stopping rule | none; T showed about 5e-7 left over in M1 where the pressure is off by 2e-4 here | finest mesh | too small by far |
+| time step | there is none; under-relaxation enters the converged state only through the face flux, at order 2 or higher | everywhere | does not explain it |
+
+**The likeliest cause.** The two-point flux is off by `mu_eff u_xx h/4`, which the cell of width h feels as a force error that does not shrink. The velocity normal to the side cannot take it up, because the mass balance holds it; the pressure does, by about `2 h mu_eff u_xx/4` in the first cells. Over all cells of the 160 mesh that is 1.1e-4 of the largest pressure. The measured errors fit `1.84 h^2 + 0.289 h^1.5` within 5 percent on the two coarse meshes (two numbers fitted on the two fine ones), and its second part is 1.4e-4 there. If this is right, the order goes on falling towards 1.5 on finer meshes and not below it.
+
+**What decides it.** M2 now also prints the error of the pressure in four parts of the square: the first cells at `x = 0`, the next three, four cells at the other sides, the rest. The cause holds if the first part has order 1 and the rest order 2. It is refuted if the rest falls too. These lines are reported; the limit of 1.5 and every registered row stay as they are.
+
+## Amendment 4 (2026-12-31, with the case file, before any run of its rows)
+
+The two parts above are now one pull request on main 7ac6dd579, together with the keys and refusals of "Keys, and what stays refused". Main has changed this solver since: moving meshes (ADR 1663), mass flow inlets and values over time (ADR 1671), the limited gradient of the energy equation (ADR 1730), uneven time steps (ADR 1736). So the rows of the solver run again, unedited, against their registered limits. No limit changes.
+
+**New rows.** They are judged beside the others and belong to the decision rule.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K1 | A1 from a case file, uniform cells, 2000 iterations: `ux`, `k`, `omega`, `nut`, `y_plus`, `wall_distance` against the same case at constant density | `<= 1e-8` | tolerances.md, same discrete problem by two routes, as A1 | 1e-9 | 10 | code verification |
+| K2 | K1 with both walls 1.5 times as hot, 3000 iterations: the `heat_flow` reports of all sides against the enthalpy the gas carries out | `<= 1e-8` | tolerances.md, one sum by two routes, as D2 | 1e-10 | 100 | code verification |
+| K2 key | the same with `prandtl_turbulent` 0.9 written out, and 1.8 | equal bits; wall heat below 0.95 of it | the key reaches the solver | equal; 0.7 | exact; judgement | code verification |
+| K3 | a short duct fed by a stagnation inlet (compressible) and by a mass flow inlet (low_mach), steady and in time: k and omega on the inlet are the given values, fields finite and positive, gas enters, reports and monitors exist | as written | this record | as written | exact | code verification |
+| B4 | gets its test: `k/k0` at `r` = 10 over the linear theory `(1 + r^2 atan(q)/q)/2`, `q = sqrt(r^2 - 1)`, which is 7.89 | reported | derived above | 0.5 to 1 | none (reported) | validation |
+
+**Inlets whose speed is a result.** This plan did not name `inlet = "stagnation"` and `"mass_flow"`. With SST they are turbulent inlets, and they need `turbulence_spec = "values"`: an intensity needs a speed that is not known at the start. The catalogue kind `total_pressure_inlet` has the same rule. Words at `boundaries.<patch>.turbulence_spec`: `the speed of a stagnation or mass_flow inlet is a result, so a turbulence model needs turbulence_spec = "values" here`.
+
+**The viscosity behind a viscosity ratio** is `mu(T)/rho` at the pressure of the start, with the fixed temperature of the patch, or `initial.temperature` where it has none. It does not follow values that change over time.
+
+**Options that are newer than this plan** are refused in the same way, because the model has no form of them that was checked: `turbulence.wall_omega_production = "bounded"`, `turbulence.time_fallback = "euler"`, `solver.time_scheme = "bdf2_bounded"`, a region with `turbulence = "laminar"`. `fluid.prandtl_turbulent` without the model is an error at that key. `solver.linear_upwind_limiter` acts on velocity and energy, not on k and omega, whose scheme is `turbulence.convection`.
+
+**Moving meshes** stay refused, now at `turbulence.model` and in the solver itself. They are the next step, with a record of their own.
+
+**R** covers every refusal above and of the table that is new with this item. Rows of the table that say "as today" are covered by the tests that exist, except the inlet role and `energy.enabled` at constant density, which R repeats.
+
+**The registry** gets the condition "density is constant" on `tu_energy` as planned; `vd_turb` no longer speaks for SST in the ideal gas, and `tu_nu` (a positive `physics.nu`) no longer asks when the density varies. No count of conditions changes.
+
+## Amendment 5 (2026-12-31, after the first run with the case file, before the second)
+
+Run 52972489309, `ubuntu-24.04` and Windows. **It met every row of the library and the solver again, on main as it is now, and the hashes.** B4 is 0.60 (`k/k0` 4.70, linear theory 7.89), reported. The rows of the case file did not all run:
+
+| Row | What happened | Cause | What changes |
+|---|---|---|---|
+| K1, K2 | did not start | my test wrote a tolerance of 1e-15, and the schema allows 1e-14 and more | the tolerance |
+| R | every refusal as written, but the case at constant density with energy stopped at the same tolerance | as above | the tolerance |
+| K3 | both stagnation inlets as written; the steady mass flow inlet diverged | two causes, below | the case and the solver |
+| registry | `feature_registry_f1109_restore` failed: it needs the name `tu_nu` once in the file | my list named it a second time | the condition itself is widened, the list is gone |
+
+**The mass flow inlet.** First, my value was wrong: 2 kg/s through a box 0.025 deep is 680 m/s, not 17. It is 0.05 kg/s now. Second, with the right value it still diverged in a steady run, laminar as well, while the same speed given as a velocity settled. ADR 1671 names this case as tested by no row. The flux at this inlet was zero in the first iteration. The cells beside it then had an outflow and no inflow, which leaves almost nothing on the diagonal of a steady momentum equation: 1.5e6 m/s after one iteration. A time step hides this, because it adds to the diagonal. The solver now starts a steady run with the given flux. Runs in time and all runs without such an inlet keep their operations.
+
+| Id | Check | Limit | Source | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| K4 | short duct, low_mach, steady, 1000 iterations, laminar and with SST: `ux` with the mass flow given against `ux` with its speed given | `<= 1e-8` | tolerances.md, same discrete problem by two routes | 1e-10 | 100 | code verification |
+
+Not blind: local trial runs of this duct settled with the repair, with equal residuals for both inlets; the difference of the fields was not looked at. No limit of a registered row changes.
+
+**The open point on the pressure in M2 is decided for the side `x = 0`.** Orders of the pressure error in the four parts, from mesh to mesh:
+
+| Part | 20 to 40 | 40 to 80 | 80 to 160 |
+|---|---|---|---|
+| first cells at `x = 0` | 1.33 | 1.23 | 1.14 |
+| cells 2 to 4 at `x = 0` | 1.46 | 1.74 | 1.74 |
+| four cells at the other sides | 1.50 | 1.42 | 1.32 |
+| the rest | 1.37 | 1.68 | 1.82 |
+
+The first part goes to 1 and the rest rises towards 2, so the cause holds as it was written beforehand: the two-point viscous flux at a side of given, curved velocity. The order over all cells therefore goes on falling towards 1.5 on finer meshes. **One thing was not foreseen:** the cells at the other sides fall too, to 1.32. The table before the run explained only the side `x = 0`, and this group leaves the four columns beside it out. Its cause is not known. The error there is a tenth of that in the first cells.
+
+## Results with the case file (2026-12-31)
+
+Run 52979257436, `ubuntu-24.04`, release build; hashes on Windows. The rows of the library and the solver are those of run 52972489309; between the two runs the solver changed only in the first flux of a steady mass flow inlet. No registered limit was missed or changed.
+
+| Id | Measured | Limit | Met |
+|---|---|---|---|
+| A1, B1, B2, B3, B5, D1 to D4, H1, M1, M2, on main 7ac6dd579 | A1 1.0e-9; B1 1.93e-4; B3 4.99e-4; B5 2.00e-4; D2 1.2e-10; H1 1.0e-15; M2 orders u 1.99, v 2.01, p 1.69, T 1.98, k 2.06, omega 1.97 | as registered | yes |
+| B4 | `k/k0` 4.70, 0.60 of the linear theory | reported | |
+| K1 | `nut` 7.8e-11, `ux` 1.8e-11, the others below | `<= 1e-8` | yes |
+| K2 | balance 5.0e-14 | `<= 1e-8` | yes |
+| K2 key | equal bits; 0.79 of the wall heat with 1.8 | equal bits; `< 0.95` | yes |
+| K3 | as written, in all four cases | as written | yes, in the second run with a repaired case (amendment 5) |
+| K4 | 4.9e-12 laminar, 4.8e-12 with SST | `<= 1e-8` | yes, not blind |
+| R | 17 of 17 refusals and the one at constant density | as written | yes |
+| U | `baseline_hashes`, `varden_ideal_hash`, `varden_limits`, `varden_transient` and 24 test files of `rcfd-api` on the paths this item touches, all unedited | equal bits | yes for these; the full gate has not run |
+
+**Still open:** A2 (friction and velocity of a heated plate), C1 to C5 (heat transfer against correlations), and the cause of the falling pressure order at the other sides in M2. So the item stays partial. **The heat transfer of this model in real flows is not proven yet.**
+
+## Note on the merge with F-1509 and F-1623 (2026-12-31)
+
+**Inner loop.** ADR 1704 (D5a, D6a) judges velocity and temperature also by what `fluid.convective_diagonal = "kept"` holds back. k and omega need no such measure: their sweep always takes the whole mass balance out of the diagonal, with either value of the key, so that part is zero. Their production does stand on the right side with the value of the sweep before. A script without space (constant shear, loss by diffusion, one Euler step, F2 = 1) says what that costs: when the change of a sweep is below the tolerance, k and omega are at most one tolerance away from the end, for `omega dt` from 0.1 to 1000. What grows is the number of sweeps, about 25 at `omega dt` = 10 and 156 at 100 for a tolerance of 1e-8. The default allows 30, and such a step is then counted as not converged. This was not measured in a flow.
+
+**Change of mesh.** `VarDensitySolver::change_mesh` refuses a solver with a turbulence model or given sources, because it would drop them without a word. A case file cannot get there: turbulence on a moving mesh is refused before. F-1585 lifts it.
+
+## Amendment 9 (2026-12-31): a time step decides once which wall cells hold omega
+
+Amendments 7 and 8 belong to the heated plate and channel and follow with their tests.
+
+**What was wrong.** The omega of a wall cell is held at the wall value where y+ is above 5. The model decided that anew in every sweep. In a transient run a cell near y+ 5 could go to and fro for ever: the step ended at the largest number of inner iterations, with a mass error of up to 1.7e-7, the same with 100, 200 and 400 iterations. It showed in a valve on a moving mesh (F-1585, ADR 1774 amendment 3).
+
+**Change.** In a transient run the first sweep of a time step decides, and the step keeps it. This holds on a mesh that stands still too, so transient runs with walls near y+ 5 give slightly other numbers than before. Steady runs decide in every sweep as before and keep every bit.
+
+**A cell that crosses y+ 5 within a step** is treated for the rest of that step as at its beginning; the next step sees the new y+. The decision is therefore up to one step old, however long the step is.
+
+**How large that is.** The valve case, with `upwind`, compared over its whole run by the outflow over its peak:
+
+| | rms | worst |
+|---|---|---|
+| decided per sweep against per step, steps of 20 us | 3.9e-5 | 2.2e-4 |
+| the same, steps of 10 us | 3.1e-5 | 2.8e-4 |
+| steps of 20 against 10 us, decided per step | 4.5e-3 | 5.5e-2 |
+
+So it is about a hundredth of the error of the time step. It does **not** halve with the step. The comparison also holds what the steps that never settled add to the old numbers, so it is no clean measure of the delay alone. Stuck steps fell from 22 to 2 of 1358 (20 us) and from 10 to 0 of 2712 (10 us).
+
+**Not run again with this change:** the transient rows of this record (D1 to D4, K1 to K4 where they are transient). They run in the checks of the pull request.
+
+## Amendment 10 (2027-01-01): the production of omega in a wall cell is bounded
+
+Written before the code and before any run of its checks. Small local previews with a trial switch came first; their numbers are given below and count as previews only.
+
+**What is wrong.** In a wall cell the production of k comes from the law of the wall, and the production of omega is that value over the eddy viscosity of the cell, `gamma P / nu_t`. Above y+ 5 omega is held at its wall value and this does not matter. Below y+ 5 it does: in the cell that was looked at, `P` is about 80 times `nu_t S^2`. Omega of one pass then sets k of the next, which sets omega of the one after, and the two go to and fro. In a closed box at rest, compressible, first cell 1e-5 m, gas starting at 20 m/s, omega of a wall cell went between 1.56e7 and 1.62e7 1/s, and the step ended at 400 passes with a change of 3.2e-2, while the pressure had settled to 6e-8. The mesh stood still, so the fault belongs to this record and not to F-1585.
+
+**Change.** In the cells that take their production from the law of the wall, the production of omega stays at or below `gamma S^2`, with the `S` of that law. This is decision D1 of [ADR 1616](1616-f1488-registration-sst-wall-omega-production-bounded.md) for the model at constant density, under the same name: the field `bounded_wall_production`. The k equation keeps its production. Here the bound is **on from the start**, by decision of the lead: this model is not on main yet, so no result there changes. At constant density the key `turbulence.wall_omega_production` stays off by default and every bit stays.
+
+**The case file.** With `fluid.density = "ideal_gas"` the production is always bounded. `wall_omega_production = "bounded"` was refused by row R and is now accepted, since it says what is done. The default of the key reads `limited`, and a case file cannot tell a default from a value written out, so `limited` has no effect with a gas; `docs/case-schema.md` says so.
+
+**Rows A1 and K1** compare with the SST model at constant density as "the same discrete problem by two routes". That needs the same form on both sides:
+
+- A1 runs twice, with the bound on in both solvers and with it off in both. The second is A1 as it was registered.
+- K1 sets `wall_omega_production = "bounded"` in the case at constant density.
+
+Row A2 and every later comparison with the constant-density model need the same form on both sides too; that is written into those tests before their run.
+
+**Every limit stays as registered,** D1 to D4 and K1 to K4 included. A row that misses with the bound on is a miss.
+
+**New row, and its negative control:**
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| E1 | the box above at rest: 32 by 32 cells, 20 steps of at most 400 passes, inner tolerance 1e-11: steps that end without settling | 0 | every step has to settle | 0 | none | code verification |
+| E1 off | the same with the bound off | at least 1 | negative control | 1 or more | none | negative control |
+
+Not blind: in the previews 0 steps of 50 failed with the bound and several, from step 4 on, without it.
+
+**Not cured by this.** With a first cell of 6e-3 m (y+ to about 110 at the start) step 4 of the same box ends at 4.1e-2 with the bound on. There k and omega change by less than 1e-3 and the eddy viscosity by 4.1e-2. The cause is not known yet.
+
+## Amendment 11 (2027-01-01): results of amendment 10, and why the other step does not settle
+
+Hosted run 53061364952 on `5e403e569`. Every row of the three test files that ran meets its limit: `varden_sst_f1503` 7 of 7, `varden_sst_solver_f1503` 6 of 6, `vd_sst_case_f1503` 6 of 6. The heat rows C1 to C5 and row A2 were not part of it.
+
+| Row | Result | Limit |
+|---|---|---|
+| A1, bound on in both solvers | largest difference 9.8e-10 | 1e-8 |
+| A1, bound off in both, as registered | 1.0e-9 | 1e-8 |
+| K1, `wall_omega_production = "bounded"` at constant density | 7.8e-11 | 1e-8 |
+| E1 | 0 steps end without settling | 0 |
+| E1 off, negative control | 9 steps, the worst at 4.9e-1 | at least 1 |
+
+**The step that ends at 4.1e-2** (amendment 10, last paragraph). The same run carried a study of it, with trial switches that are in no branch of this record. Box at rest, compressible, first cell 6e-3 m:
+
+| Changed | Step 4 |
+|---|---|
+| nothing | 4.1e-2 after 400 passes |
+| the side from which the face takes its pressure held to the flux | 4.1e-2, so it is not the cause; this was the guess before the run |
+| laminar | settles |
+| `barth_jespersen`, or upwind convection | settles |
+| `low_mach` | no step above 4e-10, though some miss the tolerance of 1e-11 |
+
+In passes 398 to 400 pressure, temperature and speed change by 5e-5 or less and the eddy viscosity by 4.1e-2. The largest change sits in one wall cell, which goes between two states:
+
+| Eddy viscosity of the pass before | Strain rate it leads to | `a1 omega` | New eddy viscosity |
+|---|---|---|---|
+| 3.857e-2 | 17.65 | 16.04 | 3.652e-2 |
+| 3.652e-2 | 16.71 | 15.87 | 3.857e-2 |
+
+Both states lie on the branch `mu_t = rho a1 k / (S F2)`. More viscosity gives more strain there, and more strain gives less viscosity, with a gain near one. In a steady run the eddy viscosity moves only half the way in each pass (`relax_mu_t`); in time it moves the whole way. So the cause is in the coupling of this model and not in the flow solver. Going part of the way in time as well would not change the state in which a step settles. Whether it cures the step, at which factor, and what it costs in passes is being measured; a cure gets its own registration first.
+
+**A step that becomes infinite** ends the run with exit code 6 and the message "variable-density solver diverged at time ... (non-finite inner iteration)". Seen in three cases made for it; before, this was only read in the code.
+
+## Amendment 12 (2027-01-01): part steps of the eddy viscosity are no cure; a known limit
+
+Hosted run 53071823485, trial switches in no branch of this record. In each pass of a step in time the eddy viscosity went only part of the way to its new value. Settling was judged by the whole way, as a part step would otherwise look more settled than it is. The box of amendment 11 at rest, and a second one:
+
+| Part | First cell 6e-3 m, compressible, step 4 | First cell 5e-2 m, `low_mach`, step 13 |
+|---|---|---|
+| 1 | 4.1e-2 after 400 passes | 2.0e-1 |
+| 0.8 | 3.3e-2 | 2.6e-2 |
+| 0.6 | 9.6e-3 | 2.3e-2 |
+| 0.4 | 1.1e-2 | settles; two others stop at 6.4e-10 and 4.2e-11 |
+
+**So no part is taken, and the code stays as it is.** The step gets better and does not settle.
+
+**Amendment 11 said too much.** What was seen there stands: the two states of one wall cell, and that the step settles in a laminar run, with `barth_jespersen` and with upwind convection. But if the eddy viscosity and the strain answered each other with a gain near one, as it says, part steps of 0.6 would have settled. They do not. Where the flip comes from is open. The cell lies beside a corner; the speed along its wall goes between 0.115 and 0.123 m/s, in a gas that moves at 7.6 m/s towards or away from that wall.
+
+**Part steps do not move a settled answer.** Where the full step settles, friction and heat of every wall face after 50 steps, at rest and moving, against those of full steps:
+
+| Box | 0.8 | 0.6 | 0.4 | Full steps, start disturbed by 1e-13 |
+|---|---|---|---|---|
+| first cell 6e-3 m, `barth_jespersen` | 1.6e-11 | 2.3e-11 | 2.4e-11 | 3.1e-12 |
+| the same, upwind | 3.0e-12 | 9.2e-12 | 1.8e-11 | 2.7e-12 |
+| first cell 1e-5 m | 8.6e-8 | 5.7e-7 | 1.6e-6 | 3.1e-9 |
+
+The inner tolerance is 1e-11; one step with 0.8 stopped at 3.2e-11. In the third row the friction answers far more to what the tolerance leaves over.
+
+**Known limit of this item.** With `linear_upwind` and no limiter, single steps of a run in time can use up their passes with the eddy viscosity of a wall cell still changing by some percent. Seen in step 4 and in step 13 of these boxes; the steps after them go on. What it does to the end of a run was not measured. `linear_upwind_limiter = "barth_jespersen"` or upwind convection avoided it in the box with 6e-3 m. Today a case file run does not say that it happened; only the monitor `inner_iterations` shows it. The message is item F-1756 (ADR 1812), which is not on main yet, and this item should not go in before it.
+
+## Amendment 13 (2027-01-01): of two walls equally near a cell the faster one counts
+
+Written before the code goes into this pull request and before any run of its row. Found in F-1585 (ADR 1774, on its own branch), with a trial by hand.
+
+**What is wrong.** A cell in a corner touches two walls, and the nearer one gives it the law of the wall. In the corner of square cells both are equally near, and the last digit of the distance decides. By hand, 32 x 32 square cells, a box that moves through gas at rest against the same box at rest in moving gas: friction of a wall face apart by 0.204 of the largest, heat by 0.060.
+
+**Change.** Walls whose distances agree to 1e-6 count as equally near, and of those the cell takes the one along which it moves faster; at equal speeds the first, which then gives the same numbers. This is the rule of ADR 1810 (F-1754, on its own branch) for the other models. There it is a key that is off by default. Here it holds from the start and without a key, by decision of the lead: this model is not on main yet, so no result there changes. It acts only in cells with two equally near walls.
+
+**Row A1** compares with the model at constant density, and its channel has no such cell. K1 and every later comparison in a shape with square corners would need the same rule on both sides.
+
+| Row | Check | Limit | Source of the limit | Expected | Margin | Kind |
+|---|---|---|---|---|---|---|
+| N2 | closed box at rest, 32 by 32 square cells, first cell centre 2e-3 m from the wall, walls 60 K warmer, gas starting at 20 m/s, `low_mach`, 50 steps: friction and heat of every wall face with the box wider by 1e-12 of itself, narrower by as much, and with the walls named in the other order, over the largest value | 1e-6 | that of row G1 of ADR 1774 | 1e-10 | 10,000 | code verification |
+| F5 | Planted: the tolerance for equally near walls set to 0 | N2 fails | this record | fails by 1e-2 or more | - | negative control |
+
+Not blind: the trial by hand agreed to 2e-11 with another rule for the tie.
+
+## Amendment 14 (2027-01-01): `fluid.convective_diagonal = "kept"` is no cure either
+
+Hosted run 53092637806, on a trial branch. In shorter trials by hand the step of amendment 11 settled with `kept` after 6 steps, so it was measured over the full 50. Boxes as in amendments 11 and 12, `linear_upwind` without a limiter, at most 400 passes, tolerance 1e-11:
+
+| Box at rest | Without `kept` | With `kept` |
+|---|---|---|
+| first cell 6e-3 m, compressible | step 4 ends at 4.1e-2 | step 4 settles; step 2 ends at 1.6e-10 |
+| first cell 5e-2 m, `low_mach` | step 13 ends at 2.0e-1 | step 13 ends at 1.9e-1; steps 2 and 46 at 1.0e-9 and 5.4e-11 |
+
+**It also changes the answer.** Friction and heat of every wall face after 50 steps, with `kept` against without, over the largest value. The box is at rest, its first cell 6e-3 m; the moving box gives the same to three digits:
+
+| Case | Friction | Heat | Steps that did not settle |
+|---|---|---|---|
+| compressible, `barth_jespersen` | 0.106 | 0.035 | none in either run |
+| compressible, upwind | 0.084 | 0.033 | none without; with `kept` two, at 7.2e-3 and 1.2e-7 |
+| `low_mach`, `barth_jespersen` | 8.6e-4 | 4.1e-4 | several in the two runs together, the first five at 9.3e-10 or less |
+
+In the first row every step settled in both runs, so the difference belongs to the key and is not left over from the passes. Which of the two answers is nearer to the truth was not measured; the boxes are coarse.
+
+**Decision.** `kept` is not advised against steps that do not settle, and this model keeps the default `net`. No code changes. The known limit of amendment 12 stands, and its cause is still open.

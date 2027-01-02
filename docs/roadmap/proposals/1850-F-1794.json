@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1850",
+  "item": "F-1794",
+  "base": "82e3f64dc3d8d79f92bfae93fa23edd19657640a",
+  "status": "partial",
+  "note": "ADR 1850, 2027-01-01, partial: k-omega SST holds omega in wall cells above y+ 5 by a diagonal 1e8 times larger, and the linear solve then stops with about 2 percent of the residual of all other cells left. turbulence.wall_omega_rows = \"exact\" (default penalty, same bits) solves them. On a bend in bricks with wall functions that never comes to rest the loss is 0.32264 with exact and with penalty solved to 1e-12, 0.32358 with penalty as it is; 166 iterations to a velocity residual of 1e-4 in place of 2849. Runs that come to rest agree to 2.5e-8, runs in time to 0.0000 percent of the swing. Hosted runs 53153169062, 53165584773, 53152797313.",
+  "gap": "R4 asked for the same loss on that bend within 1e-4 and is missed by 0.29 percent, since the two are not equal there. R5: the uneven omega on a small symmetric mesh has another cause, still open. The bend does not come to rest with exact either (F-1807). SA holds its wall cells in the same way and has no such key; the variable-density solver neither.",
+  "follow_ups": []
+}
