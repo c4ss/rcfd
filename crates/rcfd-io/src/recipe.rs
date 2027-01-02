@@ -696,10 +696,11 @@ fn build_keeping(recipe_path: &Path, text: &str, failed: &mut Option<MeshTopolog
     }
     let mut mesh =
         read_source_keeping(&src, failed).map_err(|e| fail(("/source/path".into(), format!("cannot be read: {e}"))))?;
+    let lost = mesh.lost_faces().to_vec();
     for (k, st) in recipe.steps.iter().enumerate() {
         mesh = apply_step(mesh, k, st).map_err(fail)?;
     }
-    Ok(mesh)
+    Ok(mesh.with_lost_faces(lost))
 }
 
 /// Build the mesh of the recipe file at `path` ([`build`]).
