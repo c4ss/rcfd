@@ -26,7 +26,7 @@ impl Dir {
             mesh: Some(warp(&tetrahedra(n), |x| [x[0], x[1], x[2] / 7.0]).unwrap()),
             ..Default::default()
         };
-        write_file(&path.join("mesh.rcfdmesh"), &native).unwrap();
+        write_file(path.join("mesh.rcfdmesh"), &native).unwrap();
         Dir(path)
     }
 
