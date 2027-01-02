@@ -96,3 +96,21 @@ F1 in `compressible` was met with 5.8e-4, but its estimate is 2.4e-4. F1 and F3 
 **Change.** With `physics.body_force` the correction is `rAU_c Rec(f . S - grad p_old . S) - rAtU_c Rec(grad(p_new - p_old) . S)`. In a settled state the second part vanishes and the first is that of the momentum equation. A column at rest keeps its exact zero. Runs with gravity alone keep the old form and every bit; they have the same error, and F-1847 is the item for it.
 
 **No limit changes.** F3 and F5 stay recorded as missed in the first run and are judged again. Every row now judges each mode for itself, and a planted fault counts as caught only if its test passes without the fault in the same run.
+
+## Addendum 1, 2027-01-02: results of request 1
+
+Judged on Windows, commit 9b3b8651d. The tests of the rows, both planted faults, the neighbouring tests with `baseline_hashes`, and clippy ran in one hosted run.
+
+| Row | `compressible` | `low_mach` | Limit |
+|---|---|---|---|
+| F1 | 2.45e-4 | 2.44e-4 | 1e-3 |
+| F2, pressure of the column | 1.4e-9 | not registered | 1e-3 |
+| F3 | 1.9e-9 | 3.7e-9 | 1e-6 |
+| F5, mass flow and friction | not registered | 5.1e-9, 4.2e-9 | 1e-4 |
+| S1 | 2.44e-4 | 2.44e-4 | 1e-3 |
+| S2, rest of the heat, largest | 5.4e-8 | 2.1e-9 | 1e-6 |
+
+- F3 and F5, missed in the first run with 4.3e-4, 3.3e-4 and 4.3e-4, are met since amendment 3.
+- S3, B1 and the part of R1 that belongs to this request are met. P1 and P2 are caught: without the fault each test passes, with it F1 is off by 1.0 and S1 by 1.0.
+- **One existing test falls**, as foreseen: `g2_registry_fires_exactly_where_the_check_refuses` of `feature_registry_f1109.rs`, 235 of 236, since its row `vd_body_force` expects the refusal that this request lifts. With the change proposed above, and the mutation patch of `feature_registry_f1110` brought up to the changed line of the registry, all tests of the registry pass and that planted fault is still caught. Neither is changed here; the maintainer decides.
+- F4 and the J rows belong to request 2.
