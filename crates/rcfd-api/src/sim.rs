@@ -1630,6 +1630,8 @@ pub struct Simulation {
     steady_guard: Option<rcfd_fv::simple::SteadyGuard>,
     /// The first trip of the steady divergence guard (the run-control driver ends the run on it).
     steady_diverged: Option<rcfd_fv::simple::SteadyDivergence>,
+    /// The watch of the time of a run in time (F-1748, ADR 1804).
+    pace: crate::time_watch::TimeWatch,
     /// The watch of the residuals of a steady run (F-1315, ADR 1387).
     growth: crate::residual_growth::GrowthWatch,
     /// Whether a steady run stands without having settled (F-1350, ADR 1426).
@@ -2257,8 +2259,8 @@ impl Simulation {
                 format!("cell {p_ref_cell} does not exist (the mesh has {n_cells} cells)"),
             ));
         }
-        let turb = if turb::enabled(case) {
-            let mut speeds: Vec<(String, Vec<f64>)> = Vec::new();
+        let mut speeds: Vec<(String, Vec<f64>)> = Vec::new();
+        if turb::enabled(case) {
             for n in case.tree.names("boundaries").unwrap_or_default() {
                 if turb::role(case, &n) == turb::Role::Inlet {
                     if let Some(patch) = geom.mesh.patch(&n) {
@@ -2283,6 +2285,9 @@ impl Simulation {
                     }
                 }
             }
+        }
+        // F-1503, ADR 1646: the variable-density solver holds its model itself
+        let turb = if turb::enabled(case) && !vdens {
             Some(TurbState::new(case, &geom, &speeds)?)
         } else {
             None
@@ -2322,7 +2327,7 @@ impl Simulation {
         let engine = if compressible {
             Engine::Compressible(Box::new(CompState::new(case, &geom)?))
         } else if vdens {
-            Engine::VarDensity(Box::new(VdState::new(case, &geom, u, p, temp.clone())?))
+            Engine::VarDensity(Box::new(VdState::new(case, &geom, u, p, temp.clone(), &speeds)?))
         } else if vof_on {
             Engine::Vof(Box::new(VofState::new(case, &geom, u, p)?))
         } else if coupled_alg {
@@ -3110,6 +3115,7 @@ impl Simulation {
             failure: None,
             steady_guard,
             steady_diverged: None,
+            pace: Default::default(),
             growth: Default::default(),
             standing: Default::default(),
             range: Default::default(),
@@ -3334,6 +3340,31 @@ impl Simulation {
                 );
                 continue;
             }
+            // F-1503, ADR 1646: the model of the variable-density solver
+            let mut gas = match &self.engine {
+                Engine::VarDensity(v) => v.sst(),
+                _ => None,
+            };
+            if let Some(m) = gas.as_mut() {
+                let q = match var.as_str() {
+                    "k" => &mut m.k,
+                    "omega" => &mut m.omega,
+                    _ => {
+                        let why = format!("the turbulence model 'k_omega_sst' has no field '{var}' (fields: k, omega)");
+                        errs.extend(diag(&path("variable"), why));
+                        continue;
+                    }
+                };
+                match crate::registers::zone_from_setting(case, &path("register"), &self.geom.mesh, None) {
+                    Ok(mask) => {
+                        let cells = q.field.values.iter_mut().zip(&mask);
+                        cells.filter(|(_, m)| **m).for_each(|(x, _)| *x = vals[0]);
+                    }
+                    Err(e) => errs.push(e),
+                }
+                continue;
+            }
+            drop(gas);
             let Some(t) = self.turb.as_mut() else {
                 errs.push(
                     diag(
@@ -3942,6 +3973,17 @@ impl Simulation {
     /// Set when the run stopped because a user function failed (trap, fuel, bad value).
     pub fn failure(&self) -> Option<&str> {
         self.failure.as_deref()
+    }
+
+    /// Whether the run ended because its moving mesh was pressed flat (F-1739, ADR 1795 D1).
+    pub fn mesh_squeezed(&self) -> bool {
+        let why = self.failure.as_deref().unwrap_or_default();
+        self.dynmesh.as_ref().is_some_and(|dm| dm.pressed_flat(why))
+    }
+
+    /// Whether the run was ended because its time stood still or its step had collapsed (F-1748, ADR 1804).
+    pub fn time_step_collapsed(&self) -> bool {
+        self.pace.tripped
     }
 
     /// Whether the PIMPLE/PISO divergence guard (ADR 0067), the steady divergence guard (ADR 0077) or
@@ -4606,6 +4648,9 @@ impl Simulation {
 
     /// Registry key and label of the active turbulence model (`None` for laminar runs).
     pub fn turbulence_model(&self) -> Option<(String, String)> {
+        if vd::takes_sst(&self.case) {
+            return Some(("k_omega_sst".into(), turb::model_label(&self.case)));
+        }
         self.turb
             .as_ref()
             .map(|t| (t.model.key().to_string(), turb::model_label(&self.case)))
@@ -4613,6 +4658,10 @@ impl Simulation {
 
     /// Coefficients (name, value) of the active turbulence model.
     pub fn turbulence_coefficients(&self) -> Vec<(String, f64)> {
+        if vd::takes_sst(&self.case) {
+            let table = rcfd_turb::sst_coefficient_table().into_iter();
+            return table.map(|c| (c.name.to_string(), c.value)).collect();
+        }
         self.turb.as_ref().map_or_else(Vec::new, |t| {
             t.model
                 .coefficients()
@@ -4627,6 +4676,12 @@ impl Simulation {
     /// the current eddy viscosity. Only RANS-to-RANS changes are possible (the laminar and RANS engines differ), and the
     /// rest of `new_case` must equal the case the simulation was built from. Errors leave the simulation unchanged.
     pub fn reconfigure_turbulence(&mut self, new_case: &Case) -> std::result::Result<(), Vec<Diagnostic>> {
+        if vd::takes_sst(&self.case) {
+            return Err(diag(
+                "turbulence.model",
+                "the turbulence settings of a running variable-density simulation cannot be changed: rebuild it",
+            ));
+        }
         let Some(old) = self.turb.as_ref() else {
             return Err(diag(
                 "turbulence.model",
@@ -4776,6 +4831,13 @@ impl Simulation {
         self.scale_floors();
         if let Some(t) = &self.turb {
             self.range.start(&self.geom, &t.wall_faces, &t.model.scalars());
+        }
+        if let Engine::VarDensity(v) = &self.engine {
+            if let Some(m) = v.sst() {
+                let walls: Vec<usize> = m.y_plus().iter().map(|w| w.0).collect();
+                let fields = [("k", &m.k.field), ("omega", &m.omega.field)];
+                self.range.start(&self.geom, &walls, &fields);
+            }
         }
         // ADR 0160 D1: the step is one of `fixed_step`'s (fixed solver.dt or the legacy Courant controller)
         let mut fixed_end = false;
@@ -5384,7 +5446,11 @@ impl Simulation {
                         )
                     ));
                 }
-                let converged = finite && i.res_u < self.tol_u && i.res_p < self.tol_p && i.res_h < self.tol_u;
+                let converged = finite
+                    && i.res_u < self.tol_u
+                    && i.res_p < self.tol_p
+                    && i.res_h < self.tol_u
+                    && (v.solver.closure.is_none() || v.solver.closure_change() < self.tol_u);
                 self.monitors.push("res_T", "", i.iteration as f64, i.res_h);
                 StepSummary {
                     index: i.iteration,
@@ -5912,6 +5978,11 @@ impl Simulation {
         if let Some(t) = &self.turb {
             self.monitors.push("res_nut", "", x, t.change);
         }
+        if let Engine::VarDensity(v) = &self.engine {
+            if v.solver.closure.is_some() {
+                self.monitors.push("res_nut", "", x, v.solver.closure_change());
+            }
+        }
         if let Some(t) = &self.two_way {
             self.monitors.push("res_particles", "", x, t.change());
         }
@@ -6013,6 +6084,7 @@ impl Simulation {
                 summary.time = t;
             }
         }
+        self.watch_time(&mut summary);
         self.done = summary.done;
         self.converged = summary.converged;
         // F-1593, ADR 1678: how far the points are off the walls they slide along, with [dynamic_mesh.slide]
@@ -6048,11 +6120,34 @@ impl Simulation {
         self.landing_warnings.extend(dm.look(&self.geom.mesh, step.time));
         let Some(why) = self.failure.as_mut() else { return };
         if broke || why.starts_with(crate::dynmesh::FAILURE) {
-            if let Some(note) = dm.squeeze_note() {
+            if let Some(note) = dm.squeeze_note(dm.pressed_flat(why)) {
                 *why = format!("{why}; {note}");
                 self.stop_reason = Some(why.clone());
             }
         }
+    }
+
+    /// F-1748, ADR 1804: ends a run in time that cannot reach its end any more.
+    fn watch_time(&mut self, step: &mut StepSummary) {
+        if step.done || self.is_steady() {
+            return;
+        }
+        let Some(why) = self.pace.step(step.time, self.end_time) else {
+            return;
+        };
+        let volumes = self.geom.mesh.cell_volumes();
+        let least = (0..volumes.len()).min_by(|a, b| volumes[*a].total_cmp(&volumes[*b]));
+        let cell = least.map(|c| {
+            let [x, y, z] = self.geom.mesh.cell_centres()[c];
+            format!(
+                "; the smallest cell of the mesh is cell {c} at ({x:.4e}, {y:.4e}, {z:.4e}) m with {:.3e} m^3",
+                volumes[c]
+            )
+        });
+        let why = format!("step {}: {why}{}", step.index, cell.unwrap_or_default());
+        step.done = true;
+        self.stop_reason = Some(why.clone());
+        self.failure = Some(why);
     }
 
     /// F-1315, ADR 1387: looks at the residuals of a steady iteration and hands out one warning when they have grown; with
@@ -6100,21 +6195,28 @@ impl Simulation {
     /// a step that already ends with a message of its own keeps it.
     fn watch_range(&mut self, step: &mut StepSummary) {
         let mut range = std::mem::take(&mut self.range);
-        if let Some(t) = &self.turb {
-            if range.observe(&self.geom, self.velocity(), &t.model.scalars(), step.index) {
-                range.advise(&self.case);
-                let own =
-                    self.failure.is_some() || self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
-                if let (Some(r), true) = (range.found(), !own && get_b(&self.case, "turbulence.stop_on_runaway")) {
-                    (step.done, step.converged) = (true, false);
-                    (self.done, self.converged, self.range_stop) = (true, false, true);
-                    self.stop_reason = Some(r.message());
-                    self.failure = Some(r.message());
-                } else if let Some(r) = range.found() {
-                    let mut w = r.to_json();
-                    w["kind"] = json!("turbulence_range");
-                    self.landing_warnings.push(w);
-                }
+        let left = if let Some(t) = &self.turb {
+            range.observe(&self.geom, self.velocity(), &t.model.scalars(), step.index)
+        } else if let Engine::VarDensity(v) = &self.engine {
+            v.sst().is_some_and(|m| {
+                let fields = [("k", &m.k.field), ("omega", &m.omega.field)];
+                range.observe(&self.geom, &v.solver.u, &fields, step.index)
+            })
+        } else {
+            false
+        };
+        if left {
+            range.advise(&self.case);
+            let own = self.failure.is_some() || self.diverged() || !step.res_u.is_finite() || !step.res_p.is_finite();
+            if let (Some(r), true) = (range.found(), !own && get_b(&self.case, "turbulence.stop_on_runaway")) {
+                (step.done, step.converged) = (true, false);
+                (self.done, self.converged, self.range_stop) = (true, false, true);
+                self.stop_reason = Some(r.message());
+                self.failure = Some(r.message());
+            } else if let Some(r) = range.found() {
+                let mut w = r.to_json();
+                w["kind"] = json!("turbulence_range");
+                self.landing_warnings.push(w);
             }
         }
         self.range = range;
@@ -6535,6 +6637,16 @@ impl Simulation {
             if name == "T" {
                 return Ok(v.solver.t.boundary_values(g));
             }
+            if let Some(m) = v.sst() {
+                match name {
+                    "k" => return Ok(m.k.field.boundary_values(g)),
+                    "omega" => return Ok(m.omega.field.boundary_values(g)),
+                    _ => {}
+                }
+            }
+            if let (Some(y), "y_plus") = (v.y_plus_boundary(), name) {
+                return Ok(y);
+            }
         }
         if matches!(
             self.engine,
@@ -6767,9 +6879,9 @@ impl Simulation {
         }
         if let Engine::VarDensity(v) = &self.engine {
             match r.kind {
-                ReportKind::Force | ReportKind::Moment | ReportKind::ForceCoefficient | ReportKind::YPlus => {
+                ReportKind::Force | ReportKind::Moment | ReportKind::ForceCoefficient => {
                     return Err(Error::Other(
-                        "force, moment and y_plus reports are not available with the variable-density solver".into(),
+                        "force and moment reports are not available with the variable-density solver".into(),
                     ))
                 }
                 ReportKind::MassFlow => return v.solver.mass_flow(&r.patch),
@@ -6963,14 +7075,17 @@ impl Simulation {
             ReportKind::Minimum => self.field(&r.field)?.into_iter().fold(f64::INFINITY, f64::min),
             ReportKind::Maximum => self.field(&r.field)?.into_iter().fold(f64::NEG_INFINITY, f64::max),
             ReportKind::YPlus => {
-                let t = self.turb.as_ref().ok_or_else(|| {
+                let faces = match &self.engine {
+                    Engine::VarDensity(v) => v.y_plus_boundary(),
+                    _ => self.turb.as_ref().map(TurbState::y_plus_boundary),
+                };
+                let all = faces.ok_or_else(|| {
                     Error::Other("y_plus needs a RANS turbulence model (turbulence.model other than laminar)".into())
                 })?;
                 let patch = g
                     .mesh
                     .patch(&r.patch)
                     .ok_or_else(|| Error::PathNotFound(format!("patch '{}'", r.patch)))?;
-                let all = t.y_plus_boundary();
                 let vals: Vec<f64> = patch.faces().map(|f| all[f - g.n_internal]).collect();
                 if vals.is_empty() {
                     return Err(Error::Other(format!("patch '{}' has no faces", r.patch)));
@@ -7466,7 +7581,7 @@ impl Simulation {
         }
         if let Engine::VarDensity(v) = &self.engine {
             extra.push(("T", v.solver.t.values.clone()));
-            for n in ["rho", "mach", "p_abs"] {
+            for n in ["rho", "mach", "p_abs", "k", "omega", "nut", "wall_distance", "y_plus"] {
                 if let Some(f) = v.field(n) {
                     extra.push((n, f));
                 }

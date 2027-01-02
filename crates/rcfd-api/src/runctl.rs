@@ -21,7 +21,8 @@ pub const STATUS_VERSION: u32 = 1;
 pub mod exit {
     /// Finished: converged, or a transient run reached its end time.
     pub const OK: u8 = 0;
-    /// Runtime or I/O failure.
+    /// Runtime or I/O failure, a moving mesh that was pressed flat ([`super::MESH_SQUEEZED`]), or a time step that
+    /// collapsed ([`crate::time_watch::TIME_STEP_COLLAPSED`]).
     pub const FAIL: u8 = 1;
     /// Usage error (bad command line).
     pub const USAGE: u8 = 2;
@@ -66,6 +67,9 @@ pub struct RunOptions {
     pub status_monitors: bool,
 }
 
+/// `end_kind` of a run that ended because its moving mesh was pressed flat (F-1739, ADR 1795).
+pub const MESH_SQUEEZED: &str = "mesh_squeezed";
+
 /// Final result of a launch.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunOutcome {
@@ -85,6 +89,9 @@ pub struct RunOutcome {
     /// The first turbulence quantity that left its range (ADR 1534): the numbers are then not a solution, whatever the state
     /// and the exit code say. `None` for a run in range.
     pub turbulence_runaway: Option<crate::turbulence_range::Runaway>,
+    /// What ended a `failed` run, where a program should know it: [`MESH_SQUEEZED`] or
+    /// [`TIME_STEP_COLLAPSED`](crate::time_watch::TIME_STEP_COLLAPSED).
+    pub end_kind: Option<&'static str>,
 }
 
 impl RunOutcome {
@@ -96,6 +103,9 @@ impl RunOutcome {
         });
         if let Some(r) = &self.turbulence_runaway {
             v["turbulence_runaway"] = r.to_json();
+        }
+        if let Some(k) = self.end_kind {
+            v["end_kind"] = json!(k);
         }
         v
     }
@@ -419,6 +429,11 @@ pub fn drive(
     let finish = |state: &'static str, code: u8, reason: String| {
         let g = lock_sim(sim);
         RunOutcome {
+            end_kind: match state {
+                "failed" if g.mesh_squeezed() => Some(MESH_SQUEEZED),
+                "failed" if g.time_step_collapsed() => Some(crate::time_watch::TIME_STEP_COLLAPSED),
+                _ => None,
+            },
             exit_code: code,
             state,
             iterations: g.iteration(),
@@ -668,6 +683,11 @@ pub fn drive(
         if let Some(why) = ran_away {
             // turbulence.stop_on_runaway (F-1349, ADR 1425 D2)
             break finish("diverged", exit::DIVERGED, why);
+        }
+        let flat = Some(lock_sim(sim)).filter(|g| g.mesh_squeezed());
+        if let Some(why) = flat.and_then(|g| g.failure().map(String::from)) {
+            // F-1739, ADR 1795 D2: a gas solver gives no finite residuals for the step that was not made
+            break finish("failed", exit::FAIL, why);
         }
         if !step.res_u.is_finite() || !step.res_p.is_finite() {
             // F-1686, ADR 1770 D1: whatever ended the step, such as an error of the moving mesh, is said
