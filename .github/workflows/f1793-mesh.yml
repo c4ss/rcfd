@@ -1,5 +1,4 @@
-# F-1793, ADR 1849 amendment 6: the two runs that never ran. On this run-only branch. `try` starts every set-up; then the short opening of the candidate; then the
-# held valves, those of the candidate only if C1 is met.
+# F-1793, ADR 1849 amendment 6: the two runs of first order that never ran, each in its own results folder. On this run-only branch.
 name: F-1793 mesh
 on:
   push:
