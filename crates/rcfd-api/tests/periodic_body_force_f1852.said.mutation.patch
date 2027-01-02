@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test periodic_body_force_f1852 p1_p3_p4_both_ends_carry_the_same_flow
+diff --git a/crates/rcfd-api/src/periodic_body_force_opt.rs b/crates/rcfd-api/src/periodic_body_force_opt.rs
+index 9c78f2b99..ca1725a1d 100644
+--- a/crates/rcfd-api/src/periodic_body_force_opt.rs
++++ b/crates/rcfd-api/src/periodic_body_force_opt.rs
+@@ -75,7 +75,7 @@ pub(crate) fn notice(s: &SimpleSolver, iteration: usize) -> Option<TimeNotice> {
+     let flow = flows.iter().fold(0.0, |m: f64, j| m.max(j.through));
+     let worst = flows.iter().max_by(|a, b| a.net.abs().total_cmp(&b.net.abs()))?;
+     let largest = s.phi.iter().fold(0.0, |m: f64, x| m.max(x.abs()));
+-    let gap = worst.net.abs() / flow;
++    let gap = worst.through / flow;
+     if flow <= ROUNDING * largest || gap.is_nan() || gap <= LIMIT {
+         return None;
+     }

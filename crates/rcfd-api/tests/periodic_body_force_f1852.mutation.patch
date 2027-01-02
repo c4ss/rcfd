@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test periodic_body_force_f1852 p1_p3_p4_both_ends_carry_the_same_flow
+diff --git a/crates/rcfd-fv/src/simple.rs b/crates/rcfd-fv/src/simple.rs
+index 53577d10b..d736a852d 100644
+--- a/crates/rcfd-fv/src/simple.rs
++++ b/crates/rcfd-fv/src/simple.rs
+@@ -1445,7 +1445,7 @@ impl SimpleSolver {
+                         let w = dq / (dp + dq);
+                         r_au_f[n_int + i] = match &own_faces {
+                             Some([au, _]) => w * au[n_int + i] + (1.0 - w) * au[gf],
+-                            None => w * r_au[mesh.owner()[n_int + i]] + (1.0 - w) * r_au[mesh.owner()[gf]],
++                            None => r_au[mesh.owner()[gf]],
+                         };
+                     }
+                 }
