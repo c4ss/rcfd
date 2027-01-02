@@ -95,3 +95,23 @@ Brief: `docs/adr/briefs/f1822-height-of-the-first-cell.md`. The limits are those
 ## Amendment 3, 2027-01-02 01:52 UTC: the hint is SV336
 
 SV333 belongs to the hint of F-1815. The hint of D2, which the text above calls SV333, is **SV336** from here on: in the code, in row A7 and in the docs. Nothing but the name changes, neither where it speaks nor what it says. Hosted run 53221469228, made before this amendment, prints and tests it as SV333. In that run T1, T2, A5, A6, A7 and the check of the key at its default passed, and both planted faults were caught; A1 on the stored hashes, A2 to A4 and B1 to B3 are open.
+
+## Amendment 4, 2027-01-02 02:48 UTC, before the runs of A2 and A3: their meshes and what the script says
+
+Periodic quarter pipe of ADR 1864, its bricks (12 around, 24 over the core, the stack of layers 0.08 to 0.09 diameters), fixed body force, the program built by run 53221469228. All runs with `convection = "upwind"` for k and omega. Number of layers: growth 1.2 has 23, 20, 17 and 15 for a centre at 0.3, 0.5, 1.0 and 1.5; growth 1.35 has 16, 14 and 12. The judge is a mesh with the first centre at y+ 0.05 and growth 1.1 (56 layers), today's form.
+
+Friction is taken over the smooth-pipe formula at the run's own Reynolds number, since the force is fixed and the speed is not; error is that over the same of the judge, less one. By the script (judge 1.020):
+
+| first centre, growth | today | with the key |
+|---|---|---|
+| 0.3, 1.2 | -4.0 % | +0.3 % |
+| 0.5, 1.2 | -6.0 % | -0.1 % |
+| 1.0, 1.2 | -9.1 % | -1.2 % |
+| 0.3, 1.35 | -5.4 % | +0.4 % |
+| 0.5, 1.35 | -7.4 % | -0.1 % |
+| 1.0, 1.35 | -9.8 % | -1.5 % |
+| 1.5, 1.2 (A3) | -10.7 % | the same |
+
+A2 passes when each error of the program with the key lies within -4 to +1 percent and within 1 percentage point of the right column. The judge has an error of its own: the script ends at about 1.031 on a grid without end, so the judge is about 1 percent low, and that falls on the key's side. It stays the judge, as registered.
+
+A4 for these runs: the iteration at which friction and heat, as means of two neighbouring iterations, have moved by less than 1e-4 over the last 1,500, read from the stored curve without the floor of 6,000 iterations.
