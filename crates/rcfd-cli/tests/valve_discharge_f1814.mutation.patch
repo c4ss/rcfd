@@ -1,6 +1,6 @@
 # expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test valve_discharge_f1814 c1_the_ring_and_the_coefficient_of_a_known_flow
 diff --git a/crates/rcfd-cli/tests/valve_discharge_f1814.rs b/crates/rcfd-cli/tests/valve_discharge_f1814.rs
-index e9b0ad48b..ff4931d74 100644
+index 640a90de2..592c7c17e 100644
 --- a/crates/rcfd-cli/tests/valve_discharge_f1814.rs
 +++ b/crates/rcfd-cli/tests/valve_discharge_f1814.rs
 @@ -32,7 +32,7 @@ const OUTLET: f64 = 101_325.0;
