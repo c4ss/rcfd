@@ -278,6 +278,46 @@ fn ends(changes: &[f64], max: usize, tolerance: f64) -> bool {
             && (0..IN_A_ROW).all(|k| small(&changes[..changes.len() - k]))
 }
 
+/// Why `changes` do not end a cycle of at most `max` passes yet, with the estimate if it is `missing_too`, and `None` when they
+/// do (ADR 1882 D9).
+fn held_up(changes: &[f64], max: usize, tolerance: f64, missing_too: bool) -> Option<String> {
+    let last = *changes.last()?;
+    let change = (last > tolerance).then(|| format!("the change {last:.2e} is above the limit {tolerance:.2e}"));
+    if !missing_too {
+        return change;
+    }
+    if ends(changes, max, tolerance) {
+        return None;
+    }
+    let Some(rest) = missing(changes, max) else {
+        let early = "what is still missing can not be estimated before pass 4".to_string();
+        return Some(change.map_or(early.clone(), |c| format!("{c}, and {early}")));
+    };
+    let mut why: Vec<String> = change.into_iter().collect();
+    if rest > tolerance {
+        why.push(format!(
+            "about {rest:.2e} is still missing (an estimate), above the limit {tolerance:.2e}"
+        ));
+    }
+    if why.is_empty() {
+        let small = |c: &[f64]| c[c.len() - 1] <= tolerance && missing(c, max).is_some_and(|m| m <= tolerance);
+        let row = (0..IN_A_ROW)
+            .take_while(|k| small(&changes[..changes.len() - k]))
+            .count();
+        let within = format!("about {rest:.2e} is still missing (an estimate), within the limit {tolerance:.2e}");
+        why.push(if row < IN_A_ROW {
+            format!("{within}, but only in {row} of the {IN_A_ROW} passes in a row that it takes")
+        } else {
+            let climb = match missing_with_the_climb(changes) {
+                Some(m) => format!("it is {m:.2e} if that goes on"),
+                None => "what that adds can not be estimated".to_string(),
+            };
+            format!("{within}, but the changes fall slower than in the pass before, and {climb}")
+        });
+    }
+    Some(why.join(", and "))
+}
+
 /// Why there is no estimate of what is missing after `changes` (amendment 2 of ADR 1868).
 fn no_estimate(changes: &[f64]) -> Option<&'static str> {
     match still_missing(changes) {
@@ -565,9 +605,27 @@ impl<'a> Passes<'a> {
             c.moved.line(&self.swing, self.max, &self.names)
         );
         self.entries = Some(c.moved.entries(&self.swing, self.max, &self.names, mesh));
+        let held = self.held_up();
+        if !held.is_empty() {
+            let all: Vec<String> = held.iter().map(|(at, why)| format!("{at}: {why}")).collect();
+            text += &format!("; it does not count as repeated yet, {}", all.join("; "));
+        }
+        let held: Vec<Value> = held.iter().map(|(at, why)| json!({"at": at, "why": why})).collect();
         let mut entry = self.entry(number);
         entry["tolerance"] = json!(self.tolerance);
-        progress::say(text.clone(), json!({"note": text, "pass": entry}));
+        progress::say(text.clone(), json!({"note": text, "pass": entry, "held_up": held}));
+    }
+
+    /// The places that judge and do not repeat yet, each with the reason.
+    fn held_up(&self) -> Vec<(String, String)> {
+        let on = if self.by_swing { "the swing " } else { "" };
+        let why = |changes: &[f64]| held_up(changes, self.max, self.tolerance, self.judges_missing);
+        let of_set = |s: &Watched| Some((format!("{on}at '{}'", s.name), why(&s.judged(self.by_swing))?));
+        if self.judges().next().is_some() {
+            return self.judges().filter_map(of_set).collect();
+        }
+        let whole = why(&self.whole()).map(|w| (format!("{on}in the whole model"), w));
+        whole.into_iter().collect()
     }
 
     /// The number of the pass, its change and where it is largest.
@@ -777,7 +835,7 @@ impl<'a> Passes<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ends, missing, no_estimate, settled, still_missing};
+    use super::{ends, held_up, missing, no_estimate, settled, still_missing};
 
     /// Check F of ADR 1872: what is missing by the second value of `repeat_judges`.
     #[test]
@@ -897,6 +955,52 @@ mod tests {
             assert!(passes[1] < passes[0] || name == "in steps", "U: {name}");
         }
         assert!(missed.is_empty(), "T: {missed:?}");
+    }
+
+    /// Check W: the reason why a cycle goes on, for each condition, and none where it ends.
+    #[test]
+    fn w_what_holds_a_cycle_up() {
+        let why = |c: &[f64]| held_up(c, 20, 1e-2, true);
+        let steady = falling(0.03, std::iter::repeat_n(0.5, 9));
+        for (n, part) in [
+            (1, "can not be estimated before pass 4"),
+            (3, "only in 1 of the 3 passes in a row"),
+            (4, "only in 2 of the 3 passes in a row"),
+        ] {
+            let said = why(&steady[..n]).unwrap();
+            println!("W {n}: {said}");
+            assert!(said.contains(part), "W: {said}");
+        }
+        assert_eq!(why(&steady[..5]), None);
+        let high = why(&[0.05, 0.045, 0.0405]).unwrap();
+        assert!(
+            high.contains("the change 4.05e-2 is above the limit 1.00e-2") && high.contains("about 3.6"),
+            "W: {high}"
+        );
+        let slow = why(&[0.009, 0.0081, 0.00729]).unwrap();
+        assert!(
+            slow.starts_with("about 6.56e-2 is still missing (an estimate), above the limit"),
+            "W: {slow}"
+        );
+        let climbs = why(&falling(2e-3, [0.5, 0.6, 0.7, 0.75].into_iter())).unwrap();
+        println!("W {climbs}");
+        assert!(climbs.contains("fall slower than in the pass before"), "W: {climbs}");
+        assert_eq!(held_up(&[0.02, 0.01], 20, 1e-2, false), None);
+        assert!(held_up(&[0.02], 20, 1e-2, false).unwrap().contains("above the limit"));
+        for name in ["bar", "ring"] {
+            let all = include_str!("last_pass_f1816.txt");
+            let line = all.lines().find_map(|l| l.strip_prefix(name)).unwrap();
+            let c: Vec<f64> = line.split_whitespace().map(|v| v.parse().unwrap()).collect();
+            for n in 1..=c.len() {
+                for t in [1e-2, 5e-3, 2e-3, 2e-4] {
+                    assert_eq!(
+                        held_up(&c[..n], 20, t, true).is_none(),
+                        ends(&c[..n], 20, t),
+                        "W: {name} {n} {t:e}"
+                    );
+                }
+            }
+        }
     }
 
     /// Check V: the two recorded cycles, at the tolerances of check R.

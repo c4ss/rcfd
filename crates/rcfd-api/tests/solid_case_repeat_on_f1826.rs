@@ -5,10 +5,12 @@ mod creeping_bar;
 
 use creeping_bar::{bar, never};
 use rcfd_api::solid_case::{run_solid_case_any, with_checkpoint, CaseRun, Checkpoint};
-use rcfd_api::solid_case::{Part2Outcome, Part2Run, SolidCase};
+use rcfd_api::solid_case::{watching, Part2Outcome, Part2Run, SolidCase, SolveLine};
 use rcfd_fem::contact::keep::cycle::Cycle;
 use serde_json::Value;
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 const SWING: &str = "repeat_on = \"swing\"";
 const BOTH: &str = "repeat_judges = \"change_and_missing\"";
@@ -164,6 +166,35 @@ fn e_f_the_swing_judges() {
             "F: {key} in {}",
             said[0]
         );
+    }
+}
+
+/// X: each line of a pass says what holds the cycle up, and the last one nothing.
+#[test]
+fn x_each_line_says_why_it_goes_on() {
+    let dir = place("x");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("case.toml"), bar(22, BOTH) + SETS).unwrap();
+    let lines: Rc<RefCell<Vec<Value>>> = Rc::default();
+    let kept = lines.clone();
+    let note = move |l: &SolveLine| {
+        if l.value.get("pass").is_some() {
+            kept.borrow_mut().push(l.value.clone());
+        }
+    };
+    let done = watching(note, || run_solid_case_any(dir.join("case.toml"), None));
+    assert!(matches!(done, Ok(CaseRun::Part2(_))), "X: no result");
+    let lines = lines.take();
+    for (k, l) in lines.iter().enumerate() {
+        println!("X {}", l["note"]);
+        let (held, note) = (l["held_up"].as_array().unwrap(), l["note"].as_str().unwrap());
+        assert_eq!(held.is_empty(), k + 1 == lines.len(), "X: line {k}");
+        assert_eq!(note.contains("does not count as repeated yet"), !held.is_empty());
+        for h in held {
+            assert_eq!(h["at"], "in the whole model");
+            assert!(note.contains(h["why"].as_str().unwrap()));
+        }
     }
 }
 
