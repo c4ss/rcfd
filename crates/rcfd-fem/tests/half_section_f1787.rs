@@ -805,7 +805,7 @@ fn o_contact_does_not_depend_on_the_angle() {
         let seats = [LAYER_DEGREES, 1.0].map(|degrees| {
             let mut m = model(&cone_and_seat(kind, 0.02 * MM), degrees, NU);
             held(&mut m, "seat.bottom", 1, 0.0);
-            held(&mut m, "cone.top", 1, -0.004 * MM);
+            held(&mut m, "cone.top", 1, -0.02 * MM);
             hold_in_section(&mut m);
             let (penalty, options) = contact_options(&m, "cone.right", false);
             let pair = ContactPair::new("cone.right", Target::Surface("seat.left".into()), penalty);

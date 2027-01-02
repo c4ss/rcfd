@@ -228,3 +228,16 @@ The cause: a node of the section and its copy on the other plane of the layer ea
 | F largest von Mises stress (by hand) | 1.9e-2 | 1e-2 |
 
 Planted fault: an entry for each copy again (O must fail).
+
+## Results of hosted run 53218882108, 2027-01-01, and a repair of the third case of O
+
+Windows, 5d4e66d49, the three test files of this item: 21 of 22 tests passed, 4 known misses stayed ignored. The log keeps the numbers of a failed test only.
+
+- **G passes** in all four kinds of cells. D14 settled it: quadrilaterals of 8 nodes had not been solved in 400 updates before. Nothing else of the solver had changed in between.
+- **F passes** in the travel. Its two other rows are told and stay known misses.
+- **O, press fit and push-out, quadrilaterals of 4 nodes:** pressure at each node 5.0e-5 and 4.0e-5, normal force 9.2e-5 and 8.8e-5, friction force 8.8e-5, against 1e-3. Before D14 the second had 0.643.
+- **O failed in its third case, the seat that is partly open, before any value was compared.** The test asks for at least two closed nodes and one open node, and only one node was closed. The test had pressed the cone by 0.004 mm into a seat that is 0.02 mm wider at the top; by hand that closes one node with quadrilaterals of 4 nodes. The registration gives no number for it. The case had never been reached before, since the push-out failed first.
+
+**The repair:** the cone goes down by 0.02 mm. By hand, with the program from before D14 at both angles, 4 or 5 nodes are then closed and 7 or 8 are open in each kind, the same at both angles; the pressure at each node differs by at most 1.7e-5, the normal force by 3.5e-5 and the gaps by 2.8e-5. The limits stay at 1e-3.
+
+Not known yet: whether D14 moves the known misses of C with quadratic cells. Their tests are ignored and did not run.
