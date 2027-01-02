@@ -85,21 +85,20 @@ fn friction(s: &Simulation) -> f64 {
     s.eval_all_reports().into_iter().map(|r| r.unwrap()).sum()
 }
 
-/// The friction of every iteration until it changes by less than 1e-6 of itself in 100 iterations, at most 8000, and the value it
-/// settles at: the mean of the last 200 (amendment 5).
+/// The friction of every iteration until the last 500 lie within 0.1 % of their mean, at most 8000 iterations, and that mean
+/// (amendment 6).
 fn settle(s: &mut Simulation) -> (Vec<f64>, f64) {
     let mut h: Vec<f64> = Vec::new();
-    while h.len() < 8000 {
+    let (mut mean, mut waver) = (0.0, f64::INFINITY);
+    while h.len() < 8000 && waver > 1e-3 {
         steps(s, 1);
         h.push(friction(s));
-        let n = h.len();
-        if n > 200 && (h[n - 1] - h[n - 101]).abs() < 1e-6 * h[n - 1].abs() {
-            break;
+        if h.len() >= 500 {
+            let last = &h[h.len() - 500..];
+            mean = last.iter().sum::<f64>() / 500.0;
+            waver = last.iter().map(|f| (f / mean - 1.0).abs()).fold(0.0, f64::max);
         }
     }
-    let last = &h[h.len() - 200..];
-    let mean = last.iter().sum::<f64>() / 200.0;
-    let waver = last.iter().map(|f| (f / mean - 1.0).abs()).fold(0.0, f64::max);
     println!(
         "settled at {mean:.6e} after {} iterations, wavers by {waver:.1e}",
         h.len()
