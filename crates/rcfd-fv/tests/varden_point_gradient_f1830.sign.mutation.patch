@@ -1,9 +1,9 @@
 # expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_point_gradient_f1830 f2_a_steep_channel_settles_with_the_correction_from_the_fluxes_only
 diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
-index 8b600f7ec..c4e08f081 100644
+index 918dcbe63..c32d4b90f 100644
 --- a/crates/rcfd-fv/src/varden.rs
 +++ b/crates/rcfd-fv/src/varden.rs
-@@ -2282,7 +2282,7 @@ impl VarDensitySolver {
+@@ -2284,7 +2284,7 @@ impl VarDensitySolver {
                  let gamma = gamma_p[f] / rho_lin[f];
                  if f < n_int {
                      let nb = nei[f];

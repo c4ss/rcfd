@@ -1156,12 +1156,14 @@ impl VarDensitySolver {
     /// Density at the faces for the explicit mass flux, upwinded with the sign of `q`.
     fn density_faces(&self, q: &[f64], rho_b: &[f64]) -> Vec<f64> {
         let g = &self.geom;
-        let mesh = &g.mesh;
         // ADR 1886: over the point neighbours where the geometry asks for it
-        let mut grad = (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| {
-            point_neighbour_gradient(g, ConvScheme::LinearUpwind, &self.rho, rho_b, &[])
-                .unwrap_or_else(|| least_squares(g, &self.rho, rho_b))
-        });
+        let least_squares = |g: &FvGeometry, cells: &[f64], bvals: &[f64]| {
+            point_neighbour_gradient(g, ConvScheme::LinearUpwind, cells, bvals, &[])
+                .unwrap_or_else(|| least_squares(g, cells, bvals))
+        };
+        let mesh = &g.mesh;
+        let mut grad =
+            (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| least_squares(g, &self.rho, rho_b));
         if let Some(limited) = self.limited(true, &self.rho, rho_b, grad.as_deref()) {
             grad = Some(limited);
         }
