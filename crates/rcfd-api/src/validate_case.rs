@@ -899,7 +899,7 @@ fn flow(input: &Input) -> Report {
         }
         cancel::point();
         if sem_empty {
-            // SV305 (ADR 1385 D2), SV306 (ADR 1393), SV308 (ADR 1406), SV313 (ADR 1539), SV314 (ADR 1582) and SV315 to SV317 (ADR 1597) need the built simulation
+            // SV305 (ADR 1385 D2), SV306 (ADR 1393), SV308 (ADR 1406), SV313 (ADR 1539), SV314 (ADR 1582) and SV315 to SV317 (ADR 1597), SV333 (ADR 1871) need the built simulation
             let facts = |s: crate::sim::Simulation| {
                 (
                     s.symmetry_sink(),

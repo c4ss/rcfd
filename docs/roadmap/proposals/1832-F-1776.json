@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1832",
+  "item": "F-1776",
+  "base": "9900b228dda0ea2a4e6861a4164f3a3272b6e01b",
+  "status": "partial",
+  "note": "A surface of a mesh file that lacks faces because an earlier group has them is named in a warning, with the numbers and the groups (SV324).",
+  "gap": "Solid cases do not warn yet; that part follows F-1770, which changes the same lines. The pull request has not yet run the whole list of tests (check F).",
+  "follow_ups": []
+}
