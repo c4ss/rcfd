@@ -1,0 +1,43 @@
+name: "Run only: F-1839 checks"
+on:
+  push:
+    branches: [gate/f1839]
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: never
+  RUST_TEST_THREADS: "2"
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        ref: [4bfdc08be089044d138e414c8d8d82c817a1a212, b2ac2bb212414949e704326d71318e7b13c5c361]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.99.0"
+          components: clippy, rustfmt
+      - run: |
+          set +e; bad=0
+          cargo fmt --all --check || { bad=1; echo "RESULT fmt FAILED"; }
+          for t in start_patches_f1839 value_range_f1652 registers init_methods rules_w19c wrong_setups_f1460 variable_density vd_sst_case_f1503 boundary_values_over_time_f1588 kept_in_time_f1623; do
+            [ -f crates/rcfd-api/tests/$t.rs ] || { bad=1; echo "RESULT $t is not there"; continue; }
+            timeout 2400 cargo test --release --locked -p rcfd-api --test $t -- --nocapture --test-threads=1 > t.log 2>&1; r=$?
+            [ $t = start_patches_f1839 ] && grep -aE "^(A1|A2|B1)" t.log | cut -c1-700
+            [ $r = 0 ] && echo "RESULT $t ok $(grep -ao '[0-9]* passed' t.log)" || { bad=1; echo "RESULT $t FAILED"; grep -aE "^error|panicked|FAILED" -A6 t.log | cut -c1-600 | head -60; }
+          done
+          cargo clippy --locked -p rcfd-api --all-targets -- -D warnings > c.log 2>&1 && echo "RESULT clippy ok" || { bad=1; echo "RESULT clippy FAILED"; grep -E "^error" -A8 c.log | head -40; }
+          for p in crates/rcfd-api/tests/start_patches_f1839.*.mutation.patch; do
+            name=$(head -1 $p | awk '{print $NF}'); git apply $p || { bad=1; echo "RESULT $p does not apply"; continue; }
+            cargo test --release --locked -p rcfd-api --test start_patches_f1839 $name -- --exact > f.log 2>&1
+            grep -q "0 passed; 1 failed" f.log && echo "RESULT $p caught" || { bad=1; echo "RESULT $p NOT caught"; }
+            git apply -R $p
+          done
+          exit $bad
