@@ -68,3 +68,19 @@ Nothing of this is done in F-1839, and no check or limit changes. SV338 stays fo
 5. **A refusal** of pressures and temperatures that are not above 0, and a check that the patched start and a start by `compressible.initial.mode = "expression"` with the same values agree bit for bit.
 
 It changes the results of cases that have such a patch, so it needs the maintainer's word as D4 does.
+
+## Addendum 1 (2027-01-02): every check holds, D4 is open
+
+Run 53249891003, Ubuntu, at f98a2d140. A first run (53238410174, 4bfdc08be) had A1 and B1 red by faults of the test: its case with k-omega SST had no wall, and B1 expected 101 325 Pa as 1.0133e5 where 1.0132e5 is printed. The code was not changed between the two.
+
+| Id | Found | |
+|---|---|---|
+| A1 | of 20 pairs of solver and variable 13 change 16 cells, as many as the patch has, without a warning; 7 change no cell and have one SV338 each | holds |
+| A2, A3 | as stated | holds |
+| B1, B2 | as stated; 3.6e6 m/s at the first iteration, with both pressures and the advice | holds |
+| U1 | `value_range_f1652`, `registers`, `init_methods`, `rules_w19c` pass without an edit, and five more files on gases and set-up rules | holds |
+| Mutations | both caught, counted only after the clean file had passed | |
+
+`k` and `omega` act in a gas with k-omega SST, which the table at the top had from the code alone. The seven ignored pairs are the pressure in the four gas cases and all three variables in the density-based solver.
+
+The item is partial by the decision rule: whether the pressure patch of a gas takes effect (D4) is the maintainer's decision. That change is written with its tests on the branch `f1839-pressure-patch-acts`, whose run had not ended when this was written.

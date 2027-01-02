@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1834",
+  "item": "F-1778",
+  "base": "04f537b22fb917ae40d9124709ca5a0adbe81684",
+  "status": "partial",
+  "note": "ADR 1834, 2027-01-01, partial: why convective_diagonal = kept and net settle a step in time on two answers. Cause shown: the pressure-damping term of the face flux carries the diagonal; with that term made as in net, kept gives the answer of net to 7e-12 (limit 1e-6). The flow does not split, and the distance falls with the mesh in compressible mode. net is the better form in principle. Two limits missed: mass stays open between cells with pressure_upwind = predicted (2.6e-4, limit 1e-8; flux closes it, 4.1e-11), and a settled step depends on alpha_u. Measurements only, no code.",
+  "gap": "Which of the two answers is nearer to the truth is not known. In low_mach the distance does not fall with the mesh, unexplained. The percentages are of a small remainder in a closed box and do not carry over to an ordinary flow. The mass of single cells goes on as F-1785, the dependence on alpha_u as F-1793.",
+  "follow_ups": []
+}
