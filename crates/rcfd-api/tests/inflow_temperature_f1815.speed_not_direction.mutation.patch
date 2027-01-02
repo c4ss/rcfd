@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test inflow_temperature_f1815 w4_silent_at_a_sliding_lid_and_a_periodic_side
+diff --git a/crates/rcfd-api/src/setup_slips.rs b/crates/rcfd-api/src/setup_slips.rs
+index 4c5df73b8..199932cfd 100644
+--- a/crates/rcfd-api/src/setup_slips.rs
++++ b/crates/rcfd-api/src/setup_slips.rs
+@@ -113,7 +113,7 @@ pub(crate) fn inflow_without_temperature(
+             match u.bc(i).type_name() {
+                 // both ways through one patch: only the faces with a prescribed inflow count
+                 "freestream" => net += through.min(0.0) * area,
+-                "fixedValue" | "directed" => net += through * area,
++                "fixedValue" | "directed" => net -= vec3::norm(v) * area,
+                 _ => return false,
+             }
+             size += vec3::norm(v) * area;

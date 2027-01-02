@@ -4526,9 +4526,12 @@ impl Simulation {
         crate::first_cell_hint::rule(&self.case, &self.geom.mesh, &t.walls, &t.y_plus_faces())
     }
 
-    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730).
+    /// Set-ups that run but cannot be meant, from the state at hand:
+    /// * SV315, SV316, SV317 (ADR 1597)
+    /// * SV323 (ADR 1730)
+    /// * SV333 (ADR 1871)
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
-        match &self.engine {
+        let mut slips = match &self.engine {
             Engine::Steady(s) => {
                 let mut slips = crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p);
                 // SV331 (ADR 1818)
@@ -4544,7 +4547,18 @@ impl Simulation {
                 flat.iter().map(|s| s.rule()).collect()
             }
             _ => Vec::new(),
-        }
+        };
+        // SV333 (ADR 1871)
+        let t = match &self.engine {
+            Engine::VarDensity(v) => Some(&v.solver.t),
+            _ => self.energy.as_ref().map(|e| &e.solver.t),
+        };
+        slips.extend(
+            t.into_iter().flat_map(|t| {
+                crate::setup_slips::inflow_without_temperature(&self.case, &self.geom, self.velocity(), t)
+            }),
+        );
+        slips
     }
 
     /// The porous zone that slows the cells beside a prescribed velocity most (SV314, ADR 1582), for the state at hand.
