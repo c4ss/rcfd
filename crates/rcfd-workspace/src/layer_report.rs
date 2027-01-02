@@ -15,7 +15,10 @@ const MAX_GROUPS: usize = 20;
 /// What the layers over `g` came to.
 pub(crate) fn reached(g: &GroupLayers) -> Value {
     let spread = |s: &Spread| json!({"least": s.least, "tenth": s.tenth, "middle": s.middle, "largest": s.largest});
-    let over = |i: usize| json!({"area": g.free.over[i], "share": g.free.over[i] / g.area});
+    let over = |i: usize| {
+        let within = g.free.over_box[i].map(|[min, max]| json!({"min": min, "max": max}));
+        json!({"area": g.free.over[i], "share": g.free.over[i] / g.area, "box": within})
+    };
     json!({"wanted": g.wanted, "height": spread(&g.height), "layers": spread(&g.layers), "area": g.area,
         "without": g.without, "below_half": g.below_half, "lowest": g.lowest,
         "free_over_last": {"middle": g.free.middle, "largest": g.free.largest, "place": g.free.place, "above": g.free.above,
@@ -104,10 +107,20 @@ pub fn lines(mesh: &Mesh, wanted: impl FnOnce() -> BTreeMap<String, f64>) -> Vec
     let all = table(mesh, wanted);
     let mut out = Vec::new();
     let over = |g: &GroupLayers| {
-        let of = |(x, a): (f64, f64)| format!("more than {x} over {:.1} % of the area ({a:.3e})", 100.0 * a / g.area);
+        let at = |p: [f64; 3]| format!("({:.3e}, {:.3e}, {:.3e})", p[0], p[1], p[2]);
+        let of = |((x, a), b): ((f64, f64), Option<[[f64; 3]; 2]>)| {
+            let within = b.map_or(String::new(), |[min, max]| {
+                format!(", all between {} and {}", at(min), at(max))
+            });
+            format!(
+                "more than {x} over {:.1} % of the area ({a:.3e}{within})",
+                100.0 * a / g.area
+            )
+        };
         STEPS
             .into_iter()
             .zip(g.free.over)
+            .zip(g.free.over_box)
             .map(of)
             .collect::<Vec<_>>()
             .join(", ")

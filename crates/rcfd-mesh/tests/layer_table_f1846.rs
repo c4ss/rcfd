@@ -105,10 +105,23 @@ fn t7_the_area_over_five_and_ten() {
     let t = table(&m, None);
     near("more than 5", t.free.over[0], 0.5);
     near("more than 10", t.free.over[1], 0.15);
+    // the corners of the wall faces there: the legs of a triangle of area a are sqrt(2 a) long
+    let long = |a: f64| (2.0 * a).sqrt();
+    let boxes = [
+        [[20.0, 0.0, 0.0], [40.0 + long(0.15), long(0.25), 0.0]],
+        [[40.0, 0.0, 0.0], [40.0 + long(0.15), long(0.15), 0.0]],
+    ];
+    for (found, by_hand) in t.free.over_box.iter().zip(boxes) {
+        let found = found.expect("a box");
+        for (a, b) in found.iter().flatten().zip(by_hand.iter().flatten()) {
+            near("box", *a, *b);
+        }
+    }
     // a wall that is coarse everywhere has no place that stands out
     assert!(t.warnings().is_empty(), "{:?}", t.warnings());
     let fine = table(&columns(&[(1.0, one, 0.2)]), None);
     assert_eq!(fine.free.over.map(f64::to_bits), [0, 0]);
+    assert_eq!(fine.free.over_box, [None, None]);
 }
 
 #[test]

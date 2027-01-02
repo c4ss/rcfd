@@ -62,6 +62,8 @@ pub struct FreeStep {
     pub above: f64,
     /// The areas with a ratio above each of [`STEPS`].
     pub over: [f64; 2],
+    /// The smallest and the largest coordinates of the wall faces there; `None` without one.
+    pub over_box: [Option<[Vec3; 2]>; 2],
 }
 
 /// The layers over one group.
@@ -182,12 +184,20 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
             }
             heights.push((height, a));
             counts.push((count as f64, a));
-            ratios.extend(free.map(|(r, g)| (r, a, g)));
+            ratios.extend(free.map(|(r, g)| (r, a, g, wall)));
         }
         let middle = Spread::of(ratios.iter().map(|r| (r.0, r.1)).collect())?.middle;
         let most = ratios.iter().copied().max_by(|a, b| a.0.total_cmp(&b.0))?;
         // an empty sum is -0.0
         let beyond = |x: f64| ratios.iter().filter(|r| r.0 > x).map(|r| r.1).sum::<f64>() + 0.0;
+        let around = |x: f64| {
+            let walls = ratios.iter().filter(|r| r.0 > x).map(|r| r.3);
+            let points = walls.flat_map(|f| mesh.face_points(f)).map(|&p| mesh.points()[p]);
+            points.fold(None, |b: Option<[Vec3; 2]>, p| {
+                let [lo, hi] = b.unwrap_or([p, p]);
+                Some([[0, 1, 2].map(|i| lo[i].min(p[i])), [0, 1, 2].map(|i| hi[i].max(p[i]))])
+            })
+        };
         let wanted = wanted.get(name).copied();
         let below = |w: f64| {
             heights
@@ -210,6 +220,7 @@ pub fn layers_by_group(mesh: &Mesh, wanted: &BTreeMap<String, f64>) -> Vec<Group
                 place: centres[most.2],
                 above: beyond(FREE_LIMIT * middle),
                 over: STEPS.map(beyond),
+                over_box: STEPS.map(around),
             },
             layers: Spread::of(counts)?,
             height: Spread::of(heights)?,
