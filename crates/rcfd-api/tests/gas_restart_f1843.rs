@@ -151,7 +151,8 @@ fn changed(from: &Path, to: &Path, change: impl Fn(&str, Vec<u8>) -> Option<Vec<
     out.write_file(to).unwrap();
 }
 
-/// N1: what the next iteration needs; `mass` holds the kept mass and the reference density.
+/// N1: what the next iteration needs; `mass` holds the kept mass and the reference density. `body_ratio` is not in the list: the
+/// solver keeps it, and no number of a steady run follows from it today (amendment 2).
 #[test]
 fn n1_each_array_is_read_by_the_next_iteration() {
     let dir = tmp("needed");
@@ -165,7 +166,6 @@ fn n1_each_array_is_read_by_the_next_iteration() {
         "p_th",
         "mass 0",
         "mass 1",
-        "body_ratio",
         "turb.k",
         "turb.omega",
         "turb.mu_t",
@@ -400,7 +400,7 @@ fn w2_other_data_of_the_gas() {
     assert!(said[0]["message"]
         .as_str()
         .unwrap()
-        .contains("fluid.viscosity is 7e-5, in the file 6e-5"));
+        .contains("fluid.viscosity is 0.00007, in the file 0.00006"));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

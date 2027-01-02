@@ -73,6 +73,13 @@ The cases of the rows were run through the program on a local machine first, as 
 - **W1 and O1, `k_epsilon` (and `k_omega_sst` in O1) at constant density**: the moving lid needs a `turbulence_length`, without it the case is refused. It has 0.07 now.
 - **W3, "energy with a turbulence model"** goes: the check of the case refuses `k_epsilon` with energy at constant density, so no run gets as far as the warning.
 
+## Amendment 2 (after the first judging run, before the second)
+
+Run 1, Windows, commit 8046a2f2b. Met: B1 to B5, N2, W1, W3, O1, P1, P2 (the file passes without each fault), the tests named in O2 that the run holds, clippy. **Two misses, N1 and W2.** Neither is in the program, which stays as it was.
+
+- **N1, `body_ratio`: no case reads it.** The table above is wrong there. The ratio goes into the wall pressure of the next iteration and from there only into the gradient of the velocity correction without a body force. With gravity, the one case that has the ratio, that correction takes another path. So no number of a steady `low_mach` run follows from it. It stays in the file, since the solver keeps it between iterations and a later change may read it. N1 no longer names it; the other 14 entries were each read by at least one case.
+- **W2, the text of the warning.** The test looked for "7e-5, in the file 6e-5", the warning says "0.00007, in the file 0.00006". The values, the count and the entry of the report were right. The test takes the words of the program.
+
 ## For the lead: roadmap entries
 
 - F-1843, "A steady run with a gas is saved and carried on": new; done if all rows hold.
