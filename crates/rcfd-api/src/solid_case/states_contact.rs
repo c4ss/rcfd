@@ -674,6 +674,7 @@ pub(super) fn solve(
                 .sides(Moves::new(&whole, bodies, &shared.pairs, states).map_err(|e| failed("the contacts", e))?);
             // ADR 1868 D5: from here on there is something to write, so a stop ends after the pass in hand
             cancel::by_long_steps();
+            let mut spent = Spent::cycle();
             let mut pass = 1;
             let mut continued = None;
             if let Some((state, file)) = given {
@@ -701,7 +702,6 @@ pub(super) fn solve(
                     bodies.options.kept_bodies.make_again(of);
                 }
             }
-            let mut spent = Spent::cycle();
             loop {
                 let mut now = Vec::with_capacity(states.len());
                 for &k in &order {
