@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test start_patches_f1839 b2_without_one_of_the_conditions_the_text_is_the_old_one
+diff --git a/crates/rcfd-api/src/value_range.rs b/crates/rcfd-api/src/value_range.rs
+index 3fbf6095d..c4777bdaa 100644
+--- a/crates/rcfd-api/src/value_range.rs
++++ b/crates/rcfd-api/src/value_range.rs
+@@ -214,7 +214,7 @@ impl ValueWatch {
+             self.peak[i] = self.peak[i].max(value / reference);
+             let limit = FACTOR * reference;
+             if value > limit && self.now.is_none() {
+-                let pushed = given.at_rest && step == 1 && i == 0 && given.pressure[1] > given.pressure[0];
++                let pushed = given.at_rest && i == 0 && given.pressure[1] > given.pressure[0];
+                 self.now = Some(OutOfRange {
+                     quantity,
+                     value,

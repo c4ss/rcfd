@@ -70,6 +70,7 @@ impl Simulation {
                 let (s, set) = (&v.solver, &v.solver.settings);
                 g.gas = Some([set.gas.r, set.gas.cp]);
                 g.density_solved = true;
+                g.at_rest = set.transient.is_none() && s.u.values.iter().all(|u| *u == [0.0; 3]);
                 g.gravity = vec3::norm(set.gravity);
                 widen(&mut g.temperature, s.t.values.iter().copied());
                 widen(&mut g.density, s.rho.iter().copied());
