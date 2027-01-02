@@ -66,3 +66,15 @@ The rows of part 2, for both solid forms, are S1, C1, F1, O1 and B1 with a stati
 ## For the lead: roadmap entry
 
 F-1851, "A run that goes on from a saved state names the settings that changed": new; part 1 for flow and gas, part 2 for solids.
+
+## Amendment 1 (2027-01-02, before any code)
+
+Read for this: the tests of the main branch that compare the bytes of restart files. No limit changes.
+
+- **D1: the free settings of D4 are not in the file.** Existing rows compare, byte by byte, the file of one go with that of a run started by `--restart-from` and with that of the second stage of a chain. Their cases differ in `restart.from`, `chain` and `max_iterations`. A file with these keys would differ although the state is the same. Without them equal cases give equal files: no folder for results, no time, and the keys stand in their sorted order. A path that a case gives for a table or a user function is in the file as the case gives it.
+- **D4: `mesh.file` is free too.** The file holds the mesh itself, and another mesh is refused.
+- **D5: `restart.from` does not warn.** It starts a run from a solution, and a chain uses it to change settings on purpose from stage to stage. Its report gets the entry `settings` with the differences where it says `exact`.
+- **D3: another version.** A key of the file that this program does not know is named with "not known here". It is no error.
+- **D4: `statistics` is not free.** A run with statistics writes no file and continues from none, so the rule cannot be measured for it.
+- Row R1 does not measure `mesh.file`, `title`, `restart`, `chain` and `study`, which no solver reads. It fails when the list has any other entry that it does not measure.
+- Row O3, new: the file of the same case with another `output.directory`, another `max_iterations` and a `restart.from` has the same bytes of `meta.settings`. Limit: equal. Code verification.
