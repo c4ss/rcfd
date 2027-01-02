@@ -329,8 +329,8 @@ Run 53245743338: C1, C2, clippy and the planted fault pass. F1 and the run of 15
 | Largest volume ratio of two neighbours | 117 | 28 |
 | Inner faces with a ratio above 10; 30; 100 | 1531; 50; 3 | 38; 0; 0 |
 
-**Where.** The first cell out of range is the outermost prism at the chamfer of the plate, x -0.16 mm, r 25.5 mm; its neighbour is a tetrahedron 17 times as large or as small. Other starts left the range first at x -1.4 and -1.5 mm, r 21.6 to 21.9 mm, in tetrahedra among the faces with the largest ratios (nine of the ten largest lie at x -5.7 to -1.2 mm, r 19.3 to 22.4 mm, in front of the gap). The cells that fail are not themselves the worst of the mesh.
+**Where.** The first cell out of range is the outermost prism at the chamfer of the plate, x -0.16 mm, r 25.5 mm; the volumes of it and of the tetrahedron beside it differ 17 times. Other starts left the range first at x -1.4 and -1.5 mm, r 21.6 to 21.9 mm, in tetrahedra among the faces with the largest ratios (the ten largest all lie at x -5.7 to -1.2 mm, r 19.3 to 22.4 mm, in front of the gap). The cells that fail are not themselves the worst of the mesh.
 
-**What was tried on that mesh,** at most 100 iterations, one change at a time: laminar, 10 and 30 m/s, and an outlet at 200 and 260 kPa leave the range at iteration 4 to 6. Lower relaxation (0.3, 0.1, 0.3) holds until 77. First order for the velocity alone fails at 3. First order for velocity and density holds 100.
+**What was tried on that mesh,** at most 100 iterations, one change at a time: laminar, 10 and 30 m/s, and an outlet at 200 and 260 kPa leave the range at iteration 4 to 6. First order for the velocity alone fails at 3, for the density alone at 4; for both it holds 100. `alpha_p` 0.1 alone fails at 6, and relaxation 0.3, 0.1, 0.3 at 77, both first **at the outlet** (x 139 to 140 mm), 0.3 among ordinary prisms with ratios of 1.1 to 1.3.
 
-So turbulence, speed and pressure of the start are not the cause. That the jumps in cell size are, is likely and not shown: a mesh with layers and without such jumps has to hold.
+So turbulence, speed and outlet pressure of the start do not decide it. There are two weak places, in front of the gap and at the outlet. The jumps in cell size may explain the first and cannot explain the second. Neither is shown: a mesh with layers and without such jumps has to be tried first.
