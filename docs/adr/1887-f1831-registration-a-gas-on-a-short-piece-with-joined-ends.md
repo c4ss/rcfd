@@ -159,6 +159,8 @@ Every solve across joined ends (momentum, energy, pressure) puts its start back 
 |---|---|---|---|---|---|---|
 | L8 | J1 over 6000 iterations, both modes: largest heat rest of any iteration after the 300th, over the source | 1e-4 | ten times the largest rest of the first 300 iterations | 1e-5 | 10 | pass/fail |
 
+**L8, L6 and L7, judged with the corrected program (trial on the local machine, both modes): all met.** L8: after the 300th of 6000 iterations the largest heat rest is 4.7e-7 (`compressible`, iteration 4549) and 5.3e-8 (`low_mach`), limit 1e-4. L3 is as before: below 1e-6 after one iteration, and at most 1.4e-5 and 2.8e-8 over the next 300. L6: eight gas cases without joined ends (laminar and SST, SIMPLE and SIMPLEC, channel and box, limited gradients, a given mass flow, and two larger meshes) write equal bytes after 60 iterations with main's solver and with this one. L7: one and two threads write equal bytes in both modes.
+
 Planted fault: the start is not put back. A unit test of that step, with solves made up for it, has to fall; the bursts grow out of rounding and need not show on every system, so L8 is no test of the fault.
 
 Seen and not part of this item: in a channel with straight walls the velocity across and the pressure correction are zero, and `res_u` and `res_p` measure rounding against rounding. Such a run never stops as converged, in the gas and at constant density on the main branch alike, and the gas says "the run has left its solution" about a flow at rest.
