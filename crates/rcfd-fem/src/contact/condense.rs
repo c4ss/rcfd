@@ -290,12 +290,24 @@ pub struct Work {
     pub steps: usize,
     /// Changes of low rank of a dense factor.
     pub updates: usize,
+    /// Seconds of the solves at the contact unknowns (ADR 1911 D1).
+    pub dense: f64,
+    /// Seconds of the passes through the factor of the bodies before and after them.
+    pub passes: f64,
+    /// Seconds of the contact search and of the forces and entries of the contacts.
+    pub search: f64,
+    /// The part of `dense` after the residual had passed the share that would do for an iteration.
+    pub beyond: f64,
+    /// Iterations that solved a linear system although the residual was at its limit and no contact point had changed.
+    pub begun_below: usize,
+    /// Seconds of these iterations.
+    pub below: f64,
 }
 
 thread_local! {
     static WORK: Cell<Work> = const { Cell::new(Work {
         seconds: 0.0, condensing: 0.0, solves: 0, sparse_factors: 0, condensations: 0, dense_factors: 0, steps: 0,
-        updates: 0,
+        updates: 0, dense: 0.0, passes: 0.0, search: 0.0, beyond: 0.0, begun_below: 0, below: 0.0,
     }) };
 }
 
@@ -313,6 +325,38 @@ pub(super) fn count(add: impl FnOnce(&mut Work)) {
     let mut w = WORK.get();
     add(&mut w);
     WORK.set(w);
+}
+
+/// Counts the seconds until it goes, for the part that `add` names (ADR 1911 D1).
+pub(super) struct Clock {
+    begun: Instant,
+    add: fn(&mut Work, f64),
+}
+
+impl Clock {
+    pub(super) fn since(begun: Instant, add: fn(&mut Work, f64)) -> Clock {
+        Clock { begun, add }
+    }
+
+    pub(super) fn search() -> Clock {
+        Clock::since(Instant::now(), |w, s| w.search += s)
+    }
+}
+
+impl Drop for Clock {
+    fn drop(&mut self) {
+        let seconds = self.begun.elapsed().as_secs_f64();
+        count(|w| (self.add)(w, seconds));
+    }
+}
+
+/// The share of the right-hand side that an iteration may leave, by the residual over its first value (ADR 1827 D13).
+pub(super) fn enough(residual: f64) -> f64 {
+    if residual < 1e-6 {
+        3e-4
+    } else {
+        3e-2
+    }
 }
 
 /// The most contact unknowns: 1.6 GB for each dense matrix.
@@ -688,9 +732,11 @@ impl Condensed {
         &mut self,
         contact: &[(usize, usize, f64)],
         rhs: &[f64],
+        enough: f64,
     ) -> std::result::Result<Vec<f64>, SkylineError> {
         let m = self.kept();
         let c = self.entries(contact);
+        let begun = Instant::now();
         let (g, inner) = match &self.view {
             None => self.bodies.factor.try_condense(rhs)?,
             Some(v) => {
@@ -702,6 +748,8 @@ impl Condensed {
                 (g, inner)
             }
         };
+        let condensed = Instant::now();
+        let mut enough = Enough { share: enough, at: None };
         let schur = self.bodies.factor.schur();
         let times = |x: &[f64]| {
             let mut y = match &self.view {
@@ -724,15 +772,15 @@ impl Condensed {
         if let Some(l) = &mut self.earlier {
             let (rows, change) = changed(&l.of, &c, m);
             let (steps, found) = if rows.len() <= FEW {
-                gradients(times, |r| l.factor.solve(r), &g, STEPS)
+                gradients(times, |r| l.factor.solve(r), &g, STEPS, &mut enough)
             } else if rows.len() <= m / 4 {
                 count(|w| w.updates += 1);
                 match UpdatedLdlt::new(&l.factor, &mut l.units, &rows, change) {
-                    Some(near) => gradients(times, |r| near.solve(r), &g, STEPS),
+                    Some(near) => gradients(times, |r| near.solve(r), &g, STEPS, &mut enough),
                     None => (0, None),
                 }
             } else {
-                gradients(times, |r| l.factor.solve(r), &g, TRIED)
+                gradients(times, |r| l.factor.solve(r), &g, TRIED, &mut enough)
             };
             self.told.steps += steps;
             count(|w| w.steps += steps);
@@ -754,7 +802,8 @@ impl Condensed {
                 x
             }
         };
-        Ok(match &self.view {
+        let solved = Instant::now();
+        let du = match &self.view {
             None => self.bodies.factor.try_expand(inner, &x)?,
             Some(v) => {
                 let of_bodies = self.bodies.factor.try_expand(inner, &v.spread(&x))?;
@@ -763,7 +812,13 @@ impl Condensed {
                 v.kept.iter().zip(&x).for_each(|(&j, x)| du[j] = *x);
                 du
             }
-        })
+        };
+        count(|w| {
+            w.dense += (solved - condensed).as_secs_f64();
+            w.passes += (condensed - begun + solved.elapsed()).as_secs_f64();
+            w.beyond += enough.at.map_or(0.0, |at| (solved - at).as_secs_f64());
+        });
+        Ok(du)
     }
 }
 
@@ -804,6 +859,12 @@ fn changed(then: &Entries, now: &Entries, m: usize) -> (Vec<usize>, Vec<f64>) {
     (rows, dense)
 }
 
+/// When conjugate gradients first had a residual of at most `share` of the right-hand side (ADR 1911 D1). Only counted.
+struct Enough {
+    share: f64,
+    at: Option<Instant>,
+}
+
 /// Conjugate gradients on the matrix of `times` with the inverse `near` of a matrix near it: the steps taken, and the
 /// solution unless it takes more than `most` or a direction has no positive curvature. With few steps
 /// allowed they end at once when the first [`JUDGED`] show that they will not do (ADR 1751, amendment 2).
@@ -812,6 +873,7 @@ fn gradients(
     near: impl Fn(&[f64]) -> Vec<f64>,
     b: &[f64],
     most: usize,
+    enough: &mut Enough,
 ) -> (usize, Option<Vec<f64>>) {
     let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f64>();
     let first = dot(b, b).sqrt();
@@ -823,6 +885,9 @@ fn gradients(
     let mut rz = dot(&r, &z);
     for step in 0..=most {
         let left = dot(&r, &r).sqrt();
+        if left <= enough.share * first && enough.at.is_none() {
+            enough.at = Some(Instant::now());
+        }
         if left <= goal {
             return (step, Some(x));
         }

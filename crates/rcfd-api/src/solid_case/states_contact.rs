@@ -7,6 +7,7 @@ use super::bodies::{at_table, circles, contact_fields, name_bodies, BodiesSetup,
 use super::damage::heats;
 use super::last_pass::{Passes, Stress, Told, Watched};
 use super::sides::Moves;
+use super::spent::Spent;
 use super::*;
 use rcfd_core::cancel;
 use rcfd_fem::contact::approach::{self, Until};
@@ -700,6 +701,7 @@ pub(super) fn solve(
                     bodies.options.kept_bodies.make_again(of);
                 }
             }
+            let mut spent = Spent::cycle();
             loop {
                 let mut now = Vec::with_capacity(states.len());
                 for &k in &order {
@@ -730,6 +732,7 @@ pub(super) fn solve(
                     factor: bodies.options.kept_bodies.factor_of(),
                 });
                 let file = state.as_ref().and_then(checkpoint::save_cycle);
+                spent.pass(pass);
                 if let Some(mut told) = told {
                     let mut saved = Saved::No;
                     if let (Some(failed), Some(state)) = (&mut told.failed, state) {

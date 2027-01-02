@@ -77,6 +77,7 @@ fn save(file: &Path, bytes: &dyn Fn() -> Vec<u8>) -> bool {
     let begun = Instant::now();
     let bytes = bytes();
     let done = replace(file, &bytes);
+    spent::wrote(begun.elapsed().as_secs_f64());
     progress::note(&match &done {
         Ok(()) => format!(
             "checkpoint of {:.1} MB written in {:.3} s to {}",

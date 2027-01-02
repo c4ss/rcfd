@@ -48,3 +48,9 @@ From the passes after the first, `T` being their seconds together:
 - **Planted fault.** The solves that began below the limit are counted from ten times the limit on: C1 must fail.
 - **If an idea is built,** it gets an amendment with its rows before its code: results within 1e-6, a key that is off by default, and the saving measured against the count.
 - **What this cannot say.** One ring is one case. Other shares of contact unknowns give other shares of time. The count goes into every cycle's log so that each user sees their own.
+
+## Addendum 1 (2027-01-02, with its code, before any run)
+
+- **C2** compares the last pass alone, since the report has the dense steps and factors of each state of the last pass and not of all passes.
+- **The first pass** counts the condensation when nothing was condensed before it, so the seconds of condensing are a part of their own.
+- **The large ring is run three times:** in memory, with the file, and in memory again. A1 and A2 are judged by the run with the smaller saving of the two in memory; M2 takes the faster of them.

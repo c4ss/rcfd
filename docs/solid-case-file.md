@@ -2313,6 +2313,14 @@ The report of a continued run has `continued`: `from`, `load_steps_before` and `
 refuse `--checkpoint` and `--continue-from`: a linear solve has nothing in between. In a project every run of a static case with
 contacts saves its state as `output/restart.rcfd`, also when it is cancelled, and `start_run` with `continue_from` goes on from it.
 
+### Where the time of a cycle goes
+
+With `state_path = "cycle"` each pass ends with a line `cycle: pass <n> made ...` in the log (F-1855, [ADR 1911](adr/1911-f1855-registration-where-the-time-of-a-condensed-load-cycle-goes.md)):
+the linear solves, how many of them began with the residual at its limit and no contact point changed, and the steps and factors of the dense
+matrix of `condense`. From 10 s on it has the seconds of the dense part, of the passes through the factor of the bodies, of the contact
+search, of condensing and of writing; the rest is not named. With `--json` the same numbers of every pass are in `cost.took.passes`, at any
+length. They are not in the report.
+
 ### Going on with a cycle of load states
 
 With `state_path = "cycle"` the two options work from pass to pass (F-1817):

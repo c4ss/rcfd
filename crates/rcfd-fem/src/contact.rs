@@ -2380,6 +2380,7 @@ impl ContactSet {
         curved: bool,
         mut see: impl FnMut(f64, &mut Eval),
     ) -> Result<(Vec<Vec<Eval>>, Choice)> {
+        let _clock = condense::Clock::search();
         if u.len() != self.dofs.n_equations() {
             return Err(FemError::FieldLength {
                 key: "displacement",
@@ -2721,6 +2722,7 @@ impl ContactSet {
         curvature: bool,
         pattern: bool,
     ) {
+        let _clock = condense::Clock::search();
         let mut trip = tangent;
         self.friction_force(all, force, trip.as_deref_mut());
         for (p, ev) in self.pairs.iter().zip(all) {
@@ -3118,6 +3120,7 @@ fn linear_solve(
         }
     }
     for it in residuals.len()..=o.max_iterations {
+        let entered = std::time::Instant::now();
         if let Some(say) = hook.say {
             let h = set.history.borrow();
             say(keep::InNewton {
@@ -3295,6 +3298,12 @@ fn linear_solve(
                 watch::told(&set.history.borrow().changes)
             )));
         }
+        // ADR 1911 D1: only counted
+        let _below = (r <= o.residual_tolerance && set.history.borrow().changes.is_empty()).then(|| {
+            condense::count(|w| w.begun_below += 1);
+            condense::Clock::since(entered, |w, s| w.below += s)
+        });
+        let enough = condense::enough(r / residuals[0]);
         let build = |contact: &[(usize, usize, f64)]| {
             let mut kt = yielded.as_ref().unwrap_or(k).clone();
             add_triplets(&mut kt, contact);
@@ -3313,16 +3322,16 @@ fn linear_solve(
                     None => free.iter().map(|&i| rfull[i]).collect(),
                     Some(tr) => tr.transpose_times(&rfull),
                 };
-                let du = match bodies.solve(&trip, &rhs) {
+                let du = match bodies.solve(&trip, &rhs, enough) {
                     Err(SkylineError::Pivot { .. }) => {
                         let all = set.evaluate_all(&u)?;
                         let mut tc = Vec::new();
                         set.force_and_tangent(&all, &mut vec![0.0; n], Some(&mut tc), false, false);
                         convex += 1;
-                        match bodies.solve(&tc, &rhs) {
+                        match bodies.solve(&tc, &rhs, enough) {
                             Err(SkylineError::Pivot { .. }) if set.damped() => {
                                 loose = true;
-                                bodies.solve(&set.loose_tangent(&all), &rhs)
+                                bodies.solve(&set.loose_tangent(&all), &rhs, enough)
                             }
                             other => other,
                         }

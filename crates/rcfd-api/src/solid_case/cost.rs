@@ -1271,6 +1271,11 @@ pub fn took(expected: Value, seconds: f64) -> Value {
             "this system does not tell it"
         });
     }
+    // ADR 1911 D2
+    let passes = spent::take();
+    if !passes.is_empty() {
+        v["took"]["passes"] = json!(passes);
+    }
     v
 }
 

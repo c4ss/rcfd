@@ -203,6 +203,7 @@ pub use checkpoint::{takes_checkpoint, with_checkpoint, Checkpoint};
 mod flat_faces;
 mod node_set_body;
 mod solver;
+mod spent;
 // F-1679 (ADR 1763)
 mod before;
 pub use flat_faces::{flat_faces_schema, FlatFace};
