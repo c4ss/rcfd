@@ -243,3 +243,7 @@ Hosted run 53206508681, its six held jobs, all green. Valve at 4 mm, 250 steps, 
 - **First order does not simply give more flow.** Amendment 3 had 6.7 percent more in the opening valve on the present mesh; here it is 5.9 percent less, held, on the finer mesh. Either the mesh or the way the valve is opened turns the sign. The two missing runs can tell the mesh part. Until then neither number may be used as the error of first order, and my expectation that first order gives too much flow has no support here.
 
 **Needed:** the two missing runs, each in a job of its own.
+
+**Open finding, "finer meshes settle less".** In the held valve the part of settled steps falls as the mesh gets finer, with both schemes that ran on three meshes: `flux` 97, 45 and 0.4 percent, `candidate` 99.6, 65 and 3 percent. The step, the 100 passes and the tolerance were the same on all three. The cause was not looked for. It stays open and belongs to no item yet.
+
+**Could other runs have read stored results?** Checked on 2027-01-02. In run 53185557452 no: the short openings store nothing and read nothing, and the two halves of row M7 of ADR 1841 run on separate machines.

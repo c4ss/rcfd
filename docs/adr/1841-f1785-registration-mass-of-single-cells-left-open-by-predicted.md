@@ -79,3 +79,16 @@ No gas flows back through the plane looked at, in any run of M6.
 **M2 is a second leak, and by this record it comes first.** It is there with both values alike, so `pressure_upwind` is not its cause. The cause is not known. Reading one pass of the solver did not show it, and the run prints only the worst step, not which one it is. Three candidates: the first step from the jump, the tolerance of the pressure solve (1e-8 of its own start) in a step whose passes stop early, or the way the test forms the balance, although the same function gives 1e-10 in M1. To be measured next: the open mass step by step and by its cell, with an inner tolerance of 1e-10, 1e-11 and 1e-12 and a pressure tolerance of 1e-8 and 1e-12. That is not registered here; it needs its own rows before it runs.
 
 **What follows.** `flux` is not proposed as the default: M2 and M3 missed. It stays the choice where the mass of single cells counts; the docs say so, and no longer that it closes every cell in every flow.
+
+## Amendment 3 (2027-01-02), before the second half of M7 has ended: what fails with today's default
+
+The half with `predicted`, today's default, of hosted run 53185557452 has ended. Its job is green whatever its tests do, so the counts are read from its log. Four tests fail there, for reasons that have nothing to do with the default:
+
+| Test | Reason |
+|---|---|
+| `varden_sst_moving_f1585`, `t1_...` | known miss T1 of ADR 1774, a step does not settle |
+| `mesh_list_f1509`, `w4_...` | expects the refusal of `k_omega_sst` on a moving mesh, which F-1585 lifts |
+| `vd_moving_mesh_f1504`, `r1_what_stays_refused_says_so` | the same |
+| `vd_sst_case_f1503`, `r_what_is_refused_says_so` | the same |
+
+The last three rows are changed on the branch of F-1585. So M7 counts only what fails with `flux` and is not in this list, and T1 is compared by how far its step gets.
