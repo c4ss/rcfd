@@ -156,6 +156,7 @@ class Deletion(Base):
         repo = os.path.join(self.d, "repo")
         os.mkdir(repo)
         git(repo, "init", "-q")
+        git(repo, "config", "maintenance.auto", "false")  # its lock file is writable and lies among the objects
         with open(os.path.join(repo, "a"), "w") as fh:
             fh.write("a")
         git(repo, "add", ".")

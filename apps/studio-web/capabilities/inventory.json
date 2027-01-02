@@ -1505,6 +1505,7 @@
     {"id":"case:solver.gradient_face_correction","kind":"case_key","source":"settings.schema","type":"boolean"},
     {"id":"case:solver.gradient_limiter_k","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.gradient_secondary_limiter","kind":"case_key","source":"settings.schema","type":"string","enum":["none","barth_jespersen","venkatakrishnan"]},
+    {"id":"case:solver.growth_guard","kind":"case_key","source":"settings.schema","type":"string","enum":["relax","stop","off"]},
     {"id":"case:solver.h_operator","kind":"case_key","source":"settings.schema","type":"string","enum":["default","from_solution","previous_iterate"]},
     {"id":"case:solver.high_resolution_beta","kind":"case_key","source":"settings.schema","type":"number"},
     {"id":"case:solver.independent_of_numbering","kind":"case_key","source":"settings.schema","type":"boolean"},

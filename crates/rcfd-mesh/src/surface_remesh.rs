@@ -5,6 +5,7 @@
 //! (sharp dihedral angle or tag change) are kept. Deterministic: sorted work lists, no random numbers, brute-force
 //! closest-point queries with ties resolved by the lowest triangle id.
 
+use crate::box_tree::BoxTree;
 use crate::surface::{edge_groups, DiagOptions, TriSurface};
 use rcfd_core::vec3::{add, cross, dot, norm, scale, sub, Vec3};
 use rcfd_core::{Error, Result};
@@ -92,9 +93,14 @@ pub struct RemeshReport {
 // closest point
 // ------------------------------------------------------------------------------------------------------------
 
-/// Closest-point queries on a triangle surface (brute force, deterministic).
+/// Closest-point queries on a triangle surface. The answer is that of a loop over all triangles, bit for bit (ADR 1842).
 pub struct SurfaceQuery<'a> {
     s: &'a TriSurface,
+    tree: BoxTree,
+    /// Triangles too thin for the allowance of the tree; they are measured for every point.
+    thin: Vec<usize>,
+    lo: Vec3,
+    hi: Vec3,
 }
 
 pub(crate) fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> (Vec3, [f64; 3]) {
@@ -140,19 +146,55 @@ pub(crate) fn closest_on_triangle(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> (Vec3, 
 impl<'a> SurfaceQuery<'a> {
     /// Wrap a surface.
     pub fn new(s: &'a TriSurface) -> Self {
-        SurfaceQuery { s }
+        let bounds = |points: &mut dyn Iterator<Item = Vec3>| {
+            points.fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(mut lo, mut hi), p| {
+                for k in 0..3 {
+                    lo[k] = lo[k].min(p[k]);
+                    hi[k] = hi[k].max(p[k]);
+                }
+                (lo, hi)
+            })
+        };
+        let corners = |i: usize| s.tris[i].map(|v| s.points[v]);
+        let (lo, hi) = bounds(&mut (0..s.tris.len()).flat_map(corners));
+        let least = 1e-4 * norm(sub(hi, lo));
+        let (good, thin) = (0..s.tris.len()).partition(|&i| {
+            let [a, b, c] = corners(i);
+            let longest = norm(sub(b, a)).max(norm(sub(c, b))).max(norm(sub(a, c)));
+            norm(cross(sub(b, a), sub(c, a))) > least * longest
+        });
+        SurfaceQuery {
+            s,
+            tree: BoxTree::new(good, |i| bounds(&mut corners(i).into_iter())),
+            thin,
+            lo,
+            hi,
+        }
     }
 
-    /// Closest point, its triangle and barycentric coordinates.
+    /// Closest point, its triangle and barycentric coordinates; of equal distances the triangle with the lowest number.
     pub fn closest(&self, p: Vec3) -> (Vec3, usize, [f64; 3]) {
+        let size = norm(sub(self.hi, self.lo));
         let mut best = (f64::INFINITY, [0.0; 3], 0usize, [0.0; 3]);
-        for (i, t) in self.s.tris.iter().enumerate() {
-            let (a, b, c) = (self.s.points[t[0]], self.s.points[t[1]], self.s.points[t[2]]);
+        let mut measure = |i: usize| {
+            let [a, b, c] = self.s.tris[i].map(|v| self.s.points[v]);
             let (q, bc) = closest_on_triangle(p, a, b, c);
             let d = sub(p, q);
             let d2 = dot(d, d);
-            if d2 < best.0 {
+            if d2 < best.0 || (d2 == best.0 && i < best.2) {
                 best = (d2, q, i, bc);
+            }
+            // a distance as computed may be a little less than that to the box (ADR 1842 D2)
+            best.0.sqrt() + 1e-6 * size
+        };
+        if (0..3).all(|k| p[k] >= self.lo[k] - size && p[k] <= self.hi[k] + size) {
+            for &i in &self.thin {
+                measure(i);
+            }
+            self.tree.each_near(p, f64::INFINITY, measure);
+        } else {
+            for i in 0..self.s.tris.len() {
+                measure(i);
             }
         }
         (best.1, best.2, best.3)

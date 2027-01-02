@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1853",
+  "item": "F-1797",
+  "base": "84db5addd8f9c5373dfc241dff2058ddaca7c567",
+  "status": "partial",
+  "note": "ADR 1853, 2027-01-01: a carried scalar, species or laminar temperature that grows from sweep to sweep lowers its own relaxation (solver.growth_guard, default relax) and, where that does not help, ends the run with exit code 6 and a message with the cause. Residual and range of each in log, event and status; monitors.csv while the run goes. Runs that do not grow keep every bit. Missed: the run that lowered itself needs about 5000 iterations for 1e-10, not 3000. Open: the cause itself, F-1801.",
+  "follow_ups": []
+}

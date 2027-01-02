@@ -1,0 +1,18 @@
+{
+  "form": 1,
+  "adr": "1841",
+  "item": "F-1785",
+  "base": "04f537b22fb917ae40d9124709ca5a0adbe81684",
+  "status": "partial",
+  "note": "ADR 1841, 2027-01-02, partial: pressure_upwind = flux against predicted, Mach 0.1 to 2.5. flux closes the cells of a laminar channel to 3.6e-10 (limit 1e-8) in 0.67 to 1.06 times the passes; results move by at most 1.3e-3. Missed: in a shock tube 2.9e-5 stays open with either value, cause unknown; at Mach 0.8 one step more does not settle with flux. So flux is not proposed as the default. Measurements only, no code.",
+  "gap": "The leak in the shock tube has no known cause, and that row ran with a tolerance of 1e-10 in place of the registered 1e-11. The committed tests with flux as default (M7) are still running. The widening with the model has no converged second mesh. Steady channels from Mach 0.5 on mostly diverged, with either value.",
+  "follow_ups": [
+    {
+      "title": "Mass left open in the cells of a shock tube although every step settles",
+      "deps": [
+        "F-1785"
+      ],
+      "acceptance": "Every limit not stated here is registered in the ADR before the run. In the shock tube of ADR 1841 the open mass is reported for every step and its cell, for three inner tolerances and two tolerances of the pressure solve. The cause is shown by a run in which removing it closes every cell to 1e-8 of the largest face flux, or the balance of the test is shown to be wrong. No default changes."
+    }
+  ]
+}
