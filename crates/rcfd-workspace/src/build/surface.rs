@@ -387,6 +387,10 @@ pub(super) fn build(ws: &Workspace, what: &str, params: &Map<String, Value>) -> 
     if !converter.is_null() {
         surface["converter"] = converter;
     }
+    if let Some(why) = &made.tet.first_try {
+        // the second try gave the mesh (ADR 1835 H4)
+        surface["first_try"] = json!(why);
+    }
     if narrow.total > 0 {
         surface["narrow"] = json!(narrow);
     }

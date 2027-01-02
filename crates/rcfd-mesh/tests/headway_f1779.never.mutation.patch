@@ -1,0 +1,12 @@
+# expect-fail: cargo test --release -p rcfd-mesh --target-dir target/mutation --test headway_f1779 e2_a_first_try_that_runs_away_ends_with_its_place
+--- a/crates/rcfd-mesh/src/tetmesh.rs
++++ b/crates/rcfd-mesh/src/tetmesh.rs
+@@ -800,7 +800,7 @@
+     fn headway(&self, c: Vec3, cav: &Cavity) -> Result<()> {
+         let corners = cav.tets.iter().flat_map(|&x| self.d.tp(x));
+         let least = corners.map(|p| norm(sub(p, c))).fold(f64::INFINITY, f64::min);
+-        if least < self.nearest {
++        if least < 0.0 * self.nearest {
+             return merr(format!(
+                 "the refinement makes no headway near ({:.5e}, {:.5e}, {:.5e}): a new point would lie {least:.1e} from an old one, \
+                  which is nothing beside the edges of the surface",

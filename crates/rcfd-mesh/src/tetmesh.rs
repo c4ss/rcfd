@@ -90,6 +90,9 @@ pub struct TetOptions {
     /// `false` leaves the mesh as the refinement and the quality pass made it. With `true` a surface that cannot be meshed as
     /// it is gets a second try with other diagonals on its flat faces (ADR 1468), which with `false` stays an error.
     pub limit_face_angle: bool,
+    /// With `limit_face_angle`: end a try of the refinement whose new points fall on old ones, and go on with the next try
+    /// (ADR 1835). `false` is for comparing the two.
+    pub stop_without_headway: bool,
     /// Recover the surface triangle by triangle (ADR 1851), which ends at needle triangles where the usual halving of missing
     /// edges does not. The recovery then also ends early, with the place, if it makes no headway. `false` (the default)
     /// halves as before.
@@ -107,6 +110,7 @@ impl Default for TetOptions {
             max_steiner_factor: 100,
             quality_sweeps: 0,
             limit_face_angle: true,
+            stop_without_headway: true,
             by_triangle: false,
         }
     }
@@ -136,6 +140,8 @@ pub struct TetReport {
     /// Faces above the 85 degree limit that are left, every face if `to_mesh` refuses the mesh (0 when `limit_face_angle` is
     /// off or the mesh was not refined).
     pub angle_left: usize,
+    /// Why the first try of the refinement ended, if the mesh is that of the second one, with spaced points.
+    pub first_try: Option<String>,
 }
 
 /// A tetrahedral mesh with its conforming boundary surface.
@@ -770,6 +776,8 @@ struct Ctx {
     spaced: bool,
     /// `recover` halves no edge shorter than this: a sign of halving without end (ADR 1468 D2).
     shortest: f64,
+    /// A refinement point nearer to a vertex than this shows that the refinement makes no headway (ADR 1835 H2).
+    nearest: f64,
     /// Points below this number are corners of the given surface, which is recovered triangle by triangle; 0: by halving.
     corners: usize,
     rep: TetReport,
@@ -806,6 +814,20 @@ impl Ctx {
                 .iter()
                 .any(|&x| self.d.tp(x).iter().any(|&p| norm(sub(p, c)) < l))
         }
+    }
+
+    /// An error if `c`, the next point of the refinement, falls on a vertex of its cavity (ADR 1835 H1).
+    fn headway(&self, c: Vec3, cav: &Cavity) -> Result<()> {
+        let corners = cav.tets.iter().flat_map(|&x| self.d.tp(x));
+        let least = corners.map(|p| norm(sub(p, c))).fold(f64::INFINITY, f64::min);
+        if least < self.nearest {
+            return merr(format!(
+                "the refinement makes no headway near ({:.5e}, {:.5e}, {:.5e}): a new point would lie {least:.1e} from an old one, \
+                 which is nothing beside the edges of the surface",
+                c[0], c[1], c[2]
+            ));
+        }
+        Ok(())
     }
 
     fn recover(&mut self) -> Result<()> {
@@ -1213,7 +1235,11 @@ fn fill(surface: &TriSurface, opt: &Within) -> Made<TetMesh> {
         return Ok(m);
     }
     // ADR 1405 D5: repair a mesh refined with spaced points, else this mesh, else return it as it is
-    let within = |c: &Ctx| finish(c).ok().filter(|r| r.faces_above_limit() == 0);
+    let within = |c: &Ctx| {
+        let mut r = finish(c).ok().filter(|r| r.faces_above_limit() == 0)?;
+        r.report.first_try = ctx.rep.first_try.clone();
+        Some(r)
+    };
     let mut left = Vec::new();
     for spaced in [true, false] {
         let tried = if spaced {
@@ -1248,6 +1274,7 @@ fn fill(surface: &TriSurface, opt: &Within) -> Made<TetMesh> {
 /// [`build_once`]; if that gives no mesh and the repair is on, the refinement with spaced points instead (ADR 1444 D1). A
 /// surface that was not recovered is not tried again, since the recovery would be the same (ADR 1760 D6).
 fn build(surface: &TriSurface, opt: &Within, spaced: bool) -> Made<Ctx> {
+    let clock = Instant::now();
     let made = build_once(surface, opt, spaced);
     if spaced || !opt.limit_face_angle || !opt.refine {
         return made;
@@ -1255,9 +1282,17 @@ fn build(surface: &TriSurface, opt: &Within, spaced: bool) -> Made<Ctx> {
     match made.and_then(|c| Ok(finish(&c).map(|_| c)?)) {
         Ok(c) => Ok(c),
         Err(e) if e.at.is_some() => Err(e),
-        Err(e) => build_once(surface, opt, true)
-            .and_then(|c| Ok(finish(&c).map(|_| c)?))
-            .map_err(|_| e),
+        Err(e) => {
+            let lost = clock.elapsed().as_secs_f64();
+            let again = build_once(surface, opt, true).and_then(|c| Ok(finish(&c).map(|_| c)?));
+            let Ok(mut c) = again else { return Err(e) };
+            rcfd_info!(
+                "the filling began again with spaced points, which gave the mesh; its first try took {lost:.1} s and ended with: {}",
+                e.error
+            );
+            c.rep.first_try = Some(e.error.to_string());
+            Ok(c)
+        }
     }
 }
 
@@ -1376,6 +1411,12 @@ fn recover_as_given(surface: &TriSurface, opt: &Within, spaced: bool, shortest: 
             runaway_edge(surface)
         } else {
             shortest
+        },
+        nearest: if opt.limit_face_angle && opt.stop_without_headway {
+            // far above the rounding error of the coordinates, if the surface has edges that small
+            runaway_edge(surface).max(64.0 * f64::EPSILON * norm(sub(hi, lo)))
+        } else {
+            0.0
         },
         rep: TetReport {
             input_points: used.len(),
@@ -1688,6 +1729,8 @@ fn is_bad(p: &[Vec3; 4], opt: &TetOptions) -> bool {
 }
 
 fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
+    let clock = Instant::now();
+    let mut said = clock.elapsed();
     for round in 0..2000 {
         ctx.rep.rounds = round + 1;
         if ctx.dirty {
@@ -1702,7 +1745,17 @@ fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
         }
         let mut progress = false;
         let mut splits: BTreeMap<(usize, usize), ()> = BTreeMap::new();
-        for t in bad {
+        for (i, t) in bad.into_iter().enumerate() {
+            // a line every 10 s (ADR 1835 H5)
+            if i % 256 == 0 && clock.elapsed() >= said + Duration::from_secs(10) {
+                said = clock.elapsed();
+                rcfd_info!(
+                    "filling the volume: {:.0} s, {} points added inside, {} cells still to improve",
+                    said.as_secs_f64(),
+                    ctx.rep.steiner_interior,
+                    ctx.rep.bad_left
+                );
+            }
             if !ctx.d.alive[t] || ctx.d.inside[t] != 1 {
                 continue;
             }
@@ -1736,6 +1789,7 @@ fn refine(ctx: &mut Ctx, opt: &TetOptions) -> Result<()> {
                 if ctx.rep.steiner_surface + ctx.rep.steiner_interior >= ctx.budget {
                     return merr("Steiner point budget exhausted during refinement");
                 }
+                ctx.headway(c, &cav)?;
                 ctx.d.commit(c, &cav, 1);
                 ctx.rep.steiner_interior += 1;
                 progress = true;
