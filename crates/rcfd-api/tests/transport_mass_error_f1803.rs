@@ -1,5 +1,6 @@
-//! F-1803 (ADR 1859): `solver.transport_mass_error`. A uniform temperature, scalar and species in a flow that has not settled (M), a
-//! scalar between its bounds (B1, B2), the cylinder of the wind tunnel example (M5, B2, S3), the settled answer and its balance (S), the default (A1) and the refusals (R1). Limits as registered.
+//! F-1803 (ADR 1859): `solver.transport_mass_error`. A uniform temperature, scalar and species in a flow that has not settled (M), values
+//! between their bounds (B), the settled answer and the balances (S), the default (A1), the refusals (R1) and the warning SV339 (W). M5, B2,
+//! S3 and W1 to W3 run the cylinder of the wind tunnel example. Limits as registered.
 
 use rcfd_api::case::Case;
 use rcfd_api::sim::Simulation;
@@ -142,7 +143,11 @@ fn b1_a_scalar_stays_between_its_bounds() {
 /// The cylinder of `example-projects/wind-tunnel/cases/cylinder-re100.toml` from a uniform velocity: same mesh, step and solver settings,
 /// 20 steps, with a temperature of 300 K; `wall` is the text of the cylinder.
 fn cylinder(wall: &str, convection: &str, key: &str) -> Simulation {
-    build(&format!(
+    build(&cylinder_text(wall, convection, key))
+}
+
+fn cylinder_text(wall: &str, convection: &str, key: &str) -> String {
+    format!(
         "[mesh]\ngenerator = \"cylinder_ogrid\"\nnx = 64\nny = 48\nr_in = 0.5\nr_out = 15.0\ngrading = 100.0\ndepth = 0.1\n\
          [physics]\nnu = 0.01\nrho = 1.0\ncp = 1.0\nconductivity = 0.0143\n\
          [initial]\nvelocity = [1.0, 0.0, 0.0]\ntemperature = 300.0\n\
@@ -152,7 +157,7 @@ fn cylinder(wall: &str, convection: &str, key: &str) -> Simulation {
          temperature = \"fixed\"\ntemperature_value = 300.0\n\
          [solver]\nalgorithm = \"piso\"\nconvection = \"{convection}\"\ndt = 0.0625\nend_time = 1.25\n{key}\
          [reports.wall]\ntype = \"heat_flow\"\npatch = \"cylinder\"\n[reports.far]\ntype = \"heat_flow\"\npatch = \"farfield\"\n"
-    ))
+    )
 }
 
 /// How far the temperature leaves `lo..hi` (K) in any step.
@@ -167,6 +172,57 @@ fn leaves(mut sim: Simulation, lo: f64, hi: f64) -> f64 {
     }
     assert_eq!(sim.failure(), None);
     beyond
+}
+
+/// The warnings SV339 of a built simulation.
+fn warned(sim: &Simulation) -> Vec<String> {
+    let all = rcfd_api::rules::dynamic_setup_diagnostics(sim);
+    let mine = all.iter().filter(|d| d.id == "SV339");
+    mine.map(|d| {
+        assert_eq!(d.path, "solver.transport_mass_error");
+        assert_eq!(d.severity, rcfd_api::rules::Severity::Warning);
+        d.message.clone()
+    })
+    .collect()
+}
+
+#[test]
+fn w1_w3_a_start_that_does_not_go_around_the_body_is_named() {
+    let text = cylinder_text("", "linear_upwind", "");
+    for (row, text) in [
+        ("W1 piso", text.clone()),
+        ("W1 pimple", text.replace("\"piso\"", "\"pimple\"")),
+        ("W3", text.replace("r_out = 15.0", "r_out = 30.0")),
+    ] {
+        let sim = build(&text);
+        let said = warned(&sim);
+        println!("{row} {said:?}");
+        assert_eq!(said.len(), 1, "{row}");
+        assert!(said[0].contains("transport_mass_error = \"removed\""), "{row}");
+        let cell = said[0].split("in cell ").nth(1).unwrap().split(' ').next().unwrap();
+        let x = sim.geom.mesh.cell_centres()[cell.parse::<usize>().unwrap()];
+        assert!(
+            x[0].hypot(x[1]) < 0.6,
+            "{row}: the cell is not beside the cylinder: {x:?}"
+        );
+    }
+}
+
+#[test]
+fn w2_where_the_start_harms_no_temperature_nothing_is_said() {
+    let text = cylinder_text("", "linear_upwind", "");
+    let mut stepped = build(&text);
+    stepped.step();
+    assert!(warned(&stepped).is_empty());
+    let (no_heat, _) = text.split_once("[reports.wall]").unwrap();
+    for (what, text) in [
+        ("removed", cylinder_text("", "linear_upwind", REMOVED)),
+        ("no temperature", no_heat.replace("enabled = true", "enabled = false")),
+        ("a start that closes", uniform(LOOSE)),
+        ("steady", uniform("algorithm = \"simplec\"\n")),
+    ] {
+        assert_eq!(warned(&build(&text)), Vec::<String>::new(), "{what}");
+    }
 }
 
 #[test]

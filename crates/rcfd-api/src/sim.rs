@@ -4495,7 +4495,7 @@ impl Simulation {
         crate::wall_force::WallPush::of(s, start.as_ref().unwrap_or(&s.body_force).as_ref())
     }
 
-    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730).
+    /// Set-ups that run but cannot be meant (SV315, SV316, SV317, ADR 1597), from the state at hand, and SV323 (ADR 1730), SV331 and SV339.
     pub fn setup_slips(&self) -> Vec<crate::rules::RuleDiagnostic> {
         match &self.engine {
             Engine::Steady(s) => {
@@ -4506,7 +4506,14 @@ impl Simulation {
                 slips.extend((bounded > 0).then(|| crate::symmetry_face_opt::rule(bounded, sums.len())));
                 slips
             }
-            Engine::Transient(s) => crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p),
+            Engine::Transient(s) => {
+                let mut slips = crate::setup_slips::of(&self.case, &self.geom, &s.u, &s.p);
+                if s.history.is_empty() {
+                    // SV339 (ADR 1859 D8)
+                    slips.extend(crate::mass_error_opt::open_start(&self.case, &self.geom, &s.phi, self.dt));
+                }
+                slips
+            }
             // SV323 (ADR 1730)
             Engine::VarDensity(_) => {
                 let flat = crate::flat_cells::Steepest::at_risk(&self.case, &self.geom.mesh);

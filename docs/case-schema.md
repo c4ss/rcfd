@@ -3445,6 +3445,9 @@ however much the gas changes. The fix sets a power of ten that passes. Most flow
 turn and drift apart, also with `simplec_boundary_compensation = true`. The limit is safe on every mesh and not sharp: some meshes settle above it. The way out is `pseudo_mode = "physical"` with
 `pseudo_dt` of at most `(h / U) / (K/3 - 1/alpha_u)`, with the cell length `h` along the flow and the speed `U` at the vent. No fix, as the step depends on the flow.
 
+**SV339** (warning, `solver`, at `solver.transport_mass_error`; [ADR 1859](adr/1859-f1803-registration-transport-without-the-mass-error-of-the-flow.md)) needs a built simulation: a run in time of constant density with a
+temperature, whose start velocity leaves more than 0.1 % of what a cell holds and passes on in the first step unbalanced. The temperature changes there without a cause. Set the key to `removed`; see [Mass error in transport](#mass-error-in-transport-solvertransport_mass_error-f-1803-adr-1859).
+
 **SV331** (info, `solver`, at `solver.symmetry_face_value`; [ADR 1818](adr/1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md)) needs a built simulation: with
 `face_centre`, the number of faces on symmetry planes where the change from the cell to the face is bounded. See [the key](#value-at-symmetry-planes-solversymmetry_face_value-f-1762-adr-1818).
 
@@ -4842,7 +4845,7 @@ temperature and `mass_error_<name>` for a scalar or species. Compare them with t
 Runs in time with a temperature gain most. There the temperature is carried by the flux at the start of the step, so in the first step by
 that of the start velocity. Such a start rarely goes around the bodies in the flow: a uniform start past a cylinder turns a uniform 300 K
 into 86 to 546 K in the first step, and the last of it leaves with the flow. The `continuity` monitor does not show this, because it
-belongs to the flux after the step. Scalars and species are carried by that later flux.
+belongs to the flux after the step. Scalars and species are carried by that later flux. The warning SV339 names such a start.
 
 The key is for constant density. It is refused with `fluid.density`, `multiphase.enabled`, `phase_change.enabled` and the compressible solver,
 and where a case carries nothing. The temperature of a [`k_omega_sst` run](#temperature-in-a-run-with-k_omega_sst-f-1796-adr-1852) has this
