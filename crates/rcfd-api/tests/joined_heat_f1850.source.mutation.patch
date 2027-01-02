@@ -1,0 +1,13 @@
+diff --git a/crates/rcfd-fv/src/energy.rs b/crates/rcfd-fv/src/energy.rs
+index 573786d8c..16314ca56 100644
+--- a/crates/rcfd-fv/src/energy.rs
++++ b/crates/rcfd-fv/src/energy.rs
+@@ -126,7 +126,7 @@ impl EnergySolver {
+         };
+         let vol = g.mesh.cell_volumes();
+         for (c, v) in vol.iter().enumerate() {
+-            add(self.source.as_ref().map_or(0.0, |s| s[c] * v));
++            let _ = v;
+             add(self.sink.as_ref().map_or(0.0, |k| -k[c] * v * self.t.values[c]));
+         }
+         for (p, flux) in (g.mesh.patches().iter())

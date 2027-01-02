@@ -1,0 +1,13 @@
+diff --git a/crates/rcfd-api/src/joined_heat.rs b/crates/rcfd-api/src/joined_heat.rs
+index fc692107e..c6748d836 100644
+--- a/crates/rcfd-api/src/joined_heat.rs
++++ b/crates/rcfd-api/src/joined_heat.rs
+@@ -6,7 +6,7 @@ use rcfd_fv::energy::JoinedHeat;
+ use serde_json::json;
+ 
+ /// Said above this part of the heat put in or taken out (D2).
+-const LIMIT: f64 = 0.01;
++const LIMIT: f64 = 0.02;
+ 
+ /// What is above the limit in `heat`, which `rho_cp` makes watts.
+ pub(crate) fn notice(heat: &JoinedHeat, rho_cp: f64, iteration: usize) -> Option<TimeNotice> {
