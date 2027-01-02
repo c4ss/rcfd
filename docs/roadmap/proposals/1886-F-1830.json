@@ -1,0 +1,9 @@
+{
+  "form": 1,
+  "adr": "1886",
+  "item": "F-1830",
+  "base": "04f537b22fb917ae40d9124709ca5a0adbe81684",
+  "status": "partial",
+  "note": "ADR 1886, 2027-01-02, partial: a gas of variable density takes solver.linear_upwind_gradient = point_neighbours, and solver.velocity_correction = face_flux in steady runs without gravity. Hosted so far: each scheme takes the gradient, the refusals, and the heat at a wall on tetrahedra against fine bricks (distance at most half, 0.45 in the trial). The other rows and the planted faults were not through when this was written. Not covered: a restart (G5), since the gas solver writes no restart file; layers over tetrahedra; whether a large case settles.",
+  "follow_ups": []
+}

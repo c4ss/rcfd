@@ -91,3 +91,21 @@ Written before any run of the new row. Known from the lead's trial of a turbulen
 The word `barth_jespersen` of `solver.linear_upwind_limiter` takes its range around points for a gas and across faces at constant density. The lead's pipe shows it: with `none` the pressure drop of a gas of one temperature equals that of constant density to 1e-8, with `barth_jespersen` the two are 0.6 percent apart (laminar 0.2). Request 1843 (F-1766) brings `barth_jespersen_points`, which means the range around points in both. So one recipe for both reads `barth_jespersen_points`. The docs of the limiter say so with that request; here the docs of the gradient key name the difference.
 
 **A trial of G9** after the lines above were committed: both runs on 1536 tetrahedra and the fine bricks (128 by 16) settle; heat 39 percent too low with the old keys, 18 percent with the new, a ratio of 0.45. Limit unchanged. The margin is 1.1, not the 2 expected: a coarse mesh stays coarse.
+
+## Amendment 3, 2027-01-02 10:10 UTC: hosted results, first part
+
+Code of 7edcd644c, joined with main. Windows, run 53237770092 of the pull request check, which had not ended when this was written: one of three shards of tests is through, no planted fault yet. Run 53237769898 (format, clippy, licences, the Studio, unit tests on Linux) is green. No limit changed.
+
+| Row | Hosted | Result |
+|---|---|---|
+| G2, velocity, energy, density | shard 2 | **met** |
+| G2, k and omega | shard 2 | **met** |
+| G7 and F3, what is served and refused | shard 2 | **met** |
+| G9, heat at a wall against fine bricks | shard 2 | **met** |
+| G1, G3, G4, G6, the warning of G7, G8, F1, F2 | shards 1 and 3 | not through |
+| G5 | none | **not covered**, fell away with amendment 1 |
+| five planted faults, and the older one for the density (F-1649) | shards of the mutations | not through |
+
+- A test that passes prints no values in the log. So the hosted run says that a limit holds, and not by how much; the sizes are those of the trials in amendments 1 and 2.
+- For G9 the trial had a ratio of 0.45 against the limit of 0.5. That is a small margin on a coarse mesh, and not a general gain of a half.
+- **The item stays partial** whatever the rest gives, because G5 is not covered.
