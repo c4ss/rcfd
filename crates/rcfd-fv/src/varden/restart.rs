@@ -1,8 +1,9 @@
-//! What a steady `low_mach` run carries from one iteration to the next, as named arrays for a restart file (F-1843, ADR 1899).
+//! What a steady run carries from one iteration to the next, as named arrays for a restart file (F-1843, ADR 1899).
 //! Gradients, limiters and most boundary values are made anew in every iteration; whatever is kept longer needs an array here.
 
 use super::{DensityMode, Eddy, InletValues, VarDensitySolver};
 use crate::bc::{FixedValue, Profile};
+use crate::ScalarField;
 use rcfd_core::vec3::Vec3;
 
 /// Named arrays of the state.
@@ -33,9 +34,19 @@ impl VarDensitySolver {
         given.collect()
     }
 
-    /// The state of a steady `low_mach` run; `None` for every other one.
+    /// The patches whose pressure and temperature follow from total values, in the same form.
+    fn stagnation_inlets(&self) -> Vec<(String, std::ops::Range<usize>)> {
+        let n = self.geom.n_internal;
+        let given = self.settings.inlets.iter().filter_map(|i| {
+            let faces = self.geom.mesh.patch(&i.patch)?.faces();
+            Some((i.patch.clone(), faces.start - n..faces.end - n))
+        });
+        given.collect()
+    }
+
+    /// The state of a steady run; `None` for one in time.
     pub fn restart_state(&self) -> Option<Arrays> {
-        if self.settings.transient.is_some() || self.settings.mode != DensityMode::LowMach {
+        if self.settings.transient.is_some() {
             return None;
         }
         let mut out: Arrays = Vec::new();
@@ -59,14 +70,23 @@ impl VarDensitySolver {
         for (name, faces) in self.mass_flow_inlets() {
             put(&format!("inlet.{name}.u"), flat(&ub[faces]));
         }
+        if self.settings.mode == DensityMode::Compressible {
+            put("h", self.h.values.clone());
+        }
+        let values = |q: &ScalarField| q.boundary_values(&self.geom);
+        let (pb, tb) = (values(&self.p), values(&self.t));
+        for (name, faces) in self.stagnation_inlets() {
+            put(&format!("inlet.{name}.p"), pb[faces.clone()].to_vec());
+            put(&format!("inlet.{name}.T"), tb[faces].to_vec());
+        }
         Some(out)
     }
 
     /// Take the state of [`Self::restart_state`] with the number of iterations made. The closure has to have its own state before.
     /// An error changes nothing.
     pub fn restore_state(&mut self, state: &[(String, Vec<f64>)], iteration: usize) -> Result<(), String> {
-        if self.settings.transient.is_some() || self.settings.mode != DensityMode::LowMach {
-            return Err("only a steady low_mach run takes the state of one".into());
+        if self.settings.transient.is_some() {
+            return Err("only a steady run takes the state of one".into());
         }
         let find = |name: &str| state.iter().find(|(n, _)| n == name).map(|(_, v)| v);
         let array = |name: &str, len: usize| match find(name) {
@@ -96,6 +116,25 @@ impl VarDensitySolver {
             Ok((name, vectors(&v)))
         });
         let inlets = inlets.collect::<Result<Vec<_>, String>>()?;
+        let enthalpy = match self.settings.mode {
+            DensityMode::Compressible => Some(array("h", n)?),
+            DensityMode::LowMach => None,
+        };
+        let totals = self.stagnation_inlets().into_iter().map(|(name, faces)| {
+            let of = |q: &str| array(&format!("inlet.{name}.{q}"), faces.len());
+            Ok((of("p")?, of("T")?, name))
+        });
+        let totals = totals.collect::<Result<Vec<_>, String>>()?;
+        for (ps, ts, name) in totals {
+            for (field, v) in [(&mut self.p, ps), (&mut self.t, ts)] {
+                let each = v.into_iter().map(|x| [x, 0.0, 0.0]).collect();
+                let bc = Box::new(FixedValue(Profile::PerFace(each)));
+                field.set_bc(&self.geom, &name, bc).map_err(|e| e.to_string())?;
+            }
+        }
+        if let Some(h) = enthalpy {
+            self.h.values = h;
+        }
         for (name, v) in inlets {
             let bc = Box::new(FixedValue(Profile::PerFace(v)));
             self.u.set_bc(&self.geom, &name, bc).map_err(|e| e.to_string())?;

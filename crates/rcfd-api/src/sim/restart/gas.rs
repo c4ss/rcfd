@@ -5,7 +5,6 @@ use super::{io, Simulation};
 use crate::case::Case;
 use crate::sim::{get_s, has_mesh_adapt, Engine};
 use rcfd_core::{Error, Result};
-use rcfd_fv::varden::DensityMode;
 use rcfd_io::container::Container;
 use serde_json::{json, Value};
 
@@ -58,12 +57,6 @@ impl Simulation {
             let alg = is("solver.algorithm", case);
             return Some(format!(
                 "{alg} with {gas}: a restart file holds no run in time with a gas"
-            ));
-        }
-        if s.mode != DensityMode::LowMach {
-            let mode = is("fluid.mode", case);
-            return Some(format!(
-                "{mode}: a restart file holds a gas of fluid.mode = \"low_mach\" only"
             ));
         }
         self.other_state()
@@ -198,6 +191,13 @@ impl Simulation {
             return Err(refused(format!(
                 "the file is of a run without a gas, and the case has {}",
                 is("fluid.density", &self.case)
+            )));
+        }
+        let mode = &meta[FLUID]["mode"];
+        if *mode != get_s(&self.case, "fluid.mode") {
+            return Err(refused(format!(
+                "the file holds fluid.mode = {mode} and the case has {}",
+                is("fluid.mode", &self.case)
             )));
         }
         let rounding = self.check_mesh_of_file(c, meta)?;

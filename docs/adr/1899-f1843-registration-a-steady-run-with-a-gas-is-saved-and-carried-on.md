@@ -80,7 +80,7 @@ Run 1, Windows, commit 8046a2f2b. Met: B1 to B5, N2, W1, W3, O1, P1, P2 (the fil
 - **N1, `body_ratio`: no case reads it.** The table above is wrong there. The ratio goes into the wall pressure of the next iteration and from there only into the gradient of the velocity correction without a body force. With gravity, the one case that has the ratio, that correction takes another path. So no number of a steady `low_mach` run follows from it. It stays in the file, since the solver keeps it between iterations and a later change may read it. N1 no longer names it; the other 14 entries were each read by at least one case.
 - **W2, the text of the warning.** The test looked for "7e-5, in the file 6e-5", the warning says "0.00007, in the file 0.00006". The values, the count and the entry of the report were right. The test takes the words of the program.
 
-## Addendum 1, 2027-01-02: results
+## Addendum 1, 2027-01-02: results of `low_mach`
 
 Run 1 was on Windows (commit 8046a2f2b), run 2 on Linux (e6de0b437, the same program; only the two tests of amendment 2 differ).
 
@@ -98,9 +98,29 @@ Run 1 was on Windows (commit 8046a2f2b), run 2 on Linux (e6de0b437, the same pro
 - **The corrected tests of N1 and W2 ran on Linux only.** Their program code is that of run 1.
 - **O2 on Linux: `h1_default_o1_points_hash` of `f733_restart_second_function` failed.** Its hash was recorded on Windows, and the test is on the list of those that a gate on Linux leaves out, [skip-list.tsv](../investigations/f1311-linux-gate/skip-list.tsv), since before this item. It passed in run 1. It tests a proposal of design points and runs no flow. The run should have left it out.
 
-`compressible` mode, a real gas and runs in time with a gas still write no file, and the run says so. `compressible` is the next step of this item, in a request of its own.
+A real gas and runs in time with a gas still write no file, and the run says so.
+## Amendment 3 (the second step: `compressible` mode; before any run of it)
+
+Asked for by the lead after `low_mach` was green. Design D2 changes: steady runs with `fluid.mode = "compressible"` write and take a file too. An ideal gas only; a real gas and runs in time stay refused.
+
+- **What this mode carries beyond the table above**, read from the source: the total enthalpy `h` of the cells, which the energy equation starts from; and the static pressure and temperature on an inlet of given total values, which the next iteration forms anew, but outputs read before it. Nothing else.
+- **D3 gains a pair**: a file of one `fluid.mode` into a case of the other is an error that names both.
+- **W1**: that pair in both directions, in place of "`low_mach` into `compressible` is refused because no file exists there". **W3**: the row "gas `compressible`" goes, since this run writes a file now.
+- **N1** gains `h`; **N2** gains a `compressible` case with 24 arrays.
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| B6 | bits, as B1, N = 24, `compressible` mode, a channel of air at a Mach number of 0.3 with one heated wall: an inlet of total values with each of `simple`, `simplec` and laminar, `k_omega_sst`; an inlet of given speed with `simplec`, `k_omega_sst` | 0 differing | row 1 | 0 | exact | code verification |
+| B7 | as B5 through the program, 1 and 2 threads, `compressible`, total values, `simplec`, `k_omega_sst` | equal bytes | row 1 | equal | exact | code verification |
+
+Both planted faults stand for this mode too: B6 is in the same test as B1. An inlet of given mass flow diverged in this channel within 10 iterations in a trial without any file, with the program of `low_mach`, so this mode has no row with one.
+
+## Addendum 2, 2027-01-02: `compressible`, what was run and what was not
+
+- **Run on a local machine, through the program, as a trial and not as the judging run:** the channel of B6 with each of an inlet of total values and one of given speed, `simple` and `simplec`, laminar and `k_omega_sst`, stopped after 12 of 24 iterations and carried on by both options: `restart.rcfd` and `solution.vtu` have equal bytes, 16 of 16. The channel of 120 by 60 cells, total values, `simplec`, `k_omega_sst`, 1 and 2 threads: equal, 4 of 4. The eight runs without any file end in the bytes of the program before this step.
+- **Not run yet: the tests of amendment 3** (B6, B7, N1 with `h`, N2 with 24 arrays, W1 with the new pair), and both planted faults with them. They are compiled and run first in the checks of the request, which judge them. The results of `low_mach` above are those of the program before this step; its tests run there again.
 
 ## For the lead: roadmap entries
 
 - F-1843, "A steady run with a gas is saved and carried on": new; done if all rows hold.
-- The `compressible` mode and runs in time with a gas: items of their own; the cost is in the results.
+- Runs in time with a gas: an item of its own; the cost is in the results.

@@ -1,11 +1,11 @@
 // ADR 1899: the record of this file, the primary ADR of its tests.
 //! F-1843 (ADR 1899): a steady run with an ideal gas that is stopped, saved and carried on gives the bits of the uninterrupted
-//! run. Rows B1 to B3 (bits), N1 and N2 (each array), W1 (files of the wrong kind), W2 (other gas data), W3 (the warning of a run
+//! run. Rows B1 to B3 and B6 (bits), N1 and N2 (each array), W1 (files of the wrong kind), W2 (other gas data), W3 (the warning of a run
 //! that writes no file). Row B4 and B5 are in `rcfd-cli`.
 
 mod f1843;
 
-use f1843::{held, Channel, CHANNEL, FLOW};
+use f1843::{compressible, held, Channel, CHANNEL, FLOW, TOTAL};
 use rcfd_api::case::Case;
 use rcfd_api::runctl::{self, RunOptions};
 use rcfd_api::sim::Simulation;
@@ -95,7 +95,7 @@ fn differing(a: &Bits, b: &Bits) -> Vec<String> {
     pairs.map(|(x, _)| x.0.clone()).collect()
 }
 
-/// B1 to B3.
+/// B1 to B3 and B6.
 #[test]
 fn b1_to_b3_the_bits_of_the_uninterrupted_run() {
     let dir = tmp("bits");
@@ -166,6 +166,7 @@ fn n1_each_array_is_read_by_the_next_iteration() {
         "p_th",
         "mass 0",
         "mass 1",
+        "h",
         "turb.k",
         "turb.omega",
         "turb.mu_t",
@@ -242,19 +243,26 @@ fn refused(id: &str, t: &str, file: &Path, words: &[&str]) {
 #[test]
 fn n2_an_array_of_another_length_or_none_is_refused() {
     let dir = tmp("cut");
-    let t = Channel { inlet: FLOW, ..CHANNEL }.text();
+    let low_mach = Channel { inlet: FLOW, ..CHANNEL }.text();
+    for (t, count) in [(low_mach, 22), (compressible("simplec", true, TOTAL), 24)] {
+        cut_or_left_out(&dir, &t, count);
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+fn cut_or_left_out(dir: &Path, t: &str, count: usize) {
     let (file, other) = (dir.join("r.rcfd"), dir.join("other.rcfd"));
-    let mut a = sim(&t);
+    let mut a = sim(t);
     steps(&mut a, 2);
     a.save_restart(&file).unwrap();
     let c = Container::read_file(&file).unwrap();
     let arrays = c.names().into_iter().filter(|n| !matches!(*n, "meta" | "mesh"));
     let arrays: Vec<&str> = arrays.collect();
-    assert_eq!(arrays.len(), 22, "{arrays:?}");
+    assert_eq!(arrays.len(), count, "{arrays:?}");
     for name in arrays {
         let short = name.trim_start_matches("turb.");
         changed(&file, &other, |n, b| (n != name).then_some(b));
-        refused("N2 left out", &t, &other, &[&format!("'{short}'")]);
+        refused("N2 left out", t, &other, &[&format!("'{short}'")]);
         // a section is its numbers of 8 bytes, whatever stands before them
         let mut cut = Container::new();
         let v = c.get_f64s(name).unwrap();
@@ -264,12 +272,11 @@ fn n2_an_array_of_another_length_or_none_is_refused() {
         });
         refused(
             "N2 cut",
-            &t,
+            t,
             &other,
             &[&format!("'{short}'"), &format!("{} values", v.len() - 1)],
         );
     }
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 const WALLS: &str = "[boundaries.xmin]\nvelocity = \"fixed\"\n[boundaries.xmax]\nvelocity = \"fixed\"\n[boundaries.ymin]\nvelocity = \"fixed\"\n[boundaries.ymax]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n";
@@ -352,12 +359,11 @@ fn w1_a_file_of_the_wrong_kind_is_refused() {
         &of_gas,
         &["solver.algorithm = \"pimple\""],
     );
-    refused(
-        "W1 gas into compressible",
-        &gas(STEADY, "compressible", IDEAL),
-        &of_gas,
-        &["fluid.mode = \"compressible\""],
-    );
+    let compressible = gas(STEADY, "compressible", IDEAL);
+    let of_compressible = write("compressible", &compressible);
+    let modes = ["fluid.mode = \"compressible\"", "fluid.mode = \"low_mach\""];
+    refused("W1 low_mach into compressible", &compressible, &of_gas, &modes);
+    refused("W1 compressible into low_mach", &with_gas, &of_compressible, &modes);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -426,10 +432,6 @@ fn w3_the_warning_names_the_setting_that_is_the_reason() {
         (
             gas(PIMPLE, "low_mach", IDEAL),
             vec!["solver.algorithm = \"pimple\"", "fluid.density = \"ideal_gas\""],
-        ),
-        (
-            gas(STEADY, "compressible", IDEAL),
-            vec!["fluid.mode = \"compressible\""],
         ),
         (gas(STEADY, "compressible", real), vec!["fluid.density = \"real_gas\""]),
         (
