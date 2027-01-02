@@ -1,0 +1,69 @@
+# ADR 1902: F-1846 registration: the height of the wall layers by place, and a table of what was reached
+
+Status: **REGISTERED 2027-01-02, before any code of F-1846 and any run of its checks.** Results go in addenda at the end; nothing above them is changed after a run.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: `docs/adr/briefs/f1846-stack-height-by-place.md` ([the brief](briefs/f1846-stack-height-by-place.md)). Rules: `docs/process/agent-rules.md`, version 10.
+
+Size (agent): todo; 0; 0; 0; 90000
+
+## What is there already
+
+Read in `crates/rcfd-mesh/src/boundary_layers.rs`, as [ADR 1805](1805-f1749-registration-prism-layers-on-the-named-walls-of-a-brought-mesh.md) and [ADR 1844](1844-f1788-registration-wall-layers-at-sharp-edges-and-corners.md) have it:
+
+- **The height already differs by place.** Each point of the wall has its own. It is at most a third of the distance to the opposite wall, and along the wall it changes by at most 0.5 of the length of an edge, also across the edge between two groups.
+- **The height already differs by group.** Each group has its stack. Points on a common edge have the smaller first height, the smaller total and the larger count.
+- **In a narrow place the growth gives way, down to 1, and the count stays.** If that is still too high, all layers become lower together, the first one too. So the first height is **not** kept there.
+- **The report** has per wall the smallest and largest height, the area with the full stack and the count, and `step_to_free`, the free cell over the last layer: median by number of cells, largest, place. It does not say over how much of the wall a height was reached. A mesh that is only inspected has none of it.
+
+Missing are the table by area, the same for a mesh that is there, a warning, a stack that keeps its first height and growth and gives up layers, and a passage of the first height between two groups: today it jumps from one point to the next.
+
+With the count kept, the last layer of a low stack is hardly higher than the first, while the free cell is not smaller than elsewhere. That makes the ratio large in a narrow place.
+
+## Design, part 1: the table
+
+- **D1, one measure on the mesh.** From each face of a wall the cells are followed away from it, as long as a cell has one face opposite (a prism on a triangle, or a hexahedron). This gives for the face: the number of layers, their height, the height of the last one, and the free cell behind it. The heights are measured as in D14 of ADR 1844: twice the distance of a layer's centre from the face, four times for a tetrahedron or pyramid. Where the cells run through to another boundary there is no free cell, and the patch is left out. So is a patch without a single layer.
+- **D2, the table.** For each group `reached` has: `wanted` (the height asked; none if the mesh does not say), `height` and `layers`, each with the smallest, tenth, middle and largest value **by area**, `without` (the area without layers), and `free_over_last` with the middle by area, the largest, its place, and the area above the limit of D4. The tenth is the value below which a tenth of the area lies. A face without layers counts with 0.
+- **D3, where.** In the reply of `build_mesh` with layers, in `inspect_mesh` and `check_case_mesh`, and in the output of `check-mesh`, under `layers`. What was wanted is read from the recipe in an `.rcfdmesh` file. No text of a tool changes.
+- **D4, the warning.** If the free cell is more than **3** times the last layer over more than **1 percent** of a group's area, a warning names the group, the share of area, the largest ratio and its place. The 3 is the upper end of the usual advice of 2 to 3, as the lead gave it. I looked for an open published source and found none, so it is a convention and not a proven limit. Interpolating between two cells of heights 1 and r has an error of first order in (r - 1)/(r + 1), which is one half at 3. The 1 percent keeps single cells quiet, and a groove of a few percent of the wall still speaks. Addendum 1 of ADR 1844 has medians of 8 to 15 for edges of 0.1 over a stack of 0.04, so most meshes with long wall edges will get this warning. That is meant.
+
+## Design, part 2: the stack by place
+
+- **D5, what gives way.** A group in `layers` may have `"narrow": "growth"` or `"narrow": "count"`. `growth` is what holds today and without the key. With `count` the height at each point stays as today. The number of layers there is the smallest whose full stack, with the first height and growth asked, is at least that high. Then the growth is lowered a little so that the stack ends exactly at the height. So the first height is kept wherever the height is at least the first height, and the top stays as smooth as it is now. Below the first height there is one layer.
+- **D6, fewer layers beside more.** Where two points of a wall triangle have different counts, the upper layers close at the point with fewer: the cell there is a pyramid or a tetrahedron. This is what already happens beside a point without layers, now layer by layer.
+- **D7, how fast.** The limit on the total height stays 0.5 of the edge length. New, between two groups with different first heights: from one point to the next along the wall the first height grows by at most a factor of **1.5**, starting from the common edge. It is a ratio between neighbours because a solver sees neighbouring cells. Meshes whose groups have one first height do not change.
+- **D8, not in this item.** Shorter wall edges where the stack is low. Without them the free cells keep the size of the wall edges, and the ratio may stay above 3 also with `count`. The table shows it.
+
+## Checks
+
+New tests: `crates/rcfd-mesh/tests/layer_table_f1846.rs` (T1 to T3), `crates/rcfd-workspace/tests/stack_by_place_f1846.rs` (the others). Shapes, general ones in units of their own:
+
+- **pipe with a groove:** 24 sides, radius 1, length 4, with a groove round it 0.15 wide and 0.3 deep;
+- **step in a bore:** radius 1, from the middle on 0.4, length 4;
+- **closing walls:** a channel 4 long and 1 wide whose height falls from 1 to 0.1.
+
+Edges of 0.2, stack of 10 layers from 0.005 with a growth of 1.2 (total 0.130).
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| T1 | table of a box of prisms under tetrahedra made by hand, with two stack heights over known shares of the area | every value of the table to 1e-12 | by hand | 1e-15 | 1e3 | code verification |
+| T2 | a structured box, and a mesh of tetrahedra alone | no table | D1 | as stated | exact | code verification |
+| T3 | a ratio of 2.9 everywhere, of 3.1 over 0.9 percent, and of 3.1 over 1.1 percent of the area | no warning, none, one | D4 | as stated | exact | code verification |
+| T4 | the three shapes: the table of the reply against that of `inspect_mesh` of the written file | equal; largest `free_over_last` equals that of `step_to_free` to 1e-12 | D1, D3 | equal | exact; 1e-15 | code verification |
+| T5 | the three shapes: the warning | each of them has it | by hand: edges of 0.2 over a last layer of at most 0.026 | ratio of 5 and more | 2 | code verification |
+| P1 | `narrow` left out, and `"growth"` | the same `content_hash`; that of the shapes of ADR 1844 as before this item | D5 | equal | exact | unchanged default output |
+| P2 | `"count"`: the first height at every point where the total is at least that high, on walls where one direction serves all faces | 1e-9 relative to the one asked | D5 | 1e-15 | 1e6 | code verification |
+| P3 | `"count"` in the closing walls: the count at a point against the one by hand from the height there | equal | D5 | equal | exact | code verification |
+| P4 | `"count"`, the three shapes: mesh check, steepest angle, volume | no error; 85 degrees; 1e-9 of the volume of the surface | limits of ADR 1844 | 75 degrees | 10 | code verification |
+| P5 | change of the total height along every wall edge, also across two groups of different stacks | 0.5 of the edge length, to 1e-9 | the limit that is there | 0.5 | 1e-9 | code verification |
+| P6 | pipe whose groove has half the first height of the rest and a quarter of it: ratio of the first heights of two neighbouring points | 1.5, to 1e-9 | D7 | 1.5 | 1e-9 | code verification |
+| P7 | the last 0.2 of the closing walls, where the gap is 0.1 to 0.145: middle of the free cell over the last layer by area, with `"count"` over that with `"growth"` | 0.7 | by hand: at a height of 0.033 the last layer is 0.0033 with ten layers and 0.0084 with five; at 0.048 it is 0.0048 and 0.011 with six | 0.4 | 0.3 | solution verification |
+| P8 | laminar flow through the closing walls with both, and with half the edges and twice the layers: pressure loss, friction at the narrow end, iterations | none, reported | | not known | | solution verification (measured only) |
+| P9 | the tests of F-1749 and F-1788, unchanged | as they are | | as they are | exact | unchanged default output |
+
+**Planted faults,** committed. M1: the values of the table are taken by number of faces, not by area (T1 must fail). M2: `"count"` lowers the growth as before (P2). M3: the first height jumps at the edge of two groups (P6). M4: the upper layers close at the point with more layers (P4 or P3).
+
+**What the page on meshing says.** How to read the table, what the warning means and what helps against it (shorter wall edges, more layers, `"narrow": "count"`), and by how much `"count"` changed the three shapes. About the flow only what P8 shows.
+
+**Order.** Part 1 is a pull request of its own and goes first. Part 2 follows, stacked on it.
+
+**Decision rule.** **Done** if T1 to T5, P1 to P6 and P9 hold, the faults are caught, and P8 is reported. If P7 is missed, the key stays and the page says that it kept the first height but did not help the ratio. If P9 fails at a mesh with two first heights, the code changes, not the test.
