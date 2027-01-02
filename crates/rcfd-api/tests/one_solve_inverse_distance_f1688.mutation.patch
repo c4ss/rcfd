@@ -1,0 +1,14 @@
+# expect-fail: cargo test -p rcfd-api --release --target-dir target/mutation --test one_solve_inverse_distance_f1688 p6_once_gives_the_mesh_of_a_solve_at_every_step
+diff --git a/crates/rcfd-api/src/dynmesh.rs b/crates/rcfd-api/src/dynmesh.rs
+index 52a34aabd..fb079fcd6 100644
+--- a/crates/rcfd-api/src/dynmesh.rs
++++ b/crates/rcfd-api/src/dynmesh.rs
+@@ -1309,6 +1309,8 @@ fn no_single_solve(case: &Case) -> Option<&'static str> {
+             "one solve per direction of motion needs a prescribed motion (shifts and a turn about a fixed axis), not a body or a \
+              solved motion: leave the key at \"every_step\"",
+         )
++    } else if get_s(case, "dynamic_mesh.smoothing.method") == "inverse_distance" {
++        Some("refused")
+     } else {
+         None
+     }

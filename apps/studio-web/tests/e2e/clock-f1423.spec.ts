@@ -171,7 +171,8 @@ interface Seen {
 }
 interface Log {
   seen: Seen[];
-  touch: { t: number; frame: number } | null;
+  /** `seen`: how many were noted before it. */
+  touch: { t: number; frame: number; seen: number } | null;
 }
 type Recording = typeof window & { log: Log; frame: number };
 
@@ -199,7 +200,7 @@ const record = (page: Page) =>
     };
     requestAnimationFrame(tick);
     new MutationObserver(note).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-    window.addEventListener('keydown', () => (w.log.touch ??= { t: Date.now(), frame: w.frame }), { capture: true });
+    window.addEventListener('keydown', () => (w.log.touch ??= { t: Date.now(), frame: w.frame, seen: w.log.seen.length }), { capture: true });
   });
 const recorded = (page: Page) => page.evaluate(() => (window as unknown as Recording).log);
 
@@ -306,7 +307,8 @@ test('C9: the person stops a replay by the slider, and no tool moves the clock u
   await wing.waitForTimeout(1500);
   const own = await recorded(wing);
   const other = await recorded(history);
-  const after = own.seen.filter((s) => s.t >= own.touch!.t);
+  // of the frame of the touch only the last one is drawn after it; of a later frame every one counts
+  const after = own.seen.slice(own.touch!.seen).filter((s, i, all) => s.frame !== own.touch!.frame || all[i + 1]?.frame !== s.frame);
   console.log(`C9: the hand at frame ${own.touch!.frame}; then ${JSON.stringify(after.map((s) => [s.frame, s.clock]))}; the other window ${JSON.stringify(other.seen.map((s) => [s.t - own.touch!.t, s.clock]))} ms`);
   expect(after[0]!.frame - own.touch!.frame).toBeLessThanOrEqual(1);
   for (const s of after) expect(s.clock).toBe(0);

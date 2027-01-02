@@ -6,7 +6,7 @@
 //! "reactions": [{"equation", "line", "reactants": [[index, nu]], "products": [[index, nu]], "reversible",
 //! "type": "elementary" | "three_body" | "falloff", "arrhenius": [A, b, Ta], "low": null | [..], "troe": null | [alpha, T3, T1, T2],
 //! "rev": null | [..], "efficiencies": [..], "collider": null | index, "dnu", "orders" (only with forward orders, ADR 1202):
-//! [[index, order]]}]}`. Units are SI (`A` in the units of the reaction order, `Ta` in K). An absent Troe `T2` is stored as `null`.
+//! [[index, order]], "plog" (only with rates over pressure, ADR 1767): [[ln p, [[A, b, Ta]]]]}]}`. Units are SI (`A` in the units of the reaction order, `Ta` in K). An absent Troe `T2` is stored as `null`.
 
 use crate::mech::{Kind, MechError, Mechanism, Nasa9Range, Reaction, Species};
 use serde_json::{json, Value};
@@ -78,6 +78,10 @@ pub fn to_json(m: &Mechanism) -> Value {
             if !r.orders.is_empty() {
                 o["orders"] = pairs(&r.orders);
             }
+            // ADR 1767: likewise for rates tabulated over pressure
+            if !r.plog.is_empty() {
+                o["plog"] = json!(r.plog);
+            }
             o
         })
         .collect();
@@ -141,6 +145,21 @@ fn read_pairs(v: &Value, ns: usize, what: &str) -> Result<Vec<(usize, f64)>, Mec
             }
         })
         .collect()
+}
+
+fn read_plog(v: &Value) -> Result<Vec<(f64, Vec<[f64; 3]>)>, MechError> {
+    let mut out: Vec<(f64, Vec<[f64; 3]>)> = Vec::new();
+    for e in v.as_array().map_or_else(|| err("'plog' must be an array"), Ok)? {
+        let ln_p = f64_of(e.get(0).unwrap_or(&Value::Null), "plog ln p")?;
+        let Some(k) = e.get(1).and_then(Value::as_array).filter(|k| !k.is_empty()) else {
+            return err("plog: entries are [ln p, [[A, b, Ta], ..]]");
+        };
+        if out.last().is_some_and(|x| x.0 >= ln_p) {
+            return err("plog: the pressures must increase");
+        }
+        out.push((ln_p, k.iter().map(|k| arr_n(k, "plog rate")).collect::<Result<_, _>>()?));
+    }
+    Ok(out)
 }
 
 /// Read a mechanism written by [`to_json`].
@@ -260,6 +279,10 @@ pub fn from_json(v: &Value) -> Result<Mechanism, MechError> {
             dnu: f64_of(get(r, "dnu")?, "dnu")?,
             orders: match r.get("orders") {
                 Some(o) => read_pairs(o, ns, "orders")?,
+                None => Vec::new(),
+            },
+            plog: match r.get("plog") {
+                Some(p) => read_plog(p)?,
                 None => Vec::new(),
             },
         });

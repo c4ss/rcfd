@@ -5,6 +5,6 @@
   "base": "b4656dda6495cf175bb69a25140db741b4f6de90",
   "status": "partial",
   "note": "ADR 1772, 2026-12-31, partial: with inverse_distance and inverse_volume the displacement of a stretched mesh is solved until no cell would still move. A poppet that goes 6 mm down keeps at least 0.47 of the size of its worst cell on Linux and 0.61 on Windows (limit 0.4), where the default laplacian leaves 0.01 and turns a cell over. A solve that misses its aim says so once, and a compressible run ends with a message at a cell pressed flat. laplacian and exponent 0 keep every bit. Runs 53000115079, 53000147245, 53006653947 and 53007545350.",
-  "gap": "The limit of the control of P1, which shows that the default fails on the poppet, was changed after a run: 0.010 on Linux where below 0 was registered, now at most 0.1. The default is still laplacian; inverse_volume as default would move stored results and is a question to the maintainer. No method is safe on every mesh. solves = \"once\" with inverse_distance is still refused at the key. The coupled solid and [mesh.sliding] stay silent when laplacian misses its aim.",
+  "gap": "The limit of the control of P1, which shows that the default fails on the poppet, was changed after a run: 0.010 on Linux where below 0 was registered, now at most 0.1. The default is still laplacian; inverse_volume as default would move stored results and is a question to the maintainer. No method is safe on every mesh. The coupled solid and [mesh.sliding] stay silent when laplacian misses its aim.",
   "follow_ups": []
 }
