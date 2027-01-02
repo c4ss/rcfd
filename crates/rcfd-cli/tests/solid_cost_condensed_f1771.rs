@@ -223,7 +223,7 @@ fn m8_two_short_runs_say_the_same_and_a_long_one_its_numbers() {
         line(1.26, 160_000_000),
         line(12.3, 160_000_000),
     ];
-    println!("M8 {one}\n{long}");
+    println!("M8 {one}\nM8 {other}\nM8 {long}");
     assert_eq!(one, other, "M8");
     assert!(
         long.contains("12.3 s") && long.contains("0.2 GB of memory at most"),
