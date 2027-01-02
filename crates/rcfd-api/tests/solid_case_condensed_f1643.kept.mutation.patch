@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_condensed_f1643 s2_s4_the_condensed_bodies_give_the_same_answer
+diff --git a/crates/rcfd-fem/src/contact/condense.rs b/crates/rcfd-fem/src/contact/condense.rs
+index 348e84caa..381ca0271 100644
+--- a/crates/rcfd-fem/src/contact/condense.rs
++++ b/crates/rcfd-fem/src/contact/condense.rs
+@@ -429,7 +429,7 @@ impl Condensed {
+             };
+             self.told.steps += steps;
+             count(|w| w.steps += steps);
+-            x = found;
++            x = Some(l.factor.solve(&g));
+         }
+         let x = match x {
+             Some(x) => x,

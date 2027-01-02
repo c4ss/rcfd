@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_flat_face_f1666 c_the_free_face_is_the_interpolation_to_no_force
+diff --git a/crates/rcfd-api/src/solid_case/flat_faces.rs b/crates/rcfd-api/src/solid_case/flat_faces.rs
+index ef7547df7..ea527eb28 100644
+--- a/crates/rcfd-api/src/solid_case/flat_faces.rs
++++ b/crates/rcfd-api/src/solid_case/flat_faces.rs
+@@ -249,7 +249,7 @@ impl SolidCase {
+             return Err(errs);
+         }
+         for f in &faces {
+-            for &n in f.nodes.iter().filter(|&&n| n != f.first) {
++            for &n in f.nodes.iter().filter(|&&n| n != f.first).skip(1) {
+                 model
+                     .add_constraint(row(f.direction, n, f.first))
+                     .map_err(|e| vec![diag(t, &format!("{TABLE}.{}", f.name), e.to_string())])?;

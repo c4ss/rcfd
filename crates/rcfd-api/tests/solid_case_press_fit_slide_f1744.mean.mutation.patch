@@ -1,0 +1,11 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_press_fit_slide_f1744 n1
+diff --git a/crates/rcfd-fem/src/contact/normals.rs b/crates/rcfd-fem/src/contact/normals.rs
+--- a/crates/rcfd-fem/src/contact/normals.rs
++++ b/crates/rcfd-fem/src/contact/normals.rs
+@@ -66,5 +66,5 @@
+     ring.remove(&node);
+     let fitted = quadratic(reference, node, &ring, mean);
+     // it leans no more than the faces up to the next nodes, else the nodes do not lie on a smooth surface
+-    fitted.filter(|n| dot(*n, mean) >= spread).unwrap_or(mean)
++    fitted.filter(|n| dot(*n, mean) >= spread + 2.0).unwrap_or(mean)
+ }

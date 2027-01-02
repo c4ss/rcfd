@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-fem --target-dir target/mutation --test layout_mould u1_no_undercut_whatever_the_numbers_are
+diff --git a/crates/rcfd-fem/src/layout/mould.rs b/crates/rcfd-fem/src/layout/mould.rs
+--- a/crates/rcfd-fem/src/layout/mould.rs
++++ b/crates/rcfd-fem/src/layout/mould.rs
+@@ -161,7 +161,7 @@
+             self.each_row(way, |first, own| {
+                 for (i, &v) in all[own..own + self.n[1]].iter().enumerate() {
+                     let o = &mut out[first + i * self.strides[1]];
+-                    *o = f64::min(*o, v);
++                    *o = if way { v } else { f64::max(*o, v) };
+                 }
+             });
+         }

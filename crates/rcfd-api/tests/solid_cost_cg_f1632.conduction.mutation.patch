@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_cost_cg_f1632 q3_the_conduction
+diff --git a/crates/rcfd-api/src/solid_case/cost.rs b/crates/rcfd-api/src/solid_case/cost.rs
+index 94bf6d7f8..33c23d288 100644
+--- a/crates/rcfd-api/src/solid_case/cost.rs
++++ b/crates/rcfd-api/src/solid_case/cost.rs
+@@ -434,7 +434,7 @@ impl Cost {
+             let f = conduction(heat, setup.model.mesh())?;
+             let most = BASE + mesh_bytes(&setup.model) + f.bytes + f.matrices;
+             c.conduction_most = most > c.memory_bytes;
+-            c.memory_bytes = c.memory_bytes.max(most);
++            let _ = most;
+             c.conduction = Some(f);
+         }
+         Some(c)

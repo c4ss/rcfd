@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_node_set_of_body_f1743 a_each_body_moves_by_itself
+diff --git a/crates/rcfd-api/src/solid_case/node_set_body.rs b/crates/rcfd-api/src/solid_case/node_set_body.rs
+index 4e517c204..5404c6a02 100644
+--- a/crates/rcfd-api/src/solid_case/node_set_body.rs
++++ b/crates/rcfd-api/src/solid_case/node_set_body.rs
+@@ -49,7 +49,7 @@ impl SolidCase {
+             };
+             own.extend(elements.iter().flat_map(|&e| mesh.element_nodes(e)));
+         }
+-        let kept: Vec<usize> = nodes.into_iter().filter(|n| own.contains(n)).collect();
++        let kept: Vec<usize> = nodes.into_iter().filter(|n| own.contains(n) || !own.is_empty()).collect();
+         if kept.is_empty() {
+             let what = match str_at(v, "by") {
+                 "box" => "lies in the box",

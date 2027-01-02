@@ -1,0 +1,13 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_press_fit_f1736 w1
+diff --git a/crates/rcfd-api/src/solid_case/fits.rs b/crates/rcfd-api/src/solid_case/fits.rs
+--- a/crates/rcfd-api/src/solid_case/fits.rs
++++ b/crates/rcfd-api/src/solid_case/fits.rs
+@@ -123,7 +123,7 @@ impl JointFit {
+     /// adds that distance to it (F-1736, ADR 1792).
+     pub fn drawn_warning(&self) -> Option<String> {
+         let [low, high] = self.fit.gap?;
+-        let (drawn, place) = if low.0.abs() > high.0.abs() { low } else { high };
++        let (drawn, place) = high;
+         if self.ignored || !(self.interference > 0.0 && drawn.abs() > DRAWN * self.interference) {
+             return None;
+         }

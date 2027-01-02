@@ -1,0 +1,8 @@
+{
+  "form": 1,
+  "adr": "1819",
+  "item": "F-1763",
+  "base": "2bb18f9e3bd2a934d472e08626d4fb6e15ee91cd",
+  "status": "done",
+  "note": "ADR 1819, 2027-01-01, done: a solid run with sliding = \"small\" ends when a body went more than three mean edges of the faces opposite in a direction that no constraint, tie, friction or closed contact holds. The message names the body, the way, the contact and the remedies: friction, a small load or one held node. Normals of flat faces that lean by chance do not count as a hold. A ring that a constraint moves over the same way, and one that lands on a floor after it, go on. Before, such a run ended with a warning and numbers without meaning. Not for sliding = \"finite\". The whole gate has not run with it."
+}

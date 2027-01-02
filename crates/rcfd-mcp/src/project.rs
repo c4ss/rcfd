@@ -398,7 +398,8 @@ pub(crate) fn tools() -> Vec<Tool> {
                         "axis": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "axis of the radial extent and the revolution measure (default [0, 0, 1])"},
                         "origin": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3, "description": "a point on that axis (default [0, 0, 0])"},
                         "offset": {"type": "integer", "minimum": 0},
-                        "limit": {"type": "integer", "minimum": 1, "maximum": rcfd_workspace::inventory::MAX_LIMIT, "description": "regions per page (default 100); a page also stops under the size budget"}
+                        "limit": {"type": "integer", "minimum": 1, "maximum": rcfd_workspace::inventory::MAX_LIMIT, "description": "regions per page (default 100); a page also stops under the size budget"},
+                        "shape": {"type": "object", "description": "walls, draft, volume of a closed surface instead (docs/mcp-tools.md)"}
                     }),
                     &[],
                 )

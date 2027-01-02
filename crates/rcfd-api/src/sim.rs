@@ -707,8 +707,8 @@ fn sliding_sector_pair(
 }
 
 /// Build the mesh described by the case: the mesh file (scaled by `mesh.scale`) or the generator's mesh, without the cells
-/// of the zones of `[mesh.exclude]` (F-1119, ADR 1281), then the case's `[mesh.transform]` (ADR 0155; without one, or with
-/// an angle of 0, the mesh is exactly the one built).
+/// of the zones of `[mesh.exclude]` (F-1119, ADR 1281), shaped by `[mesh.reshape]` (F-1573, ADR 1757), then the case's
+/// `[mesh.transform]` (ADR 0155; without one, or with an angle of 0, the mesh is exactly the one built).
 pub fn build_mesh(case: &Case) -> std::result::Result<Mesh, Vec<Diagnostic>> {
     cancel::point();
     let mesh = crate::mesh_exclude::apply(case, build_untransformed_mesh(case)?)?;

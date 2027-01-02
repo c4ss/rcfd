@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_tie_interference_f1737 a_two_blocks
+diff --git a/crates/rcfd-fem/src/tie.rs b/crates/rcfd-fem/src/tie.rs
+index 494f352b8..e5223bad9 100644
+--- a/crates/rcfd-fem/src/tie.rs
++++ b/crates/rcfd-fem/src/tie.rs
+@@ -863,7 +863,7 @@ pub fn tie(model: &SolidModel, slave: &str, master: &str, options: &TieOptions)
+         }
+         terms += t.len();
+         // ADR 1793 D1: no share of the held components, whose part of the normal is 0
+-        let value = normals.get(s).map_or(0.0, |n| -overlap * n[*c]);
++        let value = normals.get(s).map_or(0.0, |n| overlap * n[*c]);
+         constraints.push(Constraint::linear(t, value));
+     }
+     Ok(TieReport {

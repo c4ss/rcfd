@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test mesh_reshape_f1573 t_a_move_that_spoils_a_cell
+diff --git a/crates/rcfd-mesh/src/morph.rs b/crates/rcfd-mesh/src/morph.rs
+index ee902e684..fe88a2e6e 100644
+--- a/crates/rcfd-mesh/src/morph.rs
++++ b/crates/rcfd-mesh/src/morph.rs
+@@ -323,7 +323,7 @@ pub fn settle(
+     match best {
+         Some((works, cell)) => {
+             // below the whole move, which did not work
+-            let share = ((works / most).min(0.9995) * 1000.0 - 1e-6).floor().max(0.0) / 1000.0;
++            let share = ((works / most).max(1.0) * 1000.0 - 1e-6).floor().max(0.0) / 1000.0;
+             Ok(Err(NoRoom { share, cell }))
+         }
+         None => merr("no share of the move was tried"),

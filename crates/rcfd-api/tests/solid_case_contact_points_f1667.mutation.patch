@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-api --target-dir target/mutation --test solid_case_contact_points_f1667 q2_q3
+diff --git a/crates/rcfd-fem/src/contact/points.rs b/crates/rcfd-fem/src/contact/points.rs
+index cd48f01f5..a97d47b3b 100644
+--- a/crates/rcfd-fem/src/contact/points.rs
++++ b/crates/rcfd-fem/src/contact/points.rs
+@@ -20,7 +20,7 @@ const SIX: [f64; 3] = [0.05314504984480889, 0.3103524510337936, 0.04142553780918
+ /// `symmetric` on a triangle 12 points that treat the corners alike, exact up to degree 6. The points of a quadrilateral do so
+ /// already.
+ pub fn rule(n_nodes: usize, symmetric: bool) -> Result<Vec<([f64; 2], f64)>> {
+-    if !(symmetric && n_nodes == 6) {
++    if !(symmetric && n_nodes == 7) {
+         return face_rule(n_nodes);
+     }
+     let mut out = Vec::with_capacity(12);

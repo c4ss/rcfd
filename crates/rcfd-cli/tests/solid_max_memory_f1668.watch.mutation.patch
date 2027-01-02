@@ -1,0 +1,16 @@
+# expect-fail: cargo test --release -p rcfd-cli --target-dir target/mutation --test solid_max_memory_f1668 c_a_run_that_needs_more_than_it_says_ends_itself
+diff --git a/crates/rcfd-cli/src/cmd_solid.rs b/crates/rcfd-cli/src/cmd_solid.rs
+index b5ea408d2..813833f31 100644
+--- a/crates/rcfd-cli/src/cmd_solid.rs
++++ b/crates/rcfd-cli/src/cmd_solid.rs
+@@ -180,7 +180,9 @@ fn over_limit(path: &str, as_json: bool, message: String) -> u8 {
+ /// Ends this process before it holds more than `limit` bytes (ADR 1750 D3, D5).
+ fn hold_limit(path: &str, as_json: bool, limit: u64) -> Result<(), String> {
+     let path = path.to_string();
+-    let end = move |held| std::process::exit(over_limit(&path, as_json, ended(held, limit)).into());
++    let end = move |held| {
++        over_limit(&path, as_json, ended(held, limit));
++    };
+     let lost = || eprintln!("warning: the memory of this run is no longer watched; it goes on without its limit");
+     watch(limit, end, lost)
+ }

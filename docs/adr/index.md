@@ -436,7 +436,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1775](1775-f1690-registration-a-check-moves-the-mesh-through-its-motion-without-the-flow.md) | F-1690 registration: a check moves the mesh through its whole motion without the flow | ACCEPTED | 2026-12-31 | 0 | F-1690 | todo |
 | [1787](1787-f1722-registration-the-displacement-solve-does-not-lose-with-threads.md) | F-1722 registration: the solve of the mesh displacement does not lose with threads | PARTIAL | 2026-12-31 | 0 | F-1722 | todo |
 
-## Structural solver (440)
+## Structural solver (473)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -868,18 +868,51 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1577](1577-f1053-registration-aeroelastic-stability-table-and-the-zero-crossing.md) | F-1053 registration: aeroelastic stability table and the zero crossing | REGISTERED | 2026-12-26 | 2 | F-1053 | done |
 | [1581](1581-f1054-registration-stress-of-a-mode-at-a-stated-amplitude.md) | F-1054 registration: stress and strain of a mode at a stated amplitude, alone and with the mean state | REGISTERED | 2026-12-26 | 1 | F-1054 | done |
 | [1584](1584-f1448-registration-stability-table-with-the-measured-step-share.md) | F-1448 registration: the stability table with the measured share of the time step, and an onset along a schedule | REGISTERED | 2026-12-26 | 1 | F-1448 | done |
-| [1669](1669-f1575-registration-temperature-and-steady-conduction-in-the-solid-case-file.md) | F-1575 registration: temperature and steady heat conduction in the solid case file | REGISTERED | 2026-12-27 | 2 | F-1575 | done |
+| [1669](1669-f1575-registration-temperature-and-steady-conduction-in-the-solid-case-file.md) | F-1575 registration: temperature and steady heat conduction in the solid case file | REGISTERED | 2026-12-27 | 3 | F-1575 | done |
 | [1677](1677-f1576-registration-several-bodies-ties-and-contact-in-the-solid-case-file.md) | F-1576 registration: several bodies, ties and contact in the solid case file | REGISTERED | 2026-12-27 | 0 | F-1576 | todo |
 | [1697](1697-f1614-registration-a-preload-on-a-section-of-a-body-in-the-solid-case-file.md) | F-1614 registration: a preload on a section of a body in the solid case file | REGISTERED | 2026-12-27 | 0 | F-1614 | todo |
 | [1698](1698-f1615-registration-coulomb-friction-for-the-contacts-of-the-solid-case-file.md) | F-1615 registration: Coulomb friction for the contacts of the solid case file | REGISTERED | 2026-12-27 | 1 | F-1615 | done |
 | [1700](1700-f1619-registration-a-load-given-as-a-total-force-on-a-surface-set.md) | F-1619 registration: a load given as a total force on a surface set | REGISTERED | 2026-12-27 | 0 | F-1619 | done |
 | [1709](1709-f1628-registration-fatigue-of-a-solid-from-named-load-states.md) | F-1628 registration: fatigue of a solid from named load states | REGISTERED | 2026-12-28 | 0 | F-1628 | done |
+| [1713](1713-f1632-registration-a-solid-run-says-its-memory-and-time-before-the-start.md) | F-1632 registration: a solid run says its memory and time before the start | REGISTERED | 2026-12-28 | 0 | F-1632 | todo |
 | [1714](1714-f1633-registration-undamped-alternating-loads-with-a-real-matrix.md) | F-1633 registration: undamped alternating loads with a real matrix | REGISTERED | 2026-12-28 | 0 | F-1633 | partial |
 | [1720](1720-f1639-registration-a-contact-solve-that-goes-round-in-a-circle.md) | F-1639 registration: a contact solve that goes round in a circle | REGISTERED | 2026-12-28 | 2 | F-1639 | todo |
 | [1721](1721-f1640-registration-fatigue-and-yield-safety-with-strengths-over-temperature.md) | F-1640 registration: fatigue and yield safety with strengths over temperature | REGISTERED | 2026-12-28 | 0 | F-1640 | done |
+| [1724](1724-f1643-registration-the-contact-solve-of-a-joint-spends-its-time-in-the-matrix-factor.md) | F-1643 registration: a contact solve that factors the linear bodies once | REGISTERED | 2026-12-28 | 5 | F-1643 | todo |
 | [1726](1726-f1645-registration-a-mean-stress-of-fatigue-that-does-not-jump-by-the-criterion-of-sines.md) | F-1645 registration: a mean stress of fatigue that does not jump, by the criterion of Sines | REGISTERED | 2026-12-28 | 0 | F-1645 | partial |
+| [1732](1732-f1651-registration-a-solid-case-says-when-it-leaves-out-nodes-of-its-mesh-file.md) | F-1651 registration: a solid case uses the second-order cells of its mesh file, and says when it does not | REGISTERED | 2026-12-28 | 2 | F-1651 | todo |
 | [1734](1734-f1653-registration-a-contact-case-with-almost-no-load-ends-at-the-rounding-of-its-gaps.md) | F-1653 registration: a contact case with almost no load ends at the rounding of its gaps | REGISTERED | 2026-12-28 | 1 | F-1653 | done |
+| [1737](1737-f1656-registration-fatigue-states-with-contacts-friction-and-preloads.md) | F-1656 registration: fatigue states with contacts, friction and preloads | REGISTERED | 2026-12-28 | 0 | F-1656 | todo |
+| [1739](1739-f1657-registration-a-solid-result-says-how-far-its-stress-can-be-trusted.md) | F-1657 registration: a solid result says how far its stress can be trusted | REGISTERED | 2026-12-30 | 1 | F-1657 | todo |
+| [1740](1740-f1658-registration-damage-summed-over-blocks-of-different-loads.md) | F-1658 registration: damage summed over blocks of different loads | REGISTERED | 2026-12-30 | 0 | F-1658 | todo |
+| [1741](1741-f1659-registration-a-cut-out-of-a-solid-takes-the-displacements-of-a-finished-run.md) | F-1659 registration: a cut-out of a solid takes the displacements and temperature of a finished run | REGISTERED | 2026-12-30 | 1 | F-1659 | todo |
+| [1742](1742-f1660-registration-a-gap-that-depends-on-the-place-and-a-body-that-starts-open.md) | F-1660 registration: a gap that depends on the place, and a body that starts without touching | REGISTERED | 2026-12-31 | 4 | F-1660 | todo |
+| [1743](1743-f1661-registration-a-solid-run-can-be-stopped-and-continued.md) | F-1661 registration: a solid run can be stopped and continued | REGISTERED | 2026-12-30 | 2 | F-1661 | todo |
+| [1744](1744-f1662-registration-a-surface-grows-where-the-stress-is-high.md) | F-1662 registration: a surface of a solid grows where the stress is high | REGISTERED | 2026-12-31 | 0 | F-1662 | todo |
+| [1745](1745-f1663-registration-a-part-is-cut-out-of-a-block-by-its-loads.md) | F-1663 registration: a part is cut out of a block by its loads | REGISTERED | 2026-12-31 | 6 | F-1663 | todo |
+| [1746](1746-f1664-registration-a-part-cut-out-by-its-loads-can-be-cast.md) | F-1664 registration: a part cut out by its loads can be cast, stands heat and keeps its strength | REGISTERED | 2026-12-31 | 5 | F-1664 | todo |
+| [1747](1747-f1665-registration-fatigue-at-a-node-where-two-materials-meet.md) | F-1665 registration: fatigue at a node where two materials meet | REGISTERED | 2026-12-30 | 0 | F-1665 | todo |
+| [1748](1748-f1666-registration-a-face-that-stays-flat-and-moves-freely.md) | F-1666 registration: a face that stays flat and moves freely along a direction | REGISTERED | 2026-12-31 | 0 | F-1666 | todo |
+| [1749](1749-f1667-registration-the-contact-pressure-at-single-nodes-where-the-faces-do-not-match.md) | F-1667 registration: the contact pressure at single nodes where the faces do not match | REGISTERED | 2026-12-31 | 2 | F-1667 | todo |
+| [1750](1750-f1668-registration-a-memory-limit-for-a-solid-run.md) | F-1668 registration: a memory limit for a solid run | REGISTERED | 2026-12-31 | 0 | F-1668 | todo |
+| [1751](1751-f1669-registration-each-iteration-of-a-condensed-contact-solve-costs-less.md) | F-1669 registration: a further load and each iteration of a condensed contact solve cost less | REGISTERED | 2026-12-31 | 2 | F-1669 | todo |
+| [1752](1752-f1670-registration-a-contact-solve-that-starts-from-a-neighbouring-load.md) | F-1670 registration: a contact solve that starts from a neighbouring load | DONE | 2026-12-31 | 1 | F-1670 | todo |
+| [1753](1753-f1671-registration-a-solid-case-with-cg-needs-less-memory.md) | F-1671 registration: a solid case with cg needs less memory, with the same bits | REGISTERED | 2026-12-31 | 0 | F-1671 | todo |
+| [1754](1754-f1672-registration-tightening-and-loads-share-one-condensation.md) | F-1672 registration: tightening, loads and load states share one condensation | REGISTERED | 2026-12-31 | 1 | F-1672 | todo |
+| [1755](1755-f1673-registration-friction-iterations-that-do-not-grow-with-the-mesh.md) | F-1673 registration: friction iterations that hardly grow with the mesh |  |  | 2 | F-1673 | todo |
+| [1756](1756-f1674-registration-flat-faces-with-the-preconditioned-conjugate-gradients.md) | F-1674 registration: flat faces and other linear equations with the preconditioned conjugate gradients | REGISTERED | 2026-12-31 | 0 | F-1674 | todo |
+| [1759](1759-f1675-registration-material-tables-over-a-calculated-temperature-field.md) | F-1675 registration: material tables over a calculated temperature field, with every table of equations | REGISTERED | 2026-12-31 | 1 | F-1675 | todo |
+| [1762](1762-f1678-registration-friction-with-symmetric-points-converges.md) | F-1678 registration: a contact with friction and `symmetric_points` converges | REGISTERED | 2026-12-31 | 2 | F-1678 | todo |
+| [1763](1763-f1679-registration-a-heat-contact-says-how-far-apart-its-surfaces-may-be.md) | F-1679 registration: a heat contact says how far apart its surfaces may be, and --check finds it | REGISTERED | 2026-12-31 | 3 | F-1679 | todo |
+| [1764](1764-f1680-registration-the-check-tells-the-memory-of-a-case-with-contact.md) | F-1680 registration: --check tells the memory of a case with contact, preload and condense | REGISTERED | 2026-12-31 | 5 | F-1680 | todo |
+| [1765](1765-f1681-registration-a-contact-solve-that-goes-round-says-where-and-what-to-do.md) | F-1681 registration: a contact solve that goes round in a circle says where and what to do, and gets out by itself | REGISTERED | 2026-12-31 | 1 | F-1681 | todo |
 | [1771](1771-f1687-registration-a-solid-result-names-the-material-and-the-body-of-a-cell.md) | F-1687 registration: a solid result names the material and the body of a cell | REGISTERED | 2026-12-31 | 3 | F-1687 | todo |
+| [1777](1777-f1692-registration-a-preload-section-through-a-flat-face.md) | F-1692 registration: a section of a preload through the nodes of a flat face | REGISTERED | 2026-12-31 | 3 | F-1692 | todo |
+| [1779](1779-f1694-registration-the-check-says-how-contact-surfaces-lie-to-each-other.md) | F-1694 registration: the check says how contact surfaces lie to each other | REGISTERED | 2026-12-31 | 1 | F-1694 | todo |
+| [1784](1784-f1699-registration-a-contact-node-beyond-the-outline-carries-what-lies-opposite.md) | F-1699 registration: a contact node beyond the outline carries what lies opposite | REGISTERED | 2026-12-31 | 0 | F-1699 | todo |
+| [1788](1788-f1732-registration-the-check-before-a-run-takes-seconds.md) | F-1732 registration: the check before a run takes seconds | REGISTERED | 2026-12-31 | 0 | F-1732 | todo |
+| [1792](1792-f1736-registration-a-press-fit-gives-the-right-pressure.md) | F-1736 registration: a press fit gives the right pressure | REGISTERED | 2026-12-31 | 0 | F-1736 | todo |
+| [1793](1793-f1737-registration-a-tie-takes-an-interference.md) | F-1737 registration: a tie takes an interference | REGISTERED | 2026-12-31 | 1 | F-1737 | todo |
 
 ## Parallel and GPU (4)
 
@@ -959,7 +992,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1627](1627-f1523-registration-prism-layers-around-any-closed-surface.md) | F-1523 registration: prism layers around any closed surface | REGISTERED | 2026-12-27 | 0 | F-1523 | todo |
 | [1639](1639-f1534-registration-step-and-iges-files-of-the-family-surface-through-the-user-s-gmsh.md) | F-1534 registration: STEP and IGES files of the family `surface`, through the user's own Gmsh | REGISTERED | 2026-12-27 | 0 | F-1534 | partial |
 | [1640](1640-f1535-record-three-unused-mesh-builders-deleted.md) | F-1535 record: three mesh builders that no program used are deleted | ACCEPTED | 2026-12-27 | 0 | F-1535 | done |
-| [1675](1675-f1571-registration-a-report-of-the-shape-of-a-closed-surface.md) | F-1571 registration: a report of the shape of a closed surface: walls, gaps, draft, undercut, area, volume | REGISTERED | 2026-12-27 | 0 | F-1571 | todo |
+| [1675](1675-f1571-registration-a-report-of-the-shape-of-a-closed-surface.md) | F-1571 registration: a report of the shape of a closed surface: walls, gaps, draft, undercut, area, volume | REGISTERED | 2026-12-27 | 5 | F-1571 | todo |
 | [1760](1760-f1676-registration-the-volume-mesher-ends-with-a-mesh.md) | F-1676 registration: the volume mesher ends with a mesh where its budget of points ran out | REGISTERED | 2026-12-31 | 1 | F-1676 | todo |
 
 ## Post-processing and output (6)
@@ -973,7 +1006,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1789](1789-f1733-registration-where-along-a-duct-the-total-pressure-is-lost.md) | F-1733 registration: where along a duct the total pressure is lost | REGISTERED | 2026-12-31 | 4 | F-1733 | todo |
 | [1791](1791-f1735-registration-a-mean-without-a-net-flow.md) | F-1735 registration: a mean weighted with a flow that cancels has no value | REGISTERED | 2026-12-31 | 1 | F-1735 | todo |
 
-## Design studies and optimisation (44)
+## Design studies and optimisation (45)
 
 | ADR | Title | Status word | Date | Addenda | Item | Item status |
 |---|---|---|---|---|---|---|
@@ -1020,6 +1053,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1355](1355-f1101-registration-a-study-over-a-build-parameter.md) | F-1101 registration: a study over a build parameter builds the mesh file of each variant | REGISTERED | 2026-12-22 | 1 | F-1101 | done |
 | [1371](1371-f1292-registration-the-design-loop-varies-a-build-parameter.md) | F-1292 registration: the design loop varies a build parameter, with a mesh of its own for each candidate | REGISTERED | 2026-12-22 | 1 | F-1292 | done |
 | [1376](1376-f1302-registration-the-design-tools-write-to-the-ledger.md) | F-1302 registration: the design tools write to the ledger | REGISTERED | 2026-12-23 | 1 | F-1302 | done |
+| [1757](1757-f1573-registration-a-named-surface-is-reshaped-by-a-few-numbers.md) | F-1573 registration: a named surface of any mesh is reshaped by a few numbers |  |  | 3 | F-1573 | todo |
 | [1758](1758-f1572-registration-a-study-varies-the-numbers-of-a-gmsh-script-within-limits-on-the-shape.md) | F-1572 registration: a study varies the numbers of a Gmsh script within limits on the shape | REGISTERED | 2026-12-31 | 2 | F-1572 | todo |
 
 ## Command line, Python and API (23)
@@ -1426,7 +1460,7 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1638](1638-f1533-registration-the-use-of-shape-builders-cannot-rise.md) | F-1533 registration: the use of shape builders cannot rise | REGISTERED | 2026-12-27 | 2 | F-1533 | done |
 | [1645](1645-f1540-registration-a-record-s-number-is-not-a-year.md) | F-1540 registration: the number of a record is not a year | REGISTERED | 2026-12-27 | 1 | F-1540 | done |
 
-## Records with no item in the file name (301)
+## Records with no item in the file name (315)
 
 | ADR | Title | Status word | Date | Addenda | Items whose note cites it |
 |---|---|---|---|---|---|
@@ -1719,15 +1753,29 @@ One row per record of this folder, grouped by the roadmap category of the item i
 | [1661](1661-f1524-plan-the-engine-as-an-example-project-and-what-the-core-lacks.md) | F-1524 plan: the engine as an example project, and what the core lacks for it | APPROVED | 2026-12-27 | 2 | F-1503, F-1547, F-1554, F-1504, F-1509, F-1514, F-1515, F-1586, F-1587, F-1558, F-1560, F-1564 |
 | [1664](1664-f1524-plan-fuel-flame-and-emissions.md) | F-1524 plan: fuel, flame and emissions, what the core lacks and in which order to add it | RECORDED | 2026-12-27 | 0 | F-129, F-222, F-252, F-284, F-1514, F-1515, F-1555, F-1556, F-1557, F-1558, F-1559, F-1560 and 6 more |
 | [1665](1665-f1524-plan-shapes-flow-through-still-parts-and-solid-parts.md) | F-1524 plan: shapes, flow through still parts, and solid parts | PROPOSED | 2026-12-27 | 0 | F-137, F-623, F-1331, F-1570, F-1571, F-1572, F-1573, F-1574, F-1575, F-1576, F-1577, F-1578 and 1 more |
+| [1794](1794-f1738-registration-metal-that-yields-in-a-solid-case.md) | F-1738 registration: metal that yields a little and then holds, in a solid case | REGISTERED | 2026-12-31 | 0 |  |
 | [1796](1796-f1740-registration-slopes-beside-flat-neighbours.md) | F-1740 registration: slopes of a cell field beside tetrahedra whose neighbours lie in one plane | REGISTERED | 2026-12-31 | 2 |  |
 | [1797](1797-f1741-registration-the-wall-heat-of-a-gas-on-slanted-cells.md) | F-1741 registration: the wall heat of a gas without species on slanted cells | REGISTERED | 2026-12-31 | 0 |  |
+| [1798](1798-f1742-registration-a-table-that-ends-at-the-temperature-of-the-part.md) | F-1742 registration: a table over temperature that ends at the temperature of the part | REGISTERED | 2026-12-31 | 0 |  |
+| [1799](1799-f1743-registration-a-node-set-of-one-body-and-a-step-between-flat-faces.md) | F-1743 registration: a node set of one body, and a warning for a step between two flat faces | REGISTERED | 2026-12-31 | 1 |  |
+| [1800](1800-f1744-registration-friction-on-a-round-surface-of-irregular-faces.md) | F-1744 registration: friction on a round surface of irregular flat faces | REGISTERED | 2026-12-31 | 0 |  |
 | [1802](1802-f1746-registration-the-diffusion-of-k-and-omega-on-slanted-cells.md) | F-1746 registration: the diffusion of k, omega, epsilon and nuTilda on slanted cells |  |  | 0 |  |
+| [1803](1803-f1747-record-half-and-full-bend.md) | F-1747 record: a symmetric bend as a half and as a full model | RECORD | 2027-01-01 | 0 |  |
 | [1805](1805-f1749-registration-prism-layers-on-the-named-walls-of-a-brought-mesh.md) | F-1749 registration: prism layers on the named walls of a mesh that is brought | REGISTERED | 2026-12-31 | 0 |  |
 | [1806](1806-f1750-registration-a-switch-shows-what-was-asked.md) | F-1750 registration: a switch shows what was asked of it | REGISTERED | 2026-12-31 | 0 |  |
+| [1807](1807-f1751-registration-the-reported-wall-friction-is-not-the-applied-one.md) | F-1751 registration: the reported wall friction is not the applied one |  |  | 1 |  |
 | [1809](1809-f1753-registration-edit-case-adds-tables-and-entries.md) | F-1753 registration: edit_case adds tables and entries, and a refusal names only what cannot be written | REGISTERED | 2027-01-01 | 1 |  |
+| [1810](1810-f1754-registration-two-walls-equally-near-a-cell.md) | F-1754 registration: two walls equally near a cell |  |  | 0 |  |
 | [1812](1812-f1756-registration-time-steps-that-did-not-settle-are-said.md) | F-1756 registration: time steps that did not settle are said | REGISTERED | 2027-01-01 | 1 |  |
+| [1814](1814-f1758-registration-a-contact-solve-with-metal-that-yields-ends-at-the-first-try.md) | F-1758 registration: a contact solve with metal that yields ends at the first try | REGISTERED | 2027-01-01 | 0 |  |
+| [1815](1815-f1759-registration-the-verdict-on-cycles-says-where-and-leaves-out-the-cut.md) | F-1759 registration: the verdict on cycles says where, and leaves out the cut |  |  | 0 |  |
 | [1818](1818-f1762-registration-the-velocity-of-a-symmetry-plane-at-the-centre-of-its-face.md) | F-1762 registration: the velocity of a symmetry plane at the centre of its face | REGISTERED | 2027-01-01 | 0 |  |
+| [1819](1819-f1763-registration-a-loose-body-that-slides-far-ends-the-run.md) | F-1763 registration: a loose body that slides far ends the run | REGISTERED | 2027-01-01 | 0 |  |
 | [1820](1820-f1764-registration-limited-schemes-for-turbulence-run-away-on-tetrahedra.md) | F-1764 registration: limited schemes for turbulence run away on tetrahedra |  |  | 0 |  |
+| [1821](1821-f1765-registration-narrow-places-of-a-surface-before-it-is-meshed.md) | F-1765 registration: narrow places of a surface before it is meshed | REGISTERED | 2027-01-01 | 2 |  |
+| [1824](1824-f1768-registration-flow-from-face-fluxes.md) | F-1768 registration: the flow through each cut of a duct from the solver's face fluxes | REGISTERED | 2027-01-01 | 1 |  |
 | [1830](1830-f1774-registration-slopes-in-the-cells-at-a-periodic-seam.md) | F-1774 registration: slopes in the cells at a periodic seam |  |  | 0 |  |
-| [1831](1831-f1775-registration-the-hold-lasts-until-the-new-state-is-read.md) | F-1775 registration: the hold lasts until the new state is read | REGISTERED | 2027-01-01 | 0 |  |
+| [1831](1831-f1775-registration-the-hold-lasts-until-the-new-state-is-read.md) | F-1775 registration: the hold lasts until the new state is read | REGISTERED | 2027-01-01 | 1 |  |
+| [1833](1833-f1777-registration-the-point-neighbours-across-a-periodic-side.md) | F-1777 registration: the point neighbours across a periodic side |  |  | 0 |  |
+| [1836](1836-f1780-registration-the-passes-of-friction-end-early-but-for-the-last.md) | F-1780 registration: the passes of friction end early, but for the last one |  |  | 0 |  |
 | [1839](1839-f1783-registration-slope-of-the-velocity-at-a-wall-with-a-wall-function.md) | F-1783 registration: slope of the velocity in cells at a wall with a wall function |  |  | 3 |  |

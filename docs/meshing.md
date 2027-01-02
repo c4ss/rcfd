@@ -90,6 +90,10 @@ TriSurface (soup or generator)  ->  diagnose / repair   (surface.rs, F-232)
   a face with three points in a line. By default such a surface is now meshed with the Delaunay diagonals of its flat faces;
   points, tags and shape stay. With `limit_face_angle: false` both stay errors. A surface that crosses itself is still
   refused, but takes several times as long as with `false`, since the ways are tried in turn.
+* A third try for the surface (F-1663, ADR 1745 D32): `TetOptions::nearly_flat`, in degrees, off by default. When the recovery
+  adds more than 2 points for each point of the surface and 10000, the diagonals of faces that are only nearly flat are turned too. The points stay, but between them the surface can
+  move a little. `volume_mesh`, and with it `build_mesh` of a closed surface, uses 40 degrees; the notes of the mesh say when
+  edges were turned.
 * The same geometry can give different tetrahedra on Windows and Linux: `sin` and `cos` of the two C libraries differ in the
   last digit, so `cylinder` and `torus` give different points. Equal points give equal meshes (ADR 1405).
 * The remesher depends on the input vertex numbering (equal-length edges are split in vertex-id order), so the same geometry
