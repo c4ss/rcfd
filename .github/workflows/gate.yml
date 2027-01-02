@@ -33,7 +33,7 @@ jobs:
         if: always()
         run: |
           bad=0
-          for p in crates/rcfd-api/tests/gas_force_source_f1831*.mutation.patch crates/rcfd-fv/tests/gas_seam_f1831*.mutation.patch; do
+          for p in crates/rcfd-api/tests/gas_force_source_f1831*.mutation.patch crates/rcfd-api/tests/gas_joined_ends_f1831*.mutation.patch crates/rcfd-fv/tests/gas_seam_f1831*.mutation.patch; do
             c=$(head -1 "$p" | sed 's/^# expect-fail: //; s/ --release/ --release --locked/')
             if $c > m.txt 2>&1 && grep -q " [1-9][0-9]* passed" m.txt; then echo "passes without the fault: $p"; else echo "HOLLOW $p"; bad=1; continue; fi
             git apply "$p"
