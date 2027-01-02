@@ -14,6 +14,9 @@ type Vec3 = [f64; 3];
 /// not known. `None` for a pass without one before it that is known.
 type Row = Option<[f64; 3]>;
 
+/// The motion since the pass before, and the largest slip with its node.
+type Step = (RigidMotion, Option<(f64, usize)>);
+
 /// What a contact did in a state of a pass.
 #[derive(Debug, Clone, PartialEq)]
 struct Did {
@@ -21,7 +24,7 @@ struct Did {
     whole: RigidMotion,
     slip: Option<(f64, usize)>,
     /// The same since the pass before.
-    change: Option<(RigidMotion, Option<(f64, usize)>)>,
+    change: Option<Step>,
 }
 
 /// A contact.
@@ -142,7 +145,7 @@ impl<'a> Moves<'a> {
             };
             let did: Vec<Did> = moved.iter().enumerate().map(did).collect();
             let changes: Vec<_> = did.iter().filter_map(|d| d.change.as_ref()).collect();
-            let most = |of: &dyn Fn(&(RigidMotion, Option<(f64, usize)>)) -> f64| {
+            let most = |of: &dyn Fn(&Step) -> f64| {
                 // f64::max passes over NaN, which is left where no state has a turn
                 changes.iter().map(|c| of(c)).fold(f64::NAN, f64::max)
             };

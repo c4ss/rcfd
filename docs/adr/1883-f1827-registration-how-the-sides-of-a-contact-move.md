@@ -75,3 +75,11 @@ For the lead: roadmap entries
 - **F3** reads the line of the pass that the program gives to whoever watches the run.
 - **The test of F-1826** was changed as announced: it asks the state for its bytes with both lists empty.
 - **Check K** runs on the hosted runners, with the program built from 2edfeb512, the last commit before F-1827, and the one of this branch: the bar and a press fit of ten-node tetrahedra, four passes each. So do R and S of ADR 1882.
+
+## Amendment 2, 2027-01-02: after hosted run 53240785529 on Linux
+
+That run was stopped before its Windows half began, since the faults below would have been the same there. A to H passed on Linux, and the three planted faults were caught.
+
+- **Check I** asked for a cycle with `max_passes = 1`, which no case may have: the least is 2. The cycle with a single pass is now one that is stopped in its first pass. What is checked stays.
+- **Check K** did not run, since the commit to compare with, 2edfeb512, does not compile. It is now f2ad8ee96, the branch of F-1826 that this one stands on.
+- **Check J: one test of F-1817 failed,** `b1_the_bar`, in the part that holds the size of the saved file to 1.2 times `16 values + 48 places * states` (B9 of ADR 1873). D10 adds 24 bytes for each contact point and state, and the bar has many points for its size: 21374 bytes against the 19353 allowed. In the same test the bits, the report, the `.vtu` and the state had passed. The guide tells these 24 bytes already. The test would have to count them as the guide does, with the same 20 % on top. F-1817 is not in `main`, but its test is another item's, so **the change is a proposal until it is approved.** The next hosted run has it on its own branch only.
