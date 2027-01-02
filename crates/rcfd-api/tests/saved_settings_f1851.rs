@@ -309,10 +309,7 @@ fn f1_r1_a_free_setting_is_not_named_and_changes_no_bit() {
     let no_solver_reads = ["mesh.file", "title", "restart", "chain", "study"];
     for free in FREE_SETTINGS.iter().filter(|f| !no_solver_reads.contains(f)) {
         let under = |m: &&str| m.strip_prefix(free).is_some_and(|r| r.is_empty() || r.starts_with('.'));
-        assert!(
-            measured.iter().any(under),
-            "R1: {free} is free and not measured"
-        );
+        assert!(measured.iter().any(under), "R1: {free} is free and not measured");
     }
     println!("R1: {} settings measured", measured.len());
 }
