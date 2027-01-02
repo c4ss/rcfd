@@ -279,4 +279,17 @@ F-1503 (ADR 1646) is on main, so "its branch is not taken in" no longer describe
 
 No limit changes. This join was not run by hand; the tests of both records run in the checks of the pull request.
 
-Size (actual): partial; 12 amendments; 0 heavy runs; 1 question; the bytes read were not measured.
+## Amendment 13, 2027-01-02: joined with the growth guard of F-1797
+
+F-1797 (ADR 1853) is on main, with `solver.growth_guard` at `relax`. Both records watch for growth, and no run has both watches on the same quantity:
+
+- **The temperature of a turbulent run keeps the rule of D8.** The guard of ADR 1853 is switched off for it, as that record and the docs of its key say. So the run ends with the message of D8 and `energy.relax` is not lowered by itself, whatever the key says.
+- **Scalars and species of the same run have the guard**, as they had before.
+- **Shared code:** the numbers 10 and 100 and the search for the largest change exist once, in `field_growth.rs`. No number changes.
+- **Not merged:** the two messages. Both name `solver.velocity_correction` and `solver.linear_upwind_gradient`, in their own words. One text for both would change a planted fault of ADR 1853.
+
+Giving the turbulent temperature the guard of ADR 1853 would change how L1, L2 and L4 end. It is not done here and would need rows of its own.
+
+No limit changes. This join was not run by hand; the tests of both records run in the checks of the pull request.
+
+Size (actual): partial; 13 amendments; 0 heavy runs; 1 question; the bytes read were not measured.

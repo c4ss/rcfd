@@ -1057,6 +1057,12 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "growth_guard",
+            Schema::enumeration("relax", &["relax", "stop", "off"]).doc("What happens when a carried scalar, a species or the temperature of a laminar run with constant density grows from one iteration or step to the next (F-1797, ADR 1853). The usual cause is steep cells where the diffusivity jumps; the residual does not show it, the smallest and largest value do. relax (default) halves the relaxation of that quantity in a steady run and says so; if it still grows without limit, the run ends (state diverged, exit 6). stop only ends the run. off does not look. A run whose values do not grow keeps every bit")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "periodic_gradient",
             Schema::enumeration("face_value", &["face_value", "partner_cell"]).doc("Least-squares velocity gradient of the steady simple/simplec momentum equation on periodic (cyclic) faces (ADR 0077): face_value uses the interpolated face value at the face centre (historical; not exact for linear fields where the cells are not aligned across the seam), partner_cell uses the partner cell mapped into the owner's frame (exact for linear fields). Only used with a gradient-based convection scheme or non-orthogonal correctors"),
         )
@@ -1975,6 +1981,13 @@ pub fn case_schema() -> Schema {
                 .write_omit_default(),
         )
         .field(
+            "wall_omega_rows",
+            Schema::enumeration("penalty", &["penalty", "exact"])
+                .doc("How the omega of the wall cells above y+ 5 is imposed in the omega equation of k_omega_sst with wall_omega automatic (F-1794, ADR 1850): penalty (default, every earlier result) multiplies the diagonal of these rows by 1e8, which lets the linear solver stop before the other cells are solved while the wall values still move; exact gives these rows the imposed value alone. k_epsilon has wall_epsilon_rows")
+                .hash_omit_default()
+                .write_omit_default(),
+        )
+        .field(
             "time_fallback",
             Schema::enumeration("none", &["none", "euler"])
                 .doc("Time step of k and omega of k_omega_sst with solver.time_scheme bdf2 (F-1490, ADR 1619): none (default, every earlier result) takes bdf2 in every cell, and a value that fell to less than about a quarter in one step can then come out below zero, is cut to a tiny one and can start a runaway; euler takes the implicit Euler step in such a cell, for k and for omega each by its own two old values, and bdf2 in every other cell")
@@ -2820,7 +2833,7 @@ fn scalar_schema(species: bool) -> Schema {
         )
         .field(
             "relax",
-            Schema::float(1.0).doc("Implicit under-relaxation of the sweep (1 for the linear frozen-flow problem)"),
+            Schema::float(1.0).doc("Implicit under-relaxation of the sweep in a steady run. 1 is the fastest and right on most meshes; where steep cells meet a jump of the diffusivity the scalar grows with it and needs 0.5 or less, which solver.growth_guard sets by itself"),
         );
     if !species {
         s = s

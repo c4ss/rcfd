@@ -1213,6 +1213,10 @@ see = "case-schema.md#simplec-with-a-body-force-against-a-wall-solversimplec_wal
 see = "case-schema.md#divergence-guard-of-the-steady-solvers-solversteady_divergence_guard"
 advanced = "A safety check of the solver; its default already watches for trouble."
 
+[keys."solver.growth_guard"]
+see = "case-schema.md#a-carried-quantity-that-grows-solvergrowth_guard"
+advanced = "A safety check of the solver; its default already watches for trouble."
+
 [keys."solver.value_range_guard"]
 see = "case-schema.md#values-that-explode-but-stay-finite-solvervalue_range_guard"
 advanced = "A safety check of the solver; its default already watches for trouble."
@@ -1394,6 +1398,9 @@ advanced = "A model variant or wall treatment; the default is the standard form.
 
 [keys."turbulence.wall_omega_production"]
 advanced = "Keeps omega from running away in wall cells below y+ 5; the default is every earlier result."
+
+[keys."turbulence.wall_omega_rows"]
+advanced = "Lets the omega solve reach every cell while the wall values move; the default is every earlier result."
 
 [keys."turbulence.wall_treatment"]
 advanced = "A model variant or wall treatment; the default is the standard form."

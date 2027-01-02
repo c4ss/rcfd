@@ -2,7 +2,7 @@
 
 use super::{Engine, ReportDef, ReportKind, Simulation};
 use crate::case::Case;
-use crate::field_growth::{advice, FieldGrowth};
+use crate::field_growth::{advice, FieldGrowth, FACTOR, FIRST};
 use crate::steep_faces::SteepFaces;
 use crate::turb::TurbState;
 use crate::wall_heat::{film_reference, turbulent, FILM, FLUX, PRANDTL_KEY};
@@ -90,8 +90,8 @@ impl TurbulentHeat {
                 x[0],
                 x[1],
                 x[2],
-                FieldGrowth::FACTOR,
-                FieldGrowth::FIRST,
+                FACTOR,
+                FIRST,
                 advice(case, mesh, steep)
             )
         })
