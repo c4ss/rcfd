@@ -1,0 +1,284 @@
+//! F-1830, ADR 1886: `solver.linear_upwind_gradient` and `solver.velocity_correction` for a gas of variable density from a case
+//! file. G2 the turbulence model takes the gradient, G3 a gas of almost one temperature against constant density, G4 the key left
+//! out, G7 what is served and refused and SV320, G8 a flow with the limiter and both keys settles, F3 the refusals of
+//! `face_flux`. Every case text is a `format!` template, so `rules_w19c` E2 does not evaluate it.
+
+#[path = "../../rcfd-fv/tests/tetrahedra_box/mod.rs"]
+mod tetrahedra_box;
+
+use rcfd_api::case::{Case, Diagnostic};
+use rcfd_api::rules::dynamic_setup_diagnostics;
+use rcfd_api::sim::Simulation;
+use std::path::PathBuf;
+
+/// The box of tetrahedra on disk, removed at the end of the test.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("rcfd_f1830_{name}_{}", std::process::id()));
+        rcfd_io::openfoam::write_dir(&tetrahedra_box::tetrahedra(6), &dir).unwrap();
+        Folder(dir)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+const WIDE: &str = "linear_upwind_gradient = \"point_neighbours\"\n";
+const FLUX: &str = "velocity_correction = \"face_flux\"\n";
+const BOUNDS: &str = "linear_upwind_limiter = \"barth_jespersen\"\n";
+const NU: f64 = 0.02;
+const RHO: f64 = 1.2;
+
+/// Flow of speed 1 through a unit box past two walls, `ymin` at `hot` K, the gas enters at 300 K. `gas`: lines of `[fluid]`,
+/// empty for constant density.
+struct Flow<'a> {
+    gas: &'a str,
+    hot: f64,
+    solver: String,
+    tables: &'a str,
+}
+
+impl Flow<'_> {
+    fn text(&self, f: &Folder) -> String {
+        let warm = |t: f64| match self.gas {
+            "" => String::new(),
+            _ => format!("temperature = \"fixed\"\ntemperature_value = {t:?}\n"),
+        };
+        let fluid = match self.gas {
+            "" => String::new(),
+            lines => format!(
+                "[energy]\nenabled = true\n[fluid]\ndensity = \"ideal_gas\"\nviscosity = {:?}\ngas_constant = 287.0\n\
+                 reference_pressure = {:?}\n{lines}\n",
+                NU * RHO,
+                287.0 * 300.0 * RHO
+            ),
+        };
+        let inlet = if self.tables.contains("[turbulence]") {
+            "turbulence_intensity = 0.05\nturbulence_length = 0.1\n"
+        } else {
+            ""
+        };
+        // the absolute pressure at the start and at the outlet of a compressible gas
+        let level = if self.gas.contains("compressible") {
+            287.0 * 300.0 * RHO
+        } else {
+            0.0
+        };
+        let start = match self.gas {
+            "" => String::new(),
+            _ => format!("temperature = 300.0\npressure = {level:?}\n"),
+        };
+        format!(
+            "[mesh]\nsource = \"file\"\nfile = {:?}\n[physics]\nnu = {NU:?}\nrho = {RHO:?}\n\
+             [initial]\nvelocity = [1.0, 0.0, 0.0]\n{start}{fluid}\
+             [boundaries.xmin]\nvelocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\n{inlet}{}\
+             [boundaries.xmax]\nvelocity = \"zero_gradient\"\npressure = \"fixed\"\npressure_value = {level:?}\n\
+             [boundaries.ymin]\nvelocity = \"fixed\"\n{}[boundaries.zmin]\nvelocity = \"fixed\"\n{}\
+             [boundaries.ymax]\nvelocity = \"symmetry\"\n[boundaries.zmax]\nvelocity = \"symmetry\"\n\
+             [solver]\nalpha_u = 0.8\n{}{}\n",
+            f.0.to_string_lossy(),
+            warm(300.0),
+            warm(self.hot),
+            warm(300.0),
+            self.solver,
+            self.tables
+        )
+    }
+}
+
+fn steady(extra: &str, iterations: usize) -> String {
+    format!(
+        "algorithm = \"simplec\"\nconvection = \"linear_upwind\"\nmax_iterations = {iterations}\ntolerance_u = 1e-8\n\
+         tolerance_p = 1e-8\n{extra}"
+    )
+}
+
+fn build(text: &str) -> Result<Simulation, Vec<Diagnostic>> {
+    Simulation::new(&Case::parse_toml(text)?)
+}
+
+fn run(text: &str) -> Simulation {
+    let mut s = build(text).unwrap_or_else(|e| panic!("{e:?}\n{text}"));
+    let mut end = [f64::NAN; 2];
+    while !s.is_done() {
+        let step = s.step();
+        end = [step.res_u, step.res_p];
+    }
+    println!("{} iterations, residuals {:.1e} {:.1e}", s.iteration(), end[0], end[1]);
+    assert!(s.failure().is_none(), "{:?}", s.failure());
+    s
+}
+
+fn velocity(s: &Simulation) -> Vec<f64> {
+    ["ux", "uy", "uz"].iter().flat_map(|n| s.field(n).unwrap()).collect()
+}
+
+/// The largest difference against the largest value.
+fn apart(a: &[f64], b: &[f64]) -> f64 {
+    let size = b.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    a.iter().zip(b).fold(0.0f64, |m, (x, y)| m.max((x - y).abs())) / size
+}
+
+/// G2: momentum, energy and density with upwind, so that only k and omega can take the gradient. Two iterations: omega runs away
+/// here from the third on (F-1617).
+#[test]
+fn g2_k_and_omega_take_the_gradient() {
+    let f = Folder::new("g2");
+    let case = |key: &str| {
+        let solver = steady(key, 2).replace("convection = \"linear_upwind\"", "convection = \"upwind\"");
+        let flow = Flow {
+            gas: "mode = \"low_mach\"\ndensity_scheme = \"upwind\"",
+            hot: 310.0,
+            solver,
+            tables: "[turbulence]\nmodel = \"k_omega_sst\"\nconvection = \"linear_upwind\"\n",
+        };
+        run(&flow.text(&f))
+    };
+    let (a, b) = (case(WIDE), case(""));
+    for name in ["k", "omega"] {
+        let d = apart(&a.field(name).unwrap(), &b.field(name).unwrap());
+        println!("G2 {name}: {d:.2e}");
+        assert!(d > 1e-7, "{name}: {d:e}");
+    }
+}
+
+/// G3.
+#[test]
+fn g3_a_gas_of_one_temperature_is_the_fluid_of_constant_density() {
+    let f = Folder::new("g3");
+    let case = |gas: &str, key: &str| {
+        let flow = Flow {
+            gas,
+            hot: 300.01,
+            solver: steady(key, 1500),
+            tables: "",
+        };
+        let s = run(&flow.text(&f));
+        assert!(s.iteration() < 1500, "not settled");
+        velocity(&s)
+    };
+    let (gas, constant) = (case("mode = \"low_mach\"", WIDE), case("", WIDE));
+    let key = apart(&constant, &case("", ""));
+    let d = apart(&gas, &constant);
+    println!("G3: gas against constant density {d:.2e}; the key changes constant density by {key:.2e}");
+    assert!(d < 1e-3 && d < 0.1 * key, "{d:e} {key:e}");
+}
+
+/// G4: the key left out and its default are one.
+#[test]
+fn g4_the_default_changes_no_bit() {
+    let f = Folder::new("g4");
+    let case = |keys: &str| {
+        let flow = Flow {
+            gas: "",
+            hot: 310.0,
+            solver: steady(keys, 10),
+            tables: "",
+        };
+        let gas = Flow {
+            gas: "mode = \"compressible\"",
+            ..flow
+        };
+        let s = run(&gas.text(&f));
+        assert!(s.geom.point_fit.is_none());
+        ["ux", "p", "T"].map(|n| s.field(n).unwrap().into_iter().map(f64::to_bits).collect::<Vec<_>>())
+    };
+    let said = "linear_upwind_gradient = \"face_neighbours\"\nvelocity_correction = \"gradient\"\n";
+    assert_eq!(case(""), case(said));
+}
+
+/// G7 and F3: refused at the key, or served.
+#[test]
+fn g7_f3_what_is_served_and_what_is_refused() {
+    let f = Folder::new("g7");
+    let errors = |gas: &str, solver: String, tables: &str| {
+        let text = Flow {
+            gas,
+            hot: 310.0,
+            solver,
+            tables,
+        }
+        .text(&f);
+        let Err(all) = build(&text) else { return Vec::new() };
+        all.into_iter().map(|d| (d.path, d.message)).collect::<Vec<_>>()
+    };
+    let in_time = |keys: &str| {
+        format!("algorithm = \"pimple\"\nconvection = \"linear_upwind\"\ndt = 0.01\nend_time = 0.02\n{keys}")
+    };
+    for gas in ["mode = \"compressible\"", "mode = \"low_mach\""] {
+        for solver in [
+            steady(WIDE, 2),
+            steady(&format!("{WIDE}{FLUX}{BOUNDS}"), 2),
+            in_time(WIDE),
+            steady(WIDE, 2).replace("\"linear_upwind\"", "\"upwind\""),
+        ] {
+            assert_eq!(errors(gas, solver, ""), [], "{gas}");
+        }
+    }
+    let at = |found: Vec<(String, String)>, key: &str, words: &str| {
+        let hit = found.iter().find(|(path, _)| path == key);
+        assert!(hit.is_some_and(|(_, m)| m.contains(words)), "{key}: {found:?}");
+    };
+    // no scheme of the case is linear_upwind
+    let nothing = steady(WIDE, 2).replace("\"linear_upwind\"", "\"upwind\"");
+    let found = errors("density_scheme = \"upwind\"", nothing, "");
+    at(found, "solver.linear_upwind_gradient", "changes nothing without");
+    let gas = "mode = \"low_mach\"";
+    at(
+        errors(gas, in_time(FLUX), ""),
+        "solver.velocity_correction",
+        "in a run in time is not supported",
+    );
+    let found = {
+        let text = Flow {
+            gas,
+            hot: 310.0,
+            solver: steady(FLUX, 2),
+            tables: "",
+        }
+        .text(&f)
+        .replace("[physics]\n", "[physics]\ngravity = [0.0, -9.81, 0.0]\n");
+        let all = build(&text).map(|_| ()).expect_err("gravity");
+        all.into_iter().map(|d| (d.path, d.message)).collect()
+    };
+    at(found, "solver.velocity_correction", "with physics.gravity");
+}
+
+/// G7: the warning.
+#[test]
+fn g7_the_warning_names_the_key_for_a_gas() {
+    let f = Folder::new("sv320");
+    let found = |keys: &str| {
+        let flow = Flow {
+            gas: "mode = \"compressible\"",
+            hot: 310.0,
+            solver: steady(keys, 2),
+            tables: "",
+        };
+        let d = dynamic_setup_diagnostics(&build(&flow.text(&f)).unwrap());
+        d.into_iter().any(|d| d.id == "SV320")
+    };
+    assert!(found(""));
+    assert!(!found(WIDE));
+}
+
+/// G8.
+#[test]
+fn g8_a_gas_flow_with_the_limiter_and_both_keys_settles() {
+    let f = Folder::new("g8");
+    let flow = Flow {
+        gas: "mode = \"compressible\"",
+        hot: 330.0,
+        solver: steady(&format!("{WIDE}{FLUX}{BOUNDS}"), 2000).replace("1e-8", "1e-6"),
+        tables: "",
+    };
+    assert!(
+        run(&flow.text(&f)).iteration() < 2000,
+        "G8: the residuals stay above 1e-6"
+    );
+}

@@ -56,3 +56,25 @@ Not covered: that a user's large case settles. The key takes one cause away (ADR
 ## Recommendations
 
 Put to the lead.
+
+## Amendment 1, 2027-01-02: before the hosted run, after trials of my own
+
+No limit changed.
+
+1. **G5 falls away.** The gas solver writes no restart file (`the restart is written by simple, simplec, piso and pimple` of constant density), so there is nothing to go on from. This part of the acceptance is not covered.
+2. **The rows are no longer blind.** With the release program of commit 300b81991, two threads, tolerance 1e-8 (1e-9 in the channel), largest difference of any cell:
+
+| Trial | Seen |
+|---|---|
+| 6000 tetrahedra, compressible, laminar, 20 m/s: iterations with the old keys, `point_neighbours`, `face_flux`, both, both with the limiter | 95, 94, 121, 99, 99 |
+| the same with SST: `point_neighbours`, `face_flux`, both | 101, 146, 112 |
+| the same with SST, both and the limiter | stops near 4e-5 in 1500 iterations |
+| `face_flux` against `gradient`, speed | 3.3e-8 laminar, 1e-9 SST |
+| `point_neighbours` against `face_neighbours`, speed | 7.3 % laminar, 28 % SST |
+| gas of 300 to 300.01 K against constant density, both with the key, speed | 5.7e-6; the key changes constant density by 7.3 % |
+| channel of ADR 0084, 60 and 70 degrees, `alpha_p = 1`: `gradient` | runs away after 23 and 22 iterations |
+| the same with `face_flux` | settles after 310 and 721 iterations |
+
+3. **F2 uses the channel of ADR 0084** (Reynolds number 100, from rest). A first channel of mine at Reynolds number 10, started with the flow moving, did not settle with either correction, at constant density neither. It is no row.
+4. With `turbulence.convection = "linear_upwind"` omega ran away on the box of tetrahedra at the third iteration, with and without the limiter of the velocity. F-1617 describes the same at constant density. G2 looks at k and omega after two iterations, before that happens.
+5. A case of `mode = "compressible"` needs the absolute pressure in `initial.pressure` and at the outlet. Left at 0, as at constant density, the run ends in its first iterations.

@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_point_gradient_f1830 g2_each_scheme_takes_the_gradient
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 6d253097d..f0e536ae9 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1159,7 +1159,7 @@ impl VarDensitySolver {
+         let mesh = &g.mesh;
+         // ADR 1886: over the point neighbours where the geometry asks for it
+         let mut grad = (self.settings.density_scheme == DensityScheme::LinearUpwind).then(|| {
+-            point_neighbour_gradient(g, ConvScheme::LinearUpwind, &self.rho, rho_b, &[])
++            None::<Vec<Vec3>>
+                 .unwrap_or_else(|| least_squares(g, &self.rho, rho_b))
+         });
+         if let Some(limited) = self.limited(true, &self.rho, rho_b, grad.as_deref()) {

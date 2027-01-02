@@ -1,0 +1,14 @@
+# expect-fail: cargo test --release -p rcfd-fv --target-dir target/mutation --test varden_point_gradient_f1830 g2_each_scheme_takes_the_gradient
+diff --git a/crates/rcfd-fv/src/varden.rs b/crates/rcfd-fv/src/varden.rs
+index 6d253097d..0a1fef24c 100644
+--- a/crates/rcfd-fv/src/varden.rs
++++ b/crates/rcfd-fv/src/varden.rs
+@@ -1667,7 +1667,7 @@ impl VarDensitySolver {
+             .needs_gradient()
+             .then(|| least_squares(&g, &cells, &bvals));
+         // ADR 1886: the convection's gradient over the point neighbours
+-        let wide = point_neighbour_gradient(&g, s.energy_convection, &cells, &bvals, &[]);
++        let wide = None::<Vec<Vec3>>;
+         // diffusivity k/cp at faces
+         let tb = self.t.boundary_values(&g);
+         let tf = self.face_values(&self.t.values, &tb);

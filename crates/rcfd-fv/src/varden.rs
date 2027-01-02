@@ -2397,6 +2397,10 @@ impl VarDensitySolver {
 }
 
 #[cfg(test)]
+#[path = "../tests/tetrahedra_box/mod.rs"]
+mod tetrahedra_box;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2458,6 +2462,47 @@ mod tests {
                 });
                 assert_eq!(ok, inside, "{limiter:?}, flow {q}: {:?}", &faces[..geom.n_internal]);
             }
+        }
+    }
+
+    /// G1 of ADR 1886: on tetrahedra the gradient over the point neighbours meets linear fields, and the density it carries to the
+    /// faces is theirs.
+    #[test]
+    fn a_linear_density_reaches_the_faces_of_tetrahedra() {
+        let mesh = Arc::new(tetrahedra_box::tetrahedra(4));
+        let gas = IdealGas {
+            r: 287.0,
+            cp: 3.5 * 287.0,
+        };
+        let none = Property::Constant(0.0);
+        let slope = [0.3, -0.7, 0.5];
+        let at = |x: &Vec3| 2.0 + vec3::dot(slope, *x);
+        let geom = Arc::new(FvGeometry::new(mesh).unwrap().with_point_fit());
+        let s = VdSettings::new(gas, none, none, Coupling::Simplec);
+        let u = VectorField::uniform("U", &geom, [1.0, 0.0, 0.0]);
+        let (p, t) = (
+            ScalarField::uniform("p", &geom, 1e5),
+            ScalarField::uniform("T", &geom, 300.0),
+        );
+        let mut solver = VarDensitySolver::new(geom.clone(), u, p, t, s).unwrap();
+        solver.rho = geom.mesh.cell_centres().iter().map(at).collect();
+        let want: Vec<f64> = geom.mesh.face_centres().iter().map(at).collect();
+        let sides = &want[geom.n_internal..];
+        for wide in [0, 1, 2].map(|k| {
+            // the velocity `(rho, 2 rho, 3 rho)` and the temperature go the same way: a component, no turned side
+            let cells: Vec<f64> = solver.rho.iter().map(|r| (k + 1) as f64 * r).collect();
+            let sides: Vec<f64> = sides.iter().map(|r| (k + 1) as f64 * r).collect();
+            let turned = turned_component(&geom, |c| [1.0, 2.0, 3.0].map(|m| m * solver.rho[c]), k);
+            let g = point_neighbour_gradient(&geom, ConvScheme::LinearUpwind, &cells, &sides, &turned).unwrap();
+            let want = vec3::scale(slope, (k + 1) as f64);
+            g.iter().map(|g| vec3::norm(vec3::sub(*g, want))).fold(0.0, f64::max)
+        }) {
+            assert!(wide < 1e-10, "{wide:e}");
+        }
+        for q in [1.0, -1.0] {
+            let faces = solver.density_faces(&vec![q; geom.mesh.n_faces()], sides);
+            let d = faces.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            assert!(d < 1e-10, "{d:e}");
         }
     }
 }
