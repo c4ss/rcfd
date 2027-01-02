@@ -85,7 +85,7 @@ fn called(share: f64, times: f64, tolerance: Option<f64>, usual: usize, more: us
 /// Writes `mesh` as Gmsh 2.2 text, the sets `a.zmax` as `a_zmax`, and the two bodies `a` and `b`.
 fn write_msh(path: &Path, mesh: &SolidMesh) {
     let (mut names, mut lines, mut tag) = (String::new(), Vec::new(), 0);
-    let mut add = |lines: &mut Vec<String>, kind: usize, tag: usize, nodes: &[usize]| {
+    let add = |lines: &mut Vec<String>, kind: usize, tag: usize, nodes: &[usize]| {
         let ids: Vec<String> = nodes.iter().map(|n| (n + 1).to_string()).collect();
         lines.push(format!("{} {kind} 2 {tag} {tag} {}", lines.len() + 1, ids.join(" ")));
     };
@@ -176,7 +176,8 @@ fn k2_the_gap_falls_by_the_penalty_times_the_area() {
     let odds = |times: f64| {
         let r = called(0.01, times, Some(1e-10), 400, 0).unwrap();
         let p: Vec<f64> = r.steps[0].solves.iter().map(|s| s.penetration).collect();
-        println!("K2 penalty x {times}: largest penetration by pass {p:.3e?}");
+        let told: Vec<String> = p.iter().map(|p| format!("{p:.3e}")).collect();
+        println!("K2 penalty x {times}: largest penetration by pass {}", told.join(" "));
         let ratio = (p[15] / p[10]).powf(0.2);
         println!("K2 penalty x {times}: a pass leaves {ratio:.4}");
         1.0 / ratio - 1.0
