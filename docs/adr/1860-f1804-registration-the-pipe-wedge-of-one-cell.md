@@ -54,3 +54,10 @@ Growth: the largest pressure change of an iteration over that of the one before,
 ## Expectation
 
 W2 passes. I expect the rotational pair to settle as well, since no component is singled out there by a plane. I do not expect S3 to matter in this mesh.
+
+## Amendment 1, 2027-01-02 00:16 UTC, before the first run
+
+* The program reports the largest pressure, not the largest change. Growth is therefore formed from the change of the largest pressure from one iteration to the next.
+* W2 and W6 judge "settled" by the spread of the pressure and that of the axial velocity over the volume (standard deviation), within 1e-4 over the last 500 of 3,000 iterations. `res_u` has no component of its own in the output, and the component across the wedge keeps it up where that is near zero.
+* Friction in W3 and W6: pressure drop between 30 and 38 diameters, over the hydraulic diameter of each mesh with its flat faces. The quarter pipe has eight cells in angle and symmetry planes along the axes.
+* W7 uses `nu` 2e-3, Reynolds number 500.
