@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1907",
+  "item": "F-1851",
+  "base": "c608ab4204320cee680802fe03f04e43d2f183ae",
+  "status": "partial",
+  "note": "ADR 1907, 2027-01-02, part 1 of 2 (flows): a restart file holds the settings of its run, and a run that goes on with --continue-from names each setting that differs, with both values, in the warning SV340. Settings that only say how long to run, where to write or how many threads to use are not named. Older files are continued as before, and the warning says that they do not hold the settings.",
+  "gap": "Solid cases do not name changed settings yet; part 2 follows the solid work that is now on its way to the main branch.",
+  "follow_ups": []
+}

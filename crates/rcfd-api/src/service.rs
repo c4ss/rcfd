@@ -1407,6 +1407,17 @@ impl Service {
                 }
                 rules = Some(all);
             }
+            // F-1851, ADR 1907: the settings that changed since the file of `continue_from` was written
+            if let Some(d) = g.changed_settings().filter(|_| cont.is_some()) {
+                let mut all = info["warnings"].as_array().cloned().unwrap_or_default();
+                all.extend(
+                    crate::rules::warnings_json(&[d])
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default(),
+                );
+                info["warnings"] = Value::Array(all);
+            }
         }
         let cap = self.cfg.max_steps_per_call;
         let max_steps = u_param(p, "max_steps", cap as u64)?.min(cap as u64) as usize;

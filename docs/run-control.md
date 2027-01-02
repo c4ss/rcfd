@@ -361,6 +361,19 @@ What a continued run gives (F-1317, [ADR 1395](adr/1395-f1317-registration-resta
   that point. One `warning` of `kind = "restart_mesh_rounding"` names the largest distance (`largest_difference`), and the report of
   `--restart-from` has it in `mesh_rounding`. The same holds for a case whose geometry was changed by less than that. A mesh that differs
   by more is another mesh, as before.
+- **Settings that changed** (F-1851, [ADR 1907](adr/1907-f1851-registration-a-run-that-goes-on-names-the-settings-that-changed.md)). The
+  file holds the settings of the run that wrote it, in `meta.settings`. `--continue-from` (and `continue_from` of `run.headless`) compares
+  them with the case, and the warning SV340 names each one that differs: `solver.convection: then "upwind", now "central"`. The run
+  goes on all the same, with the results it would have had. The report of `--restart-from` lists the changes in `settings` when it says `exact`.
+  - Free to change, without a word, is what cannot change the state after the next iteration or step that does not end the run: `title`,
+    `reports`, `convergence`, `iteration_means`, `postprocessing`, `decomposition`, `restart`, `chain`, `study`, `output` (but not
+    `write_times` and `write_time_interval`, on which the time step lands), `mesh.file`, and of `solver` `max_iterations`, `min_iterations`,
+    `tolerance_u`, `tolerance_p`, `stop_when`, `end_time`, `steady_divergence_guard`, `divergence_courant_limit` and `pressure_lag_check`.
+    These are not in the file. Every other key is named, whether the change is harmful or not.
+  - A file from before F-1851 is continued as before, and SV340 says that the file does not tell its settings. A key of a newer or older
+    rcfd that this one does not have is named with "not known here".
+  - The content of a file that a setting names, such as a table, is not compared.
+  - Files go forwards: a newer rcfd reads the files of an older one. The other way is not promised.
 - The 120 mm fan with the c-grid constructions `offset_seam` and `offset_seam_refinable` cannot go from one system to the other with
   its generator: the points then differ by 6e-5 to 3e-2 of its size, because the mesher takes decisions that hang on a last digit.
   It can with a mesh file, see [the next section](#taking-a-fan-to-another-system). The meshes of
