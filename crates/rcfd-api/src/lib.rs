@@ -47,6 +47,7 @@ pub mod iteration_means;
 pub mod lattice_record;
 pub mod layer_record;
 mod level;
+mod joined_heat;
 pub mod linsolver;
 pub mod loose_tolerance;
 pub mod lumped;

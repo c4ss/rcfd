@@ -80,6 +80,47 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
         }
     }
     let cells = field.values.clone();
+    let (mut m, cn) = assemble(geom, field, inp, ext);
+    if let Some((scheme, dt, hist)) = inp.ddt {
+        m = match ext.ddt_weight {
+            Some(w) => {
+                let vol: Vec<f64> = geom.mesh.cell_volumes().iter().zip(w).map(|(v, w)| v * w).collect();
+                add_ddt(scheme, m, &vol, dt, hist)
+            }
+            None => add_ddt(scheme, m, geom.mesh.cell_volumes(), dt, hist),
+        };
+    }
+    if let Some(fx) = ext.fixed {
+        impose_fixed(&mut m, fx);
+    }
+    let res = normalised_residual(&m, &cells);
+    m.relax(inp.relax, &cells);
+    let mut x = cells;
+    let links = cn.map_or_else(Vec::new, |cn| cn.links(geom, inp.phi, inp.gamma));
+    if links.is_empty() {
+        m.solve(&mut x, inp.solver);
+    } else {
+        solve_linked(m, &links, ext.fixed, &mut x, inp.solver);
+    }
+    if let Some(fx) = ext.fixed {
+        for (v, f) in x.iter_mut().zip(fx) {
+            if let Some(val) = f {
+                *v = *val;
+            }
+        }
+    }
+    field.values = x;
+    res
+}
+
+/// The steady equation at the values of `field`, without relaxation and without the cells held at a value.
+pub(crate) fn assemble(
+    geom: &FvGeometry,
+    field: &ScalarField,
+    inp: &SweepInputs,
+    ext: &SweepExtras,
+) -> (FvMatrix, Option<CoupledNonOrth>) {
+    let cells = field.values.clone();
     let bc = field.boundary_coeffs(geom);
     let bvals = field.boundary_values(geom);
     let cn = ext
@@ -128,36 +169,7 @@ pub fn sweep_ext(geom: &FvGeometry, field: &mut ScalarField, inp: &SweepInputs, 
             m.a.diag[c] += k[c] * vol[c];
         }
     }
-    if let Some((scheme, dt, hist)) = inp.ddt {
-        m = match ext.ddt_weight {
-            Some(w) => {
-                let vol: Vec<f64> = geom.mesh.cell_volumes().iter().zip(w).map(|(v, w)| v * w).collect();
-                add_ddt(scheme, m, &vol, dt, hist)
-            }
-            None => add_ddt(scheme, m, geom.mesh.cell_volumes(), dt, hist),
-        };
-    }
-    if let Some(fx) = ext.fixed {
-        impose_fixed(&mut m, fx);
-    }
-    let res = normalised_residual(&m, &cells);
-    m.relax(inp.relax, &cells);
-    let mut x = cells;
-    let links = cn.map_or_else(Vec::new, |cn| cn.links(geom, inp.phi, inp.gamma));
-    if links.is_empty() {
-        m.solve(&mut x, inp.solver);
-    } else {
-        solve_linked(m, &links, ext.fixed, &mut x, inp.solver);
-    }
-    if let Some(fx) = ext.fixed {
-        for (v, f) in x.iter_mut().zip(fx) {
-            if let Some(val) = f {
-                *v = *val;
-            }
-        }
-    }
-    field.values = x;
-    res
+    (m, cn)
 }
 
 /// Solve `m` with the partner cells of the coupled faces as unknowns; `x` enters with the values the sweep started from. A link to or

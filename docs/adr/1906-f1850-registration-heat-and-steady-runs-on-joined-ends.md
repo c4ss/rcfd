@@ -128,3 +128,9 @@ Same slanted mesh, `energy.relax = 1`, 1500 iterations, program of main.
 - **D2 changes.** The limit of 1 percent holds for each part. The warning names the part that is above it: the lag ("more iterations, a longer piece or `energy.relax` nearer 1"), or the mass flows that do not match, for which more iterations do not help.
 - **W2** gets the slanted mesh of S2 at rest: no warning. **New row W7**: the same with temperatures of 900 in place of 1 to 2 and a small source, settled, so that the mass part is above 1 percent: the warning names the mass flows and not the lag. **New row W8**: the two parts add up to `in - out`, to 1e-9 of the larger.
 - The warning changes nothing in the flow. That the two ends carry different flows is a fault of its own and not part of this item.
+
+## Amendment 2, 2027-01-02, with the code of request 1 and before it was compiled or run
+
+- **D1, how it is formed.** The cells' residuals of the temperature equation at the last state, without relaxation, summed: between cells all fluxes cancel, so the sum is the heat still on its way. The part of the flows that differ is the sum over the joined faces of flow times the value at the face. `heat_in` and `heat_out` take the sources cell by cell, in place of one term per source, since the equation holds only their sum.
+- **D3**: "1e-9 of what the flow carries" is taken with the largest absolute temperature in place of the range, which is zero in a uniform field.
+- **W1** has 4 by 16 cells. **W7 and the slanted case of W2** use 8 by 8 bricks with shifted inner nodes, made in the test, in place of the mesh of S2, which is a file. Tried before with the program of main: both at rest, the flows differ by 9.1e-5, the wall heat is 0.4 percent off with the wall at 1 and 256 percent with the wall at 900.

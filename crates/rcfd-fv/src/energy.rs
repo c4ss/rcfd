@@ -55,7 +55,98 @@ pub struct EnergySolver {
     pub coupled: bool,
 }
 
+/// The heat of a steady temperature on a mesh with joined (periodic) faces and no opening, by the equation that the solver solves
+/// (F-1850, ADR 1906). In units of the temperature times a volume flow: `rho cp` makes it watts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JoinedHeat {
+    /// Put in by sources and walls.
+    pub heat_in: f64,
+    /// Taken out by sources, the sink and walls.
+    pub heat_out: f64,
+    /// What sources and walls put in beyond what leaves by the walls, the sinks and [`Self::by_flow`]: not settled yet.
+    pub unsettled: f64,
+    /// What leaves because the two sides of the pairs carry different flows. More sweeps do not change it.
+    pub by_flow: f64,
+    /// Sum of the flows of all pairs, both sides with their signs, over the flow through them.
+    pub flow_gap: f64,
+}
+
 impl EnergySolver {
+    /// The balance of the present temperature on the flux `phi`. `None` without joined faces, with an opening, with cells held at a
+    /// temperature, and where the heat is rounding against what the flow carries.
+    pub fn joined_heat(&self, phi: &[f64]) -> Option<JoinedHeat> {
+        let g = &self.geom;
+        let (n_int, own) = (g.n_internal, g.mesh.owner());
+        let (mut through, mut open, mut net, mut by_flow) = (0.0, 0.0, 0.0, 0.0);
+        let at_face = self.t.boundary_values(g);
+        for f in (n_int..g.mesh.n_faces()).filter(|&f| !g.empty[f]) {
+            if g.coupled_face[f - n_int] {
+                through += 0.5 * phi[f].abs();
+                net += phi[f];
+                by_flow += phi[f] * at_face[f - n_int];
+            } else {
+                open += phi[f].abs();
+            }
+        }
+        if self.fixed.is_some() || through <= 0.0 || open > 1e-9 * through {
+            return None;
+        }
+        let gamma = match &self.alpha_face {
+            Some(a) => a.clone(),
+            None => uniform_gamma(g, self.alpha),
+        };
+        let inputs = SweepInputs {
+            phi,
+            gamma: &gamma,
+            scheme: self.convection,
+            relax: 1.0,
+            source: self.source.as_deref(),
+            solver: &self.solver,
+            ddt: None,
+        };
+        let extras = SweepExtras {
+            sink: self.sink.as_deref(),
+            gradient: self.gradient,
+            coupled: self.coupled,
+            ..SweepExtras::default()
+        };
+        // what each cell lacks; between cells everything cancels in the sum
+        let unsettled = (scalar::assemble(g, &self.t, &inputs, &extras).0)
+            .residual(&self.t.values)
+            .iter()
+            .sum();
+        let (mut heat_in, mut heat_out) = (0.0, 0.0);
+        let mut add = |q: f64| {
+            if q > 0.0 {
+                heat_in += q;
+            } else {
+                heat_out -= q;
+            }
+        };
+        let vol = g.mesh.cell_volumes();
+        for (c, v) in vol.iter().enumerate() {
+            add(self.source.as_ref().map_or(0.0, |s| s[c] * v));
+            add(self.sink.as_ref().map_or(0.0, |k| -k[c] * v * self.t.values[c]));
+        }
+        for (p, flux) in (g.mesh.patches().iter())
+            .filter(|p| p.kind != rcfd_mesh::PatchKind::Empty)
+            .zip(scalar::boundary_flux(g, phi, &gamma, &self.t))
+        {
+            let joined = p.faces().next().is_some_and(|f| g.coupled_face[f - n_int]);
+            if !joined {
+                add(-flux.diffusive);
+            }
+        }
+        let hottest = (0..own.len()).fold(0.0, |m: f64, f| m.max(self.t.values[own[f]].abs()));
+        (heat_in.max(heat_out) > 1e-9 * through * hottest).then_some(JoinedHeat {
+            heat_in,
+            heat_out,
+            unsettled,
+            by_flow,
+            flow_gap: net / through,
+        })
+    }
+
     /// New solver with an initial uniform temperature field supplied by the caller.
     pub fn new(geom: Arc<FvGeometry>, t: ScalarField, alpha: f64) -> Self {
         let history = History::new(t.values.clone());

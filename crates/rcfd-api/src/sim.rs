@@ -6286,8 +6286,21 @@ impl Simulation {
             self.pressure_floor.notice(),
             self.unsettled.notice(),
             steady,
+            self.joined_heat(),
         ];
         others.into_iter().flatten().collect()
+    }
+
+    /// Whether the heat of an ended steady run on joined ends adds up (F-1850, ADR 1906 D1 to D3).
+    fn joined_heat(&self) -> Option<crate::held_back::TimeNotice> {
+        let (Engine::Steady(s), Some(en)) = (&self.engine, &self.energy) else {
+            return None;
+        };
+        if !self.done || self.radiation.is_some() || self.cht.is_some() {
+            return None;
+        }
+        let heat = en.solver.joined_heat(&s.phi)?;
+        crate::joined_heat::notice(&heat, en.rho_cp, self.iteration())
     }
 
     /// How many steps of this run in time used up their passes, also where no notice says so (F-1756, ADR 1812 D5).

@@ -5,7 +5,8 @@ use rcfd_fv::varden::HeldBack;
 use serde_json::{json, Value};
 
 /// A notice that the values of a run in time are not right in time, and why: `held_back` (ADR 1704), `loose_tolerance` (ADR 1725)
-/// or `pressure_floor` (ADR 1727); that its steps did not settle: `unsettled_steps` (ADR 1812); or why a steady run did not converge: `steady_floor` (ADR 1728).
+/// or `pressure_floor` (ADR 1727); that its steps did not settle: `unsettled_steps` (ADR 1812); or why a steady run did not converge: `steady_floor` (ADR 1728);
+/// or that the heat of a steady run on joined ends does not add up: `joined_heat` (ADR 1906).
 #[derive(Debug, Clone)]
 pub struct TimeNotice {
     /// Its key in the `finish` event and the status, and the `kind` of its `warning` event.
