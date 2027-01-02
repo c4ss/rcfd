@@ -1,0 +1,88 @@
+# ADR 1906: F-1850 registration: heat and steady runs on joined ends
+
+Status: **REGISTERED 2027-01-02, written before any code of F-1850.** The runs under "Seen before" were made before this was written. Results go in addenda at the end.
+
+Written by Claude Opus 5.6 (`claude-opus-5-6`), a background agent of the lead. Brief: [f1850-heat-on-joined-ends](briefs/f1850-heat-on-joined-ends.md). Rules: [agent-rules.md](../process/agent-rules.md), version 10. Base: the main branch.
+
+Size (agent): done; 0; 0; 0; 120000
+
+## What happens today
+
+A steady run (`simple`, `simplec`) at constant density on a piece with joined ends (a periodic pair along the flow) takes the cell across the joined faces from the last iterate, for velocity, temperature, scalars, k and omega. Heat put in by a source then leaves the piece once per iteration and no faster. `res_T` measures the change from one iteration to the next, so it gets small while much of the heat is still missing.
+
+## Seen before
+
+Laminar channel of 4 cells along the flow, main: `res_T` below 1e-4 after 14,564 iterations with 45 percent of the heat missing at the wall, below 1e-5 after 59,525 with 11.7 percent missing. One factor e takes 33,200 iterations; on a piece of twice the length, half of that.
+
+**The rule.** For a wall at fixed temperature, with the mass flow `m`, the mean heat transfer `h` over the wall area `A` and the relaxation `a = energy.relax`, one factor e takes
+
+`N = (S + (1 - a) / a * P) / (h A)`
+
+iterations. `S` is the sum of the matrix entries across the joined faces (`m cp` and conduction there, both sides), `P` the sum of the diagonals of all cells. In a pipe of diameter D on a piece of length L with n cells along it this is about
+
+`N = D / (4 St L) * (1 + c n (1 - a) / a)`, `c` about 1.4 on the mesh below, more with finer cells at the wall.
+
+Checked on half a turbulent channel, SST, 7 cells along a piece of 0.3 hydraulic diameters, with a program that carries the turbulent heat of F-1796 (main refuses it). The prediction for 0.9 and 0.7 was written before those runs, that for 1.0 after:
+
+| `energy.relax` | predicted | measured |
+| --- | --- | --- |
+| 1.0 | 347 | 330 to 364 |
+| 0.9 | 650 to 670 | 680 |
+| 0.7 | 1510 to 1590 | 1605 |
+
+**What follows.** The second part comes from the relaxation and stays when the cell across is in the matrix. That takes away the first part only. So a user gains most with both: the cell across in the matrix, and `energy.relax` near 1.
+
+The mean speed under `physics.body_force` settles the same way: in the first of these runs by about a factor 4 per 1000 iterations, 720 per factor e.
+
+## Design
+
+Two requests.
+
+**Request 1, the warning and the rule.** No number of any run changes.
+
+- **D1, the balance.** At the end of a steady run with `energy.enabled` at constant density on a mesh with a joined pair: `in` and `out` are the sums of the positive and of the negative heat flows over the walls and the sources (zone sources, heat sources, sinks, viscous heating), each patch and each source one term. `gap = |in - out| / max(in, out)`.
+- **D2, the limit is 1 percent**, fixed here before any run of the code. The warning names both flows in watts, the gap, and that `res_T` does not show this. It is a line at the end and an entry of the run report. The run's state and exit code stay as they are, also for a converged run.
+- **D3, not judged**, without a word: runs in time, meshes without a joined pair, runs with an opening (heat leaves with the flow there), cells held at a temperature, radiation, solids with a contact of their own, and heat flows below 1e-9 of what the flow carries through the joined faces over the range of temperature.
+- **D4, the rule goes into the docs** (`docs/run-control.md`, a section on joined ends) with both parts, the advice of S1 to S3 below, and the check by hand: heat at the walls against heat put in.
+
+**Request 2, the cell across in the matrix.**
+
+- **D5, a key of its own**, `solver.steady_periodic_partner = "lagged" | "implicit"`, default `lagged`. Not `solver.periodic_partner`: a test on main holds that it is refused with `simple`. Outside steady runs at constant density, without a translational pair, and with a model whose quantities would stay behind (`k_epsilon`, `spalart_allmaras`, `rsm`) it is a located error.
+- **D6, what it takes**: velocity, temperature, scalars, k and omega. The equations stay the ones of today, only the iterate changes, so both values have the same end state. It uses the operator of F-1831 (`seam.rs`), so this request stands on that one.
+- **D7, no default changes.** Whether `implicit` becomes the default is a question for the maintainer, with the count of row K8.
+
+## Checks
+
+| Row | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+| --- | --- | --- | --- | --- | --- | --- |
+| W1 | laminar channel with a heat source, stopped as converged at `tolerance_u` 1e-4: the warning comes, its gap against wall flow and source worked out in the test | 1e-9 of the gap | rounding | gap 0.45 | | pass/fail |
+| W2 | the same channel settled (gap below 1e-3): no warning | none | D2 | | 10 | pass/fail |
+| W3 | gaps of 0.9 and 1.1 percent given to the judging function | no, yes | D2 | | | pass/fail |
+| W4 | each row of D3: no warning | none | D3 | | | pass/fail |
+| W5 | fields and monitors of W1 with and without the check | equal bytes | no number changes | | | pass/fail |
+| W6 | two walls at fixed temperature, no source, settled: no warning | none | D1 | gap below 1e-6 | | pass/fail |
+| K1 | key left out against `lagged` and against main | equal bytes | D7 | | | pass/fail |
+| K2 | laminar channel, both values run to rest: velocity, temperature, a scalar | 1e-6 of the range | same equations | 1e-8 | 100 | pass/fail |
+| K3 | the same with `k_omega_sst`, also k and omega | 1e-5 of the range | same equations | 1e-7 | 100 | pass/fail |
+| K4 | `implicit`, `energy.relax = 1`: iterations until the gap is below 1e-6 | 300 | as L3 of ADR 1887 | 50 | 6 | pass/fail |
+| K5 | `implicit`, `energy.relax = 0.9` and `0.7`: iterations per factor e against the second part of the rule alone | 15 percent | the rule met 4 percent above | 5 percent | 3 | pass/fail |
+| K6 | `lagged`, the same two: against the whole rule | 15 percent | the same | 5 percent | 3 | pass/fail |
+| K7 | 1 and 2 threads | equal bytes | rule of the project | | | pass/fail |
+| K8 | tests whose numbers move with `implicit` as the default | counted | D7 | | | report |
+| K9 | each refusal of D5 at its key | named | D5 | | | pass/fail |
+| S1 | `energy.relax = 1` on joined ends, laminar, bricks: settles | gap below 1e-6 | D4 | yes | | report |
+| S2 | the same on slanted cells, `linear_upwind` | gap below 1e-6 | D4 | yes | | report |
+| S3 | the same, with conductivity that depends on temperature | gap below 1e-6 | D4 | yes | | report |
+
+S1 to S3 decide the advice: the docs recommend `energy.relax = 1` on joined ends for the kinds of run that settle, and say where it did not. They run before the docs are written, with the program of main.
+
+Planted faults, each of which counts only if the tests pass without it: the source left out of the balance (W1 or W2), the limit at 2 percent (W3), one side of the pair left lagged (K4).
+
+## Not claimed
+
+Heat that leaves by openings; runs in time; gases (F-1831); turned pairs; the mean speed controller; a wall with a given heat flow and a sink, where the slow part is the mixing across the section and the rule was not checked.
+
+## For the lead: roadmap entries
+
+- F-1850, two requests. The rule is in the docs with request 1. Request 2 waits for F-1831.
+- Main refuses a turbulence model with `energy` at constant density, so on main the complaint reaches laminar heat, and scalars, k and omega of any steady run.
