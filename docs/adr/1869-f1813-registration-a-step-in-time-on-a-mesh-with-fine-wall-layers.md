@@ -376,3 +376,62 @@ The same trial build and the same fault on tests whose coarse levels have small 
 | H-1 | `hierarchy_bits_f1376`, the whole file with the one line changed, on Windows and on Linux | every test passes | the maintainer's question must have a known answer | passes | none | unchanged default output |
 | H-2 | with the one line changed, the fault planted for this test on main (`hierarchy_bits_f1376.mutation.patch`), on both systems | `l2` fails in its comparison of bits | the test must keep its power | fails | none | code verification |
 | H-3 | `small_fan_in_time_f1431` `p1`, wall time without and with the stored zeros, three runs each in turn on one machine | reported | the matrices of this test hold 78 percent zeros without any layers | 5 to 30 percent shorter | none | code verification |
+
+## Results of amendment 10, 2027-01-02
+
+[Run 53223137061](https://github.com/c4ss/rcfd/actions/runs/53223137061), Windows and Linux, the same on both unless said.
+
+| Id | Measured | Limit | Verdict |
+|---|---|---|---|
+| G-1 | operator complexity 1.92, with the zeros 11.71 | 3 | passed; G-2 to G-4 passed too |
+| G-5 | the planted fault of the repair makes G-1 fail | fails | passed |
+| G-8 | same path and fields, 120 linear iterations; complexity 1.33, with the zeros 1.61 | equal; 1.2 times | passed |
+| G-9 | same path and fields; complexity 1.67, with the zeros 2.15 | equal; 1.2 times | passed |
+| G-10 | complexity 1.54, with the zeros 1.78, which is 1.16 times | 1.2 times | **missed**; the test stops there and compares nothing |
+| H-1 | `hierarchy_bits_f1376` with the one line: 2 passed | passes | passed |
+| H-2 | with the one line, main's planted fault: `l2` fails | fails | passed |
+| H-3 | Linux, 16,448 cells: 45.7, 45.9, 46.1 s without and 77.6, 77.8, 77.5 s with the zeros; the same printed values | reported | 1.69 times faster, for the whole test |
+
+Without the one line `l2` fails, as E-3 found. On Linux `sa_supernodal_f624_bits` fails as well: a hash recorded on Windows, in the list of ADR 1143, not touched here.
+
+**G-10.** The guard compares the two operator complexities, the entries of all levels over those of the first, and asks for 1.2. The case was too small for it: 480 cells in two dimensions give a hierarchy of few levels. Nothing has been shown about the repair in this solve. Amendment 11 takes a stronger case.
+
+**H-3, a correction.** The row called the small fan a case "without any layers". That is wrong: it has thin layers on the blade, first cell 65 micrometres, growth 1.2. So there is no evidence here of a gain on a mesh without thin cells.
+
+## Results of G-6 and G-7, 2027-01-02
+
+[Run 53215867360](https://github.com/c4ss/rcfd/actions/runs/53215867360), 4 threads, one run each.
+
+| Case | | today | repaired |
+|---|---|---|---|
+| L, 48,598 cells, thin layers | wait before the first step ends, with the stability estimate | 25.5 s | 8.0 s |
+| | the same without the estimate | 3.1 s | 1.5 s |
+| | with the estimate, **30 steps until the run ran away** | 203.0 s | 62.3 s |
+| | without the estimate, the same 30 steps | 64.9 s | 20.4 s |
+| N, 51,597 cells, no thin layers | first step, with and without the estimate | 3.5 and 1.4 s | 3.5 and 1.4 s |
+| | 200 steps, with the estimate | 108.7 s | 109.0 s |
+| | 200 steps, without it | 82.7 s | 82.0 s |
+
+**G-6.** L did not hold: in all four forms `omega` ran away at step 30 of 200, with the same last pressure to all printed digits. So no run of 200 steps exists for L, its shares of the estimate (two thirds, where a quarter was expected) are those of a run that fails, and its factor of 3.26 is not an example of the gain. On N the estimate takes a quarter of the run, with and without the repair: 26 and 27 s.
+
+**Which cases gain.** Those with cells much thinner than they are long, such as wall layers, where the pressure is solved with the multigrid: runs in time and the coupled solver. Cases that held: the small fan in time 78 to 46 s (H-3), the coupled solver on L in a steady run 5.19 to 1.99 s an iteration (E-6). A mesh without thin cells gains nothing (N), and neither does the default steady solver, which does not use the multigrid.
+
+**G-7, the bend of ADR 1845 with 20 cells across:**
+
+| Setting | Seconds a step | Hours for B and C | |
+|---|---|---|---|
+| a | 6.28 | 21.9 | 50 steps |
+| b | 6.23 | 21.7 | 50 steps |
+| c | 17.5 | 60.9 | ended with an error after 8 steps |
+| d | 18.0 | 62.8 | ended with an error after 9 steps |
+| a, estimate at its default | 16.2 | 56.4 | 50 steps |
+
+Below the 7 to 15 s expected for a and b, but 22 hours is still far above the 6 that ADR 1845 allows: **its run stays too dear.** With the estimate on, a step costs 2.6 times as much.
+
+## Amendment 11, 2027-01-02, before the run: a stronger case for G-10
+
+| Id | Check | Limit | Source of the limit | Estimate | Margin | Kind |
+|---|---|---|---|---|---|---|
+| G-10 | as in amendment 10, on a sheared box of 16 x 20 x 16 cells, thin at two walls (largest over smallest height 50) | equal in every bit; at least 1.2 times as large, as before | as G-8 | equal; 3, as G-1 has 6 on a like mesh | 2.5 | unchanged default output |
+
+The run is this test alone.
