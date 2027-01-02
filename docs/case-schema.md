@@ -83,6 +83,7 @@ Example cases (all run in seconds to a minute in a debug build):
 | `wall_omega` | `automatic` | k_omega_sst: `automatic` or `low_re` (k = 0 on the wall, wall-resolved) |
 | `corner_wall` | `first` | which wall counts when two are equally near a cell: `first` or `faster`, see [below](#two-walls-equally-near-a-cell-turbulencecorner_wall-f-1754-adr-1810) |
 | `wall_omega_production` | `limited` | k_omega_sst with `wall_omega = automatic`, wall cells with y+ up to 5: `limited` (every earlier result) divides the production of the law of the wall by the eddy viscosity of the cell; when k vanishes there, omega can run away (ADR 1614). `bounded` keeps the production of omega at or below `gamma S^2`, `S` being the gradient of that law (ADR 1616). **It does not cure every finer mesh**: with `bdf2` omega can also fall below zero away from the wall and run away from there; in the sliding cases of ADR 1616 seven of sixteen refined runs still did with the key, six of them at an unrefined time step; `time_fallback` is for that. Opt-in; not with `low_re` |
+| `wall_omega_rows` | `penalty` | k_omega_sst with `wall_omega = automatic`: how the omega of the wall cells above y+ 5 is imposed: `penalty` (a diagonal 1e8 times larger, every earlier result; while the wall values move, the linear solve can stop before the other cells are solved) or `exact` (the imposed value alone). Where a run comes to rest both give the same. **Choose `exact`** when a steady run with wall functions stands still above its residual targets: in a bend of bricks that never came to rest the loss was 0.3 % too high with `penalty`, and the velocity residual fell below 1e-4 after 166 iterations in place of 2849. It does not make such a run settle, and it does nothing where all wall cells lie below y+ 5, see [ADR 1850](adr/1850-f1794-registration-the-omega-solve-stops-before-the-interior-is-solved.md) |
 | `time_fallback` | `none` | k_omega_sst with `solver.time_scheme = "bdf2"`: `none` (every earlier result) takes `bdf2` in every cell. Where k or omega fell to less than a quarter in one step, the two old values then sum below zero; the result can be negative, is cut to a tiny value, and omega can run away from there. `euler` takes the implicit Euler step in such a cell, for k and for omega each by its own old values, and `bdf2` in all others (ADR 1619). In the sliding cases of ADR 1616 all sixteen refined runs stayed in range with it and `wall_omega_production = "bounded"`. A cell that takes the Euler step is first order in time for that step; the run gives one warning (`time_fallback`) at the first step with such cells, with their number. Opt-in |
 | `sst_variant` | `sst` | k_omega_sst: `sst` (Menter 2003) or `bsl` (baseline) |
 | `kappa`, `e_wall` | 0.41, 9.8 | log-law constants |
@@ -2143,7 +2144,12 @@ Per entry:
 * `diffusivity` [m^2/s] or `schmidt` (D = nu/Sc, which follows a temperature-dependent or non-Newtonian face viscosity)
 * `initial`
 * `source` (value per second, uniform)
-* `relax` (default 1, the frozen-flux problem is linear)
+* `relax` (default 1): under-relaxation in a steady run. 1 is the fastest and right on most meshes. The problem is linear, but part of
+  the diffusion over slanted faces is taken from the iteration before, and where steep cells meet a jump of the diffusivity the scalar
+  then grows from one iteration to the next. rcfd lowers `relax` by itself when that happens, see
+  [`solver.growth_guard`](#a-carried-quantity-that-grows-solvergrowth_guard). `res_<name>` does **not** show it: it is normalised with
+  the size of the values and stays near 1 while they explode. Look at the smallest and largest value, which the log line and the
+  status give as `range_<name>`
 * `boundaries.<patch>` with `type` = `zero_gradient` (default) | `fixed` | `gradient`, `value` and, for `fixed`, a
   dimensionless `value_expression` of x, y, z (F-104)
 
@@ -4154,6 +4160,45 @@ A free-surface run is watched for speed and mass error only, a compressible run 
 
 A drive that the reference does not know, such as a strong momentum or heat source or a user function, can cause a false alarm. For
 the other solvers the key has no effect; see the two guards beside this one.
+
+## A carried quantity that grows (`solver.growth_guard`)
+
+`solver.growth_guard` (`relax` default, `stop`, `off`) looks at every carried scalar and species and at the temperature of laminar runs
+with constant density (F-1797, ADR 1853), in `simple`, `simplec`, `coupled`, `piso` and `pimple`.
+
+It does **not** look at the temperature of a gas of variable density (`fluid.density`), of the compressible solver or of a turbulent
+run; the key changes nothing there.
+
+**What can happen.** The diffusion through a face has a part along the line between the two cells and a slanted part, taken from the
+iteration before. On steep cells (that line is far off the normal of the face) the slanted part is large. If the diffusivity also
+jumps there, as the eddy viscosity does where a wall layer meets free tetrahedra, its error can be larger after every iteration than
+before, usually with changing sign. Measured on tetrahedra at 82 degrees: a jump of 1 : 100 gives a growth of 1.22 per iteration. With
+an even diffusivity it takes about 84.5 degrees. With `solver.convection = "upwind"` the slanted part is left out: nothing grows, but
+the diffusion on slanted faces is then wrong.
+
+A second cause was seen in a turbulent flow over flat tetrahedra: `solver.convection = "linear_upwind"` with its gradient from four
+neighbours let a scalar grow. With `solver.linear_upwind_gradient = "point_neighbours"` it settled. Without
+`solver.velocity_correction = "face_flux"` the flow of that case ran away itself. On such a mesh try these two keys first; the message
+names them where SV320 applies.
+
+**What rcfd does.** It compares the largest change of a value in an iteration with a measure: the largest change of the first 10
+iterations, or the range of start and set values if that is more, and for a species at least 1. In time it is also at least what the
+source adds in a step.
+
+* `relax`: above 3 times the measure in 5 iterations in a row without getting smaller, the `relax` of this quantity is halved, not below
+  0.05, and a warning says so. A settled result does not depend on it, but the way there gets long: the example at 1 : 100 needs about
+  5000 iterations for a residual of 1e-10. The exception is a quantity whose level nothing fixes
+  ([above](#a-steady-scalar-or-temperature-that-nothing-fixes-f-1330-adr-1401)) with a `relax` below 1. If the quantity still grows,
+  above 100 times the measure in 10 iterations in a row, the run ends with state `diverged` and exit code 6. Slow growth ends it too:
+  values 10 000 times the measure whose changes have still been rising over 50 iterations. Values a million times the measure that still
+  change fast end it at once.
+* `stop`: only the end of the run. In time there is no relaxation, so `relax` does the same as `stop` there.
+* `off`: nothing is looked at.
+
+A run whose values do not grow keeps every bit. Some cases no relaxation cures, such as a jump of 1 : 1000 in the cells above. Then make
+these cells less steep, or set `solver.gradient_secondary_limiter = "barth_jespersen"`: it keeps the values bounded, but it changes the
+result, also the flux through a wall, where the diffusivity jumps. In time a quantity with a negative `linear_coefficient` is not looked at,
+since it may grow for a good reason.
 
 ## Divergence guard of the steady solvers (`solver.steady_divergence_guard`)
 
