@@ -7,6 +7,15 @@ pub const SPEED: &str = "velocity = \"fixed\"\nvelocity_value = [1.0, 0.0, 0.0]\
 /// The outlet and the inlet carry 1.5 kg/m3 at 1 m/s.
 pub const FLOW: &str = "inlet = \"mass_flow\"\nmass_flow_value = 1.5\n";
 
+/// `simple` with the pressure relaxation of 1 leaves the numbers within 15 iterations in the channel.
+fn alpha_p(algorithm: &str) -> f64 {
+    if algorithm == "simple" {
+        0.3
+    } else {
+        1.0
+    }
+}
+
 /// One channel of a gas with R = 1; the parts that the rows change.
 pub struct Channel {
     pub algorithm: &'static str,
@@ -40,6 +49,7 @@ impl Channel {
             [nx, ny],
         ) = (self, self.cells);
         let [fluid, energy, solver] = self.extra;
+        let alpha_p = alpha_p(algorithm);
         // laminar at a Reynolds number of 250, turbulent at 25000
         let mu = if turbulence.is_empty() { 6e-3 } else { 6e-5 };
         let spec = if turbulence.is_empty() {
@@ -90,6 +100,7 @@ type = "mass_flow"
 patch = "xmax"
 [solver]
 algorithm = "{algorithm}"
+alpha_p = {alpha_p:?}
 convection = "linear_upwind"
 alpha_u = 0.8
 max_iterations = 100000
@@ -103,6 +114,7 @@ tolerance_p = 1e-14
 
 /// A closed box of the gas with one warm and one cold wall and gravity.
 pub fn closed_box(algorithm: &str, cells: usize) -> String {
+    let alpha_p = alpha_p(algorithm);
     format!(
         r#"
 [mesh]
@@ -141,6 +153,7 @@ type = "heat_flow"
 patch = "xmin"
 [solver]
 algorithm = "{algorithm}"
+alpha_p = {alpha_p:?}
 convection = "linear_upwind"
 max_iterations = 100000
 tolerance_u = 1e-14
