@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1911",
+  "item": "F-1855",
+  "base": "d60c7edcec3b5d3143fc28a9cf9511efe1f21538",
+  "status": "in_progress",
+  "note": "ADR 1911, registered 2027-01-02: count first where the time and the memory of a condensed load cycle go; two ideas are built only if the count shows a saving of at least 15 %.",
+  "gap": "Nothing is counted yet.",
+  "follow_ups": []
+}
