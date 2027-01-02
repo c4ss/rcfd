@@ -1,0 +1,10 @@
+{
+  "form": 1,
+  "adr": "1855",
+  "item": "F-1799",
+  "base": "377fae422933020d08683109da7a7e47e46454b6",
+  "status": "partial",
+  "note": "ADR 1855, 2027-01-02, partial: a solved run is written whatever the fatigue check says; where the mean stress reaches the strength the life is 0, the safety factor at most 1, and the report and a warning name the worst node; the same for [damage] and random vibration.",
+  "gap": "V10 missed as registered: five older tests expect the error at the end of the run that is now a verdict. With their edits all five are green on Linux and Windows (run 53198595041); the edits are not on the branch and wait for the maintainer's yes.",
+  "follow_ups": []
+}

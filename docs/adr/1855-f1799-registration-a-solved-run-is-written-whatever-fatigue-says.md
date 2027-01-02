@@ -60,3 +60,11 @@ Run 53157452729: rows on Linux and Windows, older tests on Linux, on the code be
 - V1 to V9 are met on both systems. In V1 80 of 264 nodes are beyond the strength. The factors of V2 are within 2e-15, the sum of V5 within 2.5e-11. Both planted faults are found.
 - **V10 is missed as registered.** Not two but five older tests expect the error: also `k_a_sum_at_the_ultimate_strength` in `solid_case_fatigue_sines_f1645.rs`, `g_a_refusal_names_the_node_and_the_material` in `solid_case_fatigue_two_materials_f1665.rs` and `l_both_measures_from_one_run` in `solid_case_states_contact_f1656.rs`. They were not found before because the search was for one wording of the error and not for what the tests expect. In each the run now ends well and says the same place, material and factor. The row stays missed until all five are edited with a yes, and the older tests then run again with the edits, on both systems.
 - Red for other reasons: four tests of the library and one of the solid case hold bits recorded on Windows, a checksum of the schema belonged to the older base, and the tests of the tool server had no `rcfd` beside them, a fault of the workflow.
+
+## Amendment 2 (2027-01-02): the second hosted run
+
+Run 53198595041, on Linux and Windows, on the code with the solid stack merged in and with the edits of the five older tests laid over it. The edits are not part of this branch.
+
+- V1 to V9 are met on both systems. Both planted faults are found, and so is the older one of F-1628, for which the line that picks the worst pair was put back as it was.
+- **V10:** with the edits the five tests are green on both systems. The other older tests of fatigue, damage and random vibration are green unedited on Windows. On Linux four of the library are red, `sa_broadband_default_bits`, `sa_density_bits`, `sa_estimate_default_bits` and `sa_random_stress_default_bits`; they hold bits recorded on Windows. The four tests of the tool server are green with the programs beside them.
+- As registered, without edits, V10 stays missed. Whether the five tests may be edited is for the maintainer.
