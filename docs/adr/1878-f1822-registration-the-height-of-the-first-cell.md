@@ -202,3 +202,11 @@ The lead's decision on addendum 2. What goes into main: **D1**, the section "Hei
 With the key gone, row A7 is checked without it, in `crates/rcfd-api/tests/first_cell_hint_f1822.rs`: silent at y+ 0.25 and 25, speaking at 0.62 and 2.2, silent with `k_epsilon`. New planted fault: the band begins at 0.7 in place of 0.5, and A7 must fail. The fault of amendment 1, the hint without regard to the key, has lost its object.
 
 Two rows of the table in the docs are calculated and not run: 0.2 (-2.8 percent) and 0.1 (-1.5 percent, growth 1.2), by the script. On the seven rows of today's form that were run, the script is 0.5 to 1.5 points lower than the program.
+
+## Addendum 4, 2027-01-02 06:24 UTC: hosted rows of what goes into main, and the older tests
+
+* **Hint and docs alone** (11706dc55, run 53247828805): format and clippy clean for `rcfd-api` and `rcfd-cli`; A7 holds: silent at y+ 0.25 and 25, speaking at 0.62 and 2.20, naming both walls, silent with `k_epsilon`; the page of the case keys agrees with the schema; the planted fault is caught.
+* **Older tests that name k-omega SST, the page or the inventory** (23750b8ba, with the key still in; run 53221469228): `rcfd-turb` and `rcfd-cli` green; of `rcfd-api` five files red on Linux: `f286_default_bits`, `f294_default_bits`, `f295_seam_diffusivity`, `f885_kept_gradient_lag`, `sliding_named_interface_f1031`. All five are on the list of tests that are red on Linux.
+* **The same five and the rest of that list, base c2652723b against 23750b8ba on one system** (run 53243826035): the same output on both sides, except that the sliding file prints 1,173 rows of the inventory in place of 1,172. That was the row of the key, which is out again. The stored outputs were lost, because the upload refused its path; the log holds the verdicts alone.
+
+So D1 and D2 go into main and change no result.
