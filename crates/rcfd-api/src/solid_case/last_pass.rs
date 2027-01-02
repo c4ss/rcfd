@@ -259,6 +259,26 @@ fn settled(changes: &[f64], max: usize, tolerance: f64) -> bool {
     changes.len() >= IN_A_ROW + 2 && !slows && (0..IN_A_ROW).all(|k| small(&changes[..changes.len() - k]))
 }
 
+/// What is missing after `changes` if their ratio goes on to climb (ADR 1882 D8): the series with the last ratio, raised for
+/// each of the `1 / (1 - r)` passes that it counts by as much as the last ratio lies above the least of the three before.
+/// `None` where one of the last changes does not fall, or where the ratio would come to 1.
+fn missing_with_the_climb(changes: &[f64]) -> Option<f64> {
+    let [.., a, b, c, d, last] = *changes else { return None };
+    let [first, second, third, r] = [b / a, c / b, d / c, last / d];
+    let falls = [first, second, third, r].iter().all(|r| *r > 0.0 && *r < 1.0);
+    let raised = r + (r - first.min(second).min(third)).max(0.0) / (1.0 - r);
+    (falls && raised < 1.0).then(|| last * raised / (1.0 - raised))
+}
+
+/// Whether `changes` end the cycle by [`settled`], or by its first part alone where what is missing stays within `tolerance`
+/// though the climb of the ratio is counted (ADR 1882 D8).
+fn ends(changes: &[f64], max: usize, tolerance: f64) -> bool {
+    let small = |c: &[f64]| c[c.len() - 1] <= tolerance && missing(c, max).is_some_and(|m| m <= tolerance);
+    settled(changes, max, tolerance)
+        || missing_with_the_climb(changes).is_some_and(|m| m <= tolerance)
+            && (0..IN_A_ROW).all(|k| small(&changes[..changes.len() - k]))
+}
+
 /// Why there is no estimate of what is missing after `changes` (amendment 2 of ADR 1868).
 fn no_estimate(changes: &[f64]) -> Option<&'static str> {
     match still_missing(changes) {
@@ -407,7 +427,7 @@ impl<'a> Passes<'a> {
     /// Whether `changes`, of the whole model or a set's own, are small enough at their end.
     fn within(&self, changes: &[f64]) -> bool {
         if self.judges_missing {
-            settled(changes, self.max, self.tolerance)
+            ends(changes, self.max, self.tolerance)
         } else {
             changes.last().is_some_and(|c| *c <= self.tolerance)
         }
@@ -775,7 +795,8 @@ impl<'a> Passes<'a> {
             if self.judges_missing {
                 m += &format!(
                     "; repeat_judges = \"change_and_missing\" ends when both are within the tolerance in {IN_A_ROW} passes in a row \
-                     and the changes fall no slower than before, in pass {} at the earliest",
+                     and the changes fall no slower than before, or so little slower that the estimate stays within it when that is \
+                     counted, in pass {} at the earliest",
                     IN_A_ROW + 3
                 );
             }
@@ -788,7 +809,7 @@ impl<'a> Passes<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{missing, no_estimate, settled, still_missing};
+    use super::{ends, missing, no_estimate, settled, still_missing};
 
     /// Check F of ADR 1872: what is missing by the second value of `repeat_judges`.
     #[test]
@@ -853,6 +874,85 @@ mod tests {
         let (bar, ring) = (worst("bar "), worst("ring"));
         println!("R2 bar {bar:.2}, ring {ring:.2} times the tolerance (limit 2)");
         assert!(bar <= 2.0 && ring <= 2.0);
+    }
+
+    /// The changes that start with `first` and fall by `ratios`.
+    fn falling(first: f64, ratios: impl Iterator<Item = f64>) -> Vec<f64> {
+        let next = ratios.scan(first, |c, r| {
+            *c *= r;
+            Some(*c)
+        });
+        std::iter::once(first).chain(next).collect()
+    }
+
+    /// Checks T and U of ADR 1882: ratios that go up and down a little, that climb, that fall in steps, and a slow part under a
+    /// fast one, at 100 tolerances.
+    #[test]
+    fn t_u_a_ratio_that_climbs_a_little() {
+        let climb = |by: f64| falling(0.02, (0..3000).map(move |k| 0.85 + (by * f64::from(k)).min(0.14)));
+        let all = [
+            (
+                "up and down",
+                falling(0.03, (0..300).map(|k| if k % 2 == 0 { 0.85 } else { 0.8502 })),
+            ),
+            ("climbs by 0.0005", climb(0.0005)),
+            ("climbs by 0.001", climb(0.001)),
+            ("climbs by 0.002", climb(0.002)),
+            ("climbs by 0.005", climb(0.005)),
+            ("climbs by 0.01", climb(0.01)),
+            (
+                "in steps",
+                falling(0.05, (0..300).map(|k| if k % 3 == 2 { 0.7 } else { 0.95 })),
+            ),
+            (
+                "slow under fast",
+                (0..1200)
+                    .map(|k| 0.05 * 0.7f64.powi(k) + 0.0008 * 0.97f64.powi(k))
+                    .collect(),
+            ),
+        ];
+        let mut missed = Vec::new();
+        for (name, c) in all {
+            let (mut worst, mut passes) = (0.0f64, [0usize; 2]);
+            for k in 0..100 {
+                let t = 10f64.powf(-6.0 + 0.05 * f64::from(k));
+                let first = |by: fn(&[f64], usize, f64) -> bool| (1..=c.len()).find(|&n| by(&c[..n], 20, t));
+                let (old, new) = (first(settled).unwrap(), first(ends).unwrap());
+                assert!(new <= old, "U: {name}, {t:e}");
+                worst = worst.max(c[new..].iter().sum::<f64>() / t);
+                passes = [passes[0] + old, passes[1] + new];
+            }
+            println!("T {name}: {worst:.2} times the tolerance to come (limit 2); U {passes:?} changes in all, before and now");
+            if worst > 2.0 {
+                missed.push(name);
+            }
+            assert!(passes[1] < passes[0] || name == "in steps", "U: {name}");
+        }
+        assert!(missed.is_empty(), "T: {missed:?}");
+    }
+
+    /// Check V: the two recorded cycles, at the tolerances of check R.
+    #[test]
+    fn v_the_recorded_cycles_end_no_later() {
+        for (name, tolerances) in [
+            ("bar", &[1e-3, 4e-4, 2e-4, 1.5e-4, 5e-5, 2e-5][..]),
+            ("ring", &[1e-2, 5e-3, 4e-3, 3e-3, 2e-3]),
+        ] {
+            let all = include_str!("last_pass_f1816.txt");
+            let line = all.lines().find_map(|l| l.strip_prefix(name)).unwrap();
+            let c: Vec<f64> = line.split_whitespace().map(|v| v.parse().unwrap()).collect();
+            let (b, last) = (c[c.len() - 2], c[c.len() - 1]);
+            for &t in tolerances {
+                let n = (1..=c.len()).find(|&n| ends(&c[..n], 20, t)).unwrap();
+                let left = (c[n..].iter().sum::<f64>() + last * last / (b - last)) / t;
+                let before = end(name, t).unwrap().0;
+                println!(
+                    "V {name}, {t:e}: pass {}, before {before}, {left:.2} times the tolerance to come (limit 2)",
+                    n + 1
+                );
+                assert!(n < before && left <= 2.0, "V: {name} with {t:e}");
+            }
+        }
     }
 
     /// Changes at the level of rounding end a cycle too, by D3, and three zeros do.
