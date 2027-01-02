@@ -28,6 +28,8 @@ pub struct Given {
     pub size: f64,
     /// Surface tension over the size of the smallest cell.
     pub capillary: f64,
+    /// Whether the steady solver of a gas starts with every cell at rest (F-1839, ADR 1895 D3).
+    pub at_rest: bool,
 }
 
 impl Default for Given {
@@ -43,6 +45,7 @@ impl Default for Given {
             gravity: 0.0,
             size: 0.0,
             capillary: 0.0,
+            at_rest: false,
         }
     }
 }
@@ -133,6 +136,9 @@ pub struct OutOfRange {
     pub cell: Option<(usize, [f64; 3])>,
     /// Iteration or step.
     pub step: usize,
+    /// The lowest and highest pressure of the start and the boundaries, where a speed is out of range at the first iteration from
+    /// rest (F-1839, ADR 1895 D3).
+    pub from_rest: Option<[f64; 2]>,
 }
 
 impl OutOfRange {
@@ -142,9 +148,19 @@ impl OutOfRange {
             .cell
             .map(|(c, x)| format!(", in cell {c} at ({:.4e}, {:.4e}, {:.4e})", x[0], x[1], x[2]))
             .unwrap_or_default();
+        let rest = self
+            .from_rest
+            .map(|[lo, hi]| {
+                format!(
+                    "; the run started at rest between pressures of {lo:.4e} and {hi:.4e} Pa, and without flow nothing in this \
+                     solver holds the speed: give initial.velocity about the speed expected along the flow, and lower \
+                     solver.alpha_u, solver.alpha_p and energy.relax if that is not enough"
+                )
+            })
+            .unwrap_or_default();
         format!(
             "{} is out of range: {:.3e} at step {}{place}; the limit {:.3e} is {FACTOR} times what the start, the boundary values \
-             and the physics of the case explain; the numbers of this run are then not a solution",
+             and the physics of the case explain; the numbers of this run are then not a solution{rest}",
             self.quantity, self.value, self.step, self.limit
         )
     }
@@ -198,12 +214,14 @@ impl ValueWatch {
             self.peak[i] = self.peak[i].max(value / reference);
             let limit = FACTOR * reference;
             if value > limit && self.now.is_none() {
+                let pushed = given.at_rest && step == 1 && i == 0 && given.pressure[1] > given.pressure[0];
                 self.now = Some(OutOfRange {
                     quantity,
                     value,
                     limit,
                     cell: cell.map(|c| (c, place(c))),
                     step,
+                    from_rest: pushed.then_some(given.pressure),
                 });
             }
         }

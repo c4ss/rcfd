@@ -620,9 +620,42 @@ pub fn check_case(case: &Case, mesh: Option<&Value>) -> Vec<RuleDiagnostic> {
     mt.extend(crate::bc_cat::strong_vents(case).into_iter().map(strong_vent_rule));
     mt.extend(unrelaxed_simple_rule(case));
     mt.extend(crate::loose_tolerance::loose_for_any(case).map(loose_tolerance_rule));
+    mt.extend(ignored_start_patches(case));
     if !mt.is_empty() {
         out.extend(mt);
         out.sort_by(|a, b| (a.severity, &a.id, &a.path).cmp(&(b.severity, &b.id, &b.path)));
+    }
+    out
+}
+
+/// SV338 (F-1839, ADR 1895 D1), emitted by code from the case alone: the `initial.patches` that the solver of the case ignores.
+fn ignored_start_patches(case: &Case) -> Vec<RuleDiagnostic> {
+    let text = |path: &str| crate::sim::get_s(case, path);
+    let density_based = text("solver.algorithm") == "compressible";
+    let gas = crate::vd::enabled(case);
+    let mut out = Vec::new();
+    for name in case.tree.names("initial.patches").unwrap_or_default() {
+        let path = format!("initial.patches.{name}.variable");
+        let field = text(&path);
+        let why = match field.as_str() {
+            "velocity" | "pressure" | "temperature" if density_based => {
+                "solver.algorithm = \"compressible\" takes its start from compressible.initial alone; give the part of the mesh \
+                 there, with compressible.initial.mode = \"expression\""
+            }
+            "pressure" if gas => {
+                "a gas of variable density starts at one pressure everywhere, and no key gives a part of the mesh another one; \
+                 take the patch out"
+            }
+            _ => continue,
+        };
+        out.push(RuleDiagnostic {
+            id: "SV338".into(),
+            severity: Severity::Warning,
+            category: "solver".into(),
+            path,
+            message: format!("the start patch '{name}' sets the {field} and has no effect: {why} (ADR 1895)"),
+            fix: None,
+        });
     }
     out
 }
