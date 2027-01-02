@@ -10,9 +10,6 @@ use rcfd_mesh::mesh::Mesh;
 /// The area means of y+ (of the cell centre) for which the hint is given.
 const BAND: std::ops::RangeInclusive<f64> = 0.5..=5.0;
 
-/// With `turbulence.second_cell_omega = "viscous"` the hint is given from this y+ on, where the loss comes back (F-1844, ADR 1900).
-const BAND_WITH_KEY: std::ops::RangeInclusive<f64> = 1.1..=5.0;
-
 /// `y_plus`: one value per wall face, patch after patch in the order of `walls`.
 pub(crate) fn rule(case: &Case, mesh: &Mesh, walls: &[String], y_plus: &[f64]) -> Option<RuleDiagnostic> {
     if get_s(case, "turbulence.model") != "k_omega_sst" {
@@ -51,3 +48,6 @@ pub(crate) fn rule(case: &Case, mesh: &Mesh, walls: &[String], y_plus: &[f64]) -
         fix: None,
     })
 }
+
+/// With `turbulence.second_cell_omega = "viscous"` the hint is given from this y+ on, where the loss comes back (F-1844, ADR 1900).
+const BAND_WITH_KEY: std::ops::RangeInclusive<f64> = 1.1..=5.0;
