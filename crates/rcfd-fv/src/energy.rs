@@ -188,7 +188,17 @@ impl EnergySolver {
     /// Conductive heat flow out of the domain through `patch` as the equation has it: [`EnergySolver::heat_flow_out_var`] plus the
     /// part of the conduction along slanted faces of a given temperature, where the scheme has a gradient (F-1806, ADR 1862).
     pub fn solved_heat_flow_out(&self, patch: &str, k_of_t: &dyn Fn(f64) -> f64) -> f64 {
-        let straight = self.heat_flow_out_var(patch, k_of_t);
+        self.with_part_along(self.heat_flow_out_var(patch, k_of_t), patch, k_of_t)
+    }
+
+    /// [`EnergySolver::solved_heat_flow_out`] for one conductivity `k`: [`EnergySolver::heat_flow_out`] plus the part along the faces,
+    /// so that cells square on the wall keep every bit of it (ADR 1862 D6).
+    pub fn solved_heat_flow_out_k(&self, patch: &str, k: f64) -> f64 {
+        self.with_part_along(self.heat_flow_out(patch, k), patch, &|_| k)
+    }
+
+    /// `straight` plus the part of the conduction along the faces of `patch`.
+    fn with_part_along(&self, straight: f64, patch: &str, k_of_t: &dyn Fn(f64) -> f64) -> f64 {
         if !self.convection.needs_gradient() {
             return straight;
         }

@@ -1,4 +1,4 @@
-//! F-1806, ADR 1862: the heat through a wall with constant density as the equation has it, on slanted cells too. Rows H1 to H5 and
+//! F-1806, ADR 1862: the heat through a wall with constant density as the equation has it, on slanted cells too. Rows H1 to H5, H4b, H9 and
 //! their limits are those of the registration.
 
 mod tetrahedra_box;
@@ -73,6 +73,8 @@ fn h1_a_linear_temperature_gives_the_exact_heat() {
         let (now, today) = (en.solved_heat_flow_out(side, &constant), en.heat_flow_out(side, K));
         println!("H1 {side}: {now:.12} of {:.12}, {today:.6} today", K * slope);
         assert!((now - K * slope).abs() <= 1e-10 * 5.0 * K, "{side}: {now}");
+        let one = en.solved_heat_flow_out_k(side, K);
+        assert!((now - one).abs() <= 1e-12 * 5.0 * K, "H9 {side}: {now} {one}");
     }
 }
 
@@ -144,6 +146,8 @@ fn h4_today_s_bits_where_the_equation_has_no_such_part() {
             );
             println!("H4 {side}: {now}");
             assert_eq!(now.to_bits(), today.to_bits(), "{side}");
+            let (now, today) = (en.solved_heat_flow_out_k(side, K), en.heat_flow_out(side, K));
+            assert_eq!(now.to_bits(), today.to_bits(), "H4b {side}");
         }
     }
 }
